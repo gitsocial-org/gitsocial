@@ -2,7 +2,7 @@
 
 Code contribution and review extension for the GitMsg protocol (name: `review`, version: `0.1.0`).
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in RFC 2119.
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
 ## 1. Messages
 
@@ -11,7 +11,7 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - `pull-request`: Propose code changes
 - `feedback`: Code review activity (inline comment, review state, suggestion, or combination)
 
-For general comments on a pull request, see Section 1.6.
+For general comments on a pull request, see [§1.6](#16-comments).
 
 ### 1.2. Pull Request Fields
 
@@ -52,6 +52,8 @@ A feedback message MUST include at least one of: code-location fields (`file`, `
 
 Inline feedback (with code-location fields) MUST include `file`, `commit`, and at least one of `old-line` or `new-line`.
 
+A feedback message SHOULD carry a reference section [[GITMSG.md §1.3](GITMSG.md#13-reference-sections)] for its `pull-request` field.
+
 ### 1.4. Message Rules
 
 - Pull requests with `closes` SHOULD auto-close referenced issues when merged via core versioning
@@ -61,7 +63,7 @@ Inline feedback (with code-location fields) MUST include `file`, `commit`, and a
 
 ### 1.5. Editing and Retracting
 
-Pull requests MAY be edited or retracted using core versioning (GITMSG.md Section 1.5). State transitions (open -> merged, open -> closed) are edits to the original `pull-request` commit. Draft transitions (adding or removing `draft="true"`) are also edits. Implementations MUST NOT merge a pull request while `draft="true"`. Implementations SHOULD suppress review request notifications for draft pull requests.
+Pull requests MAY be edited or retracted using core versioning [[GITMSG.md §1.5](GITMSG.md#15-versioning)]. State transitions (open -> merged, open -> closed) are edits to the original `pull-request` commit. Draft transitions (adding or removing `draft="true"`) are also edits. Implementations MUST NOT merge a pull request while `draft="true"`. Implementations SHOULD suppress review request notifications for draft pull requests.
 
 Implementations SHOULD include `base-tip` and `head-tip` when creating or editing a pull request. These fields capture the commit hashes (12 characters) that the `base` and `head` branches point to at the time of the commit. When a pull request's code is updated (e.g., after rebase or new commits), implementations SHOULD create an edit with updated `base-tip` and `head-tip` values. The edits chain serves as a version history of the pull request's code state, enabling implementations to compare any two versions via range-diff.
 
@@ -69,7 +71,7 @@ When transitioning to `state="merged"`, implementations MUST include `merge-base
 
 When recording a `state="merged"` edit, implementations SHOULD keep the `merge-head` commit reachable at `refs/gitmsg/review/merged/<hash>`, where `<hash>` is the 12-character hash of the pull request commit. The head branch may be deleted afterward; the ref keeps the merged range reconstructable in every clone.
 
-When resolving a cross-repository pull request (a pull request of a registered fork) by merge or close, implementations SHOULD first adopt it (GITMSG.md Section 1.5): a copy on the review branch of the base repository carrying `adopts="<fork-pr-ref>"` and a `GitMsg-Ref:` trailer preserving the original author's identity. The resolving edit then edits the local copy, ensuring the base repository has a self-contained record that survives fork deletion.
+When resolving a cross-repository pull request (a pull request of a registered fork) by merge or close, implementations SHOULD first adopt it [[GITMSG.md §1.5](GITMSG.md#15-versioning)]: a copy on the review branch of the base repository carrying `adopts="<fork-pr-ref>"` and a `GitMsg-Ref:` trailer preserving the original author's identity. The resolving edit then edits the local copy, ensuring the base repository has a self-contained record that survives fork deletion.
 
 Feedback messages MAY be edited or retracted using core versioning.
 

@@ -2,7 +2,7 @@
 
 GitRelease is a release management extension for the GitMsg protocol (name: `release`, version: `0.1.0`).
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in RFC 2119.
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
 ## 1. Messages
 
@@ -15,26 +15,27 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - `artifact-url`: Base URL for externally hosted artifacts
 - `artifacts`: Comma-separated list of artifact filenames
 - `checksums`: Checksums filename stored alongside artifacts (e.g., `SHA256SUMS`)
+- `labels`: MAY contain labels (core field)
 - `prerelease`: Boolean indicating pre-release status (`true` or `false`)
 - `sbom`: SBOM filename stored alongside artifacts (e.g., `sbom.spdx.json`)
 - `signed-by`: Key fingerprint for release signature (GPG or SSH)
 - `tag`: Git tag name (e.g., `v1.0.0`)
 - `version`: Release version (semver format, e.g., `1.0.0`)
 
-Field order: `artifact-url`, `artifacts`, `checksums`, `prerelease`, `sbom`, `signed-by`, `tag`, `version`.
+Field order: `artifact-url`, `artifacts`, `checksums`, `labels`, `prerelease`, `sbom`, `signed-by`, `tag`, `version`.
 
 ### 1.3. Message Rules
 
-- The `version` field MUST follow semantic versioning (major.minor.patch)
+- The `version` field MUST follow semantic versioning: `major.minor.patch`, with an optional pre-release suffix (e.g., `2.0.0-beta.1`)
 - The `tag` field SHOULD match an existing git tag
 - Releases with `prerelease="true"` SHOULD NOT be treated as stable
-- The `artifacts` field MUST contain filenames only; storage location is determined by Section 3
+- The `artifacts` field MUST contain filenames only; storage location is determined by [§3](#3-artifact-storage)
 - The `sbom` field SHOULD use OpenSSF naming conventions: `*.spdx.json` for SPDX or `*.cdx.json` for CycloneDX
 - Subject lines SHOULD describe the release (e.g., version number or codename)
 
 ### 1.4. Editing and Retracting
 
-Releases MAY be edited or retracted using core versioning (GITMSG.md Section 1.5).
+Releases MAY be edited or retracted using core versioning [[GITMSG.md §1.5](GITMSG.md#15-versioning)].
 
 Retracted releases SHOULD be hidden from release listings but MAY remain accessible for audit purposes. Retracting a release SHOULD NOT delete stored artifacts.
 
@@ -68,14 +69,14 @@ Configuration MAY include: `require-signature`, `checksum-algorithm` (one of: `s
 
 ## 3. Artifact Storage
 
-Implementations SHOULD use git-based storage (Section 3.1) for artifact discoverability. Implementations MAY use external storage by specifying the `artifact-url` field (Section 3.2).
+An implementation stores the artifacts of a release in git [[§3.1](#31-git-storage)] or in external storage, with the `artifact-url` field [[§3.2](#32-external-storage)].
 
 ### 3.1. Git Storage
 
-Release artifacts SHOULD be stored at `refs/gitmsg/release/<version>/artifacts/*`:
+Git-stored artifacts MUST be the files in the tree of the commit at `refs/gitmsg/release/<version>/artifacts`, where `<version>` is the value of the `version` field:
 
 ```
-refs/gitmsg/release/v1.0.0/artifacts/
+refs/gitmsg/release/1.0.0/artifacts
 ├── app-linux-x64.tar.gz      (Git LFS pointer)
 ├── app-darwin-arm64.tar.gz   (Git LFS pointer)
 ├── app-windows-x64.zip       (Git LFS pointer)
@@ -90,13 +91,13 @@ When `artifact-url` is present, implementations MUST NOT require git-based stora
 
 ### 3.3. SBOM Storage
 
-SBOM files MUST be stored in the same artifact ref as other release artifacts. The `sbom` field contains the filename; the format is inferred from the file extension:
+An SBOM file MUST be stored with the other artifacts of the release: in the artifact ref [[§3.1](#31-git-storage)] or under `artifact-url` [[§3.2](#32-external-storage)]. The `sbom` field contains the filename; the format is inferred from the file extension:
 
 - `.spdx.json` — SPDX (ISO/IEC 5962)
 - `.cdx.json` — CycloneDX (ECMA-424)
 
 ```
-refs/gitmsg/release/v1.0.0/artifacts/
+refs/gitmsg/release/1.0.0/artifacts
 ├── app-linux-x64.tar.gz
 ├── app-linux-x64.tar.gz.spdx.json   (per-artifact SBOM)
 ├── sbom.spdx.json                    (standalone SBOM)
@@ -137,7 +138,7 @@ ghi789def012...  app-windows-x64.zip
 ## Appendix: Validation
 
 - Version format: semver (`^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$`)
-- Tag format: `^[a-zA-Z0-9._-]+$`
+- Tag format: `^[a-zA-Z0-9._/-]+$`
 - Artifact names: `^[a-zA-Z0-9._-]+$`
 - SBOM filename: `^.+\.(spdx\.json|cdx\.json)$`
 - Checksum algorithms: `sha256|sha512`

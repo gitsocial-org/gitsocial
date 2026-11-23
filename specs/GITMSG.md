@@ -2,11 +2,13 @@
 
 GitMsg is a decentralized messaging protocol using Git commits as message containers.
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in RFC 2119.
+A message is a commit that carries its metadata in a `GitMsg:` trailer [[§1](#1-messages)]. An extension defines the message types of one domain, such as posts or issues, and stores its messages on its own branch [[§3](#3-configuration-identity-and-extensions)]. A list names the repositories that a user follows [[§2](#2-lists)]. Mutable state, such as lists and configuration, is stored in refs under `refs/gitmsg/`.
+
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
 ## 1. Messages
 
-Messages are immutable Git commits. A regular commit is a commit without a `GitMsg:` trailer.
+Messages are immutable Git commits. A message is a commit with a `GitMsg:` trailer, and a regular commit is a commit without one. The social extension reads a regular commit as a `post` [[GITSOCIAL.md §1.1](GITSOCIAL.md#11-types)].
 
 ### 1.1. Basic Structure
 
@@ -25,7 +27,7 @@ GitMsg uses standard git trailers (`git-interpret-trailers(1)`). The `GitMsg:` t
 
 ### 1.2. Header Requirements
 
-The `GitMsg:` trailer MUST use semicolon-separated `field="value"` pairs as its value. All field values MUST be UTF-8 encoded.
+The `GitMsg:` trailer MUST use semicolon-separated `field="value"` pairs as its value. All field values MUST be UTF-8 encoded (RFC 3629).
 
 The `GitMsg:` trailer MUST contain `ext` (extension namespace) and `v` (protocol version) fields. Extensions with message types MUST include a `type` field. Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking. Extension-specific fields are OPTIONAL.
 
@@ -40,34 +42,37 @@ Field order in the `GitMsg:` trailer value MUST be:
 8. Extension-specific fields and `labels` in the order defined by the extension (alphabetical by default). Extensions SHOULD order fields for human readability since headers appear in git commit messages — group related fields and lead with the most important (e.g., state first, categorization last).
 9. `v` (REQUIRED, last)
 
-Extensions SHOULD include semantic reference fields in the `GitMsg:` trailer for performance and searchability. Header reference field values MUST match corresponding `GitMsg-Ref:` trailer `ref` field values.
+Extensions SHOULD include semantic reference fields in the `GitMsg:` trailer for performance and searchability. A reference section [[§1.3](#13-reference-sections)] for a header reference field is OPTIONAL unless this document or the extension requires it. When a message has one, its `ref` value MUST match the value of the header field.
 
 ### 1.3. Reference Sections
 
-Reference sections use `GitMsg-Ref:` trailers. Referenced content MUST appear as continuation lines (prefixed with ` > ` — a space followed by `> ` on each line).
+Reference sections use `GitMsg-Ref:` trailers. Referenced content MUST appear as continuation lines [[§1.4](#14-trailer-block-structure)].
 
-References use `<type>:<value>@<branch>` format. The branch suffix is REQUIRED and represents the branch context at time of reference (historical, may become stale). Implementations MUST support both remote and local references:
-- Remote: `<repository-url>#<type>:<value>@<branch>` (e.g., `https://github.com/user/repo#commit:abc123456789@main`)
-- Local: `#<type>:<value>@<branch>` (e.g., `#commit:abc123456789@main`)
+References use `<type>:<value>` format, and `commit` and `file` references can have an `@<branch>` suffix. On a `file` reference the branch suffix is REQUIRED. On a `commit` reference the branch suffix is OPTIONAL: it represents the branch context at time of reference (historical, can become stale), and it is a hint, not a part of the identity of the commit. A writer SHOULD add it when the target is on a different branch than the message. Implementations MUST support both remote and local references:
+- Remote: `<repository-url>#<type>:<value>[@<branch>]` (e.g., `https://github.com/user/repo#commit:abc123456789@main`)
+- Local: `#<type>:<value>[@<branch>]` (e.g., `#commit:abc123456789@main`)
 
 Repository URLs MAY use the `s3` scheme and MUST use the form `s3://<endpoint-host>/<bucket>/<prefix>` (e.g., `s3://s3.example.com/bucket/repo`).
 
 Implementations MUST support the following core reference types:
-- `commit:<hash>@<branch>` - Git commit in branch context (hash MUST be exactly 12 characters)
+- `commit:<hash>[@<branch>]` - Git commit, with its branch context if present (hash MUST be exactly 12 characters)
 - `branch:<name>` - Git branch (no branch suffix)
 - `tag:<name>` - Git tag (no branch suffix)
 - `file:<path>@<branch>` - File at branch HEAD
 - `file:<path>@<branch>:<ref>` - File at specific commit/tag
 - `file:<path>@<branch>:L<n>` - File at specific line
 - `file:<path>@<branch>:L<n>-<m>` - File at line range
+- `list:<id>` - List [[§2](#2-lists)] (no branch suffix)
 
 `GitMsg-Ref:` trailers MUST include the following fields:
 - `ext`: Extension name
 - `author`: Commit author name
 - `email`: Commit author email
-- `time`: Commit timestamp in ISO 8601 format
+- `time`: Commit timestamp in RFC 3339 format
 - `ref`: Reference with proper commit hash
 - `v`: Protocol version
+
+The Git primitives (`author`, `email`, `time`, `ref`) enable traceability, decentralization, and message reconstruction without requiring commit fetches. `GitMsg-Ref:` trailers MAY include a `type` field to describe the referenced message type. Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking.
 
 Field order in `GitMsg-Ref:` trailer values MUST be:
 1. `ext` (REQUIRED, first)
@@ -79,15 +84,11 @@ Field order in `GitMsg-Ref:` trailer values MUST be:
 7. `ref` (REQUIRED)
 8. `v` (REQUIRED, last)
 
-Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking.
-
-The Git primitives (`author`, `email`, `time`, `ref`) enable traceability, decentralization, and message reconstruction without requiring commit fetches. `GitMsg-Ref:` trailers MAY include a `type` field to describe the referenced message type.
-
 Extensions MAY add extension-specific metadata fields to `GitMsg-Ref:` trailers. These fields provide contextual information about the referenced message without requiring content parsing. Extension-specific fields:
 - SHOULD be small structured values (strings, numbers, booleans)
 - SHOULD represent immutable or stable metadata (file paths, line numbers, status at time of reference)
-- MUST be declared in the extension manifest's `fields` array
-- MAY become stale (represent state at time of reference, not current state)
+- MUST be declared in the extension manifest's `fields` array [[§3.5](#35-manifest)]
+- can become stale (they represent state at time of reference, not current state)
 
 When multiple `GitMsg-Ref:` trailers reference a dependency chain, references SHOULD be ordered with the most immediate dependency first and the root/original last.
 
@@ -101,14 +102,15 @@ GitMsg trailers MAY coexist with standard git trailers (`Signed-off-by:`, `Co-au
 
 ### 1.5. Versioning
 
-Messages MAY be edited or retracted using the `edits` field.
+Messages MAY be edited or retracted using the `edits` field. The original is the first version of a message, and its commit hash is the canonical ID.
+
+#### Edits and Retraction
 
 - `edits` MUST reference the original message, not intermediate edits
 - Edits MUST be stored on the same branch as the original message
-- Edit commits MUST contain complete replacement content
+- Edit commits MUST contain complete replacement content: a field that is absent from an edit has no value in the new version
 - Latest edit by timestamp is current version; tie-breaker: commit hash lexicographically descending
-- The original is the first version of a message; its commit hash is the canonical ID
-- `retracted="true"` modifier marks message as retracted; SHOULD be hidden from normal views
+- `retracted="true"` marks a message as retracted, and implementations SHOULD hide a retracted message from normal views
 - Retracted messages MAY omit the `type` field
 
 ```
@@ -121,6 +123,8 @@ GitMsg: ext="social"; edits="#commit:abc123456789@main"; retracted="true"; v="0.
 
 Implementations MUST resolve references by locating the original commit, finding all same-repository edits (those whose repository equals the original's), and returning the latest (or retracted state).
 
+#### Proposals
+
 A cross-repository edit (whose repository differs from the original's) is a "proposal" and MUST NOT change resolved state. The owner, the repository of the original:
 
 - MAY accept a proposal by authoring a same-repository edit carrying `accepts="<proposal-ref>"`; the accepting edit resolves normally and SHOULD carry a matching `GitMsg-Ref:` snapshot preserving the proposer's identity and content
@@ -132,10 +136,12 @@ A proposal with neither is pending. An accepting edit MUST take precedence over 
 GitMsg: ext="pm"; type="issue"; edits="#commit:abc123456789@gitmsg/pm"; accepts="https://github.com/alice/fork#commit:def456789abc@gitmsg/pm"; v="0.1.0"
 ```
 
-A repository MAY adopt a message from another repository, typically one of its registered forks (Section 3.1), by authoring a copy on its own branch for the extension, carrying `adopts="<original-ref>"`:
+#### Adoption
+
+A repository MAY adopt a message from another repository, typically one of its registered forks [[§3.1](#31-core-configuration)], by authoring a copy on its own branch for the extension, carrying `adopts="<original-ref>"`:
 
 - The copy MUST contain complete content and MUST carry a `GitMsg-Ref:` trailer for the adopted message, preserving its author's identity
-- Origin fields (Section 1.9) of the adopted message MUST be copied unchanged
+- Origin fields [[§1.9](#19-origin)] of the adopted message MUST be copied unchanged
 - `adopts` MUST reference the adopted message's original, not an edit of it
 - The copy is a new original: its own commit hash is its canonical ID, and later changes MUST be same-repository edits of the copy
 - The copy MUST NOT change the adopted message's resolved state, and later edits of the adopted message in its own repository do not change the copy
@@ -186,7 +192,7 @@ Available origin fields:
 - `origin-author-email`: Author email address on the source platform (e.g., `alice@example.com`)
 - `origin-author-name`: Author display name on the source platform (e.g., `Alice Smith`)
 - `origin-platform`: Source platform name (e.g., `github`, `gitlab`)
-- `origin-time`: Creation timestamp on the source platform in ISO 8601 format
+- `origin-time`: Creation timestamp on the source platform in RFC 3339 format
 - `origin-url`: URL of the content on the source platform
 
 All origin fields are OPTIONAL and independent. Implementations SHOULD include `origin-url` when available for traceability. Origin fields MUST NOT be modified during edits of imported content.
@@ -197,44 +203,48 @@ GitMsg: ext="pm"; type="issue"; origin-author-email="alice@example.com"; origin-
 
 ## 2. Lists
 
-A list names the repositories that a user follows. Lists are mutable collections stored at `refs/gitmsg/<extension>/lists/<id>`. Lists use state-based storage where each update creates a new commit with complete state as JSON.
+A list names the repositories that a user follows. Lists are mutable collections stored under `refs/gitmsg/<extension>/lists/<id>/`: one ref for the metadata and one ref per member, so that concurrent additions from several clones do not collide.
+
+The metadata MUST be stored at `refs/gitmsg/<extension>/lists/<id>/_meta`. Each update MUST create a new commit whose message is the complete metadata as JSON (RFC 8259):
 
 ```json
 {
   "version": "0.1.0",
   "id": "reading",
   "name": "Reading",
-  "repositories": ["https://github.com/user/repo#branch:main", "git@github.com:owner/repo#branch:main"],
   "source": "https://github.com/alice/lists#list:reading"
 }
 ```
 
-Lists MUST include: `version`, `id` (matching `[a-zA-Z0-9_-]{1,40}`), `name`, `repositories` (array of references).
+The metadata MUST include: `version`, `id` (matching `[a-zA-Z0-9_-]{1,40}`), `name`.
 
-Lists MAY include: `source` (reference to source list, `<url>#list:<id>`). A list with `source` follows the changes of the source list.
+The metadata MAY include: `source` (reference to source list, `<url>#list:<id>`). A list with `source` follows the changes of the source list.
+
+A member reference is a repository URL with a branch, in the form `<url>#branch:<branch>` (e.g., `https://github.com/user/repo#branch:main` or `git@github.com:owner/repo#branch:main`). Each member MUST be stored at `refs/gitmsg/<extension>/lists/<id>/items/<hash>`, where `<hash>` is the first 12 hexadecimal characters of the SHA-256 (RFC 6234) of the member reference. The commit message of the ref MUST be the member reference:
+
+```
+https://github.com/user/repo#branch:main
+```
+
+To remove a member, a writer MUST delete its ref.
 
 ### 2.1. All-Branch Following
 
-Repository references in lists MAY use `#branch:*` to follow all branches. When fetching a `*` repository, implementations MUST store each commit with its actual refname rather than a single hardcoded branch.
+Member references MAY use `#branch:*` to follow all branches. When fetching a `*` repository, implementations MUST store each commit with its actual refname rather than a single hardcoded branch.
 
-```json
-{
-  "version": "0.1.0",
-  "id": "reading",
-  "name": "Reading",
-  "repositories": ["https://github.com/user/repo#branch:*"]
-}
+```
+https://github.com/user/repo#branch:*
 ```
 
-## 3. Extensions
+## 3. Configuration, Identity and Extensions
 
-Extensions define message types and operations. Messages with `GitMsg:` trailers MUST declare the extension:
+Extensions define message types and operations. A message declares its extension in the `ext` field of its `GitMsg:` trailer [[§1.2](#12-header-requirements)]. The core configuration and identity verification, which apply to all extensions, are in [§3.1](#31-core-configuration) and [§3.2](#32-identity-verification). The rules for an extension are in [§3.3](#33-extension-requirements) to [§3.5](#35-manifest).
 
 ### 3.1. Core Configuration
 
 Core protocol configuration MUST be stored at `refs/gitmsg/core/config` as JSON. Implementations MAY store arbitrary keys.
 
-Core configuration MAY include: `forks` (array of repository URLs). A registered fork is a repository in `forks`.
+A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`. The commit message of the ref MUST be the repository URL of the fork. `<hash>` is a 12-character hexadecimal key that the writer derives from the URL. The ref name is only a key, and the commit message carries the URL.
 
 ### 3.2. Identity Verification
 
@@ -265,18 +275,18 @@ Implementations MAY consult additional attestation sources, such as forge-publis
 
 ### 3.3. Extension Requirements
 
-- MUST store data under `refs/gitmsg/<extension-name>/`
-- MUST validate extension compatibility before processing
-- SHOULD handle unknown extensions gracefully
-- Configuration MUST be stored at `refs/gitmsg/<extension-name>/config` as JSON
+- An extension MUST store its data under `refs/gitmsg/<extension-name>/`
+- An extension MUST store its configuration at `refs/gitmsg/<extension-name>/config` as JSON
+- Implementations MUST validate extension compatibility before processing
+- Implementations SHOULD handle unknown extensions gracefully
 
-Extension names MUST use the form `<name>`, and third-party extensions MUST use `<vendor>/<name>`. `<vendor>` MUST NOT be `core`, `social`, `pm`, `review`, `release` or `memo`.
+The name of a first-party extension (`social`, `pm`, `review`, `release`, `memo`) MUST use the form `<name>`. The name of a third-party extension MUST use the form `<vendor>/<name>`. `<vendor>` MUST NOT be `core`, `social`, `pm`, `review`, `release` or `memo`.
 
 ### 3.4. Content Branch
 
 Messages with a `GitMsg:` trailer MUST be stored on the `gitmsg/<extension-name>` branch, the content branch of the extension. Implementations MUST only scan that branch for the extension's messages.
 
-Exception: `social` messages MAY be stored on any branch (see GITSOCIAL.md 2).
+Exception: `social` messages MAY be stored on any branch [[GITSOCIAL.md §2](GITSOCIAL.md#2-lists) and [§3](GITSOCIAL.md#3-configuration)].
 
 ### 3.5. Manifest
 
@@ -299,6 +309,16 @@ Extension manifests MAY include: `display` (human-readable name), `types` (array
 
 Core fields (`type`, `author`, `email`, `time`, `ref`, `edits`, `retracted`, `labels`, `origin-author-email`, `origin-author-name`, `origin-platform`, `origin-time`, `origin-url`) are available to all extensions and do not need to be declared in the manifest.
 
+## 4. Normative References
+
+- BCP 14: RFC 2119, "Key words for use in RFCs to Indicate Requirement Levels", and RFC 8174, "Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words"
+- RFC 3339: "Date and Time on the Internet: Timestamps"
+- RFC 3629: "UTF-8, a transformation format of ISO 10646"
+- RFC 5322: "Internet Message Format"
+- RFC 6234: "US Secure Hash Algorithms (SHA and SHA-based HMAC and HKDF)"
+- RFC 8259: "The JavaScript Object Notation (JSON) Data Interchange Format"
+- `git-interpret-trailers(1)`: https://git-scm.com/docs/git-interpret-trailers
+
 ## Appendix: Validation
 
 - Header trailer: `^GitMsg: (.*)$`
@@ -307,12 +327,12 @@ Core fields (`type`, `author`, `email`, `time`, `ref`, `edits`, `retracted`, `la
 - Required Fields: `ext="[a-z][a-z0-9_-]*(/[a-z][a-z0-9_-]*)?"`, `v="\d+\.\d+\.\d+"`
 - Optional Fields: `ext-v="\d+\.\d+\.\d+"` (for third-party extensions)
 - Versioning Fields: `edits="<reference>"`, `accepts="<reference>"`, `adopts="<reference>"`, `retracted="true"` (boolean, requires `edits`)
-- Origin Fields: `origin-author-email="<email>"`, `origin-author-name="<name>"`, `origin-platform="<string>"`, `origin-time="<ISO 8601>"`, `origin-url="<URL>"`
+- Origin Fields: `origin-author-email="<email>"`, `origin-author-name="<name>"`, `origin-platform="<string>"`, `origin-time="<RFC 3339>"`, `origin-url="<URL>"`
 - Extension Name: `^[a-z][a-z0-9_-]*(/[a-z][a-z0-9_-]*)?$` (second segment for third-party extensions)
 - Version: `^\d+\.\d+\.\d+$`
 - Repo Prefix (HTTPS): `^https?://[^#]+#`
 - Repo Prefix (SSH): `^git@[^:]+:[^#]+#`
-- Reference (commit): `#commit:[a-f0-9]{12,}@[a-zA-Z0-9/_.-]+`
+- Reference (commit): `#commit:[a-f0-9]{12}(@[a-zA-Z0-9/_.-]+)?`
 - Reference (branch): `#branch:[^\s#]+`
 - Reference (tag): `#tag:[^\s#]+`
 - Reference (file): `#file:[^@\s]+@[a-zA-Z0-9/_.-]+(:(L\d+(-\d+)?|[a-zA-Z0-9/_.-]+))?`
@@ -330,6 +350,8 @@ Core fields (`type`, `author`, `email`, `time`, `ref`, `edits`, `retracted`, `la
 ## Appendix: Examples
 
 ### Minimal Message
+
+A commit without a `GitMsg:` trailer. The social extension reads it as a `post` [[GITSOCIAL.md §1.1](GITSOCIAL.md#11-types)]:
 
 ```
 Hello world!
@@ -375,8 +397,6 @@ Add dark mode support
 Implements theme toggle with system preference detection.
 
 GitMsg: ext="review"; type="pull-request"; state="open"; base="#branch:main"; base-tip="f1e2d3c4b5a6"; head="#branch:dark-mode"; head-tip="a1b2c3d4e5f6"; closes="#commit:abc123456789@gitmsg/pm"; reviewers="bob@example.com"; v="0.1.0"
-GitMsg-Ref: ext="pm"; type="issue"; author="Alice"; email="alice@example.com"; time="2025-01-06T10:00:00Z"; ref="#commit:abc123456789@gitmsg/pm"; v="0.1.0"
- > Add dark mode support
 ```
 
 Step 3 - Merge PR (auto-closes the linked issue):

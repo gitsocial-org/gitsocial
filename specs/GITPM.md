@@ -2,7 +2,7 @@
 
 Work tracking extension for GitMsg (name: `pm`, version: `0.1.0`).
 
-The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in RFC 2119.
+The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
 ## 1. Messages
 
@@ -29,9 +29,9 @@ Teams MAY define custom scopes: `area/*`, `team/*`, `needs/*`, `release/*`.
 ### 1.3. Issue Fields
 
 Issue fields (in header order):
-- `state`: MUST be `open` or `closed`
+- `state`: MUST be `open`, `closed`, or `canceled`
 - `assignees`: MAY contain comma-delimited email addresses
-- `due`: MAY contain an ISO 8601 date
+- `due`: MAY contain a date in the form `YYYY-MM-DD` (RFC 3339 `full-date`)
 - `milestone`: MAY reference a milestone commit
 - `sprint`: MAY reference a sprint commit
 - `parent`: MAY reference a parent issue commit (only if parent differs from root)
@@ -46,21 +46,23 @@ Field order: `state`, `assignees`, `due`, `milestone`, `sprint`, `parent`, `root
 ### 1.4. Milestone Fields
 
 Milestone fields (in header order):
-- `state`: MUST be `open`, `closed`, or `cancelled`
-- `due`: MAY contain an ISO 8601 date
+- `state`: MUST be `open`, `closed`, or `canceled`
+- `due`: MAY contain a date in the form `YYYY-MM-DD` (RFC 3339 `full-date`)
+- `labels`: MAY contain scoped labels
 
-Field order: `state`, `due`.
+Field order: `state`, `due`, `labels`.
 
 ### 1.5. Sprint Fields
 
 Sprint fields (in header order):
-- `state`: MUST be `planned`, `active`, `completed`, or `cancelled`
-- `start`: MUST contain an ISO 8601 date (sprint start)
-- `end`: MUST contain an ISO 8601 date (sprint end)
+- `state`: MUST be `planned`, `active`, `completed`, or `canceled`
+- `start`: MUST contain a date in the form `YYYY-MM-DD` (RFC 3339 `full-date`) (sprint start)
+- `end`: MUST contain a date in the form `YYYY-MM-DD` (RFC 3339 `full-date`) (sprint end)
+- `labels`: MAY contain scoped labels
 
-Field order: `state`, `start`, `end`.
+Field order: `state`, `start`, `end`, `labels`.
 
-Only one sprint SHOULD be `active` at a time per repository/branch.
+Only one sprint SHOULD be `active` at a time per repository.
 
 ### 1.6. Issue Links
 
@@ -144,10 +146,10 @@ Custom boards override framework defaults:
 
 Board column fields:
 - `name`: Display name (REQUIRED)
-- `filter`: Match expression — `state:<value>` or `status:<value>` (REQUIRED)
+- `filter`: Match expression (REQUIRED): `state:<value>`, or `<scope>:<value>` for a label; a comma separates alternatives (e.g., `status:review,status:testing`)
 - `wip`: Work-in-progress limit (OPTIONAL)
 
-Board resolution: (1) Use custom `boards` if defined, (2) otherwise derive from `framework`, (3) otherwise use the default minimal board. Issues without a matching column filter SHOULD appear in the first column. Issues with `state=closed` SHOULD appear in the last column.
+Board resolution: (1) Use custom `boards` if defined, (2) otherwise derive from `framework`, (3) otherwise use the default minimal board. Issues without a matching column filter SHOULD appear in the first column.
 
 ## Appendix: Manifest
 
@@ -166,23 +168,21 @@ Board resolution: (1) Use custom `boards` if defined, (2) otherwise derive from 
 
 | Field/Scope | Pattern |
 |-------------|---------|
-| `state` (issue) | `open\|closed` |
-| `state` (milestone) | `open\|closed\|cancelled` |
-| `state` (sprint) | `planned\|active\|completed\|cancelled` |
+| `state` (issue) | `open\|closed\|canceled` |
+| `state` (milestone) | `open\|closed\|canceled` |
+| `state` (sprint) | `planned\|active\|completed\|canceled` |
 | `assignees` | comma-delimited email addresses |
-| `due` | ISO 8601 date (YYYY-MM-DD) |
-| `start` | ISO 8601 date (YYYY-MM-DD) |
-| `end` | ISO 8601 date (YYYY-MM-DD) |
-| `milestone` | `#commit:<hash>@<branch>` |
-| `sprint` | `#commit:<hash>@<branch>` |
-| `parent` | `#commit:<hash>@<branch>` |
-| `root` | `#commit:<hash>@<branch>` |
-| `blocks` | comma-delimited `#commit:<hash>@<branch>` |
-| `blocked-by` | comma-delimited `#commit:<hash>@<branch>` |
-| `related` | comma-delimited `#commit:<hash>@<branch>` |
+| `due` | `\d{4}-\d{2}-\d{2}` (RFC 3339 `full-date`) |
+| `start` | `\d{4}-\d{2}-\d{2}` (RFC 3339 `full-date`) |
+| `end` | `\d{4}-\d{2}-\d{2}` (RFC 3339 `full-date`) |
+| `milestone` | `#commit:<hash>[@<branch>]` |
+| `sprint` | `#commit:<hash>[@<branch>]` |
+| `parent` | `#commit:<hash>[@<branch>]` |
+| `root` | `#commit:<hash>[@<branch>]` |
+| `blocks` | comma-delimited `#commit:<hash>[@<branch>]` |
+| `blocked-by` | comma-delimited `#commit:<hash>[@<branch>]` |
+| `related` | comma-delimited `#commit:<hash>[@<branch>]` |
 | `status/` | from board config |
-| `priority/` | `low\|medium\|high\|critical` |
-| `kind/` | `bug\|feature\|task\|story` |
 | label | `^[a-z]+/[a-zA-Z0-9._-]+$` |
 
 ## Appendix: Examples
