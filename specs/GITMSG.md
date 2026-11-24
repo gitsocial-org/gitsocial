@@ -226,7 +226,9 @@ A member reference is a repository URL with a branch, in the form `<url>#branch:
 https://github.com/user/repo#branch:main
 ```
 
-To remove a member, a writer MUST delete its ref.
+To remove a member, a writer MUST add a commit with an empty message to the ref of the member, with the current tip as its parent. The writer MUST NOT delete the ref, because a fetch does not transfer a ref deletion. A ref whose tip has an empty message is not a member. To add the member again, a writer MUST add a commit whose message is the member reference.
+
+To delete a list, a writer MUST add a commit with an empty message to the metadata ref in the same way. A list whose metadata ref has an empty message does not exist.
 
 ### 2.1. All-Branch Following
 
@@ -244,7 +246,7 @@ Extensions define message types and operations. A message declares its extension
 
 Core protocol configuration MUST be stored at `refs/gitmsg/core/config` as JSON. Implementations MAY store arbitrary keys.
 
-A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`. The commit message of the ref MUST be the repository URL of the fork. `<hash>` is a 12-character hexadecimal key that the writer derives from the URL. The ref name is only a key, and the commit message carries the URL.
+A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`. The commit message of the ref MUST be the repository URL of the fork. `<hash>` is a 12-character hexadecimal key that the writer derives from the URL. The ref name is only a key, and the commit message carries the URL. To remove a fork, a writer MUST add a commit with an empty message to its ref, as for a list member [[§2](#2-lists)].
 
 ### 3.2. Identity Verification
 
