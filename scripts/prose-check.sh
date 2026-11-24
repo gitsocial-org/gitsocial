@@ -2,6 +2,7 @@
 # prose-check.sh - count STYLE.md violations; fail when a count rises above scripts/prose-baseline.txt.
 # Usage: scripts/prose-check.sh [--update | --list <rule>]   rules: emdash comment-block-go comment-block-js comment-block-css comment-block-html comment-heavy confidence short-long flag-help error-shape func-comment
 # Commit subjects over 72 characters always fail: GITSOCIAL_PUSH_RANGES (set by the hook), else @{upstream}..HEAD, else skipped.
+# A section link in specs/ with no heading always fails (scripts/spec-links.sh).
 set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root" || exit 1
@@ -155,6 +156,8 @@ while IFS=$'\t' read -r rule n; do
 		fail=1
 	fi
 done <<<"$cur"
+
+"$root/scripts/spec-links.sh" || fail=1
 
 if [ -n "$ranges" ]; then
 	# shellcheck disable=SC2086

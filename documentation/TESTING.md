@@ -37,7 +37,7 @@ The full tier runs six stages, the quick tier the first five.
 
 | Stage | Command | Fails on |
 |---|---|---|
-| 0 | `scripts/prose-check.sh` | a [STYLE.md](STYLE.md) rule count above `scripts/prose-baseline.txt`, or a commit subject over 72 characters |
+| 0 | `scripts/prose-check.sh` | a [STYLE.md](STYLE.md) rule count above `scripts/prose-baseline.txt`, a commit subject over 72 characters, or a section link in `specs/` with no heading (`scripts/spec-links.sh`) |
 | 1 | `scripts/import-graph.sh --check` | an upward import edge missing from `scripts/import-baseline.txt`, a package over 15,000 non-test lines, or a `core` package importing one at or above its tier |
 | 2 | `go vet -tags bench ./...` | a vet finding |
 | 3 | `golangci-lint run --build-tags bench ./...` | a lint finding |
