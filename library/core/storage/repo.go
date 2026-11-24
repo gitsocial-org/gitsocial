@@ -162,7 +162,7 @@ func FetchRepository(storageDir string, branch string, opts *FetchOptions) error
 			slog.Debug("fetch all branches", "error", fetchErr, "dir", storageDir)
 		}
 	} else {
-		// GITMSG.md 3.4: the entry names the branch, and no reader opens a remote's config to find one.
+		// GITSOCIAL.md 2: the entry names the branch, and no reader opens a remote's config to find one.
 		if branch != "" && !strings.HasPrefix(branch, "gitmsg/") {
 			defaultRefspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, branch)
 			defaultArgs := []string{"fetch", "upstream", defaultRefspec, "--no-tags"}
