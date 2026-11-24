@@ -73,7 +73,7 @@ When recording a `state="merged"` edit, implementations SHOULD keep the `merge-h
 
 When resolving a cross-repository pull request (a pull request of a registered fork) by merge or close, implementations SHOULD first adopt it [[GITMSG.md §1.5](GITMSG.md#15-versioning)]: a copy on the review branch of the base repository carrying `adopts="<fork-pr-ref>"` and a `GitMsg-Ref:` trailer preserving the original author's identity. The resolving edit then edits the local copy, ensuring the base repository has a self-contained record that survives fork deletion.
 
-Feedback messages MAY be edited or retracted using core versioning.
+Feedback messages MAY be edited or retracted using core versioning. An edit of a feedback MUST carry `pull-request` with the value of the original message.
 
 ### 1.6. Comments
 

@@ -109,6 +109,7 @@ Messages MAY be edited or retracted using the `edits` field. The original is the
 - `edits` MUST reference the original message, not intermediate edits
 - Edits MUST be stored on the same branch as the original message
 - Edit commits MUST contain complete replacement content: a field that is absent from an edit has no value in the new version
+- An edit MUST carry `type` with the value of the original. An edit MAY omit `adopts`, which keeps the value of the original
 - Latest edit by timestamp is current version; tie-breaker: commit hash lexicographically descending
 - `retracted="true"` marks a message as retracted, and implementations SHOULD hide a retracted message from normal views
 - Retracted messages MAY omit the `type` field
@@ -195,7 +196,7 @@ Available origin fields:
 - `origin-time`: Creation timestamp on the source platform in RFC 3339 format
 - `origin-url`: URL of the content on the source platform
 
-All origin fields are OPTIONAL and independent. Implementations SHOULD include `origin-url` when available for traceability. Origin fields MUST NOT be modified during edits of imported content.
+All origin fields are OPTIONAL and independent. Implementations SHOULD include `origin-url` when available for traceability. The origin of a message is the origin of its original. Origin fields on an edit give the author and the time of that edit on the source platform.
 
 ```
 GitMsg: ext="pm"; type="issue"; origin-author-email="alice@example.com"; origin-author-name="Alice Smith"; origin-platform="github"; origin-time="2025-01-06T10:30:00Z"; origin-url="https://github.com/user/repo/issues/42"; state="open"; v="0.1.0"

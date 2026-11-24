@@ -42,7 +42,7 @@ Reference structure requirements:
 
 ### 1.4. Editing and Retracting
 
-Messages MAY be edited or retracted using core versioning [[GITMSG.md §1.5](GITMSG.md#15-versioning)].
+Messages MAY be edited or retracted using core versioning [[GITMSG.md §1.5](GITMSG.md#15-versioning)]. An edit of a comment, repost or quote MUST carry `original` and `reply-to` with the values of the original message.
 
 ## 2. Lists
 
