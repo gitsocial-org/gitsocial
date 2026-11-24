@@ -76,7 +76,8 @@ func newPersonalSyncCmd() *cobra.Command {
 Each refs/heads/gitmsg/* branch is fetched and pushed through the
 auto-merge helper, so diverged branches reconcile without conflicts.
 State refs under refs/gitmsg/*, the settings config and the list
-metadata, sync as one bulk refspec. After a fetch, personal-tier memos
+metadata, are pushed as one refspec; the fetch keeps a state ref that
+is ahead of the remote. After a fetch, personal-tier memos
 are re-indexed into the cache.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := settings.PersonalRepoPath()
@@ -103,9 +104,7 @@ are re-indexed into the cache.`,
 						return exit(ExitError)
 					}
 				}
-				if _, err := git.ExecGit(path, []string{
-					"fetch", "origin", "refs/gitmsg/*:refs/gitmsg/*",
-				}); err != nil {
+				if err := gitmsg.FetchStateRefs(path, "origin"); err != nil {
 					PrintError(cmd, fmt.Sprintf("fetch gitmsg refs: %s", err))
 					return exit(ExitError)
 				}

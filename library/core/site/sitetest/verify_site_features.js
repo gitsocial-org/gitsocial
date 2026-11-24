@@ -287,13 +287,16 @@ async function main() {
 
   // ---- forks section caps at 10 with a lazy "Load all" expand + filter ----
   await route("#/config", true);
-  const forkToggle = findClass(viewNode, "load-more").find((b) => /Load all \d+ forks/.test(textOf(b)));
-  ok("forks section shows a 'Load all N forks' control (fixture has >10 forks)", !!forkToggle, forkToggle && textOf(forkToggle));
+  const forkToggle = findClass(viewNode, "load-more").find((b) => /Load all (\d+ )?forks/.test(textOf(b)));
+  ok("forks section shows a 'Load all' control (fixture has >10 forks)", !!forkToggle, forkToggle && textOf(forkToggle));
   const forkRowsCollapsed = findClass(viewNode, "config-section").flatMap((s) => findClass(s, "tree-row")).filter((r) => /fork-/.test(textOf(r)));
   ok("forks section renders 10 forks by default (only the cap is hydrated)", forkRowsCollapsed.length === 10, "rows=" + forkRowsCollapsed.length);
   if (forkToggle) { fire(forkToggle, "click"); await wait(150); }
   const forkRowsExpanded = findClass(viewNode, "config-section").flatMap((s) => findClass(s, "tree-row")).filter((r) => /fork-/.test(textOf(r)));
   ok("loading all hydrates and reveals every fork", forkRowsExpanded.length > 10, "rows=" + forkRowsExpanded.length);
+  ok("no removed fork has a row", forkRowsExpanded.length === 12 && !forkRowsExpanded.some((r) => /fork-removed/.test(textOf(r))), forkRowsExpanded.map(textOf).join(" | "));
+  const forkHead = findClass(viewNode, "config-head").map(textOf).find((t) => /^Forks \(/.test(t));
+  ok("after Load all the fork count is the exact live count", forkHead === "Forks (12)", forkHead);
   const filterInput = findClass(viewNode, "contrib-filter").find((i) => (i.getAttribute("placeholder") || "").indexOf("fork") !== -1 || (i.getAttribute("aria-label") || "").indexOf("fork") !== -1);
   ok("expanding reveals a filter input", !!filterInput, filterInput && (filterInput.getAttribute("aria-label")));
 

@@ -328,6 +328,31 @@ func TestWriteRef(t *testing.T) {
 	}
 }
 
+func TestWriteRefFrom_staleOldValue(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	first, _ := CreateCommitTree(dir, "first", "")
+	second, _ := CreateCommitTree(dir, "second", first)
+	third, _ := CreateCommitTree(dir, "third", second)
+	const ref = "refs/test/state"
+	if err := WriteRefFrom(dir, ref, first, ""); err != nil {
+		t.Fatalf("WriteRefFrom() of an absent ref error = %v", err)
+	}
+	if err := WriteRefFrom(dir, ref, second, first); err != nil {
+		t.Fatalf("WriteRefFrom() error = %v", err)
+	}
+
+	if err := WriteRefFrom(dir, ref, third, first); err == nil {
+		t.Error("WriteRefFrom() with a stale old value error = nil, want an error")
+	}
+	if err := WriteRefFrom(dir, ref, third, ""); err == nil {
+		t.Error("WriteRefFrom() with an empty old value on a present ref error = nil, want an error")
+	}
+	if val, _ := ReadRef(dir, ref); !strings.HasPrefix(second, val) {
+		t.Errorf("ReadRef() = %q, want %q", val, second)
+	}
+}
+
 func TestBranchExists(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

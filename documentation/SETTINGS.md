@@ -47,7 +47,7 @@ gitsocial personal sync [--push-only | --fetch-only]
 gitsocial personal status
 ```
 
-Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fetches `refs/heads/*` and `refs/gitmsg/*`; on the config ref, the last write has priority.
+Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fetches `refs/heads/*` and `refs/gitmsg/*`; a change of the config ref that is not pushed stays through the fetch, and when two machines changed it, the version of the remote stays.
 
 ## Environment
 

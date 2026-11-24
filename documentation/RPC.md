@@ -732,7 +732,7 @@ Result: `true`
 
 #### review.removeFork
 
-Removes the ref of a registered fork URL. A URL that is not registered returns `NOT_FOUND`.
+Removes a registered fork URL. A URL that is not registered returns `NOT_FOUND`.
 
 Params:
 - `url` (string, required): Fork repository URL

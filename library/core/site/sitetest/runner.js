@@ -16,6 +16,7 @@ const DEFAULT = [
   "unit_pm_search.js",
   "unit_graph_order.js",
   "unit_lists_config_analytics.cjs",
+  "unit_state_tombstones.js",
   "unit_render_markdown.js",
   "unit_render_cards.js",
   "unit_render_code.js",

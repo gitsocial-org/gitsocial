@@ -2,8 +2,11 @@
 package fetch
 
 import (
+	"bytes"
 	"database/sql"
+	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1339,6 +1342,81 @@ func TestSyncWorkspaceOrigin_gitmsgBranches(t *testing.T) {
 	}
 	if local, _ := git.ReadRef(ws, "gitmsg/review/prs"); local != diverged {
 		t.Errorf("gitmsg/review/prs = %q, want the diverged local commit %q", local, diverged)
+	}
+}
+
+// stateRefOrigin returns a workspace whose origin is a bare repository, and that repository.
+func stateRefOrigin(t *testing.T) (ws, bare string) {
+	t.Helper()
+	ws, _ = initTestRepo(t, 1)
+	bare = t.TempDir()
+	git.ExecGit(bare, []string{"init", "--bare"})
+	git.ExecGit(bare, []string{"config", "user.email", "test@test.com"})
+	git.ExecGit(bare, []string{"config", "user.name", "Test User"})
+	git.ExecGit(ws, []string{"remote", "add", "origin", bare})
+	return ws, bare
+}
+
+// writeStateCommit points ref in dir at a new state commit on top of parent and returns its full hash.
+func writeStateCommit(t *testing.T, dir, ref, message, parent string) string {
+	t.Helper()
+	hash, err := git.CreateCommitTree(dir, message, parent)
+	if err != nil {
+		t.Fatalf("CreateCommitTree() error = %v", err)
+	}
+	if err := git.WriteRef(dir, ref, hash); err != nil {
+		t.Fatalf("WriteRef() error = %v", err)
+	}
+	return hash
+}
+
+// fullRef returns the full hash of ref in dir, or "" when it is absent.
+func fullRef(dir, ref string) string {
+	out, err := git.ExecGit(dir, []string{"rev-parse", "--verify", "--quiet", ref})
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out.Stdout)
+}
+
+func TestSyncWorkspaceOrigin_keepsLocalAheadStateRef(t *testing.T) {
+	t.Parallel()
+	ws, bare := stateRefOrigin(t)
+	const ref = "refs/gitmsg/social/config"
+	base := writeStateCommit(t, bare, ref, `{"version":"0.1.0"}`, "")
+	SyncWorkspaceOrigin(ws, nil, nil)
+	if got := fullRef(ws, ref); got != base {
+		t.Fatalf("%s after the first fetch = %q, want %q", ref, got, base)
+	}
+
+	ahead := writeStateCommit(t, ws, ref, `{"version":"0.1.0","branch":"gitmsg/social"}`, base)
+	SyncWorkspaceOrigin(ws, nil, nil)
+
+	if got := fullRef(ws, ref); got != ahead {
+		t.Errorf("%s = %q, want the unpushed local tip %q", ref, got, ahead)
+	}
+}
+
+func TestSyncWorkspaceOrigin_divergedStateRefTakesRemote(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	ws, bare := stateRefOrigin(t)
+	const ref = "refs/gitmsg/social/lists/reading/_meta"
+	base := writeStateCommit(t, bare, ref, `{"version":"0.1.0"}`, "")
+	SyncWorkspaceOrigin(ws, nil, nil)
+	remote := writeStateCommit(t, bare, ref, `{"version":"0.1.0","remote":true}`, base)
+	local := writeStateCommit(t, ws, ref, `{"version":"0.1.0","local":true}`, base)
+
+	SyncWorkspaceOrigin(ws, nil, nil)
+
+	if got := fullRef(ws, ref); got != remote {
+		t.Errorf("%s = %q, want the remote tip %q", ref, got, remote)
+	}
+	if line := logs.String(); !strings.Contains(line, ref) || !strings.Contains(line, local) {
+		t.Errorf("log = %q, want the ref %s and the dropped tip %s", line, ref, local)
 	}
 }
 

@@ -113,6 +113,7 @@ async function item5() {
   const vt = textOf(viewNode);
   ok("lists overview shows the fixture list name", /Curated Follows/.test(vt), vt.slice(0, 120));
   ok("lists overview shows member count", /2 members/.test(vt), vt);
+  ok("lists overview does not show a deleted list", !/Dropped List|dropped/.test(vt), vt);
   const listLink = findTag(viewNode, "a").find((a) => (a.getAttribute("href") || "").includes("#list:social/curated"));
   ok("list card links to #list:social/curated", !!listLink);
   const listHead = findClass(viewNode, "card-head")[0];
@@ -124,6 +125,9 @@ async function item5() {
   ok("list detail shows the name", /Curated Follows/.test(dt));
   ok("list detail renders foreign members as labeled text (repo chip)", findClass(viewNode, "chip").some((c) => textOf(c) === "repo"), dt.slice(0, 160));
   ok("list detail shows the acme widgets member ref", /acme\/widgets#branch:main/.test(dt), dt.slice(0, 200));
+  ok("list detail does not show a removed member", !/acme\/removed/.test(dt), dt.slice(0, 200));
+  await render(TD, "#list:social/dropped");
+  ok("a deleted list reads as not found", /List not found\./.test(textOf(viewNode)), textOf(viewNode).slice(0, 120));
   // no-list bucket empty state
   await render(EMPTY, "#/lists");
   ok("no-list bucket renders 'No lists'", /No lists in this repository\./.test(textOf(viewNode)), textOf(viewNode).slice(0, 60));

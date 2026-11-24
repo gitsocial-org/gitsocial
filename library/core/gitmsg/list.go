@@ -1,16 +1,4 @@
-// list.go - List storage with per-element member refs.
-//
-// Each list's metadata (id, name, version) lives at
-// `refs/gitmsg/<ext>/lists/<name>/_meta`. Each member lives at
-// `refs/gitmsg/<ext>/lists/<name>/items/<refHash>` whose commit message
-// is the full member ref (e.g., `https://github.com/x/y#branch:main`).
-// The `<name>/` segment is reserved as a directory in git's ref
-// namespace — refs can't coexist with a same-named ref tree, so the
-// metadata can't live at the parent ref `lists/<name>` itself. Splitting
-// members across refs eliminates the silent-data-loss path where two
-// clones editing the same list contended on a single ref — concurrent
-// adds either land on different item-refs (no collision) or the same
-// item-ref with identical content (idempotent push).
+// list.go - Lists as state refs: metadata at <name>/_meta, one ref per member at <name>/items/<hash>
 package gitmsg
 
 import (
@@ -51,9 +39,7 @@ func itemRefPath(extension, name, memberRef string) string {
 		extension, name, itemsSubpath, hex.EncodeToString(h[:6]))
 }
 
-// EnumerateLists returns all list names for an extension. Walks the
-// `lists/` namespace and extracts the list-name segment, filtering
-// duplicates from the items/<hash> and _meta children.
+// EnumerateLists returns the name of each list of an extension whose _meta ref is live.
 func EnumerateLists(workdir, extension string) ([]string, error) {
 	refs, err := git.ListRefs(workdir, fmt.Sprintf("%s/lists/", extension))
 	if err != nil {
@@ -75,7 +61,9 @@ func EnumerateLists(workdir, extension string) ([]string, error) {
 			continue
 		}
 		seen[stripped] = struct{}{}
-		names = append(names, stripped)
+		if _, live := ReadStateRef(workdir, refPath(extension, stripped)); live {
+			names = append(names, stripped)
+		}
 	}
 	return names, nil
 }
@@ -109,43 +97,39 @@ func WriteList(workdir, extension, name string, data ListData) error {
 	return git.WriteRef(workdir, ref, commitHash)
 }
 
-// AddListMember registers a member ref (e.g., `https://x/y#branch:main`)
-// in the named list. Idempotent across clones: same memberRef → same
-// item-ref name and content → no collision on push.
+// AddListMember adds a member ref (`https://x/y#branch:main`) to the named list; a live member is left as it is.
 func AddListMember(workdir, extension, name, memberRef string) error {
 	if memberRef == "" {
 		return fmt.Errorf("empty member ref")
 	}
-	itemRef := itemRefPath(extension, name, memberRef)
-	if _, err := git.ReadRef(workdir, itemRef); err == nil {
-		return nil
+	if _, err := AddStateRef(workdir, itemRefPath(extension, name, memberRef), memberRef+"\n"); err != nil {
+		return fmt.Errorf("add list member: %w", err)
 	}
-	hash, err := git.CreateCommitTree(workdir, memberRef+"\n", "")
-	if err != nil {
-		return fmt.Errorf("create list-member commit: %w", err)
-	}
-	return git.WriteRef(workdir, itemRef, hash)
+	return nil
 }
 
-// RemoveListMember removes a member ref from the list. Idempotent —
-// removing a nonexistent member is a no-op.
+// RemoveListMember tombstones a member ref of the list; a member that is not live is a no-op.
 func RemoveListMember(workdir, extension, name, memberRef string) error {
 	if memberRef == "" {
 		return nil
 	}
-	itemRef := itemRefPath(extension, name, memberRef)
-	if _, err := git.ReadRef(workdir, itemRef); err != nil {
-		return nil
+	if _, err := RemoveStateRef(workdir, itemRefPath(extension, name, memberRef)); err != nil {
+		return fmt.Errorf("remove list member: %w", err)
 	}
-	return git.DeleteRef(workdir, itemRef)
+	return nil
 }
 
-// DeleteList removes a list's metadata ref and all of its member refs.
+// DeleteList tombstones each live member ref of a list and then its _meta ref.
 func DeleteList(workdir, extension, name string) error {
 	for _, member := range readListMembers(workdir, extension, name) {
-		_ = RemoveListMember(workdir, extension, name, member)
+		if err := RemoveListMember(workdir, extension, name, member); err != nil {
+			return err
+		}
 	}
-	return git.DeleteRef(workdir, refPath(extension, name))
+	if _, err := RemoveStateRef(workdir, refPath(extension, name)); err != nil {
+		return fmt.Errorf("delete list: %w", err)
+	}
+	return nil
 }
 
 // FindListAdditionTime finds when a member was added by reading the item-ref's commit timestamp.
@@ -173,7 +157,7 @@ func FindListAdditionTime(workdir, extension, listName, targetURL string) (time.
 	return time.Time{}, "", false
 }
 
-// readListMetadata reads the metadata commit at the list's _meta ref, or nil when it does not resolve.
+// readListMetadata reads the metadata commit at the list's _meta ref, or nil when it does not resolve or is a tombstone.
 func readListMetadata(workdir, extension, name string) *ListData {
 	hash, err := git.ReadRef(workdir, refPath(extension, name))
 	if err != nil {
@@ -182,6 +166,9 @@ func readListMetadata(workdir, extension, name string) *ListData {
 	msg, err := git.GetCommitMessage(workdir, hash)
 	if err != nil {
 		slog.Debug("read list commit message", "error", err, "extension", extension, "name", name)
+		return nil
+	}
+	if strings.TrimSpace(msg) == "" {
 		return nil
 	}
 	var data ListData

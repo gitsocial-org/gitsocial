@@ -4,7 +4,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, THREAD_MAX_DEPTH, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, forkRefNames, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmParentHash, pmProgress, prFeedback, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, suggestionBody, topItemAuthors, walkHistory, parseRoute, SWIMLANE_FIELDS, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, THREAD_MAX_DEPTH, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmParentHash, pmProgress, prFeedback, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, suggestionBody, topItemAuthors, walkHistory, parseRoute, SWIMLANE_FIELDS, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -3888,15 +3888,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // FORKS_CAP is how many forks the config page shows before an expand control.
   const FORKS_CAP = 10;
 
-  // forksSection lists the registered forks, capped, with a Load all control; null when none.
+  // forksSection lists the live registered forks, capped, with a Load all control; the count is exact only after every fork ref is read, else "n+"; null when none.
   async function forksSection(ctx) {
-    // Only the displayed cap is hydrated up front; the count comes from the manifest alone.
-    const total = forkRefNames(await manifestFor(ctx)).length;
-    if (!total) return null;
     let forks = await loadForks(ctx, FORKS_CAP);
     if (!forks.length) return null;
+    const countLabel = (list) => list.complete && !list.failed ? String(list.length) : list.length + "+";
     const wrap = el("div", { class: "config-section" }, []);
-    const head = el("div", { class: "config-head" }, ["Forks (" + total + ")"]);
+    const head = el("div", { class: "config-head" }, ["Forks (" + countLabel(forks) + ")"]);
     wrap.append(head);
     const forkRow = (f) => {
       const row = el("div", { class: "tree-row" }, []);
@@ -3905,7 +3903,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       else row.append(el("span", { class: "mono selectable" }, [shown]));
       return row;
     };
-    if (total <= FORKS_CAP) {
+    if (forks.complete && !forks.failed && forks.length <= FORKS_CAP) {
       const list = el("div", { class: "tree-list" }, []);
       for (const f of forks) list.append(forkRow(f));
       wrap.append(list);
@@ -3916,7 +3914,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const list = el("div", { class: "tree-list contrib-scroll" }, []);
     const filter = el("input", { class: "contrib-filter", type: "text", placeholder: "Filter forks…", "aria-label": "Filter forks", autocomplete: "off", spellcheck: "false" }, []);
     filter.style.display = "none";
-    const toggle = el("button", { class: "load-more" }, ["Load all " + total + " forks"]);
+    const toggle = el("button", { class: "load-more" }, ["Load all forks"]);
     const note = el("div", { class: "meta" }, []);
     note.style.display = "none";
     const draw = () => {
@@ -3930,15 +3928,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     toggle.addEventListener("click", async () => {
       note.style.display = "none";
       if (!loaded) {
-        const restore = busyButton(toggle, total + " forks");
+        const restore = busyButton(toggle, "forks");
         let all = null;
         try { all = await loadForks(ctx); } catch (e) { all = null; }
         restore();
         if (all && all.length > forks.length) forks = all;
+        head.textContent = "Forks (" + countLabel(all || forks) + ")";
         if (!all || all.failed) {
           // Failed or partial: stay capped, say so, and keep the retry.
           note.textContent = all
-            ? "Could not load " + all.failed + " of " + total + " forks (the host may be rate limiting). Try again to fetch the rest."
+            ? "Could not load " + all.failed + " forks (the host may be rate limiting). Try again to fetch the rest."
             : "Loading the fork list failed (the host may be rate limiting). Try again.";
           note.style.display = "";
           draw();

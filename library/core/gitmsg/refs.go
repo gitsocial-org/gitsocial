@@ -2,6 +2,7 @@
 package gitmsg
 
 import (
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -126,6 +127,53 @@ func getRemoteGitMsgRefs(workdir, remote string) (map[string]string, error) {
 	return refs, nil
 }
 
+// FetchStateRefs fetches the state refs of remote into its tracking namespace and applies them to refs/gitmsg/*.
+func FetchStateRefs(workdir, remote string) error {
+	if err := git.FetchRefspec(workdir, remote, TrackingRefspec(remote)); err != nil {
+		return fmt.Errorf("fetch state refs: %w", err)
+	}
+	applyStateRefs(workdir, remote)
+	return nil
+}
+
+// applyStateRefs creates and fast-forwards each local state ref to its tracking ref, keeps a local tip that is ahead, and takes the remote tip in each other case.
+func applyStateRefs(workdir, remote string) {
+	prefix := TrackingRefPrefix(remote)
+	// --no-prune keeps the local-only state refs under fetch.prune; exit 1 is a refused ref, which the loop decides.
+	if _, err := git.ExecGit(workdir, []string{"fetch", "--no-prune", "--no-tags", "--no-write-fetch-head", ".", prefix + "*:refs/gitmsg/*"}); err != nil {
+		slog.Debug("fast-forward state refs", "remote", remote, "error", err)
+	}
+	out, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname) %(objectname)", prefix, "refs/gitmsg/"})
+	if err != nil {
+		slog.Warn("read state refs", "remote", remote, "error", err)
+		return
+	}
+	refs := parseRefOutput(out.Stdout)
+	for tracking, remoteTip := range refs {
+		name, ok := strings.CutPrefix(tracking, prefix)
+		if !ok {
+			continue
+		}
+		ref := "refs/gitmsg/" + name
+		localTip := refs[ref]
+		if localTip == remoteTip {
+			continue
+		}
+		if localTip != "" {
+			if _, err := git.ExecGit(workdir, []string{"merge-base", "--is-ancestor", remoteTip, localTip}); err == nil {
+				continue
+			}
+		}
+		if err := git.WriteRefFrom(workdir, ref, remoteTip, localTip); err != nil {
+			slog.Info("state ref not written, skipped", "ref", ref, "error", err)
+			continue
+		}
+		if localTip != "" {
+			slog.Warn("state ref diverged from the remote, took the remote tip", "ref", ref, "remote", remote, "dropped", localTip)
+		}
+	}
+}
+
 // parseRefOutput parses for-each-ref output into a map.
 func parseRefOutput(output string) map[string]string {
 	refs := make(map[string]string)
@@ -158,4 +206,47 @@ func parseRemoteOutput(output string) map[string]string {
 	}
 
 	return refs
+}
+
+// ReadStateRef returns the tip of a state ref, empty when the ref is absent, and whether its element is live: the tip has a message.
+func ReadStateRef(workdir, ref string) (string, bool) {
+	tip, err := git.ReadRef(workdir, ref)
+	if err != nil {
+		return "", false
+	}
+	msg, err := git.GetCommitMessage(workdir, tip)
+	if err != nil {
+		return tip, false
+	}
+	return tip, strings.TrimSpace(msg) != ""
+}
+
+// AddStateRef writes message to a state ref that is not live, on top of its tombstone, and reports whether it wrote.
+func AddStateRef(workdir, ref, message string) (bool, error) {
+	tip, live := ReadStateRef(workdir, ref)
+	if live {
+		return false, nil
+	}
+	return true, writeStateCommit(workdir, ref, message, tip)
+}
+
+// RemoveStateRef adds a tombstone, a commit with an empty message, to a live state ref and reports whether it wrote.
+func RemoveStateRef(workdir, ref string) (bool, error) {
+	tip, live := ReadStateRef(workdir, ref)
+	if !live {
+		return false, nil
+	}
+	return true, writeStateCommit(workdir, ref, "", tip)
+}
+
+// writeStateCommit points ref at a new empty-tree commit with message, on top of parent when it is set.
+func writeStateCommit(workdir, ref, message, parent string) error {
+	hash, err := git.CreateCommitTree(workdir, message, parent)
+	if err != nil {
+		return fmt.Errorf("create state commit: %w", err)
+	}
+	if err := git.WriteRef(workdir, ref, hash); err != nil {
+		return fmt.Errorf("write state ref: %w", err)
+	}
+	return nil
 }

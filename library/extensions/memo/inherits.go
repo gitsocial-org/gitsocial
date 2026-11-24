@@ -1,14 +1,4 @@
-// inherits.go - Per-project list of memo source repos this workspace inherits from.
-//
-// "Inherited" sources contribute memos that the project considers binding —
-// memos that govern this codebase's policies. Mirrors the per-element fork
-// layout (one ref per URL under refs/gitmsg/memo/inherits/<urlHash>) so
-// concurrent adds across clones don't collide.
-//
-// AddInherit also ensures the URL is in a managed `memo-inherits` social list
-// with --all-branches so the inherited memos are actually fetched. The
-// inherits ref set remains the source of truth for tier classification — the
-// list is a side-channel that drives the fetch pipeline.
+// inherits.go - Memo sources a workspace inherits from: one state ref per URL at refs/gitmsg/memo/inherits/<hash>, plus the managed list that fetches them
 package memo
 
 import (
@@ -20,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -64,54 +55,33 @@ func ListInherits(workdir string) []string {
 	return out
 }
 
-// AddInherit registers a memo source URL for the workspace and ensures the URL
-// is in the managed `memo-inherits` social list with --all-branches so fetch
-// picks up the source's gitmsg/memo commits. Idempotent.
-//
-// Returns true when the inherits ref was newly written, false when the URL was
-// already registered. List-side errors are logged but don't fail the call —
-// the inherits ref is the source of truth; the list is opportunistic plumbing.
+// AddInherit registers a memo source URL, true when it was not live, and adds it to the managed `memo-inherits` list; a list error is only logged.
 func AddInherit(workdir, url string) Result[bool] {
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+url)
 	}
-	ref := inheritRefPath(normalized)
-	alreadyInherited := false
-	if _, err := git.ReadRef(workdir, ref); err == nil {
-		alreadyInherited = true
-	}
-	if !alreadyInherited {
-		hash, err := git.CreateCommitTree(workdir, normalized+"\n", "")
-		if err != nil {
-			return result.Err[bool]("COMMIT_FAILED", fmt.Sprintf("create inherit ref: %s", err))
-		}
-		if err := git.WriteRef(workdir, ref, hash); err != nil {
-			return result.Err[bool]("REF_WRITE_FAILED", err.Error())
-		}
+	added, err := gitmsg.AddStateRef(workdir, inheritRefPath(normalized), normalized+"\n")
+	if err != nil {
+		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("add inherit: %s", err))
 	}
 	ensureInheritsListMember(workdir, normalized)
-	return result.Ok(!alreadyInherited)
+	return result.Ok(added)
 }
 
-// RemoveInherit deletes a memo source URL from both the inherits ref set and
-// the managed `memo-inherits` list. Idempotent.
+// RemoveInherit tombstones a memo source URL in the inherits ref set and removes it from the managed `memo-inherits` list. Idempotent.
 func RemoveInherit(workdir, url string) Result[bool] {
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Ok(false)
 	}
-	ref := inheritRefPath(normalized)
-	if _, err := git.ReadRef(workdir, ref); err != nil {
-		// Not in inherits — still try to clean up the list in case of partial state.
-		removeFromInheritsList(workdir, normalized)
-		return result.Ok(false)
+	removed, err := gitmsg.RemoveStateRef(workdir, inheritRefPath(normalized))
+	if err != nil {
+		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("remove inherit: %s", err))
 	}
-	if err := git.DeleteRef(workdir, ref); err != nil {
-		return result.Err[bool]("REF_DELETE_FAILED", err.Error())
-	}
+	// The list is cleaned up also when the inherit is not live, in case of partial state.
 	removeFromInheritsList(workdir, normalized)
-	return result.Ok(true)
+	return result.Ok(removed)
 }
 
 // ensureInheritsListMember adds the URL to the memo-inherits social list with
@@ -143,15 +113,14 @@ func removeFromInheritsList(workdir, normalizedURL string) {
 	}
 }
 
-// IsInherited reports whether the given URL is registered as an inherited
-// memo source for the workspace.
+// IsInherited reports whether the given URL has a live inherits ref in the workspace.
 func IsInherited(workdir, url string) bool {
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return false
 	}
-	_, err := git.ReadRef(workdir, inheritRefPath(normalized))
-	return err == nil
+	_, live := gitmsg.ReadStateRef(workdir, inheritRefPath(normalized))
+	return live
 }
 
 // InheritStatus is the last fetch of one inherited source, zero before its first fetch.

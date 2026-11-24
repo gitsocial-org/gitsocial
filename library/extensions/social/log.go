@@ -142,7 +142,7 @@ func detectLogEntryType(commit git.Commit, msg *protocol.Message, refMap map[str
 	// The ref shapes are the ones git.ListRefs returns, with refs/gitmsg/ trimmed.
 	if ref, ok := refMap[commit.Hash]; ok {
 		if strings.HasPrefix(ref, "social/lists/") {
-			if strings.Contains(commit.Message, "deleted") || strings.Contains(commit.Message, "remove") {
+			if strings.TrimSpace(commit.Message) == "" || strings.Contains(commit.Message, "deleted") || strings.Contains(commit.Message, "remove") {
 				return logTypeListDelete
 			}
 			return logTypeListCreate

@@ -367,6 +367,12 @@ func WriteRef(workdir, ref, value string) error {
 	return err
 }
 
+// WriteRefFrom points ref at value only while ref still points at old; an empty old requires an absent ref.
+func WriteRefFrom(workdir, ref, value, old string) error {
+	_, err := ExecGit(workdir, []string{"update-ref", ref, value, old})
+	return err
+}
+
 // GetCurrentBranch returns the name of the current branch.
 func GetCurrentBranch(workdir string) (string, error) {
 	return execGitSimple(workdir, []string{"rev-parse", "--abbrev-ref", "HEAD"})

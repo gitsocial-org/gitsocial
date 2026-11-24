@@ -385,8 +385,11 @@ async function rest() {
   const tagCards = (await GS.tagsView(refsCtx)).flatMap((n) => findClass(n, "card"));
   eq(tagCards.map((c) => parts(c)), [["avatar", "type-glyph", "meta", "card-head"]], "a tag card is the tagger's avatar, the glyph, the author line, then its head");
   eq(tagCards.map((c) => textOf(elems(c)[1])), ["⌗"], "the tag glyph is the sidebar's");
-  const listsCtx = { base: "http://bucket.test/repo/", walks: {}, manifest: Promise.resolve({ "refs/gitmsg/social/lists/friends/items/aaaaaaaaaaaa": sha40("4") }) };
+  const listsCtx = Object.assign(GS.newContext("http://bucket.test/repo/"), { manifest: Promise.resolve({ "refs/gitmsg/social/lists/friends/items/aaaaaaaaaaaa": sha40("4") }) });
+  listsCtx.objects.set(sha40("4"), { type: "commit", body: new TextEncoder().encode("tree " + sha40("5") + "\nauthor Ada <ada@example.com> 1750000000 +0000\n\nhttps://example.com/friend#branch:main") });
+  global.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
   const listCards = (await GS.listsView(listsCtx)).flatMap((n) => findClass(n, "card"));
+  global.fetch = realFetch;
   eq(listCards.map((c) => parts(c)), [["type-glyph", "card-head", "meta"]], "a list card is the glyph alone in its mark column, with no avatar");
 
   console.log("=== the state filter bar ===");

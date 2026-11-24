@@ -213,6 +213,15 @@ gg social list add curated "s3://$HOST/other-demo" -b main >/dev/null
 for i in $(seq 1 12); do
 	gg fork add "s3://$HOST/fork-$i" >/dev/null 2>&1 || true
 done
+# removed state refs: a member, a list and a fork whose ref tip is a tombstone,
+# which the site must not show (verify_pages.js, verify_site_features.js).
+gg social list add curated https://github.com/acme/removed -b main >/dev/null
+gg social list remove curated https://github.com/acme/removed >/dev/null
+gg social list create dropped -n "Dropped List" >/dev/null
+gg social list add dropped https://github.com/acme/dropped -b main >/dev/null
+gg social list delete dropped >/dev/null
+gg fork add "s3://$HOST/fork-removed" >/dev/null
+gg fork remove "s3://$HOST/fork-removed" >/dev/null
 
 # site customization: title, accent (light + dark), and a tiny 1x1 PNG favicon,
 # so the reader applies the overrides (verify_site_features.js customization checks). The favicon

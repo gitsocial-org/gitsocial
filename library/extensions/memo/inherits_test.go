@@ -1,0 +1,80 @@
+// inherits_test.go - Tests for the removal of a memo inherit as a tombstone
+package memo
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	bare := t.TempDir()
+	for _, step := range [][]string{{"-C", bare, "init", "--bare"}, {"-C", dir, "remote", "set-url", "origin", bare}} {
+		if _, err := git.ExecGit(dir, step); err != nil {
+			t.Fatalf("git %v: %v", step, err)
+		}
+	}
+	url := protocol.NormalizeURL("https://example.com/org-policies.git")
+	if r := AddInherit(dir, url); !r.Success {
+		t.Fatalf("AddInherit: %s", r.Error.Message)
+	}
+	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
+		t.Fatalf("Push() error = %v", err)
+	}
+
+	if r := RemoveInherit(dir, url); !r.Success || !r.Data {
+		t.Fatalf("RemoveInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
+	}
+	if IsInherited(dir, url) {
+		t.Error("IsInherited = true for a tombstone")
+	}
+	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
+		t.Fatalf("Push() error = %v", err)
+	}
+	if err := gitmsg.FetchStateRefs(dir, "origin"); err != nil {
+		t.Fatalf("FetchStateRefs() error = %v", err)
+	}
+
+	if IsInherited(dir, url) {
+		t.Error("IsInherited = true after push and fetch")
+	}
+	if listed := ListInherits(dir); len(listed) != 0 {
+		t.Errorf("ListInherits() = %v, want none", listed)
+	}
+	if r := RemoveInherit(dir, url); !r.Success || r.Data {
+		t.Errorf("second RemoveInherit: success=%v data=%v, want success=true data=false", r.Success, r.Data)
+	}
+}
+
+func TestAddInherit_afterRemoval(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	url := protocol.NormalizeURL("https://example.com/org-policies.git")
+	if r := AddInherit(dir, url); !r.Success {
+		t.Fatalf("AddInherit: %s", r.Error.Message)
+	}
+	if r := RemoveInherit(dir, url); !r.Success {
+		t.Fatalf("RemoveInherit: %s", r.Error.Message)
+	}
+
+	if r := AddInherit(dir, url); !r.Success || !r.Data {
+		t.Fatalf("second AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
+	}
+	if !IsInherited(dir, url) {
+		t.Error("IsInherited = false after a second add")
+	}
+	parent, err := git.GetCommitMessage(dir, inheritRefPath(url)+"^")
+	if err != nil {
+		t.Fatalf("read parent: %v", err)
+	}
+	if msg := strings.TrimSpace(parent); msg != "" {
+		t.Errorf("parent of the second add = %q, want the tombstone", msg)
+	}
+}

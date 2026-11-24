@@ -61,16 +61,8 @@ func SyncWorkspaceOrigin(workdir string, opts *Options, hooks []PostFetchHook) (
 	if originURL != "" {
 		// Always fetch default refspec (configured tracking branches)
 		fetchErr := git.FetchRemote(workdir, "origin", nil)
-		// Always fetch gitmsg refs (config, lists, extension branches)
-		if err := git.FetchRefspec(workdir, "origin", "+refs/gitmsg/*:refs/gitmsg/*"); err != nil {
+		if err := gitmsg.FetchStateRefs(workdir, "origin"); err != nil {
 			log.Debug("fetch gitmsg refs", "error", err)
-		}
-		// Mirror remote gitmsg state refs into the tracking namespace too, so
-		// the offline push preview can tell which local state refs (forks, config,
-		// lists, declines) are already on the remote. Without this every local
-		// state ref reads as unpushed, showing a spurious "Push 1 refs?".
-		if err := git.FetchRefspec(workdir, "origin", gitmsg.TrackingRefspec("origin")); err != nil {
-			log.Debug("fetch gitmsg tracking refs", "error", err)
 		}
 		// No leading "+": git creates missing gitmsg branches, fast-forwards the
 		// rest, and leaves a diverged local branch alone.

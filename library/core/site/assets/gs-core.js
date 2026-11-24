@@ -4722,44 +4722,55 @@
     try { const v = JSON.parse((msg || "").trim()); return (v && typeof v === "object") ? v : null; } catch { return null; }
   }
 
-  // loadListMeta resolves a list's _meta commit into its metadata object; {} when the ref is absent.
+  // loadListMeta resolves a list's _meta commit into its metadata object; {} when the ref is absent, null when the list is deleted (an empty message).
   async function loadListMeta(ctx, list) {
     if (!list.metaRef) return {};
     const sha = await refTip(ctx, list.metaRef);
     if (!sha) return {};
     const obj = await getStateObject(ctx, sha);
     if (!obj || obj.type !== "commit") return {};
-    return jsonCommitMessage(parseCommit(sha, obj.body).content) || {};
+    const content = parseCommit(sha, obj.body).content;
+    if (!content.trim()) return null;
+    return jsonCommitMessage(content) || {};
   }
 
-  // loadListMembers resolves a list's item refs into member ref strings, sorted.
+  // loadListMembers resolves a list's item refs into its live member ref strings, sorted.
   async function loadListMembers(ctx, list) {
     const out = [];
-    for (const ref of list.itemRefs) {
-      const sha = await refTip(ctx, ref);
-      if (!sha) continue;
-      const obj = await getStateObject(ctx, sha);
-      if (!obj || obj.type !== "commit") continue;
-      const member = parseCommit(sha, obj.body).content.trim();
-      if (member) out.push(member);
-    }
+    let i = 0;
+    const worker = async () => {
+      while (i < list.itemRefs.length) {
+        const sha = await refTip(ctx, list.itemRefs[i++]);
+        if (!sha) continue;
+        const obj = await getStateObject(ctx, sha);
+        if (!obj || obj.type !== "commit") continue;
+        const member = parseCommit(sha, obj.body).content.trim();
+        if (member) out.push(member);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, list.itemRefs.length) }, worker));
     out.sort();
     return out;
   }
 
-  // loadListsSummary returns every list in the bucket with its metadata and member count.
+  // loadListsSummary returns every list in the bucket that is not deleted, with its metadata and live member count.
   async function loadListsSummary(ctx) {
     const lists = enumerateLists(await manifestFor(ctx));
     const out = [];
-    for (const l of lists) out.push({ ext: l.ext, name: l.name, id: l.id, meta: await loadListMeta(ctx, l), count: l.itemRefs.length });
+    for (const l of lists) {
+      const meta = await loadListMeta(ctx, l);
+      if (meta) out.push({ ext: l.ext, name: l.name, id: l.id, meta, count: (await loadListMembers(ctx, l)).length });
+    }
     return out;
   }
 
-  // loadListDetail resolves one list by id with its resolved members; null when no such list exists.
+  // loadListDetail resolves one list by id with its live members; null when no such list exists or it is deleted.
   async function loadListDetail(ctx, id) {
     const l = enumerateLists(await manifestFor(ctx)).find((x) => x.id === id);
     if (!l) return null;
-    return { ext: l.ext, name: l.name, id: l.id, meta: await loadListMeta(ctx, l), members: await loadListMembers(ctx, l) };
+    const meta = await loadListMeta(ctx, l);
+    if (!meta) return null;
+    return { ext: l.ext, name: l.name, id: l.id, meta, members: await loadListMembers(ctx, l) };
   }
 
   // loadExtConfig resolves an extension's config ref into its JSON object; null when the ref is absent or unparseable.
@@ -4784,27 +4795,29 @@
       .sort();
   }
 
-  // loadForks resolves registered forks from the manifest, reading at most limit fork commits; a partial result carries a failed count, and a 403 rejects whole.
+  // loadForks reads the fork refs in name order until limit forks are live or failed; complete is true when every ref was read, a partial result carries a failed count, and a 403 rejects whole.
   async function loadForks(ctx, limit) {
     const manifest = await manifestFor(ctx);
     const refs = forkRefNames(manifest);
-    const chosen = limit == null ? refs : refs.slice(0, limit);
+    const cap = limit == null ? Infinity : limit;
     const out = [];
-    let i = 0, failed = 0;
+    let i = 0, failed = 0, pending = 0;
     const worker = async () => {
-      while (i < chosen.length) {
-        const sha = manifest[chosen[i++]];
+      while (i < refs.length && out.length + pending + failed < cap) {
+        const sha = manifest[refs[i++]];
+        pending++;
         let obj = null;
-        try { obj = await getStateObject(ctx, sha); } catch (e) { if (e && e.forbidden) throw e; failed++; continue; }
+        try { obj = await getStateObject(ctx, sha); } catch (e) { if (e && e.forbidden) throw e; failed++; continue; } finally { pending--; }
         if (!obj || obj.type !== "commit") continue;
         const c = parseCommit(sha, obj.body);
         const url = c.content.trim();
         if (url) out.push({ url, time: c.authorTime || 0 });
       }
     };
-    await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, chosen.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, cap, refs.length) }, worker));
     out.sort((a, b) => (b.time - a.time) || a.url.localeCompare(b.url));
     out.failed = failed;
+    out.complete = i >= refs.length;
     return out;
   }
 

@@ -368,13 +368,13 @@ func wrapCodePushError(remote, branch string, err error) error {
 	return fmt.Errorf("push %s: %w", branch, err)
 }
 
-// wrapStateRefPushError contextualizes a non-fast-forward rejection on the
-// bulk refs/gitmsg/* push so users know it's a state-ref conflict (two clones
-// wrote different content to the same per-element key) and not the kind of
-// divergence PushBranchWithMerge handles.
+// wrapStateRefPushError names the repair for a refused refs/gitmsg/* push: the fetch of origin applies state refs by rule, a different remote has only the forced fetch.
 func wrapStateRefPushError(remote string, err error) error {
 	msg := err.Error()
 	if strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") || strings.Contains(msg, "rejected") {
+		if remote == "origin" {
+			return fmt.Errorf("push refs: a state ref conflicts: run gitsocial fetch: %w", err)
+		}
 		return fmt.Errorf("push refs: a state ref conflicts: run git fetch %s +refs/gitmsg/*:refs/gitmsg/*: %w", remote, err)
 	}
 	return fmt.Errorf("push refs: %w", err)

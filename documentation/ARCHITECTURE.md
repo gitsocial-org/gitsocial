@@ -354,7 +354,23 @@ State refs under `refs/gitmsg/`:
 - `refs/gitmsg/review/merged/<hash>`: the merge head of a merged pull request, keyed by the 12-character hash of the pull request; `pr merge` writes it
 - `refs/gitmsg/<ext>/lists/<name>/_meta` and `.../items/<refHash>`: list metadata and one ref per member
 
-Each element has its own ref, so concurrent adds from several clones do not collide. Metadata is at `_meta`. Git refuses a child ref under a parent ref that has the same name.
+Each element has its own ref, so adds of different elements from several clones do not collide. Metadata is at `_meta`. Git refuses a child ref under a parent ref that has the same name.
+
+A list member, a list, a fork and a memo inherit are live when the tip of the ref has a message; `gitmsg.ReadStateRef` is the one test, and no reader uses the ref name alone. A removal adds a commit with an empty message, a tombstone, and the ref stays (GITMSG.md §2). `gitmsg.FetchStateRefs` fetches the state refs of a remote into `refs/gitsocial/tracking/<remote>/gitmsg/*`, the remote as last seen, and applies them to `refs/gitmsg/*`; the workspace fetch and `personal sync` call it for `origin`.
+
+| Rule | Test |
+|---|---|
+| A removed member, fork or inherit stays removed after a push and a fetch, and reaches a second clone | `TestRemoveListMember_survivesPushAndFetch`, `TestRemoveListMember_reachesSecondClone`, `TestRemoveFork_survivesPushAndFetch`, `TestRemoveInherit_survivesPushAndFetch` |
+| A second removal adds no commit | `TestRemoveListMember_idempotent` |
+| An add after a removal puts the element back, with the tombstone as parent | `TestAddListMember_afterRemoval`, `TestAddFork_afterRemoval`, `TestAddInherit_afterRemoval` |
+| An import does not add a removed fork again | `TestAddForks_keepsRemoval` |
+| A deleted list is in no list result, and its ID can be used again | `TestDeleteList_survivesPushAndFetch`, `TestCreateList_afterDelete` |
+| The push preview counts a removal as one ref | `TestGetPushPreview_countsRemoval` |
+| A fetch creates a missing state ref, fast-forwards one that is behind, and keeps one that is ahead | `TestFetchStateRefs_appliesByRule`, `TestSyncWorkspaceOrigin_keepsLocalAheadStateRef` |
+| A diverged state ref takes the remote tip, and the log names the dropped tip | `TestSyncWorkspaceOrigin_divergedStateRefTakesRemote` |
+| The fetch does not overwrite a state ref that changed after its read | `TestApplyStateRefs_skipsConcurrentWrite`, `TestWriteRefFrom_staleOldValue` |
+| `personal sync` pushes an unpushed settings change | `TestPersonalSync_localAheadConfig` |
+| The site app shows and counts only live lists, members and forks | `unit_state_tombstones.js` |
 
 Fork refs sit outside `refs/gitmsg/`, keyed by `fetch.URLHash` of the fork identity:
 

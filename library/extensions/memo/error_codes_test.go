@@ -161,7 +161,7 @@ func TestAddInherit_lockedRef(t *testing.T) {
 	}
 }
 
-// TestRemoveInherit_lockedRef asserts REF_DELETE_FAILED when the inherits ref cannot be deleted.
+// TestRemoveInherit_lockedRef asserts REF_WRITE_FAILED when the inherits ref cannot take its tombstone.
 func TestRemoveInherit_lockedRef(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
@@ -175,11 +175,11 @@ func TestRemoveInherit_lockedRef(t *testing.T) {
 	lockInheritRef(t, dir, url)
 
 	res := RemoveInherit(dir, url)
-	if res.Success || res.Error.Code != "REF_DELETE_FAILED" {
-		t.Errorf("RemoveInherit() over a locked ref = %+v, want REF_DELETE_FAILED", res)
+	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
+		t.Errorf("RemoveInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
 	if !IsInherited(dir, url) {
-		t.Error("the URL stopped being inherited after the failed ref delete")
+		t.Error("the URL stopped being inherited after the failed tombstone")
 	}
 }
 

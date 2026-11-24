@@ -1,11 +1,4 @@
-// forks.go - Fork registry stored as one ref per fork URL.
-//
-// Each registered fork lives at refs/gitmsg/core/forks/<urlHash>, where
-// urlHash is the first 12 hex chars of SHA-256(identity). The ref's commit
-// message is the address, the spelling the user gave, which is what git is
-// handed. This layout means concurrent `fork add` calls on different clones
-// either land on different refs (no collision) or on the same ref with
-// identical content (idempotent push).
+// forks.go - Fork registry: one state ref per fork at refs/gitmsg/core/forks/<hash>, whose message is the address
 package gitmsg
 
 import (
@@ -21,7 +14,7 @@ import (
 
 const forksRefPrefix = "refs/gitmsg/core/forks/"
 
-// ErrForkNotRegistered reports a URL with no ref under refs/gitmsg/core/forks/.
+// ErrForkNotRegistered reports a URL with no live ref under refs/gitmsg/core/forks/.
 var ErrForkNotRegistered = errors.New("fork not registered")
 
 // GetForks returns the identity of every fork registered in the workspace.
@@ -71,28 +64,20 @@ func forkAddressList(workdir string) []string {
 	return out
 }
 
-// AddFork registers a fork by its address, keyed by identity: re-adding any
-// spelling of a registered fork is a no-op. Two clones adding the same
-// spelling produce identical refs and don't conflict on push.
+// AddFork registers a fork by its address, keyed by identity; a live fork under that key is left as it is.
 func AddFork(workdir, forkURL string) error {
 	address := strings.TrimSpace(forkURL)
 	identity := protocol.NormalizeURL(address)
 	if identity == "" {
 		return fmt.Errorf("invalid fork URL: %q", forkURL)
 	}
-	ref := forkRefPath(identity)
-	if _, err := git.ReadRef(workdir, ref); err == nil {
-		return nil
+	if _, err := AddStateRef(workdir, forkRefPath(identity), address+"\n"); err != nil {
+		return fmt.Errorf("add fork: %w", err)
 	}
-	hash, err := git.CreateCommitTree(workdir, address+"\n", "")
-	if err != nil {
-		return fmt.Errorf("create fork ref commit: %w", err)
-	}
-	return git.WriteRef(workdir, ref, hash)
+	return nil
 }
 
-// AddForks registers multiple fork URLs and returns the count of new
-// additions. Existing forks are skipped (idempotent).
+// AddForks registers multiple fork URLs and returns the count of new additions; a fork with a ref, live or removed, is skipped.
 func AddForks(workdir string, forkURLs []string) (int, error) {
 	added := 0
 	for _, u := range forkURLs {
@@ -100,8 +85,7 @@ func AddForks(workdir string, forkURLs []string) (int, error) {
 		if identity == "" {
 			continue
 		}
-		ref := forkRefPath(identity)
-		if _, err := git.ReadRef(workdir, ref); err == nil {
+		if _, err := git.ReadRef(workdir, forkRefPath(identity)); err == nil {
 			continue
 		}
 		if err := AddFork(workdir, u); err != nil {
@@ -112,7 +96,7 @@ func AddForks(workdir string, forkURLs []string) (int, error) {
 	return added, nil
 }
 
-// RemoveFork removes a fork by deleting every ref whose address is a spelling of its identity.
+// RemoveFork tombstones every live fork ref whose address is a spelling of its identity.
 func RemoveFork(workdir, forkURL string) error {
 	identity := protocol.NormalizeURL(forkURL)
 	if identity == "" {
@@ -123,14 +107,14 @@ func RemoveFork(workdir, forkURL string) error {
 		return fmt.Errorf("%w: %s", ErrForkNotRegistered, forkURL)
 	}
 	for _, ref := range refs {
-		if err := git.DeleteRef(workdir, ref); err != nil {
-			return fmt.Errorf("delete fork ref: %w", err)
+		if _, err := RemoveStateRef(workdir, ref); err != nil {
+			return fmt.Errorf("remove fork: %w", err)
 		}
 	}
 	return nil
 }
 
-// forkRefsFor returns every fork ref whose address normalizes to the identity, a ref keyed under an older identity rule included.
+// forkRefsFor returns every live fork ref whose address normalizes to the identity, a ref keyed under an older identity rule included.
 func forkRefsFor(workdir, identity string) []string {
 	result, err := git.ExecGit(workdir, []string{
 		"for-each-ref",
