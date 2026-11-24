@@ -798,11 +798,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return clampNode(el("div", { class: "body body-md" }, [renderCommitBody(text)]));
   }
 
-  // cardBody returns the body a card shows under its title: the loaded body after the subject, else the index excerpt of the newest version that carries content.
+  // cardBody returns the body a card shows under its title: the loaded body after the subject, else the index excerpt of the latest version.
   function cardBody(item) {
     const body = subjectBody(item.content)[1];
     if (body) return body;
-    const own = (item.versions || []).map((v) => v.commit).filter((c) => c && c.subject).pop() || item.commit || {};
+    const own = (item.versions || []).map((v) => v.commit).filter(Boolean).pop() || item.commit || {};
     return own.excerpt || "";
   }
 

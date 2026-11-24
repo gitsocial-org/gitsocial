@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestFeedbackOperations(t *testing.T) {
@@ -436,5 +437,77 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 	}
 	if summary.ChangesRequested != 0 {
 		t.Errorf("ChangesRequested = %d, want 0", summary.ChangesRequested)
+	}
+}
+
+// TestApplyEdit_feedbackColumns checks that an edit of a feedback changes its feedback columns on the canonical row and keeps its pull request.
+func TestApplyEdit_feedbackColumns(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/test/edited"
+	prHash := "efpr12345678"
+	insertReviewTestCommit(t, repoURL, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	feedbackRow := func(r ReviewItem) ReviewItem {
+		r.RepoURL, r.Branch, r.Type = repoURL, reviewTestBranch, "feedback"
+		r.PullRequestRepoURL, r.PullRequestHash, r.PullRequestBranch = cache.ToNullString(repoURL), cache.ToNullString(prHash), cache.ToNullString(reviewTestBranch)
+		return r
+	}
+	if err := cache.InsertCommits([]cache.Commit{{
+		Hash: "effb12345678", RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Alice", AuthorEmail: "alice@t.com",
+		Message:   "Fix this\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"#commit:" + prHash + "@gitmsg/review\"; review-state=\"changes-requested\"; v=\"0.1.0\"",
+		Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "effb12345678", ReviewStateField: cache.ToNullString("changes-requested")}))
+	if err := cache.InsertCommits([]cache.Commit{{
+		Hash: "efed12345678", RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Alice", AuthorEmail: "alice@t.com",
+		Message:   "Fixed\n\nGitMsg: ext=\"review\"; type=\"feedback\"; edits=\"#commit:effb12345678@gitmsg/review\"; pull-request=\"#commit:" + prHash + "@gitmsg/review\"; review-state=\"approved\"; file=\"main.go\"; new-line=\"7\"; v=\"0.1.0\"",
+		Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: cache.ToNullString("approved"), File: cache.ToNullString("main.go"), NewLine: cache.ToNullInt64(7)}))
+	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: "efed12345678", Branch: reviewTestBranch}})
+
+	item, err := GetReviewItem(repoURL, "effb12345678", reviewTestBranch)
+	if err != nil {
+		t.Fatalf("GetReviewItem() error = %v", err)
+	}
+	if got := item.ReviewStateField.String; got != "approved" {
+		t.Errorf("review_state = %q, want approved from the edit", got)
+	}
+	if item.File.String != "main.go" || item.NewLine.Int64 != 7 {
+		t.Errorf("file = %q, new_line = %d, want main.go and 7 from the edit", item.File.String, item.NewLine.Int64)
+	}
+	if item.Type != "feedback" || item.PullRequestHash.String != prHash {
+		t.Errorf("type = %q, pull request = %q, want feedback on %s", item.Type, item.PullRequestHash.String, prHash)
+	}
+}
+
+// TestReviewSummary_editedVerdict checks that the review summary counts the verdict of the latest edit of a feedback.
+func TestReviewSummary_editedVerdict(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	created := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
+	if !created.Success {
+		t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
+	}
+	approved := ReviewStateApproved
+	if res := UpdateFeedback(dir, created.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
+		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+	}
+	prHash := protocol.ParseRef(pr.Data.ID).Value
+	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	if summary.Approved != 1 || summary.ChangesRequested != 0 {
+		t.Errorf("summary = %+v, want one approval and no change request", summary)
+	}
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	if got := batch[prHash]; got.Approved != 1 || got.ChangesRequested != 0 {
+		t.Errorf("batch summary = %+v, want one approval and no change request", got)
 	}
 }

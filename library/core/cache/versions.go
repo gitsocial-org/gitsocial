@@ -38,7 +38,7 @@ var editableExtensionTables = []struct {
 }{
 	{
 		table: "review_items",
-		cols:  "state, draft, base, base_tip, head, head_tip, depends_on, closes, reviewers",
+		cols:  "state, draft, base, base_tip, head, head_tip, depends_on, closes, reviewers, review_state, suggestion, commit_ref, file, old_line, new_line, old_line_end, new_line_end",
 		csvLinks: []csvLinkSpec{
 			{col: "reviewers", linkTable: "review_reviewers", valueCol: "email"},
 		},
@@ -66,20 +66,21 @@ func sameRepoEdits(join string) string {
 // latestEditFirst orders sameRepoEdits by the edit's time, then its live row, then the hash.
 var latestEditFirst = ` ORDER BY c.timestamp DESC, ` + LiveFirstOrder("c") + `, v.edit_hash DESC LIMIT 1`
 
-// applyEditToCanonical writes the resolved state of a canonical to each row of its hash; each field comes from the latest same-repo edit that carries it, else from the canonical.
+// applyEditToCanonical writes the resolved state of a canonical to each row of its hash from the latest same-repo edit; a field that the edit does not carry has no value.
 func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string) error {
 	var editRepoURL, editHash, editBranch string
 	var editMessage, editAuthorName, editAuthorEmail string
+	var editLabels sql.NullString
 	var editIsRetracted int
 	err := tx.QueryRow(`
 		SELECT v.edit_repo_url, v.edit_hash, c.branch,
 		       c.message, v.is_retracted,
 		       COALESCE(c.origin_author_name, c.author_name),
-		       COALESCE(c.origin_author_email, c.author_email)
+		       COALESCE(c.origin_author_email, c.author_email), c.labels
 		`+sameRepoEdits("")+latestEditFirst,
 		canonicalRepoURL, canonicalHash,
 	).Scan(&editRepoURL, &editHash, &editBranch, &editMessage, &editIsRetracted,
-		&editAuthorName, &editAuthorEmail)
+		&editAuthorName, &editAuthorEmail, &editLabels)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -104,20 +105,6 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 		editorEmailArg = editAuthorEmail
 	}
 
-	var labelsArg interface{}
-	var editLabels string
-	err = tx.QueryRow(`SELECT c.labels `+sameRepoEdits("")+` AND c.labels IS NOT NULL`+latestEditFirst,
-		canonicalRepoURL, canonicalHash).Scan(&editLabels)
-	switch {
-	case err == nil:
-		labelsArg = editLabels
-	case err != sql.ErrNoRows:
-		return fmt.Errorf("apply edit: find latest labels: %w", err)
-	default:
-		if msg := protocol.ParseMessage(canonicalMessage); msg != nil && msg.Header.Fields["labels"] != "" {
-			labelsArg = msg.Header.Fields["labels"]
-		}
-	}
 	if _, err := tx.Exec(`
 		UPDATE core_commits
 		SET has_edits = 1,
@@ -132,7 +119,7 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 		WHERE repo_url = ? AND hash = ?`,
 		editMessage, editorNameArg, editorEmailArg,
 		editRepoURL, editHash, editBranch,
-		editIsRetracted, labelsArg,
+		editIsRetracted, editLabels,
 		canonicalRepoURL, canonicalHash,
 	); err != nil {
 		return fmt.Errorf("apply edit: update canonical: %w", err)

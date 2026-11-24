@@ -212,6 +212,22 @@ console.log("=== parity invariant: an adopted copy's row and a cross-repository 
   eq(GS.resolveItems([edit]).length, 0, "a cross-repository edit is no item");
 }
 
+console.log("=== parity invariant: the resolved fields of an edited item ===");
+{
+  const E = FIX.editResolution;
+  const commits = E.commits.map((c) => GS.indexCommit({ sha: c.sha, author: "Ada", email: "ada@example.com", ts: c.ts, message: c.message }));
+  const items = GS.resolveItems(commits.slice().reverse());
+  // fields drops the ext and v keys, which the Go header keeps apart, and sorts the rest.
+  const fields = (h) => JSON.stringify(Object.entries(h).filter(([k]) => k !== "ext" && k !== "v").sort(([a], [b]) => (a < b ? -1 : 1)));
+  for (const c of E.expect) {
+    const it = items.find((i) => i.commit.hash === c.sha);
+    eq(it ? fields(it.header) : null, fields(c.header), c.name + ": header");
+    for (const k of E.probeKeys) eq(it ? it.header[k] : null, c.header[k], c.name + ": field " + k);
+    eq(it ? it.header.type : null, c.type, c.name + ": type");
+    eq(it ? GS.itemSubject(it) : null, c.subject, c.name + ": subject");
+  }
+}
+
 console.log("=== parity invariant: the home section's row count ===");
 eq(GS.HOME_ROWS, FIX.homeRows.limit, "the home section shows the fixture's row count");
 

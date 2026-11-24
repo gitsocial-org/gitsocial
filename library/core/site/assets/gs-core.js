@@ -1034,6 +1034,16 @@
   // ORIGIN_KEYS are the provenance fields fixed at import (GITMSG 1.9); an edit leaves them as the canonical set them.
   const ORIGIN_KEYS = ["origin-author-name", "origin-author-email", "origin-platform", "origin-time", "origin-url"];
 
+  // FIXED_KEYS are the fields an edit cannot change (GITMSG 1.5, 1.9): the type, the adoption, the relations that place an item and the origin. Mirrors sitePageFixedKeys in site_pages_html.go.
+  const FIXED_KEYS = ["type", "adopts", "original", "reply-to", "pull-request"].concat(ORIGIN_KEYS);
+
+  // fixedHeader returns a version's own header with the canonical's fixed fields in place of its own (GITMSG 1.5).
+  function fixedHeader(canonHeader, own) {
+    const h = Object.assign({}, own || {});
+    for (const k of FIXED_KEYS) { if (canonHeader[k] !== undefined) h[k] = canonHeader[k]; else delete h[k]; }
+    return h;
+  }
+
   // originHandle derives an @handle from an origin author email, mirroring protocol.OriginDisplayAuthor.
   function originHandle(email) {
     if (!email) return "";
@@ -1091,17 +1101,11 @@
   // buildVersions returns an item's ordered version list: the canonical first, then each edit oldest first.
   function buildVersions(canon, canonHeader, edits, author) {
     const canonEmail = effectiveAuthorEmail(canon, canonHeader);
-    const mergeHeader = (own) => {
-      const h = Object.assign({}, canonHeader, own || {});
-      for (const k of ORIGIN_KEYS) { if (canonHeader[k] !== undefined) h[k] = canonHeader[k]; else delete h[k]; }
-      return h;
-    };
     const out = [makeVersion(canon, Object.assign({}, canonHeader), false, author, canonEmail, "", effectiveTime(canon, canonHeader), canon.content)];
     for (const e of edits) {
       const editEmail = effectiveAuthorEmail(e, e.gitmsg);
       const editorName = eqFold(editEmail, canonEmail) ? "" : effectiveAuthor(e, e.gitmsg);
-      const content = e.content || canon.content;
-      out.push(makeVersion(e, mergeHeader(e.gitmsg), true, author, canonEmail, editorName, effectiveTime(e, e.gitmsg || {}), content));
+      out.push(makeVersion(e, fixedHeader(canonHeader, e.gitmsg), true, author, canonEmail, editorName, effectiveTime(e, e.gitmsg || {}), e.content));
     }
     return out;
   }
@@ -1127,17 +1131,15 @@
     for (const c of canonical) {
       const edit = editsFor.get(c.short);
       const canonHeader = c.gitmsg || {};
-      const header = Object.assign({}, canonHeader);
+      let header = Object.assign({}, canonHeader);
       let content = c.content, rawMessage = c.rawMessage, edited = false, retracted = false, editorName = "", editedTime = 0;
       if (edit) {
         edited = true;
         consumed.add(c.short);
-        Object.assign(header, edit.gitmsg);
-        // Origin provenance is fixed at import (GITMSG 1.9): keep the canonical's origin fields.
-        for (const k of ORIGIN_KEYS) { if (canonHeader[k] !== undefined) header[k] = canonHeader[k]; else delete header[k]; }
+        header = fixedHeader(canonHeader, edit.gitmsg);
         editedTime = effectiveTime(edit, edit.gitmsg || {});
         if (edit.gitmsg.retracted === "true") retracted = true;
-        if (edit.content) content = edit.content;
+        content = edit.content;
         // The raw view shows the commit whose content is displayed, the edit when one overrides the canonical.
         rawMessage = edit.rawMessage;
         // Show "edited by" only when the editor differs from the original author.
@@ -1426,12 +1428,9 @@
     const versions = item.versions || [];
     const commits = itemCommits(item);
     for (const c of commits) await hydrateCommit(ctx, c);
-    const canon = versions.length ? versions[0].commit : item.commit;
-    const canonContent = canon ? canon.content : "";
-    for (let i = 0; i < versions.length; i++) {
-      const vc = versions[i].commit;
-      versions[i].content = i === 0 ? canonContent : ((vc && vc.content) || canonContent);
-      if (vc) versions[i].rawMessage = vc.rawMessage;
+    for (const v of versions) {
+      v.content = (v.commit && v.commit.content) || "";
+      if (v.commit) v.rawMessage = v.commit.rawMessage;
     }
     if (versions.length) {
       const last = versions[versions.length - 1];
@@ -3268,7 +3267,7 @@
     return chips;
   }
 
-  // indexEntry finds an item's subject and type in the loaded items index of its extension, null when the index is not loaded or holds no entry; the newest version's subject wins, and the newest version that names a type gives the type.
+  // indexEntry finds an item's subject and type in the loaded items index of its extension, null when the index is not loaded or holds no entry; the newest version's subject wins, and the first version gives the type, else the newest version that names one.
   function indexEntry(ctx, ext, hash) {
     const idx = ctx && ctx.itemsIndex && ctx.itemsIndex[ext];
     if (!idx || !Array.isArray(idx.items) || !hash) return null;
@@ -3279,7 +3278,7 @@
         const key = h.edits && !refRepoUrl(h.edits) ? refHash(h.edits) : String(e.sha || "").slice(0, 12);
         if (!key) continue;
         if (!map.has(key)) map.set(key, { subject: h.retracted === "true" ? "" : subjectText(e.subject || ""), type: h.type || "" });
-        else if (!map.get(key).type) map.get(key).type = h.type || "";
+        else if ((!h.edits && h.type) || !map.get(key).type) map.get(key).type = h.type || "";
       }
       idx.subjects = { size: idx.items.length, map };
     }
@@ -4218,16 +4217,13 @@
   // SEARCH_HEADER_KEYS are the header fields a query is matched against, beyond subject, content and author.
   const SEARCH_HEADER_KEYS = ["labels", "tag", "version", "type", "state", "assignees"];
 
-  // itemSubject returns an item's display subject even before hydration, falling back to the metadata-index subject.
+  // itemSubject returns an item's display subject even before hydration, falling back to the metadata-index subject of the latest version.
   function itemSubject(item) {
     const content = stripLinkRefDefs(item.content || "").trim();
     if (content) { const nl = content.indexOf("\n"); return subjectText(nl < 0 ? content : content.slice(0, nl)); }
     const versions = item.versions || [];
-    for (let i = versions.length - 1; i >= 0; i--) {
-      const s = versions[i].commit && versions[i].commit.subject;
-      if (s) return s;
-    }
-    return (item.commit && item.commit.subject) || "";
+    const latest = versions.length ? versions[versions.length - 1].commit : item.commit;
+    return (latest && latest.subject) || "";
   }
 
   // searchableText builds the lowercased haystack an item is matched against.

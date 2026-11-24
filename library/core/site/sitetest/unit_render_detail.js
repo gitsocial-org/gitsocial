@@ -31,7 +31,7 @@ function commit(id, parent, when, message, fields) {
 }
 commit("d1", null, 1750000000, "Cache the walk\n\nThe first version of the body.", { ext: "pm", type: "issue", state: "open", labels: "kind/bug" });
 commit("d2", "d1", 1750000100, "v1.0", { ext: "pm", type: "milestone", state: "open", due: "2026-09-01" });
-commit("d3", "d2", 1750000200, "Cache the walk\n\nThe second version of the body.", { ext: "pm", state: "closed", edits: ref("d1", "pm") });
+commit("d3", "d2", 1750000200, "Cache the walk\n\nThe second version of the body.", { ext: "pm", state: "closed", labels: "kind/bug", edits: ref("d1", "pm") });
 commit("d4", "d3", 1750000300, "A child task", { ext: "pm", type: "issue", state: "closed", parent: ref("d1", "pm"), milestone: ref("d2", "pm") });
 commit("e1", null, 1750000400, "Release notes", { ext: "release", type: "release", tag: "v1.2", version: "1.2.0", artifacts: "gitsocial-linux.tar.gz,gitsocial-mac.tar.gz", "artifact-url": "https://example.com/dl", checksums: "SHA256SUMS", sbom: "sbom.json", "signed-by": "ada@example.com", "origin-platform": "github", "origin-url": "https://example.com/releases/9", "origin-author-name": "Ada Lovelace", "origin-time": "2026-01-02T03:04:05Z" });
 commit("f1", null, 1750000500, "A comment on the issue", { ext: "social", type: "comment", original: ref("d1", "pm") });
@@ -340,9 +340,9 @@ async function main() {
   tree("tc", [["100644", "notes.txt", "fc"]]);
   codeCommit("1d", "ac", "tc", 1750000250, "again");
   commit("1e", "1c", 1750001500, "Add world and again", { ext: "review", type: "pull-request", state: "open", base: "#branch:main", "base-tip": short("ab"), head: "#branch:feature", "head-tip": short("ac") });
-  commit("1f", "1e", 1750001600, "Add world and again", { ext: "review", "head-tip": short("1d"), edits: ref("1e", "review") });
+  commit("1f", "1e", 1750001600, "Add world and again", { ext: "review", state: "open", base: "#branch:main", "base-tip": short("ab"), head: "#branch:feature", "head-tip": short("1d"), edits: ref("1e", "review") });
   commit("2a", "1f", 1750001700, "Rebased since", { ext: "review", type: "pull-request", state: "open", base: "#branch:main", "base-tip": short("ab"), head: "#branch:feature", "head-tip": "0000abc" });
-  commit("2b", "2a", 1750001800, "Rebased since", { ext: "review", "head-tip": short("1d"), edits: ref("2a", "review") });
+  commit("2b", "2a", 1750001800, "Rebased since", { ext: "review", state: "open", base: "#branch:main", "base-tip": short("ab"), head: "#branch:feature", "head-tip": short("1d"), edits: ref("2a", "review") });
   const vCtx = Object.assign({}, prCtx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({
     "refs/heads/gitmsg/review": sha("2b"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("1d"),
   }) });

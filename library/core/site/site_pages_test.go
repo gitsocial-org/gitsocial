@@ -482,6 +482,33 @@ func TestSitePages_ThreadEditRetractResolution(t *testing.T) {
 	}
 }
 
+// TestSitePages_editAbsentFieldHasNoValue asserts a field an edit omits has no value on the pages (GITMSG.md 1.5): a ready pull request, a stable release, a cleared assignee.
+func TestSitePages_editAbsentFieldHasNoValue(t *testing.T) {
+	client, _ := testClient(t)
+	seedPagesConfig(t, client, pagesTestSite())
+	pr := seedExtMessages(t, client, "review", "", []pageMsgSpec{{msg: "Rework the walk\n\nbody\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; draft=\"true\"; base=\"#branch:main\"; head=\"#branch:walk\"; v=\"0.1.0\"", ts: 1000}})
+	seedExtMessages(t, client, "review", pr[0], []pageMsgSpec{{msg: "Rework the walk\n\nbody\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; edits=\"#commit:" + pr[0][:12] + "@gitmsg/review\"; state=\"open\"; base=\"#branch:main\"; head=\"#branch:walk\"; v=\"0.1.0\"", ts: 1100}})
+	rel := seedExtMessages(t, client, "release", "", []pageMsgSpec{{msg: "Ship it\n\nnotes\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v1.0.0\"; prerelease=\"true\"; v=\"0.1.0\"", ts: 1000}})
+	seedExtMessages(t, client, "release", rel[0], []pageMsgSpec{{msg: "Ship it\n\nnotes\n\nGitMsg: ext=\"release\"; type=\"release\"; edits=\"#commit:" + rel[0][:12] + "@gitmsg/release\"; tag=\"v1.0.0\"; v=\"0.1.0\"", ts: 1100}})
+	issue := seedExtMessages(t, client, "pm", "", []pageMsgSpec{{msg: "Crash on start\n\nbody\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; assignees=\"carol@example.com\"; v=\"0.1.0\"", ts: 1000}})
+	seedExtMessages(t, client, "pm", issue[0], []pageMsgSpec{{msg: "Crash on start\n\nbody\n\nGitMsg: ext=\"pm\"; type=\"issue\"; edits=\"#commit:" + issue[0][:12] + "@gitmsg/pm\"; state=\"open\"; v=\"0.1.0\"", ts: 1100}})
+	if pending, _ := buildPages(t, client); pending {
+		t.Fatal("unexpected pending")
+	}
+	if page := getKey(t, client, "i/"+pr[0][:12]+".html"); strings.Contains(page, ">draft<") || !strings.Contains(page, ">open<") {
+		t.Errorf("a pull request after the ready edit must show open and no draft:\n%s", page)
+	}
+	if list := getKey(t, client, "prs/index.html"); strings.Contains(list, ">draft<") {
+		t.Errorf("the pull request row must show no draft:\n%s", list)
+	}
+	if page := getKey(t, client, "i/"+rel[0][:12]+".html"); strings.Contains(page, "prerelease") || !strings.Contains(page, "v1.0.0") {
+		t.Errorf("a release edited to no prerelease must show a stable release:\n%s", page)
+	}
+	if page := getKey(t, client, "i/"+issue[0][:12]+".html"); strings.Contains(page, "chip-assignee") || !strings.Contains(page, "Crash on start") {
+		t.Errorf("an issue edited to no assignee must show none:\n%s", page)
+	}
+}
+
 func TestSitePages_ThreadCapTruncation(t *testing.T) {
 	client, _ := testClient(t)
 	seedPagesConfig(t, client, pagesTestSite())

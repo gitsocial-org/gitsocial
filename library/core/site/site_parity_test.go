@@ -422,6 +422,25 @@ type parityFixtures struct {
 	TreeIcons      []parityTreeIconCase                  `json:"treeIcons"`
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`
+	EditResolution parityEditResolution                  `json:"editResolution"`
+}
+
+// parityEditResolution is a set of messages with their edits and the resolved item each reader gives a first version.
+type parityEditResolution struct {
+	Commits []struct {
+		Ext     string `json:"ext"`
+		SHA     string `json:"sha"`
+		TS      int64  `json:"ts"`
+		Message string `json:"message"`
+	} `json:"commits"`
+	ProbeKeys []string `json:"probeKeys"`
+	Expect    []struct {
+		Name    string            `json:"name"`
+		SHA     string            `json:"sha"`
+		Type    string            `json:"type"`
+		Subject string            `json:"subject"`
+		Header  map[string]string `json:"header"`
+	} `json:"expect"`
 }
 
 // parityRouteTitleCase is one route, the site title and the subject of its item, and the <title> its page and the app give it.
@@ -610,6 +629,46 @@ func TestParityEditedMetaRow(t *testing.T) {
 	bit := sitePageEditedBit(it)
 	if bit.Text != "edited by Bob" || bit.Title != sitePagePreciseTime(edit.TS) {
 		t.Errorf("edited bit = %+v, want the editor's name and the edit's precise time", bit)
+	}
+}
+
+// TestParityEditResolution asserts the static pages resolve an edited item to the fields unit_parity.js asserts of the app: the latest edit's alone, the fixed fields the first version's.
+func TestParityEditResolution(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.EditResolution.Expect) == 0 {
+		t.Fatal("no edit resolution cases in parity fixtures")
+	}
+	msgs := map[string][]sitePageMsg{}
+	for _, c := range f.EditResolution.Commits {
+		msgs[c.Ext] = append(msgs[c.Ext], sitePageMsg{Ext: c.Ext, SHA: c.SHA, Short: c.SHA[:12], Idx: len(msgs[c.Ext]), TS: c.TS, Subject: subjectOf(c.Message), Message: c.Message, Header: protocol.ParseHeader(extractHeaderLine(c.Message))})
+	}
+	items := map[string]*sitePageItem{}
+	for _, roots := range buildSitePageThreads(msgs) {
+		for _, it := range roots {
+			items[it.Msg.SHA] = it
+		}
+	}
+	for _, c := range f.EditResolution.Expect {
+		t.Run(c.Name, func(t *testing.T) {
+			it := items[c.SHA]
+			if it == nil {
+				t.Fatal("no item for the first version")
+			}
+			if got := sitePageItemHeader(it); !maps.Equal(got, c.Header) {
+				t.Errorf("header = %v, want %v", got, c.Header)
+			}
+			for _, key := range f.EditResolution.ProbeKeys {
+				if got := pageItemField(it, key); got != c.Header[key] {
+					t.Errorf("field %s = %q, want %q", key, got, c.Header[key])
+				}
+			}
+			if got := pageItemType(it); got != c.Type {
+				t.Errorf("type = %q, want %q", got, c.Type)
+			}
+			if got, _ := protocol.SplitSubjectBody(pageItemBody(it)); got != c.Subject {
+				t.Errorf("subject = %q, want %q", got, c.Subject)
+			}
+		})
 	}
 }
 

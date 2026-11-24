@@ -9,6 +9,7 @@ package site
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -134,17 +135,17 @@ func pageDisplayAuthor(m *sitePageMsg) (name, email string) {
 	return name, email
 }
 
-// pageItemType returns an item's type from the canonical header, which an edit may omit, then the latest version, then the extension default.
+// pageItemType returns an item's type from the canonical header, which an edit cannot change, else the extension default.
 func pageItemType(it *sitePageItem) string {
-	if t := pageHeaderField(it.Msg, "type"); t != "" {
-		return t
-	}
-	return pageMsgType(it.Resolved)
+	return pageMsgType(it.Msg)
 }
 
-// pageItemField returns an item's resolved header field: the latest version wins, since a state transition is an edit.
+// pageItemField returns an item's resolved header field (GITMSG 1.5): a fixed field from the canonical, any other from the latest version alone; a retracted item keeps the canonical's under the retraction's.
 func pageItemField(it *sitePageItem, key string) string {
-	if v := pageHeaderField(it.Resolved, key); v != "" {
+	if slices.Contains(sitePageFixedKeys, key) {
+		return pageHeaderField(it.Msg, key)
+	}
+	if v := pageHeaderField(it.Resolved, key); v != "" || !it.Retracted {
 		return v
 	}
 	return pageHeaderField(it.Msg, key)

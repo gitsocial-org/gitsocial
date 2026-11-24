@@ -290,7 +290,7 @@ Every extension table is keyed by `(repo_url, hash, branch)` into `core_commits`
 - `release_items`, `release_sbom_cache`
 - `memo_items`
 
-`core_commits.edits` stores the raw header value; `core_commits_version` is authoritative by repository and hash. Use `cache.ResolveToCanonical` and `cache.GetLatestVersion`.
+An edit is a complete replacement (GITMSG.md §1.5): the cache, the static pages and the site app take each field of an edited item from its latest edit, and the fixed fields from its first version. `core_commits.edits` stores the raw header value; `core_commits_version` is authoritative by repository and hash. Use `cache.ResolveToCanonical` and `cache.GetLatestVersion`.
 
 Edit resolution applies only to same-repository edits (GITMSG.md §1.5), so a cross-repository edit is a proposal that has no effect until the owner accepts it. `proposals.Accept` writes an accepting edit: a same-repository edit of the owner that carries `accepts=<proposal>`. The accepting edit has priority in resolution, and its processing writes the `core_edit_acceptances` row. `proposals.Decline` publishes a marker at `refs/gitmsg/core/declines/*`. Both clear the marker of the proposer, and accept has priority over decline.
 
@@ -411,6 +411,8 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Lookup of a commit | by repository and hash, the live row first | `TestGetCommitOnAnyBranch_prefersLive` |
 | Reference target | matched by repository and hash, the live row first; the stored reference keeps its branch | `TestGetComments_movedCommit`, `TestRecount_movedTarget`, `TestGetTrailerRefsTo_branchlessTrailer`, `TestResolveRefLocation` |
 | Edit resolution | the canonical is matched by repository and hash, and its resolved state is on each row of the hash | `TestApplyEdit_everyRowOfTheHash`, `TestInsertCommits_editAppliesAcrossBranch`, `TestSyncWorkspace_editSurvivesMerge` |
+| Fields of an edited item | the fields and the content of the latest edit, and a field that it does not carry has no value; `type`, `adopts`, the origin fields, `original`, `reply-to` and `pull-request` are those of the first version | `TestApplyEdit_labelsFromLatestEdit`, `TestUpdateIssue_clearsLabels`, `TestApplyEdit_feedbackColumns`, `TestReviewSummary_editedVerdict`, `TestSitePages_editAbsentFieldHasNoValue`, `TestParityEditResolution`, `unit_edit_resolution.js` |
+| Edit writer | carries each field of the current version; `social edit` with no labels carries the labels | `TestEditPost_carriesLabels` |
 | Stale source | no mention notification, no trailer notification and no trailer reference | `TestMentionProvider_excludesStaleCommit`, `TestGetTrailerRefsTo_excludesStaleSource` |
 | Stale row | in no list, count or notification; a lookup by hash takes the live row first | `TestGetPMItems_excludesStaleCommit`, `TestGetPMItemByHashPrefix_liveFirst`, `TestNotifications_excludesStaleComment` |
 

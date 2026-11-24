@@ -159,6 +159,8 @@ Params:
 
 Result: `Post`
 
+The edit keeps the labels of the post.
+
 #### social.retractPost
 
 Params:

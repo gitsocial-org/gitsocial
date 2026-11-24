@@ -4175,3 +4175,52 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 // (TestGetPosts_threadRootNotInThread is in TestGetPostsIntegration group)
 
 // (TestGetLists_withData, TestAddRepositoryToList_emptyBranch are in TestListManagement group)
+
+// TestEditPost_carriesLabels checks that an edit with no labels from the caller carries the labels of the current version, and that an empty list clears them.
+func TestEditPost_carriesLabels(t *testing.T) {
+	t.Parallel()
+	workdir := cloneFixture(t)
+	labeledPost := func(text string) string {
+		t.Helper()
+		post := CreatePost(workdir, text, &CreatePostOptions{Labels: []string{"kind/b", "kind/a"}})
+		if !post.Success {
+			t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+		}
+		return post.Data.ID
+	}
+	edit := func(id, text string, opts *EditPostOptions) (string, bool) {
+		t.Helper()
+		res := EditPost(workdir, id, text, opts)
+		if !res.Success {
+			t.Fatalf("EditPost() failed: %s", res.Error.Message)
+		}
+		commit, err := git.GetCommit(workdir, protocol.ParseRef(res.Data.ID).Value)
+		if err != nil {
+			t.Fatalf("GetCommit(%s) error = %v", res.Data.ID, err)
+		}
+		msg := protocol.ParseMessage(commit.Message)
+		if msg == nil {
+			t.Fatalf("edit %s has no GitMsg header", res.Data.ID)
+		}
+		labels, ok := msg.Header.Fields["labels"]
+		return labels, ok
+	}
+	if labels, _ := edit(labeledPost("Kept labels"), "Kept labels, revised", nil); labels != "kind/a,kind/b" {
+		t.Errorf("edit labels = %q, want kind/a,kind/b", labels)
+	}
+	// A bare hash is the form that the CLI help shows.
+	if labels, _ := edit(protocol.ParseRef(labeledPost("Bare hash")).Value, "Bare hash, revised", nil); labels != "kind/a,kind/b" {
+		t.Errorf("edit by bare hash: labels = %q, want kind/a,kind/b", labels)
+	}
+	cleared := labeledPost("Cleared labels")
+	if labels, ok := edit(cleared, "Cleared labels, revised", &EditPostOptions{Labels: &[]string{}}); ok {
+		t.Errorf("edit labels = %q, want no labels field", labels)
+	}
+	item, err := GetSocialItemByRef(cleared, "")
+	if err != nil {
+		t.Fatalf("GetSocialItemByRef() error = %v", err)
+	}
+	if len(item.Labels) != 0 {
+		t.Errorf("resolved labels = %v, want none", item.Labels)
+	}
+}

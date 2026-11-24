@@ -26,7 +26,7 @@ gitsocial social edit <ref> "Updated text"
 gitsocial social retract <ref>
 ```
 
-The `original` of a comment is the root post of the thread, and a nested reply adds `reply-to` for its parent. Edits and retractions use core versioning, and the latest version has priority.
+The `original` of a comment is the root post of the thread, and a nested reply adds `reply-to` for its parent. Edits and retractions use core versioning, and the latest version has priority. `social edit` keeps the labels of the post; `--labels` replaces them, and `--labels ""` removes them.
 
 ## Blog
 

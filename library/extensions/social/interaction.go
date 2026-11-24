@@ -14,13 +14,14 @@ import (
 
 // resolveItem looks up a social item by ref from cache or workspace.
 func resolveItem(workdir, itemID string) *SocialItem {
-	item, _ := GetSocialItemByRef(itemID, "")
-	if item != nil {
-		return item
-	}
 	parsed := protocol.ParseRef(itemID)
 	if parsed.Value == "" {
 		return nil
+	}
+	// A bare hash and a workspace-relative ref name a commit of the workspace.
+	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, parsed.Branch)
+	if item, _ := GetSocialItemByRef(ref, gitmsg.ResolveRepoURL(workdir)); item != nil {
+		return item
 	}
 	branch := gitmsg.GetExtBranch(workdir, "social")
 	commit, err := git.GetCommit(workdir, parsed.Value)
@@ -66,7 +67,7 @@ func resolveItem(workdir, itemID string) *SocialItem {
 	if cacheBranch == "" {
 		cacheBranch = branch
 	}
-	item, _ = getCachedCommit(parsed.Repository, parsed.Value, cacheBranch)
+	item, _ := getCachedCommit(parsed.Repository, parsed.Value, cacheBranch)
 	return item
 }
 
@@ -332,7 +333,7 @@ func localItemRef(repoURL, hash, branch sql.NullString, workspaceURL string) str
 	return protocol.LocalizeRef(ref, workspaceURL)
 }
 
-// EditPostOptions configures post edits; a nil Labels keeps the canonical's labels.
+// EditPostOptions configures post edits; a nil Labels keeps the labels of the current version, and an empty one clears them.
 type EditPostOptions struct {
 	Labels *[]string
 }
@@ -373,8 +374,12 @@ func EditPost(workdir, targetPostID, newContent string, opts *EditPostOptions) R
 		"edits": editsRef,
 	}
 	addThreadFields(fields, targetItem, repoURL)
+	labels := targetItem.Labels
 	if opts != nil && opts.Labels != nil {
-		fields["labels"] = joinSocialLabels(*opts.Labels)
+		labels = *opts.Labels
+	}
+	if labelStr := joinSocialLabels(labels); labelStr != "" {
+		fields["labels"] = labelStr
 	}
 
 	header := protocol.Header{

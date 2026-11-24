@@ -953,19 +953,22 @@ func labelsOf(t *testing.T, repoURL, hash, branch string) (string, string) {
 	return got.column, got.linked
 }
 
-func TestApplyEdit_labelsFromLatestEditThatCarriesThem(t *testing.T) {
+func TestApplyEdit_labelsFromLatestEdit(t *testing.T) {
 	setupTestDB(t)
 	insertAt(t, "aabb00112233", "feature/x", withLabels("Original", "a", ""), 12)
 	insertAt(t, "ccdd44556677", "feature/x", withLabels("First edit", "b", "aabb00112233"), 13)
+	if column, linked := labelsOf(t, movedRepo, "aabb00112233", "feature/x"); column != "b" || linked != "b" {
+		t.Errorf("after the first edit: labels %q, linked %q, want b", column, linked)
+	}
 	insertAt(t, "eeff00112233", "feature/x", withLabels("Second edit", "", "aabb00112233"), 14)
 	insertAt(t, "aabb00112233", "main", withLabels("Original", "a", ""), 12)
 	markStale(t, "aabb00112233")
 	for _, branch := range []string{"feature/x", "main"} {
-		if column, linked := labelsOf(t, movedRepo, "aabb00112233", branch); column != "b" || linked != "b" {
-			t.Errorf("long-lived row on %s: labels %q, linked %q, want b from the first edit", branch, column, linked)
+		if column, linked := labelsOf(t, movedRepo, "aabb00112233", branch); column != "" || linked != "" {
+			t.Errorf("row on %s: labels %q, linked %q, want none from the second edit", branch, column, linked)
 		}
 		if _, _, resolved := readResolved(t, movedRepo, "aabb00112233", branch); !strings.HasPrefix(resolved.String, "Second edit") {
-			t.Errorf("long-lived row on %s: resolved %q, want the text of the second edit", branch, resolved.String)
+			t.Errorf("row on %s: resolved %q, want the text of the second edit", branch, resolved.String)
 		}
 	}
 
@@ -977,8 +980,8 @@ func TestApplyEdit_labelsFromLatestEditThatCarriesThem(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if column, linked := labelsOf(t, rebuilt, "aabb00112233", "main"); column != "b" || linked != "b" {
-		t.Errorf("rebuilt row: labels %q, linked %q, want b from the first edit", column, linked)
+	if column, linked := labelsOf(t, rebuilt, "aabb00112233", "main"); column != "" || linked != "" {
+		t.Errorf("rebuilt row: labels %q, linked %q, want none", column, linked)
 	}
 }
 

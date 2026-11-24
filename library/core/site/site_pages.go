@@ -4,6 +4,7 @@ package site
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -726,7 +727,7 @@ func siteItemCounts(roots map[string][]*sitePageItem) map[string]int {
 
 // sitePmGroupKey names the group a milestone or sprint belongs to: its origin URL, else its subject, else its hash. Mirrors dedupePmGroups in gs-render.js.
 func sitePmGroupKey(it *sitePageItem) string {
-	if u := pageItemField(it, "origin-url"); u != "" {
+	if u := cmp.Or(pageHeaderField(it.Resolved, "origin-url"), pageHeaderField(it.Msg, "origin-url")); u != "" {
 		return u
 	}
 	subject, _ := protocol.SplitSubjectBody(pageItemBody(it))

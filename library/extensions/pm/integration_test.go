@@ -59,6 +59,27 @@ func syncWorkspace(workdir string) error {
 
 // --- Issue CRUD ---
 
+// TestUpdateIssue_clearsLabels checks that an edit with an empty label list leaves the issue with no label.
+func TestUpdateIssue_clearsLabels(t *testing.T) {
+	t.Parallel()
+	workdir := cloneFixture(t)
+	created := CreateIssue(workdir, "Clear labels", "", CreateIssueOptions{Labels: []Label{{Scope: "priority", Value: "high"}}})
+	if !created.Success {
+		t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
+	}
+	none := []Label{}
+	if updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
+		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+	}
+	got := GetIssue(created.Data.ID)
+	if !got.Success {
+		t.Fatalf("GetIssue() failed: %s", got.Error.Message)
+	}
+	if len(got.Data.Labels) != 0 {
+		t.Errorf("Labels = %v, want none after the clear", got.Data.Labels)
+	}
+}
+
 func TestIssueCRUD(t *testing.T) {
 	t.Parallel()
 
