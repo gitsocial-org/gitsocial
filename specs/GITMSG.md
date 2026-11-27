@@ -110,7 +110,8 @@ Messages MAY be edited or retracted using the `edits` field. The original is the
 - Edits MUST be stored on the same branch as the original message
 - Edit commits MUST contain complete replacement content: a field that is absent from an edit has no value in the new version
 - An edit MUST carry `type` with the value of the original. An edit MAY omit `adopts`, which keeps the value of the original
-- Latest edit by timestamp is current version; tie-breaker: commit hash lexicographically descending
+- The latest edit by the author timestamp of its commit is the current version; tie-breaker: commit hash lexicographically descending
+- An edit whose original is not in the repository has no effect, and it is not a message of its own
 - `retracted="true"` marks a message as retracted, and implementations SHOULD hide a retracted message from normal views
 - Retracted messages MAY omit the `type` field
 
