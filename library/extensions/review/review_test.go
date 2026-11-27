@@ -923,3 +923,56 @@ func TestGetReviewConfig_stringTrue(t *testing.T) {
 		t.Error("RequireReview = false, want true for the string \"true\"")
 	}
 }
+
+// requireReviewPR creates a repository with require-review on and an open pull request of the feature branch with reviewers.
+func requireReviewPR(t *testing.T, reviewers []string) (string, string) {
+	t.Helper()
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	if err := SaveReviewConfig(dir, ReviewConfig{RequireReview: true}); err != nil {
+		t.Fatalf("SaveReviewConfig() failed: %v", err)
+	}
+	git.ExecGit(dir, []string{"checkout", "-b", "feature"})
+	git.CreateCommit(dir, git.CommitOptions{Message: "Feature commit", AllowEmpty: true})
+	git.ExecGit(dir, []string{"checkout", "main"})
+	created := CreatePR(dir, "Needs a review", "", CreatePROptions{Base: "main", Head: "feature", Reviewers: reviewers})
+	if !created.Success {
+		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
+	}
+	return dir, created.Data.ID
+}
+
+// TestMergePR_requireReviewEmailCase checks that an approval with a different case of the declared email allows the merge.
+func TestMergePR_requireReviewEmailCase(t *testing.T) {
+	dir, prID := requireReviewPR(t, []string{"Test@Test.com"})
+	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	res := MergePR(dir, prID, MergeStrategyFF)
+	if !res.Success {
+		t.Fatalf("MergePR() failed: %s", res.Error.Message)
+	}
+	if res.Data.State != PRStateMerged {
+		t.Errorf("State = %q, want merged", res.Data.State)
+	}
+}
+
+// TestMergePR_unknownStateKeepsBlock checks that a later feedback with an unknown review state does not remove a change request.
+func TestMergePR_unknownStateKeepsBlock(t *testing.T) {
+	dir, prID := requireReviewPR(t, nil)
+	git.ExecGit(dir, []string{"config", "user.email", "other@test.com"})
+	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	git.ExecGit(dir, []string{"config", "user.email", "test@test.com"})
+	if res := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateChangesRequested}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	nextSecond()
+	if res := CreateFeedback(dir, "A note", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewState("commented")}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	if res := MergePR(dir, prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+		t.Fatalf("MergePR() with a change request = %+v, want REVIEW_REQUIRED", res)
+	}
+}

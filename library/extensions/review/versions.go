@@ -234,7 +234,7 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 	latestHeadTip := versions[currentVersion].HeadTip
 
 	var reviews []VersionAwareReview
-	for _, info := range latestVerdicts(feedbackRes.Data) {
+	for _, info := range protocol.LatestVerdicts(feedbackRes.Data, feedbackVerdict) {
 		// Find which version was current when feedback was given
 		reviewedVersion := 0
 		for i, v := range versions {

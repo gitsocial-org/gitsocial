@@ -440,6 +440,17 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
 
+The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `protocol.LatestVerdicts`, with `protocol.ReviewerKey` for the email. `review.ComputeReviewSummary`, `review.GetVersionAwareReviews` and `siteVerdicts` of the static pages call it; the site app has one copy, `latestVerdicts` in `gs-core.js`, which the `reviewVerdicts` fixture holds equal. A caller passes no retracted review.
+
+| Rule | Test |
+|---|---|
+| Two emails that differ in case or in outer spaces are one reviewer | `TestLatestVerdicts`, `TestComputeReviewSummary_emailCase`, `TestGetVersionAwareReviews_emailCase` |
+| On equal times the review with the higher hash is the latest, for each order of the input | `TestLatestVerdicts`, `TestGetBatchReviewSummaries_tieByHash`, `TestSiteVerdicts_tieEachOrder` |
+| A `review-state` other than `approved` and `changes-requested` is no verdict | `TestLatestVerdicts`, `TestMergePR_unknownStateKeepsBlock` |
+| With `require-review` on, an approval under a different case of the email permits the merge | `TestMergePR_requireReviewEmailCase` |
+| The verdict of an edited review has the time of its first version | `TestReviewSummary_editedVerdictKeepsTime` |
+| The site app gives the same verdicts as the Go function | `TestParityReviewVerdicts`, `unit_parity.js` |
+
 ## TUI
 
 Two panels on Bubbletea: navigation on the left, content on the right. Keys are in [TUI-KEYS.md](TUI-KEYS.md), layouts in [TUI-DIAGRAMS.md](TUI-DIAGRAMS.md), the headless test suite in [TUI-TESTS.md](TUI-TESTS.md).

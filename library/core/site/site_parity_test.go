@@ -423,6 +423,19 @@ type parityFixtures struct {
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`
 	EditResolution parityEditResolution                  `json:"editResolution"`
+	ReviewVerdicts []parityReviewVerdictsCase            `json:"reviewVerdicts"`
+}
+
+// parityReviewVerdictsCase is a set of reviews and the state of the latest review of each reviewer key.
+type parityReviewVerdictsCase struct {
+	Name    string `json:"name"`
+	Reviews []struct {
+		Email string `json:"email"`
+		State string `json:"state"`
+		Time  int64  `json:"time"`
+		Hash  string `json:"hash"`
+	} `json:"reviews"`
+	Expect map[string]string `json:"expect"`
 }
 
 // parityEditResolution is a set of messages with their edits and the resolved item each reader gives a first version.
@@ -674,6 +687,29 @@ func TestParityEditResolution(t *testing.T) {
 			}
 			if got, _ := protocol.SplitSubjectBody(pageItemBody(it)); got != c.Subject {
 				t.Errorf("subject = %q, want %q", got, c.Subject)
+			}
+		})
+	}
+}
+
+// TestParityReviewVerdicts asserts protocol.LatestVerdicts gives the state of each reviewer that unit_parity.js asserts of the app.
+func TestParityReviewVerdicts(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.ReviewVerdicts) == 0 {
+		t.Fatal("no review verdict cases in parity fixtures")
+	}
+	for _, c := range f.ReviewVerdicts {
+		t.Run(c.Name, func(t *testing.T) {
+			verdicts := make([]protocol.Verdict, len(c.Reviews))
+			for i, r := range c.Reviews {
+				verdicts[i] = protocol.Verdict{Email: r.Email, State: r.State, Time: r.Time, Hash: r.Hash}
+			}
+			got := map[string]string{}
+			for key, v := range protocol.LatestVerdicts(verdicts, func(v protocol.Verdict) protocol.Verdict { return v }) {
+				got[key] = v.State
+			}
+			if !maps.Equal(got, c.Expect) {
+				t.Errorf("verdicts = %v, want %v", got, c.Expect)
 			}
 		})
 	}

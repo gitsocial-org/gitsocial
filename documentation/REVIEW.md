@@ -181,6 +181,7 @@ GitSocial does not dismiss feedback automatically.
 - Versions and review aggregation: [GITREVIEW.md §1.5](../specs/GITREVIEW.md#15-editing-and-retracting) and [§1.8](../specs/GITREVIEW.md#18-review-aggregation).
 - Errors when you apply a suggestion with `suggestion apply`, the TUI or RPC `review.applySuggestion`: `NOT_SUGGESTION`, `INVALID_PATH`, `PARSE_ERROR`, `FILE_ERROR`, `RANGE_ERROR`, `WRITE_ERROR`.
 - `review config set require-review true` makes approval a merge condition, so `pr merge` fails with `REVIEW_REQUIRED` until the latest feedback of each reviewer is `approved`.
+- A reviewer is one person by email, with no case. The latest feedback is the one with the later time, then the higher hash, and only `approved` and `changes-requested` count. An edit of a feedback changes its verdict and not its time.
 - `pr list` shows the pull requests of this repository, and the pull requests of [registered forks](CLI.md#gitsocial-fork) whose base is this repository.
 - Fork registrations are at `refs/gitmsg/core/forks/<urlHash>` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).
 - `gitsocial fetch` brings the head branch of each open fork pull request into the fork repository under the cache, at `refs/fork/<urlHash>/<branch>`, in the same fetch as the fork's `gitmsg/*` branches. A pull request first seen in a fetch gets its head in a second fetch of that fork.

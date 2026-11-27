@@ -511,3 +511,100 @@ func TestReviewSummary_editedVerdict(t *testing.T) {
 		t.Errorf("batch summary = %+v, want one approval and no change request", got)
 	}
 }
+
+// insertTestVerdict caches one feedback of email with a review state on the pull request prHash.
+func insertTestVerdict(t *testing.T, repoURL, prHash, hash, email, state string, ts time.Time) {
+	t.Helper()
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "R", AuthorEmail: email, Message: "review", Timestamp: ts}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := InsertReviewItem(ReviewItem{
+		RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+		ReviewStateField: cache.ToNullString(state),
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestComputeReviewSummary_emailCase checks that a declared reviewer is not pending after an approval with a different case of the email.
+func TestComputeReviewSummary_emailCase(t *testing.T) {
+	feedback := []Feedback{{ID: "#commit:aaaaaaaaaaaa@gitmsg/review", Author: Author{Email: "bob@example.com"}, ReviewState: ReviewStateApproved}}
+	summary := ComputeReviewSummary(feedback, []string{"Bob@Example.com"})
+	if summary.Pending != 0 || !summary.IsApproved {
+		t.Errorf("summary = %+v, want no pending reviewer and approved", summary)
+	}
+}
+
+// TestGetBatchReviewSummaries_tieByHash checks that the list and the detail summary take the review with the higher hash on equal times, for each order of insertion.
+func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/test/tie"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i, order := range [][2]string{{"approved", "changes-requested"}, {"changes-requested", "approved"}} {
+		prHash := []string{"tiepr0000001", "tiepr0000002"}[i]
+		insertReviewTestCommit(t, repoURL, prHash)
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		hashes := map[string]string{"approved": "tiea0000000" + prHash[11:], "changes-requested": "tieb0000000" + prHash[11:]}
+		for _, state := range order {
+			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
+		}
+		detail := GetReviewSummary(repoURL, prHash, reviewTestBranch, nil)
+		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}})[prHash]
+		for name, got := range map[string]ReviewSummary{"detail": detail, "batch": batch} {
+			if got.ChangesRequested != 1 || got.Approved != 0 || !got.IsBlocked {
+				t.Errorf("order %v: %s summary = %+v, want the change request of the higher hash", order, name, got)
+			}
+		}
+	}
+}
+
+// TestGetVersionAwareReviews_emailCase checks that two cases of one email give one row, with the latest verdict.
+func TestGetVersionAwareReviews_emailCase(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/test/vacase"
+	prHash := "0dacace00001"
+	insertReviewTestCommit(t, repoURL, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	insertTestVerdict(t, repoURL, prHash, "0dacacef0001", "Alice@T.com", "changes-requested", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
+	insertTestVerdict(t, repoURL, prHash, "0dacacef0002", "alice@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
+	res := GetVersionAwareReviews(t.TempDir(), repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
+	if !res.Success {
+		t.Fatalf("GetVersionAwareReviews() failed: %s", res.Error.Message)
+	}
+	if len(res.Data) != 1 || res.Data[0].State != ReviewStateApproved || res.Data[0].ReviewerEmail != "alice@t.com" {
+		t.Errorf("reviews = %+v, want one row with the approval of alice@t.com", res.Data)
+	}
+}
+
+// TestReviewSummary_editedVerdictKeepsTime checks that an edited review keeps the time of its first version.
+func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	first := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
+	if !first.Success {
+		t.Fatalf("CreateFeedback() failed: %s", first.Error.Message)
+	}
+	nextSecond()
+	if res := CreateFeedback(dir, "Still needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	nextSecond()
+	approved := ReviewStateApproved
+	if res := UpdateFeedback(dir, first.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
+		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+	}
+	prHash := protocol.ParseRef(pr.Data.ID).Value
+	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	if !summary.IsBlocked || summary.Approved != 0 {
+		t.Errorf("summary = %+v, want the later review of the first version time to block", summary)
+	}
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	if got := batch[prHash]; !got.IsBlocked || got.Approved != 0 {
+		t.Errorf("batch summary = %+v, want blocked", got)
+	}
+}

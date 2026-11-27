@@ -1802,18 +1802,18 @@ func siteCountChips(c siteEntryCounts) []sitePageChip {
 	return chips
 }
 
-// siteVerdicts counts the latest verdict of each reviewer among a pull request's replies. Mirrors loadInteractionCounts in gs-core.js.
+// siteVerdicts counts the latest verdict of each reviewer among a pull request's replies. Mirrors latestVerdicts in gs-core.js.
 func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
-	latest := map[string]*sitePageItem{}
+	var live []*sitePageItem
 	for _, r := range replies {
-		if r.Retracted || sitePageFeedbackVerdict(r) == "" {
-			continue
-		}
-		_, email := pageDisplayAuthor(r.Msg)
-		if prev := latest[strings.ToLower(email)]; prev == nil || pageEffectiveTime(r.Msg) >= pageEffectiveTime(prev.Msg) {
-			latest[strings.ToLower(email)] = r
+		if !r.Retracted {
+			live = append(live, r)
 		}
 	}
+	latest := protocol.LatestVerdicts(live, func(r *sitePageItem) protocol.Verdict {
+		_, email := pageDisplayAuthor(r.Msg)
+		return protocol.Verdict{Email: email, State: sitePageFeedbackVerdict(r), Time: pageEffectiveTime(r.Msg), Hash: r.Msg.SHA}
+	})
 	for _, r := range latest {
 		if sitePageFeedbackVerdict(r) == "approved" {
 			approved++

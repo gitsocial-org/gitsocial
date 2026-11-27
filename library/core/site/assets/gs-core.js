@@ -4154,25 +4154,20 @@
       else if (t === "quote") bump(orig, "quotes");
       else if (t === "comment" || h.original) bump(orig, "comments");
     }
-    // Latest verdict per PR and reviewer, so a re-review does not double-count, mirroring reviewSummary.
-    const verdicts = new Map();
+    // The feedback of each PR, so the latest verdict of a reviewer counts once.
+    const feedbackOf = new Map();
     for (const it of review) {
       const h = it.header || {};
       if ((h.type || "") !== "feedback") continue;
       const pr = anyRefHash(h["pull-request"]) || anyRefHash(h.original);
       if (!pr) continue;
       bump(pr, "comments");
-      const rs = h["review-state"];
-      if (rs !== "approved" && rs !== "changes-requested") continue;
-      const email = (effectiveAuthorEmail(it.commit, h) || "").toLowerCase();
-      const t = it.effectiveTime || (it.commit && it.commit.authorTime) || 0;
-      const key = pr + "\x00" + email;
-      const prev = verdicts.get(key);
-      if (!prev || t >= prev.time) verdicts.set(key, { pr, state: rs, time: t });
+      if (!feedbackOf.has(pr)) feedbackOf.set(pr, []);
+      feedbackOf.get(pr).push(it);
     }
-    for (const v of verdicts.values()) {
-      const r = counts.get(v.pr) || (counts.set(v.pr, { comments: 0, reposts: 0, quotes: 0, approved: 0, changesRequested: 0 }), counts.get(v.pr));
-      if (v.state === "approved") r.approved++; else r.changesRequested++;
+    for (const [pr, items] of feedbackOf) {
+      const r = counts.get(pr);
+      for (const v of latestVerdicts(items).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
     }
     ctx.interactionCounts = counts;
     return counts;
@@ -4599,24 +4594,36 @@
     return { all, file, nonFile };
   }
 
+  // reviewerKey is the key of a reviewer: the email in lower case with no outer spaces. Mirrors protocol.ReviewerKey.
+  function reviewerKey(email) { return (email || "").trim().toLowerCase(); }
+
+  // latestVerdicts maps each reviewer key to the state, time, hash and item of the latest review; the caller passes no retracted review. Mirrors protocol.LatestVerdicts.
+  function latestVerdicts(items) {
+    const latest = new Map();
+    for (const it of items) {
+      const state = it.header && it.header["review-state"];
+      if (state !== "approved" && state !== "changes-requested") continue;
+      const key = reviewerKey(effectiveAuthorEmail(it.commit, it.header));
+      const v = { state, time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "", item: it };
+      const prev = latest.get(key);
+      if (!prev || laterVersion({ authorTime: v.time, hash: v.hash }, { authorTime: prev.time, hash: prev.hash })) latest.set(key, v);
+    }
+    return latest;
+  }
+
   // reviewSummary aggregates a PR's feedback into review state, mirroring review.ComputeReviewSummary.
   function reviewSummary(feedbackItems, reviewers) {
-    const latestVerdict = new Map();
+    const latestVerdict = latestVerdicts(feedbackItems);
     const acted = new Map();
     for (const it of feedbackItems) {
-      const email = (effectiveAuthorEmail(it.commit, it.header) || "").toLowerCase();
-      const name = effectiveAuthor(it.commit, it.header);
+      const email = reviewerKey(effectiveAuthorEmail(it.commit, it.header));
       const t = it.effectiveTime || (it.commit && it.commit.authorTime) || 0;
       const a = acted.get(email);
-      if (!a || t >= a.time) acted.set(email, { name, time: t });
-      const rs = it.header && it.header["review-state"];
-      if (rs !== "approved" && rs !== "changes-requested") continue;
-      const prev = latestVerdict.get(email);
-      if (!prev || t >= prev.time) latestVerdict.set(email, { state: rs, time: t, name });
+      if (!a || t >= a.time) acted.set(email, { name: effectiveAuthor(it.commit, it.header), time: t });
     }
     let approved = 0, changesRequested = 0;
     for (const v of latestVerdict.values()) { if (v.state === "approved") approved++; else changesRequested++; }
-    const declared = (typeof reviewers === "string" ? reviewers.split(",") : (reviewers || [])).map((s) => (s || "").trim().toLowerCase()).filter(Boolean);
+    const declared = (typeof reviewers === "string" ? reviewers.split(",") : (reviewers || [])).map(reviewerKey).filter(Boolean);
     let pending = 0;
     for (const em of declared) if (!latestVerdict.has(em)) pending++;
     const chips = [];
@@ -5143,7 +5150,7 @@
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, adoptedOf,
     buildVersions, effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackLine, feedbackAnchorKey, feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback,
-    reviewSummary, suggestionBody,
+    reviewerKey, latestVerdicts, reviewSummary, suggestionBody,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, headerAction, itemActions, dropMergeCloses, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,

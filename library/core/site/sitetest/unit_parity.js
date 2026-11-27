@@ -229,6 +229,17 @@ console.log("=== parity invariant: the resolved fields of an edited item ===");
   }
 }
 
+console.log("=== parity invariant: the latest verdict of each reviewer ===");
+for (const c of FIX.reviewVerdicts) {
+  const items = c.reviews.map((r) => ({ commit: { hash: r.hash, short: r.hash.slice(0, 12), authorEmail: r.email, authorTime: r.time }, header: { type: "feedback", "review-state": r.state }, effectiveTime: r.time }));
+  const got = {};
+  for (const [key, v] of GS.latestVerdicts(items)) got[key] = v.state;
+  eq(JSON.stringify(got, Object.keys(got).sort()), JSON.stringify(c.expect, Object.keys(c.expect).sort()), c.name + ": the state of each reviewer");
+  const states = Object.values(c.expect);
+  const sum = GS.reviewSummary(items, Object.keys(c.expect).join(","));
+  eq(sum.approved + "/" + sum.changesRequested + "/" + sum.pending, states.filter((s) => s === "approved").length + "/" + states.filter((s) => s === "changes-requested").length + "/0", c.name + ": the detail summary counts each reviewer once");
+}
+
 console.log("=== parity invariant: the home section's row count ===");
 eq(GS.HOME_ROWS, FIX.homeRows.limit, "the home section shows the fixture's row count");
 

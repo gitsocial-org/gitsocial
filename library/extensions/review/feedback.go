@@ -167,23 +167,14 @@ func GetReviewSummary(prRepoURL, prHash, prBranch string, reviewers []string) Re
 	return ComputeReviewSummary(res.Data, reviewers)
 }
 
-// latestVerdicts keeps each author's newest feedback that carries a review state (GITREVIEW.md 1.8).
-func latestVerdicts(feedback []Feedback) map[string]Feedback {
-	latest := map[string]Feedback{}
-	for _, r := range feedback {
-		if r.ReviewState == "" {
-			continue
-		}
-		if prev, ok := latest[r.Author.Email]; !ok || r.Timestamp.After(prev.Timestamp) {
-			latest[r.Author.Email] = r
-		}
-	}
-	return latest
+// feedbackVerdict reads the reviewer, state, time and hash of a feedback for protocol.LatestVerdicts.
+func feedbackVerdict(f Feedback) protocol.Verdict {
+	return protocol.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
 }
 
 // ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice.
 func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary {
-	latestByAuthor := latestVerdicts(feedback)
+	latestByAuthor := protocol.LatestVerdicts(feedback, feedbackVerdict)
 	summary := ReviewSummary{}
 	for _, r := range latestByAuthor {
 		switch r.ReviewState {
@@ -194,7 +185,7 @@ func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary
 		}
 	}
 	for _, email := range reviewers {
-		if _, reviewed := latestByAuthor[email]; !reviewed {
+		if _, reviewed := latestByAuthor[protocol.ReviewerKey(email)]; !reviewed {
 			summary.Pending++
 		}
 	}
@@ -224,7 +215,7 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 		for _, k := range keys {
 			args = append(args, k.Hash)
 		}
-		query := `SELECT v.pull_request_hash, v.author_email, v.review_state, v.timestamp
+		query := `SELECT v.pull_request_hash, v.hash, v.author_email, v.review_state, v.timestamp
 			FROM review_items_resolved v
 			WHERE v.type = 'feedback'
 			  AND v.pull_request_hash IN (` + ph + `)
@@ -237,12 +228,12 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 		defer dbRows.Close()
 		grouped := map[string][]Feedback{}
 		for dbRows.Next() {
-			var prHash, authorEmail, reviewState string
+			var prHash, hash, authorEmail, reviewState string
 			var ts sql.NullString
-			if err := dbRows.Scan(&prHash, &authorEmail, &reviewState, &ts); err != nil {
+			if err := dbRows.Scan(&prHash, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err
 			}
-			f := Feedback{Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
+			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}

@@ -2104,6 +2104,19 @@ func TestSiteEntryTallies_countsFromTheIndex(t *testing.T) {
 	}
 }
 
+// TestSiteVerdicts_tieEachOrder asserts that on equal times the verdict with the higher hash counts, for each order of the replies.
+func TestSiteVerdicts_tieEachOrder(t *testing.T) {
+	verdict := func(digit, state string) *sitePageItem {
+		return pagesTestRoot("review", digit, "", map[string]string{"type": "feedback", "review-state": state})
+	}
+	low, high := verdict("1", "approved"), verdict("2", "changes-requested")
+	for _, replies := range [][]*sitePageItem{{low, high}, {high, low}} {
+		if approved, changes := siteVerdicts(replies); approved != 0 || changes != 1 {
+			t.Errorf("verdicts of %s first = %d approved, %d changes requested, want the change request of the higher hash", replies[0].Msg.Short, approved, changes)
+		}
+	}
+}
+
 // TestSitePages_threadReplyShape asserts a thread reply puts its chip row before its clamped text, a suggestion as a state chip, and no reply-to or suggestion bit on its author line.
 func TestSitePages_threadReplyShape(t *testing.T) {
 	pr := pagesTestRoot("review", "a", "Rework the walk", map[string]string{"type": "pull-request", "head": "#branch:feature", "base": "#branch:main"})
