@@ -97,12 +97,12 @@ func newReviewInitCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 
 			branch := review.ReviewBranch
-			revConfig := review.ReviewConfig{
-				Version: "0.1.0",
-			}
-			if err := review.SaveReviewConfig(cfg.WorkDir, revConfig); err != nil {
-				PrintError(cmd, "save review config: "+err.Error())
-				return exit(ExitError)
+			// An init of an initialized extension keeps its config.
+			if !gitmsg.IsExtInitialized(cfg.WorkDir, "review") {
+				if err := review.SaveReviewConfig(cfg.WorkDir, review.ReviewConfig{Version: "0.1.0"}); err != nil {
+					PrintError(cmd, "save review config: "+err.Error())
+					return exit(ExitError)
+				}
 			}
 
 			if cfg.JSONOutput {

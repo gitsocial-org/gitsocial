@@ -421,12 +421,19 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 ### Extension rules
 
 - Tables carry the `<ext>_` prefix and key into `core_commits` by `(repo_url, hash, branch)`.
-- Content is on `gitmsg/<ext>`, named by one constant per extension. Only `social` writes a configured branch, which its `init` records under the `branch` key and `gitmsg.GetExtBranch` reads back. Every config carries `version`, the key `IsExtInitialized` reads. A pm, review, release or memo processor skips a commit from any other branch.
+- Content is on `gitmsg/<ext>`, named by one constant per extension. Only `social` writes a configured branch, which its `init` records under the `branch` key and `gitmsg.GetExtBranch` reads back. Every config carries `version`, the key `IsExtInitialized` reads. `gitmsg.SetExtConfigValue` stores `true` and `false` as JSON booleans and each other value as a string, and an `init` of an initialized extension writes no config. A pm, review, release or memo processor skips a commit from any other branch.
 - An extension joins the fetch in `library/client`, which lists every extension's `Processors`, `SyncWorkspaceBatch` and `BackfillSpec`. `pm`, `release` and `review` name their own `Processors` again in their `FetchRepository`, which serves the `--repo` form of a CLI list command.
 - An extension has eleven imports: `cache`, `fetch`, `git`, `gitmsg`, `log`, `notifications`, `protocol`, `result` and `settings`, plus `social` for comments and `tui/tuicore` for its navigation items; `review` also imports `site` for the fork pull request seam. It registers a notification provider with `notifications.RegisterProvider`.
 - `core/search` names the table of each extension itself, in `query.go` and `group.go`, and `core/cache` names them in `analytics.go`, `clear.go`, `commits.go`, `stats.go` and `versions.go`. `notifications` uses a registration in place of names. A sixth extension must edit both packages; do not change this asymmetry before a sixth extension exists.
 - Core tables are read-only for extensions; use the cache APIs.
 - Known limits: `storage.GetStorageDir` hashes only the URL, so one URL on two branches has one storage directory. Check `meta.HasCommits` before you read timestamps.
+
+| Rule | Test |
+|---|---|
+| `config set` with `true` or `false` stores a JSON boolean | `TestSetExtConfigValue_boolean` |
+| After `review config set require-review true`, a merge with no approving review is refused | `TestMergePR_requireReviewFromConfigSet` |
+| A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
+| A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
 
 ## TUI
 

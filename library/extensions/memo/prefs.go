@@ -43,6 +43,9 @@ func SaveConfig(workdir string, cfg Config) error {
 // InitProject sets up the project-tier memo branch on the workspace.
 // Idempotent: re-running on an already-initialized workspace is a no-op.
 func InitProject(workdir string) Result[bool] {
+	if gitmsg.IsExtInitialized(workdir, "memo") {
+		return result.Ok(true)
+	}
 	if err := SaveConfig(workdir, DefaultConfig()); err != nil {
 		return result.Err[bool]("PROJECT_INIT_FAILED", err.Error())
 	}

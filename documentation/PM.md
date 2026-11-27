@@ -11,7 +11,7 @@ gitsocial pm init
 gitsocial pm config get|set|list
 ```
 
-`init` is idempotent. It creates `refs/gitmsg/pm/config` and the `gitmsg/pm` branch.
+`init` is idempotent. It creates `refs/gitmsg/pm/config` and the `gitmsg/pm` branch. A second `init` keeps the config, and `--framework` then changes only the framework.
 
 ## Issues
 

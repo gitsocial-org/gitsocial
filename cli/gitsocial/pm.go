@@ -143,24 +143,28 @@ func newPMInitCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
-			// Save PM config with framework
-			pmConfig := pm.PMConfig{
-				Version:   "0.1.0",
-				Framework: framework,
+			// An init of an initialized extension writes only the framework, when given or absent.
+			if !gitmsg.IsExtInitialized(cfg.WorkDir, "pm") {
+				if err := pm.SavePMConfig(cfg.WorkDir, pm.PMConfig{Version: "0.1.0", Framework: framework}); err != nil {
+					PrintError(cmd, "save pm config: "+err.Error())
+					return exit(ExitError)
+				}
+			} else if cmd.Flags().Changed("framework") || pm.GetPMConfig(cfg.WorkDir).Framework == "" {
+				if err := gitmsg.SetExtConfigValue(cfg.WorkDir, "pm", "framework", framework); err != nil {
+					PrintError(cmd, "save pm config: "+err.Error())
+					return exit(ExitError)
+				}
 			}
-			if err := pm.SavePMConfig(cfg.WorkDir, pmConfig); err != nil {
-				PrintError(cmd, "save pm config: "+err.Error())
-				return exit(ExitError)
-			}
+			current := pm.GetPMConfig(cfg.WorkDir).Framework
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{
 					"status":    "initialized",
 					"branch":    branch,
-					"framework": framework,
+					"framework": current,
 				})
 			} else {
-				PrintSuccess(cmd, fmt.Sprintf("GitPM initialized (branch: %s, framework: %s)", branch, framework))
+				PrintSuccess(cmd, fmt.Sprintf("GitPM initialized (branch: %s, framework: %s)", branch, current))
 			}
 			return nil
 		},

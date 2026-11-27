@@ -304,6 +304,30 @@ func TestSetExtConfigValue(t *testing.T) {
 	}
 }
 
+// TestSetExtConfigValue_boolean checks that true and false are stored as JSON booleans and other text as a string.
+func TestSetExtConfigValue_boolean(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	for _, tt := range []struct {
+		value string
+		want  interface{}
+	}{{"true", true}, {"false", false}, {"yes", "yes"}} {
+		if err := SetExtConfigValue(dir, "review", "require-review", tt.value); err != nil {
+			t.Fatalf("SetExtConfigValue(%q) error = %v", tt.value, err)
+		}
+		config, err := ReadExtConfig(dir, "review")
+		if err != nil {
+			t.Fatalf("ReadExtConfig() error = %v", err)
+		}
+		if got := config["require-review"]; got != tt.want {
+			t.Errorf("after set %q, stored value = %#v, want %#v", tt.value, got, tt.want)
+		}
+		if got, ok := GetExtConfigValue(dir, "review", "require-review"); !ok || got != tt.value {
+			t.Errorf("after set %q, GetExtConfigValue() = %q, %v, want %q, true", tt.value, got, ok, tt.value)
+		}
+	}
+}
+
 func TestSetExtConfigValue_existing(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

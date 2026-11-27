@@ -380,9 +380,8 @@ func GetReleaseConfig(workdir string) ReleaseConfig {
 	if v, ok := configMap["version"].(string); ok {
 		config.Version = v
 	}
-	if v, ok := configMap["require-signature"].(bool); ok {
-		config.RequireSignature = v
-	}
+	// A config written before booleans were typed holds the string "true".
+	config.RequireSignature = fmt.Sprint(configMap["require-signature"]) == "true"
 	if v, ok := configMap["checksum-algorithm"].(string); ok {
 		config.ChecksumAlgorithm = v
 	}

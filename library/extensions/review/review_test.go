@@ -912,3 +912,14 @@ func TestReviewConfig(t *testing.T) {
 		}
 	})
 }
+
+// TestGetReviewConfig_stringTrue checks that the string "true" of an older config turns the gate on.
+func TestGetReviewConfig_stringTrue(t *testing.T) {
+	dir := initTestRepo(t)
+	if err := gitmsg.WriteExtConfig(dir, "review", map[string]interface{}{"version": "0.1.0", "require-review": "true"}); err != nil {
+		t.Fatalf("WriteExtConfig() error = %v", err)
+	}
+	if !GetReviewConfig(dir).RequireReview {
+		t.Error("RequireReview = false, want true for the string \"true\"")
+	}
+}

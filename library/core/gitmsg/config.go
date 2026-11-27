@@ -119,14 +119,21 @@ func GetExtConfigValue(workdir, ext, key string) (string, bool) {
 	}
 }
 
-// SetExtConfigValue sets a single config value for an extension.
+// SetExtConfigValue sets a single config value for an extension; true and false are stored as JSON booleans.
 func SetExtConfigValue(workdir, ext, key, value string) error {
 	config, _ := ReadExtConfig(workdir, ext)
 	if config == nil {
 		config = make(map[string]interface{})
 	}
 
-	config[key] = value
+	switch value {
+	case "true":
+		config[key] = true
+	case "false":
+		config[key] = false
+	default:
+		config[key] = value
+	}
 
 	return WriteExtConfig(workdir, ext, config)
 }

@@ -95,12 +95,12 @@ func newReleaseInitCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 
 			branch := release.ReleaseBranch
-			relConfig := release.ReleaseConfig{
-				Version: "0.1.0",
-			}
-			if err := release.SaveReleaseConfig(cfg.WorkDir, relConfig); err != nil {
-				PrintError(cmd, "save release config: "+err.Error())
-				return exit(ExitError)
+			// An init of an initialized extension keeps its config.
+			if !gitmsg.IsExtInitialized(cfg.WorkDir, "release") {
+				if err := release.SaveReleaseConfig(cfg.WorkDir, release.ReleaseConfig{Version: "0.1.0"}); err != nil {
+					PrintError(cmd, "save release config: "+err.Error())
+					return exit(ExitError)
+				}
 			}
 
 			if cfg.JSONOutput {

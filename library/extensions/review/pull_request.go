@@ -736,9 +736,8 @@ func GetReviewConfig(workdir string) ReviewConfig {
 	if v, ok := configMap["version"].(string); ok {
 		config.Version = v
 	}
-	if v, ok := configMap["require-review"].(bool); ok {
-		config.RequireReview = v
-	}
+	// A config written before booleans were typed holds the string "true".
+	config.RequireReview = fmt.Sprint(configMap["require-review"]) == "true"
 	return config
 }
 

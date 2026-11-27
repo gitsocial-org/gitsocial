@@ -68,3 +68,31 @@ func TestFormatTipStaleMarker(t *testing.T) {
 		})
 	}
 }
+
+// TestMergePR_requireReviewFromConfigSet checks that config set turns the merge gate on.
+func TestMergePR_requireReviewFromConfigSet(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "config", "set", "require-review", "true")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Needs a review", "--base", "main", "--head", "feature-merge")
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "merge", prID)
+	if code != ExitError {
+		t.Fatalf("pr merge with no review: exit %d, want %d\n%s%s", code, ExitError, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "require-review is on") {
+		t.Errorf("pr merge stderr = %q, want the require-review refusal", stderr)
+	}
+}
+
+// TestReviewInit_keepsConfig checks that a second init keeps the keys of the config.
+func TestReviewInit_keepsConfig(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "config", "set", "require-review", "true")
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	if got := strings.TrimSpace(mustRunCLI(t, dir, cacheDir, "review", "config", "get", "require-review")); got != "true" {
+		t.Errorf("review config get require-review = %q, want true", got)
+	}
+}
