@@ -105,6 +105,13 @@ Implementations SHOULD derive pull request review state from `feedback` commits 
 - If any reviewer's latest review has `review-state="changes-requested"`, the pull request SHOULD be considered blocked
 - If all reviewers' latest reviews have `review-state="approved"`, the pull request SHOULD be considered approved
 
+A review is a `feedback` message whose current version [[GITMSG.md §1.5](GITMSG.md#15-versioning)] has `review-state="approved"` or `review-state="changes-requested"` and is not retracted. For this section:
+
+- Two reviews are of the same reviewer when their author emails are equal, compared without case. The author email of a review is `origin-author-email` of its original if present, else the author email of the commit of its original
+- The time of a review is `origin-time` of its original if present, else the author timestamp of the commit of its original. An edit changes the state of a review and not its time
+- The latest review of a reviewer is the review with the latest time; tie-breaker: commit hash of the original lexicographically descending
+- A pull request is approved when it has one or more reviews, it is not blocked, and each email in `reviewers` has a latest review
+
 Implementations MAY enforce additional merge requirements via configuration.
 
 ## 2. Configuration
