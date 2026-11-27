@@ -53,7 +53,8 @@ gitsocial release artifacts push <version> <file...> [--remote <name>]
 ```
 
 - Uploads the files to `artifacts/<version>/<name>` on the s3 push remote and removes a leading `v` from the version. A second push of a version overwrites its objects.
-- If the version is not a prerelease and is newer than the version in `artifacts/latest.txt`, or that file does not exist, the command writes it to `latest.txt`, which install scripts read.
+- If the version is not a prerelease and is higher than the version in `artifacts/latest.txt`, or that file does not exist, the command writes it to `latest.txt`, which install scripts read. A prerelease is a version with a `-` suffix, or a release whose record has `--prerelease`. Build metadata after `+` does not count in the comparison.
+- The `latest` chip of the site names the same release: the highest stable version by number, not the newest by time.
 - If the release of the version has no `artifact-url`, the command sets it to the site `url` of the remote plus `artifacts/<version>`, and fails if the site has no `url`. When no release has the version, the command skips this step.
 - Version objects are immutable and `latest.txt` is `no-cache` ([S3.md](S3.md#cache-policy)).
 

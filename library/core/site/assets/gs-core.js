@@ -4903,11 +4903,24 @@
     };
   }
 
-  // latestReleaseVersion returns the newest release's version/tag label, or "".
+  // stableVersion returns the numeric parts of a release version with no prerelease suffix, without its build metadata; null otherwise. Mirrors parseSemver in release/artifacts_push.go.
+  function stableVersion(version) {
+    const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(version || "").split("+")[0]);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+  }
+
+  // latestReleaseVersion returns the label of the latest release: the highest stable version by number, as artifacts/latest.txt has it; with no such version, the newest release that is not a prerelease; else "".
   function latestReleaseVersion(releaseItems) {
-    const rels = (releaseItems || []).filter((i) => (i.header && i.header.type) === "release");
-    if (!rels.length) return "";
-    const top = rels.slice().sort((a, b) => b.effectiveTime - a.effectiveTime)[0];
+    const rels = (releaseItems || []).filter((i) => (i.header && i.header.type) === "release" && i.header.prerelease !== "true");
+    let top = null, topParts = null;
+    for (const r of rels) {
+      const parts = stableVersion(r.header.version);
+      if (!parts) continue;
+      const d = topParts ? (parts[0] - topParts[0] || parts[1] - topParts[1] || parts[2] - topParts[2]) : 1;
+      if (d > 0 || (d === 0 && r.effectiveTime > top.effectiveTime)) { top = r; topParts = parts; }
+    }
+    if (!top) top = rels.filter((r) => !r.header.version).sort((a, b) => b.effectiveTime - a.effectiveTime)[0];
+    if (!top) return "";
     const h = top.header || {};
     return h.version ? ("v" + h.version) : (h.tag || "");
   }

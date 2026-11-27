@@ -66,6 +66,14 @@ eq("memos", st.memos, 1);
 eq("lrv-ver", GS.latestReleaseVersion([{header:{type:"release",version:"1.2.0"},effectiveTime:1},{header:{type:"release",version:"1.3.0"},effectiveTime:2}]), "v1.3.0");
 eq("lrv-tag", GS.latestReleaseVersion([{header:{type:"release",tag:"nightly"},effectiveTime:5}]), "nightly");
 eq("lrv-none", GS.latestReleaseVersion([]), "");
+// The latest release is the highest stable version by number, not the newest by time.
+const rel = (version, time, extra) => ({ header: Object.assign({ type: "release", version }, extra || {}), effectiveTime: time });
+eq("lrv-suffix", GS.latestReleaseVersion([rel("1.3.0", 1), rel("1.4.0-beta.1", 2)]), "v1.3.0");
+eq("lrv-field", GS.latestReleaseVersion([rel("1.3.0", 1), rel("1.4.0", 2, { prerelease: "true" })]), "v1.3.0");
+eq("lrv-old-line", GS.latestReleaseVersion([rel("1.10.0", 1), rel("1.9.1", 2)]), "v1.10.0");
+eq("lrv-build", GS.latestReleaseVersion([rel("1.3.0", 2), rel("1.4.0+build.5", 1)]), "v1.4.0+build.5");
+eq("lrv-only-pre", GS.latestReleaseVersion([rel("1.0.0-rc.1", 1)]), "");
+eq("lrv-no-version", GS.latestReleaseVersion([rel("1.3.0", 1), { header: { type: "release", tag: "nightly" }, effectiveTime: 9 }]), "v1.3.0");
 
 // forkRefNames (manifest fork refs, valid shas only, sorted)
 const fman = {

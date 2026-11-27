@@ -36,7 +36,8 @@ type ArtifactPushResult struct {
 
 // PushArtifacts uploads a release's artifact files to the s3 remote's bucket
 // at artifacts/<version>/<basename> (remote "" resolves like `gitsocial push`),
-// advances artifacts/latest.txt when the version is a newer non-prerelease,
+// advances artifacts/latest.txt when the version is a newer non-prerelease
+// (no version suffix, and no prerelease mark on its record),
 // and sets artifact-url on the version's release record when the record exists
 // without one. Re-pushing a version overwrites its objects.
 func PushArtifacts(workdir, version string, filePaths []string, remote string) Result[ArtifactPushResult] {
@@ -72,8 +73,11 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 		return result.Err[ArtifactPushResult]("NO_SITE_URL", fmt.Sprintf("no site url for remote %q: run gitsocial config site set url <url>", remote))
 	}
 	baseURL := siteURL + objstore.ArtifactsPrefix + version
+	// A release that its record marks as a prerelease does not become the latest.
+	record := findReleaseRecord(version)
+	prerelease := record != nil && record.Prerelease && record.RepoURL == gitmsg.ResolveRepoURL(workdir)
 	advanced, err := objstore.PushArtifactObjects(remoteURL, objstore.HelperEnvFromOS(), version, files, func(current string) bool {
-		return shouldAdvanceLatest(current, version)
+		return !prerelease && shouldAdvanceLatest(current, version)
 	})
 	if err != nil {
 		return result.Err[ArtifactPushResult]("UPLOAD_FAILED", err.Error())
@@ -160,9 +164,10 @@ func shouldAdvanceLatest(current, version string) bool {
 }
 
 // parseSemver splits a bare semver string into its numeric parts and
-// prerelease suffix; ok is false when the shape is not
-// `major.minor.patch[-suffix]`.
+// prerelease suffix, without its build metadata; ok is false when the shape
+// is not `major.minor.patch[-suffix][+build]`.
 func parseSemver(v string) (parts [3]int, pre string, ok bool) {
+	v, _, _ = strings.Cut(v, "+")
 	base, pre, _ := strings.Cut(v, "-")
 	fields := strings.Split(base, ".")
 	if len(fields) != 3 {

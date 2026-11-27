@@ -38,6 +38,8 @@ func TestShouldAdvanceLatest(t *testing.T) {
 		{"prerelease over missing never advances", "", "1.0.0-beta.1", false},
 		{"unparsable pushed version", "1.0.0", "latest", false},
 		{"current with trailing newline", "1.4.1\n", "1.4.2", true},
+		{"build metadata is ignored", "1.4.1", "1.4.2+build.5", true},
+		{"equal apart from build metadata", "1.4.2+a", "1.4.2+b", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,6 +222,39 @@ func TestPushArtifacts_integration(t *testing.T) {
 			t.Fatalf("push without site url = %+v, want NO_SITE_URL failure", res)
 		}
 	})
+}
+
+// TestPushArtifacts_prereleaseRecordKeepsLatest: a release that its record marks as a prerelease does not advance latest.txt.
+func TestPushArtifacts_prereleaseRecordKeepsLatest(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	stub := &artifactStub{objs: map[string][]byte{}}
+	srv := httptest.NewServer(stub)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	git.ExecGit(workdir, []string{"remote", "add", "site", "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/bucket/repo"})
+	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
+	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")
+	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+		t.Fatalf("CreateRelease: %s", res.Error.Message)
+	}
+	if res := PushArtifacts(workdir, "1.0.0", []string{path}, "site"); !res.Success || !res.Data.LatestAdvanced {
+		t.Fatalf("stable push = %+v, want latest.txt advanced", res)
+	}
+	if res := CreateRelease(workdir, "v1.1.0", "", CreateReleaseOptions{Tag: "v1.1.0", Version: "1.1.0", Prerelease: true}); !res.Success {
+		t.Fatalf("CreateRelease: %s", res.Error.Message)
+	}
+	res := PushArtifacts(workdir, "1.1.0", []string{path}, "site")
+	if !res.Success {
+		t.Fatalf("PushArtifacts: %s", res.Error.Message)
+	}
+	if res.Data.LatestAdvanced {
+		t.Error("a prerelease record advanced latest.txt")
+	}
+	if body, _ := stub.object("bucket/repo/artifacts/latest.txt"); body != "1.0.0\n" {
+		t.Errorf("latest.txt = %q, want the stable 1.0.0", body)
+	}
 }
 
 func TestArtifacts_externalStorageFallback(t *testing.T) {
