@@ -152,14 +152,15 @@ The tokens are declared once, in `pages-core.css`; `site_pages_tokens_test.go` f
 ## Testing
 
 ```bash
-scripts/site-test.sh                                              # the browser battery
+scripts/site-test.sh                                              # the full battery
+scripts/site-test.sh --unit                                       # the unit suites only; the gate runs them
 go test -tags sitetest -timeout 30m ./library/core/site/      # the same from go test; skipped without node
 bin/locals3 -root <dir>                                           # serve a pushed site locally, see S3.md
 GS_STYLES_UPDATE=1 node library/core/site/sitetest/verify_styles.js   # recapture the style baselines
 go test -tags sitetest -run TestSiteShapeGoldens ./library/core/site/ -update   # regenerate the goldens
 ```
 
-- The harness is `library/core/site/sitetest/`. The browser suite runs at release, and no test in `go test ./...` covers the browser side.
+- The harness is `library/core/site/sitetest/`. The gate runs the `unit_*` suites, which need no fixture, no server and no Chrome, in each tier. The `verify_*` suites run at release, and no test in `go test ./...` covers the browser side.
 - Every suite but `verify_styles.js` runs under a DOM shim. `verify_styles.js` drives a real Chrome, compares computed styles and structure on eleven routes in both themes to `sitetest/styles/`, and checks that the main routes fit a 390 px viewport.
 - `shapes.sh` builds six repository-shape fixtures: a non-`main` default branch, an `.mdx` docs site, an empty repository, code only, a 6,000-file tree, binary and LFS objects. `TestSiteShapeGoldens` compares their screenshots at 1280 and 390 px to `sitetest/goldens/`.
 - `chrome.js` finds Chrome from a `CHROME` override or a list of absolute paths. Without Chrome the style suite and the goldens skip; `release.sh` fails in its first step when it cannot find Chrome.

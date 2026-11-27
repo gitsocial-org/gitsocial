@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check.sh - the gate: prose check, import graph, go vet, golangci-lint, go test, coverage floors.
+# check.sh - the gate: prose check, import graph, go vet, golangci-lint, go test, site unit suites, coverage floors.
 #
 # Usage:
 #   scripts/check.sh --quick       # push tier: every test except those guarded by GITSOCIAL_TEST_FULL
@@ -35,9 +35,9 @@ die() { printf '\n\033[31mFAILED at %s\033[0m\n' "$*" >&2; exit 1; }
 
 # Only the full tier runs the coverage stage, so the stage count differs by tier.
 if $QUICK; then
-	last=4
-else
 	last=5
+else
+	last=6
 fi
 
 log "0/$last scripts/prose-check.sh"
@@ -76,8 +76,15 @@ else
 	[ ${#TEST_ARGS[@]} -gt 0 ] || TEST_ARGS=(./...)
 	"$root/scripts/test.sh" "${TEST_ARGS[@]}" -coverpkg=./... -coverprofile="$coverdir/coverage.out" || die "go test"
 	"$root/scripts/coverage.sh" --merge "$coverdir/coverage.out" || die "coverage merge"
+fi
 
-	log "5/$last scripts/coverage.sh --check"
+log "5/$last scripts/site-test.sh --unit"
+command -v node >/dev/null 2>&1 || die "site unit suites (node not on PATH: brew install node)"
+"$root/scripts/site-test.sh" --unit || die "site unit suites"
+info "site unit suites green"
+
+if ! $QUICK; then
+	log "6/$last scripts/coverage.sh --check"
 	"$root/scripts/coverage.sh" --check "$coverdir/coverage.out" || die "coverage"
 fi
 

@@ -46,7 +46,7 @@ scripts/check.sh                            # the full tier
 git config core.hooksPath scripts/hooks     # install the pre-push hook, once per clone
 ```
 
-[TESTING.md](TESTING.md) has the six stages and the failures of each, the guarded tests, the coverage ratchet with child processes, the environment variables and the artifact paths. Each baseline is a ratchet: a count can go down but not up, and `--update` accepts a lower count.
+[TESTING.md](TESTING.md) has the seven stages and the failures of each, the guarded tests, the coverage ratchet with child processes, the environment variables and the artifact paths. Each baseline is a ratchet: a count can go down but not up, and `--update` accepts a lower count.
 
 ### Design notes
 

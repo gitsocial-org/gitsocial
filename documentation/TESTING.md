@@ -10,7 +10,7 @@ GitSocial tests run through the gate, `scripts/check.sh`, in two tiers, and thro
 
 | Tier | Command | Runs |
 |---|---|---|
-| quick, the push tier | `scripts/check.sh --quick` | stages 0 to 4, every test except the guarded ones |
+| quick, the push tier | `scripts/check.sh --quick` | stages 0 to 5, every test except the guarded ones |
 | full | `scripts/check.sh` | the same stages with the guarded tests, then the coverage floors |
 
 ```bash
@@ -22,7 +22,7 @@ git config core.hooksPath scripts/hooks     # install the pre-push hook, once pe
 GITSOCIAL_SKIP_GATE=1 git push              # skip the gate once
 ```
 
-A missing `golangci-lint` fails unless `--skip-lint` is passed. Install golangci-lint v2 or newer; a v1 binary refuses `.golangci.yml`, which is `version: "2"`.
+A missing `golangci-lint` fails unless `--skip-lint` is passed. A missing `node` fails stage 5, and no flag permits it. Install golangci-lint v2 or newer; a v1 binary refuses `.golangci.yml`, which is `version: "2"`.
 
 ```bash
 brew install golangci-lint
@@ -33,7 +33,7 @@ go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 
 ## Stages
 
-The full tier runs six stages, the quick tier the first five.
+The full tier runs seven stages, the quick tier the first six.
 
 | Stage | Command | Fails on |
 |---|---|---|
@@ -42,7 +42,8 @@ The full tier runs six stages, the quick tier the first five.
 | 2 | `go vet -tags bench ./...` | a vet finding |
 | 3 | `golangci-lint run --build-tags bench ./...` | a lint finding |
 | 4 | `scripts/test.sh ./...` | a failing test; the full tier adds `-coverpkg=./...` and writes the profile |
-| 5 | `scripts/coverage.sh --check` | a package more than 2.0 points under `scripts/coverage-baseline.txt`; the full tier only |
+| 5 | `scripts/site-test.sh --unit` | a failing `unit_*` suite of the site app, or no `node` on the PATH; the suites need no fixture, no server and no Chrome |
+| 6 | `scripts/coverage.sh --check` | a package more than 2.0 points under `scripts/coverage-baseline.txt`; the full tier only |
 
 Stage 1 reads the core stack sentence from [ARCHITECTURE.md](ARCHITECTURE.md#layers), and fails when that sentence names a `core` package that does not exist or misses one that does.
 
@@ -93,7 +94,7 @@ A bare run sets `GITSOCIAL_TEST_FULL=1` itself, so its figures include the guard
 |---|---|
 | the race detector, the browser suite and the vulnerability scan, at release | `scripts/release.sh vX.Y.Z` |
 | the vulnerability scan alone, which needs the network and downloads the module | `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` |
-| the browser site suite | `scripts/site-test.sh`, or `go test -tags sitetest -timeout 30m ./library/core/site/` |
+| the full site battery, the unit suites and the browser suites | `scripts/site-test.sh`, or `go test -tags sitetest -timeout 30m ./library/core/site/` |
 | the reader assets' per-file function coverage | `scripts/site-coverage.sh` |
 | the 100k-row thread benchmark | `go test -tags bench -run '^$' -bench . ./library/extensions/social/` |
 | one package with streamed per-test progress | `scripts/test.sh -run TestSmoke ./library/tui/test/` |

@@ -2,7 +2,8 @@
 //
 // One tier, self-contained: DOM-free unit suites plus suites that drive the
 // showcase fixture this runner builds (fixture.sh) and serves (serve.js) on an
-// ephemeral port. Exits nonzero on any suite failure.
+// ephemeral port. Exits nonzero on any suite failure. With --unit it runs only
+// the unit suites, with no fixture and no server.
 const { spawn, spawnSync } = require("child_process");
 const path = require("path");
 
@@ -100,7 +101,20 @@ function summarize(title, results) {
   return bad;
 }
 
+// runUnit runs the suites that need no fixture and no server; the gate calls it.
+function runUnit() {
+  const results = DEFAULT.filter((f) => f.startsWith("unit_")).map((f) => {
+    const r = runSuite(f, "");
+    if (!r.ok) process.stdout.write(r.out);
+    return r;
+  });
+  const bad = summarize("Unit suites", results);
+  console.log("\n" + (bad === 0 ? "ALL GREEN" : bad + " suite(s) FAILED"));
+  process.exit(bad === 0 ? 0 : 1);
+}
+
 async function main() {
+  if (process.argv.includes("--unit")) runUnit();
   const fixtureHome = path.join(here, ".fixture");
   // Build (or reuse) the showcase fixture.
   const fx = spawnSync("bash", [path.join(here, "fixture.sh"), fixtureHome], { stdio: "inherit" });
