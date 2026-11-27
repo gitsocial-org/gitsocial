@@ -4,7 +4,9 @@ package review
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -195,5 +197,50 @@ func TestGetDependents_CollapsesAdopted(t *testing.T) {
 	deps := getDependents(protocol.ParseRef(first.Data.ID).Value)
 	if len(deps) != 1 || deps[0].ID != copied.Data.ID {
 		t.Errorf("dependents = %d (%v), want the copy alone", len(deps), deps)
+	}
+}
+
+// adoptedWithApproval adopts a registered fork's pull request after an approval on the original, returning the reference of the copy.
+func adoptedWithApproval(t *testing.T) protocol.ParsedRef {
+	t.Helper()
+	alice, pr := registeredForkPR(t, true)
+	if res := CreateFeedback(alice, "Looks good", CreateFeedbackOptions{PullRequest: pr.ID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback: %s", res.Error.Message)
+	}
+	copied := AdoptPR(alice, pr.ID)
+	if !copied.Success {
+		t.Fatalf("AdoptPR: %s", copied.Error.Message)
+	}
+	return protocol.ParseRef(copied.Data.ID)
+}
+
+// TestGetFeedbackForPR_adoptedNoBranch asserts the feedback of an adopted original counts for the copy when the caller gives no branch.
+func TestGetFeedbackForPR_adoptedNoBranch(t *testing.T) {
+	ref := adoptedWithApproval(t)
+	res := GetFeedbackForPR(ref.Repository, ref.Value, "")
+	if !res.Success || len(res.Data) != 1 || res.Data[0].ReviewState != ReviewStateApproved {
+		t.Errorf("GetFeedbackForPR = %+v, %+v, want the approval of the original", res.Data, res.Error)
+	}
+}
+
+// TestBatchSummary_equalsDetail asserts the list and the detail summary are equal for an adopted pull request and for a stale feedback.
+func TestBatchSummary_equalsDetail(t *testing.T) {
+	ref := adoptedWithApproval(t)
+	detail := GetReviewSummary(ref.Repository, ref.Value, ref.Branch, nil)
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: ref.Repository, Hash: ref.Value, Branch: ref.Branch}})[ref.Value]
+	if detail.Approved != 1 || batch != detail {
+		t.Errorf("adopted: detail = %+v, batch = %+v, want one approval in each", detail, batch)
+	}
+	const staleRepo, prHash = "https://github.com/test/stale-feedback", "5fb0aa000001"
+	insertReviewTestCommit(t, staleRepo, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	ts := time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)
+	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000002", "alice@t.com", "approved", ts)
+	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000003", "bob@t.com", "changes-requested", ts)
+	markStale(t, staleRepo, "5fb0aa000003", reviewTestBranch)
+	detail = GetReviewSummary(staleRepo, prHash, reviewTestBranch, nil)
+	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}})[prHash]
+	if detail.Approved != 1 || detail.ChangesRequested != 0 || batch != detail {
+		t.Errorf("stale: detail = %+v, batch = %+v, want one approval and no change request in each", detail, batch)
 	}
 }

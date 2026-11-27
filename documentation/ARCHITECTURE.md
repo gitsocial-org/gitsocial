@@ -442,6 +442,8 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 
 The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `protocol.LatestVerdicts`, with `protocol.ReviewerKey` for the email. `review.ComputeReviewSummary`, `review.GetVersionAwareReviews` and `siteVerdicts` of the static pages call it; the site app has one copy, `latestVerdicts` in `gs-core.js`, which the `reviewVerdicts` fixture holds equal. A caller passes no retracted review.
 
+The feedback of a pull request in the cache is each live feedback whose `pull-request` reference has the hash of the pull request, or the hash of the fork original that it adopts. The repository and the branch of the reference are an address and are not part of the match, which is the exception to the reference target rule of the [home branch table](#workspace-home-branch). `GetFeedbackForPR` and `GetBatchReviewSummaries` share `pullRequestTargets` and one condition, and return one row for each feedback hash.
+
 | Rule | Test |
 |---|---|
 | Two emails that differ in case or in outer spaces are one reviewer | `TestLatestVerdicts`, `TestComputeReviewSummary_emailCase`, `TestGetVersionAwareReviews_emailCase` |
@@ -450,6 +452,10 @@ The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `prot
 | With `require-review` on, an approval under a different case of the email permits the merge | `TestMergePR_requireReviewEmailCase` |
 | The verdict of an edited review has the time of its first version | `TestReviewSummary_editedVerdictKeepsTime` |
 | The site app gives the same verdicts as the Go function | `TestParityReviewVerdicts`, `unit_parity.js` |
+| With `require-review` on and one approval, a `changes-requested` whose reference has a different branch blocks the merge | `TestMergePR_feedbackWithOtherBranchBlocks` |
+| The list summary and the detail summary are equal for an adopted pull request and for a stale feedback | `TestBatchSummary_equalsDetail` |
+| A feedback of an adopted original counts for the copy with no branch from the caller | `TestGetFeedbackForPR_adoptedNoBranch` |
+| A feedback under two repository URLs is returned one time; a feedback under a different URL with the same hash is matched | `TestGetFeedbackForPR_oneRowPerHash`, `TestGetFeedbackForPR_matchesByHash` |
 
 ## TUI
 

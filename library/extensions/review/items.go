@@ -4,6 +4,8 @@ package review
 import (
 	"database/sql"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -205,15 +207,13 @@ func findByHash(repoURL, prefix string) (*ReviewItem, error) {
 }
 
 type reviewQuery struct {
-	Types     []string
-	States    []string
-	RepoURL   string
-	Branch    string
-	PRRepoURL string
-	PRHash    string
-	PRBranch  string
-	Limit     int
-	Cursor    string // RFC3339 timestamp; items older than this, for keyset paging
+	Types    []string
+	States   []string
+	RepoURL  string
+	Branch   string
+	PRHashes []string
+	Limit    int
+	Cursor   string // RFC3339 timestamp; items older than this, for keyset paging
 }
 
 // getReviewItems queries review items with filtering and pagination.
@@ -250,13 +250,10 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 			args = append(args, q.Branch)
 		}
 
-		if q.PRRepoURL != "" && q.PRHash != "" {
-			where = append(where, "v.pull_request_repo_url = ? AND v.pull_request_hash = ?")
-			args = append(args, q.PRRepoURL, q.PRHash)
-			if q.PRBranch != "" {
-				where = append(where, "v.pull_request_branch = ?")
-				args = append(args, q.PRBranch)
-			}
+		if len(q.PRHashes) > 0 {
+			cond, hashArgs := inHashes("v.pull_request_hash", q.PRHashes)
+			where = append(where, cond)
+			args = append(args, hashArgs...)
 		}
 
 		if q.Cursor != "" {
@@ -461,32 +458,75 @@ func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
 	return parsed.Repository == workspaceURL
 }
 
-// GetFeedbackForPR retrieves all feedback for a specific pull request.
+// GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by hash, one row per feedback.
 func GetFeedbackForPR(prRepoURL, prHash, prBranch string) Result[[]Feedback] {
-	q := reviewQuery{
-		Types:     []string{string(itemTypeFeedback)},
-		PRRepoURL: prRepoURL,
-		PRHash:    prHash,
-		PRBranch:  prBranch,
-	}
-	items, err := getReviewItems(q)
+	targets, err := pullRequestTargets([]string{prHash})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
-	// Feedback on an adopted original counts for its copy, since an approval is a merge condition.
-	if pr, err := GetReviewItem(prRepoURL, prHash, prBranch); err == nil && pr.Adopts != "" {
-		if orig := protocol.ParseRef(pr.Adopts); orig.Type == protocol.RefTypeCommit && orig.Value != "" {
-			q.PRRepoURL, q.PRHash, q.PRBranch = orig.Repository, orig.Value, orig.Branch
-			if more, err := getReviewItems(q); err == nil {
-				items = append(items, more...)
-			}
-		}
+	items, err := getReviewItems(reviewQuery{Types: []string{string(itemTypeFeedback)}, PRHashes: slices.Collect(maps.Keys(targets))})
+	if err != nil {
+		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
-	feedback := make([]Feedback, len(items))
-	for i, item := range items {
-		feedback[i] = reviewItemToFeedback(item)
+	// A registered fork that shares history has each feedback under a second URL.
+	seen := make(map[string]bool, len(items))
+	feedback := make([]Feedback, 0, len(items))
+	for _, item := range items {
+		if seen[item.Hash] {
+			continue
+		}
+		seen[item.Hash] = true
+		feedback = append(feedback, reviewItemToFeedback(item))
 	}
 	return result.Ok(feedback)
+}
+
+// inHashes is the condition that a column holds one of the hashes, with its arguments.
+func inHashes(column string, hashes []string) (string, []interface{}) {
+	args := make([]interface{}, len(hashes))
+	for i, h := range hashes {
+		args[i] = h
+	}
+	return column + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(hashes)), ",") + ")", args
+}
+
+// pullRequestTargets maps each pull request hash, and the hash of the fork original it adopts, to the pull request hash.
+func pullRequestTargets(prHashes []string) (map[string]string, error) {
+	targets := make(map[string]string, len(prHashes))
+	for _, h := range prHashes {
+		targets[h] = h
+	}
+	adopts, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
+		cond, args := inHashes("v.hash", prHashes)
+		rows, err := db.Query(`SELECT DISTINCT v.hash, v.raw_message FROM review_items_resolved v
+			WHERE v.type = 'pull-request' AND `+cond, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[string]string{}
+		for rows.Next() {
+			var hash string
+			var message sql.NullString
+			if err := rows.Scan(&hash, &message); err != nil {
+				return nil, err
+			}
+			if msg := protocol.ParseMessage(message.String); msg != nil && msg.Header.Fields["adopts"] != "" {
+				out[hash] = msg.Header.Fields["adopts"]
+			}
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	for prHash, ref := range adopts {
+		// A listed original keeps its own feedback.
+		if orig := protocol.ParseRef(ref); orig.Type == protocol.RefTypeCommit && orig.Value != "" && targets[orig.Value] == "" {
+			targets[orig.Value] = prHash
+		}
+	}
+	return targets, nil
 }
 
 // StateChangeInfo holds author, timestamp, and metadata for a PR state transition.

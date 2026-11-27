@@ -212,7 +212,7 @@ func TestGetReviewItems_filterByPR(t *testing.T) {
 		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString("pr456"), PullRequestBranch: cache.ToNullString(reviewTestBranch),
 	})
 
-	items, err := getReviewItems(reviewQuery{PRRepoURL: repoURL, PRHash: "pr123", PRBranch: reviewTestBranch})
+	items, err := getReviewItems(reviewQuery{PRHashes: []string{"pr123"}})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -230,7 +230,7 @@ func TestGetReviewItems_filterByPR_noBranch(t *testing.T) {
 		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString("pr789"),
 	})
 
-	items, err := getReviewItems(reviewQuery{PRRepoURL: repoURL, PRHash: "pr789"})
+	items, err := getReviewItems(reviewQuery{PRHashes: []string{"pr789"}})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}

@@ -976,3 +976,20 @@ func TestMergePR_unknownStateKeepsBlock(t *testing.T) {
 		t.Fatalf("MergePR() with a change request = %+v, want REVIEW_REQUIRED", res)
 	}
 }
+
+// TestMergePR_feedbackWithOtherBranchBlocks checks that a change request whose reference names another branch blocks the merge.
+func TestMergePR_feedbackWithOtherBranchBlocks(t *testing.T) {
+	dir, prID := requireReviewPR(t, nil)
+	git.ExecGit(dir, []string{"config", "user.email", "other@test.com"})
+	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	git.ExecGit(dir, []string{"config", "user.email", "test@test.com"})
+	otherBranch := "#commit:" + protocol.ParseRef(prID).Value + "@other-branch"
+	if res := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: otherBranch, ReviewState: ReviewStateChangesRequested}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	if res := MergePR(dir, prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+		t.Fatalf("MergePR() with a change request on another branch = %+v, want REVIEW_REQUIRED", res)
+	}
+}

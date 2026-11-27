@@ -4,7 +4,8 @@ package review
 import (
 	"database/sql"
 	"fmt"
-	"strings"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -202,42 +203,48 @@ type PRKey struct {
 	Reviewers []string
 }
 
-// GetBatchReviewSummaries computes review summaries for multiple PRs in a single query.
+// GetBatchReviewSummaries computes the review summaries of several pull requests in one query, with the feedback that GetFeedbackForPR selects.
 func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 	result := make(map[string]ReviewSummary, len(keys))
 	if len(keys) == 0 {
 		return result
 	}
+	prHashes := make([]string, len(keys))
+	for i, k := range keys {
+		prHashes[i] = k.Hash
+	}
+	targets, err := pullRequestTargets(prHashes)
+	if err != nil {
+		return result
+	}
 	byPR, err := cache.QueryLocked(func(db *sql.DB) (map[string][]Feedback, error) {
-		ph := strings.Repeat("?,", len(keys))
-		ph = ph[:len(ph)-1]
-		var args []interface{}
-		for _, k := range keys {
-			args = append(args, k.Hash)
-		}
+		cond, args := inHashes("v.pull_request_hash", slices.Collect(maps.Keys(targets)))
 		query := `SELECT v.pull_request_hash, v.hash, v.author_email, v.review_state, v.timestamp
 			FROM review_items_resolved v
-			WHERE v.type = 'feedback'
-			  AND v.pull_request_hash IN (` + ph + `)
-			  AND v.review_state IS NOT NULL AND v.review_state != ''
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
+			WHERE v.type = 'feedback' AND ` + cond + ` AND ` + cache.LiveItemFilter + `
+			  AND v.review_state IS NOT NULL AND v.review_state != ''`
 		dbRows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
 		}
 		defer dbRows.Close()
 		grouped := map[string][]Feedback{}
+		seen := map[string]bool{}
 		for dbRows.Next() {
-			var prHash, hash, authorEmail, reviewState string
+			var target, hash, authorEmail, reviewState string
 			var ts sql.NullString
-			if err := dbRows.Scan(&prHash, &hash, &authorEmail, &reviewState, &ts); err != nil {
+			if err := dbRows.Scan(&target, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err
 			}
+			if seen[hash] {
+				continue
+			}
+			seen[hash] = true
 			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}
-			grouped[prHash] = append(grouped[prHash], f)
+			grouped[targets[target]] = append(grouped[targets[target]], f)
 		}
 		return grouped, dbRows.Err()
 	})

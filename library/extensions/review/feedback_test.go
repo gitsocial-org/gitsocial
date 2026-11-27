@@ -608,3 +608,35 @@ func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
 		t.Errorf("batch summary = %+v, want blocked", got)
 	}
 }
+
+// TestGetFeedbackForPR_oneRowPerHash checks that a feedback that the cache has under two repository URLs is returned one time.
+func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
+	setupTestDB(t)
+	const mirrorURL, prHash, fbHash = "https://github.com/test/mirror", "0e0a00000001", "0e0a00000002"
+	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	for _, repoURL := range []string{reviewTestRepoURL, mirrorURL} {
+		insertReviewTestCommit(t, repoURL, fbHash)
+		InsertReviewItem(ReviewItem{
+			RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+			PullRequestRepoURL: cache.ToNullString(reviewTestRepoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+			ReviewStateField: cache.ToNullString("approved"),
+		})
+	}
+	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+		t.Errorf("GetFeedbackForPR = %d rows (%+v), want 1", len(res.Data), res.Error)
+	}
+}
+
+// TestGetFeedbackForPR_matchesByHash checks that a feedback under another repository URL with a relative reference to the same hash counts.
+func TestGetFeedbackForPR_matchesByHash(t *testing.T) {
+	setupTestDB(t)
+	const otherURL, prHash, fbHash = "https://github.com/test/other", "0e0b00000001", "0e0b00000002"
+	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	insertTestVerdict(t, otherURL, prHash, fbHash, "alice@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
+	res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch)
+	if !res.Success || len(res.Data) != 1 || res.Data[0].Repository != otherURL {
+		t.Errorf("GetFeedbackForPR = %+v, %+v, want the feedback of %s", res.Data, res.Error, otherURL)
+	}
+}
