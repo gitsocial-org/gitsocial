@@ -56,6 +56,8 @@ type ReviewItem struct {
 	// Parsed from commit message GitMsg-Ref sections
 	References []protocol.Ref
 	Adopts     string // the fork pull request ref this copy homes, read from the canonical's adopts header
+	MergeBase  string // the merge record of a merged pull request, read from the header of the current version
+	MergeHead  string
 }
 
 const reviewExtColumns = `v.type, v.state, v.draft, v.base, v.base_tip, v.head, v.head_tip, v.depends_on, v.closes, v.reviewers,
@@ -538,7 +540,7 @@ type StateChangeInfo struct {
 	MergeHead   string
 }
 
-// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, matched by repository and hash.
+// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it.
 func GetStateChangeInfo(repoURL, hash, branch string, state PRState) (*StateChangeInfo, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*StateChangeInfo, error) {
 		var name, email, ts, message string
@@ -549,7 +551,7 @@ func GetStateChangeInfo(repoURL, hash, branch string, state PRState) (*StateChan
 			JOIN review_items ri ON v.edit_repo_url = ri.repo_url AND v.edit_hash = ri.hash AND v.edit_branch = ri.branch
 			WHERE v.canonical_repo_url = ? AND v.canonical_hash = ?
 			AND ri.state = ?
-			ORDER BY c.timestamp DESC, `+cache.LiveFirstOrder("c")+`, c.branch = ? DESC
+			ORDER BY `+cache.LiveFirstOrder("c")+`, COALESCE(c.action = ri.state, 0) DESC, c.timestamp DESC, c.branch = ? DESC
 			LIMIT 1`,
 			repoURL, hash, string(state), branch,
 		).Scan(&name, &email, &ts, &message)
@@ -606,6 +608,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 		if msg := protocol.ParseMessage(meta.Message.String); msg != nil {
 			item.Content = msg.Content
 			item.References = msg.References
+			item.MergeBase, item.MergeHead = msg.Header.Fields["merge-base"], msg.Header.Fields["merge-head"]
 		} else {
 			item.Content = meta.Content
 		}
@@ -635,6 +638,8 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		Body:             body,
 		State:            PRState(cache.FromNullString(item.State)),
 		IsDraft:          item.Draft == 1,
+		MergeBase:        item.MergeBase,
+		MergeHead:        item.MergeHead,
 		Base:             cache.FromNullString(item.Base),
 		BaseTip:          cache.FromNullString(item.BaseTip),
 		Head:             cache.FromNullString(item.Head),

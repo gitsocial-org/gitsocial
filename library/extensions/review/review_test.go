@@ -993,3 +993,39 @@ func TestMergePR_feedbackWithOtherBranchBlocks(t *testing.T) {
 		t.Fatalf("MergePR() with a change request on another branch = %+v, want REVIEW_REQUIRED", res)
 	}
 }
+
+// TestUpdatePR_mergedKeepsMergeFields checks that an edit of a merged pull request succeeds and carries its merge record.
+func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
+	dir, prID := requireReviewPR(t, nil)
+	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	merged := MergePR(dir, prID, MergeStrategyFF)
+	if !merged.Success {
+		t.Fatalf("MergePR() failed: %s", merged.Error.Message)
+	}
+	ref := protocol.ParseRef(prID)
+	atMerge, err := GetStateChangeInfo(gitmsg.ResolveRepoURL(dir), ref.Value, ref.Branch, PRStateMerged)
+	if err != nil {
+		t.Fatalf("GetStateChangeInfo() after the merge: %v", err)
+	}
+	nextSecond()
+	labels := []string{"kind/bug"}
+	edited := UpdatePR(dir, prID, UpdatePROptions{Labels: &labels})
+	if !edited.Success {
+		t.Fatalf("UpdatePR() of a merged pull request failed: %s", edited.Error.Message)
+	}
+	if edited.Data.State != PRStateMerged || len(edited.Data.Labels) != 1 || edited.Data.Labels[0] != "kind/bug" {
+		t.Errorf("after the edit: state %q, labels %v, want merged with kind/bug", edited.Data.State, edited.Data.Labels)
+	}
+	if edited.Data.MergeBase == "" || edited.Data.MergeHead == "" {
+		t.Errorf("after the edit: merge-base %q, merge-head %q, want the merge record", edited.Data.MergeBase, edited.Data.MergeHead)
+	}
+	info, err := GetStateChangeInfo(gitmsg.ResolveRepoURL(dir), ref.Value, ref.Branch, PRStateMerged)
+	if err != nil || info.MergeBase != edited.Data.MergeBase || info.MergeHead != edited.Data.MergeHead {
+		t.Errorf("GetStateChangeInfo() = %+v, %v, want the same merge record", info, err)
+	}
+	if err == nil && !info.Timestamp.Equal(atMerge.Timestamp) {
+		t.Errorf("merge time after the edit = %s, want the time of the merge %s", info.Timestamp, atMerge.Timestamp)
+	}
+}
