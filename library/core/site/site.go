@@ -145,6 +145,7 @@ func siteIndexHTML(shellDir string) ([]byte, error) {
 		{`<link rel="stylesheet" href="pages-core.css">`, `<link rel="stylesheet" href="` + shellDir + `pages-core.css">`},
 		{`<link rel="stylesheet" href="pages-full.css">`, `<link rel="stylesheet" href="` + shellDir + `pages-full.css">`},
 		{`<script src="icons.js">`, `<script>window.GS_SHELL="` + shellDir + `";</script>` + "\n" + `<script src="` + shellDir + `icons.js">`},
+		{`<script src="gs-resolve.js">`, `<script src="` + shellDir + `gs-resolve.js">`},
 		{`<script src="gs-core.js">`, `<script src="` + shellDir + `gs-core.js">`},
 		{`<script src="gs-render.js">`, `<script src="` + shellDir + `gs-render.js">`},
 		{`<script src="gs-app.js">`, `<script src="` + shellDir + `gs-app.js">`},

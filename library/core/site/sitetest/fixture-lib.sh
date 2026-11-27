@@ -8,13 +8,15 @@
 HOST=fake.example.com
 
 # fixture_stamp hashes the sources a fixture's served bytes come from: the site
-# assets, the site generators, this file and the builder script named in $1.
+# assets, the site generators, the read rules of core/resolve and core/protocol
+# that the generators call, this file and the builder script named in $1.
 # Reusing a fixture is only sound while that stamp is unchanged.
 fixture_stamp() {
 	(
-		cd "$repo/library/core/site"
-		find assets -type f | sort | xargs git hash-object
-		find . -maxdepth 1 -name 'site_*.go' ! -name '*_test.go' | sort | xargs git hash-object
+		cd "$repo/library/core"
+		find site/assets -type f | sort | xargs git hash-object
+		find site -maxdepth 1 -name 'site_*.go' ! -name '*_test.go' | sort | xargs git hash-object
+		find resolve protocol -maxdepth 1 -name '*.go' ! -name '*_test.go' | sort | xargs git hash-object
 		git hash-object "$here/fixture-lib.sh" "$1"
 	) | git hash-object --stdin
 }

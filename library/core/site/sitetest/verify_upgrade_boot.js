@@ -1068,7 +1068,7 @@ async function main() {
     // The shell batch is fetched onto the page's own loading line: nothing can be
     // styled until pages-full.css lands, so the chrome cannot precede it and every
     // asset up to and including it settles onto a blank page.
-    ok("matching route: every shell asset loads on the page's own loading line", duringLoad(page).length === 6 && ["icons.js", "gs-core.js", "gs-render.js", "pages-full.css"].every((n) => shownAt(page, n)[0] === LOADING),
+    ok("matching route: every shell asset loads on the page's own loading line", duringLoad(page).length === 7 && ["icons.js", "gs-resolve.js", "gs-core.js", "gs-render.js", "pages-full.css"].every((n) => shownAt(page, n)[0] === LOADING),
       JSON.stringify(duringLoad(page)));
     // And the chrome is up for BOTH gs-app.js touches — the preload that lands in
     // the same batch and the script that actually runs it. That gap is what the
@@ -1093,8 +1093,8 @@ async function main() {
       // Every shell asset downloads while the finished page is on screen: on a
       // slow link the visitor is reading, not waiting.
       ok("uncloaked: every shell asset loads with the page still readable",
-        ["icons.js", "gs-core.js", "gs-render.js", "pages-full.css", "gs-app.js"].every((n) => shownAt(plain, n).every((v) => v === HOST)),
-        JSON.stringify(["icons.js", "gs-core.js", "gs-render.js", "pages-full.css", "gs-app.js"].map((n) => n + "=" + JSON.stringify(shownAt(plain, n)))));
+        ["icons.js", "gs-resolve.js", "gs-core.js", "gs-render.js", "pages-full.css", "gs-app.js"].every((n) => shownAt(plain, n).every((v) => v === HOST)),
+        JSON.stringify(["icons.js", "gs-resolve.js", "gs-core.js", "gs-render.js", "pages-full.css", "gs-app.js"].map((n) => n + "=" + JSON.stringify(shownAt(plain, n)))));
       // One visual change, and it is the finished app arriving. No state
       // may show the chrome over a loading slot, and none may show the chrome
       // and the static content at once.
@@ -1109,16 +1109,16 @@ async function main() {
     // every page entry, paid by every visitor and scaling with nothing.
     const reqs = page.events.filter((e) => e.ev === "request");
     const firstSettle = page.events.findIndex((e) => e.ev === "settle");
-    ok("every shell asset is requested before the first byte of it arrives", firstSettle === 5 && page.events.slice(0, 5).every((e) => e.ev === "request"),
-      "firstSettle=" + firstSettle + " head=" + JSON.stringify(page.events.slice(0, 6).map((e) => e.ev + ":" + e.name)));
-    ok("the batch is icons + the reader + the app stylesheet", JSON.stringify(reqs.slice(0, 4).map((e) => e.name)) === JSON.stringify(["icons.js", "gs-core.js", "gs-render.js", "pages-full.css"]),
+    ok("every shell asset is requested before the first byte of it arrives", firstSettle === 6 && page.events.slice(0, 6).every((e) => e.ev === "request"),
+      "firstSettle=" + firstSettle + " head=" + JSON.stringify(page.events.slice(0, 7).map((e) => e.ev + ":" + e.name)));
+    ok("the batch is icons + the reader + the app stylesheet", JSON.stringify(reqs.slice(0, 5).map((e) => e.name)) === JSON.stringify(["icons.js", "gs-resolve.js", "gs-core.js", "gs-render.js", "pages-full.css"]),
       JSON.stringify(reqs.map((e) => e.name + (e.rel ? "(" + e.rel + ")" : ""))));
     // async=false is the trick: parallel download, insertion-order
     // execution, so gs-core still runs before gs-render with no serialization.
     ok("every injected script is async=false (parallel download, ordered execution)", reqs.filter((e) => /\.js$/.test(e.name) && !e.rel).every((e) => e.async === false),
       JSON.stringify(reqs.map((e) => e.name + ":" + e.async)));
-    ok("gs-app.js is warmed by a preload in that same batch", reqs[4] && reqs[4].name === "gs-app.js" && reqs[4].rel === "preload", JSON.stringify(reqs[4]));
-    ok("and only executed after the shell settled (the chrome is staged by then)", reqs[5] && reqs[5].name === "gs-app.js" && reqs[5].rel === "" && page.events.indexOf(reqs[5]) > firstSettle,
+    ok("gs-app.js is warmed by a preload in that same batch", reqs[5] && reqs[5].name === "gs-app.js" && reqs[5].rel === "preload", JSON.stringify(reqs[5]));
+    ok("and only executed after the shell settled (the chrome is staged by then)", reqs[6] && reqs[6].name === "gs-app.js" && reqs[6].rel === "" && page.events.indexOf(reqs[6]) > firstSettle,
       JSON.stringify(reqs.map((e) => e.name + (e.rel ? "(" + e.rel + ")" : ""))));
     ok("prism.js is not in the boot at all", !reqs.some((e) => e.name === "prism.js"), JSON.stringify(reqs.map((e) => e.name)));
     ok("matching route: the content slot is still loading once the app is loaded", r.beforeSignal === CHROME_LOADING, "visible=" + r.beforeSignal);
@@ -1309,7 +1309,7 @@ async function main() {
   // still in flight. Each one must abort the takeover BEFORE anything is staged —
   // the chrome reveal is gated on the full batch, so none of these ever paints a
   // frame — and hand back the readable, styled static page as served.
-  for (const dead of ["gs-core.js", "gs-render.js", "pages-full.css"]) {
+  for (const dead of ["gs-resolve.js", "gs-core.js", "gs-render.js", "pages-full.css"]) {
     const page = mkPage({ url: base + "index.html", metaRoute: "/", dataBase: "./", content: HOST, serves: { [dead]: false } });
     const r = await runBoot(page);
     ok("a failed " + dead + " restores the readable static page", !!r.err && page.visible() === HOST && !page.booting(), "err=" + (r.err && r.err.message) + " states=" + JSON.stringify(page.states()));

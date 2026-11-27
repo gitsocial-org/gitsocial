@@ -2,7 +2,7 @@
 
 GitSocial tests run through the gate, `scripts/check.sh`, in two tiers, and through the release and coverage scripts in `scripts/`.
 
-[Tiers](#tiers) · [Stages](#stages) · [Guarded tests](#guarded-tests) · [Coverage](#coverage) · [Beyond the gate](#beyond-the-gate) · [Platforms](#platforms) · [Environment](#environment) · [Artifacts](#artifacts)
+[Tiers](#tiers) · [Stages](#stages) · [Corpus](#corpus) · [Guarded tests](#guarded-tests) · [Coverage](#coverage) · [Beyond the gate](#beyond-the-gate) · [Platforms](#platforms) · [Environment](#environment) · [Artifacts](#artifacts)
 
 ## Tiers
 
@@ -57,6 +57,26 @@ scripts/import-graph.sh --update            # accept the current upward edges
 ```
 
 The report marks an edge against the core stack with `!`.
+
+## Corpus
+
+The corpus is the set of cases of the read rules in `core/resolve`, at `library/core/resolve/testdata/corpus/`, one JSON file for each function. A case has `name`, `fn`, `in` and `want`: a person writes `name`, `fn` and `in`, and the Go test writes `want`. The Go function is the reference, and the `gs-resolve.js` function of the same name (`Items` is `items`) must give the same `want`.
+
+```bash
+go test ./library/core/resolve -update             # write the want of each case from the Go function
+go test ./library/core/resolve -run TestCorpus     # the Go runner
+node library/core/site/sitetest/unit_resolve.js    # the JavaScript runner
+```
+
+| Test | Stage | Fails on |
+|---|---|---|
+| `TestCorpus` | 4 | a Go result that differs from `want`, or a case with no `want` |
+| `TestCorpus_coversEachFunction` | 4 | an exported name of `core/resolve` with no adapter or no case |
+| `TestCacheEqualsResolve_core` | 4 | a cache state of an `Items` case, in either order of arrival, that differs from `resolve.Items` |
+| `unit_resolve.js` | 5 | a `gs-resolve.js` result that differs from `want`, or an `fn` with no function in `gs-resolve.js` |
+| `unit_resolve_pure.js` | 5 | a `gs-resolve.js` whose source names `fetch`, `document`, `window`, `localStorage`, `setTimeout`, `Math.random`, `Date.now` or `new Date()` outside a comment, or that does not load and give each `want` in a context with no global |
+| `TestResolve_pureImports` | 4 | a `core/resolve` import that is not `protocol`, `text` or a pure standard package, a call of `Now`, `Since` or `Until` on the `time` import under any name, or a package variable other than `FixedFields` |
+| `unit_resolve_adapters.js` | 5 | an item of `resolveItems` or a verdict of `reviewSummary` that does not take its fields from the `GSR` result as the views need them |
 
 ## Guarded tests
 

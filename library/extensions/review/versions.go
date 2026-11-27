@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -234,7 +235,7 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 	latestHeadTip := versions[currentVersion].HeadTip
 
 	var reviews []VersionAwareReview
-	for _, info := range protocol.LatestVerdicts(feedbackRes.Data, feedbackVerdict) {
+	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, feedbackVerdict) {
 		// Find which version was current when feedback was given
 		reviewedVersion := 0
 		for i, v := range versions {

@@ -11,8 +11,10 @@ const here = __dirname;
 
 // Default battery: order is unit-first (no server) then fixture-backed.
 const DEFAULT = [
+  "unit_resolve.js",
+  "unit_resolve_pure.js",
+  "unit_resolve_adapters.js",
   "unit_versions_feedback.js",
-  "unit_edit_resolution.js",
   "unit_timeline_hydration.js",
   "unit_timeline_actions.js",
   "unit_pm_search.js",

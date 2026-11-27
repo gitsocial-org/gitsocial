@@ -675,6 +675,22 @@ func TestInsertCommits_originTimeInUTC(t *testing.T) {
 	}
 }
 
+// TestInsertCommits_unparsableOriginTime: an origin-time that does not parse is skipped, as resolve.DisplayTime skips it, so the effective time is the git time.
+func TestInsertCommits_unparsableOriginTime(t *testing.T) {
+	setupTestDB(t)
+	msg := "Imported\n\nGitMsg: ext=\"social\"; type=\"post\"; origin-time=\"2024-06-01\"; v=\"0.1.0\""
+	if err := InsertCommits([]Commit{{Hash: "0ff000000003", RepoURL: "https://github.com/user/bad", Branch: "main", Message: msg, Timestamp: time.Date(2025, 10, 22, 0, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	var effective string
+	if err := DB().QueryRow(`SELECT effective_timestamp FROM core_commits WHERE hash = '0ff000000003'`).Scan(&effective); err != nil {
+		t.Fatalf("read effective_timestamp: %v", err)
+	}
+	if effective != "2025-10-22T00:00:00Z" {
+		t.Errorf("effective_timestamp = %q, want the git time 2025-10-22T00:00:00Z", effective)
+	}
+}
+
 // TestDeleteRepository_removesFTSRows pins invariant 7: the FTS rows of a deleted repository go with it, so an old text does not match a commit that reuses the rowid.
 func TestDeleteRepository_removesFTSRows(t *testing.T) {
 	setupTestDB(t)

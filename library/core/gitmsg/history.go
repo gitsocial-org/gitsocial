@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type MessageVersion struct {
@@ -72,25 +73,11 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 		}
 		versions = append(versions, original)
 		for i := range versions {
-			applyFixedFields(&versions[i], original)
+			versions[i].Fields = resolve.Fields(original.Fields, versions[i].Fields)
+			versions[i].Type = original.Type
 		}
 		return versions, nil
 	})
-}
-
-// applyFixedFields gives a version the fixed fields and the type of the original.
-func applyFixedFields(v *MessageVersion, original MessageVersion) {
-	if v.Fields == nil {
-		v.Fields = map[string]string{}
-	}
-	for _, key := range protocol.FixedFields {
-		if value, ok := original.Fields[key]; ok {
-			v.Fields[key] = value
-		} else {
-			delete(v.Fields, key)
-		}
-	}
-	v.Type = original.Type
 }
 
 // readHistoryVersion reads one row of historyColumns into a version; a row with no branch takes the branch of the reference.
@@ -120,10 +107,8 @@ func readHistoryVersion(db *sql.DB, branch, query string, args ...any) (MessageV
 		v.Fields = msg.Header.Fields
 		v.Type = msg.Header.Fields["type"]
 		v.IsRetracted = msg.Header.Fields["retracted"] == "true"
-		for _, label := range strings.Split(msg.Header.Fields["labels"], ",") {
-			if label = strings.TrimSpace(label); label != "" {
-				v.Labels = append(v.Labels, label)
-			}
+		if labels := resolve.Labels(msg.Header.Fields["labels"]); len(labels) > 0 {
+			v.Labels = labels
 		}
 	}
 	return v, nil

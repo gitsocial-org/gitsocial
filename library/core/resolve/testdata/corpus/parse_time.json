@@ -1,0 +1,20 @@
+[
+  {"name":"a time in UTC","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00Z"},"want":1717219800},
+  {"name":"a time with an offset","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00+05:30"},"want":1717200000},
+  {"name":"a time with fractional seconds after a comma","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00,5Z"},"want":1717219800},
+  {"name":"an hour of one digit","fn":"ParseTime","in":{"value":"2024-06-01T5:30:00Z"},"want":1717219800},
+  {"name":"an hour of three digits","fn":"ParseTime","in":{"value":"2024-06-01T005:30:00Z"},"want":null},
+  {"name":"a minute of one digit","fn":"ParseTime","in":{"value":"2024-06-01T05:3:00Z"},"want":null},
+  {"name":"a second of one digit","fn":"ParseTime","in":{"value":"2024-06-01T05:30:0Z"},"want":null},
+  {"name":"an hour of 24","fn":"ParseTime","in":{"value":"2024-06-01T24:00:00Z"},"want":null},
+  {"name":"a second of 60","fn":"ParseTime","in":{"value":"2024-06-01T23:59:60Z"},"want":null},
+  {"name":"an offset of 24 hours","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00+24:00"},"want":1717133400},
+  {"name":"an offset of 25 hours","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00+25:00"},"want":null},
+  {"name":"an offset minute of 60","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00+05:60"},"want":1717198200},
+  {"name":"an offset hour of one digit","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00+5:30"},"want":null},
+  {"name":"a month of one digit","fn":"ParseTime","in":{"value":"2024-6-01T05:30:00Z"},"want":null},
+  {"name":"a space before the time","fn":"ParseTime","in":{"value":"  2024-06-01T05:30:00Z"},"want":null},
+  {"name":"a point with no digits after it","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00.Z"},"want":null},
+  {"name":"the year 0","fn":"ParseTime","in":{"value":"0000-01-01T00:00:00Z"},"want":-62167219200},
+  {"name":"an empty value","fn":"ParseTime","in":{"value":""},"want":null}
+]

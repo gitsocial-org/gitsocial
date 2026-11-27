@@ -182,7 +182,7 @@ console.log("=== parity invariant: the avatar key of an email ===");
 if (!FIX.avatarKeys || !FIX.avatarKeys.length) { fail++; console.log("FAIL no avatarKeys cases in parity fixtures"); }
 for (const c of FIX.avatarKeys || []) eq(GS.avatarKey(c.email), c.expect, c.name);
 
-console.log("=== parity invariant: an adopted copy's row and a cross-repository edit ===");
+console.log("=== parity invariant: an adopted copy's row ===");
 {
   const A = FIX.adopted;
   const sha = "a".repeat(40);
@@ -203,41 +203,6 @@ console.log("=== parity invariant: an adopted copy's row and a cross-repository 
   }
   const plain = GS.indexCommit({ sha: "c".repeat(40), author: A.committer, email: A.committerEmail, ts: A.plainIssueTime, message: "A plain issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; v=\"0.1.0\"" });
   eq(GS.resolveItems([fromBody, plain]).map((it) => it.commit.hash[0]).join(","), "c,a", "a list sorts the copy by its original time, below a plain issue created after it");
-  const timeOf = (message) => { const c = GS.indexCommit({ sha, author: A.committer, email: A.committerEmail, ts: 1750000000, message }); return GS.effectiveTime(c, c.gitmsg); };
-  eq(timeOf(A.messageOriginTime), A.expectOriginTime, "origin-time wins over the adopted time");
-  eq(timeOf(A.messageBadTime), 1750000000, "a snapshot time that does not parse falls back to the git time");
-  const bare = GS.indexCommit({ sha, author: A.committer, email: A.committerEmail, ts: 1750000000, message: A.messageNoEmail });
-  eq(GS.effectiveAuthor(bare, bare.gitmsg) + " " + GS.effectiveAuthorEmail(bare, bare.gitmsg), A.committer + " " + A.committerEmail, "a GitMsg-Ref with no email is no reference, so the row falls back to the committer");
-  const edit = GS.indexCommit({ sha: "b".repeat(40), author: A.committer, email: A.committerEmail, ts: 1750000001, message: A.crossRepoEdit });
-  eq(GS.resolveItems([edit]).length, 0, "a cross-repository edit is no item");
-}
-
-console.log("=== parity invariant: the resolved fields of an edited item ===");
-{
-  const E = FIX.editResolution;
-  const commits = E.commits.map((c) => GS.indexCommit({ sha: c.sha, author: "Ada", email: "ada@example.com", ts: c.ts, message: c.message }));
-  const items = GS.resolveItems(commits.slice().reverse());
-  // fields drops the ext and v keys, which the Go header keeps apart, and sorts the rest.
-  const fields = (h) => JSON.stringify(Object.entries(h).filter(([k]) => k !== "ext" && k !== "v").sort(([a], [b]) => (a < b ? -1 : 1)));
-  for (const c of E.expect) {
-    const it = items.find((i) => i.commit.hash === c.sha);
-    if (c.retracted) { eq(it ? it.commit.hash : null, null, c.name + ": no item"); continue; }
-    eq(it ? fields(it.header) : null, fields(c.header), c.name + ": header");
-    for (const k of E.probeKeys) eq(it ? it.header[k] : null, c.header[k], c.name + ": field " + k);
-    eq(it ? it.header.type : null, c.type, c.name + ": type");
-    eq(it ? GS.itemSubject(it) : null, c.subject, c.name + ": subject");
-  }
-}
-
-console.log("=== parity invariant: the latest verdict of each reviewer ===");
-for (const c of FIX.reviewVerdicts) {
-  const items = c.reviews.map((r) => ({ commit: { hash: r.hash, short: r.hash.slice(0, 12), authorEmail: r.email, authorTime: r.time }, header: { type: "feedback", "review-state": r.state }, effectiveTime: r.time }));
-  const got = {};
-  for (const [key, v] of GS.latestVerdicts(items)) got[key] = v.state;
-  eq(JSON.stringify(got, Object.keys(got).sort()), JSON.stringify(c.expect, Object.keys(c.expect).sort()), c.name + ": the state of each reviewer");
-  const states = Object.values(c.expect);
-  const sum = GS.reviewSummary(items, Object.keys(c.expect).join(","));
-  eq(sum.approved + "/" + sum.changesRequested + "/" + sum.pending, states.filter((s) => s === "approved").length + "/" + states.filter((s) => s === "changes-requested").length + "/0", c.name + ": the detail summary counts each reviewer once");
 }
 
 console.log("=== parity invariant: the home section's row count ===");

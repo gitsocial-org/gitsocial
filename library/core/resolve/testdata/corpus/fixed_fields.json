@@ -1,0 +1,3 @@
+[
+  {"name":"the fields an edit cannot change","fn":"FixedFields","in":{},"want":["type","adopts","original","reply-to","pull-request","origin-author-email","origin-author-name","origin-platform","origin-time","origin-url"]}
+]

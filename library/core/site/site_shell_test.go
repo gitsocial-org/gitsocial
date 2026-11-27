@@ -23,6 +23,7 @@ func TestSiteShellReferencesAreVersioned(t *testing.T) {
 		`href="` + shellDir + `pages-core.css"`,
 		`href="` + shellDir + `pages-full.css"`,
 		`src="` + shellDir + `icons.js"`,
+		`src="` + shellDir + `gs-resolve.js"`,
 		`src="` + shellDir + `gs-core.js"`,
 		`src="` + shellDir + `gs-render.js"`,
 		`src="` + shellDir + `gs-app.js"`,

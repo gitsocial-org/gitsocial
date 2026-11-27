@@ -13,6 +13,7 @@ library/core/objstore/localbucket	95.0	238
 library/core/objstore/locals3	0.0	17
 library/core/objstore/membucket	95.6	159
 library/core/protocol	88.4	627
+library/core/resolve	99.3	145
 library/core/result	100.0	17
 library/core/search	93.1	685
 library/core/settings	82.8	290

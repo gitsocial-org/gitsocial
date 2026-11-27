@@ -1,5 +1,5 @@
 // review.go - The latest verdict of each reviewer of a pull request (GITREVIEW.md 1.8)
-package protocol
+package resolve
 
 import "strings"
 

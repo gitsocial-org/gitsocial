@@ -1,0 +1,6 @@
+[
+  {"name":"entries with no outer spaces","fn":"Labels","in":{"value":" kind/bug , priority/high"},"want":["kind/bug","priority/high"]},
+  {"name":"an empty entry is dropped","fn":"Labels","in":{"value":"kind/bug,, ,area/core,"},"want":["kind/bug","area/core"]},
+  {"name":"no labels","fn":"Labels","in":{"value":""},"want":[]},
+  {"name":"spaces only","fn":"Labels","in":{"value":"  "},"want":[]}
+]

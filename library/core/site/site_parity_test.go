@@ -179,22 +179,16 @@ type parityItemCounts struct {
 	Expect map[string]int `json:"expect"`
 }
 
-// parityAdopted pins an adopted copy's row and a cross-repository edit neither renderer lists.
+// parityAdopted pins an adopted copy's row.
 type parityAdopted struct {
-	Message           string   `json:"message"`
-	Committer         string   `json:"committer"`
-	CommitterEmail    string   `json:"committerEmail"`
-	ExpectAuthor      string   `json:"expectAuthor"`
-	ExpectBits        []string `json:"expectBits"`
-	ExpectAdopted     string   `json:"expectAdopted"`
-	ExpectHref        string   `json:"expectHref"`
-	CrossRepoEdit     string   `json:"crossRepoEdit"`
-	MessageNoEmail    string   `json:"messageNoEmail"`
-	ExpectTime        int64    `json:"expectTime"`
-	MessageOriginTime string   `json:"messageOriginTime"`
-	ExpectOriginTime  int64    `json:"expectOriginTime"`
-	MessageBadTime    string   `json:"messageBadTime"`
-	ExpectEntry       struct {
+	Message        string   `json:"message"`
+	Committer      string   `json:"committer"`
+	CommitterEmail string   `json:"committerEmail"`
+	ExpectAuthor   string   `json:"expectAuthor"`
+	ExpectBits     []string `json:"expectBits"`
+	ExpectAdopted  string   `json:"expectAdopted"`
+	ExpectHref     string   `json:"expectHref"`
+	ExpectEntry    struct {
 		AdoptedAuthor string `json:"adoptedAuthor"`
 		AdoptedEmail  string `json:"adoptedEmail"`
 		AdoptedTime   string `json:"adoptedTime"`
@@ -422,39 +416,6 @@ type parityFixtures struct {
 	TreeIcons      []parityTreeIconCase                  `json:"treeIcons"`
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`
-	EditResolution parityEditResolution                  `json:"editResolution"`
-	ReviewVerdicts []parityReviewVerdictsCase            `json:"reviewVerdicts"`
-}
-
-// parityReviewVerdictsCase is a set of reviews and the state of the latest review of each reviewer key.
-type parityReviewVerdictsCase struct {
-	Name    string `json:"name"`
-	Reviews []struct {
-		Email string `json:"email"`
-		State string `json:"state"`
-		Time  int64  `json:"time"`
-		Hash  string `json:"hash"`
-	} `json:"reviews"`
-	Expect map[string]string `json:"expect"`
-}
-
-// parityEditResolution is a set of messages with their edits and the resolved item each reader gives a first version.
-type parityEditResolution struct {
-	Commits []struct {
-		Ext     string `json:"ext"`
-		SHA     string `json:"sha"`
-		TS      int64  `json:"ts"`
-		Message string `json:"message"`
-	} `json:"commits"`
-	ProbeKeys []string `json:"probeKeys"`
-	Expect    []struct {
-		Name      string            `json:"name"`
-		SHA       string            `json:"sha"`
-		Type      string            `json:"type"`
-		Subject   string            `json:"subject"`
-		Header    map[string]string `json:"header"`
-		Retracted bool              `json:"retracted"`
-	} `json:"expect"`
 }
 
 // parityRouteTitleCase is one route, the site title and the subject of its item, and the <title> its page and the app give it.
@@ -643,75 +604,6 @@ func TestParityEditedMetaRow(t *testing.T) {
 	bit := sitePageEditedBit(it)
 	if bit.Text != "edited by Bob" || bit.Title != sitePagePreciseTime(edit.TS) {
 		t.Errorf("edited bit = %+v, want the editor's name and the edit's precise time", bit)
-	}
-}
-
-// TestParityEditResolution asserts the static pages resolve an edited item to the fields unit_parity.js asserts of the app: the latest edit's alone, the fixed fields the first version's.
-func TestParityEditResolution(t *testing.T) {
-	f := loadParityFixtures(t)
-	if len(f.EditResolution.Expect) == 0 {
-		t.Fatal("no edit resolution cases in parity fixtures")
-	}
-	msgs := map[string][]sitePageMsg{}
-	for _, c := range f.EditResolution.Commits {
-		msgs[c.Ext] = append(msgs[c.Ext], sitePageMsg{Ext: c.Ext, SHA: c.SHA, Short: c.SHA[:12], Idx: len(msgs[c.Ext]), TS: c.TS, Subject: subjectOf(c.Message), Message: c.Message, Header: protocol.ParseHeader(extractHeaderLine(c.Message))})
-	}
-	items := map[string]*sitePageItem{}
-	for _, roots := range buildSitePageThreads(msgs) {
-		for _, it := range roots {
-			items[it.Msg.SHA] = it
-		}
-	}
-	for _, c := range f.EditResolution.Expect {
-		t.Run(c.Name, func(t *testing.T) {
-			it := items[c.SHA]
-			if it == nil {
-				t.Fatal("no item for the first version")
-			}
-			if it.Retracted != c.Retracted {
-				t.Fatalf("retracted = %v, want %v", it.Retracted, c.Retracted)
-			}
-			if c.Retracted {
-				return
-			}
-			if got := sitePageItemHeader(it); !maps.Equal(got, c.Header) {
-				t.Errorf("header = %v, want %v", got, c.Header)
-			}
-			for _, key := range f.EditResolution.ProbeKeys {
-				if got := pageItemField(it, key); got != c.Header[key] {
-					t.Errorf("field %s = %q, want %q", key, got, c.Header[key])
-				}
-			}
-			if got := pageItemType(it); got != c.Type {
-				t.Errorf("type = %q, want %q", got, c.Type)
-			}
-			if got, _ := protocol.SplitSubjectBody(pageItemBody(it)); got != c.Subject {
-				t.Errorf("subject = %q, want %q", got, c.Subject)
-			}
-		})
-	}
-}
-
-// TestParityReviewVerdicts asserts protocol.LatestVerdicts gives the state of each reviewer that unit_parity.js asserts of the app.
-func TestParityReviewVerdicts(t *testing.T) {
-	f := loadParityFixtures(t)
-	if len(f.ReviewVerdicts) == 0 {
-		t.Fatal("no review verdict cases in parity fixtures")
-	}
-	for _, c := range f.ReviewVerdicts {
-		t.Run(c.Name, func(t *testing.T) {
-			verdicts := make([]protocol.Verdict, len(c.Reviews))
-			for i, r := range c.Reviews {
-				verdicts[i] = protocol.Verdict{Email: r.Email, State: r.State, Time: r.Time, Hash: r.Hash}
-			}
-			got := map[string]string{}
-			for key, v := range protocol.LatestVerdicts(verdicts, func(v protocol.Verdict) protocol.Verdict { return v }) {
-				got[key] = v.State
-			}
-			if !maps.Equal(got, c.Expect) {
-				t.Errorf("verdicts = %v, want %v", got, c.Expect)
-			}
-		})
 	}
 }
 
@@ -1045,7 +937,7 @@ func parityAdoptedMsg(f parityAdopted, message string) *sitePageMsg {
 		Header: protocol.ParseHeader(e.Header), AdoptedAuthor: e.AdoptedAuthor, AdoptedEmail: e.AdoptedEmail, AdoptedTime: e.AdoptedTime}
 }
 
-// TestParityAdopted asserts an adopted copy indexes and renders under its original author and time with the adopted-from bit, and a cross-repository edit is no item, against the fixture unit_parity.js also asserts.
+// TestParityAdopted asserts an adopted copy indexes and renders under its original author and time with the adopted-from bit, against the fixture unit_parity.js also asserts.
 func TestParityAdopted(t *testing.T) {
 	f := loadParityFixtures(t).Adopted
 	msg := parityAdoptedMsg(f, f.Message)
@@ -1065,15 +957,6 @@ func TestParityAdopted(t *testing.T) {
 	if roots := buildSitePageThreads(map[string][]sitePageMsg{"pm": {*msg, plain}}); len(roots["pm"]) != 2 || roots["pm"][0].Msg.SHA != plain.SHA {
 		t.Errorf("list order puts the adopted copy first, want it below the plain issue by its original time")
 	}
-	for _, c := range []struct {
-		name    string
-		message string
-		want    int64
-	}{{"snapshot", f.Message, f.ExpectTime}, {"origin-time", f.MessageOriginTime, f.ExpectOriginTime}, {"unparsable", f.MessageBadTime, 1750000000}} {
-		if got := pageEffectiveTime(parityAdoptedMsg(f, c.message)); got != c.want {
-			t.Errorf("%s: effective time = %d, want %d", c.name, got, c.want)
-		}
-	}
 	meta := siteRowMeta(&sitePageItem{Msg: msg, Resolved: msg}, "../i/"+msg.Short+".html")
 	if got := strings.Join(parityBitClasses(meta, len(meta)), ","); got != strings.Join(f.ExpectBits, ",") {
 		t.Errorf("row bits = %q, want %q", got, strings.Join(f.ExpectBits, ","))
@@ -1083,16 +966,6 @@ func TestParityAdopted(t *testing.T) {
 	}
 	if last := meta[len(meta)-1]; last.Text != f.ExpectAdopted || last.Href != f.ExpectHref {
 		t.Errorf("adopted bit = %+v, want %q linking %q", last, f.ExpectAdopted, f.ExpectHref)
-	}
-	// A GitMsg-Ref with no email is no reference, so the row falls back to the committer on both renderers.
-	bare := metaOf(walkedItem{SHA: msg.SHA, Author: f.Committer, Email: f.CommitterEmail, TS: 1750000000, Header: extractHeaderLine(f.MessageNoEmail), Message: f.MessageNoEmail})
-	bareMsg := &sitePageMsg{Author: bare.Author, Email: bare.Email, Header: protocol.ParseHeader(bare.Header), AdoptedAuthor: bare.AdoptedAuthor, AdoptedEmail: bare.AdoptedEmail}
-	if bit := sitePageAuthorBit(bareMsg); bit.Text != f.Committer || bit.Title != f.CommitterEmail {
-		t.Errorf("author bit for an invalid GitMsg-Ref = %+v, want the committer %q", bit, f.Committer)
-	}
-	edit := sitePageMsg{Ext: "pm", SHA: strings.Repeat("b", 40), Short: strings.Repeat("b", 12), Header: protocol.ParseHeader(extractHeaderLine(f.CrossRepoEdit))}
-	if roots := buildSitePageThreads(map[string][]sitePageMsg{"pm": {edit}}); len(roots["pm"]) != 0 {
-		t.Errorf("a cross-repository edit became %d items, want none", len(roots["pm"]))
 	}
 }
 

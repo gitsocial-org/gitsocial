@@ -15,6 +15,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // siteItemsExts lists the extension data branches the item artifacts cover.
@@ -124,17 +125,13 @@ func metaOf(w walkedItem) siteMetaEntry {
 	return e
 }
 
-// adoptedOf reads an adopted copy's original author and time from the GitMsg-Ref its adopts field names (GITMSG.md 1.5).
+// adoptedOf reads an adopted copy's original author and time through resolve.Adopted (GITMSG.md 1.5).
 func adoptedOf(w walkedItem) (name, email, at string) {
 	if !strings.Contains(w.Header, `adopts="`) {
 		return "", "", ""
 	}
-	msg := protocol.ParseMessage(w.Message)
-	if msg == nil || msg.Header.Fields["adopts"] == "" {
-		return "", "", ""
-	}
-	for _, ref := range msg.References {
-		if ref.Ref == msg.Header.Fields["adopts"] {
+	if msg := protocol.ParseMessage(w.Message); msg != nil {
+		if ref, ok := resolve.Adopted(msg.Header.Fields, msg.References); ok {
 			return ref.Author, ref.Email, ref.Time
 		}
 	}

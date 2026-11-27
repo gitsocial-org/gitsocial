@@ -2,6 +2,7 @@
 package cache
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // sqlExecutor is the subset of *sql.DB / *sql.Tx that applyEditToCanonical
@@ -80,12 +82,12 @@ func unixTime(timestamp string) int64 {
 	return t.Unix()
 }
 
-// compareVersions orders two versions from the earlier to the later with protocol.LaterVersion.
+// compareVersions orders two versions from the earlier to the later with resolve.LaterVersion.
 func compareVersions(aTime int64, aHash string, bTime int64, bHash string) int {
 	switch {
-	case protocol.LaterVersion(aTime, aHash, bTime, bHash):
+	case resolve.LaterVersion(aTime, aHash, bTime, bHash):
 		return 1
-	case protocol.LaterVersion(bTime, bHash, aTime, aHash):
+	case resolve.LaterVersion(bTime, bHash, aTime, aHash):
 		return -1
 	}
 	return 0
@@ -128,6 +130,34 @@ func latestEdit(tx sqlExecutor, canonicalRepoURL, canonicalHash, join string) (e
 	return versions[len(versions)-1], true, nil
 }
 
+// messageEntry returns the resolve entry of a cached commit from its git author and message, the adopted original through resolve.Adopted.
+func messageEntry(authorName, authorEmail, message string) resolve.Entry {
+	e := resolve.Entry{Author: authorName, Email: authorEmail}
+	msg := protocol.ParseMessage(message)
+	if msg == nil {
+		return e
+	}
+	e.Fields = msg.Header.Fields
+	if ref, ok := resolve.Adopted(msg.Header.Fields, msg.References); ok {
+		e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = ref.Author, ref.Email, ref.Time
+	}
+	return e
+}
+
+// editCanonical returns the canonical that the edits reference of a commit of repoURL on branch names: the hash of resolve.EditTarget in repoURL, else the repository, hash and branch of a proposal to another repository; ok is false for a reference that names neither.
+func editCanonical(ref, repoURL, branch string) (canonicalRepoURL, hash, canonicalBranch string, ok bool) {
+	if hash := resolve.EditTarget(ref, repoURL); hash != "" {
+		_, value, _ := strings.Cut(ref, "#commit:")
+		_, address, _ := strings.Cut(value, "@")
+		return repoURL, hash, cmp.Or(address, branch), true
+	}
+	parsed := protocol.ParseRef(ref)
+	if parsed.Value == "" || parsed.Repository == "" || parsed.Repository == protocol.NormalizeURL(repoURL) {
+		return "", "", "", false
+	}
+	return parsed.Repository, parsed.Value, cmp.Or(parsed.Branch, branch), true
+}
+
 // applyEditToCanonical writes the resolved state of a canonical to each row of its hash from the latest same-repo edit; a field that the edit does not carry has no value.
 func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string) error {
 	edit, ok, err := latestEdit(tx, canonicalRepoURL, canonicalHash, "")
@@ -141,28 +171,28 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 	var editAuthorName, editAuthorEmail string
 	var editLabels sql.NullString
 	if err := tx.QueryRow(`
-		SELECT COALESCE(origin_author_name, author_name), COALESCE(origin_author_email, author_email), labels
+		SELECT author_name, author_email, labels
 		FROM core_commits WHERE repo_url = ? AND hash = ? AND branch = ?`,
 		editRepoURL, editHash, editBranch,
 	).Scan(&editAuthorName, &editAuthorEmail, &editLabels); err != nil {
 		return fmt.Errorf("apply edit: read latest edit: %w", err)
 	}
 
-	var resolvedAuthorName, resolvedAuthorEmail, canonicalMessage string
+	var resolvedAuthorName, resolvedAuthorEmail, canonicalAuthorName, canonicalAuthorEmail, canonicalMessage string
 	if err := tx.QueryRow(`
 		SELECT COALESCE(c.origin_author_name, c.author_name),
-		       COALESCE(c.origin_author_email, c.author_email), c.message
+		       COALESCE(c.origin_author_email, c.author_email), c.author_name, c.author_email, c.message
 		FROM core_commits c
 		WHERE c.repo_url = ? AND c.hash = ?
 		ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
 		canonicalRepoURL, canonicalHash,
-	).Scan(&resolvedAuthorName, &resolvedAuthorEmail, &canonicalMessage); err != nil {
+	).Scan(&resolvedAuthorName, &resolvedAuthorEmail, &canonicalAuthorName, &canonicalAuthorEmail, &canonicalMessage); err != nil {
 		return fmt.Errorf("apply edit: read canonical author: %w", err)
 	}
 	var editorNameArg, editorEmailArg interface{}
-	if !strings.EqualFold(strings.TrimSpace(editAuthorEmail), strings.TrimSpace(resolvedAuthorEmail)) {
-		editorNameArg = editAuthorName
-		editorEmailArg = editAuthorEmail
+	if editor, ok := resolve.Editor(messageEntry(canonicalAuthorName, canonicalAuthorEmail, canonicalMessage), messageEntry(editAuthorName, editAuthorEmail, editMessage)); ok {
+		editorNameArg = editor.Name
+		editorEmailArg = editor.Email
 	}
 
 	if _, err := tx.Exec(`
@@ -333,11 +363,11 @@ func ProcessVersionFromHeader(msg *protocol.Message, commitHash, repoURL, branch
 	if editsRef == "" {
 		return
 	}
-	canonical := protocol.ResolveRefWithDefaults(editsRef, repoURL, branch)
-	if canonical.Hash == "" {
+	canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(editsRef, repoURL, branch)
+	if !ok {
 		return
 	}
-	_ = InsertVersion(repoURL, commitHash, branch, canonical.RepoURL, canonical.Hash, canonical.Branch, isRetracted)
+	_ = InsertVersion(repoURL, commitHash, branch, canonicalRepoURL, canonicalHash, canonicalBranch, isRetracted)
 
 	// A same-repo mirror edit that accepts a cross-repo proposal derives the
 	// acceptance (proposal coords -> this mirror) into core_edit_acceptances on
@@ -615,17 +645,9 @@ func ReconcileVersions() (int, error) {
 			if err := rows.Scan(&repoURL, &hash, &branch, &edits, &message); err != nil {
 				return nil, err
 			}
-			parsed := protocol.ParseRef(edits)
-			if parsed.Value == "" {
+			canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(edits, repoURL, branch)
+			if !ok {
 				continue
-			}
-			canonicalRepoURL := parsed.Repository
-			if canonicalRepoURL == "" {
-				canonicalRepoURL = repoURL
-			}
-			canonicalBranch := parsed.Branch
-			if canonicalBranch == "" {
-				canonicalBranch = branch
 			}
 			isRetracted := false
 			if msg := protocol.ParseMessage(message); msg != nil {
@@ -636,7 +658,7 @@ func ReconcileVersions() (int, error) {
 				editHash:         hash,
 				editBranch:       branch,
 				canonicalRepoURL: canonicalRepoURL,
-				canonicalHash:    parsed.Value,
+				canonicalHash:    canonicalHash,
 				canonicalBranch:  canonicalBranch,
 				isRetracted:      isRetracted,
 			})

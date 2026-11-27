@@ -426,6 +426,7 @@
     var giveUp = (typeof setTimeout === "function") ? setTimeout(restoreStatic, BOOT_MAX_MS) : null;
     var shellLoad = Promise.all([
       loadScript(shellURL(base, "icons.js")).catch(function (e) { /* icons optional */ }),
+      loadScript(shellURL(base, "gs-resolve.js")),
       loadScript(shellURL(base, "gs-core.js")),
       loadScript(shellURL(base, "gs-render.js")),
     ]);

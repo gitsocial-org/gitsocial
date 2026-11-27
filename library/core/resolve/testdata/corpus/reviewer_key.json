@@ -1,0 +1,7 @@
+[
+  {"name":"lower case","fn":"ReviewerKey","in":{"email":"bob@example.com"},"want":"bob@example.com"},
+  {"name":"mixed case","fn":"ReviewerKey","in":{"email":"Bob@Example.com"},"want":"bob@example.com"},
+  {"name":"outer spaces and mixed case","fn":"ReviewerKey","in":{"email":"  Carol@Example.COM "},"want":"carol@example.com"},
+  {"name":"a tab and a newline","fn":"ReviewerKey","in":{"email":"\tdave@example.com\n"},"want":"dave@example.com"},
+  {"name":"no email","fn":"ReviewerKey","in":{"email":""},"want":""}
+]

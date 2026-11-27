@@ -1,0 +1,9 @@
+[
+  {"name":"the default type of social","fn":"DefaultType","in":{"ext":"social"},"want":"post"},
+  {"name":"the default type of pm","fn":"DefaultType","in":{"ext":"pm"},"want":"issue"},
+  {"name":"the default type of review","fn":"DefaultType","in":{"ext":"review"},"want":"pull-request"},
+  {"name":"the default type of release","fn":"DefaultType","in":{"ext":"release"},"want":"release"},
+  {"name":"the default type of memo","fn":"DefaultType","in":{"ext":"memo"},"want":"memo"},
+  {"name":"the default type of code","fn":"DefaultType","in":{"ext":"code"},"want":""},
+  {"name":"the default type of no extension","fn":"DefaultType","in":{"ext":""},"want":""}
+]

@@ -1,4 +1,4 @@
-// unit_timeline_actions.js - DOM-free core units for the timeline actions: the same rules and fixtures as core/cache/actions_test.go
+// unit_timeline_actions.js - DOM-free core units for the timeline actions: the same rules as core/cache/actions_test.go
 const GS = require("../assets/gs-core.js");
 let pass = 0, fail = 0;
 function eq(a, b, msg) { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; } else { fail++; console.log("FAIL", msg, "got", JSON.stringify(a), "want", JSON.stringify(b)); } }
@@ -11,8 +11,6 @@ function actions(commits, ext) {
   return GS.itemActions(items, ext, "gitmsg/" + ext).sort((a, b) => a.effectiveTime - b.effectiveTime);
 }
 const names = (entries) => entries.map((e) => e.commit.short + " " + e._action);
-
-for (const c of require("./action_fixtures.json").cases) eq(GS.headerAction(c.prev, c.cur), c.expect, "fixture: " + c.name);
 
 const ISSUE = "a55000000001", EDITS = "#commit:" + ISSUE + "@gitmsg/pm";
 const pm = (h) => Object.assign({ ext: "pm", v: "0.1.0", type: "issue" }, h);

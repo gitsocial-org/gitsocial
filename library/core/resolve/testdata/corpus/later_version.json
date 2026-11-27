@@ -1,0 +1,12 @@
+[
+  {"name":"later time","fn":"LaterVersion","in":{"aTime":200,"aHash":"aaa","bTime":100,"bHash":"fff"},"want":true},
+  {"name":"earlier time","fn":"LaterVersion","in":{"aTime":100,"aHash":"fff","bTime":200,"bHash":"aaa"},"want":false},
+  {"name":"same time, higher hash","fn":"LaterVersion","in":{"aTime":100,"aHash":"bbb","bTime":100,"bHash":"aaa"},"want":true},
+  {"name":"same time, lower hash","fn":"LaterVersion","in":{"aTime":100,"aHash":"aaa","bTime":100,"bHash":"bbb"},"want":false},
+  {"name":"same version","fn":"LaterVersion","in":{"aTime":100,"aHash":"aaa","bTime":100,"bHash":"aaa"},"want":false},
+  {"name":"two edits in one second, the higher hash first","fn":"LaterVersion","in":{"aTime":1750000100,"aHash":"a1e9000000000000000000000000000000000000","bTime":1750000100,"bHash":"a1e1000000000000000000000000000000000000"},"want":true},
+  {"name":"two edits in one second, the higher hash last","fn":"LaterVersion","in":{"aTime":1750000100,"aHash":"b1e1000000000000000000000000000000000000","bTime":1750000100,"bHash":"b1e9000000000000000000000000000000000000"},"want":false},
+  {"name":"an edit with a later time against one with an earlier time","fn":"LaterVersion","in":{"aTime":1750000200,"aHash":"c1e1000000000000000000000000000000000000","bTime":1750000100,"bHash":"c1e2000000000000000000000000000000000000"},"want":true},
+  {"name":"an edit with an earlier time against one with a later time","fn":"LaterVersion","in":{"aTime":1750000100,"aHash":"c1e2000000000000000000000000000000000000","bTime":1750000200,"bHash":"c1e1000000000000000000000000000000000000"},"want":false},
+  {"name":"a time of zero against a time","fn":"LaterVersion","in":{"aTime":0,"aHash":"fff","bTime":1,"bHash":"aaa"},"want":false}
+]

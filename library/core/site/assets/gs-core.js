@@ -1,8 +1,10 @@
 // gs-core.js - DOM-free core: object reads, gitmsg parsing, history walks, diff, markdown, routing, on the shared GS namespace
 
+if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
+  const GSR = root.GSR;
 
   // Well-known extension data branches.
   const EXT_BRANCHES = {
@@ -1022,59 +1024,35 @@
     return { url, name: m ? m[1] : "" };
   }
 
-  // effectiveTime returns an item's display timestamp: origin-time, then an adopted copy's original time, then the git author time. Mirrors pageEffectiveTime in site_pages_thread.go.
+  // resolveEntry builds the GSR entry of a commit read through a header: its fields with no ext and v, and the original of an adopted copy.
+  function resolveEntry(commit, header) {
+    const h = header || {};
+    const fields = {};
+    for (const k of Object.keys(h)) if (k !== "ext" && k !== "v") fields[k] = h[k];
+    const adopted = adoptedOf(commit, h);
+    return {
+      hash: (commit && commit.hash) || "", author: (commit && commit.authorName) || "", email: (commit && commit.authorEmail) || "", time: (commit && commit.authorTime) || 0, fields,
+      adoptedAuthor: (adopted && adopted.name) || "", adoptedEmail: (adopted && adopted.email) || "", adoptedTime: (adopted && adopted.time) || "",
+    };
+  }
+
+  // effectiveTime returns an item's display timestamp through GSR.displayTime.
   function effectiveTime(commit, header) {
-    const adopted = adoptedOf(commit, header);
-    for (const t of [header && header["origin-time"], adopted && adopted.time]) {
-      if (t) { const ms = Date.parse(t); if (!isNaN(ms)) return Math.floor(ms / 1000); }
-    }
-    return (commit && commit.authorTime) || 0;
+    return GSR.displayTime(resolveEntry(commit, header));
   }
 
-  // ORIGIN_KEYS are the provenance fields fixed at import (GITMSG 1.9); an edit leaves them as the canonical set them.
-  const ORIGIN_KEYS = ["origin-author-name", "origin-author-email", "origin-platform", "origin-time", "origin-url"];
-
-  // FIXED_KEYS are the fields an edit cannot change (GITMSG 1.5, 1.9): the type, the adoption, the relations that place an item and the origin. Mirrors protocol.FixedFields.
-  const FIXED_KEYS = ["type", "adopts", "original", "reply-to", "pull-request"].concat(ORIGIN_KEYS);
-
-  // fixedHeader returns a version's own header with the canonical's fixed fields in place of its own (GITMSG 1.5).
-  function fixedHeader(canonHeader, own) {
-    const h = Object.assign({}, own || {});
-    for (const k of FIXED_KEYS) { if (canonHeader[k] !== undefined) h[k] = canonHeader[k]; else delete h[k]; }
-    return h;
-  }
-
-  // originHandle derives an @handle from an origin author email, mirroring protocol.OriginDisplayAuthor.
-  function originHandle(email) {
-    if (!email) return "";
-    if (email.endsWith("@users.noreply.github.com")) {
-      let login = email.slice(0, -"@users.noreply.github.com".length);
-      const plus = login.indexOf("+");
-      if (plus >= 0) login = login.slice(plus + 1);
-      return "@" + login;
-    }
-    const at = email.indexOf("@");
-    return "@" + (at > 0 ? email.slice(0, at) : email);
-  }
-
-  // effectiveAuthor returns an item's display author, preferring the origin author over the git commit author.
+  // effectiveAuthor returns the label of an item's display author through GSR.displayAuthor.
   function effectiveAuthor(commit, header) {
-    header = header || {};
-    if (header["origin-author-name"]) return header["origin-author-name"];
-    const h = originHandle(header["origin-author-email"]);
-    if (h) return h;
-    const adopted = adoptedOf(commit, header);
-    if (adopted) return adopted.name || adopted.email || "unknown";
-    return (commit && (commit.authorName || commit.authorEmail)) || "unknown";
+    const shown = GSR.displayAuthor(resolveEntry(commit, header));
+    return authorLabel(shown.name, shown.email);
   }
 
-  // adoptedOf returns an adopted copy's original author and time, from the index entry or the GitMsg-Ref its adopts field names; null for any other item. Mirrors adoptedOf in site_items.go.
+  // adoptedOf returns an adopted copy's original author and time, from the index entry or through GSR.adopted; null for any other item.
   function adoptedOf(commit, header) {
     if (!commit || !(header && header.adopts)) return null;
     if (commit.adoptedAuthor || commit.adoptedEmail) return { name: commit.adoptedAuthor || "", email: commit.adoptedEmail || "", time: commit.adoptedTime || "" };
-    // A GitMsg-Ref missing a required field is no reference at all (GITMSG.md 1.3), as protocol.ParseRefSection drops it.
-    const ref = (commit.refs || []).find((r) => r.ref === header.adopts && r.ext && r.v && r.author && r.email && r.time);
-    return ref ? { name: ref.author || "", email: ref.email || "", time: ref.time } : null;
+    const ref = GSR.adopted(header, commit.refs);
+    return ref ? { name: ref.author, email: ref.email, time: ref.time } : null;
   }
 
   // authorLabel picks a meta row's author label: the display name, else the email, else "unknown".
@@ -1082,76 +1060,43 @@
     return name || email || "unknown";
   }
 
-  // effectiveAuthorEmail returns the identity email an item is attributed to, origin email over git email.
+  // effectiveAuthorEmail returns the email of an item's display author through GSR.displayAuthor.
   function effectiveAuthorEmail(commit, header) {
-    header = header || {};
-    if (header["origin-author-email"]) return header["origin-author-email"];
-    const adopted = adoptedOf(commit, header);
-    return adopted ? adopted.email : (commit && commit.authorEmail) || "";
+    return GSR.displayAuthor(resolveEntry(commit, header)).email;
   }
 
   // eqFold compares two strings case-insensitively after trimming.
   function eqFold(a, b) { return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase(); }
 
-  // makeVersion builds one entry of an item's version list; author and authorEmail are the canonical's, whichever version it is.
-  function makeVersion(commit, header, isEdit, author, authorEmail, editorName, effTime, content) {
-    return { commit, header, content, rawMessage: commit.rawMessage, author, authorEmail, editorName, edited: isEdit, effectiveTime: effTime };
+  // withExtV puts the ext and v of a version's own header back on resolved fields, the header shape the views read.
+  function withExtV(fields, own) {
+    const h = {};
+    if (own && own.ext !== undefined) h.ext = own.ext;
+    if (own && own.v !== undefined) h.v = own.v;
+    return Object.assign(h, fields);
   }
 
-  // buildVersions returns an item's ordered version list: the canonical first, then each edit oldest first.
-  function buildVersions(canon, canonHeader, edits, author) {
-    const canonEmail = effectiveAuthorEmail(canon, canonHeader);
-    const out = [makeVersion(canon, Object.assign({}, canonHeader), false, author, canonEmail, "", effectiveTime(canon, canonHeader), canon.content)];
-    for (const e of edits) {
-      const editEmail = effectiveAuthorEmail(e, e.gitmsg);
-      const editorName = eqFold(editEmail, canonEmail) ? "" : effectiveAuthor(e, e.gitmsg);
-      out.push(makeVersion(e, fixedHeader(canonHeader, e.gitmsg), true, author, canonEmail, editorName, effectiveTime(e, e.gitmsg || {}), e.content));
-    }
-    return out;
-  }
-
-  // laterVersion tells if commit a is a later version than commit b: the later author time, then the higher hash. Mirrors protocol.LaterVersion.
-  function laterVersion(a, b) {
-    const ta = a.authorTime || 0, tb = b.authorTime || 0;
-    return ta !== tb ? ta > tb : (a.hash || "") > (b.hash || "");
-  }
-
-  // resolveItems applies same-repo edit resolution: the latest edit per canonical by laterVersion wins, a retraction drops the item, an orphan edit is no item.
+  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time; the app drops a retracted item.
   function resolveItems(commits) {
-    const editsFor = new Map();
-    const canonical = [];
-    for (const c of commits.slice().reverse()) {
-      if (c.gitmsg && c.gitmsg.edits) {
-        const t = refHash(c.gitmsg.edits);
-        if (!editsFor.has(t)) editsFor.set(t, []);
-        editsFor.get(t).push(c);
-      } else canonical.push(c);
-    }
-    for (const edits of editsFor.values()) edits.sort((a, b) => (laterVersion(a, b) ? 1 : laterVersion(b, a) ? -1 : 0));
+    const ordered = commits.slice().reverse();
+    const entries = ordered.map((c) => resolveEntry(c, c.gitmsg));
     const items = [];
-    for (const c of canonical) {
-      const edits = editsFor.get(c.short) || [];
-      const edit = edits[edits.length - 1];
-      const canonHeader = c.gitmsg || {};
-      let header = Object.assign({}, canonHeader);
-      let content = c.content, rawMessage = c.rawMessage, edited = false, retracted = false, editorName = "", editedTime = 0;
-      if (edit) {
-        edited = true;
-        header = fixedHeader(canonHeader, edit.gitmsg);
-        editedTime = effectiveTime(edit, edit.gitmsg || {});
-        if (edit.gitmsg.retracted === "true") retracted = true;
-        content = edit.content;
-        // The raw view shows the commit whose content is displayed, the edit when one overrides the canonical.
-        rawMessage = edit.rawMessage;
-        // Show "edited by" only when the editor differs from the original author.
-        if (!eqFold(effectiveAuthorEmail(edit, edit.gitmsg), effectiveAuthorEmail(c, canonHeader))) {
-          editorName = effectiveAuthor(edit, edit.gitmsg);
-        }
-      }
-      if (retracted) continue;
-      const author = effectiveAuthor(c, canonHeader);
-      const versions = buildVersions(c, canonHeader, edits, author);
-      items.push({ commit: c, header, content, rawMessage, edited, editorName, editedTime, author, effectiveTime: effectiveTime(c, canonHeader), versions });
+    for (const r of GSR.items(entries, "")) {
+      if (r.retracted) continue;
+      const first = r.versions[0], last = r.versions[r.versions.length - 1];
+      const c = ordered[first], latest = ordered[last];
+      const author = effectiveAuthor(c, c.gitmsg);
+      const canonEmail = GSR.displayAuthor(entries[first]).email;
+      const versions = r.versions.map((v, i) => {
+        const shown = i > 0 && GSR.editor(entries[first], entries[v]);
+        const own = ordered[v];
+        return { commit: own, header: withExtV(GSR.fields(entries[first].fields, entries[v].fields), own.gitmsg), content: own.content, rawMessage: own.rawMessage,
+          author, authorEmail: canonEmail, editorName: shown ? authorLabel(shown.name, shown.email) : "", edited: i > 0, effectiveTime: GSR.displayTime(entries[v]), action: r.actions[i] };
+      });
+      const shown = r.edited && GSR.editor(entries[first], entries[last]);
+      // The raw view shows the commit whose content is displayed, the edit when one overrides the canonical.
+      items.push({ commit: c, header: withExtV(r.fields, latest.gitmsg), content: latest.content, rawMessage: latest.rawMessage, edited: r.edited,
+        editorName: shown ? authorLabel(shown.name, shown.email) : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions });
     }
     items.sort((a, b) => b.effectiveTime - a.effectiveTime);
     return items;
@@ -3069,7 +3014,7 @@
   function headChips(header, ext, head, retracted) {
     const h = header || {};
     if (retracted || h.retracted === "true") return [{ class: "chip-retracted", label: "retracted" }];
-    const type = h.type || EXT_DEFAULT_TYPE[ext] || ext;
+    const type = h.type || extDefaultType(ext) || ext;
     if (type === "release") {
       const chips = h.prerelease === "true" ? [{ class: "pre state", label: "prerelease" }] : [];
       const version = releaseVersionChip(h.version, head);
@@ -3176,7 +3121,7 @@
 
   // refGlyph names the glyph of a ref's target type, else of the type its branch holds, an issue for a pm ref. Mirrors siteRefGlyph in site_pages_html.go.
   function refGlyph(ref, type) {
-    const t = type || EXT_DEFAULT_TYPE[refExt(ref)];
+    const t = type || extDefaultType(refExt(ref));
     return t === "issue" ? "☐" : TYPE_GLYPH[t] || "";
   }
 
@@ -3217,7 +3162,7 @@
   function itemChips(header, ext, opts) {
     const h = header || {};
     const o = opts || {};
-    const type = h.type || EXT_DEFAULT_TYPE[ext] || ext;
+    const type = h.type || extDefaultType(ext) || ext;
     const chips = [];
     if (type === "sprint" && (h.start || h.end)) chips.push({ kind: "date", label: (h.start || "?") + " → " + (h.end || "?") });
     if (o.issues) chips.push({ kind: "count", icon: "☐", label: o.issues + (o.issues === 1 ? " issue" : " issues") });
@@ -3264,7 +3209,7 @@
       const map = new Map();
       for (const e of idx.items) {
         const h = parseGitmsg(String(e.header || "")) || {};
-        const key = h.edits && !refRepoUrl(h.edits) ? refHash(h.edits) : String(e.sha || "").slice(0, 12);
+        const key = h.edits ? GSR.editTarget(h.edits, "") : String(e.sha || "").slice(0, 12);
         if (!key) continue;
         if (!map.has(key)) map.set(key, { subject: h.retracted === "true" ? "" : subjectText(e.subject || ""), type: h.type || "" });
         else if ((!h.edits && h.type) || !map.get(key).type) map.get(key).type = h.type || "";
@@ -3351,39 +3296,15 @@
     return items.filter((it) => ((it.header && it.header.type) || "") === spec.type);
   }
 
-  // headerAction names the timeline action of a version from its header and that of the version before it; a null prev is a first version. Mirrors headerAction in core/cache/actions.go.
-  function headerAction(prev, cur) {
-    if (cur.retracted === "true") return "";
-    const review = cur["review-state"];
-    if (review && (!prev || review !== prev["review-state"])) return review;
-    if (!prev) return "";
-    const state = cur.state;
-    if (state && state !== prev.state) return state === "open" ? "reopened" : state === "active" ? "started" : state === "planned" ? "" : state;
-    if (prev.draft === "true" && cur.draft !== "true" && state === "open") return "ready";
-    return gainsEmail(prev.assignees, cur.assignees) ? "assigned" : gainsEmail(prev.reviewers, cur.reviewers) ? "review-requested" : "";
-  }
-
-  // gainsEmail tells if a comma-separated email list has an entry, compared with no case, that the list before it does not have. Mirrors gainsEmail in core/cache/actions.go.
-  function gainsEmail(prev, cur) {
-    const emails = (list) => (list || "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-    const before = emails(prev);
-    return emails(cur).some((e) => !before.includes(e));
-  }
-
   // itemActions returns the action entries of a lane's resolved items: each edit that has an action, and each review with a review-state.
   function itemActions(items, ext, branch) {
     const byShort = new Map(items.map((it) => [it.commit.short, it]));
     const out = [];
     for (const it of items) {
-      let prev = null;
       for (const v of it.versions || []) {
-        const own = Object.assign({}, v.commit.gitmsg || {});
-        const action = headerAction(prev, own);
-        if (own.retracted === "true") continue;
-        // A version that omits a field keeps the value of the version before it.
-        for (const k of ["state", "review-state"]) if (!own[k] && prev && prev[k]) own[k] = prev[k];
-        prev = own;
+        const action = v.action;
         if (!action) continue;
+        const own = Object.assign({}, v.commit.gitmsg || {});
         const target = own.type === "feedback" ? (byShort.get(anyRefHash(own["pull-request"] || "")) || it) : it;
         out.push({
           commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
@@ -4167,7 +4088,7 @@
     }
     for (const [pr, items] of feedbackOf) {
       const r = counts.get(pr);
-      for (const v of latestVerdicts(items).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
+      for (const v of GSR.latestVerdicts(items.map(reviewVerdict), (rv) => rv).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
     }
     ctx.interactionCounts = counts;
     return counts;
@@ -4219,13 +4140,13 @@
 
   // FACET_FIELDS are the pivots the in-bucket search exposes.
   const FACET_FIELDS = ["type", "state", "author", "label"];
-  // EXT_DEFAULT_TYPE names the Type-facet value for an item whose header carries no type.
-  const EXT_DEFAULT_TYPE = { social: "post", pm: "issue", review: "pull-request", release: "release", memo: "memo", code: "commit" };
+  // extDefaultType names the type of an item whose header carries no type: GSR.defaultType for an extension, a commit for the code index.
+  function extDefaultType(ext) { return ext === "code" ? "commit" : GSR.defaultType(ext); }
   // TYPE_ALIASES normalizes a typed type: token to the chip vocabulary.
   const TYPE_ALIASES = { pr: "pull-request", prs: "pull-request" };
 
   // facetType returns an item's Type-facet token (header type or the ext default).
-  function facetType(item, ext) { return (item.header && item.header.type) || EXT_DEFAULT_TYPE[ext] || ext; }
+  function facetType(item, ext) { return (item.header && item.header.type) || extDefaultType(ext) || ext; }
 
   // BODY_ONLY_TYPES render whole, with no first line promoted to a heading: the replies, and the generated content of a repost.
   const BODY_ONLY_TYPES = { comment: 1, feedback: 1, repost: 1, quote: 1 };
@@ -4235,7 +4156,7 @@
   // facetState returns an item's State-facet value, or "" for a stateless extension.
   function facetState(item, ext) { return (ext === "pm" || ext === "review") ? ((item.header && item.header.state) || "open") : ""; }
   // itemLabelStrings returns an item's raw label strings (Label-facet values).
-  function itemLabelStrings(item) { return ((item.header && item.header.labels) || "").split(",").map((s) => s.trim()).filter(Boolean); }
+  function itemLabelStrings(item) { return GSR.labels(item.header && item.header.labels); }
   // authorBlob is the lowercased name and emails an author: substring matches against, the origin email included.
   function authorBlob(item) {
     const gitEmail = (item.commit && item.commit.authorEmail) || "";
@@ -4252,7 +4173,7 @@
   // typeGlyph returns an item's leading type glyph, or "" when the type is unknown; an issue, a milestone and a sprint vary by state.
   function typeGlyph(item, ext) {
     const h = item.header || {};
-    const t = h.type || EXT_DEFAULT_TYPE[h.ext || ext] || "";
+    const t = h.type || extDefaultType(h.ext || ext) || "";
     if (t === "issue") return (h.state === "canceled" || h.state === "cancelled") ? "☒" : (h.state === "closed" || h.state === "completed") ? "☑" : "☐";
     const byState = STATE_GLYPH[t];
     return (byState && byState[h.state]) || TYPE_GLYPH[t] || "";
@@ -4594,36 +4515,24 @@
     return { all, file, nonFile };
   }
 
-  // reviewerKey is the key of a reviewer: the email in lower case with no outer spaces. Mirrors protocol.ReviewerKey.
-  function reviewerKey(email) { return (email || "").trim().toLowerCase(); }
-
-  // latestVerdicts maps each reviewer key to the state, time, hash and item of the latest review; the caller passes no retracted review. Mirrors protocol.LatestVerdicts.
-  function latestVerdicts(items) {
-    const latest = new Map();
-    for (const it of items) {
-      const state = it.header && it.header["review-state"];
-      if (state !== "approved" && state !== "changes-requested") continue;
-      const key = reviewerKey(effectiveAuthorEmail(it.commit, it.header));
-      const v = { state, time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "", item: it };
-      const prev = latest.get(key);
-      if (!prev || laterVersion({ authorTime: v.time, hash: v.hash }, { authorTime: prev.time, hash: prev.hash })) latest.set(key, v);
-    }
-    return latest;
+  // reviewVerdict reads the reviewer email, review state, time and hash of a review item for GSR.latestVerdicts.
+  function reviewVerdict(it) {
+    return { email: effectiveAuthorEmail(it.commit, it.header), state: (it.header && it.header["review-state"]) || "", time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "" };
   }
 
   // reviewSummary aggregates a PR's feedback into review state, mirroring review.ComputeReviewSummary.
   function reviewSummary(feedbackItems, reviewers) {
-    const latestVerdict = latestVerdicts(feedbackItems);
+    const latestVerdict = GSR.latestVerdicts(feedbackItems.map(reviewVerdict), (v) => v);
     const acted = new Map();
     for (const it of feedbackItems) {
-      const email = reviewerKey(effectiveAuthorEmail(it.commit, it.header));
+      const email = GSR.reviewerKey(effectiveAuthorEmail(it.commit, it.header));
       const t = it.effectiveTime || (it.commit && it.commit.authorTime) || 0;
       const a = acted.get(email);
       if (!a || t >= a.time) acted.set(email, { name: effectiveAuthor(it.commit, it.header), time: t });
     }
     let approved = 0, changesRequested = 0;
     for (const v of latestVerdict.values()) { if (v.state === "approved") approved++; else changesRequested++; }
-    const declared = (typeof reviewers === "string" ? reviewers.split(",") : (reviewers || [])).map(reviewerKey).filter(Boolean);
+    const declared = (typeof reviewers === "string" ? reviewers.split(",") : (reviewers || [])).map(GSR.reviewerKey).filter(Boolean);
     let pending = 0;
     for (const em of declared) if (!latestVerdict.has(em)) pending++;
     const chips = [];
@@ -5160,13 +5069,13 @@
   const core = { loadNotifyItems, eqFold,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, adoptedOf,
-    buildVersions, effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, resolveEntry, adoptedOf,
+    effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackLine, feedbackAnchorKey, feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback,
-    reviewerKey, latestVerdicts, reviewSummary, suggestionBody,
+    reviewSummary, suggestionBody,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
-    loadTimelineItems, loadTimelineWindow, headerAction, itemActions, dropMergeCloses, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
+    loadTimelineItems, loadTimelineWindow, itemActions, dropMergeCloses, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
     manifestFor, refTip, parseRoute, commitRef, compareRef, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
     parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTagTies, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, compareTagsDesc, tagVersionKey, peelTag, stripSignatureBlock, headBranchName,

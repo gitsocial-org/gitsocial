@@ -3,8 +3,6 @@ package cache
 
 import (
 	"database/sql"
-	"encoding/json"
-	"os"
 	"testing"
 	"time"
 )
@@ -225,33 +223,6 @@ func TestAction_pullRequestAndReview(t *testing.T) {
 	} {
 		if got := actionOf(t, hash); got != want {
 			t.Errorf("action of %s = %q, want %q", hash, got, want)
-		}
-	}
-}
-
-// TestParityActions: headerAction gives the action that the site app gives for each shared fixture.
-func TestParityActions(t *testing.T) {
-	raw, err := os.ReadFile("../site/sitetest/action_fixtures.json")
-	if err != nil {
-		t.Fatalf("read the fixtures: %v", err)
-	}
-	var fixtures struct {
-		Cases []struct {
-			Name   string            `json:"name"`
-			Prev   map[string]string `json:"prev"`
-			Cur    map[string]string `json:"cur"`
-			Expect string            `json:"expect"`
-		} `json:"cases"`
-	}
-	if err := json.Unmarshal(raw, &fixtures); err != nil {
-		t.Fatalf("parse the fixtures: %v", err)
-	}
-	if len(fixtures.Cases) == 0 {
-		t.Fatal("no fixture cases")
-	}
-	for _, c := range fixtures.Cases {
-		if got := headerAction(c.Prev, c.Cur); got != c.Expect {
-			t.Errorf("%s: headerAction() = %q, want %q", c.Name, got, c.Expect)
 		}
 	}
 }

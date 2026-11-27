@@ -4,11 +4,9 @@ package cache
 import (
 	"database/sql"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/text"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // headerFields returns the header fields of a message, or an empty map when it has no header.
@@ -19,79 +17,20 @@ func headerFields(message string) map[string]string {
 	return map[string]string{}
 }
 
-// headerAction returns the action of a version from its header fields and those of the version before it; a nil prev is a first version.
-func headerAction(prev, cur map[string]string) string {
-	if cur["retracted"] == "true" {
-		return ""
-	}
-	if review := cur["review-state"]; review != "" && (prev == nil || review != prev["review-state"]) {
-		return review
-	}
-	if prev == nil {
-		return ""
-	}
-	state := cur["state"]
-	switch {
-	case state != "" && state != prev["state"]:
-		return stateAction(state)
-	case prev["draft"] == "true" && cur["draft"] != "true" && state == "open":
-		return "ready"
-	case gainsEmail(prev["assignees"], cur["assignees"]):
-		return "assigned"
-	case gainsEmail(prev["reviewers"], cur["reviewers"]):
-		return "review-requested"
-	}
-	return ""
-}
-
-// gainsEmail reports whether a comma-separated email list has an entry, compared with no case, that the list before it does not have.
-func gainsEmail(prev, cur string) bool {
-	before := text.SplitCSV(prev)
-	for _, email := range text.SplitCSV(cur) {
-		if !slices.ContainsFunc(before, func(p string) bool { return strings.EqualFold(p, email) }) {
-			return true
-		}
-	}
-	return false
-}
-
-// stateAction names the change to a state: an item that opens again is reopened, a sprint that goes active is started, and a return to planned is no action.
-func stateAction(state string) string {
-	switch state {
-	case "open":
-		return "reopened"
-	case "active":
-		return "started"
-	case "planned":
-		return ""
-	}
-	return state
-}
-
 // writeEditActions writes the action of each same-repo edit of a canonical to each row of the edit's hash, in the order of the versions.
 func writeEditActions(tx sqlExecutor, canonicalRepoURL, canonicalHash, canonicalMessage string) error {
 	versions, err := editVersions(tx, canonicalRepoURL, canonicalHash, "")
 	if err != nil {
 		return fmt.Errorf("apply edit: %w", err)
 	}
-	actions := map[string]string{}
-	prev := headerFields(canonicalMessage)
+	headers := make([]map[string]string, 0, len(versions)+1)
+	headers = append(headers, headerFields(canonicalMessage))
 	for _, version := range versions {
-		cur := headerFields(version.message)
-		actions[version.hash] = headerAction(prev, cur)
-		if cur["retracted"] == "true" {
-			continue
-		}
-		// A version that omits a field keeps the value of the version before it.
-		for _, field := range []string{"state", "review-state"} {
-			if cur[field] == "" {
-				cur[field] = prev[field]
-			}
-		}
-		prev = cur
+		headers = append(headers, headerFields(version.message))
 	}
-	for _, version := range versions {
-		action := actions[version.hash]
+	actions := resolve.Actions(headers)
+	for i, version := range versions {
+		action := actions[i+1]
 		if _, err := tx.Exec(`UPDATE core_commits SET action = ? WHERE repo_url = ? AND hash = ?`,
 			sql.NullString{String: action, Valid: action != ""}, canonicalRepoURL, version.hash); err != nil {
 			return fmt.Errorf("apply edit: write action of %s: %w", version.hash, err)

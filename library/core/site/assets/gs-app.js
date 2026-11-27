@@ -2,7 +2,7 @@
 // slot, memos reveal), init/hashchange, and object-URL lifecycle. Extends the
 // shared GS namespace defined by gs-core.js and gs-render.js.
 
-if (typeof module !== "undefined" && module.exports) { require("./gs-core.js"); require("./gs-render.js"); }
+if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"); require("./gs-core.js"); require("./gs-render.js"); }
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});

@@ -1,9 +1,7 @@
-// site_pages_thread.go - thread assembly for the static pages: root and reply classification, version resolution, and reply ordering
+// site_pages_thread.go - thread assembly for the static pages: root and reply classification, version resolution through resolve.Items, and reply ordering
 //
 // Which types are roots follows the specs: specs/GITSOCIAL.md §1.1 and §1.3,
-// specs/GITPM.md, specs/GITREVIEW.md and specs/GITRELEASE.md. Anything carrying
-// `edits` is a version of its canonical, and a cross-repo edit is a proposal
-// (specs/GITMSG.md §1.5), so it is dropped here rather than resolved.
+// specs/GITPM.md, specs/GITREVIEW.md and specs/GITRELEASE.md.
 
 package site
 
@@ -12,9 +10,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
@@ -50,9 +48,6 @@ type sitePageItem struct {
 	Replies   []*sitePageItem // for roots: the thread, parent before children, siblings by time
 }
 
-// sitePageDefaultTypes mirrors the shell's EXT_DEFAULT_TYPE: the type assumed when a header names none.
-var sitePageDefaultTypes = map[string]string{"social": "post", "pm": "issue", "review": "pull-request", "release": "release", "memo": "memo"}
-
 // pageHeaderField returns a header field, "" when the header is absent.
 func pageHeaderField(m *sitePageMsg, key string) string {
 	if m == nil || m.Header == nil {
@@ -66,7 +61,7 @@ func pageMsgType(m *sitePageMsg) string {
 	if t := pageHeaderField(m, "type"); t != "" {
 		return t
 	}
-	return sitePageDefaultTypes[m.Ext]
+	return resolve.DefaultType(m.Ext)
 }
 
 // pageReplyRootRef returns the reference naming the thread root a message replies to, or "" for a top-level item.
@@ -108,31 +103,24 @@ func pageLocalCommitHash(ref string) string {
 	return hash
 }
 
-// pageEffectiveTime returns a message's display time: origin-time, then an adopted copy's original time, then the git author time. Mirrors effectiveTime in gs-core.js.
-func pageEffectiveTime(m *sitePageMsg) int64 {
-	for _, t := range []string{pageHeaderField(m, "origin-time"), m.AdoptedTime} {
-		if ts, err := time.Parse(time.RFC3339, t); err == nil {
-			return ts.Unix()
-		}
+// pageEntry returns the resolve entry of a page message: its sha, git author, author time, header fields and adopted original.
+func pageEntry(m *sitePageMsg) resolve.Entry {
+	e := resolve.Entry{Hash: m.SHA, Author: m.Author, Email: m.Email, Time: m.TS, AdoptedAuthor: m.AdoptedAuthor, AdoptedEmail: m.AdoptedEmail, AdoptedTime: m.AdoptedTime}
+	if m.Header != nil {
+		e.Fields = m.Header.Fields
 	}
-	return m.TS
+	return e
 }
 
-// pageDisplayAuthor returns a message's display author: an adopted copy's original author, then the origin provenance of imported content over both. Mirrors effectiveAuthor in gs-core.js.
+// pageEffectiveTime returns a message's display time through resolve.DisplayTime.
+func pageEffectiveTime(m *sitePageMsg) int64 {
+	return resolve.DisplayTime(pageEntry(m))
+}
+
+// pageDisplayAuthor returns a message's display author through resolve.DisplayAuthor.
 func pageDisplayAuthor(m *sitePageMsg) (name, email string) {
-	name, email = m.Author, m.Email
-	if m.AdoptedAuthor != "" || m.AdoptedEmail != "" {
-		name, email = m.AdoptedAuthor, m.AdoptedEmail
-	}
-	if o := protocol.ExtractOrigin(m.Header); o != nil {
-		if n := protocol.OriginDisplayAuthor(o); n != "" {
-			name = n
-		}
-		if o.AuthorEmail != "" {
-			email = o.AuthorEmail
-		}
-	}
-	return name, email
+	a := resolve.DisplayAuthor(pageEntry(m))
+	return a.Name, a.Email
 }
 
 // pageItemType returns an item's type from the canonical header, which an edit cannot change, else the extension default.
@@ -142,7 +130,7 @@ func pageItemType(it *sitePageItem) string {
 
 // pageItemField returns an item's resolved header field (GITMSG 1.5): a fixed field from the canonical, any other from the latest version alone; a retracted item keeps the canonical's under the retraction's.
 func pageItemField(it *sitePageItem, key string) string {
-	if slices.Contains(protocol.FixedFields, key) {
+	if slices.Contains(resolve.FixedFields, key) {
 		return pageHeaderField(it.Msg, key)
 	}
 	if v := pageHeaderField(it.Resolved, key); v != "" || !it.Retracted {
@@ -181,24 +169,24 @@ func pageRowExcerpt(it *sitePageItem) string {
 
 // buildSitePageThreads resolves versions and assembles reply threads, returning each extension's top-level items newest-first; a reply with no local root is dropped.
 func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageItem {
-	versions := map[string][]*sitePageMsg{}
-	var items []*sitePageItem
+	var all []*sitePageMsg
 	for ext := range msgs {
 		for i := range msgs[ext] {
-			m := &msgs[ext][i]
-			if pageHeaderField(m, "edits") != "" {
-				if canonical := pageLocalCommitHash(pageHeaderField(m, "edits")); canonical != "" {
-					versions[canonical] = append(versions[canonical], m)
-				}
-				continue
-			}
-			items = append(items, &sitePageItem{Msg: m, Resolved: m})
+			all = append(all, &msgs[ext][i])
 		}
 	}
-	byShort := make(map[string]*sitePageItem, len(items))
-	for _, it := range items {
+	entries := make([]resolve.Entry, len(all))
+	for i, m := range all {
+		entries[i] = pageEntry(m)
+	}
+	// The page builder does not know the identity of its repository, so only a relative edits reference counts.
+	resolved := resolve.Items(entries, "")
+	items := make([]*sitePageItem, 0, len(resolved))
+	byShort := make(map[string]*sitePageItem, len(resolved))
+	for _, r := range resolved {
+		it := &sitePageItem{Msg: all[r.Versions[0]], Resolved: all[r.Versions[len(r.Versions)-1]], Edited: r.Edited, Retracted: r.Retracted}
+		items = append(items, it)
 		byShort[it.Msg.Short] = it
-		applyPageVersions(it, versions[it.Msg.Short])
 	}
 	roots := map[string][]*sitePageItem{}
 	for _, it := range items {
@@ -296,22 +284,6 @@ func pageResolveRoot(byShort map[string]*sitePageItem, ref string) *sitePageItem
 		target = next
 	}
 	return target
-}
-
-// applyPageVersions applies GITMSG §1.5 resolution: the latest same-repo edit by protocol.LaterVersion supplies the content and state.
-func applyPageVersions(it *sitePageItem, vs []*sitePageMsg) {
-	if len(vs) == 0 {
-		return
-	}
-	latest := vs[0]
-	for _, v := range vs[1:] {
-		if protocol.LaterVersion(v.TS, v.SHA, latest.TS, latest.SHA) {
-			latest = v
-		}
-	}
-	it.Resolved = latest
-	it.Edited = true
-	it.Retracted = pageHeaderField(latest, "retracted") == "true"
 }
 
 // readSitePagesMeta reads back one extension's metadata index into parsed page messages, oldest-first, with no bodies attached.

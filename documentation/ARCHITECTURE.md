@@ -111,7 +111,7 @@ Each layer imports only the layers below it. `core` imports nothing above itself
 - Extensions import each other: `pm`, `review`, `release` and `memo` import `social` for comments, and `review` imports `pm` for the issues a pull request closes.
 - Each extension's `nav.go` imports `tui/tuinav` to register its navigation items. Nothing else in `extensions` imports `tui`.
 
-Inside `core` the packages form a stack, and each imports only what is below it: `log`; `protocol`, `text`, `result`; `cache`, `git`; `storage`, `gitmsg`, `identity`; `settings`, `notifications`; `fetch`; `objstore`, `search`; `site`. `scripts/import-graph.sh --check` reads this sentence and fails on an edge against it. A sub-package sits in its parent's tier, and an edge between a sub-package and its parent is exempt. With no argument the script prints the current edges.
+Inside `core` the packages form a stack, and each imports only what is below it: `log`; `protocol`, `text`, `result`; `resolve`; `cache`, `git`; `storage`, `gitmsg`, `identity`; `settings`, `notifications`; `fetch`; `objstore`, `search`; `site`. `scripts/import-graph.sh --check` reads this sentence and fails on an edge against it. A sub-package sits in its parent's tier, and an edge between a sub-package and its parent is exempt. With no argument the script prints the current edges.
 
 ### Do
 
@@ -169,6 +169,7 @@ gitsocial/                     # module github.com/gitsocial-org/gitsocial
 │   ├── core/
 │   │   ├── git/               # git operations
 │   │   ├── protocol/          # GitMsg parsing and refs
+│   │   ├── resolve/           # the read rules of a set of messages, as pure functions
 │   │   ├── gitmsg/            # protocol-level storage (config refs, lists, forks, push)
 │   │   ├── cache/             # SQLite
 │   │   ├── storage/           # bare repo management
@@ -215,6 +216,7 @@ Outside the tree:
 |---------|-------|---------|
 | `core/git`<br>Git operations | `Commit`, `FileDiff`, `Hunk`, `DiffLine`, `DiffStats` | `GetCommits`, `CreateCommit`, `ReadRef`, `WriteRef`, `GetDiff`, `WorkingStatus`, `GetWorkingFileDiff`, `StageFiles`, `UnstageFiles`, `CommitIndex`, `GetFileContent`, `ListTree`, `ObjectType`, `ListTags`, `TagOrder`, `CompareTagsDesc`, `CountCommits`, `GetDiffStats`, `MergeBranches`, `SquashMerge`, `RebaseMerge`, `ForceMerge`, `RebaseBranch`, `RangeDiff`, `PatchesEqual`, `GetBehindCount`, `GetMergeBase`, `GetUserName`, `GetGitConfig`, `GetCommitSignerKey` |
 | `core/protocol`<br>Message parsing | `Header`, `Message`, `Origin`, `Trailer`, `RefSpan`, `MentionSpan` | `ParseMessage`, `ParseHeader`, `CreateHeader`, `FormatMessage`, `ParseRef`, `CreateRef`, `FormatShortRef`, `QuoteContent`, `ApplyOrigin`, `ExtractTrailers`, `Trailer`, `FindRefs`, `FindMentions`, `TypeGlyph` |
+| `core/resolve`<br>Read rules | `Entry`, `Item`, `Author`, `Verdict` | `Items`, `EditTarget`, `Fields`, `FixedFields`, `LaterVersion`, `Action`, `Actions`, `DisplayAuthor`, `DisplayTime`, `ParseTime`, `Adopted`, `Editor`, `DefaultType`, `Labels`, `LatestVerdicts`, `ReviewerKey` |
 | `core/cache`<br>SQLite operations | `Repository`, `Commit`, `TrailerRef` | `Open`, `DB`, `ExecLocked`, `QueryLocked`, `InsertCommits`, `FilterUnfetchedCommitsByRepo`, `MarkCommitsStaleByRepo`, `MarkCommitsStaleByHome`, `GetCommitOnAnyBranch`, `ResetRepositoryData`, `ToNullString`, `ToNullInt64`, `GetTrailerRefsTo`, `TrailerRef`, `GetRepositoryBranches` |
 | `core/gitmsg`<br>Protocol-level storage | | `ResolveRepoURL`, `Push`, `ReadExtConfig`, `WriteList`, `GetHistory`, `GetExtBranch`, `IsBranchConfigurable`, `IsExtInitialized`, `GetForks`, `AddFork`, `AddForks`, `RemoveFork` |
 | `core/storage`<br>Bare repo management | | `EnsureRepository`, `GetStorageDir`, `FetchRepository` |
@@ -289,7 +291,9 @@ Every extension table is keyed by `(repo_url, hash, branch)` into `core_commits`
 - `release_items`, `release_sbom_cache`
 - `memo_items`
 
-An edit is a complete replacement (GITMSG.md §1.5): the cache, the static pages and the site app take each field of an edited item from its latest edit, and the fixed fields from its first version. `core_commits.edits` stores the raw header value; `core_commits_version` is authoritative by repository and hash. Use `cache.ResolveToCanonical` and `cache.GetLatestVersion`. The latest edit is the one with the later author time, then the higher hash: `protocol.LaterVersion` is the one definition, and `protocol.FixedFields` is the list of the fixed fields. The cache, the static pages and `gitmsg.GetHistory` call them; the site app has one copy, `laterVersion` and `FIXED_KEYS` in `gs-core.js`, which the `editResolution` fixture holds equal. `core_commits.timestamp` is the author time of the commit. An edit whose original is absent is not an item.
+An edit is a complete replacement (GITMSG.md §1.5): the cache, the static pages and the site app take each field of an edited item from its latest edit, and the fixed fields from its first version. `core_commits.edits` stores the raw header value; `core_commits_version` is authoritative by repository and hash. Use `cache.ResolveToCanonical` and `cache.GetLatestVersion`. The latest edit is the one with the later author time, then the higher hash: `resolve.LaterVersion` is the one definition, `resolve.FixedFields` is the list of the fixed fields, and `resolve.Items` gives the versions and the fields of each item. The cache, the static pages and `gitmsg.GetHistory` call them, and the site app has the same functions in `gs-resolve.js`. `core_commits.timestamp` is the author time of the commit. An edit whose original is absent is not an item.
+
+A read rule is a pure function in `core/resolve`, and `gs-resolve.js` has the same function under the same name on `GSR`. The [corpus](TESTING.md#corpus) in `core/resolve/testdata/corpus/` holds the two equal, and `TestCacheEqualsResolve_core` holds the cache to `resolve.Items`.
 
 Edit resolution applies only to same-repository edits (GITMSG.md §1.5), so a cross-repository edit is a proposal that has no effect until the owner accepts it. `proposals.Accept` writes an accepting edit: a same-repository edit of the owner that carries `accepts=<proposal>`. The accepting edit has priority in resolution, and its processing writes the `core_edit_acceptances` row. `proposals.Decline` publishes a marker at `refs/gitmsg/core/declines/*`. Both clear the marker of the proposer, and accept has priority over decline.
 
@@ -328,7 +332,7 @@ The denormalized columns `resolved_message`, `has_edits` and `is_retracted` are 
 | A merge that closes an issue gives one entry | `TestTimeline_mergeHidesIssueClose` |
 | The actions of a retracted item are in no timeline | `TestTimeline_excludesActionOfRetractedItem` |
 | No list other than the timeline shows an edit row | `TestGetPMItems_excludesActionRows` |
-| The site app derives the same action as the cache | `TestParityActions`, `unit_timeline_actions.js` |
+| The site app derives the same action as the cache | `TestCorpus/actions.json`, `unit_resolve.js`, `TestCacheEqualsResolve_core`, `unit_timeline_actions.js` |
 
 Use the view when the WHERE clause is on `core_commits` columns. Join `core_commits` to the extension table directly when the WHERE clause is selective on extension columns (`pm_items.state = 'open'`) or the query is a recursive CTE over extension relationships; otherwise, the planner scans `core_commits`. `social.GetComments`, and the thread and notification readers inside `social`, are the examples.
 
@@ -410,12 +414,12 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Lookup of a commit | by repository and hash, the live row first | `TestGetCommitOnAnyBranch_prefersLive` |
 | Reference target | matched by repository and hash, the live row first; the stored reference keeps its branch | `TestGetComments_movedCommit`, `TestRecount_movedTarget`, `TestGetTrailerRefsTo_branchlessTrailer`, `TestResolveRefLocation` |
 | Edit resolution | the canonical is matched by repository and hash, and its resolved state is on each row of the hash | `TestApplyEdit_everyRowOfTheHash`, `TestInsertCommits_editAppliesAcrossBranch`, `TestSyncWorkspace_editSurvivesMerge` |
-| Fields of an edited item | the fields and the content of the latest edit, and a field that it does not carry has no value; `type`, `adopts`, the origin fields, `original`, `reply-to` and `pull-request` are those of the first version | `TestApplyEdit_labelsFromLatestEdit`, `TestUpdateIssue_clearsLabels`, `TestApplyEdit_feedbackColumns`, `TestReviewSummary_editedVerdict`, `TestSitePages_editAbsentFieldHasNoValue`, `TestParityEditResolution`, `unit_edit_resolution.js` |
-| Latest edit | the later author time, then the higher hash, for each order of arrival | `TestLaterVersion`, `TestApplyEdit_sameSecondTakesHigherHash`, `TestApplyEdit_earlierTimeArrivesLater`, `TestSitePages_currentVersionOrder`, `TestParityEditResolution`, `unit_parity.js` |
+| Fields of an edited item | the fields and the content of the latest edit, and a field that it does not carry has no value; `type`, `adopts`, the origin fields, `original`, `reply-to` and `pull-request` are those of the first version | `TestApplyEdit_labelsFromLatestEdit`, `TestUpdateIssue_clearsLabels`, `TestApplyEdit_feedbackColumns`, `TestReviewSummary_editedVerdict`, `TestSitePages_editAbsentFieldHasNoValue`, `TestCorpus/items.json`, `TestCorpus/fields.json`, `unit_resolve.js` |
+| Latest edit | the later author time, then the higher hash, for each order of arrival | `TestCorpus/later_version.json`, `TestCorpus/items.json`, `unit_resolve.js`, `TestApplyEdit_sameSecondTakesHigherHash`, `TestApplyEdit_earlierTimeArrivesLater`, `TestSitePages_currentVersionOrder` |
 | Time of a commit | the author time | `TestGetCommits_authorTime` |
 | History | the versions from the latest to the original, each with the fixed fields of the original | `TestGetHistory_orderAndFixedFields` |
-| Orphan edit | an edit whose original is absent is in no list | `TestGetPMItems_excludesOrphanEdit`, `TestSitePages_dropsOrphanEdit`, `unit_edit_resolution.js` |
-| Edit reference with a URL | an `edits` reference with the full URL of its own repository applies in the cache | `TestApplyEdit_fullURLOwnRepo` |
+| Orphan edit | an edit whose original is absent is in no list | `TestGetPMItems_excludesOrphanEdit`, `TestSitePages_dropsOrphanEdit`, `TestCorpus/items.json`, `unit_resolve.js` |
+| Edit reference with a URL | an `edits` reference with the full URL of its own repository applies in the cache; the hash names the original, the branch after `@` is not read, and a repository part that normalizes to nothing does not count | `TestApplyEdit_fullURLOwnRepo`, `TestCorpus/edit_target.json`, `TestCacheEqualsResolve_core` |
 | Edit writer | carries each field of the current version; `social edit` with no labels carries the labels | `TestEditPost_carriesLabels` |
 | Stale source | no mention notification, no trailer notification and no trailer reference | `TestMentionProvider_excludesStaleCommit`, `TestGetTrailerRefsTo_excludesStaleSource` |
 | Stale row | in no list, count or notification; a lookup by hash takes the live row first | `TestGetPMItems_excludesStaleCommit`, `TestGetPMItemByHashPrefix_liveFirst`, `TestNotifications_excludesStaleComment` |
@@ -427,7 +431,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 - Tables carry the `<ext>_` prefix and key into `core_commits` by `(repo_url, hash, branch)`.
 - Content is on `gitmsg/<ext>`, named by one constant per extension. Only `social` writes a configured branch, which its `init` records under the `branch` key and `gitmsg.GetExtBranch` reads back. Every config carries `version`, the key `IsExtInitialized` reads. `gitmsg.SetExtConfigValue` stores `true` and `false` as JSON booleans and each other value as a string, and an `init` of an initialized extension writes no config. A pm, review, release or memo processor skips a commit from any other branch.
 - An extension joins the fetch in `library/client`, which lists every extension's `Processors`, `SyncWorkspaceBatch` and `BackfillSpec`. `pm`, `release` and `review` name their own `Processors` again in their `FetchRepository`, which serves the `--repo` form of a CLI list command.
-- An extension has eleven imports: `cache`, `fetch`, `git`, `gitmsg`, `log`, `notifications`, `protocol`, `result` and `settings`, plus `social` for comments and `tui/tuicore` for its navigation items; `review` also imports `site` for the fork pull request seam. It registers a notification provider with `notifications.RegisterProvider`.
+- An extension has eleven imports: `cache`, `fetch`, `git`, `gitmsg`, `log`, `notifications`, `protocol`, `result` and `settings`, plus `social` for comments and `tui/tuicore` for its navigation items; `review` also imports `site` for the fork pull request seam and `resolve` for the latest verdicts. It registers a notification provider with `notifications.RegisterProvider`.
 - `core/search` names the table of each extension itself, in `query.go` and `group.go`, and `core/cache` names them in `analytics.go`, `clear.go`, `commits.go`, `stats.go` and `versions.go`. `notifications` uses a registration in place of names. A sixth extension must edit both packages; do not change this asymmetry before a sixth extension exists.
 - Core tables are read-only for extensions; use the cache APIs.
 - Known limits: `storage.GetStorageDir` hashes only the URL, so one URL on two branches has one storage directory. Check `meta.HasCommits` before you read timestamps.
@@ -439,18 +443,18 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
 
-The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `protocol.LatestVerdicts`, with `protocol.ReviewerKey` for the email. `review.ComputeReviewSummary`, `review.GetVersionAwareReviews` and `siteVerdicts` of the static pages call it; the site app has one copy, `latestVerdicts` in `gs-core.js`, which the `reviewVerdicts` fixture holds equal. A caller passes no retracted review.
+The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `resolve.LatestVerdicts`, with `resolve.ReviewerKey` for the email. `review.ComputeReviewSummary`, `review.GetVersionAwareReviews` and `siteVerdicts` of the static pages call it, and the site app calls `latestVerdicts` and `reviewerKey` in `gs-resolve.js`. A caller passes no retracted review.
 
 The feedback of a pull request in the cache is each live feedback whose `pull-request` reference has the hash of the pull request, or the hash of the fork original that it adopts. The repository and the branch of the reference are an address and are not part of the match, which is the exception to the reference target rule of the [home branch table](#workspace-home-branch). `GetFeedbackForPR` and `GetBatchReviewSummaries` share `pullRequestTargets` and one condition, and return one row for each feedback hash.
 
 | Rule | Test |
 |---|---|
-| Two emails that differ in case or in outer spaces are one reviewer | `TestLatestVerdicts`, `TestComputeReviewSummary_emailCase`, `TestGetVersionAwareReviews_emailCase` |
-| On equal times the review with the higher hash is the latest, for each order of the input | `TestLatestVerdicts`, `TestGetBatchReviewSummaries_tieByHash`, `TestSiteVerdicts_tieEachOrder` |
-| A `review-state` other than `approved` and `changes-requested` is no verdict | `TestLatestVerdicts`, `TestMergePR_unknownStateKeepsBlock` |
+| Two emails that differ in case or in outer spaces are one reviewer | `TestCorpus/latest_verdicts.json`, `TestCorpus/reviewer_key.json`, `TestComputeReviewSummary_emailCase`, `TestGetVersionAwareReviews_emailCase` |
+| On equal times the review with the higher hash is the latest, for each order of the input | `TestCorpus/latest_verdicts.json`, `TestGetBatchReviewSummaries_tieByHash`, `TestSiteVerdicts_tieEachOrder` |
+| A `review-state` other than `approved` and `changes-requested` is no verdict | `TestCorpus/latest_verdicts.json`, `TestMergePR_unknownStateKeepsBlock` |
 | With `require-review` on, an approval under a different case of the email permits the merge | `TestMergePR_requireReviewEmailCase` |
 | The verdict of an edited review has the time of its first version | `TestReviewSummary_editedVerdictKeepsTime` |
-| The site app gives the same verdicts as the Go function | `TestParityReviewVerdicts`, `unit_parity.js` |
+| The site app gives the same verdicts as the Go function | `TestCorpus/latest_verdicts.json`, `unit_resolve.js` |
 | With `require-review` on and one approval, a `changes-requested` whose reference has a different branch blocks the merge | `TestMergePR_feedbackWithOtherBranchBlocks` |
 | The list summary and the detail summary are equal for an adopted pull request and for a stale feedback | `TestBatchSummary_equalsDetail` |
 | A feedback of an adopted original counts for the copy with no branch from the caller | `TestGetFeedbackForPR_adoptedNoBranch` |

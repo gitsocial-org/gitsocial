@@ -7,6 +7,9 @@ import (
 	"strings"
 )
 
+// OriginFields are the header fields that carry the origin of an imported message.
+var OriginFields = []string{"origin-author-email", "origin-author-name", "origin-platform", "origin-time", "origin-url"}
+
 // CreateHeader formats a Header struct into a GitMsg trailer line.
 func CreateHeader(header Header) string {
 	fields := make([]string, 0, len(header.Fields)+4)
@@ -33,7 +36,7 @@ func CreateHeader(header Header) string {
 	}
 
 	// Origin fields (core, ordered alphabetically within group)
-	for _, originKey := range originFields {
+	for _, originKey := range OriginFields {
 		if v, ok := header.Fields[originKey]; ok {
 			fields = append(fields, fmt.Sprintf(`%s="%s"`, originKey, v))
 		}

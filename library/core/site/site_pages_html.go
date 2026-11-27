@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
@@ -902,17 +903,16 @@ func sitePageTextBit(text string) sitePageBit {
 	return sitePageBit{Text: text}
 }
 
-// sitePageEditorName returns the editor's display name when the latest version was written by someone other than the author, else "".
+// sitePageEditorName returns the label of resolve.Editor of an edited item, else "".
 func sitePageEditorName(it *sitePageItem) string {
 	if !it.Edited || it.Resolved == it.Msg {
 		return ""
 	}
-	editName, editEmail := pageDisplayAuthor(it.Resolved)
-	_, authorEmail := pageDisplayAuthor(it.Msg)
-	if strings.EqualFold(strings.TrimSpace(editEmail), strings.TrimSpace(authorEmail)) {
+	editor, ok := resolve.Editor(pageEntry(it.Msg), pageEntry(it.Resolved))
+	if !ok {
 		return ""
 	}
-	return sitePageAuthorLabel(editName, editEmail)
+	return sitePageAuthorLabel(editor.Name, editor.Email)
 }
 
 // sitePageAdoptedBit names the repository an adopted copy came from, linked when it is browsable; ok is false for any other item.
@@ -1033,7 +1033,7 @@ func siteRefGlyph(ref, typ string) string {
 	if _, branch, ok := strings.Cut(ref, "@"); ok && strings.HasPrefix(branch, "gitmsg/") {
 		ext = strings.TrimPrefix(branch, "gitmsg/")
 	}
-	typ = cmp.Or(typ, sitePageDefaultTypes[ext])
+	typ = cmp.Or(typ, resolve.DefaultType(ext))
 	return sitePageTypeGlyph(typ)
 }
 
@@ -1224,24 +1224,13 @@ var sitePageHeaderRefRe = regexp.MustCompile(`^[^#\s]*#(?:commit|branch|tag|file
 // sitePageTipRe matches a bare commit hash in a tip field.
 var sitePageTipRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-// sitePageItemHeader returns an item's resolved header fields (GITMSG 1.5): the latest version's, the fixed fields the canonical's alone; a retracted item keeps the canonical's under the retraction's. Mirrors resolveItems in gs-core.js.
+// sitePageItemHeader returns an item's resolved header fields through resolve.Fields; the page of a retracted item keeps the canonical's fields under the retraction's, to name what was retracted.
 func sitePageItemHeader(it *sitePageItem) map[string]string {
-	fields := map[string]string{}
-	sources := []*sitePageMsg{it.Resolved}
+	fields := resolve.Fields(pageEntry(it.Msg).Fields, pageEntry(it.Resolved).Fields)
 	if it.Retracted {
-		sources = []*sitePageMsg{it.Msg, it.Resolved}
-	}
-	for _, m := range sources {
-		if m != nil && m.Header != nil {
-			maps.Copy(fields, m.Header.Fields)
-		}
-	}
-	for _, key := range protocol.FixedFields {
-		if v := pageHeaderField(it.Msg, key); v != "" {
-			fields[key] = v
-		} else {
-			delete(fields, key)
-		}
+		canonical := resolve.Fields(pageEntry(it.Msg).Fields, pageEntry(it.Msg).Fields)
+		maps.Copy(canonical, fields)
+		fields = canonical
 	}
 	return fields
 }
@@ -1802,7 +1791,7 @@ func siteCountChips(c siteEntryCounts) []sitePageChip {
 	return chips
 }
 
-// siteVerdicts counts the latest verdict of each reviewer among a pull request's replies. Mirrors latestVerdicts in gs-core.js.
+// siteVerdicts counts the latest verdict of each reviewer among a pull request's replies.
 func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
 	var live []*sitePageItem
 	for _, r := range replies {
@@ -1810,9 +1799,9 @@ func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
 			live = append(live, r)
 		}
 	}
-	latest := protocol.LatestVerdicts(live, func(r *sitePageItem) protocol.Verdict {
+	latest := resolve.LatestVerdicts(live, func(r *sitePageItem) resolve.Verdict {
 		_, email := pageDisplayAuthor(r.Msg)
-		return protocol.Verdict{Email: email, State: sitePageFeedbackVerdict(r), Time: pageEffectiveTime(r.Msg), Hash: r.Msg.SHA}
+		return resolve.Verdict{Email: email, State: sitePageFeedbackVerdict(r), Time: pageEffectiveTime(r.Msg), Hash: r.Msg.SHA}
 	})
 	for _, r := range latest {
 		if sitePageFeedbackVerdict(r) == "approved" {

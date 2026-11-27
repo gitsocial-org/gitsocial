@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type Commit struct {
@@ -191,15 +192,13 @@ func insertCommitsTxn(commits []Commit) error {
 		if msg := protocol.ParseMessage(c.Message); msg != nil {
 			if e := msg.Header.Fields["edits"]; e != "" {
 				edits = &e
-			} else if a := headerAction(nil, msg.Header.Fields); a != "" {
+			} else if a := resolve.Action(nil, msg.Header.Fields); a != "" {
 				// The action of an edit needs the version before it, so applyEditToCanonical writes it.
 				action = &a
 			}
-			if ot := msg.Header.Fields["origin-time"]; ot != "" {
-				// effective_timestamp compares origin_time as text with the UTC timestamp, so an offset goes to UTC.
-				if t, err := time.Parse(time.RFC3339, ot); err == nil {
-					ot = t.UTC().Format(time.RFC3339)
-				}
+			// effective_timestamp compares origin_time as text with the UTC timestamp, so an offset goes to UTC.
+			if unix, ok := resolve.ParseTime(msg.Header.Fields["origin-time"]); ok {
+				ot := time.Unix(unix, 0).UTC().Format(time.RFC3339)
 				originTime = &ot
 			}
 			if l := msg.Header.Fields["labels"]; l != "" {
@@ -258,27 +257,18 @@ func insertCommitsTxn(commits []Commit) error {
 		// ReconcileVersions. Either way, the canonical's resolved-state is
 		// applied below via applyEditToCanonical, not inline.
 		if edits != nil && *edits != "" {
-			parsed := protocol.ParseRef(*edits)
-			if parsed.Value != "" {
-				canonicalRepoURL := parsed.Repository
-				if canonicalRepoURL == "" {
-					canonicalRepoURL = repoURL
-				}
-				canonicalBranch := parsed.Branch
-				if canonicalBranch == "" {
-					canonicalBranch = c.Branch
-				}
+			if canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(*edits, repoURL, c.Branch); ok {
 				var exists int
 				if err := tx.QueryRow(`SELECT 1 FROM core_commits WHERE repo_url = ? AND hash = ? LIMIT 1`,
-					canonicalRepoURL, parsed.Value).Scan(&exists); err == nil {
+					canonicalRepoURL, canonicalHash).Scan(&exists); err == nil {
 					retracted := 0
 					if isRetracted {
 						retracted = 1
 					}
-					if _, err := versionStmt.Exec(repoURL, c.Hash, c.Branch, canonicalRepoURL, parsed.Value, canonicalBranch, retracted); err != nil {
+					if _, err := versionStmt.Exec(repoURL, c.Hash, c.Branch, canonicalRepoURL, canonicalHash, canonicalBranch, retracted); err != nil {
 						return fmt.Errorf("insert version record for %s: %w", c.Hash, err)
 					}
-					canonicals[[2]string{canonicalRepoURL, parsed.Value}] = true
+					canonicals[[2]string{canonicalRepoURL, canonicalHash}] = true
 				}
 			}
 		}

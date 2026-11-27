@@ -1,0 +1,433 @@
+// corpus_test.go - The corpus: each case of testdata/corpus through the Go function its fn names
+package resolve
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+var updateCorpus = flag.Bool("update", false, "write the result of each corpus case")
+
+const corpusDir = "testdata/corpus"
+
+// corpusCase is one case of a corpus file: a person writes name, fn and in, and the Go test writes want.
+type corpusCase struct {
+	Name string          `json:"name"`
+	Fn   string          `json:"fn"`
+	In   json.RawMessage `json:"in"`
+	Want json.RawMessage `json:"want,omitempty"`
+}
+
+// verdictCase is a review of a LatestVerdicts case.
+type verdictCase struct {
+	Email string `json:"email"`
+	State string `json:"state"`
+	Time  int64  `json:"time"`
+	Hash  string `json:"hash"`
+}
+
+// corpusMessage is one commit of a case that starts from messages.
+type corpusMessage struct {
+	SHA     string `json:"sha"`
+	Author  string `json:"author"`
+	Email   string `json:"email"`
+	Time    int64  `json:"time"`
+	Message string `json:"message"`
+}
+
+// messageEntry parses a commit of the corpus into an Entry as the cache does, the adopted original through Adopted.
+func messageEntry(c corpusMessage) Entry {
+	e := Entry{Hash: c.SHA, Author: c.Author, Email: c.Email, Time: c.Time, Fields: map[string]string{}}
+	msg := protocol.ParseMessage(c.Message)
+	if msg == nil {
+		return e
+	}
+	e.Fields = msg.Header.Fields
+	if ref, ok := Adopted(msg.Header.Fields, msg.References); ok {
+		e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = ref.Author, ref.Email, ref.Time
+	}
+	return e
+}
+
+// corpusItem is an Item with the sha of each version in place of its index.
+type corpusItem struct {
+	Versions  []string          `json:"versions"`
+	Fields    map[string]string `json:"fields"`
+	Actions   []string          `json:"actions"`
+	Edited    bool              `json:"edited"`
+	Retracted bool              `json:"retracted"`
+}
+
+// itemsOf runs Items on the commits of a case and names each version by its sha.
+func itemsOf(commits []corpusMessage, repo string) []corpusItem {
+	entries := make([]Entry, len(commits))
+	for i, c := range commits {
+		entries[i] = messageEntry(c)
+	}
+	items := Items(entries, repo)
+	out := make([]corpusItem, 0, len(items))
+	for _, it := range items {
+		shas := make([]string, len(it.Versions))
+		for i, v := range it.Versions {
+			shas[i] = commits[v].SHA
+		}
+		out = append(out, corpusItem{Versions: shas, Fields: it.Fields, Actions: it.Actions, Edited: it.Edited, Retracted: it.Retracted})
+	}
+	return out
+}
+
+// corpusAdapters maps the fn of a case to the call of its Go function on the input.
+func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
+	return map[string]func(json.RawMessage) (any, error){
+		"Items": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Repo    string          `json:"repo"`
+				Commits []corpusMessage `json:"commits"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return itemsOf(in.Commits, in.Repo), err
+		},
+		"EditTarget": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref  string `json:"ref"`
+				Repo string `json:"repo"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return EditTarget(in.Ref, in.Repo), err
+		},
+		"Fields": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				First  map[string]string `json:"first"`
+				Latest map[string]string `json:"latest"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Fields(in.First, in.Latest), err
+		},
+		"DisplayAuthor": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Commit corpusMessage `json:"commit"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return DisplayAuthor(messageEntry(in.Commit)), err
+		},
+		"DisplayTime": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Commit corpusMessage `json:"commit"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return DisplayTime(messageEntry(in.Commit)), err
+		},
+		"ParseTime": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Value string `json:"value"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if unix, ok := ParseTime(in.Value); ok {
+				return unix, err
+			}
+			return nil, err
+		},
+		"Adopted": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Commit corpusMessage `json:"commit"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if msg := protocol.ParseMessage(in.Commit.Message); msg != nil {
+				if ref, ok := Adopted(msg.Header.Fields, msg.References); ok {
+					return map[string]string{"author": ref.Author, "email": ref.Email, "time": ref.Time}, err
+				}
+			}
+			return nil, err
+		},
+		"Editor": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				First  corpusMessage `json:"first"`
+				Latest corpusMessage `json:"latest"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if editor, ok := Editor(messageEntry(in.First), messageEntry(in.Latest)); ok {
+				return editor, err
+			}
+			return nil, err
+		},
+		"DefaultType": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ext string `json:"ext"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return DefaultType(in.Ext), err
+		},
+		"Labels": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Value string `json:"value"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Labels(in.Value), err
+		},
+		"FixedFields": func(json.RawMessage) (any, error) { return FixedFields, nil },
+		"LaterVersion": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				ATime int64  `json:"aTime"`
+				AHash string `json:"aHash"`
+				BTime int64  `json:"bTime"`
+				BHash string `json:"bHash"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LaterVersion(in.ATime, in.AHash, in.BTime, in.BHash), err
+		},
+		"ReviewerKey": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Email string `json:"email"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return ReviewerKey(in.Email), err
+		},
+		"LatestVerdicts": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Reviews []verdictCase `json:"reviews"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LatestVerdicts(in.Reviews, func(r verdictCase) Verdict { return Verdict(r) }), err
+		},
+		"Action": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Prev map[string]string `json:"prev"`
+				Cur  map[string]string `json:"cur"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Action(in.Prev, in.Cur), err
+		},
+		"Actions": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Versions []map[string]string `json:"versions"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Actions(in.Versions), err
+		},
+	}
+}
+
+// canonicalJSON returns a value as JSON with the keys of each object sorted.
+func canonicalJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var generic any
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(generic); err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	return bytes.TrimSpace(buf.Bytes())
+}
+
+// corpusFiles returns the paths of the corpus files.
+func corpusFiles(t *testing.T) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(corpusDir, "*.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no corpus files in %s: %v", corpusDir, err)
+	}
+	return paths
+}
+
+// readCorpus reads the cases of one corpus file.
+func readCorpus(t *testing.T, path string) []corpusCase {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	var cases []corpusCase
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	return cases
+}
+
+// writeCorpus writes the cases of one corpus file, one case on each line.
+func writeCorpus(t *testing.T, path string, cases []corpusCase) {
+	t.Helper()
+	lines := make([]string, len(cases))
+	for i, c := range cases {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(c); err != nil {
+			t.Fatalf("encode %s: %v", c.Name, err)
+		}
+		lines[i] = "  " + strings.TrimSpace(buf.String())
+	}
+	if err := os.WriteFile(path, []byte("[\n"+strings.Join(lines, ",\n")+"\n]\n"), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+// TestCorpus: the Go result of each corpus case is the stored result; -update writes it.
+func TestCorpus(t *testing.T) {
+	adapters := corpusAdapters()
+	for _, path := range corpusFiles(t) {
+		cases := readCorpus(t, path)
+		for i := range cases {
+			c := &cases[i]
+			t.Run(filepath.Base(path)+"/"+c.Name, func(t *testing.T) {
+				adapt, ok := adapters[c.Fn]
+				if !ok {
+					t.Fatalf("no adapter for fn %q", c.Fn)
+				}
+				got, err := adapt(c.In)
+				if err != nil {
+					t.Fatalf("read the input: %v", err)
+				}
+				gotJSON := canonicalJSON(t, got)
+				if *updateCorpus {
+					c.Want = gotJSON
+					return
+				}
+				if len(c.Want) == 0 {
+					t.Fatal("no stored result: run go test ./library/core/resolve -update")
+				}
+				var want any
+				if err := json.Unmarshal(c.Want, &want); err != nil {
+					t.Fatalf("parse want: %v", err)
+				}
+				if wantJSON := canonicalJSON(t, want); !bytes.Equal(gotJSON, wantJSON) {
+					t.Errorf("%s = %s, want %s", c.Fn, gotJSON, wantJSON)
+				}
+			})
+		}
+		if *updateCorpus {
+			writeCorpus(t, path, cases)
+		}
+	}
+}
+
+// packageFiles parses the non-test Go files of the package.
+func packageFiles(t *testing.T, mode parser.Mode) []*ast.File {
+	t.Helper()
+	paths, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("list the package files: %v", err)
+	}
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, mode)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		files = append(files, f)
+	}
+	return files
+}
+
+// TestCorpus_coversEachFunction: each exported function and variable of the package has an adapter and a corpus case.
+func TestCorpus_coversEachFunction(t *testing.T) {
+	var exported []string
+	for _, f := range packageFiles(t, 0) {
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if d.Recv == nil && d.Name.IsExported() {
+					exported = append(exported, d.Name.Name)
+				}
+			case *ast.GenDecl:
+				if d.Tok != token.VAR && d.Tok != token.CONST {
+					continue
+				}
+				for _, spec := range d.Specs {
+					for _, name := range spec.(*ast.ValueSpec).Names {
+						if name.IsExported() {
+							exported = append(exported, name.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	if len(exported) == 0 {
+		t.Fatal("no exported names in the package")
+	}
+	adapters := corpusAdapters()
+	var cased []string
+	for _, path := range corpusFiles(t) {
+		for _, c := range readCorpus(t, path) {
+			cased = append(cased, c.Fn)
+		}
+	}
+	for _, name := range exported {
+		if _, ok := adapters[name]; !ok {
+			t.Errorf("%s has no corpus adapter", name)
+		}
+		if !slices.Contains(cased, name) {
+			t.Errorf("%s has no corpus case", name)
+		}
+	}
+}
+
+// TestResolve_pureImports: the package imports only protocol, text and pure standard packages, reads no clock under any import name, and declares no package variable outside the allowlist.
+func TestResolve_pureImports(t *testing.T) {
+	allowed := []string{
+		"github.com/gitsocial-org/gitsocial/library/core/protocol",
+		"github.com/gitsocial-org/gitsocial/library/core/text",
+		"cmp", "errors", "maps", "math", "regexp", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf8",
+	}
+	allowedVars := []string{"FixedFields"}
+	for _, f := range packageFiles(t, 0) {
+		timeName := ""
+		for _, spec := range f.Imports {
+			path, _ := strconv.Unquote(spec.Path.Value)
+			if !slices.Contains(allowed, path) {
+				t.Errorf("the package imports %s", path)
+			}
+			if path == "time" {
+				timeName = "time"
+				if spec.Name != nil {
+					timeName = spec.Name.Name
+				}
+			}
+		}
+		if timeName == "." {
+			t.Errorf("the package imports time with a dot")
+		}
+		for _, decl := range f.Decls {
+			if d, ok := decl.(*ast.GenDecl); ok && d.Tok == token.VAR {
+				for _, spec := range d.Specs {
+					for _, name := range spec.(*ast.ValueSpec).Names {
+						if !slices.Contains(allowedVars, name.Name) {
+							t.Errorf("the package declares the variable %s", name.Name)
+						}
+					}
+				}
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if pkg, ok := sel.X.(*ast.Ident); ok && timeName != "" && pkg.Name == timeName && slices.Contains([]string{"Now", "Since", "Until"}, sel.Sel.Name) {
+					t.Errorf("the package reads the clock: %s.%s", pkg.Name, sel.Sel.Name)
+				}
+			}
+			return true
+		})
+	}
+}

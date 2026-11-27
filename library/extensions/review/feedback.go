@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -168,14 +169,14 @@ func GetReviewSummary(prRepoURL, prHash, prBranch string, reviewers []string) Re
 	return ComputeReviewSummary(res.Data, reviewers)
 }
 
-// feedbackVerdict reads the reviewer, state, time and hash of a feedback for protocol.LatestVerdicts.
-func feedbackVerdict(f Feedback) protocol.Verdict {
-	return protocol.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
+// feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts.
+func feedbackVerdict(f Feedback) resolve.Verdict {
+	return resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
 }
 
 // ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice.
 func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary {
-	latestByAuthor := protocol.LatestVerdicts(feedback, feedbackVerdict)
+	latestByAuthor := resolve.LatestVerdicts(feedback, feedbackVerdict)
 	summary := ReviewSummary{}
 	for _, r := range latestByAuthor {
 		switch r.ReviewState {
@@ -186,7 +187,7 @@ func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary
 		}
 	}
 	for _, email := range reviewers {
-		if _, reviewed := latestByAuthor[protocol.ReviewerKey(email)]; !reviewed {
+		if _, reviewed := latestByAuthor[resolve.ReviewerKey(email)]; !reviewed {
 			summary.Pending++
 		}
 	}
