@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,7 @@ func AddArtifacts(workdir, version string, filePaths []string) Result[ArtifactRe
 			files[name] = data
 		}
 		infos = append(infos, ArtifactInfo{Filename: name, Size: int64(len(data)), SHA256: hexHash})
-		fmt.Fprintf(&checksumLines, "%s  %s  %d\n", hexHash, name, len(data))
+		fmt.Fprintf(&checksumLines, "%s  %s\n", hexHash, name)
 	}
 	files["SHA256SUMS"] = []byte(checksumLines.String())
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
@@ -64,7 +65,7 @@ func AddArtifacts(workdir, version string, filePaths []string) Result[ArtifactRe
 // (artifact-url set, GITRELEASE.md §3.2).
 func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
-	res, err := git.ExecGit(workdir, []string{"ls-tree", ref})
+	res, err := git.ExecGit(workdir, []string{"ls-tree", "-l", ref})
 	if err != nil {
 		if names := externalArtifactNames(version); len(names) > 0 {
 			infos := make([]ArtifactInfo, 0, len(names))
@@ -90,20 +91,30 @@ func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
 		if name == "SHA256SUMS" {
 			continue
 		}
-		info := ArtifactInfo{Filename: name}
-		if entry, ok := checksums[name]; ok {
-			info.SHA256 = entry.sha256
-			info.Size = entry.size
-		}
-		infos = append(infos, info)
+		infos = append(infos, ArtifactInfo{Filename: name, SHA256: checksums[name], Size: artifactSize(workdir, ref, name, parts[0])})
 	}
 	return result.Ok(infos)
 }
 
-type checksumEntry struct {
-	sha256 string
-	size   int64
+// artifactSize returns the size of an artifact from its ls-tree -l entry; a blob small enough to be an LFS pointer gives the size that the pointer names.
+func artifactSize(workdir, ref, name, entry string) int64 {
+	fields := strings.Fields(entry)
+	if len(fields) < 4 {
+		return 0
+	}
+	size, _ := strconv.ParseInt(fields[3], 10, 64)
+	if size < 1024 {
+		if content, err := git.GetFileContent(workdir, ref, name); err == nil {
+			if _, lfsSize, ok := git.ParseLFSPointer([]byte(content)); ok {
+				return lfsSize
+			}
+		}
+	}
+	return size
 }
+
+// threeColumnSize matches the size that an older SHA256SUMS has as a third column.
+var threeColumnSize = regexp.MustCompile(`  \d+$`)
 
 // ExportArtifact reads an artifact from the release ref and writes it to destPath.
 // It resolves LFS pointers locally first, then falls back to remote fetch via the
@@ -213,29 +224,19 @@ func FormatSize(bytes int64) string {
 	}
 }
 
-// readChecksums reads and parses the SHA256SUMS blob from the artifact ref.
-func readChecksums(workdir, ref string) map[string]checksumEntry {
+// readChecksums reads the SHA256SUMS blob of the artifact ref into a map from filename to hash; each line is "<hash>  <name>".
+func readChecksums(workdir, ref string) map[string]string {
 	out, err := git.ExecGit(workdir, []string{"show", ref + ":SHA256SUMS"})
 	if err != nil {
 		return nil
 	}
-	entries := make(map[string]checksumEntry)
+	hashes := make(map[string]string)
 	for _, line := range strings.Split(out.Stdout, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
+		hash, name, ok := strings.Cut(strings.TrimSpace(line), "  ")
+		if !ok {
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		hash := fields[0]
-		name := fields[1]
-		var size int64
-		if len(fields) >= 3 {
-			size, _ = strconv.ParseInt(fields[2], 10, 64)
-		}
-		entries[name] = checksumEntry{sha256: hash, size: size}
+		hashes[threeColumnSize.ReplaceAllString(name, "")] = hash
 	}
-	return entries
+	return hashes
 }

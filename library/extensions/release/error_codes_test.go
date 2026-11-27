@@ -185,3 +185,45 @@ func TestPushArtifacts_recordEditFailed(t *testing.T) {
 		t.Errorf("artifact object = %q ok=%v, want the upload to stand", body, ok)
 	}
 }
+
+// TestAddArtifacts_checksumFileIsStandard: SHA256SUMS has the two columns that sha256sum -c reads, and the list still gives each size.
+func TestAddArtifacts_checksumFileIsStandard(t *testing.T) {
+	workdir := initTestRepo(t)
+	dir := t.TempDir()
+	plain := writeArtifactFile(t, dir, "app.tar.gz", "binary")
+	spaced := writeArtifactFile(t, dir, "release notes.txt", "notes!")
+	if res := AddArtifacts(workdir, "1.0.0", []string{plain, spaced}); !res.Success {
+		t.Fatalf("AddArtifacts: %s", res.Error.Message)
+	}
+	out, err := git.ExecGit(workdir, []string{"show", "refs/gitmsg/release/1.0.0/artifacts:SHA256SUMS"})
+	if err != nil {
+		t.Fatalf("read SHA256SUMS: %v", err)
+	}
+	want := fmt.Sprintf("%x  app.tar.gz\n%x  release notes.txt", sha256.Sum256([]byte("binary")), sha256.Sum256([]byte("notes!")))
+	if got := strings.TrimSpace(out.Stdout); got != want {
+		t.Errorf("SHA256SUMS =\n%s\nwant\n%s", got, want)
+	}
+	list := ListArtifacts(workdir, "1.0.0")
+	if !list.Success || len(list.Data) != 2 {
+		t.Fatalf("ListArtifacts = %+v, want two files", list)
+	}
+	for _, info := range list.Data {
+		if info.Size != 6 || len(info.SHA256) != 64 {
+			t.Errorf("%q: size %d, sha %q, want size 6 and a hash", info.Filename, info.Size, info.SHA256)
+		}
+	}
+}
+
+// TestListArtifacts_readsThreeColumnChecksums: a ref from an older version, with the size as a third column, still gives the hash.
+func TestListArtifacts_readsThreeColumnChecksums(t *testing.T) {
+	workdir := initTestRepo(t)
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte("binary")))
+	files := map[string][]byte{"app.tar.gz": []byte("binary"), "SHA256SUMS": []byte(hash + "  app.tar.gz  6\n")}
+	if _, err := git.CommitFiles(workdir, "refs/gitmsg/release/0.9.0/artifacts", "Add artifacts for 0.9.0", files); err != nil {
+		t.Fatalf("CommitFiles: %v", err)
+	}
+	list := ListArtifacts(workdir, "0.9.0")
+	if !list.Success || len(list.Data) != 1 || list.Data[0].SHA256 != hash || list.Data[0].Size != 6 {
+		t.Fatalf("ListArtifacts = %+v, want app.tar.gz with its hash and size 6", list)
+	}
+}
