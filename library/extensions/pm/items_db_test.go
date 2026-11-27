@@ -499,6 +499,41 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 	}
 }
 
+// TestGetPMItems_excludesOrphanEdit: an edit whose original is absent is in no issue list.
+func TestGetPMItems_excludesOrphanEdit(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/test/orphan"
+	commit := func(hash, header string) cache.Commit {
+		return cache.Commit{
+			Hash: hash, RepoURL: repoURL, Branch: pmTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+			Message:   "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; " + header + "; v=\"0.1.0\"",
+			Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+		}
+	}
+	if err := cache.InsertCommits([]cache.Commit{
+		commit("0a7100000001", `state="open"`),
+		commit("0a7100000002", `edits="#commit:0a71000000ff@`+pmTestBranch+`"; state="closed"`),
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	for hash, state := range map[string]string{"0a7100000001": "open", "0a7100000002": "closed"} {
+		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: state}); err != nil {
+			t.Fatalf("InsertPMItem() error = %v", err)
+		}
+	}
+	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
+	items, err := GetPMItems(q)
+	if err != nil {
+		t.Fatalf("GetPMItems() error = %v", err)
+	}
+	if len(items) != 1 || items[0].Hash != "0a7100000001" {
+		t.Errorf("GetPMItems() = %+v, want only the issue with no edits field", items)
+	}
+	if count, err := GetPMItemsCount(q); err != nil || count != 1 {
+		t.Errorf("GetPMItemsCount() = %d, %v, want 1", count, err)
+	}
+}
+
 // TestGetPMItemByHashPrefix_liveFirst pins invariant 2: a prefix lookup opens the live row of a moved issue, and still finds a stale-only one.
 func TestGetPMItemByHashPrefix_liveFirst(t *testing.T) {
 	setupTestDB(t)

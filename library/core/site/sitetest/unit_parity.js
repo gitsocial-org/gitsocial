@@ -221,6 +221,7 @@ console.log("=== parity invariant: the resolved fields of an edited item ===");
   const fields = (h) => JSON.stringify(Object.entries(h).filter(([k]) => k !== "ext" && k !== "v").sort(([a], [b]) => (a < b ? -1 : 1)));
   for (const c of E.expect) {
     const it = items.find((i) => i.commit.hash === c.sha);
+    if (c.retracted) { eq(it ? it.commit.hash : null, null, c.name + ": no item"); continue; }
     eq(it ? fields(it.header) : null, fields(c.header), c.name + ": header");
     for (const k of E.probeKeys) eq(it ? it.header[k] : null, c.header[k], c.name + ": field " + k);
     eq(it ? it.header.type : null, c.type, c.name + ": type");

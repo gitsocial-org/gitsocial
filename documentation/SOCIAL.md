@@ -96,11 +96,10 @@ An action is derived from commits that exist already: an edit that changes a sta
 | `assigned` | issue | an edit whose `assignees` has an email that the version before it does not have |
 | `review-requested` | pull request | an edit whose `reviewers` has an email that the version before it does not have |
 
-- The version before an edit is the earlier version of the same repository by commit time, then by hash.
+- The version before an edit is the earlier version of the same repository by author time, then by hash.
 - An edit has one action, in this order: a review state, a state change, `ready`, `assigned`, `review-requested`. An edit that closes an issue and assigns it shows `closed`.
 - An edit with no `assignees` or `reviewers` field has an empty list. The lists are split at commas, and emails compare with no case. The entry does not name the person.
 - An edit of text or labels, an edit that only removes a person, a retraction, an edit from another repository and a conversion to draft are not actions. A first version has no action other than a review: an issue that is created with assignees shows as the item.
 - A merge that closes issues shows one entry that names them. The `closed` entry of an issue is hidden when the same author merged a pull request that closes it not more than 60 seconds before.
 - Only the timeline shows an action entry, for all lists or for one list (`-l`). Issue, pull request and repository lists show items only, and a review shows there with its full text.
-- When two versions of an item have the same commit time, the TUI orders them by hash and the site by history, so the two can name the action on different edits.
-- The site derives an action only when the first version of the item is in the part of the history that the browser has loaded. Before that, it shows the edit as an item card.
+- The site derives an action only when the first version of the item is in the part of the history that the browser has loaded. Before that, it shows no entry for the edit.

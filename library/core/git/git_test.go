@@ -1243,3 +1243,27 @@ func TestGetUserEmail_notConfigured(t *testing.T) {
 	// May return system-level email or empty
 	_ = email
 }
+
+func TestGetCommits_authorTime(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	base, _ := ReadRef(dir, "HEAD")
+	cmd := exec.Command("git", "commit", "--allow-empty", "-m", "authored earlier")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE=2024-01-02T03:04:05Z", "GIT_COMMITTER_DATE=2025-06-07T08:09:10Z")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v: %s", err, out)
+	}
+	want := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	commits, err := GetCommits(dir, &GetCommitsOptions{Branch: "main", Limit: 1})
+	if err != nil || len(commits) != 1 {
+		t.Fatalf("GetCommits() = %v, %v", commits, err)
+	}
+	if !commits[0].Timestamp.Equal(want) {
+		t.Errorf("GetCommits timestamp = %v, want the author time %v", commits[0].Timestamp, want)
+	}
+	ranged, _ := GetCommitRange(dir, base, "main")
+	if len(ranged) != 1 || !ranged[0].Timestamp.Equal(want) {
+		t.Errorf("GetCommitRange = %v, want one commit at the author time %v", ranged, want)
+	}
+}

@@ -70,23 +70,15 @@ func stateAction(state string) string {
 
 // writeEditActions writes the action of each same-repo edit of a canonical to each row of the edit's hash, in the order of the versions.
 func writeEditActions(tx sqlExecutor, canonicalRepoURL, canonicalHash, canonicalMessage string) error {
-	rows, err := tx.Query(`SELECT DISTINCT v.edit_hash, c.message, c.timestamp `+sameRepoEdits("")+
-		` ORDER BY c.timestamp, v.edit_hash`, canonicalRepoURL, canonicalHash)
+	versions, err := editVersions(tx, canonicalRepoURL, canonicalHash, "")
 	if err != nil {
-		return fmt.Errorf("apply edit: read versions of %s/%s: %w", canonicalRepoURL, canonicalHash, err)
+		return fmt.Errorf("apply edit: %w", err)
 	}
 	actions := map[string]string{}
-	var order []string
 	prev := headerFields(canonicalMessage)
-	for rows.Next() {
-		var hash, message, timestamp string
-		if err := rows.Scan(&hash, &message, &timestamp); err != nil {
-			rows.Close()
-			return fmt.Errorf("apply edit: scan version: %w", err)
-		}
-		cur := headerFields(message)
-		order = append(order, hash)
-		actions[hash] = headerAction(prev, cur)
+	for _, version := range versions {
+		cur := headerFields(version.message)
+		actions[version.hash] = headerAction(prev, cur)
 		if cur["retracted"] == "true" {
 			continue
 		}
@@ -98,14 +90,11 @@ func writeEditActions(tx sqlExecutor, canonicalRepoURL, canonicalHash, canonical
 		}
 		prev = cur
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("apply edit: read versions: %w", err)
-	}
-	for _, hash := range order {
+	for _, version := range versions {
+		action := actions[version.hash]
 		if _, err := tx.Exec(`UPDATE core_commits SET action = ? WHERE repo_url = ? AND hash = ?`,
-			sql.NullString{String: actions[hash], Valid: actions[hash] != ""}, canonicalRepoURL, hash); err != nil {
-			return fmt.Errorf("apply edit: write action of %s: %w", hash, err)
+			sql.NullString{String: action, Valid: action != ""}, canonicalRepoURL, version.hash); err != nil {
+			return fmt.Errorf("apply edit: write action of %s: %w", version.hash, err)
 		}
 	}
 	return nil

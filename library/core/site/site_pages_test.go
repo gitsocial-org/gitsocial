@@ -443,13 +443,11 @@ func TestSitePages_ThreadEditRetractResolution(t *testing.T) {
 	// A nested reply that names only its parent comment: root resolution must
 	// walk the reply-to chain up to the post.
 	nested := "Nested reply text\n\nGitMsg: ext=\"social\"; type=\"comment\"; reply-to=\"#commit:" + c1sha[:12] + "@gitmsg/social\"; v=\"0.1.0\""
-	// Two same-timestamp edits of the root (git timestamps are second-granular):
-	// the LATER commit on the data branch wins, matching the shell's chain-order
-	// resolution — never the hash lottery.
+	// Two same-second edits of the root: the higher hash wins (GITMSG.md 1.5).
 	editA := "Edited subject A\n\nedited body A\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
 	editB := "Edited subject B\n\nedited body B\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
 	retract := "GitMsg: ext=\"social\"; edits=\"#commit:" + c1sha[:12] + "@gitmsg/social\"; retracted=\"true\"; v=\"0.1.0\""
-	seedSocialMessages(t, client, c1sha, []pageMsgSpec{
+	edited := seedSocialMessages(t, client, c1sha, []pageMsgSpec{
 		{msg: nested, author: "Cee", email: "cee@example.com", ts: 1020},
 		{msg: editA, ts: 1500},
 		{msg: editB, ts: 1500},
@@ -459,9 +457,13 @@ func TestSitePages_ThreadEditRetractResolution(t *testing.T) {
 		t.Fatal("unexpected pending")
 	}
 
+	winner, loser := "Edited subject B", "Edited subject A"
+	if edited[1] > edited[2] {
+		winner, loser = loser, winner
+	}
 	page := getKey(t, client, "i/"+root[:12]+".html")
-	if !strings.Contains(page, "Edited subject B") || strings.Contains(page, "Edited subject A") {
-		t.Error("same-second edits: the later branch commit must win the tiebreak")
+	if !strings.Contains(page, winner) || strings.Contains(page, loser) {
+		t.Errorf("same-second edits: the higher hash must win, want %q", winner)
 	}
 	if !strings.Contains(page, "edited") {
 		t.Error("edited marker missing")
@@ -477,7 +479,7 @@ func TestSitePages_ThreadEditRetractResolution(t *testing.T) {
 		t.Error("a reply must not get its own page")
 	}
 	// The lists show the resolved subject.
-	if head := getKey(t, client, "posts/index.html"); !strings.Contains(head, "Edited subject B") {
+	if head := getKey(t, client, "posts/index.html"); !strings.Contains(head, winner) {
 		t.Error("list must show the resolved subject")
 	}
 }
@@ -506,6 +508,77 @@ func TestSitePages_editAbsentFieldHasNoValue(t *testing.T) {
 	}
 	if page := getKey(t, client, "i/"+issue[0][:12]+".html"); strings.Contains(page, "chip-assignee") || !strings.Contains(page, "Crash on start") {
 		t.Errorf("an issue edited to no assignee must show none:\n%s", page)
+	}
+}
+
+// pageEdit is a social edit of root with a subject.
+func pageEdit(root, subject string) string {
+	return subject + "\n\nbody\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
+}
+
+// sameSecondEdits returns two edits of root at one time whose first commit has the higher hash when higherFirst, the subject of the higher hash and that of the lower.
+func sameSecondEdits(t *testing.T, root string, higherFirst bool) ([]pageMsgSpec, string, string) {
+	t.Helper()
+	for n := 0; ; n++ {
+		first, second := pageEdit(root, fmt.Sprintf("Edit one %d", n)), pageEdit(root, "Edit two")
+		a, _ := makePageCommit(t, root, "Ada", "ada@example.com", first, 1500)
+		b, _ := makePageCommit(t, a, "Ada", "ada@example.com", second, 1500)
+		if (a > b) == higherFirst {
+			specs := []pageMsgSpec{{msg: first, ts: 1500}, {msg: second, ts: 1500}}
+			if higherFirst {
+				return specs, fmt.Sprintf("Edit one %d", n), "Edit two"
+			}
+			return specs, "Edit two", fmt.Sprintf("Edit one %d", n)
+		}
+	}
+}
+
+// TestSitePages_currentVersionOrder: the page of an item shows the edit with the later author time, then the higher hash, in each order on the branch.
+func TestSitePages_currentVersionOrder(t *testing.T) {
+	cases := map[string]func(root string) ([]pageMsgSpec, string, string){
+		"same second, higher hash first": func(root string) ([]pageMsgSpec, string, string) {
+			return sameSecondEdits(t, root, true)
+		},
+		"same second, higher hash last": func(root string) ([]pageMsgSpec, string, string) {
+			return sameSecondEdits(t, root, false)
+		},
+		"earlier time placed later": func(root string) ([]pageMsgSpec, string, string) {
+			return []pageMsgSpec{{msg: pageEdit(root, "Later time"), ts: 1600}, {msg: pageEdit(root, "Earlier time"), ts: 1500}}, "Later time", "Earlier time"
+		},
+	}
+	for name, build := range cases {
+		client, _ := testClient(t)
+		seedPagesConfig(t, client, pagesTestSite())
+		root := seedSocialMessages(t, client, "", []pageMsgSpec{{msg: "Original subject\n\nbody", ts: 1000}})[0]
+		specs, want, notWant := build(root)
+		seedSocialMessages(t, client, root, specs)
+		if pending, _ := buildPages(t, client); pending {
+			t.Fatalf("%s: unexpected pending", name)
+		}
+		page := getKey(t, client, "i/"+root[:12]+".html")
+		if !strings.Contains(page, want) || strings.Contains(page, notWant) {
+			t.Errorf("%s: the page must show %q", name, want)
+		}
+	}
+}
+
+// TestSitePages_dropsOrphanEdit: an edit whose original is absent has no page and no row.
+func TestSitePages_dropsOrphanEdit(t *testing.T) {
+	client, _ := testClient(t)
+	seedPagesConfig(t, client, pagesTestSite())
+	shas := seedSocialMessages(t, client, "", []pageMsgSpec{
+		{msg: "Standing post\n\nbody", ts: 1000},
+		{msg: "Orphan edit\n\nbody\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:0123456789ab@gitmsg/social\"; v=\"0.1.0\"", ts: 1100},
+	})
+	if pending, _ := buildPages(t, client); pending {
+		t.Fatal("unexpected pending")
+	}
+	list := getKey(t, client, "posts/index.html")
+	if !strings.Contains(list, "Standing post") || strings.Contains(list, "Orphan edit") {
+		t.Errorf("the list must show the post and not the orphan edit:\n%s", list)
+	}
+	if keyExists(client, "i/"+shas[1][:12]+".html") {
+		t.Error("an orphan edit must have no page")
 	}
 }
 

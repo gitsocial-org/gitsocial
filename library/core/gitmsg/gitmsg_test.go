@@ -1261,3 +1261,50 @@ func TestGetHistory_withEditChain(t *testing.T) {
 		t.Errorf("len(result) = %d, want >= 2 (canonical + edit)", len(result))
 	}
 }
+
+// TestGetHistory_orderAndFixedFields: the versions follow the order of the rule for each order of arrival, and each has the type of the first version.
+func TestGetHistory_orderAndFixedFields(t *testing.T) {
+	const repo = "https://github.com/user/repo"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	post := func(hash, header string, minutes int) cache.Commit {
+		return cache.Commit{Hash: hash, RepoURL: repo, Branch: "main", Timestamp: at.Add(time.Duration(minutes) * time.Minute),
+			Message: "Text " + hash + "\n\nGitMsg: ext=\"social\"; " + header + "; v=\"0.1.0\""}
+	}
+	const ref = `edits="#commit:aabbccdd1234@main"`
+	commits := []cache.Commit{
+		post("aabbccdd1234", `type="post"`, 0),
+		post("ccdd44556677", `type="comment"; `+ref, 1),
+		post("ffee00112233", `type="post"; `+ref, 1),
+		post("111122223333", ref+`; retracted="true"`, 2),
+	}
+	want := []string{"111122223333", "ffee00112233", "ccdd44556677", "aabbccdd1234"}
+	for _, reverse := range []bool{false, true} {
+		setupTestDB(t)
+		for i := range commits {
+			c := commits[i]
+			if reverse {
+				c = commits[len(commits)-1-i]
+			}
+			if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+				t.Fatalf("insert %s: %v", c.Hash, err)
+			}
+		}
+		if _, err := cache.ReconcileVersions(); err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
+		versions, err := GetHistory(repo+"#commit:aabbccdd1234@main", repo)
+		if err != nil {
+			t.Fatalf("GetHistory() error = %v", err)
+		}
+		got := make([]string, 0, len(versions))
+		for _, v := range versions {
+			got = append(got, v.CommitHash)
+			if v.Type != "post" || v.Fields["type"] != "post" {
+				t.Errorf("reverse=%v: version %s has type %q, field %q, want post", reverse, v.CommitHash, v.Type, v.Fields["type"])
+			}
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("reverse=%v: GetHistory order = %v, want %v", reverse, got, want)
+		}
+	}
+}

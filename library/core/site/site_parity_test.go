@@ -435,11 +435,12 @@ type parityEditResolution struct {
 	} `json:"commits"`
 	ProbeKeys []string `json:"probeKeys"`
 	Expect    []struct {
-		Name    string            `json:"name"`
-		SHA     string            `json:"sha"`
-		Type    string            `json:"type"`
-		Subject string            `json:"subject"`
-		Header  map[string]string `json:"header"`
+		Name      string            `json:"name"`
+		SHA       string            `json:"sha"`
+		Type      string            `json:"type"`
+		Subject   string            `json:"subject"`
+		Header    map[string]string `json:"header"`
+		Retracted bool              `json:"retracted"`
 	} `json:"expect"`
 }
 
@@ -653,6 +654,12 @@ func TestParityEditResolution(t *testing.T) {
 			it := items[c.SHA]
 			if it == nil {
 				t.Fatal("no item for the first version")
+			}
+			if it.Retracted != c.Retracted {
+				t.Fatalf("retracted = %v, want %v", it.Retracted, c.Retracted)
+			}
+			if c.Retracted {
+				return
 			}
 			if got := sitePageItemHeader(it); !maps.Equal(got, c.Header) {
 				t.Errorf("header = %v, want %v", got, c.Header)

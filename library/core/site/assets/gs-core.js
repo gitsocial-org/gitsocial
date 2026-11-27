@@ -1034,7 +1034,7 @@
   // ORIGIN_KEYS are the provenance fields fixed at import (GITMSG 1.9); an edit leaves them as the canonical set them.
   const ORIGIN_KEYS = ["origin-author-name", "origin-author-email", "origin-platform", "origin-time", "origin-url"];
 
-  // FIXED_KEYS are the fields an edit cannot change (GITMSG 1.5, 1.9): the type, the adoption, the relations that place an item and the origin. Mirrors sitePageFixedKeys in site_pages_html.go.
+  // FIXED_KEYS are the fields an edit cannot change (GITMSG 1.5, 1.9): the type, the adoption, the relations that place an item and the origin. Mirrors protocol.FixedFields.
   const FIXED_KEYS = ["type", "adopts", "original", "reply-to", "pull-request"].concat(ORIGIN_KEYS);
 
   // fixedHeader returns a version's own header with the canonical's fixed fields in place of its own (GITMSG 1.5).
@@ -1110,32 +1110,33 @@
     return out;
   }
 
-  // resolveItems applies same-repo edit resolution: the latest edit per canonical wins, a retraction drops the item, an orphan edit stands alone.
+  // laterVersion tells if commit a is a later version than commit b: the later author time, then the higher hash. Mirrors protocol.LaterVersion.
+  function laterVersion(a, b) {
+    const ta = a.authorTime || 0, tb = b.authorTime || 0;
+    return ta !== tb ? ta > tb : (a.hash || "") > (b.hash || "");
+  }
+
+  // resolveItems applies same-repo edit resolution: the latest edit per canonical by laterVersion wins, a retraction drops the item, an orphan edit is no item.
   function resolveItems(commits) {
-    const chron = commits.slice().reverse();
     const editsFor = new Map();
-    const allEditsFor = new Map();
     const canonical = [];
-    const byShort = new Set();
-    for (const c of chron) byShort.add(c.short);
-    for (const c of chron) {
+    for (const c of commits.slice().reverse()) {
       if (c.gitmsg && c.gitmsg.edits) {
         const t = refHash(c.gitmsg.edits);
-        editsFor.set(t, c);
-        if (!allEditsFor.has(t)) allEditsFor.set(t, []);
-        allEditsFor.get(t).push(c);
+        if (!editsFor.has(t)) editsFor.set(t, []);
+        editsFor.get(t).push(c);
       } else canonical.push(c);
     }
+    for (const edits of editsFor.values()) edits.sort((a, b) => (laterVersion(a, b) ? 1 : laterVersion(b, a) ? -1 : 0));
     const items = [];
-    const consumed = new Set();
     for (const c of canonical) {
-      const edit = editsFor.get(c.short);
+      const edits = editsFor.get(c.short) || [];
+      const edit = edits[edits.length - 1];
       const canonHeader = c.gitmsg || {};
       let header = Object.assign({}, canonHeader);
       let content = c.content, rawMessage = c.rawMessage, edited = false, retracted = false, editorName = "", editedTime = 0;
       if (edit) {
         edited = true;
-        consumed.add(c.short);
         header = fixedHeader(canonHeader, edit.gitmsg);
         editedTime = effectiveTime(edit, edit.gitmsg || {});
         if (edit.gitmsg.retracted === "true") retracted = true;
@@ -1149,20 +1150,8 @@
       }
       if (retracted) continue;
       const author = effectiveAuthor(c, canonHeader);
-      const versions = buildVersions(c, canonHeader, allEditsFor.get(c.short) || [], author);
+      const versions = buildVersions(c, canonHeader, edits, author);
       items.push({ commit: c, header, content, rawMessage, edited, editorName, editedTime, author, effectiveTime: effectiveTime(c, canonHeader), versions });
-    }
-    for (const [target, edit] of editsFor) {
-      if (byShort.has(target) || consumed.has(target)) continue;
-      if (edit.gitmsg.retracted === "true") continue;
-      // An edit of another repository's item is a proposal to it (GITMSG.md 1.5), never an item of this one.
-      if (refRepoUrl(edit.gitmsg.edits)) continue;
-      const h = Object.assign({}, edit.gitmsg);
-      const author = effectiveAuthor(edit, edit.gitmsg);
-      // Orphan edits: the collected edits become the version chain, the first standing in for the missing canonical.
-      const orphans = allEditsFor.get(target) || [edit];
-      const versions = buildVersions(orphans[0], orphans[0].gitmsg || {}, orphans.slice(1), author);
-      items.push({ commit: edit, header: h, content: edit.content, rawMessage: edit.rawMessage, edited: true, editorName: "", editedTime: effectiveTime(edit, h), author, effectiveTime: effectiveTime(edit, h), versions });
     }
     items.sort((a, b) => b.effectiveTime - a.effectiveTime);
     return items;
@@ -3389,8 +3378,7 @@
       let prev = null;
       for (const v of it.versions || []) {
         const own = Object.assign({}, v.commit.gitmsg || {});
-        // An orphan edit stands in for a first version that is not loaded, so it has no version before it.
-        const action = !prev && own.edits ? "" : headerAction(prev, own);
+        const action = headerAction(prev, own);
         if (own.retracted === "true") continue;
         // A version that omits a field keeps the value of the version before it.
         for (const k of ["state", "review-state"]) if (!own[k] && prev && prev[k]) own[k] = prev[k];
@@ -3437,12 +3425,12 @@
     return dropMergeCloses(out).sort((a, b) => b.effectiveTime - a.effectiveTime);
   }
 
-  // loadNotifyItems returns the newest items of each timeline lane by commit time, up to the timeline window, un-hydrated, with no action entry, code commit or orphan edit; it drops the memos of the mutable keys first, so each call reads the current bucket.
+  // loadNotifyItems returns the newest items of each timeline lane by commit time, up to the timeline window, un-hydrated, with no action entry or code commit; it drops the memos of the mutable keys first, so each call reads the current bucket.
   async function loadNotifyItems(ctx) {
     Object.assign(ctx, { manifest: undefined, manifestText: undefined, itemsIndex: {}, bodyMaps: {}, bodyDocTexts: new Map(), refMisses: new Set(), walks: {} });
     const lanes = await Promise.all(TIMELINE_SPECS.map(async (spec) => {
       // The window is the newest commits, so an item with an older origin date that was just pushed is in it.
-      const items = timelineTyped(spec, (await resolveExtItems(ctx, spec.ext, TIMELINE_WINDOW)).items).filter((it) => !(it.commit.gitmsg && it.commit.gitmsg.edits))
+      const items = timelineTyped(spec, (await resolveExtItems(ctx, spec.ext, TIMELINE_WINDOW)).items)
         .sort((a, b) => (b.commit.authorTime || 0) - (a.commit.authorTime || 0)).slice(0, TIMELINE_WINDOW);
       for (const it of items) { it._ext = spec.ext; it._branch = spec.branch; }
       return items;

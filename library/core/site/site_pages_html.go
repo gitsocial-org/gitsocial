@@ -1224,12 +1224,6 @@ var sitePageHeaderRefRe = regexp.MustCompile(`^[^#\s]*#(?:commit|branch|tag|file
 // sitePageTipRe matches a bare commit hash in a tip field.
 var sitePageTipRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-// sitePageOriginKeys are the provenance fields fixed at import (GITMSG 1.9), which an edit leaves as the canonical set them.
-var sitePageOriginKeys = []string{"origin-author-name", "origin-author-email", "origin-platform", "origin-time", "origin-url"}
-
-// sitePageFixedKeys are the fields an edit cannot change (GITMSG 1.5, 1.9): the type, the adoption, the relations that place an item and the origin. Mirrors FIXED_KEYS in gs-core.js.
-var sitePageFixedKeys = append([]string{"type", "adopts", "original", "reply-to", "pull-request"}, sitePageOriginKeys...)
-
 // sitePageItemHeader returns an item's resolved header fields (GITMSG 1.5): the latest version's, the fixed fields the canonical's alone; a retracted item keeps the canonical's under the retraction's. Mirrors resolveItems in gs-core.js.
 func sitePageItemHeader(it *sitePageItem) map[string]string {
 	fields := map[string]string{}
@@ -1242,7 +1236,7 @@ func sitePageItemHeader(it *sitePageItem) map[string]string {
 			maps.Copy(fields, m.Header.Fields)
 		}
 	}
-	for _, key := range sitePageFixedKeys {
+	for _, key := range protocol.FixedFields {
 		if v := pageHeaderField(it.Msg, key); v != "" {
 			fields[key] = v
 		} else {

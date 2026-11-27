@@ -51,6 +51,25 @@ console.log("=== the fixed fields come from the first version ===");
   eq(strip(fbItem.header), strip({ type: "feedback", "pull-request": pr, "review-state": "changes-requested", adopts: fb.gitmsg.adopts }), "pull-request and adopts keep the first version's values, the verdict is the edit's");
 }
 
+console.log("=== the current version is the latest by author time, then hash ===");
+{
+  const O = H("5"), edits = "#commit:" + O + "@gitmsg/social";
+  const canon = commit(O, 100, { ext: "social", v: "0.1.0", type: "post" }, "First");
+  const later = commit(H("6"), 120, { ext: "social", v: "0.1.0", type: "post", edits }, "Later time");
+  const earlier = commit(H("7"), 110, { ext: "social", v: "0.1.0", type: "post", edits }, "Earlier time");
+  const item = GS.resolveItems([earlier, later, canon])[0];
+  eq(item.content, "Later time", "an edit with an earlier time that comes later on the branch is not the current version");
+  eq(item.versions.map((v) => v.content), ["First", "Earlier time", "Later time"], "the versions run from the original by the order of the rule");
+}
+
+console.log("=== an orphan edit is no item ===");
+{
+  const P = H("8");
+  const post = commit(P, 100, { ext: "social", v: "0.1.0", type: "post" }, "Standing post");
+  const orphan = commit(H("9"), 110, { ext: "social", v: "0.1.0", type: "post", edits: "#commit:" + H("a") + "@gitmsg/social" }, "Orphan edit");
+  eq(GS.resolveItems([orphan, post]).map((it) => it.content), ["Standing post"], "the list has the post and not the orphan edit");
+}
+
 console.log("=== the content has no fallback ===");
 {
   const I = H("f");

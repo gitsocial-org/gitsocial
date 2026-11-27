@@ -164,7 +164,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		opts = &GetCommitsOptions{}
 	}
 
-	format := fmt.Sprintf("%s%%h%s%%cd%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
+	format := fmt.Sprintf("%s%%h%s%%ad%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
 	args := []string{"log"}
 
 	if len(opts.Hashes) > 0 {
@@ -722,7 +722,7 @@ func GetCommitMessage(workdir, hash string) (string, error) {
 // Uses --first-parent to exclude upstream commits brought in via merges
 // (e.g., when a fork merged upstream master into their PR branch).
 func GetCommitRange(workdir, base, head string) ([]Commit, error) {
-	format := fmt.Sprintf("%s%%h%s%%cd%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
+	format := fmt.Sprintf("%s%%h%s%%ad%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
 	args := []string{
 		"log",
 		base + ".." + head,

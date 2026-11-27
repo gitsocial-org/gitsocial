@@ -142,7 +142,7 @@ func pageItemType(it *sitePageItem) string {
 
 // pageItemField returns an item's resolved header field (GITMSG 1.5): a fixed field from the canonical, any other from the latest version alone; a retracted item keeps the canonical's under the retraction's.
 func pageItemField(it *sitePageItem, key string) string {
-	if slices.Contains(sitePageFixedKeys, key) {
+	if slices.Contains(protocol.FixedFields, key) {
 		return pageHeaderField(it.Msg, key)
 	}
 	if v := pageHeaderField(it.Resolved, key); v != "" || !it.Retracted {
@@ -298,23 +298,14 @@ func pageResolveRoot(byShort map[string]*sitePageItem, ref string) *sitePageItem
 	return target
 }
 
-// applyPageVersions applies GITMSG §1.5 resolution: the latest same-repo edit supplies the content and state. Git timestamps have one-second resolution, so a same-second tie breaks on branch order, then hash.
+// applyPageVersions applies GITMSG §1.5 resolution: the latest same-repo edit by protocol.LaterVersion supplies the content and state.
 func applyPageVersions(it *sitePageItem, vs []*sitePageMsg) {
 	if len(vs) == 0 {
 		return
 	}
-	later := func(v, cur *sitePageMsg) bool {
-		if v.TS != cur.TS {
-			return v.TS > cur.TS
-		}
-		if v.Ext == cur.Ext {
-			return v.Idx > cur.Idx
-		}
-		return v.SHA > cur.SHA
-	}
 	latest := vs[0]
 	for _, v := range vs[1:] {
-		if later(v, latest) {
+		if protocol.LaterVersion(v.TS, v.SHA, latest.TS, latest.SHA) {
 			latest = v
 		}
 	}

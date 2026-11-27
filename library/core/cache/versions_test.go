@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1178,4 +1179,68 @@ func TestHasProposedColumn_matchesByHash(t *testing.T) {
 	if err != nil || !proposed {
 		t.Errorf("has_proposed = %v (%v), want true for a proposal whose reference names another branch", proposed, err)
 	}
+}
+
+// postAt builds a social commit of the test repository on main at a time, with an edits reference when ref is set.
+func postAt(hash, text, ref string, at time.Time) Commit {
+	fields := `type="post"; `
+	if ref != "" {
+		fields += `edits="` + ref + `"; `
+	}
+	return Commit{Hash: hash, RepoURL: movedRepo, Branch: "main", Message: text + "\n\nGitMsg: ext=\"social\"; " + fields + "v=\"0.1.0\"", Timestamp: at}
+}
+
+// checkCurrentVersion inserts the commits one at a time in each order of arrival and checks the resolved text and the latest version of aabb00112233.
+func checkCurrentVersion(t *testing.T, commits []Commit, wantHash, wantText string) {
+	t.Helper()
+	orders := map[string][]Commit{"forward": commits, "reverse": slices.Clone(commits)}
+	slices.Reverse(orders["reverse"])
+	for name, order := range orders {
+		setupTestDB(t)
+		for _, c := range order {
+			if err := InsertCommits([]Commit{c}); err != nil {
+				t.Fatalf("%s: insert %s: %v", name, c.Hash, err)
+			}
+		}
+		if _, err := ReconcileVersions(); err != nil {
+			t.Fatalf("%s: reconcile: %v", name, err)
+		}
+		if _, _, resolved := readResolved(t, movedRepo, "aabb00112233", "main"); !strings.HasPrefix(resolved.String, wantText) {
+			t.Errorf("%s: resolved %q, want %q", name, resolved.String, wantText)
+		}
+		if got, err := GetLatestVersion(movedRepo, "aabb00112233", "main"); err != nil || got.Hash != wantHash {
+			t.Errorf("%s: GetLatestVersion = %+v (%v), want %s", name, got, err, wantHash)
+		}
+		if content, _, err := GetLatestContent(movedRepo, "aabb00112233", "main"); err != nil || !strings.HasPrefix(content, wantText) {
+			t.Errorf("%s: GetLatestContent = %q (%v), want %q", name, content, err, wantText)
+		}
+	}
+}
+
+func TestApplyEdit_sameSecondTakesHigherHash(t *testing.T) {
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	const ref = "#commit:aabb00112233@main"
+	checkCurrentVersion(t, []Commit{
+		postAt("aabb00112233", "Original", "", at),
+		postAt("ffee00112233", "Higher hash", ref, at.Add(time.Minute)),
+		postAt("ccdd44556677", "Lower hash", ref, at.Add(time.Minute)),
+	}, "ffee00112233", "Higher hash")
+}
+
+func TestApplyEdit_earlierTimeArrivesLater(t *testing.T) {
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	const ref = "#commit:aabb00112233@main"
+	checkCurrentVersion(t, []Commit{
+		postAt("aabb00112233", "Original", "", at),
+		postAt("ccdd44556677", "Later edit", ref, at.Add(2*time.Minute)),
+		postAt("ffee00112233", "Earlier edit", ref, at.Add(time.Minute)),
+	}, "ccdd44556677", "Later edit")
+}
+
+func TestApplyEdit_fullURLOwnRepo(t *testing.T) {
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	checkCurrentVersion(t, []Commit{
+		postAt("aabb00112233", "Original", "", at),
+		postAt("ccdd44556677", "Edited by full URL", movedRepo+".git#commit:aabb00112233@main", at.Add(time.Minute)),
+	}, "ccdd44556677", "Edited by full URL")
 }

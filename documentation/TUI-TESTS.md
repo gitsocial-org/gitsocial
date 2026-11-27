@@ -138,5 +138,5 @@ The cache is filled with `client.SyncWorkspace`, workspace first and fork second
   - missing `Activate` calls, navigation dead ends and registration-order bugs
   - content regressions, broken box drawing and height overflow
 - `assertFrameFits` finds horizontal overflow on each route in `TestGolden/LayoutProperties`, at 120x40, 80x24 and 200x60, and `assertFitsTerminal` finds it on each `TestDisplay` view. Both measure printable cells with `tuicore.AnsiWidth`, so a border past the terminal edge fails on its own line, not as a golden diff.
-- Two edits of one item in the same second tie on the commit timestamp and resolve by hash, so a flow that edits one item twice calls `waitNextSecond` between the edits.
+- Two edits of one item in the same second tie on the author timestamp and resolve by hash, so a flow that edits one item twice calls `waitNextSecond` between the edits.
 - The suite does not find these problems: a terminal under 80 columns, a view that a key opens and no route opens (a form, a diff, a confirmation) on a view that `TestFlows` does not drive, and content that the frame cut to fit. A clipped line fits the frame, so no test reports the content that it lost.

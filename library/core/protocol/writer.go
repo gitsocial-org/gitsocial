@@ -33,7 +33,7 @@ func CreateHeader(header Header) string {
 	}
 
 	// Origin fields (core, ordered alphabetically within group)
-	for _, originKey := range []string{"origin-author-email", "origin-author-name", "origin-platform", "origin-time", "origin-url"} {
+	for _, originKey := range originFields {
 		if v, ok := header.Fields[originKey]; ok {
 			fields = append(fields, fmt.Sprintf(`%s="%s"`, originKey, v))
 		}
