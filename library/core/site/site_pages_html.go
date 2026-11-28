@@ -1813,7 +1813,7 @@ func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
 	return approved, changes
 }
 
-// siteEntryTallies counts, by the short hash of each target, the reposts and quotes that name it, the sub-issues of an issue and the member issues of a milestone or sprint, from the index alone. Mirrors loadInteractionCounts and groupPM in gs-core.js.
+// siteEntryTallies counts, by the short hash of each target, the sub-issues of an issue and the member issues of a milestone or sprint, from the index alone. Mirrors groupPM in gs-core.js.
 func siteEntryTallies(roots map[string][]*sitePageItem) map[string]siteEntryCounts {
 	tallies := map[string]siteEntryCounts{}
 	tally := func(ref string, bump func(c *siteEntryCounts)) {
@@ -1825,19 +1825,12 @@ func siteEntryTallies(roots map[string][]*sitePageItem) map[string]siteEntryCoun
 	}
 	for ext, rs := range roots {
 		for _, it := range rs {
-			if it.Retracted {
+			if it.Retracted || ext != "pm" || pageItemType(it) != "issue" {
 				continue
 			}
-			switch t := pageItemType(it); {
-			case t == "repost":
-				tally(pageItemField(it, "original"), func(c *siteEntryCounts) { c.Reposts++ })
-			case t == "quote":
-				tally(pageItemField(it, "original"), func(c *siteEntryCounts) { c.Quotes++ })
-			case ext == "pm" && t == "issue":
-				tally(pageItemField(it, "parent"), func(c *siteEntryCounts) { c.Sub++ })
-				tally(pageItemField(it, "milestone"), func(c *siteEntryCounts) { c.Issues++ })
-				tally(pageItemField(it, "sprint"), func(c *siteEntryCounts) { c.Issues++ })
-			}
+			tally(pageItemField(it, "parent"), func(c *siteEntryCounts) { c.Sub++ })
+			tally(pageItemField(it, "milestone"), func(c *siteEntryCounts) { c.Issues++ })
+			tally(pageItemField(it, "sprint"), func(c *siteEntryCounts) { c.Issues++ })
 		}
 	}
 	return tallies
@@ -1864,7 +1857,16 @@ func buildSiteListEntry(it *sitePageItem, subjects, types map[string]string, cou
 	if counts.Sub > 0 {
 		row.Chips = append(row.Chips, sitePageChip{Kind: "count", Class: "pm-sub-chip", Icon: "☐", Label: strconv.Itoa(counts.Sub) + " sub"})
 	}
-	counts.Replies = len(it.Replies)
+	// The comments, reposts and quotes are those of resolve.InteractionCounts; a live feedback reply counts as a reply, as interactionTallies in gs-core.js counts it, and so do the comments of its thread.
+	counts.Replies, counts.Reposts, counts.Quotes = it.Counts.Comments, it.Counts.Reposts, it.Counts.Quotes
+	for _, r := range it.Replies {
+		if pageItemType(r) == "feedback" {
+			counts.Replies += r.Counts.Comments
+			if !r.Retracted {
+				counts.Replies++
+			}
+		}
+	}
 	counts.Approved, counts.ChangesRequested = siteVerdicts(it.Replies)
 	row.Chips = append(row.Chips, siteCountChips(counts)...)
 	row.Chips = append(row.Chips, siteItemChips(it, subjects, types, href, counts.Issues)...)

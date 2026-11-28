@@ -43,9 +43,11 @@ type sitePageItem struct {
 	Resolved  *sitePageMsg // latest version (== Msg when never edited)
 	Edited    bool
 	Retracted bool
-	Depth     int             // visual indent of a nested reply, capped at sitePageThreadMaxDepth
+	Depth     int             // visual indent of a nested reply, capped at resolve.ThreadMaxDepth
 	parent    *sitePageItem   // the reply this one answers, nil when it answers the root
+	host      *sitePageItem   // for a feedback: the root whose page shows it
 	Replies   []*sitePageItem // for roots: the thread, parent before children, siblings by time
+	Counts    resolve.Counts  // the live comments, reposts and quotes of the item, from resolve.InteractionCounts
 }
 
 // pageHeaderField returns a header field, "" when the header is absent.
@@ -103,11 +105,11 @@ func pageLocalCommitHash(ref string) string {
 	return hash
 }
 
-// pageEntry returns the resolve entry of a page message: its sha, git author, author time, header fields and adopted original.
+// pageEntry returns the resolve entry of a page message: its sha, git author, author time, extension, header fields and adopted original.
 func pageEntry(m *sitePageMsg) resolve.Entry {
 	e := resolve.Entry{Hash: m.SHA, Author: m.Author, Email: m.Email, Time: m.TS, AdoptedAuthor: m.AdoptedAuthor, AdoptedEmail: m.AdoptedEmail, AdoptedTime: m.AdoptedTime}
 	if m.Header != nil {
-		e.Fields = m.Header.Fields
+		e.Ext, e.Fields = m.Header.Ext, m.Header.Fields
 	}
 	return e
 }
@@ -167,7 +169,7 @@ func pageRowExcerpt(it *sitePageItem) string {
 	return it.Resolved.Excerpt
 }
 
-// buildSitePageThreads resolves versions and assembles reply threads, returning each extension's top-level items newest-first; a reply with no local root is dropped.
+// buildSitePageThreads resolves versions and assembles reply threads, returning each extension's top-level items newest-first: a comment is in the thread of resolve.Threads, a feedback under the item it names with the thread of the feedback under it, and a reply with no local root is dropped.
 func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageItem {
 	var all []*sitePageMsg
 	for ext := range msgs {
@@ -181,18 +183,30 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	}
 	// The page builder does not know the identity of its repository, so only a relative edits reference counts.
 	resolved := resolve.Items(entries, "")
+	members, counts := resolve.Threads(entries, resolved, ""), resolve.InteractionCounts(entries, resolved, "")
 	items := make([]*sitePageItem, 0, len(resolved))
 	byShort := make(map[string]*sitePageItem, len(resolved))
-	for _, r := range resolved {
-		it := &sitePageItem{Msg: all[r.Versions[0]], Resolved: all[r.Versions[len(r.Versions)-1]], Edited: r.Edited, Retracted: r.Retracted}
+	for i, r := range resolved {
+		it := &sitePageItem{Msg: all[r.Versions[0]], Resolved: all[r.Versions[len(r.Versions)-1]], Edited: r.Edited, Retracted: r.Retracted, Counts: counts[i]}
 		items = append(items, it)
 		byShort[it.Msg.Short] = it
 	}
 	roots := map[string][]*sitePageItem{}
-	for _, it := range items {
+	var hosted []*sitePageItem
+	for i, it := range items {
 		ref := pageReplyRootRef(it.Msg)
 		if ref == "" {
 			roots[it.Msg.Ext] = append(roots[it.Msg.Ext], it)
+			continue
+		}
+		if m := members[i]; m.Root >= 0 {
+			if m.Parent >= 0 {
+				it.parent = items[m.Parent]
+			}
+			items[m.Root].Replies = append(items[m.Root].Replies, it)
+			continue
+		}
+		if pageItemType(it) == "comment" {
 			continue
 		}
 		if root := pageResolveRoot(byShort, ref); root != nil && root != it {
@@ -202,11 +216,21 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 				}
 			}
 			root.Replies = append(root.Replies, it)
+			it.host, hosted = root, append(hosted, it)
 		}
+	}
+	// The page of a feedback is the page of its host, so the thread of the feedback is on that page one level under it.
+	for _, fb := range hosted {
+		for _, r := range fb.Replies {
+			if r.parent == nil {
+				r.parent = fb
+			}
+		}
+		fb.host.Replies, fb.Replies = append(fb.host.Replies, fb.Replies...), nil
 	}
 	for ext := range roots {
 		for _, r := range roots[ext] {
-			r.Replies = pageOrderThread(r.Replies)
+			r.Replies = pageOrderReplies(r.Replies)
 		}
 		rs := roots[ext]
 		sort.Slice(rs, func(i, j int) bool {
@@ -220,56 +244,30 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	return roots
 }
 
-// sitePageThreadMaxDepth caps a nested reply's visual indent, mirroring gs-core.js THREAD_MAX_DEPTH.
-const sitePageThreadMaxDepth = 4
-
-// pageOrderThread flattens a root's replies as gs-core.js does: a reply follows the one it answers, siblings run oldest first, depth is capped.
-func pageOrderThread(replies []*sitePageItem) []*sitePageItem {
-	children := map[*sitePageItem][]*sitePageItem{}
-	var roots []*sitePageItem
-	present := make(map[*sitePageItem]bool, len(replies))
-	for _, r := range replies {
-		present[r] = true
+// pageOrderReplies orders a root's replies through resolve.OrderThread and sets the depth of each.
+func pageOrderReplies(replies []*sitePageItem) []*sitePageItem {
+	index := make(map[*sitePageItem]int, len(replies))
+	for i, r := range replies {
+		index[r] = i
 	}
-	for _, r := range replies {
-		if r.parent != nil && present[r.parent] {
-			children[r.parent] = append(children[r.parent], r)
-			continue
+	nodes := make([]resolve.ThreadNode, len(replies))
+	for i, r := range replies {
+		parent, ok := index[r.parent]
+		if !ok {
+			parent = -1
 		}
-		roots = append(roots, r)
-	}
-	byTime := func(list []*sitePageItem) {
-		sort.Slice(list, func(i, j int) bool {
-			ti, tj := pageEffectiveTime(list[i].Msg), pageEffectiveTime(list[j].Msg)
-			if ti != tj {
-				return ti < tj
-			}
-			return list[i].Msg.SHA < list[j].Msg.SHA
-		})
+		nodes[i] = resolve.ThreadNode{Hash: r.Msg.SHA, Time: pageEffectiveTime(r.Msg), Parent: parent}
 	}
 	out := make([]*sitePageItem, 0, len(replies))
-	seen := map[*sitePageItem]bool{}
-	var walk func(list []*sitePageItem, depth int)
-	walk = func(list []*sitePageItem, depth int) {
-		byTime(list)
-		for _, r := range list {
-			if seen[r] {
-				continue
-			}
-			seen[r] = true
-			r.Depth = depth
-			if r.Depth > sitePageThreadMaxDepth {
-				r.Depth = sitePageThreadMaxDepth
-			}
-			out = append(out, r)
-			walk(children[r], depth+1)
-		}
+	for _, p := range resolve.OrderThread(nodes) {
+		r := replies[p.Node]
+		r.Depth = p.Depth
+		out = append(out, r)
 	}
-	walk(roots, 0)
 	return out
 }
 
-// pageResolveRoot follows a reply reference to its top-level item, walking a bounded chain when only `reply-to` is set.
+// pageResolveRoot follows the reference of a feedback to its top-level item, walking up a bounded chain when the item it names is itself a reply.
 func pageResolveRoot(byShort map[string]*sitePageItem, ref string) *sitePageItem {
 	target := byShort[pageLocalCommitHash(ref)]
 	for depth := 0; target != nil && depth < 16; depth++ {

@@ -76,7 +76,9 @@ node library/core/site/sitetest/unit_resolve.js    # the JavaScript runner
 | `unit_resolve.js` | 5 | a `gs-resolve.js` result that differs from `want`, or an `fn` with no function in `gs-resolve.js` |
 | `unit_resolve_pure.js` | 5 | a `gs-resolve.js` whose source names `fetch`, `document`, `window`, `localStorage`, `setTimeout`, `Math.random`, `Date.now` or `new Date()` outside a comment, or that does not load and give each `want` in a context with no global |
 | `TestResolve_pureImports` | 4 | a `core/resolve` import that is not `protocol`, `text` or a pure standard package, a call of `Now`, `Since` or `Until` on the `time` import under any name, or a package variable other than `FixedFields` |
-| `unit_resolve_adapters.js` | 5 | an item of `resolveItems` or a verdict of `reviewSummary` that does not take its fields from the `GSR` result as the views need them |
+| `TestCacheEqualsResolve_social` | 4 | a member or a shown parent of `GetComments` or of the thread reader, a count after the incremental or the full recount, or a timeline entry of the cache for a social case, in either order of arrival, that differs from `resolve` |
+| `unit_resolve_adapters.js` | 5 | an item of `resolveItems`, a verdict of `reviewSummary`, a thread of `groupThread`, a tally of `interactionTallies`, the lanes of `countsFromLanes` or an entry of `timelineFeed` that does not take its fields from the `GSR` result as the views need them |
+| `TestBuildSitePageThreads_threadsAndCounts` | 4 | a page thread or a count that does not take its members, parents, order and counts from `resolve` |
 
 ## Guarded tests
 

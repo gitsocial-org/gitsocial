@@ -440,9 +440,8 @@ func TestSitePages_ThreadEditRetractResolution(t *testing.T) {
 		{msg: c1, author: "Bob", email: "bob@example.com", ts: 1010},
 	})
 	c1sha := shas[0]
-	// A nested reply that names only its parent comment: root resolution must
-	// walk the reply-to chain up to the post.
-	nested := "Nested reply text\n\nGitMsg: ext=\"social\"; type=\"comment\"; reply-to=\"#commit:" + c1sha[:12] + "@gitmsg/social\"; v=\"0.1.0\""
+	// A nested reply under the comment that is retracted below: it stays in the thread of its original.
+	nested := "Nested reply text\n\nGitMsg: ext=\"social\"; type=\"comment\"; reply-to=\"#commit:" + c1sha[:12] + "@gitmsg/social\"; original=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
 	// Two same-second edits of the root: the higher hash wins (GITMSG.md 1.5).
 	editA := "Edited subject A\n\nedited body A\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
 	editB := "Edited subject B\n\nedited body B\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:" + root[:12] + "@gitmsg/social\"; v=\"0.1.0\""
@@ -2077,18 +2076,16 @@ func TestSitePageSidebar_mirrorsTheShell(t *testing.T) {
 	}
 }
 
-// TestSiteEntryTallies_countsFromTheIndex asserts the counts other entries add to a row: the reposts and quotes that name it, a sub-issue, the members of a milestone or sprint, and none from a retracted entry; the latest verdict of a reviewer counts once.
+// TestSiteEntryTallies_countsFromTheIndex asserts the counts other entries add to a row: a sub-issue, the members of a milestone or sprint, and none from a retracted entry; the latest verdict of a reviewer counts once.
 func TestSiteEntryTallies_countsFromTheIndex(t *testing.T) {
 	issue := pagesTestRoot("pm", "a", "Fix the walk", map[string]string{"type": "issue"})
 	milestone := pagesTestRoot("pm", "b", "v1.0", map[string]string{"type": "milestone"})
 	ref := func(it *sitePageItem) string { return "#commit:" + it.Msg.Short + "@gitmsg/" + it.Msg.Ext }
 	child := pagesTestRoot("pm", "c", "A child", map[string]string{"type": "issue", "parent": ref(issue), "milestone": ref(milestone), "sprint": ref(milestone)})
-	repost := pagesTestRoot("social", "d", "", map[string]string{"type": "repost", "original": ref(issue)})
-	quote := pagesTestRoot("social", "e", "", map[string]string{"type": "quote", "original": ref(issue)})
-	gone := pagesTestRoot("social", "f", "", map[string]string{"type": "repost", "original": ref(issue)})
+	gone := pagesTestRoot("pm", "d", "Gone", map[string]string{"type": "issue", "parent": ref(issue), "milestone": ref(milestone)})
 	gone.Retracted = true
-	tallies := siteEntryTallies(map[string][]*sitePageItem{"pm": {issue, milestone, child}, "social": {repost, quote, gone}})
-	if got, want := tallies[issue.Msg.Short], (siteEntryCounts{Reposts: 1, Quotes: 1, Sub: 1}); got != want {
+	tallies := siteEntryTallies(map[string][]*sitePageItem{"pm": {issue, milestone, child, gone}})
+	if got, want := tallies[issue.Msg.Short], (siteEntryCounts{Sub: 1}); got != want {
 		t.Errorf("issue counts = %+v, want %+v", got, want)
 	}
 	if got := tallies[milestone.Msg.Short].Issues; got != 2 {

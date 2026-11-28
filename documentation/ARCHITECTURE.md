@@ -216,7 +216,7 @@ Outside the tree:
 |---------|-------|---------|
 | `core/git`<br>Git operations | `Commit`, `FileDiff`, `Hunk`, `DiffLine`, `DiffStats` | `GetCommits`, `CreateCommit`, `ReadRef`, `WriteRef`, `GetDiff`, `WorkingStatus`, `GetWorkingFileDiff`, `StageFiles`, `UnstageFiles`, `CommitIndex`, `GetFileContent`, `ListTree`, `ObjectType`, `ListTags`, `TagOrder`, `CompareTagsDesc`, `CountCommits`, `GetDiffStats`, `MergeBranches`, `SquashMerge`, `RebaseMerge`, `ForceMerge`, `RebaseBranch`, `RangeDiff`, `PatchesEqual`, `GetBehindCount`, `GetMergeBase`, `GetUserName`, `GetGitConfig`, `GetCommitSignerKey` |
 | `core/protocol`<br>Message parsing | `Header`, `Message`, `Origin`, `Trailer`, `RefSpan`, `MentionSpan` | `ParseMessage`, `ParseHeader`, `CreateHeader`, `FormatMessage`, `ParseRef`, `CreateRef`, `FormatShortRef`, `QuoteContent`, `ApplyOrigin`, `ExtractTrailers`, `Trailer`, `FindRefs`, `FindMentions`, `TypeGlyph` |
-| `core/resolve`<br>Read rules | `Entry`, `Item`, `Author`, `Verdict` | `Items`, `EditTarget`, `Fields`, `FixedFields`, `LaterVersion`, `Action`, `Actions`, `DisplayAuthor`, `DisplayTime`, `ParseTime`, `Adopted`, `Editor`, `DefaultType`, `Labels`, `LatestVerdicts`, `ReviewerKey` |
+| `core/resolve`<br>Read rules | `Entry`, `Item`, `Author`, `Verdict`, `Member`, `Counts`, `ThreadNode`, `Placed`, `TimelineEntry` | `Items`, `RefTarget`, `Fields`, `FixedFields`, `LaterVersion`, `Action`, `Actions`, `DisplayAuthor`, `DisplayTime`, `ParseTime`, `Adopted`, `Editor`, `DefaultType`, `Labels`, `LatestVerdicts`, `ReviewerKey`, `Threads`, `InteractionCounts`, `OrderThread`, `ThreadMaxDepth`, `Timeline` |
 | `core/cache`<br>SQLite operations | `Repository`, `Commit`, `TrailerRef` | `Open`, `DB`, `ExecLocked`, `QueryLocked`, `InsertCommits`, `FilterUnfetchedCommitsByRepo`, `MarkCommitsStaleByRepo`, `MarkCommitsStaleByHome`, `GetCommitOnAnyBranch`, `ResetRepositoryData`, `ToNullString`, `ToNullInt64`, `GetTrailerRefsTo`, `TrailerRef`, `GetRepositoryBranches` |
 | `core/gitmsg`<br>Protocol-level storage | | `ResolveRepoURL`, `Push`, `ReadExtConfig`, `WriteList`, `GetHistory`, `GetExtBranch`, `IsBranchConfigurable`, `IsExtInitialized`, `GetForks`, `AddFork`, `AddForks`, `RemoveFork` |
 | `core/storage`<br>Bare repo management | | `EnsureRepository`, `GetStorageDir`, `FetchRepository` |
@@ -293,7 +293,7 @@ Every extension table is keyed by `(repo_url, hash, branch)` into `core_commits`
 
 An edit is a complete replacement (GITMSG.md §1.5): the cache, the static pages and the site app take each field of an edited item from its latest edit, and the fixed fields from its first version. `core_commits.edits` stores the raw header value; `core_commits_version` is authoritative by repository and hash. Use `cache.ResolveToCanonical` and `cache.GetLatestVersion`. The latest edit is the one with the later author time, then the higher hash: `resolve.LaterVersion` is the one definition, `resolve.FixedFields` is the list of the fixed fields, and `resolve.Items` gives the versions and the fields of each item. The cache, the static pages and `gitmsg.GetHistory` call them, and the site app has the same functions in `gs-resolve.js`. `core_commits.timestamp` is the author time of the commit. An edit whose original is absent is not an item.
 
-A read rule is a pure function in `core/resolve`, and `gs-resolve.js` has the same function under the same name on `GSR`. The [corpus](TESTING.md#corpus) in `core/resolve/testdata/corpus/` holds the two equal, and `TestCacheEqualsResolve_core` holds the cache to `resolve.Items`.
+A read rule is a pure function in `core/resolve`, and `gs-resolve.js` has the same function under the same name on `GSR`. The [corpus](TESTING.md#corpus) in `core/resolve/testdata/corpus/` holds the two equal. `TestCacheEqualsResolve_core` holds the cache to `resolve.Items`, and `TestCacheEqualsResolve_social` holds the members and parents of the two thread readers, the counts and the timeline of the cache to `resolve.Threads`, `resolve.InteractionCounts` and `resolve.Timeline`.
 
 Edit resolution applies only to same-repository edits (GITMSG.md §1.5), so a cross-repository edit is a proposal that has no effect until the owner accepts it. `proposals.Accept` writes an accepting edit: a same-repository edit of the owner that carries `accepts=<proposal>`. The accepting edit has priority in resolution, and its processing writes the `core_edit_acceptances` row. `proposals.Decline` publishes a marker at `refs/gitmsg/core/declines/*`. Both clear the marker of the proposer, and accept has priority over decline.
 
@@ -329,10 +329,10 @@ The denormalized columns `resolved_message`, `has_edits` and `is_retracted` are 
 | A merge, a ready mark and a review have their action | `TestAction_pullRequestAndReview` |
 | The timeline has the item at its creation time and each action at its own time | `TestTimeline_actionEntries` |
 | A stale row of an action is in no timeline | `TestTimeline_excludesStaleAction` |
-| A merge that closes an issue gives one entry | `TestTimeline_mergeHidesIssueClose` |
-| The actions of a retracted item are in no timeline | `TestTimeline_excludesActionOfRetractedItem` |
+| A merge that closes an issue gives one entry: it hides the `closed` entry of each item that its `closes` names, with the same display email, 0 to 60 seconds after the merge | `TestTimeline_mergeHidesIssueClose`, `TestCorpus/timeline.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `unit_resolve_adapters.js` |
+| The actions of a retracted item are in no timeline | `TestTimeline_excludesActionOfRetractedItem`, `TestCorpus/timeline.json`, `unit_resolve.js` |
 | No list other than the timeline shows an edit row | `TestGetPMItems_excludesActionRows` |
-| The site app derives the same action as the cache | `TestCorpus/actions.json`, `unit_resolve.js`, `TestCacheEqualsResolve_core`, `unit_timeline_actions.js` |
+| The site app derives the same action as the cache | `TestCorpus/actions.json`, `unit_resolve.js`, `TestCacheEqualsResolve_core`, `unit_resolve_adapters.js` |
 
 Use the view when the WHERE clause is on `core_commits` columns. Join `core_commits` to the extension table directly when the WHERE clause is selective on extension columns (`pm_items.state = 'open'`) or the query is a recursive CTE over extension relationships; otherwise, the planner scans `core_commits`. `social.GetComments`, and the thread and notification readers inside `social`, are the examples.
 
@@ -419,7 +419,7 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Time of a commit | the author time | `TestGetCommits_authorTime` |
 | History | the versions from the latest to the original, each with the fixed fields of the original | `TestGetHistory_orderAndFixedFields` |
 | Orphan edit | an edit whose original is absent is in no list | `TestGetPMItems_excludesOrphanEdit`, `TestSitePages_dropsOrphanEdit`, `TestCorpus/items.json`, `unit_resolve.js` |
-| Edit reference with a URL | an `edits` reference with the full URL of its own repository applies in the cache; the hash names the original, the branch after `@` is not read, and a repository part that normalizes to nothing does not count | `TestApplyEdit_fullURLOwnRepo`, `TestCorpus/edit_target.json`, `TestCacheEqualsResolve_core` |
+| Edit reference with a URL | an `edits` reference with the full URL of its own repository applies in the cache; the hash names the original, the branch after `@` is not read, and a repository part that normalizes to nothing does not count | `TestApplyEdit_fullURLOwnRepo`, `TestCorpus/ref_target.json`, `TestCacheEqualsResolve_core` |
 | Edit writer | carries each field of the current version; `social edit` with no labels carries the labels | `TestEditPost_carriesLabels` |
 | Stale source | no mention notification, no trailer notification and no trailer reference | `TestMentionProvider_excludesStaleCommit`, `TestGetTrailerRefsTo_excludesStaleSource` |
 | Stale row | in no list, count or notification; a lookup by hash takes the live row first | `TestGetPMItems_excludesStaleCommit`, `TestGetPMItemByHashPrefix_liveFirst`, `TestNotifications_excludesStaleComment` |
@@ -442,6 +442,19 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | After `review config set require-review true`, a merge with no approving review is refused | `TestMergePR_requireReviewFromConfigSet` |
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
+
+The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL.
+
+| Rule | Test |
+|---|---|
+| The members of a thread are the social items of type `comment` whose `original` names its root; a repost and a quote are root items that are counted, and a message of another extension is neither | `TestCorpus/threads.json`, `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
+| A reference names its target by a hash of 12 or more lowercase hex characters, cut to 12; the text after `@` is not read, also in the `reply-to` chain of the counts and of the thread reader | `TestCorpus/ref_target.json`, `TestCorpus/threads.json`, `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social` |
+| A reply whose parent is absent, a member of another thread or in a `reply-to` cycle with it, has the root as its parent; a retracted parent stays its parent, and the readers of the cache, which leave a retracted row out, show the reply under the root | `TestCorpus/threads.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestSortThreadTree_absentParent`, `TestSortThreadTree_cycle`, `TestGetComments_retractedParentKeepsReply`, `TestBuildSitePageThreads_threadsAndCounts` |
+| The thread reader of the TUI post view lists the root and its comments, and no repost, quote or other item with `original` | `TestCacheEqualsResolve_social`, `TestFlows/PostThreadKeys` |
+| A page shows the thread of a feedback on the page of its pull request, one level under the feedback, and the reply chip of the pull request counts each live feedback and the comments of its thread | `TestBuildSitePageThreads_feedbackThread` |
+| A new comment writes the page of its root again, a new repost or quote also the page of the item it names, and a new edit the page of its item | `TestAffectedSitePageRoots_commentRepostEdit` |
+| A retracted item counts for nothing; a live comment counts for its original and for each item up its `reply-to` chain, a retracted one included | `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
+| On the site, a reply follows the reply it answers, and siblings are oldest first, then by hash, at a depth of at most `resolve.ThreadMaxDepth` | `TestCorpus/order_thread.json`, `TestCorpus/thread_max_depth.json`, `unit_resolve.js`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
 
 The latest verdict of each reviewer (GITREVIEW.md 1.8) has one definition, `resolve.LatestVerdicts`, with `resolve.ReviewerKey` for the email. `review.ComputeReviewSummary`, `review.GetVersionAwareReviews` and `siteVerdicts` of the static pages call it, and the site app calls `latestVerdicts` and `reviewerKey` in `gs-resolve.js`. A caller passes no retracted review.
 

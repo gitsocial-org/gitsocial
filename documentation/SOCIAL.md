@@ -76,7 +76,8 @@ gitsocial social followers [--json]
 - Lists are at `refs/gitmsg/social/lists/<name>/`, one ref per member and metadata at `_meta` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).
 - The timeline excludes retracted posts ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). It sorts by effective timestamp, newest first, and imported content sorts by its origin time.
 - The timeline shows an action as an entry at the time of the action; see [Timeline actions](#timeline-actions). The TUI words the entry as one line. The site shows the glyph of the item, the actor and the verb on the author line, then the subject of the item, with its text as the excerpt.
-- The comment, repost and quote counts of a card include only the items that are not retracted, so retracting a comment decreases the comment count.
+- The thread of an item lists its comments. A repost or a quote is an item of its own, and the counts of the item it names include it. A reply whose parent is retracted or absent shows at the first level of the thread.
+- The comment, repost and quote counts of a card include only the items that are not retracted, so retracting a comment decreases the comment count. A comment also counts for each comment up its `reply-to` chain, so the card of a comment shows the count of the replies under it.
 - A comment names the branch that its commit was on. After a merge moves the commit to another branch, its thread and its counts follow the commit, and a new comment names the branch that the commit is on now ([ARCHITECTURE.md](ARCHITECTURE.md#workspace-home-branch)).
 - `gitsocial social log` lists an item by its own type: a comment on a post is a comment, not a post.
 - Mentions, replies, comments and reposts of workspace posts create [notifications](NOTIFICATIONS.md#types).
@@ -100,6 +101,6 @@ An action is derived from commits that exist already: an edit that changes a sta
 - An edit has one action, in this order: a review state, a state change, `ready`, `assigned`, `review-requested`. An edit that closes an issue and assigns it shows `closed`.
 - An edit with no `assignees` or `reviewers` field has an empty list. The lists are split at commas, and emails compare with no case. The entry does not name the person.
 - An edit of text or labels, an edit that only removes a person, a retraction, an edit from another repository and a conversion to draft are not actions. A first version has no action other than a review: an issue that is created with assignees shows as the item.
-- A merge that closes issues shows one entry that names them. The `closed` entry of an issue is hidden when the same author merged a pull request that closes it not more than 60 seconds before.
+- A merge that closes issues shows one entry that names them. The `closed` entry of an item is hidden when a merge with the same display email names the item in `closes`, and the close is 0 to 60 seconds after the merge.
 - Only the timeline shows an action entry, for all lists or for one list (`-l`). Issue, pull request and repository lists show items only, and a review shows there with its full text.
 - The site derives an action only when the first version of the item is in the part of the history that the browser has loaded. Before that, it shows no entry for the edit.

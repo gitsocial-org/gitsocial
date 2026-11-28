@@ -301,13 +301,13 @@ type itemKey struct{ repoURL, hash, branch string }
 // maxThreadDepth bounds the reply-to walk so a cyclic chain cannot loop.
 const maxThreadDepth = 50
 
-// recountInteractionsQuery counts the live comments in a target's thread and the reposts and quotes of it; the original matches by repository and hash.
+// recountInteractionsQuery counts the live comments in a target's thread and the reposts and quotes of it; the original and each reply-to match by repository and hash.
 const recountInteractionsQuery = `
 	WITH RECURSIVE descendants(repo_url, hash, branch) AS (
 		SELECT ?, ?, ?
 		UNION
 		SELECT s.repo_url, s.hash, s.branch FROM social_items s
-		JOIN descendants d ON s.reply_to_repo_url = d.repo_url AND s.reply_to_hash = d.hash AND s.reply_to_branch = d.branch
+		JOIN descendants d ON s.reply_to_repo_url = d.repo_url AND s.reply_to_hash = d.hash
 	)
 	SELECT COUNT(DISTINCT CASE WHEN s.type = 'comment' THEN s.hash END),
 	       COUNT(DISTINCT CASE WHEN s.type = 'repost' AND s.original_hash = ? THEN s.hash END),
@@ -356,7 +356,7 @@ func recountInteractions(db *sql.DB, targets []itemKey) {
 	}
 }
 
-// recountAllInteractionsQuery rebuilds every target's counts in one pass over the live items, each under the live row of its target.
+// recountAllInteractionsQuery rebuilds every target's counts in one pass over the live items, each under the live row of its target; the chain step matches each reply-to by repository and hash.
 var recountAllInteractionsQuery = `
 	WITH RECURSIVE live AS (
 		SELECT s.repo_url, s.hash, s.branch, s.type,
@@ -371,7 +371,7 @@ var recountAllInteractionsQuery = `
 		UNION
 		SELECT p.reply_to_repo_url, p.reply_to_hash, p.reply_to_branch, ch.item_hash
 		FROM chain ch
-		JOIN social_items p ON p.repo_url = ch.repo_url AND p.hash = ch.hash AND p.branch = ch.branch
+		JOIN social_items p ON p.repo_url = ch.repo_url AND p.hash = ch.hash
 		WHERE p.reply_to_hash IS NOT NULL
 	), pairs AS (
 		SELECT original_repo_url AS repo_url, original_hash AS hash, original_branch AS branch, type, hash AS item_hash
@@ -414,7 +414,7 @@ func recountAllInteractions(db *sql.DB) {
 	}
 }
 
-// interactionTargets returns the items an item changes: its original, its reply-to chain, the canonical's.
+// interactionTargets returns the items an item changes: itself, for the replies that came before it, its original, its reply-to chain, the canonical's.
 func interactionTargets(db *sql.DB, item SocialItem) []itemKey {
 	if item.Hash == "" {
 		return nil
@@ -430,6 +430,7 @@ func interactionTargets(db *sql.DB, item SocialItem) []itemKey {
 			targets = append(targets, k)
 		}
 	}
+	add([]itemKey{{item.RepoURL, item.Hash, item.Branch}})
 	add(threadTargets(db, nullKey(item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch),
 		nullKey(item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch)))
 	if canonical, ok := canonicalOf(db, itemKey{item.RepoURL, item.Hash, item.Branch}); ok {
@@ -450,12 +451,13 @@ func threadTargets(db *sql.DB, original, replyTo itemKey) []itemKey {
 	return targets
 }
 
-// itemRefs reads an item's original and reply-to keys.
+// itemRefs reads an item's original and reply-to keys, matched by repository and hash, the row of the branch of k first.
 func itemRefs(db *sql.DB, k itemKey) (original, replyTo itemKey) {
 	var oRepo, oHash, oBranch, rRepo, rHash, rBranch sql.NullString
 	if err := db.QueryRow(`
 		SELECT original_repo_url, original_hash, original_branch, reply_to_repo_url, reply_to_hash, reply_to_branch
-		FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
+		FROM social_items WHERE repo_url = ? AND hash = ?
+		ORDER BY branch = ? DESC, branch LIMIT 1`,
 		k.repoURL, k.hash, k.branch,
 	).Scan(&oRepo, &oHash, &oBranch, &rRepo, &rHash, &rBranch); err != nil {
 		return itemKey{}, itemKey{}
@@ -722,20 +724,21 @@ func uniqueURLs(root string, extras []string) []string {
 	return out
 }
 
-// threadQuery walks the reply chain down from one root, matching the original by hash in matchCount repo URLs.
+// threadQuery reads one root and its comments: the comments whose original has its hash in matchCount repo URLs, and the comments down its reply chain, each reply-to matched by repository and hash.
 func threadQuery(matchCount int) string {
-	// One matches CTE, not an OR: the OR made the outer query scan core_commits.
+	// One matches CTE, not an OR: the OR made the outer query scan core_commits; the + keeps the planner off idx_social_type.
 	return `
 		WITH RECURSIVE descendants AS (
 			SELECT ? as repo_url, ? as hash, ? as branch
 			UNION
 			SELECT si.repo_url, si.hash, si.branch FROM social_items si
-			INNER JOIN descendants d ON si.reply_to_repo_url = d.repo_url AND si.reply_to_hash = d.hash AND si.reply_to_branch = d.branch
+			INNER JOIN descendants d ON si.reply_to_repo_url = d.repo_url AND si.reply_to_hash = d.hash
+			WHERE +si.type = 'comment'
 		), matches AS (
 			SELECT repo_url, hash, branch FROM descendants
 			UNION
 			SELECT repo_url, hash, branch FROM social_items
-			WHERE original_hash = ?
+			WHERE original_hash = ? AND +type = 'comment'
 			  AND original_repo_url IN (` + placeholders(matchCount) + `)
 		)` + baseDirectSelect + `
 		WHERE (c.repo_url, c.hash, c.branch) IN (SELECT repo_url, hash, branch FROM matches)

@@ -4,9 +4,11 @@ package social
 import (
 	"database/sql"
 	"sort"
+	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // commentsQuery joins social_items directly, so idx_social_original drives the plan; the original matches by repository and hash.
@@ -42,8 +44,12 @@ func GetComments(repoURL, hash, rootRef string) ([]Post, error) {
 	return posts, nil
 }
 
-// normalizedKey keys a post ID by repository and hash, so each branch value of a reference names one post.
+// normalizedKey keys a post ID by repository and hash, so each branch value of a reference names one post (resolve.RefTarget).
 func normalizedKey(id string) string {
+	repo, _, _ := strings.Cut(id, "#")
+	if hash := resolve.RefTarget(id, repo); hash != "" {
+		return protocol.NormalizeURL(repo) + "|" + hash
+	}
 	parsed := protocol.ParseRef(id)
 	if parsed.Value == "" {
 		return id
@@ -75,24 +81,47 @@ func oneRowPerPost(posts []Post) []Post {
 	return out
 }
 
-// sortThreadTree organizes posts into a depth-first tree structure.
+// sortThreadTree organizes posts into a depth-first tree under rootID: a comment whose reply-to names no other post of the input, or whose reply-to chain comes back to it, has the root as its parent (resolve.Threads).
 func sortThreadTree(rootID string, posts []Post) []Post {
 	normalizedRootID := normalizedKey(rootID)
-	childrenMap := make(map[string][]Post)
-	for _, p := range oneRowPerPost(posts) {
-		if normalizedKey(p.ID) == normalizedRootID {
+	posts = oneRowPerPost(posts)
+	keys := make(map[string]bool, len(posts))
+	for _, p := range posts {
+		keys[normalizedKey(p.ID)] = true
+	}
+	parentOf := make(map[string]string, len(posts))
+	for _, p := range posts {
+		key := normalizedKey(p.ID)
+		if key == normalizedRootID {
 			continue
 		}
-		parentID := ""
-		if p.ParentCommentID != "" {
-			parentID = p.ParentCommentID
+		if parent := normalizedKey(p.ParentCommentID); p.ParentCommentID != "" && keys[parent] && parent != key {
+			parentOf[key] = parent
+		} else if p.Type == PostTypeComment {
+			parentOf[key] = normalizedRootID
 		} else if p.OriginalPostID != "" && p.Type != PostTypeRepost {
-			parentID = p.OriginalPostID
+			parentOf[key] = normalizedKey(p.OriginalPostID)
 		}
-		if parentID != "" {
-			key := normalizedKey(parentID)
-			childrenMap[key] = append(childrenMap[key], p)
+	}
+	childrenMap := make(map[string][]Post)
+	for _, p := range posts {
+		key := normalizedKey(p.ID)
+		parent, ok := parentOf[key]
+		if !ok {
+			continue
 		}
+		up := parent
+		for steps := 0; up != key && steps < len(posts); steps++ {
+			next, ok := parentOf[up]
+			if !ok {
+				break
+			}
+			up = next
+		}
+		if up == key {
+			parent = normalizedRootID
+		}
+		childrenMap[parent] = append(childrenMap[parent], p)
 	}
 	var walk func(id string, depth int, seen map[string]bool) []Post
 	walk = func(id string, depth int, seen map[string]bool) []Post {

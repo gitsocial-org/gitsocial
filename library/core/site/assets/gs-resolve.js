@@ -106,8 +106,8 @@
     return scheme + "://" + rest.slice(0, slash).toLowerCase() + trimRepoSuffixes(rest.slice(slash));
   }
 
-  // editTarget returns the 12-character hash of the original that an edits reference names when the edit counts: a relative commit reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the branch after @ is an address and is not read.
-  function editTarget(ref, repoURL) {
+  // refTarget returns the 12-character hash of the commit of repoURL that a commit reference names: a relative reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the hash has 12 or more lower-case hex characters, and the branch after @ is an address and is not read.
+  function refTarget(ref, repoURL) {
     const s = ref || "";
     const cut = s.indexOf("#");
     if (cut < 0 || !s.startsWith("commit:", cut + 1)) return "";
@@ -139,7 +139,7 @@
     list.forEach((e, i) => {
       const f = e.fields || {};
       if (f.edits) {
-        const target = editTarget(f.edits, repoURL);
+        const target = refTarget(f.edits, repoURL);
         if (target) { if (!editsOf.has(target)) editsOf.set(target, []); editsOf.get(target).push(i); }
         return;
       }
@@ -235,7 +235,108 @@
   // labels returns the entries of a labels field with no outer spaces, an empty entry dropped.
   function labels(value) { return splitCSV(value); }
 
-  const GSR = { fixedFields, laterVersion, reviewerKey, latestVerdicts, action, actions, editTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels };
+  // threadMaxDepth caps the depth at which the site shows a reply.
+  const threadMaxDepth = 4;
+
+  // itemTargets returns, for each item, the index of the item that its field names through refTarget, -1 for none.
+  function itemTargets(entries, list, field, repoURL) {
+    const byKey = new Map(list.map((it, i) => [entryKey(entries[it.versions[0]]), i]));
+    return list.map((it, i) => {
+      const key = refTarget((it.fields || {})[field], repoURL);
+      const target = key ? byKey.get(key) : undefined;
+      return target !== undefined && target !== i ? target : -1;
+    });
+  }
+
+  // isSocial tells if the first version of an item is a social message of the type.
+  function isSocial(entries, it, type) { return entries[it.versions[0]].ext === "social" && (it.fields || {}).type === type; }
+
+  // threads returns the place of each item (GITSOCIAL.md 1.3): a social comment is in the thread of the item its original names; its parent is the member of that thread that its reply-to names, a retracted one included, and a reply-to chain that comes back to the item ends at the root.
+  function threads(entries, list, repoURL) {
+    list = list || [];
+    const originals = itemTargets(entries, list, "original", repoURL), replyTos = itemTargets(entries, list, "reply-to", repoURL);
+    const roots = list.map((it, i) => (isSocial(entries, it, "comment") ? originals[i] : -1));
+    const parents = list.map((_, i) => (roots[i] >= 0 && replyTos[i] >= 0 && roots[replyTos[i]] === roots[i] ? replyTos[i] : -1));
+    return list.map((_, i) => {
+      let p = parents[i];
+      for (let steps = 0; p >= 0 && p !== i && steps < list.length; steps++) p = parents[p];
+      return { root: roots[i], parent: p !== i ? parents[i] : -1 };
+    });
+  }
+
+  // countedFor returns the items a comment counts for: the item its original names and each item up its reply-to chain, which ends at an item seen before; the comment itself is not one.
+  function countedFor(i, original, replyTos) {
+    const out = new Set();
+    if (original >= 0) out.add(original);
+    const walked = new Set([i]);
+    for (let up = replyTos[i]; up >= 0 && !walked.has(up); up = replyTos[up]) { walked.add(up); out.add(up); }
+    return out;
+  }
+
+  // interactionCounts returns the counts of each item: a live social comment counts for the item its original names and for each item up its reply-to chain, which passes through a retracted item; a live repost or quote counts for the item its original names.
+  function interactionCounts(entries, list, repoURL) {
+    list = list || [];
+    const originals = itemTargets(entries, list, "original", repoURL), replyTos = itemTargets(entries, list, "reply-to", repoURL);
+    const counts = list.map(() => ({ comments: 0, reposts: 0, quotes: 0 }));
+    list.forEach((it, i) => {
+      if (it.retracted || entries[it.versions[0]].ext !== "social") return;
+      const type = (it.fields || {}).type, target = originals[i];
+      if (type === "repost" && target >= 0) counts[target].reposts++;
+      else if (type === "quote" && target >= 0) counts[target].quotes++;
+      else if (type === "comment") for (const up of countedFor(i, target, replyTos)) counts[up].comments++;
+    });
+    return counts;
+  }
+
+  // orderThread returns the nodes of one thread in the order the site shows them: a reply follows the reply it answers, siblings run oldest first and then by hash, and the depth is capped at threadMaxDepth; a node in a cycle of parents starts at the first level.
+  function orderThread(nodes) {
+    nodes = nodes || [];
+    const children = nodes.map(() => []), tops = [];
+    nodes.forEach((n, i) => { if (n.parent >= 0 && n.parent < nodes.length && n.parent !== i) children[n.parent].push(i); else tops.push(i); });
+    const byTime = (a, b) => (nodes[a].time - nodes[b].time) || (nodes[a].hash < nodes[b].hash ? -1 : nodes[a].hash > nodes[b].hash ? 1 : 0);
+    const out = [], placed = nodes.map(() => false);
+    const walk = (list, depth) => {
+      for (const i of list.slice().sort(byTime)) {
+        if (placed[i]) continue;
+        placed[i] = true;
+        out.push({ node: i, depth: Math.min(depth, threadMaxDepth) });
+        walk(children[i], depth + 1);
+      }
+    };
+    walk(tops, 0);
+    walk(nodes.map((_, i) => i).filter((i) => !placed[i]), 0);
+    return out;
+  }
+
+  // mergeHidesClose tells if a merge hides the close of the item of hash: the same display email, the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
+  function mergeHidesClose(closed, merged, hash, repoURL) {
+    if (displayAuthor(closed).email !== displayAuthor(merged).email) return false;
+    const gap = displayTime(closed) - displayTime(merged);
+    if (gap < 0 || gap > 60) return false;
+    return String((merged.fields || {}).closes || "").split(",").some((ref) => refTarget(ref.trim(), repoURL) === hash);
+  }
+
+  // timeline returns the entries of the timeline in the order of the items: each item that is not retracted at its first version, and each later version of it that has an action; a closed entry is hidden when a merge hides it.
+  function timeline(entries, list, repoURL) {
+    list = list || [];
+    const merges = [];
+    for (const it of list) it.versions.forEach((v, k) => { if (it.actions[k] === "merged") merges.push(entries[v]); });
+    const out = [];
+    list.forEach((it, i) => {
+      if (it.retracted) return;
+      const hash = entryKey(entries[it.versions[0]]);
+      it.versions.forEach((v, k) => {
+        const act = it.actions[k] || "";
+        if (k > 0 && !act) return;
+        if (act === "closed" && merges.some((m) => mergeHidesClose(entries[v], m, hash, repoURL))) return;
+        out.push({ item: i, version: k, action: act });
+      });
+    });
+    return out;
+  }
+
+  const GSR = { fixedFields, laterVersion, reviewerKey, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+    threadMaxDepth, threads, interactionCounts, orderThread, timeline };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

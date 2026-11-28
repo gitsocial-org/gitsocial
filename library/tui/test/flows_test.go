@@ -238,7 +238,10 @@ func TestFlows(t *testing.T) {
 		}
 	})
 	t.Run("PostThreadKeys", func(t *testing.T) {
-		assertRendersItem(t, h, tuicore.LocDetail(f.PostID), f.EditedContent, f.QuoteContent, f.CommentContent)
+		assertRendersItem(t, h, tuicore.LocDetail(f.PostID), f.EditedContent, f.CommentContent)
+		if strings.Contains(rendered(h), f.QuoteContent) {
+			t.Error("the post view lists a quote of the post")
+		}
 		h.SendKeys("j", "j", "end", "k", "home", "ctrl+d", "ctrl+u", "pgdown", "pgup")
 		h.SendKeys("/", "G", "r", "e", "a", "t")
 		assertContains(t, h.Rendered(), "1/1")

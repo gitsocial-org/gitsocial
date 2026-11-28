@@ -8,11 +8,11 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// Entry is one commit as a rule reads it: its hash, git author, author time, header fields and the original of an adopted copy.
+// Entry is one commit as a rule reads it: its hash, git author, author time, extension, header fields and the original of an adopted copy.
 type Entry struct {
-	Hash, Author, Email string
-	Time                int64
-	Fields              map[string]string
+	Hash, Author, Email, Ext string
+	Time                     int64
+	Fields                   map[string]string
 	// AdoptedAuthor, AdoptedEmail and AdoptedTime come from the GitMsg-Ref that the adopts field names.
 	AdoptedAuthor, AdoptedEmail, AdoptedTime string
 }
@@ -26,8 +26,8 @@ type Item struct {
 	Retracted bool              `json:"retracted"`
 }
 
-// EditTarget returns the 12-character hash of the original that an edits reference names when the edit counts: a relative commit reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the branch after @ is an address and is not read.
-func EditTarget(ref, repoURL string) string {
+// RefTarget returns the 12-character hash of the commit of repoURL that a commit reference names: a relative reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the hash has 12 or more lower-case hex characters, and the branch after @ is an address and is not read.
+func RefTarget(ref, repoURL string) string {
 	repo, rest, ok := strings.Cut(ref, "#")
 	if !ok {
 		return ""
@@ -76,7 +76,7 @@ func Items(entries []Entry, repoURL string) []Item {
 	seen := map[string]bool{}
 	for i, e := range entries {
 		if ref := e.Fields["edits"]; ref != "" {
-			if target := EditTarget(ref, repoURL); target != "" {
+			if target := RefTarget(ref, repoURL); target != "" {
 				editsOf[target] = append(editsOf[target], i)
 			}
 			continue

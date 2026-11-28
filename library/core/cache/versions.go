@@ -144,9 +144,9 @@ func messageEntry(authorName, authorEmail, message string) resolve.Entry {
 	return e
 }
 
-// editCanonical returns the canonical that the edits reference of a commit of repoURL on branch names: the hash of resolve.EditTarget in repoURL, else the repository, hash and branch of a proposal to another repository; ok is false for a reference that names neither.
+// editCanonical returns the canonical that the edits reference of a commit of repoURL on branch names: the hash of resolve.RefTarget in repoURL, else the repository, hash and branch of a proposal to another repository; ok is false for a reference that names neither.
 func editCanonical(ref, repoURL, branch string) (canonicalRepoURL, hash, canonicalBranch string, ok bool) {
-	if hash := resolve.EditTarget(ref, repoURL); hash != "" {
+	if hash := resolve.RefTarget(ref, repoURL); hash != "" {
 		_, value, _ := strings.Cut(ref, "#commit:")
 		_, address, _ := strings.Cut(value, "@")
 		return repoURL, hash, cmp.Or(address, branch), true

@@ -21,6 +21,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const (
@@ -30,7 +31,7 @@ const (
 	sitePagesManifestKey = ".gitsocial/site/pages.json"
 	// sitePagesVersion is the page layer's schema version; bump it when a page
 	// head or its sealed markup changes.
-	sitePagesVersion = 61
+	sitePagesVersion = 62
 	// sitePagesListSize is one list page's entry count.
 	sitePagesListSize = 100
 	// sitePagesFeedSize is the Atom feeds' entry count.
@@ -768,7 +769,7 @@ func affectedSitePageRoots(roots map[string][]*sitePageItem, delta map[string]bo
 		if r == nil {
 			continue
 		}
-		for _, hit := range []*sitePageItem{r, owner[pageLocalCommitHash(pageItemField(r, "original"))]} {
+		for _, hit := range []*sitePageItem{r, owner[resolve.RefTarget(pageItemField(r, "original"), "")]} {
 			if hit != nil && !seen[hit] {
 				seen[hit] = true
 				affected = append(affected, hit)

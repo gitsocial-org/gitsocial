@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // parityMessageCase pins the subject/header expected from a raw commit message.
@@ -1748,16 +1749,15 @@ func TestParityCountChips(t *testing.T) {
 			it := pagesTestRoot(c.Ext, "a", "Subject", c.Header)
 			verdicts := slices.Repeat([]string{"approved"}, c.Counts.Approved)
 			verdicts = append(verdicts, slices.Repeat([]string{"changes-requested"}, c.Counts.ChangesRequested)...)
-			for i := range c.Counts.Comments {
-				fields := map[string]string{"type": "comment"}
-				if i < len(verdicts) {
-					fields = map[string]string{"type": "feedback", "review-state": verdicts[i]}
-				}
-				reply := pagesTestRoot("review", "b", "A note", fields)
+			// Each comment that is not a verdict counts through resolve.InteractionCounts, and a feedback reply as a reply.
+			feedback := min(c.Counts.Comments, len(verdicts))
+			it.Counts = resolve.Counts{Comments: c.Counts.Comments - feedback, Reposts: c.Counts.Reposts, Quotes: c.Counts.Quotes}
+			for i := range feedback {
+				reply := pagesTestRoot("review", "b", "A note", map[string]string{"type": "feedback", "review-state": verdicts[i]})
 				reply.Msg.Email = fmt.Sprintf("reviewer%d@example.com", i)
 				it.Replies = append(it.Replies, reply)
 			}
-			entry := buildSiteListEntry(it, nil, nil, siteEntryCounts{Reposts: c.Counts.Reposts, Quotes: c.Counts.Quotes, Sub: c.Sub, Issues: c.Issues}, nil)
+			entry := buildSiteListEntry(it, nil, nil, siteEntryCounts{Sub: c.Sub, Issues: c.Issues}, nil)
 			got := make([]string, 0, len(entry.Chips))
 			for _, chip := range entry.Chips {
 				got = append(got, chipLabelText(chip))

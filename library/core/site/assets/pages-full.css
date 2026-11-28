@@ -724,7 +724,7 @@
   .reply-context .card.comment { padding: var(--sp-3) 0 var(--sp-3) var(--sp-2); }
   /* Thread hierarchy: a comment-row lays `depth` rail guides beside the card;
      each rail-guide is a vertical connector line (one per reply level; indent is
-     capped in JS at THREAD_MAX_DEPTH). align-items:stretch runs the guides the
+     capped in JS at GSR.threadMaxDepth). align-items:stretch runs the guides the
      card's full height so they read as continuous connectors, like the TUI. */
   .comment-row { display: flex; align-items: stretch; }
   .thread-rail { display: flex; flex: 0 0 auto; }

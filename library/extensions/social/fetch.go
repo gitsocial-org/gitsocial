@@ -2,6 +2,7 @@
 package social
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
@@ -128,6 +130,12 @@ func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL, branch s
 func parseSocialRefField(fieldValue, repoURL, branch string) (refRepoURL, refHash, refBranch string) {
 	if fieldValue == "" {
 		return "", "", ""
+	}
+	// A reference to this repository names its commit by hash, whatever text follows the @ (resolve.RefTarget).
+	if hash := resolve.RefTarget(fieldValue, repoURL); hash != "" {
+		_, value, _ := strings.Cut(fieldValue, "#commit:")
+		_, address, _ := strings.Cut(value, "@")
+		return protocol.NormalizeURL(repoURL), hash, cmp.Or(address, branch)
 	}
 	parsed := protocol.ParseRef(protocol.NormalizeRefWithContext(fieldValue, repoURL, branch))
 	if parsed.Value == "" {

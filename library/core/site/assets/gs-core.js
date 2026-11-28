@@ -1024,14 +1024,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { url, name: m ? m[1] : "" };
   }
 
-  // resolveEntry builds the GSR entry of a commit read through a header: its fields with no ext and v, and the original of an adopted copy.
+  // resolveEntry builds the GSR entry of a commit read through a header: its extension, its fields with no ext and v, and the original of an adopted copy.
   function resolveEntry(commit, header) {
     const h = header || {};
     const fields = {};
     for (const k of Object.keys(h)) if (k !== "ext" && k !== "v") fields[k] = h[k];
     const adopted = adoptedOf(commit, h);
     return {
-      hash: (commit && commit.hash) || "", author: (commit && commit.authorName) || "", email: (commit && commit.authorEmail) || "", time: (commit && commit.authorTime) || 0, fields,
+      hash: (commit && commit.hash) || "", author: (commit && commit.authorName) || "", email: (commit && commit.authorEmail) || "", time: (commit && commit.authorTime) || 0, ext: h.ext || "", fields,
       adoptedAuthor: (adopted && adopted.name) || "", adoptedEmail: (adopted && adopted.email) || "", adoptedTime: (adopted && adopted.time) || "",
     };
   }
@@ -1076,13 +1076,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return Object.assign(h, fields);
   }
 
-  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time; the app drops a retracted item.
-  function resolveItems(commits) {
+  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time; the app drops a retracted item unless withRetracted keeps it with its flag.
+  function resolveItems(commits, withRetracted) {
     const ordered = commits.slice().reverse();
     const entries = ordered.map((c) => resolveEntry(c, c.gitmsg));
     const items = [];
     for (const r of GSR.items(entries, "")) {
-      if (r.retracted) continue;
+      if (r.retracted && !withRetracted) continue;
       const first = r.versions[0], last = r.versions[r.versions.length - 1];
       const c = ordered[first], latest = ordered[last];
       const author = effectiveAuthor(c, c.gitmsg);
@@ -1096,7 +1096,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const shown = r.edited && GSR.editor(entries[first], entries[last]);
       // The raw view shows the commit whose content is displayed, the edit when one overrides the canonical.
       items.push({ commit: c, header: withExtV(r.fields, latest.gitmsg), content: latest.content, rawMessage: latest.rawMessage, edited: r.edited,
-        editorName: shown ? authorLabel(shown.name, shown.email) : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions });
+        editorName: shown ? authorLabel(shown.name, shown.email) : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions, retracted: r.retracted });
     }
     items.sort((a, b) => b.effectiveTime - a.effectiveTime);
     return items;
@@ -3209,7 +3209,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const map = new Map();
       for (const e of idx.items) {
         const h = parseGitmsg(String(e.header || "")) || {};
-        const key = h.edits ? GSR.editTarget(h.edits, "") : String(e.sha || "").slice(0, 12);
+        const key = h.edits ? GSR.refTarget(h.edits, "") : String(e.sha || "").slice(0, 12);
         if (!key) continue;
         if (!map.has(key)) map.set(key, { subject: h.retracted === "true" ? "" : subjectText(e.subject || ""), type: h.type || "" });
         else if ((!h.edits && h.type) || !map.get(key).type) map.get(key).type = h.type || "";
@@ -3235,40 +3235,26 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // hashEq compares two commit hashes by prefix, tolerating either being the longer.
   function hashEq(a, b) { return !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a)); }
 
-  // THREAD_MAX_DEPTH caps a thread's visual indent; the tree keeps its full logical depth.
-  const THREAD_MAX_DEPTH = 4;
-
   // threadTime returns a comment's chronological sort key, origin time over git author time.
   function threadTime(item) { return item.effectiveTime || (item.commit && item.commit.authorTime) || 0; }
 
-  // groupThread builds a comment tree under an item: original decides membership, reply-to decides nesting, per GITSOCIAL 1.3.
+  // groupThread builds the comment tree under an item through GSR.threads and GSR.orderThread: the comments whose original names it, each under the comment its reply-to names, siblings oldest first.
   function groupThread(itemShort, comments) {
-    const mine = comments.filter((c) => hashEq(refHash(c.header.original), itemShort));
-    const byShort = new Map();
-    for (const c of mine) byShort.set(c.commit.short, { comment: c, depth: 0, replies: [] });
+    const others = comments.filter((c) => c.commit.hash.slice(0, 12) !== itemShort);
+    // The item is the first entry, so an original that names it finds it.
+    const entries = [{ hash: itemShort }].concat(others.map((c) => ({ hash: c.commit.hash, ext: (c.header || {}).ext || "" })));
+    const items = [{ versions: [0], fields: {} }].concat(others.map((c, i) => ({ versions: [i + 1], fields: c.header || {} })));
+    const members = GSR.threads(entries, items, "");
+    const mine = members.map((m, i) => i).filter((i) => members[i].root === 0);
+    const at = new Map(mine.map((i, k) => [i, k]));
+    const nodes = mine.map((i) => ({ hash: entries[i].hash, time: threadTime(others[i - 1]), parent: at.has(members[i].parent) ? at.get(members[i].parent) : -1 }));
+    const tree = mine.map((i) => ({ comment: others[i - 1], depth: 0, replies: [] }));
     const roots = [];
-    for (const c of mine) {
-      const node = byShort.get(c.commit.short);
-      const rt = refHash(c.header["reply-to"]);
-      let parent = null;
-      if (rt && !hashEq(rt, itemShort)) {
-        for (const [short, n] of byShort) if (n !== node && hashEq(short, rt)) { parent = n; break; }
-      }
-      if (parent) parent.replies.push(node);
-      else roots.push(node);
+    for (const p of GSR.orderThread(nodes)) {
+      tree[p.node].depth = p.depth;
+      if (nodes[p.node].parent >= 0) tree[nodes[p.node].parent].replies.push(tree[p.node]);
+      else roots.push(tree[p.node]);
     }
-    const cmp = (a, b) => threadTime(a.comment) - threadTime(b.comment);
-    const seen = new Set();
-    const assignDepth = (nodes, depth) => {
-      nodes.sort(cmp);
-      for (const n of nodes) {
-        if (seen.has(n)) continue;
-        seen.add(n);
-        n.depth = Math.min(depth, THREAD_MAX_DEPTH);
-        assignDepth(n.replies, depth + 1);
-      }
-    };
-    assignDepth(roots, 0);
     return roots;
   }
 
@@ -3296,42 +3282,40 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return items.filter((it) => ((it.header && it.header.type) || "") === spec.type);
   }
 
-  // itemActions returns the action entries of a lane's resolved items: each edit that has an action, and each review with a review-state.
-  function itemActions(items, ext, branch) {
-    const byShort = new Map(items.map((it) => [it.commit.short, it]));
+  // actionEntry builds the timeline entry of one version of an item that has an action; a review targets the pull request it names among the items of its lane.
+  function actionEntry(byShort, it, v, ext, branch) {
+    const own = Object.assign({}, v.commit.gitmsg || {});
+    const target = own.type === "feedback" ? (byShort.get(anyRefHash(own["pull-request"] || "")) || it) : it;
+    return {
+      commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
+      author: effectiveAuthor(v.commit, v.commit.gitmsg), effectiveTime: v.effectiveTime, versions: [],
+      _ext: ext, _branch: branch, _action: v.action, _target: target,
+      _subject: own.type === "feedback" ? itemSubject(target) : (v.commit.subject || itemSubject(it)),
+    };
+  }
+
+  // timelineFeed returns the entries of the merged timeline through GSR.timeline over the resolved items of each lane: an item of the type of its lane at its first version, and on the pm and review lanes an action entry for each version with an action.
+  function timelineFeed(lanes) {
+    const entries = [], items = [], owners = [];
+    for (const { spec, items: laneItems } of lanes) {
+      const byShort = new Map(laneItems.map((it) => [it.commit.short, it]));
+      for (const it of laneItems) {
+        const versions = it.versions && it.versions.length ? it.versions : [{ commit: it.commit, action: "" }];
+        items.push({ versions: versions.map((_, k) => entries.length + k), actions: versions.map((v) => v.action || ""), fields: it.header || {} });
+        for (const v of versions) entries.push(resolveEntry(v.commit, v.commit.gitmsg));
+        owners.push({ spec, it, byShort });
+      }
+    }
     const out = [];
-    for (const it of items) {
-      for (const v of it.versions || []) {
-        const action = v.action;
-        if (!action) continue;
-        const own = Object.assign({}, v.commit.gitmsg || {});
-        const target = own.type === "feedback" ? (byShort.get(anyRefHash(own["pull-request"] || "")) || it) : it;
-        out.push({
-          commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
-          author: effectiveAuthor(v.commit, v.commit.gitmsg), effectiveTime: v.effectiveTime, versions: [],
-          _ext: ext, _branch: branch, _action: action, _target: target,
-          _subject: own.type === "feedback" ? itemSubject(target) : (v.commit.subject || itemSubject(it)),
-        });
+    for (const e of GSR.timeline(entries, items, "")) {
+      const { spec, it, byShort } = owners[e.item];
+      if (e.version === 0 && !e.action) {
+        if (timelineTyped(spec, [it]).length) { it._ext = spec.ext; it._branch = spec.branch; out.push(it); }
+      } else if (spec.ext === "pm" || spec.ext === "review") {
+        out.push(actionEntry(byShort, it, it.versions[e.version], spec.ext, spec.branch));
       }
     }
     return out;
-  }
-
-  // timelineEntries tags a lane's timeline items and adds the lane's action entries.
-  function timelineEntries(spec, items) {
-    const typed = timelineTyped(spec, items);
-    for (const it of typed) { it._ext = spec.ext; it._branch = spec.branch; }
-    return spec.ext === "pm" || spec.ext === "review" ? typed.concat(itemActions(items, spec.ext, spec.branch)) : typed;
-  }
-
-  // dropMergeCloses hides the closed action of an issue when the same author merged a pull request that closes it in the 60 seconds before.
-  function dropMergeCloses(entries) {
-    const merges = entries.filter((e) => e._action === "merged" && e.header.closes);
-    if (!merges.length) return entries;
-    return entries.filter((e) => !(e._action === "closed" && e._ext === "pm" && merges.some((m) =>
-      e.effectiveTime >= m.effectiveTime && e.effectiveTime - m.effectiveTime <= 60 &&
-      eqFold(effectiveAuthorEmail(e.commit, e.commit.gitmsg), effectiveAuthorEmail(m.commit, m.commit.gitmsg)) &&
-      m.header.closes.split(",").some((ref) => refHash(ref.trim()) === e._target.commit.short))));
   }
 
   // loadTimelineItems builds the merged timeline feed and hydrates every item; the interactive route uses loadTimelineWindow.
@@ -3341,9 +3325,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       Promise.all(TIMELINE_SPECS.map(async (spec) => ({ spec, items: await loadExtItems(ctx, spec.ext) }))),
       resolveCodeItems(ctx, WALK_CAP),
     ]);
-    for (const { spec, items } of lanes) out.push(...timelineEntries(spec, items));
+    out.push(...timelineFeed(lanes));
     for (const it of code.items) { it._ext = "code"; out.push(it); }
-    return dropMergeCloses(out).sort((a, b) => b.effectiveTime - a.effectiveTime);
+    return out.sort((a, b) => b.effectiveTime - a.effectiveTime);
   }
 
   // loadNotifyItems returns the newest items of each timeline lane by commit time, up to the timeline window, un-hydrated, with no action entry or code commit; it drops the memos of the mutable keys first, so each call reads the current bucket.
@@ -3694,13 +3678,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       Promise.all(TIMELINE_SPECS.map(async (spec) => ({ spec, r: await resolveExtItems(ctx, spec.ext, need) }))),
       resolveCodeItems(ctx, need),
     ]);
-    for (const { spec, r } of lanes) {
-      if (r.more) more = true;
-      merged.push(...timelineEntries(spec, r.items));
-    }
+    for (const { r } of lanes) if (r.more) more = true;
+    merged.push(...timelineFeed(lanes.map(({ spec, r }) => ({ spec, items: r.items }))));
     if (code.more) more = true;
     for (const it of code.items) { it._ext = "code"; merged.push(it); }
-    merged = dropMergeCloses(merged).sort((a, b) => b.effectiveTime - a.effectiveTime);
+    merged = merged.sort((a, b) => b.effectiveTime - a.effectiveTime);
     const windowItems = merged.slice(0, need);
     const hydrated = hydrateItems(ctx, windowItems).catch(() => { /* a body that fails to read leaves its card on the index subject */ });
     return { items: windowItems, truncated: more || merged.length > need, hydrated };
@@ -4056,25 +4038,34 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // loadInteractionCounts builds the cross-branch comment, repost, quote and review tallies keyed by a target's short hash; cached on ctx.
   async function loadInteractionCounts(ctx) {
     if (ctx.interactionCounts) return ctx.interactionCounts;
+    ctx.interactionCounts = await countsFromLanes((ext, withRetracted) => loadExtItemsForCounts(ctx, ext, withRetracted).catch(countsMiss));
+    return ctx.interactionCounts;
+  }
+
+  // countsFromLanes loads the social lane with its retracted items, for a reply-to chain that passes through one, and the review lane without, and tallies them.
+  async function countsFromLanes(load) {
+    const [social, review] = await Promise.all([load("social", true), load("review", false)]);
+    return interactionTallies(social, review);
+  }
+
+  // interactionTallies keys the tallies of the resolved social items, a retracted one included with its flag, and of the live review items by the short hash of each target.
+  function interactionTallies(social, review) {
     const counts = new Map();
-    const bump = (short, key) => {
-      if (!short) return;
+    const bump = (short, key, n) => {
+      if (!short || !n) return;
       let r = counts.get(short);
       if (!r) { r = { comments: 0, reposts: 0, quotes: 0, approved: 0, changesRequested: 0 }; counts.set(short, r); }
-      r[key]++;
+      r[key] += n;
     };
-    const [social, review] = await Promise.all([
-      loadExtItemsForCounts(ctx, "social").catch(countsMiss),
-      loadExtItemsForCounts(ctx, "review").catch(countsMiss),
-    ]);
+    // The comments, reposts and quotes are those of GSR.interactionCounts; a target on another branch has no item in the social lane, so an entry of its hash stands in for it.
+    const entries = social.map((it) => ({ hash: it.commit.hash, ext: (it.header || {}).ext || "" }));
+    const items = social.map((it, i) => ({ versions: [i], fields: it.header || {}, retracted: !!it.retracted }));
+    const keys = new Set(entries.map((e) => e.hash.slice(0, 12)));
     for (const it of social) {
-      const h = it.header || {};
-      const t = it.header && it.header.type;
-      const orig = anyRefHash(h.original);
-      if (t === "repost") bump(orig, "reposts");
-      else if (t === "quote") bump(orig, "quotes");
-      else if (t === "comment" || h.original) bump(orig, "comments");
+      const target = GSR.refTarget((it.header || {}).original, "");
+      if (target && !keys.has(target)) { keys.add(target); items.push({ versions: [entries.length], fields: {} }); entries.push({ hash: target }); }
     }
+    GSR.interactionCounts(entries, items, "").forEach((c, i) => { for (const key of ["comments", "reposts", "quotes"]) bump(entries[i].hash.slice(0, 12), key, c[key]); });
     // The feedback of each PR, so the latest verdict of a reviewer counts once.
     const feedbackOf = new Map();
     for (const it of review) {
@@ -4082,7 +4073,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if ((h.type || "") !== "feedback") continue;
       const pr = anyRefHash(h["pull-request"]) || anyRefHash(h.original);
       if (!pr) continue;
-      bump(pr, "comments");
+      bump(pr, "comments", 1);
       if (!feedbackOf.has(pr)) feedbackOf.set(pr, []);
       feedbackOf.get(pr).push(it);
     }
@@ -4090,7 +4081,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const r = counts.get(pr);
       for (const v of GSR.latestVerdicts(items.map(reviewVerdict), (rv) => rv).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
     }
-    ctx.interactionCounts = counts;
     return counts;
   }
 
@@ -4851,8 +4841,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // COUNTS_WALK_CAP bounds the loose-object walk one extension may do without a metadata index, so a view degrades to recent items instead of stalling.
   const COUNTS_WALK_CAP = WALK_CAP;
 
-  // loadExtItemsAll returns an extension's resolved items un-hydrated; looseCap bounds the walk when no index backs it.
-  async function loadExtItemsAll(ctx, ext, looseCap) {
+  // loadExtItemsAll returns an extension's resolved items un-hydrated; looseCap bounds the walk when no index backs it, and withRetracted keeps a retracted item with its flag.
+  async function loadExtItemsAll(ctx, ext, looseCap, withRetracted) {
     const cap = looseCap || COUNTS_WALK_CAP;
     const w = await extWalkState(ctx, ext);
     if (!w) return [];
@@ -4867,13 +4857,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         if (n === guardN && s === guardShards) { if (++stall >= 2) break; } else stall = 0;
         guardN = n; guardShards = s;
       }
-      return resolveItems(walkedCommits(w.state));
+      return resolveItems(walkedCommits(w.state), withRetracted);
     });
   }
 
-  // loadExtItemsForCounts returns an extension's resolved items for the interaction tallies, at the default loose bound.
-  async function loadExtItemsForCounts(ctx, ext) {
-    return loadExtItemsAll(ctx, ext);
+  // loadExtItemsForCounts returns an extension's resolved items for the interaction tallies, at the default loose bound; withRetracted keeps a retracted item with its flag.
+  async function loadExtItemsForCounts(ctx, ext, withRetracted) {
+    return loadExtItemsAll(ctx, ext, undefined, withRetracted);
   }
 
   // loadSiteStats fetches the push-computed stats blob once per context; null when the bucket carries none.
@@ -5075,7 +5065,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     reviewSummary, suggestionBody,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
-    loadTimelineItems, loadTimelineWindow, itemActions, dropMergeCloses, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
+    loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
     manifestFor, refTip, parseRoute, commitRef, compareRef, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
     parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTagTies, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, compareTagsDesc, tagVersionKey, peelTag, stripSignatureBlock, headBranchName,
@@ -5083,10 +5073,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     splitLines, diffLines, buildHunks, diffTrees, commitTree, mergeBase, resolveMergeBase, fileDiff,
     intraLine, MAX_DIFF_LINES, DIFF_TREE_SCAN_CAP,
     headFor, parseRefs, refRepoUrl, releaseAssets, releaseAssetLabel, itemBodyBlocks, headSubject, releaseVersionChip, headChips, pageHeadChips, rowChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, stateCounts, groupThread, flattenThread,
-    THREAD_MAX_DEPTH, embeddedRefs, groupPM, authorStats, iconName, iconColorClass,
+    embeddedRefs, groupPM, authorStats, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,
-    itemLabels, isBodyOnly, facetType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, matchIssueColumn, PM_BOARD_COLUMNS, pmParentHash,
+    itemLabels, isBodyOnly, facetType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, matchIssueColumn, PM_BOARD_COLUMNS, pmParentHash,
     SWIMLANE_FIELDS, SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
     buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, parseSearchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
     SEARCH_GROUPS, hashEq,

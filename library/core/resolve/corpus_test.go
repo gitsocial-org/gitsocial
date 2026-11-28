@@ -54,7 +54,7 @@ func messageEntry(c corpusMessage) Entry {
 	if msg == nil {
 		return e
 	}
-	e.Fields = msg.Header.Fields
+	e.Ext, e.Fields = msg.Header.Ext, msg.Header.Fields
 	if ref, ok := Adopted(msg.Header.Fields, msg.References); ok {
 		e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = ref.Author, ref.Email, ref.Time
 	}
@@ -88,6 +88,90 @@ func itemsOf(commits []corpusMessage, repo string) []corpusItem {
 	return out
 }
 
+// corpusSet is the input of a case that starts from the messages of one repository.
+type corpusSet struct {
+	Repo    string          `json:"repo"`
+	Commits []corpusMessage `json:"commits"`
+}
+
+// corpusItems parses the commits of a set and runs Items on them; the sha of the first version names each item.
+func corpusItems(raw json.RawMessage) (corpusSet, []Entry, []Item, []string, error) {
+	var in corpusSet
+	err := json.Unmarshal(raw, &in)
+	entries := make([]Entry, len(in.Commits))
+	for i, c := range in.Commits {
+		entries[i] = messageEntry(c)
+	}
+	items := Items(entries, in.Repo)
+	names := make([]string, len(items))
+	for i, it := range items {
+		names[i] = in.Commits[it.Versions[0]].SHA
+	}
+	return in, entries, items, names, err
+}
+
+// corpusThreads names the root and the parent of each member by sha, "" for a member that answers the root.
+func corpusThreads(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	out := map[string]map[string]string{}
+	for i, m := range Threads(entries, items, in.Repo) {
+		if m.Root < 0 {
+			continue
+		}
+		parent := ""
+		if m.Parent >= 0 {
+			parent = names[m.Parent]
+		}
+		out[names[i]] = map[string]string{"root": names[m.Root], "parent": parent}
+	}
+	return out, err
+}
+
+// corpusCounts names the counts of each item that has one by sha.
+func corpusCounts(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	out := map[string]Counts{}
+	for i, c := range InteractionCounts(entries, items, in.Repo) {
+		if c != (Counts{}) {
+			out[names[i]] = c
+		}
+	}
+	return out, err
+}
+
+// corpusTimeline names each entry by the sha of its version and its action.
+func corpusTimeline(raw json.RawMessage) (any, error) {
+	in, entries, items, _, err := corpusItems(raw)
+	timeline := Timeline(entries, items, in.Repo)
+	out := make([]map[string]string, 0, len(timeline))
+	for _, e := range timeline {
+		out = append(out, map[string]string{"sha": in.Commits[items[e.Item].Versions[e.Version]].SHA, "action": e.Action})
+	}
+	return out, err
+}
+
+// corpusOrder names each placed node by its hash.
+func corpusOrder(raw json.RawMessage) (any, error) {
+	var in struct {
+		Nodes []struct {
+			Hash   string `json:"hash"`
+			Time   int64  `json:"time"`
+			Parent int    `json:"parent"`
+		} `json:"nodes"`
+	}
+	err := json.Unmarshal(raw, &in)
+	nodes := make([]ThreadNode, len(in.Nodes))
+	for i, n := range in.Nodes {
+		nodes[i] = ThreadNode(n)
+	}
+	order := OrderThread(nodes)
+	out := make([]map[string]any, 0, len(order))
+	for _, p := range order {
+		out = append(out, map[string]any{"hash": nodes[p.Node].Hash, "depth": p.Depth})
+	}
+	return out, err
+}
+
 // corpusAdapters maps the fn of a case to the call of its Go function on the input.
 func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
 	return map[string]func(json.RawMessage) (any, error){
@@ -99,14 +183,19 @@ func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return itemsOf(in.Commits, in.Repo), err
 		},
-		"EditTarget": func(raw json.RawMessage) (any, error) {
+		"RefTarget": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				Ref  string `json:"ref"`
 				Repo string `json:"repo"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return EditTarget(in.Ref, in.Repo), err
+			return RefTarget(in.Ref, in.Repo), err
 		},
+		"Threads":           corpusThreads,
+		"InteractionCounts": corpusCounts,
+		"Timeline":          corpusTimeline,
+		"OrderThread":       corpusOrder,
+		"ThreadMaxDepth":    func(json.RawMessage) (any, error) { return ThreadMaxDepth, nil },
 		"Fields": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				First  map[string]string `json:"first"`

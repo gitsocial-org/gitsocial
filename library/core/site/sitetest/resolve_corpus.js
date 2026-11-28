@@ -24,13 +24,38 @@ function entryOf(c) {
   return require("../assets/gs-core.js").resolveEntry(commit, commit.gitmsg);
 }
 
+// setOf parses the commits of a case and runs GSR.items on them; the sha of the first version names each item.
+function setOf(GSR, i) {
+  const entries = i.commits.map(entryOf);
+  const items = GSR.items(entries, i.repo || "");
+  return { entries, items, names: items.map((it) => i.commits[it.versions[0]].sha), repo: i.repo || "" };
+}
+
 // adapters maps the fn of a case to the call of its GSR function on the input.
 function adapters(GSR) {
   return {
+    RefTarget: (i) => GSR.refTarget(i.ref, i.repo || ""),
+    Threads: (i) => {
+      const s = setOf(GSR, i);
+      const out = {};
+      GSR.threads(s.entries, s.items, s.repo).forEach((m, k) => { if (m.root >= 0) out[s.names[k]] = { root: s.names[m.root], parent: m.parent >= 0 ? s.names[m.parent] : "" }; });
+      return out;
+    },
+    InteractionCounts: (i) => {
+      const s = setOf(GSR, i);
+      const out = {};
+      GSR.interactionCounts(s.entries, s.items, s.repo).forEach((c, k) => { if (c.comments || c.reposts || c.quotes) out[s.names[k]] = c; });
+      return out;
+    },
+    Timeline: (i) => {
+      const s = setOf(GSR, i);
+      return GSR.timeline(s.entries, s.items, s.repo).map((e) => ({ sha: i.commits[s.items[e.item].versions[e.version]].sha, action: e.action }));
+    },
+    OrderThread: (i) => GSR.orderThread(i.nodes).map((p) => ({ hash: i.nodes[p.node].hash, depth: p.depth })),
+    ThreadMaxDepth: () => GSR.threadMaxDepth,
     Items: (i) => GSR.items(i.commits.map(entryOf), i.repo || "").map((it) => ({
       versions: it.versions.map((v) => i.commits[v].sha), fields: it.fields, actions: it.actions, edited: it.edited, retracted: it.retracted,
     })),
-    EditTarget: (i) => GSR.editTarget(i.ref, i.repo || ""),
     Fields: (i) => GSR.fields(i.first, i.latest),
     DisplayAuthor: (i) => GSR.displayAuthor(entryOf(i.commit)),
     DisplayTime: (i) => GSR.displayTime(entryOf(i.commit)),

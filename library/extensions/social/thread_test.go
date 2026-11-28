@@ -3,6 +3,7 @@ package social
 
 import (
 	"database/sql"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -466,5 +467,63 @@ func TestSortThreadTree_depth1SortByComments(t *testing.T) {
 	}
 	if result[0].ID != "child-2" {
 		t.Error("Depth 1 should sort by comments descending first")
+	}
+}
+
+// TestSortThreadTree_absentParent: a comment whose reply-to names no post of the input answers the root.
+func TestSortThreadTree_absentParent(t *testing.T) {
+	posts := []Post{
+		{ID: "#commit:aaaa00000001", Type: PostTypeComment, OriginalPostID: "#commit:root00000001", ParentCommentID: "#commit:dead00000001"},
+	}
+	result := sortThreadTree("#commit:root00000001", posts)
+	if len(result) != 1 || result[0].Depth != 1 {
+		t.Fatalf("sortThreadTree() = %+v, want the reply at depth 1", result)
+	}
+}
+
+// TestSortThreadTree_cycle: each member of a reply-to cycle answers the root, and a reply into the cycle stays under its parent.
+func TestSortThreadTree_cycle(t *testing.T) {
+	now := time.Now()
+	root := "#commit:root00000001"
+	posts := []Post{
+		{ID: "#commit:aaaa00000001", Type: PostTypeComment, OriginalPostID: root, ParentCommentID: "#commit:aaaa00000002", Timestamp: now},
+		{ID: "#commit:aaaa00000002", Type: PostTypeComment, OriginalPostID: root, ParentCommentID: "#commit:aaaa00000001", Timestamp: now.Add(time.Second)},
+		{ID: "#commit:aaaa00000003", Type: PostTypeComment, OriginalPostID: root, ParentCommentID: "#commit:aaaa00000002", Timestamp: now.Add(2 * time.Second)},
+	}
+	result := sortThreadTree(root, posts)
+	got := make([]string, 0, len(result))
+	for _, p := range result {
+		got = append(got, p.ID+" "+strconv.Itoa(p.Depth))
+	}
+	want := []string{"#commit:aaaa00000001 1", "#commit:aaaa00000002 1", "#commit:aaaa00000003 2"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("sortThreadTree() = %v, want %v", got, want)
+	}
+}
+
+// TestGetComments_retractedParentKeepsReply: a live reply whose parent is retracted answers the root.
+func TestGetComments_retractedParentKeepsReply(t *testing.T) {
+	workdir := initWorkspace(t)
+	post := CreatePost(workdir, "Root post", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+	}
+	comment := CreateComment(workdir, post.Data.ID, "First", nil)
+	if !comment.Success {
+		t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
+	}
+	nested := CreateComment(workdir, comment.Data.ID, "Nested", nil)
+	if !nested.Success {
+		t.Fatalf("CreateComment(nested) failed: %s", nested.Error.Message)
+	}
+	if r := RetractPost(workdir, comment.Data.ID); !r.Success {
+		t.Fatalf("RetractPost(comment) failed: %s", r.Error.Message)
+	}
+	posts, err := GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)
+	if err != nil {
+		t.Fatalf("GetComments() error = %v", err)
+	}
+	if len(posts) != 1 || posts[0].Content != "Nested" || posts[0].Depth != 1 {
+		t.Fatalf("GetComments() = %+v, want the nested reply at depth 1", posts)
 	}
 }
