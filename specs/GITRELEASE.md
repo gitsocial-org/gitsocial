@@ -28,6 +28,7 @@ Field order: `artifact-url`, `artifacts`, `checksums`, `labels`, `prerelease`, `
 
 - The `version` field MUST follow semantic versioning: `major.minor.patch`, with an optional pre-release suffix (e.g., `2.0.0-beta.1`)
 - The `tag` field SHOULD match an existing git tag
+- The `tag` of a release MUST be unique among the releases of its repository that are not retracted
 - Releases with `prerelease="true"` SHOULD NOT be treated as stable
 - The `artifacts` field MUST contain filenames only; storage location is determined by [§3](#3-artifact-storage)
 - The `sbom` field SHOULD use OpenSSF naming conventions: `*.spdx.json` for SPDX or `*.cdx.json` for CycloneDX
@@ -57,15 +58,11 @@ Configuration MUST be stored at `refs/gitmsg/release/config`:
 
 ```json
 {
-  "version": "0.1.0",
-  "require-signature": false,
-  "checksum-algorithm": "sha256"
+  "version": "0.1.0"
 }
 ```
 
 Configuration MUST include: `version`.
-
-Configuration MAY include: `require-signature`, `checksum-algorithm` (one of: `sha256`, `sha512`).
 
 ## 3. Artifact Storage
 
@@ -91,10 +88,12 @@ When `artifact-url` is present, implementations MUST NOT require git-based stora
 
 ### 3.3. SBOM Storage
 
-An SBOM file MUST be stored with the other artifacts of the release: in the artifact ref [[§3.1](#31-git-storage)] or under `artifact-url` [[§3.2](#32-external-storage)]. The `sbom` field contains the filename; the format is inferred from the file extension:
+An SBOM file MUST be stored with the other artifacts of the release: in the artifact ref [[§3.1](#31-git-storage)] or under `artifact-url` [[§3.2](#32-external-storage)]. The `sbom` field contains the filename. The file extension gives the format:
 
 - `.spdx.json` — SPDX (ISO/IEC 5962)
 - `.cdx.json` — CycloneDX (ECMA-424)
+
+For a file with a different extension, the content of the file identifies the format.
 
 ```
 refs/gitmsg/release/1.0.0/artifacts
@@ -140,8 +139,7 @@ ghi789def012...  app-windows-x64.zip
 - Version format: semver (`^\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$`)
 - Tag format: `^[a-zA-Z0-9._/-]+$`
 - Artifact names: `^[a-zA-Z0-9._-]+$`
-- SBOM filename: `^.+\.(spdx\.json|cdx\.json)$`
-- Checksum algorithms: `sha256|sha512`
+- SBOM filename: an artifact name; RECOMMENDED: `^.+\.(spdx\.json|cdx\.json)$`
 
 ## Appendix: Examples
 

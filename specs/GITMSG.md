@@ -52,6 +52,8 @@ References use `<type>:<value>` format, and `commit` and `file` references can h
 - Remote: `<repository-url>#<type>:<value>[@<branch>]` (e.g., `https://github.com/user/repo#commit:abc123456789@main`)
 - Local: `#<type>:<value>[@<branch>]` (e.g., `#commit:abc123456789@main`)
 
+A local reference MUST be resolved in the repository that contains the message.
+
 Repository URLs MAY use the `s3` scheme and MUST use the form `s3://<endpoint-host>/<bucket>/<prefix>` (e.g., `s3://s3.example.com/bucket/repo`).
 
 Implementations MUST support the following core reference types:
@@ -130,7 +132,7 @@ Implementations MUST resolve references by locating the original commit, finding
 A cross-repository edit (whose repository differs from the original's) is a "proposal" and MUST NOT change resolved state. The owner, the repository of the original:
 
 - MAY accept a proposal by authoring a same-repository edit carrying `accepts="<proposal-ref>"`; the accepting edit resolves normally and SHOULD carry a matching `GitMsg-Ref:` snapshot preserving the proposer's identity and content
-- MAY decline a proposal by publishing a marker at `refs/gitmsg/core/declines/<hash>` whose subject is the proposal ref
+- MAY decline a proposal by publishing a marker at `refs/gitmsg/core/declines/<hash>` whose subject is the proposal ref. `<hash>` is a 12-character hexadecimal key that the writer derives from the proposal ref. The ref name is only a key, and the subject carries the proposal ref
 
 A proposal with neither is pending. An accepting edit MUST take precedence over a decline marker for the same proposal.
 
@@ -279,9 +281,8 @@ Implementations MAY consult additional attestation sources, such as forge-publis
 
 ### 3.3. Extension Requirements
 
-- An extension MUST store its data under `refs/gitmsg/<extension-name>/`
+- An extension MUST store its lists and its configuration under `refs/gitmsg/<extension-name>/`. Its messages are on its content branch [[§3.4](#34-content-branch)]
 - An extension MUST store its configuration at `refs/gitmsg/<extension-name>/config` as JSON
-- Implementations MUST validate extension compatibility before processing
 - Implementations SHOULD handle unknown extensions gracefully
 
 The name of a first-party extension (`social`, `pm`, `review`, `release`, `memo`) MUST use the form `<name>`. The name of a third-party extension MUST use the form `<vendor>/<name>`. `<vendor>` MUST NOT be `core`, `social`, `pm`, `review`, `release` or `memo`.
@@ -294,7 +295,7 @@ Exception: `social` messages MAY be stored on any branch [[GITSOCIAL.md §2](GIT
 
 ### 3.5. Manifest
 
-Extension manifests enable cross-extension discovery and compatibility. When an extension encounters a reference to another extension's message, it fetches the referenced commit to read its extension declaration and uses the manifest to understand that extension's message types and fields.
+The manifest of an extension declares its name, its message types and its fields. It is a part of the specification of the extension, and it is not stored in a repository. A message of a different extension is read with its `ext` field and the manifest of that extension.
 
 ```json
 {
@@ -311,7 +312,7 @@ Extension manifests MUST include: `name` (the extension name, see 3.3), `version
 
 Extension manifests MAY include: `display` (human-readable name), `types` (array of valid values for the `type` field), `fields` (array of extension-specific field names for both `GitMsg:` and `GitMsg-Ref:` trailers).
 
-Core fields (`type`, `author`, `email`, `time`, `ref`, `edits`, `retracted`, `labels`, `origin-author-email`, `origin-author-name`, `origin-platform`, `origin-time`, `origin-url`) are available to all extensions and do not need to be declared in the manifest.
+Core fields (`type`, `author`, `email`, `time`, `ref`, `edits`, `accepts`, `adopts`, `retracted`, `labels`, `origin-author-email`, `origin-author-name`, `origin-platform`, `origin-time`, `origin-url`) are available to all extensions and do not need to be declared in the manifest.
 
 ## 4. Normative References
 

@@ -149,7 +149,17 @@ Board column fields:
 - `filter`: Match expression (REQUIRED): `state:<value>`, or `<scope>:<value>` for a label; a comma separates alternatives (e.g., `status:review,status:testing`)
 - `wip`: Work-in-progress limit (OPTIONAL)
 
+A board MAY include `defaultSwimlane`, one of `priority`, `kind`, `assignees` or `author`: the field by which a reader groups the issues of the board into rows.
+
 Board resolution: (1) Use custom `boards` if defined, (2) otherwise derive from `framework`, (3) otherwise use the default minimal board. Issues without a matching column filter SHOULD appear in the first column.
+
+The board of each `framework`:
+
+| Framework | Columns (`name`: `filter`) |
+|-----------|----------------------------|
+| `minimal` | Open: `state:open`; Closed: `state:closed` |
+| `kanban` | Backlog: `state:open`; In Progress: `status:in-progress` (`wip` 3); Review: `status:review` (`wip` 3); Done: `state:closed` |
+| `scrum` | Backlog: `state:open`; Sprint: `status:sprint-backlog`; In Progress: `status:in-progress`; Review: `status:review`; Done: `state:closed` |
 
 ## Appendix: Manifest
 

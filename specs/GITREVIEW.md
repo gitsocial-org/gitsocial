@@ -18,9 +18,9 @@ For general comments on a pull request, see [§1.6](#16-comments).
 Fields (in header order):
 - `state`: MUST be `open`, `merged`, or `closed`
 - `draft`: MAY be `true` to indicate the pull request is not ready for review (OPTIONAL)
-- `base`: Target branch reference (`<repo-url>#branch:<name>` or `#branch:<name>`)
+- `base`: Target branch reference (`<repo-url>#branch:<name>` or `#branch:<name>`) (REQUIRED)
 - `base-tip`: Base branch commit hash at time of creation or update, 12 characters (OPTIONAL)
-- `head`: Source branch reference (`<repo-url>#branch:<name>` or `#branch:<name>`)
+- `head`: Source branch reference (`<repo-url>#branch:<name>` or `#branch:<name>`) (REQUIRED)
 - `head-tip`: Head branch commit hash at time of creation or update, 12 characters (OPTIONAL)
 - `depends-on`: MAY contain comma-separated pull request references that this pull request depends on (OPTIONAL)
 - `closes`: MAY contain comma-separated issue references to close on merge
@@ -31,7 +31,7 @@ Fields (in header order):
 
 Field order: `state`, `draft`, `base`, `base-tip`, `head`, `head-tip`, `depends-on`, `closes`, `merge-base`, `merge-head`, `reviewers`, `labels`.
 
-The `head` and `base` fields support full repository URLs, enabling cross-forge contributions (e.g., GitLab to GitHub).
+The `head` and `base` fields support full repository URLs, enabling cross-forge contributions (e.g., GitLab to GitHub). The target repository of a pull request is the repository of its `base`. `base` and `head` MUST carry the repository URL when the branch is in a different repository than the message [[GITMSG.md §1.3](GITMSG.md#13-reference-sections)].
 
 ### 1.3. Feedback Fields
 
@@ -69,7 +69,7 @@ Implementations SHOULD include `base-tip` and `head-tip` when creating or editin
 
 When transitioning to `state="merged"`, implementations MUST include `merge-base` with the common ancestor commit hash (12 characters) and `merge-head` with the head branch tip commit hash (12 characters), both computed before the merge. These two fields are the only durable record of the merged commit range — `head-tip` and `base-tip` describe the live branches at edit time, but the head branch may be deleted afterward, leaving `merge-base..merge-head` as the sole reconstruction path for the diff. Implementations MUST refuse to record a `state="merged"` edit when either field cannot be computed (e.g., the head branch is missing or the merge-base is unreachable).
 
-When recording a `state="merged"` edit, implementations SHOULD keep the `merge-head` commit reachable at `refs/gitmsg/review/merged/<hash>`, where `<hash>` is the 12-character hash of the pull request commit. The head branch may be deleted afterward; the ref keeps the merged range reconstructable in every clone.
+When recording a `state="merged"` edit, implementations SHOULD keep the `merge-head` commit reachable at `refs/gitmsg/review/merged/<hash>`, where `<hash>` is the 12-character hash of the pull request commit; for an adopted pull request it is the hash of the copy. The head branch may be deleted afterward; the ref keeps the merged range reconstructable in every clone.
 
 When resolving a cross-repository pull request (a pull request of a registered fork) by merge or close, implementations SHOULD first adopt it [[GITMSG.md §1.5](GITMSG.md#15-versioning)]: a copy on the review branch of the base repository carrying `adopts="<fork-pr-ref>"` and a `GitMsg-Ref:` trailer preserving the original author's identity. The resolving edit then edits the local copy, ensuring the base repository has a self-contained record that survives fork deletion.
 
@@ -111,6 +111,7 @@ A review is a `feedback` message whose current version [[GITMSG.md §1.5](GITMSG
 - The time of a review is `origin-time` of its original if present, else the author timestamp of the commit of its original. An edit changes the state of a review and not its time
 - The latest review of a reviewer is the review with the latest time; tie-breaker: commit hash of the original lexicographically descending
 - A pull request is approved when it has one or more reviews, it is not blocked, and each email in `reviewers` has a latest review
+- A review whose message is in the repository of the pull request SHOULD be counted. A review from a trusted repository, for example a registered fork [[GITMSG.md §3.1](GITMSG.md#31-core-configuration)], MAY be counted. A review from any other repository SHOULD NOT be counted
 
 Implementations MAY enforce additional merge requirements via configuration.
 
