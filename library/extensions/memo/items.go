@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -373,7 +374,7 @@ func MemoItemToMemo(item MemoItem, workspaceURL string, inheritedURLs []string) 
 		Repository:  item.RepoURL,
 		Branch:      item.Branch,
 		Tier:        TierForRepoURL(item.RepoURL, workspaceURL, inheritedURLs),
-		Author:      Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:      resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:   item.Timestamp,
 		Subject:     subject,
 		Body:        body,

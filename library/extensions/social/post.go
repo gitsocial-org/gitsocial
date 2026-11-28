@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits and the workspace lists.
@@ -223,18 +224,18 @@ func CreatePost(workdir, content string, opts *CreatePostOptions) Result[Post] {
 }
 
 // commitSocialMessage commits a message on the social branch and reads back its author and push state.
-func commitSocialMessage(workdir, branch, message string) (string, Author, bool, error) {
+func commitSocialMessage(workdir, branch, message string) (string, resolve.Author, bool, error) {
 	hash, err := git.CreateCommitOnBranch(workdir, branch, message)
 	if err != nil {
-		return "", Author{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
+		return "", resolve.Author{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
 	}
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
-		return "", Author{}, false, fmt.Errorf("read commit %s: %w", hash, err)
+		return "", resolve.Author{}, false, fmt.Errorf("read commit %s: %w", hash, err)
 	}
-	var author Author
+	var author resolve.Author
 	if commit != nil {
-		author = Author{Name: commit.Author, Email: commit.Email}
+		author = resolve.Author{Name: commit.Author, Email: commit.Email}
 	}
 	unpushed, _ := git.GetUnpushedCommits(workdir, branch)
 	_, isUnpushed := unpushed[hash[:12]]
@@ -242,7 +243,7 @@ func commitSocialMessage(workdir, branch, message string) (string, Author, bool,
 }
 
 // recordSocialCommit caches a written commit and its social item.
-func recordSocialCommit(item SocialItem, message string, author Author, timestamp time.Time) {
+func recordSocialCommit(item SocialItem, message string, author resolve.Author, timestamp time.Time) {
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        item.Hash,
 		RepoURL:     item.RepoURL,

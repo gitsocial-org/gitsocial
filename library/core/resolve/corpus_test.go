@@ -63,6 +63,11 @@ func messageEntry(c corpusMessage) Entry {
 	return e
 }
 
+// corpusAuthor returns an Author with the keys name and email of the corpus.
+func corpusAuthor(a Author) map[string]string {
+	return map[string]string{"name": a.Name, "email": a.Email}
+}
+
 // corpusItem is an Item with the sha of each version in place of its index.
 type corpusItem struct {
 	Versions  []string          `json:"versions"`
@@ -578,7 +583,7 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 				Commit corpusMessage `json:"commit"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return DisplayAuthor(messageEntry(in.Commit)), err
+			return corpusAuthor(DisplayAuthor(messageEntry(in.Commit))), err
 		},
 		"DisplayTime": func(raw json.RawMessage) (any, error) {
 			var in struct {
@@ -616,7 +621,7 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			}
 			err := json.Unmarshal(raw, &in)
 			if editor, ok := Editor(messageEntry(in.First), messageEntry(in.Latest)); ok {
-				return editor, err
+				return corpusAuthor(editor), err
 			}
 			return nil, err
 		},

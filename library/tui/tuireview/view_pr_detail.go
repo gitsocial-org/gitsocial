@@ -1343,7 +1343,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 }
 
 // prDisplayAuthor is the author and time the card shows: the original author of an adopted copy, or the author on the source platform, who has no email to link.
-func prDisplayAuthor(pr *review.PullRequest, showEmail bool) (review.Author, time.Time) {
+func prDisplayAuthor(pr *review.PullRequest, showEmail bool) (resolve.Author, time.Time) {
 	author, at := pr.Author, pr.Timestamp
 	if pr.OriginalAuthor != nil {
 		author = *pr.OriginalAuthor
@@ -1353,7 +1353,7 @@ func prDisplayAuthor(pr *review.PullRequest, showEmail bool) (review.Author, tim
 	}
 	if pr.Origin != nil {
 		if a := tuicore.FormatOriginAuthorDisplay(pr.Origin, showEmail); a != "" {
-			author = review.Author{Name: a}
+			author = resolve.Author{Name: a}
 		}
 		if t, err := time.Parse(time.RFC3339, pr.Origin.Time); err == nil {
 			at = t
@@ -1363,7 +1363,7 @@ func prDisplayAuthor(pr *review.PullRequest, showEmail bool) (review.Author, tim
 }
 
 // authorRow renders a name and time in the author's style; the name opens the author search when an email is known.
-func authorRow(a review.Author, at time.Time, opts prCardOptions, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) string {
+func authorRow(a resolve.Author, at time.Time, opts prCardOptions, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) string {
 	name := a.Name
 	if opts.showEmail && a.Email != "" {
 		name += " <" + a.Email + ">"
@@ -1379,7 +1379,7 @@ func authorRow(a review.Author, at time.Time, opts prCardOptions, styles tuicore
 func authorLinks(pr *review.PullRequest) []tuicore.CardLink {
 	var links []tuicore.CardLink
 	author, _ := prDisplayAuthor(pr, false)
-	for _, a := range []*review.Author{&author, pr.MergedBy, pr.ClosedBy} {
+	for _, a := range []*resolve.Author{&author, pr.MergedBy, pr.ClosedBy} {
 		if a != nil && a.Email != "" {
 			links = append(links, tuicore.CardLink{Label: a.Name, Location: tuicore.LocFacet("author", a.Email)})
 		}

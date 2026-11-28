@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type SocialItem struct {
@@ -971,7 +972,7 @@ func SocialItemToPost(item SocialItem) Post {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},

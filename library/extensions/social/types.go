@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -20,11 +21,6 @@ func failure[T any](code, message string) Result[T] { return result.Err[T](code,
 // failureWithDetails builds a failed result carrying the underlying error.
 func failureWithDetails[T any](code, message string, details interface{}) Result[T] {
 	return result.ErrWithDetails[T](code, message, details)
-}
-
-type Author struct {
-	Name  string
-	Email string
 }
 
 type Interactions struct {
@@ -54,7 +50,7 @@ type Post struct {
 	ID              string
 	Repository      string
 	Branch          string
-	Author          Author
+	Author          resolve.Author
 	Timestamp       time.Time
 	Content         string
 	Type            PostType
@@ -142,7 +138,7 @@ const (
 type LogEntry struct {
 	Hash       string
 	Timestamp  time.Time
-	Author     Author
+	Author     resolve.Author
 	Type       LogEntryType
 	Details    string
 	Repository string
@@ -175,7 +171,7 @@ type Notification struct {
 	Type       NotificationType
 	Item       *Post
 	TargetID   string
-	Actor      Author
+	Actor      resolve.Author
 	ActorRepo  string
 	Branch     string
 	ListID     string

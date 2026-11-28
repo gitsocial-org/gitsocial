@@ -902,7 +902,7 @@ func PMItemToIssue(item PMItem) Issue {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},
@@ -949,7 +949,7 @@ func PMItemToMilestone(item PMItem) Milestone {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},
@@ -983,7 +983,7 @@ func PMItemToSprint(item PMItem) Sprint {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},

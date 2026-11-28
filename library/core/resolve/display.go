@@ -10,8 +10,8 @@ import (
 
 // Author is the display name and email of a version.
 type Author struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	Name  string
+	Email string
 }
 
 // DisplayAuthor returns the author a version shows: the origin author (GITMSG.md 1.9), then the original of an adopted copy, then the git author.

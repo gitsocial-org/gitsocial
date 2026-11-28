@@ -7,17 +7,12 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // Result is an alias for result.Result so callers can use memo.Result[T].
 type Result[T any] = result.Result[T]
-
-// Author identifies the writer of a memo.
-type Author struct {
-	Name  string
-	Email string
-}
 
 // Memo is the public, hydrated form returned from the extension API.
 //
@@ -30,7 +25,7 @@ type Memo struct {
 	Repository  string
 	Branch      string
 	Tier        Tier
-	Author      Author
+	Author      resolve.Author
 	Timestamp   time.Time
 	Subject     string
 	Body        string

@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/search"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -394,7 +395,7 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 		ID:               id,
 		Repository:       item.RepoURL,
 		Branch:           item.Branch,
-		Author:           pm.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:           resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
@@ -422,7 +423,7 @@ func searchItemToReviewDisplayItem(item search.Item, id, subject, body string) t
 		ID:               id,
 		Repository:       item.RepoURL,
 		Branch:           item.Branch,
-		Author:           review.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:           resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
@@ -446,7 +447,7 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 		ID:               id,
 		Repository:       item.RepoURL,
 		Branch:           item.Branch,
-		Author:           release.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:           resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
@@ -473,7 +474,7 @@ func searchItemToMemoDisplayItem(item search.Item, id, subject, body, workspaceU
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
 		Tier:       memo.TierForRepoURL(item.RepoURL, workspaceURL, memoInherits),
-		Author:     memo.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:  item.Timestamp,
 		Subject:    subject,
 		Body:       body,
@@ -497,7 +498,7 @@ func searchItemToPost(item search.Item) social.Post {
 		ID:           id,
 		Repository:   item.RepoURL,
 		Branch:       item.Branch,
-		Author:       social.Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:       resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:    item.Timestamp,
 		Content:      item.Content,
 		CleanContent: item.Content,

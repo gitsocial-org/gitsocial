@@ -5,21 +5,17 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 type Result[T any] = result.Result[T]
 
-type Author struct {
-	Name  string
-	Email string
-}
-
 type Release struct {
 	ID               string
 	Repository       string
 	Branch           string
-	Author           Author
+	Author           resolve.Author
 	Timestamp        time.Time
 	Subject          string
 	Body             string

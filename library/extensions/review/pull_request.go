@@ -157,7 +157,7 @@ func GetPRDetail(prRef string, trusted []string) Result[PullRequest] {
 	if err != nil {
 		return result.Ok(pr)
 	}
-	by := &Author{Name: info.AuthorName, Email: info.AuthorEmail}
+	by := &resolve.Author{Name: info.AuthorName, Email: info.AuthorEmail}
 	if pr.State == PRStateMerged {
 		pr.MergedBy, pr.MergedAt, pr.MergeBase, pr.MergeHead = by, info.Timestamp, info.MergeBase, info.MergeHead
 	} else {

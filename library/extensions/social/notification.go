@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // userThreadsCTE pre-computes the threads the user is in, each by repository and hash; parameters: userEmail, workspaceURL, workdir.
@@ -229,7 +230,7 @@ func getFollowNotifications(workspaceURL string, unreadOnly bool) ([]Notificatio
 				Branch:     branch,
 				ListID:     listID,
 				CommitHash: commitHash,
-				Actor:      Author{Name: authorName, Email: authorEmail},
+				Actor:      resolve.Author{Name: authorName, Email: authorEmail},
 				Timestamp:  ts,
 				IsRead:     isRead == 1,
 			})

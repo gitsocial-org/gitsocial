@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -45,11 +46,6 @@ const (
 	MergeStrategyMerge  MergeStrategy = "merge"
 )
 
-type Author struct {
-	Name  string
-	Email string
-}
-
 type Ref struct {
 	RepoURL string
 	Hash    string
@@ -60,7 +56,7 @@ type PullRequest struct {
 	ID               string
 	Repository       string
 	Branch           string
-	Author           Author
+	Author           resolve.Author
 	Timestamp        time.Time
 	Subject          string
 	Body             string
@@ -82,11 +78,11 @@ type PullRequest struct {
 	ReviewSummary    ReviewSummary
 	MergeBase        string
 	MergeHead        string
-	MergedBy         *Author
+	MergedBy         *resolve.Author
 	MergedAt         time.Time
-	ClosedBy         *Author
+	ClosedBy         *resolve.Author
 	ClosedAt         time.Time
-	OriginalAuthor   *Author
+	OriginalAuthor   *resolve.Author
 	OriginalTime     time.Time
 	Origin           *protocol.Origin
 	Adopts           string // the fork pull request this copy adopts, GITMSG.md 1.5
@@ -96,7 +92,7 @@ type Feedback struct {
 	ID          string
 	Repository  string
 	Branch      string
-	Author      Author
+	Author      resolve.Author
 	Timestamp   time.Time
 	Content     string
 	PullRequest Ref

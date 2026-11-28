@@ -164,6 +164,28 @@ func TestCLI_socialPostRoundTrip_JSON(t *testing.T) {
 	}
 }
 
+// TestCLI_createJSON_authorKeys: the --json output of a create command of each extension prints the author with the keys Name and Email.
+func TestCLI_createJSON_authorKeys(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	for _, ext := range []string{"social", "pm", "review", "release"} {
+		mustRunCLI(t, dir, cacheDir, ext, "init")
+	}
+	mustRunCLI(t, dir, cacheDir, "memo", "project", "init")
+	const author = "\n  \"Author\": {\n    \"Name\": \"CLI Test\",\n    \"Email\": \"cli-test@test.com\"\n  },\n"
+	for _, args := range [][]string{
+		{"social", "post", "Hello"},
+		{"pm", "issue", "create", "An issue"},
+		{"review", "pr", "create", "A pull request", "--base", "main", "--head", "feature-merge"},
+		{"release", "create", "A release", "--version", "1.0.0", "--tag", "v1.0.0"},
+		{"memo", "create", "A memo", "--scope", "project", "--body", "text"},
+	} {
+		if stdout := mustRunCLI(t, dir, cacheDir, append([]string{"--json"}, args...)...); !strings.Contains(stdout, author) {
+			t.Errorf("%v --json:\n%s\nwant the author object%s", args, stdout, author)
+		}
+	}
+}
+
 func TestCLI_importInvalidFlags(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()

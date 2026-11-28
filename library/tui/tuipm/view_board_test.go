@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
 // TestBoardView_lanes asserts the lanes of the board view: resolve.LaneOrder gives a priority outside the known values after them and the lane none last, and resolve.LaneValue gives the display author, the handle of an origin email included.
 func TestBoardView_lanes(t *testing.T) {
 	issue := func(id, name string, origin *protocol.Origin, labels ...pm.Label) pm.Issue {
-		return pm.Issue{ID: id, Author: pm.Author{Name: name, Email: "x@example.com"}, Origin: origin, Labels: labels}
+		return pm.Issue{ID: id, Author: resolve.Author{Name: name, Email: "x@example.com"}, Origin: origin, Labels: labels}
 	}
 	v := &boardView{board: pm.BoardView{Columns: []pm.BoardColumn{
 		{Name: "Open", Issues: []pm.Issue{issue("a", "Carol", nil, pm.Label{Scope: "priority", Value: "urgent"}), issue("b", "Ada", nil)}},

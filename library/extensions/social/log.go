@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -126,7 +127,7 @@ func commitToLogEntry(commit git.Commit, refMap map[string]string) LogEntry {
 	return LogEntry{
 		Hash:      commit.Hash,
 		Timestamp: protocol.EffectiveTime(header, commit.Timestamp),
-		Author: Author{
+		Author: resolve.Author{
 			Name:  authorName,
 			Email: authorEmail,
 		},

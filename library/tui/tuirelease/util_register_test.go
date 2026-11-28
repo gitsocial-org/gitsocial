@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -50,7 +51,7 @@ func TestReleaseToCard_basic(t *testing.T) {
 		Subject:   "Initial release",
 		Version:   "1.0.0",
 		Tag:       "v1.0.0",
-		Author:    release.Author{Name: "Alice", Email: "alice@test.com"},
+		Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
 		Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
 	}
 
@@ -88,7 +89,7 @@ func TestReleaseToCard_noVersion(t *testing.T) {
 func TestReleaseToCardWithOptions_showEmail(t *testing.T) {
 	rel := release.Release{
 		Subject: "Release",
-		Author:  release.Author{Name: "Bob", Email: "bob@test.com"},
+		Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
 	}
 	card := releaseToCardWithOptions(rel, releaseToCardOptions{ShowEmail: true})
 	found := false

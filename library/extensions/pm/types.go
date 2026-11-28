@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -40,11 +41,6 @@ const (
 	SprintStateCancelled SprintState = "canceled"
 )
 
-type Author struct {
-	Name  string
-	Email string
-}
-
 type Label struct {
 	Scope string
 	Value string
@@ -60,7 +56,7 @@ type Issue struct {
 	ID               string
 	Repository       string
 	Branch           string
-	Author           Author
+	Author           resolve.Author
 	Timestamp        time.Time
 	Subject          string
 	Body             string
@@ -81,16 +77,16 @@ type Issue struct {
 	IsUnpushed       bool
 	Comments         int
 	Origin           *protocol.Origin
-	Adopts           string    // the fork original this copy adopts, GITMSG.md 1.5
-	OriginalAuthor   *Author   // the adopted original's author, from the copy's GitMsg-Ref
-	OriginalTime     time.Time // the adopted original's time
+	Adopts           string          // the fork original this copy adopts, GITMSG.md 1.5
+	OriginalAuthor   *resolve.Author // the adopted original's author, from the copy's GitMsg-Ref
+	OriginalTime     time.Time       // the adopted original's time
 }
 
 type Milestone struct {
 	ID               string
 	Repository       string
 	Branch           string
-	Author           Author
+	Author           resolve.Author
 	Timestamp        time.Time
 	Title            string
 	Body             string
@@ -110,7 +106,7 @@ type Sprint struct {
 	ID               string
 	Repository       string
 	Branch           string
-	Author           Author
+	Author           resolve.Author
 	Timestamp        time.Time
 	Title            string
 	Body             string

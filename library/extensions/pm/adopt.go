@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -119,13 +120,13 @@ func adoptedRefSection(existing *PMItem, subject, body, forkRef string) protocol
 }
 
 // adoptedAuthor reads the adopted original's author and time from the copy's GitMsg-Ref trailer.
-func adoptedAuthor(adopts string, refs []protocol.Ref) (*Author, time.Time) {
+func adoptedAuthor(adopts string, refs []protocol.Ref) (*resolve.Author, time.Time) {
 	for _, ref := range refs {
 		if ref.Ref != adopts {
 			continue
 		}
 		t, _ := time.Parse(time.RFC3339, ref.Time)
-		return &Author{Name: ref.Author, Email: ref.Email}, t
+		return &resolve.Author{Name: ref.Author, Email: ref.Email}, t
 	}
 	return nil, time.Time{}
 }

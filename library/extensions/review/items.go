@@ -711,7 +711,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},
@@ -740,7 +740,7 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	if item.Adopts != "" {
 		for _, ref := range item.References {
 			if ref.Ext == "review" && ref.Ref == item.Adopts {
-				pr.OriginalAuthor = &Author{Name: ref.Author, Email: ref.Email}
+				pr.OriginalAuthor = &resolve.Author{Name: ref.Author, Email: ref.Email}
 				if t, err := time.Parse(time.RFC3339, ref.Time); err == nil {
 					pr.OriginalTime = t
 				}
@@ -772,7 +772,7 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Author: Author{
+		Author: resolve.Author{
 			Name:  item.AuthorName,
 			Email: item.AuthorEmail,
 		},

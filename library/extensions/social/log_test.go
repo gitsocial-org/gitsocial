@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestMatchesLogFilters_noFilters(t *testing.T) {
@@ -31,7 +32,7 @@ func TestMatchesLogFilters_typeFilter(t *testing.T) {
 }
 
 func TestMatchesLogFilters_authorFilter(t *testing.T) {
-	entry := LogEntry{Type: logTypePost, Author: Author{Email: "alice@test.com"}, Timestamp: time.Now()}
+	entry := LogEntry{Type: logTypePost, Author: resolve.Author{Email: "alice@test.com"}, Timestamp: time.Now()}
 	opts := &GetLogsOptions{Author: "alice"}
 	if !matchesLogFilters(entry, opts) {
 		t.Error("should match partial author email")
@@ -43,7 +44,7 @@ func TestMatchesLogFilters_authorFilter(t *testing.T) {
 }
 
 func TestMatchesLogFilters_authorCaseInsensitive(t *testing.T) {
-	entry := LogEntry{Type: logTypePost, Author: Author{Email: "Alice@Test.com"}, Timestamp: time.Now()}
+	entry := LogEntry{Type: logTypePost, Author: resolve.Author{Email: "Alice@Test.com"}, Timestamp: time.Now()}
 	opts := &GetLogsOptions{Author: "alice"}
 	if !matchesLogFilters(entry, opts) {
 		t.Error("author filter should be case-insensitive")
@@ -76,7 +77,7 @@ func TestMatchesLogFilters_dateFilters(t *testing.T) {
 
 func TestMatchesLogFilters_combined(t *testing.T) {
 	ts := time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)
-	entry := LogEntry{Type: logTypePost, Author: Author{Email: "alice@test.com"}, Timestamp: ts}
+	entry := LogEntry{Type: logTypePost, Author: resolve.Author{Email: "alice@test.com"}, Timestamp: ts}
 
 	after := time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)
 	opts := &GetLogsOptions{Types: []LogEntryType{logTypePost}, Author: "alice", After: &after}

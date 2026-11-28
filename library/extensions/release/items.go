@@ -231,7 +231,7 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 		ID:               id,
 		Repository:       item.RepoURL,
 		Branch:           item.Branch,
-		Author:           Author{Name: item.AuthorName, Email: item.AuthorEmail},
+		Author:           resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,

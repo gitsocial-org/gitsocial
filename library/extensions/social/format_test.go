@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestRelativeTimeShort_justNow(t *testing.T) {
@@ -45,7 +47,7 @@ func TestRelativeTimeShort_oldDate(t *testing.T) {
 
 func TestFormatPost_quotes(t *testing.T) {
 	post := Post{
-		Author:    Author{Name: "Alice"},
+		Author:    resolve.Author{Name: "Alice"},
 		Timestamp: time.Now(),
 		Content:   "Quoted post",
 		Interactions: Interactions{
@@ -62,7 +64,7 @@ func TestFormatPost(t *testing.T) {
 	post := Post{
 		ID:         "abc123",
 		Repository: "https://github.com/user/repo",
-		Author:     Author{Name: "Alice"},
+		Author:     resolve.Author{Name: "Alice"},
 		Timestamp:  time.Now().Add(-30 * time.Minute),
 		Content:    "Hello world",
 		Interactions: Interactions{
@@ -95,7 +97,7 @@ func TestFormatPost(t *testing.T) {
 
 func TestFormatPost_edited(t *testing.T) {
 	post := Post{
-		Author:    Author{Name: "Alice"},
+		Author:    resolve.Author{Name: "Alice"},
 		Timestamp: time.Now(),
 		Content:   "Edited post",
 		IsEdited:  true,
@@ -109,7 +111,7 @@ func TestFormatPost_edited(t *testing.T) {
 
 func TestFormatPost_retracted(t *testing.T) {
 	post := Post{
-		Author:      Author{Name: "Alice"},
+		Author:      resolve.Author{Name: "Alice"},
 		Timestamp:   time.Now(),
 		Content:     "Should not appear",
 		IsRetracted: true,
@@ -127,7 +129,7 @@ func TestFormatPost_retracted(t *testing.T) {
 func TestFormatPost_longContent(t *testing.T) {
 	long := strings.Repeat("a", 300)
 	post := Post{
-		Author:    Author{Name: "Alice"},
+		Author:    resolve.Author{Name: "Alice"},
 		Timestamp: time.Now(),
 		Content:   long,
 	}
@@ -142,7 +144,7 @@ func TestFormatPost_fallbackDisplay(t *testing.T) {
 	post := Post{
 		ID:         "abc123",
 		Repository: "https://github.com/user/repo",
-		Author:     Author{Name: "Alice"},
+		Author:     resolve.Author{Name: "Alice"},
 		Timestamp:  time.Now(),
 		Content:    "Test",
 	}
@@ -158,8 +160,8 @@ func TestFormatPost_fallbackDisplay(t *testing.T) {
 
 func TestFormatTimeline(t *testing.T) {
 	posts := []Post{
-		{Author: Author{Name: "Alice"}, Timestamp: time.Now(), Content: "First"},
-		{Author: Author{Name: "Bob"}, Timestamp: time.Now(), Content: "Second"},
+		{Author: resolve.Author{Name: "Alice"}, Timestamp: time.Now(), Content: "First"},
+		{Author: resolve.Author{Name: "Bob"}, Timestamp: time.Now(), Content: "Second"},
 	}
 
 	got := FormatTimeline(posts)
@@ -358,7 +360,7 @@ func TestFormatLogEntry(t *testing.T) {
 	entry := LogEntry{
 		Hash:      "abc123def456",
 		Timestamp: time.Now().Add(-5 * time.Minute),
-		Author:    Author{Name: "Alice"},
+		Author:    resolve.Author{Name: "Alice"},
 		Type:      logTypePost,
 		Details:   "Created a post",
 	}
@@ -384,8 +386,8 @@ func TestFormatLogs_empty(t *testing.T) {
 
 func TestFormatLogs(t *testing.T) {
 	entries := []LogEntry{
-		{Hash: "abc123def456", Timestamp: time.Now(), Author: Author{Name: "Alice"}, Type: logTypePost, Details: "Post 1"},
-		{Hash: "def456abc123", Timestamp: time.Now(), Author: Author{Name: "Bob"}, Type: logTypeComment, Details: "Comment 1"},
+		{Hash: "abc123def456", Timestamp: time.Now(), Author: resolve.Author{Name: "Alice"}, Type: logTypePost, Details: "Post 1"},
+		{Hash: "def456abc123", Timestamp: time.Now(), Author: resolve.Author{Name: "Bob"}, Type: logTypeComment, Details: "Comment 1"},
 	}
 
 	got := FormatLogs(entries)

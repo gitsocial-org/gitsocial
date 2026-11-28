@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -90,7 +91,7 @@ func TestPRToCard_basic(t *testing.T) {
 		Subject:   "Add auth",
 		Body:      "Implements OAuth",
 		State:     review.PRStateOpen,
-		Author:    review.Author{Name: "Alice", Email: "alice@test.com"},
+		Author:    resolve.Author{Name: "Alice", Email: "alice@test.com"},
 		Timestamp: time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{})
@@ -111,7 +112,7 @@ func TestPRToCard_withBranches(t *testing.T) {
 		State:   review.PRStateOpen,
 		Base:    "#branch:main",
 		Head:    "#branch:feature/auth",
-		Author:  review.Author{Name: "Dev"},
+		Author:  resolve.Author{Name: "Dev"},
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{})
 	foundBase := false
@@ -136,7 +137,7 @@ func TestPRToCard_withReviewSummary(t *testing.T) {
 	pr := review.PullRequest{
 		Subject: "PR",
 		State:   review.PRStateOpen,
-		Author:  review.Author{Name: "Dev"},
+		Author:  resolve.Author{Name: "Dev"},
 		ReviewSummary: review.ReviewSummary{
 			Approved:         2,
 			ChangesRequested: 1,
@@ -158,7 +159,7 @@ func TestPRToCardWithOptions_showEmail(t *testing.T) {
 	pr := review.PullRequest{
 		Subject: "PR",
 		State:   review.PRStateOpen,
-		Author:  review.Author{Name: "Bob", Email: "bob@test.com"},
+		Author:  resolve.Author{Name: "Bob", Email: "bob@test.com"},
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{ShowEmail: true})
 	found := false
@@ -173,11 +174,11 @@ func TestPRToCardWithOptions_showEmail(t *testing.T) {
 }
 
 func TestPRToCard_withOriginalAuthor(t *testing.T) {
-	origAuthor := review.Author{Name: "Original"}
+	origAuthor := resolve.Author{Name: "Original"}
 	pr := review.PullRequest{
 		Subject:        "Fork PR",
 		State:          review.PRStateOpen,
-		Author:         review.Author{Name: "Forker"},
+		Author:         resolve.Author{Name: "Forker"},
 		OriginalAuthor: &origAuthor,
 	}
 	card := prToCardWithOptions(pr, prToCardOptions{})
@@ -196,7 +197,7 @@ func TestFeedbackToCard_approved(t *testing.T) {
 	fb := review.Feedback{
 		Content:     "LGTM",
 		ReviewState: review.ReviewStateApproved,
-		Author:      review.Author{Name: "Reviewer", Email: "rev@test.com"},
+		Author:      resolve.Author{Name: "Reviewer", Email: "rev@test.com"},
 		Timestamp:   time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
@@ -212,7 +213,7 @@ func TestFeedbackToCard_changesRequested(t *testing.T) {
 	fb := review.Feedback{
 		Content:     "Needs work",
 		ReviewState: review.ReviewStateChangesRequested,
-		Author:      review.Author{Name: "Reviewer"},
+		Author:      resolve.Author{Name: "Reviewer"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	if card.Header.Icon != "✗" {
@@ -227,7 +228,7 @@ func TestFeedbackToCard_suggestion(t *testing.T) {
 	fb := review.Feedback{
 		Suggestion:  true,
 		ReviewState: review.ReviewStateApproved,
-		Author:      review.Author{Name: "Dev"},
+		Author:      resolve.Author{Name: "Dev"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	if card.Header.Badge != "approved [suggestion]" {
@@ -236,7 +237,7 @@ func TestFeedbackToCard_suggestion(t *testing.T) {
 
 	fb2 := review.Feedback{
 		Suggestion: true,
-		Author:     review.Author{Name: "Dev"},
+		Author:     resolve.Author{Name: "Dev"},
 	}
 	card2 := feedbackToCard(fb2, "", true, false, nil)
 	if card2.Header.Badge != "[suggestion]" {
@@ -249,7 +250,7 @@ func TestFeedbackToCard_withFileLocation(t *testing.T) {
 		Content: "Fix this",
 		File:    "main.go",
 		NewLine: 42,
-		Author:  review.Author{Name: "Rev"},
+		Author:  resolve.Author{Name: "Rev"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	found := false
@@ -269,7 +270,7 @@ func TestFeedbackToCard_withFileRange(t *testing.T) {
 		File:       "main.go",
 		NewLine:    10,
 		NewLineEnd: 20,
-		Author:     review.Author{Name: "Rev"},
+		Author:     resolve.Author{Name: "Rev"},
 	}
 	card := feedbackToCard(fb, "", true, false, nil)
 	found := false
@@ -285,7 +286,7 @@ func TestFeedbackToCard_withFileRange(t *testing.T) {
 
 func TestFeedbackToCard_isMe(t *testing.T) {
 	fb := review.Feedback{
-		Author: review.Author{Name: "Me", Email: "me@test.com"},
+		Author: resolve.Author{Name: "Me", Email: "me@test.com"},
 	}
 	card := feedbackToCard(fb, "me@test.com", true, false, nil)
 	if !card.Header.IsMe {
