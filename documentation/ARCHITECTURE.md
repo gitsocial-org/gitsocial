@@ -390,6 +390,7 @@ A list member, a fork and a memo inherit are live when the tip of the ref has a 
 | A fetch creates a missing state ref, fast-forwards one that is behind, and keeps one that is ahead | `TestFetchStateRefs_appliesByRule`, `TestSyncWorkspaceOrigin_keepsLocalAheadStateRef` |
 | A diverged state ref takes the remote tip, and the log names the dropped tip | `TestSyncWorkspaceOrigin_divergedStateRefTakesRemote` |
 | The fetch does not overwrite a state ref that changed after its read | `TestApplyStateRefs_skipsConcurrentWrite`, `TestWriteRefFrom_staleOldValue` |
+| A config that the fetch brings is read in the same process, with no new start | `TestFetchStateRefs_clearsTheConfigMemo` |
 | `personal sync` pushes an unpushed settings change | `TestPersonalSync_localAheadConfig` |
 | The site app shows and counts only live lists, members and forks | `unit_state_tombstones.js`, `unit_resolve_adapters.js` |
 | A list is live when the tip of its `_meta` ref is a JSON object; a list with no `_meta` ref, a tombstone there or other text is no list, and its members are not listed, in `gitmsg` and in the app | `TestCorpus/lists.json`, `TestCorpus/state_ref.json`, `unit_resolve.js`, `TestStateReaders_equalResolve`, `unit_state_tombstones.js`, `unit_resolve_adapters.js` |

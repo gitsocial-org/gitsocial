@@ -128,12 +128,13 @@ func getRemoteGitMsgRefs(workdir, remote string) (map[string]string, error) {
 	return refs, nil
 }
 
-// FetchStateRefs fetches the state refs of remote into its tracking namespace and applies them to refs/gitmsg/*.
+// FetchStateRefs fetches the state refs of remote into its tracking namespace, applies them to refs/gitmsg/*, and clears the config memo of workdir.
 func FetchStateRefs(workdir, remote string) error {
 	if err := git.FetchRefspec(workdir, remote, TrackingRefspec(remote)); err != nil {
 		return fmt.Errorf("fetch state refs: %w", err)
 	}
 	applyStateRefs(workdir, remote)
+	invalidateExtConfigs(workdir)
 	return nil
 }
 

@@ -15,6 +15,11 @@ const configVersion = "0.1.0"
 
 var extConfigCache sync.Map // "workdir\x00ext" → map[string]interface{}
 
+var (
+	extConfigMu   sync.Mutex
+	extConfigGens = map[string]uint64{} // workdir → the count of clears; a read that started before a clear stores nothing
+)
+
 // extConfigRef returns the git ref path for an extension's config.
 func extConfigRef(ext string) string {
 	return fmt.Sprintf("refs/gitmsg/%s/config", ext)
@@ -22,15 +27,20 @@ func extConfigRef(ext string) string {
 
 // ReadExtConfig reads an extension's configuration from git ref.
 func ReadExtConfig(workdir, ext string) (map[string]interface{}, error) {
-	key := workdir + "\x00" + ext
+	key := extConfigKey(workdir, ext)
 	if v, ok := extConfigCache.Load(key); ok {
 		if v == nil {
 			return nil, nil
 		}
 		return v.(map[string]interface{}), nil
 	}
+	gen := extConfigGen(workdir)
 	config := readExtConfigUncached(workdir, ext)
-	extConfigCache.Store(key, config)
+	extConfigMu.Lock()
+	if extConfigGens[workdir] == gen {
+		extConfigCache.Store(key, config)
+	}
+	extConfigMu.Unlock()
 	return config, nil
 }
 
@@ -54,9 +64,38 @@ func readExtConfigUncached(workdir, ext string) map[string]interface{} {
 	return config
 }
 
+// extConfigKey returns the memo key of the config of an extension in a workdir.
+func extConfigKey(workdir, ext string) string {
+	return workdir + "\x00" + ext
+}
+
+// extConfigGen returns the count of clears of the config memo of a workdir.
+func extConfigGen(workdir string) uint64 {
+	extConfigMu.Lock()
+	defer extConfigMu.Unlock()
+	return extConfigGens[workdir]
+}
+
 // InvalidateExtConfig clears the cached config for an extension.
 func InvalidateExtConfig(workdir, ext string) {
-	extConfigCache.Delete(workdir + "\x00" + ext)
+	extConfigMu.Lock()
+	defer extConfigMu.Unlock()
+	extConfigGens[workdir]++
+	extConfigCache.Delete(extConfigKey(workdir, ext))
+}
+
+// invalidateExtConfigs clears the cached config of each extension in a workdir.
+func invalidateExtConfigs(workdir string) {
+	extConfigMu.Lock()
+	defer extConfigMu.Unlock()
+	extConfigGens[workdir]++
+	prefix := extConfigKey(workdir, "")
+	extConfigCache.Range(func(key, _ any) bool {
+		if strings.HasPrefix(key.(string), prefix) {
+			extConfigCache.Delete(key)
+		}
+		return true
+	})
 }
 
 // WriteExtConfig writes an extension's configuration to git ref. Writing

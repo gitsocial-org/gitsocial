@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -396,5 +397,67 @@ func TestApplyStateRefs_skipsConcurrentWrite(t *testing.T) {
 
 	if got := localRef(t, work, ref); got != concurrent {
 		t.Errorf("%s = %q, want the concurrent write %q, not the remote tip %q", ref, got, concurrent, remote)
+	}
+}
+
+func TestFetchStateRefs_clearsTheConfigMemo(t *testing.T) {
+	t.Parallel()
+	work, other := newSharedRemote(t)
+	unrelated := initTestRepo(t)
+	if _, err := ReadExtConfig(unrelated, "review"); err != nil {
+		t.Fatalf("ReadExtConfig() error = %v", err)
+	}
+	if err := SetExtConfigValue(other, "review", "require-review", "false"); err != nil {
+		t.Fatalf("SetExtConfigValue() error = %v", err)
+	}
+	pushState(t, other)
+	fetchState(t, work)
+	if got, _ := GetExtConfigValue(work, "review", "require-review"); got != "false" {
+		t.Fatalf("require-review after the first fetch = %q, want false", got)
+	}
+
+	if err := SetExtConfigValue(other, "review", "require-review", "true"); err != nil {
+		t.Fatalf("SetExtConfigValue() error = %v", err)
+	}
+	pushState(t, other)
+	fetchState(t, work)
+
+	if got, _ := GetExtConfigValue(work, "review", "require-review"); got != "true" {
+		t.Errorf("require-review after the second fetch = %q, want true", got)
+	}
+	if _, ok := extConfigCache.Load(extConfigKey(unrelated, "review")); !ok {
+		t.Error("the fetch of one workdir cleared the config memo of another workdir")
+	}
+}
+
+func TestReadExtConfig_clearDuringTheReadStoresNoOldValue(t *testing.T) {
+	work, other := newSharedRemote(t)
+	if err := SetExtConfigValue(other, "review", "require-review", "true"); err != nil {
+		t.Fatalf("SetExtConfigValue() error = %v", err)
+	}
+	pushState(t, other)
+	mustGit(t, work, "fetch", "origin", "refs/gitmsg/*:refs/gitsocial/new/*")
+	if err := SetExtConfigValue(work, "review", "require-review", "false"); err != nil {
+		t.Fatalf("SetExtConfigValue() error = %v", err)
+	}
+	InvalidateExtConfig(work, "review")
+	cleared := false
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		result, err := git.DefaultExec(ctx, workdir, args)
+		if workdir == work && !cleared && slices.Contains(args, extConfigRef("review")) {
+			cleared = true
+			if _, err := git.DefaultExec(ctx, work, []string{"update-ref", extConfigRef("review"), "refs/gitsocial/new/review/config"}); err != nil {
+				t.Errorf("update-ref: %v", err)
+			}
+			invalidateExtConfigs(work)
+		}
+		return result, err
+	})
+	defer restore()
+	if got, _ := GetExtConfigValue(work, "review", "require-review"); got != "false" {
+		t.Fatalf("require-review of the read that the clear passed = %q, want false", got)
+	}
+	if got, _ := GetExtConfigValue(work, "review", "require-review"); got != "true" {
+		t.Errorf("require-review after the clear = %q, want true", got)
 	}
 }
