@@ -2,6 +2,7 @@
 package review
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -609,5 +610,75 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 	}
 	if !TargetsRepository(current.Base, current.Repository, "https://github.com/upstream/repo") {
 		t.Error("the pull request is not for the repository of its base")
+	}
+}
+
+// TestRemoteBranchRef_identityOfTheRemote gives a <remote>:<branch> value the identity that a workspace with that remote as origin has, with no user information except for ssh, and the relative form for the origin of the workspace; an empty part, and a branch with a : or a space, are errors.
+func TestRemoteBranchRef_identityOfTheRemote(t *testing.T) {
+	withRemotes := func(remotes ...string) string {
+		dir := t.TempDir()
+		if _, err := git.ExecGit(dir, []string{"init", "-b", "main"}); err != nil {
+			t.Fatalf("git init: %v", err)
+		}
+		for i := 0; i+1 < len(remotes); i += 2 {
+			if _, err := git.ExecGit(dir, []string{"remote", "add", remotes[i], remotes[i+1]}); err != nil {
+				t.Fatalf("git remote add %s: %v", remotes[i], err)
+			}
+		}
+		return dir
+	}
+	const s3, scp, plain, ssh = "s3://s3.example.com/bucket/app", "git@forge.example:up/app.git", "https://forge.example/up/app.git", "ssh://git@forge.example/up/app.git"
+	workdir := withRemotes("origin", "https://user:secret@forge.example/team/app.git", "s3", "s3://key:secret@s3.example.com/bucket/app",
+		"scp", scp, "plain", plain, "token", "https://user:secret@forge.example/up/app.git", "ssh", ssh, "SSH", "SSH://git@forge.example/up/app.git",
+		"root", "https://forge.example", "rootslash", "https://forge.example/")
+	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", plain}, {"ssh:main", ssh},
+		{"SSH:main", "SSH://git@forge.example/up/app.git"}, {"root:main", "https://forge.example"}, {"rootslash:main", "https://forge.example"}} {
+		res := RemoteBranchRef(workdir, c.value)
+		if want := gitmsg.ResolveRepoURL(withRemotes("origin", c.address)) + "#branch:main"; !res.Success || res.Data != want {
+			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", c.value, res, want)
+		}
+	}
+	for value, want := range map[string]string{"origin:main": "#branch:main", "main": "main", "feature/x": "feature/x", "plain:main#x": "plain:main#x", "#branch:a:b": "#branch:a:b"} {
+		if res := RemoteBranchRef(workdir, value); !res.Success || res.Data != want {
+			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", value, res, want)
+		}
+	}
+	for value, want := range map[string]string{"nosuch:main": `no git remote "nosuch"`, "https://forge.example/up/app": `no git remote "https"`,
+		":main": "empty", "origin:": "empty", "token:a:b": `"a:b"`, "token:feature/x y": `"feature/x y"`} {
+		if res := RemoteBranchRef(workdir, value); res.Success || !strings.Contains(res.Error.Message, want) || want == "empty" && strings.Contains(res.Error.Message, "no git remote") {
+			t.Errorf("RemoteBranchRef(%q) = %+v, want an error with %s", value, res, want)
+		}
+	}
+}
+
+// TestGetPullRequestsWithForks_limitAfterTheTarget applies the limit after the target filter: newer fork pull requests that are not for the workspace take no place of the page, and the count equals the list.
+func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
+	setupTestDB(t)
+	const ws, fork, other = "https://forge.example/team/app", "https://forge.example/fork/app", "https://forge.example/other/app"
+	insertPRRow(t, fork, "f00000000000", ws+"#branch:main", 0)
+	insertPRRow(t, ws, "a00000000000", "#branch:main", 1)
+	for i, base := range []string{"#branch:main", "main", "#branch:dev", other + "#branch:main", other + "#branch:dev", "  #branch:main"} {
+		insertPRRow(t, fork, fmt.Sprintf("d%011d", i), base, 10+i)
+	}
+	open := []string{"open"}
+	for limit, want := range map[int][]string{1: {"a00000000000"}, 2: {"a00000000000", "f00000000000"}, 3: {"a00000000000", "f00000000000"}, 0: {"a00000000000", "f00000000000"}} {
+		res := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, "", limit)
+		var got []string
+		for _, pr := range res.Data {
+			got = append(got, extractRefHash(pr.ID))
+		}
+		if !res.Success || strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("limit %d: %v, want %v", limit, got, want)
+		}
+	}
+	first := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, "", 1).Data
+	if len(first) == 1 {
+		next := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
+		if len(next) != 1 || extractRefHash(next[0].ID) != "f00000000000" {
+			t.Errorf("the page after the cursor = %+v, want the fork pull request", next)
+		}
+	}
+	if got := CountPRsWithForks(ws, reviewTestBranch, []string{fork}, open); got != 2 {
+		t.Errorf("CountPRsWithForks = %d, want 2", got)
 	}
 }

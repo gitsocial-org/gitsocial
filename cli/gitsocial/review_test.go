@@ -154,9 +154,154 @@ func TestPRShow_forkLine(t *testing.T) {
 	for _, c := range cases {
 		var out bytes.Buffer
 		printPRDetails(&out, dir, review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: c.repo, State: review.PRStateClosed,
-			Base: "https://github.com/test/cli-repo#branch:main", Head: "#branch:feature"})
+			Base: "https://github.com/test/cli-repo#branch:main", Head: "#branch:feature"}, false)
 		if got := out.String(); c.want != "" && !strings.Contains(got, c.want) || c.want == "" && strings.Contains(got, "Fork:") {
 			t.Errorf("pr show of a pull request of %s:\n%s\nwant the line %q", c.repo, got, c.want)
 		}
+	}
+}
+
+// createdPR runs pr create with --json in dir and returns the pull request it reports.
+func createdPR(t *testing.T, dir, cacheDir string, args ...string) review.PullRequest {
+	t.Helper()
+	var pr review.PullRequest
+	decodeCLIJSON(t, mustRunCLI(t, dir, cacheDir, append([]string{"--json", "review", "pr", "create"}, args...)...), &pr)
+	return pr
+}
+
+// upstreamTracking adds a git remote and points its tracking main at a new commit that the local main does not have, and returns that commit.
+func upstreamTracking(t *testing.T, dir, name, url string) string {
+	t.Helper()
+	runGit(t, dir, "remote", "add", name, url)
+	tip := gitOutput(t, dir, "commit-tree", "-p", "main", "-m", "upstream work", "main^{tree}")
+	runGit(t, dir, "update-ref", "refs/remotes/"+name+"/main", tip)
+	return tip
+}
+
+// TestPRCreate_remoteForm writes --base <remote>:<branch> as the identity of the remote with no user information and the tip of that repository, also in pr edit, and keeps every other value as it is.
+func TestPRCreate_remoteForm(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	tip := upstreamTracking(t, dir, "upstream", "https://user:secret-token@forge.invalid/team/cli-repo.git")
+	pr := createdPR(t, dir, cacheDir, "For upstream", "--base", "upstream:main", "--head", "feature-merge")
+	if want := "https://forge.invalid/team/cli-repo#branch:main"; pr.Base != want {
+		t.Errorf("base = %q, want %q", pr.Base, want)
+	}
+	if pr.BaseTip != tip[:12] {
+		t.Errorf("base-tip = %q, want the tip of the upstream %s", pr.BaseTip, tip[:12])
+	}
+	if msg := gitOutput(t, dir, "log", "-1", "--format=%B", "gitmsg/review"); strings.Contains(msg, "secret-token") || strings.Contains(msg, "user:") {
+		t.Errorf("the commit carries the user information of the remote:\n%s", msg)
+	}
+	if pr := createdPR(t, dir, cacheDir, "For origin", "--base", "origin:main", "--head", "feature-merge"); pr.Base != "#branch:main" {
+		t.Errorf("base of origin:main = %q, want #branch:main", pr.Base)
+	}
+	if pr := createdPR(t, dir, cacheDir, "Head of origin", "--base", "main", "--head", "origin:feature-close"); pr.Head != "#branch:feature-close" {
+		t.Errorf("head of origin:feature-close = %q, want #branch:feature-close", pr.Head)
+	}
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "create", "No remote", "--base", "nosuch:main", "--head", "feature-merge")
+	if code != ExitInvalidArgs || !strings.Contains(stderr, `"nosuch"`) || !strings.Contains(stderr, "#branch:main") {
+		t.Errorf("--base nosuch:main: exit %d, want %d and an error that names the full reference\n%s%s", code, ExitInvalidArgs, stdout, stderr)
+	}
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "To edit", "--base", "main", "--head", "feature-merge")
+	var edited review.PullRequest
+	decodeCLIJSON(t, mustRunCLI(t, dir, cacheDir, "--json", "review", "pr", "edit", prID, "--base", "upstream:main"), &edited)
+	if want := "https://forge.invalid/team/cli-repo#branch:main"; edited.Base != want || edited.BaseTip != tip[:12] {
+		t.Errorf("pr edit --base upstream:main: base = %q at %q, want %q at the tip of the upstream %s", edited.Base, edited.BaseTip, want, tip[:12])
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", prID); strings.Contains(out, "updated to") {
+		t.Errorf("pr show after the edit of base has an updated marker:\n%s", out)
+	}
+}
+
+// TestPRCreate_fullFormsUnchanged keeps each base that works without the short form as it is.
+func TestPRCreate_fullFormsUnchanged(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	runGit(t, dir, "remote", "add", "git@forge.invalid", "https://forge.invalid/team/other.git")
+	for _, c := range []struct{ base, want string }{
+		{"main", "#branch:main"},
+		{"#branch:main", "#branch:main"},
+		{"https://forge.invalid/team/cli-repo#branch:main", "https://forge.invalid/team/cli-repo#branch:main"},
+		{"git@forge.invalid:team/cli-repo#branch:main", "git@forge.invalid:team/cli-repo#branch:main"},
+	} {
+		if pr := createdPR(t, dir, cacheDir, "Base "+c.base, "--base", c.base, "--head", "feature/x", "--allow-unpublished-head"); pr.Base != c.want || pr.Head != "#branch:feature/x" {
+			t.Errorf("--base %q: base = %q, head = %q, want %q and #branch:feature/x", c.base, pr.Base, pr.Head, c.want)
+		}
+	}
+}
+
+// TestPRCreate_targetLines prints the For line on each create and on pr show of a pull request for another repository, and the upstream hint for a relative base when the clone has an upstream remote, not with --json.
+func TestPRCreate_targetLines(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	const hint = "--base upstream:main"
+	stdout, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "create", "Own work", "--base", "main", "--head", "feature-merge")
+	if !strings.Contains(stdout, "For: https://github.com/test/cli-repo\n") || strings.Contains(stderr, hint) {
+		t.Errorf("pr create with no upstream remote:\n%s%s\nwant the For line of this repository and no hint", stdout, stderr)
+	}
+	upstreamTracking(t, dir, "upstream", "https://forge.invalid/team/cli-repo.git")
+	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "review", "pr", "create", "Own work again", "--base", "main", "--head", "feature-merge")
+	if !strings.Contains(stdout, "For: https://github.com/test/cli-repo\n") || !strings.Contains(stderr, "gitsocial: ") || !strings.Contains(stderr, hint) {
+		t.Errorf("pr create of a relative base with an upstream remote:\n%s%s\nwant the For line and the hint", stdout, stderr)
+	}
+	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "--json", "review", "pr", "create", "Own work in JSON", "--base", "main", "--head", "feature-merge")
+	if strings.Contains(stderr, hint) || strings.Contains(stdout, "For:") {
+		t.Errorf("pr create --json prints a text line:\n%s%s", stdout, stderr)
+	}
+	ownID := extractHash(createdPR(t, dir, cacheDir, "Own work last", "--base", "main", "--head", "feature-merge").ID)
+	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "review", "pr", "create", "For upstream", "--base", "upstream:main", "--head", "feature-merge")
+	if !strings.Contains(stdout, "For: https://forge.invalid/team/cli-repo\n") || strings.Contains(stderr, hint) {
+		t.Errorf("pr create for the upstream:\n%s%s\nwant the For line of the upstream and no hint", stdout, stderr)
+	}
+	upstreamID := extractHash(createdPR(t, dir, cacheDir, "For upstream in JSON", "--base", "upstream:main", "--head", "feature-merge").ID)
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", upstreamID); !strings.Contains(out, "For: https://forge.invalid/team/cli-repo\n") {
+		t.Errorf("pr show of a pull request for the upstream has no For line:\n%s", out)
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", ownID); strings.Contains(out, "For:") {
+		t.Errorf("pr show of a pull request for this repository has a For line:\n%s", out)
+	}
+}
+
+// TestPRList_notForThisRepository prints one line with the count of the open pull requests of registered forks that are for another repository, not with --json, not for a count of zero, with a count that does not depend on --limit, and with no pull request of the repository of the git remote upstream.
+func TestPRList_notForThisRepository(t *testing.T) {
+	dir := destructiveRepo(t)
+	fork := destructiveRepo(t)
+	runGit(t, fork, "remote", "set-url", "origin", "https://github.com/test/cli-fork.git")
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, fork, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "fork", "add", "https://github.com/test/cli-fork")
+	const line = "not for this repository"
+	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "list"); strings.Contains(stderr, line) {
+		t.Errorf("pr list with no fork pull request prints the line:\n%s", stderr)
+	}
+	upstreamTracking(t, fork, "up", "https://github.com/test/cli-repo.git")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:00Z")
+	mustRunCLI(t, fork, cacheDir, "review", "pr", "create", "For the upstream", "--base", "up:main", "--head", "feature-merge")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:01Z")
+	mustRunCLI(t, fork, cacheDir, "review", "pr", "create", "Fork work", "--base", "main", "--head", "feature-merge")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:02Z")
+	mustRunCLI(t, fork, cacheDir, "review", "pr", "create", "More fork work", "--base", "main", "--head", "feature-close")
+	const count = "gitsocial: 2 open pull requests of registered forks are " + line
+	for _, args := range [][]string{{"review", "pr", "list"}, {"review", "pr", "list", "--limit", "1"}} {
+		stdout, stderr, _ := runInProcess(t, dir, cacheDir, args...)
+		if !strings.Contains(stdout, "For the upstream") || strings.Contains(stdout, "Fork work") {
+			t.Errorf("%v lists:\n%s\nwant the fork pull request for this repository alone", args, stdout)
+		}
+		if !strings.Contains(stderr, count) || !strings.Contains(stderr, "gitsocial review pr list --repo <fork-url>") {
+			t.Errorf("%v:\n%s%s\nwant the line with the count 2", args, stdout, stderr)
+		}
+	}
+	stdout, stderr, _ := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "list")
+	if strings.Contains(stderr, line) || strings.Contains(stdout, line) {
+		t.Errorf("pr list --json prints the line:\n%s%s", stdout, stderr)
+	}
+	runGit(t, dir, "remote", "add", "upstream", "https://github.com/test/cli-fork.git")
+	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "list"); strings.Contains(stderr, line) {
+		t.Errorf("pr list counts the pull requests of the repository of the upstream remote:\n%s", stderr)
 	}
 }

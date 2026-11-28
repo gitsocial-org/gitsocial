@@ -174,6 +174,9 @@ func newReviewPRCreateCmd() *cobra.Command {
 				PrintError(cmd, "pull request subject cannot be empty")
 				return exit(ExitInvalidArgs)
 			}
+			if !expandRemoteBranches(cmd, cfg.WorkDir, &base, &head) {
+				return exit(ExitInvalidArgs)
+			}
 
 			// Auto-detect stack relationship from base branch matching
 			if stack && dependsOnStr == "" && base != "" {
@@ -235,14 +238,15 @@ func newReviewPRCreateCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Pull request created")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
+				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data, true)
+				printUpstreamHint(cmd, cfg.WorkDir, result.Data)
 			}
 			return nil
 		},
 	}
 
-	cmd.Flags().StringVar(&base, "base", "", "Target branch ref, such as #branch:main")
-	cmd.Flags().StringVar(&head, "head", "", "Source branch ref, such as #branch:feature")
+	cmd.Flags().StringVar(&base, "base", "", "Target branch, such as main or upstream:main")
+	cmd.Flags().StringVar(&head, "head", "", "Source branch, such as feature or origin:feature")
 	cmd.Flags().StringVar(&dependsOnStr, "depends-on", "", "Comma-separated PR refs this depends on")
 	cmd.Flags().BoolVar(&stack, "stack", false, "Auto-detect depends-on from base branch matching")
 	cmd.Flags().StringVar(&closesStr, "closes", "", "Comma-separated PM issue refs to close on merge")
@@ -300,14 +304,15 @@ func newReviewPRListCmd() *cobra.Command {
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
-			} else {
-				if len(result.Data) == 0 {
-					fmt.Fprintln(cmd.OutOrStdout(), "No pull requests found")
-					return nil
-				}
-				for _, pr := range result.Data {
-					printPRLine(cmd.OutOrStdout(), pr)
-				}
+			}
+			if len(result.Data) == 0 {
+				fmt.Fprintln(cmd.OutOrStdout(), "No pull requests found")
+			}
+			for _, pr := range result.Data {
+				printPRLine(cmd.OutOrStdout(), pr)
+			}
+			if repoURL == "" {
+				printElsewhereLine(cmd, review.CountForkPRsForOtherRepositories(cfg.WorkDir).Data)
 			}
 			return nil
 		},
@@ -362,7 +367,7 @@ func newReviewPRShowCmd() *cobra.Command {
 				}
 				return PrintJSON(cmd, data)
 			} else {
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr)
+				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr, false)
 
 				// Version-aware reviews
 				vaRes := review.GetVersionAwareReviews(cfg.WorkDir, args[0])
@@ -430,6 +435,9 @@ func newReviewPREditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
+			if !expandRemoteBranches(cmd, cfg.WorkDir, &base, &head) {
+				return exit(ExitInvalidArgs)
+			}
 			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -479,7 +487,7 @@ func newReviewPREditCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Pull request updated")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
+				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data, false)
 			}
 			return nil
 		},
@@ -487,8 +495,8 @@ func newReviewPREditCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&title, "title", "", "Updated title/subject")
 	cmd.Flags().StringVar(&body, "body", "", "Updated body/description")
-	cmd.Flags().StringVar(&base, "base", "", "Target branch ref, such as #branch:main")
-	cmd.Flags().StringVar(&head, "head", "", "Source branch ref, such as #branch:feature")
+	cmd.Flags().StringVar(&base, "base", "", "Target branch, such as main or upstream:main")
+	cmd.Flags().StringVar(&head, "head", "", "Source branch, such as feature or origin:feature")
 	cmd.Flags().StringVar(&reviewersStr, "reviewers", "", "Comma-separated reviewer emails, replacing any set")
 	cmd.Flags().StringVar(&closesStr, "closes", "", "PM issue refs to close on merge, replacing any set")
 	cmd.Flags().StringVar(&dependsOnStr, "depends-on", "", "PR refs this depends on, replacing any set")
@@ -1265,8 +1273,42 @@ func printPRLine(out io.Writer, pr review.PullRequest) {
 	fmt.Fprintf(out, "%s %s  %s ← %s  [%s]  %s\n", icon, pr.Subject, baseShort, headShort, stateStr, dateStr)
 }
 
-// printPRDetails prints the fields, the review summary, the state change and the body of a pull request from review.GetPRDetail.
-func printPRDetails(out io.Writer, workdir string, pr review.PullRequest) {
+// expandRemoteBranches rewrites each <remote>:<branch> value to its branch reference, and prints the error of the first that names no git remote.
+func expandRemoteBranches(cmd *cobra.Command, workdir string, values ...*string) bool {
+	for _, value := range values {
+		res := review.RemoteBranchRef(workdir, *value)
+		if !res.Success {
+			PrintError(cmd, res.Error.Text())
+			return false
+		}
+		*value = res.Data
+	}
+	return true
+}
+
+// printUpstreamHint prints one line on stderr when a new pull request is for this repository and the clone has a git remote named upstream.
+func printUpstreamHint(cmd *cobra.Command, workdir string, pr review.PullRequest) {
+	baseRepo, baseName := resolve.BranchTarget(pr.Base, pr.Repository)
+	if baseName == "" || baseRepo != pr.Repository || git.RemoteURL(workdir, "upstream") == "" {
+		return
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the pull request is for this repository. To make it for upstream, run: gitsocial review pr edit %s --base upstream:%s\n", extractHash(pr.ID), baseName)
+}
+
+// printElsewhereLine prints one line on stderr when registered forks other than the upstream have open pull requests for a different repository.
+func printElsewhereLine(cmd *cobra.Command, count int) {
+	if count == 0 {
+		return
+	}
+	noun, verb := "requests", "are"
+	if count == 1 {
+		noun, verb = "request", "is"
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: %d open pull %s of registered forks %s not for this repository. List them with: gitsocial review pr list --repo <fork-url>\n", count, noun, verb)
+}
+
+// printPRDetails prints the fields, the review summary, the state change and the body of a pull request from review.GetPRDetail; the For line names the repository of its base when that is a different repository, or always with forAlways.
+func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlways bool) {
 	fmt.Fprintf(out, "Pull Request: %s\n", pr.ID)
 	if pr.IsDraft {
 		fmt.Fprintf(out, "State: %s (draft)\n", pr.State)
@@ -1301,6 +1343,9 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest) {
 	headRepo, headName := resolve.BranchTarget(pr.Head, pr.Repository)
 	baseRepo, baseName := resolve.BranchTarget(pr.Base, pr.Repository)
 	wsURL := gitmsg.ResolveRepoURL(workdir)
+	if baseRepo != "" && (forAlways || baseRepo != pr.Repository) {
+		fmt.Fprintf(out, "For: %s\n", baseRepo)
+	}
 	if headRepo != "" && headRepo != wsURL {
 		fmt.Fprintf(out, "Fork: %s\n", headRepo)
 	}

@@ -113,7 +113,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, pr)
 		}
-		printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr)
+		printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr, false)
 		return true, nil
 	case "pm":
 		return showPM(cmd, cfg, "#commit:"+hit.Hash, workspaceURL)
@@ -153,7 +153,7 @@ func showReview(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
 	if cfg.JSONOutput {
 		return true, PrintJSON(cmd, pr)
 	}
-	printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr)
+	printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr, false)
 	return true, nil
 }
 

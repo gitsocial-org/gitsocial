@@ -524,17 +524,21 @@ func handlePRCreated(msg prCreatedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		// Pass through so the form clears its submitting state and the user can retry
 		return false, nil
 	}
-	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Created: %s", msg.PR.Subject),
-		tuicore.MessageTypeSuccess,
-		5*time.Second,
-	)
+	msgCmd := ctx.Host().SetMessageWithTimeout(prCreatedText(msg.PR), tuicore.MessageTypeSuccess, 5*time.Second)
 	return true, tea.Batch(msgCmd, func() tea.Msg {
 		return tuicore.NavigateMsg{
 			Location: tuicore.LocReviewPRDetail(msg.PR.ID),
 			Action:   tuicore.NavReplace,
 		}
 	})
+}
+
+// prCreatedText is the status line of a new pull request, with the repository that it is for, as pr create prints it.
+func prCreatedText(pr review.PullRequest) string {
+	if repo, _ := resolve.BranchTarget(pr.Base, pr.Repository); repo != "" {
+		return fmt.Sprintf("Created: %s, for %s", pr.Subject, repo)
+	}
+	return "Created: " + pr.Subject
 }
 
 // handlePRUpdated reports the update as created, merged or closed and reopens the detail view.

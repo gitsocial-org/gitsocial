@@ -161,7 +161,7 @@ Registers other repositories as forks of this one. Issues and pull requests of a
 gitsocial fork add <url>
 gitsocial fork remove <url>
 gitsocial fork list
-gitsocial fork create <destination>     # fork on a forge or a bucket, clone it, wire origin and upstream
+gitsocial fork create <upstream-url> [directory] [--to <fork-url>]   # fork the upstream on a forge or a bucket, clone it, wire origin and upstream
 ```
 
 Forks are for two-way collaboration on the same items. Lists (`gitsocial social list`) are for one-way following. A repository can be both.
@@ -316,6 +316,7 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 - `#branch:main`, `#tag:v1.0.0`
 - `#file:src/auth.go@main`, `#file:src/auth.go@main:L42`, `#file:src/auth.go@main:L42-50`, `#file:src/auth.go@main:v1.0.0`
 - `https://github.com/user/repo#commit:abc123456789@main` - a reference in another repository
+- `upstream:main` - in `--base` and `--head` of `review pr create` and `review pr edit`, the branch `main` of the git remote `upstream`: the identity of the URL of the remote, or `#branch:main` for `origin`. The identity has no user information for a `scheme://` URL other than `ssh://`, so a token does not get into a commit; an `ssh://` URL and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`, as the identity of a workspace with that origin does. A value with a `#` is a full reference ([REVIEW.md](REVIEW.md#pull-requests)).
 
 ## Exit Codes
 

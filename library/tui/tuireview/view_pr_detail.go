@@ -1648,21 +1648,9 @@ func (v *prDetailView) canClose() bool {
 	return v.pr != nil && v.pr.Repository == v.workspaceURL || v.canMerge()
 }
 
-// isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks.
+// isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks, as review.RegisteredRepository reads it.
 func (v *prDetailView) isLocalPR() bool {
-	if v.pr == nil {
-		return false
-	}
-	repo := v.pr.Repository
-	if repo == "" || repo == v.workspaceURL {
-		return true
-	}
-	for _, f := range gitmsg.GetForks(v.workdir) {
-		if f == repo {
-			return true
-		}
-	}
-	return false
+	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(v.workdir, v.workspaceURL, v.pr.Repository))
 }
 
 // ShowRawView toggles between rendered body and full commit message.

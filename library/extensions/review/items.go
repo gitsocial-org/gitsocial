@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -334,13 +336,12 @@ func GetPullRequests(repoURL, branch string, states []string, cursor string, lim
 	return result.Ok(prs)
 }
 
-// CountPRsWithForks counts PRs from workspace and forks (matches GetPullRequestsWithForks logic).
+// CountPRsWithForks counts the pull requests that GetPullRequestsWithForks lists with no limit.
 func CountPRsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []string) int {
 	if len(forkURLs) == 0 {
 		count, _ := CountPullRequests(workspaceURL, states)
 		return count
 	}
-	// With forks, we need to query+filter like GetPullRequestsWithForks does
 	res := GetPullRequestsWithForks(workspaceURL, workspaceBranch, forkURLs, states, "", 0)
 	if !res.Success {
 		return 0
@@ -348,21 +349,50 @@ func CountPRsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []
 	return len(res.Data)
 }
 
-// GetPullRequestsWithForks lists the workspace's pull requests and the registered forks' ones that target the workspace.
+// GetPullRequestsWithForks lists the workspace's pull requests and the registered forks' ones that target the workspace; the limit counts the listed pull requests, so further rows load while fewer passed the filter.
 func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []string, cursor string, limit int) Result[[]PullRequest] {
 	if len(forkURLs) == 0 {
 		return GetPullRequests(workspaceURL, workspaceBranch, states, cursor, limit)
 	}
-	repoURLs := append([]string{workspaceURL}, forkURLs...)
-	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
-		ph := strings.Repeat("?,", len(repoURLs))
-		ph = ph[:len(ph)-1]
-		var args []interface{}
-		var where []string
-		where = append(where, "v.type = ?")
-		args = append(args, string(ItemTypePullRequest))
-		where = append(where, "v.repo_url IN ("+ph+")")
-		for _, u := range repoURLs {
+	// A homed copy carries the terminal state, so its fork original collapses into it whatever state the list asks for.
+	homed, err := getReviewItems(reviewQuery{Types: []string{string(ItemTypePullRequest)}, RepoURL: workspaceURL})
+	if err != nil {
+		return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
+	}
+	adopted := adoptedOriginals(homed, workspaceURL)
+	// Deduplicate by hash: a mirror clone carries the same commit under two URLs.
+	seen := map[string]bool{}
+	prs := []PullRequest{}
+	for offset := 0; ; {
+		items, err := forkListRows(workspaceURL, forkURLs, states, cursor, limit, offset)
+		if err != nil {
+			return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
+		}
+		for _, item := range items {
+			if seen[item.Hash] || limit > 0 && len(prs) == limit {
+				continue
+			}
+			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(item, workspaceURL) || adopted[item.RepoURL+"#"+item.Hash]) {
+				continue
+			}
+			seen[item.Hash] = true
+			prs = append(prs, ReviewItemToPullRequest(item))
+		}
+		offset += len(items)
+		if limit <= 0 || len(prs) == limit || len(items) < limit {
+			return result.Ok(prs)
+		}
+	}
+}
+
+// forkListRows loads one page of the pull request rows of the workspace and of the forks whose base names a repository, newest first; the exact target check is the caller's.
+func forkListRows(workspaceURL string, forkURLs, states []string, cursor string, limit, offset int) ([]ReviewItem, error) {
+	return cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(forkURLs)), ",")
+		// A fork row is for the workspace only when its base has a repository part.
+		where := []string{"v.type = ?", "(v.repo_url = ? OR (v.repo_url IN (" + ph + ") AND instr(COALESCE(v.base, ''), '#') > 1))"}
+		args := []interface{}{string(ItemTypePullRequest), workspaceURL}
+		for _, u := range forkURLs {
 			args = append(args, u)
 		}
 		if len(states) > 0 {
@@ -375,54 +405,74 @@ func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, st
 			args = append(args, cursor)
 		}
 		where = append(where, cache.LiveItemFilter)
-		sqlQuery := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC"
+		sqlQuery := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC, v.repo_url, v.hash, v.branch"
 		if limit > 0 {
-			sqlQuery += " LIMIT ?"
-			args = append(args, limit)
+			sqlQuery += " LIMIT ? OFFSET ?"
+			args = append(args, limit, offset)
 		}
 		rows, err := db.Query(sqlQuery, args...)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var result []ReviewItem
+		var out []ReviewItem
 		for rows.Next() {
 			item, err := scanResolvedRow(rows)
 			if err != nil {
 				return nil, err
 			}
-			result = append(result, *item)
+			out = append(out, *item)
 		}
-		return result, rows.Err()
+		return out, rows.Err()
+	})
+}
+
+// CountForkPRsForOtherRepositories counts the open pull requests of the registered forks that are for no repository of the workspace, by hash; the repository of the git remote upstream is left out, because its own pull requests are for itself.
+func CountForkPRsForOtherRepositories(workdir string) Result[int] {
+	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	upstream := git.RemoteURL(workdir, "upstream")
+	var forks []string
+	for _, fork := range gitmsg.GetForks(workdir) {
+		if fork == workspaceURL || upstream != "" && (fork == protocol.NormalizeURL(upstream) || fork == remoteIdentity(upstream)) {
+			continue
+		}
+		forks = append(forks, fork)
+	}
+	if len(forks) == 0 {
+		return result.Ok(0)
+	}
+	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
+		open, args := stateCondition([]string{string(PRStateOpen)})
+		ph := strings.TrimSuffix(strings.Repeat("?,", len(forks)), ",")
+		args = append([]interface{}{string(ItemTypePullRequest)}, args...)
+		for _, u := range forks {
+			args = append(args, u)
+		}
+		rows, err := db.Query(baseSelectFromView+" WHERE v.type = ? AND "+open+" AND v.repo_url IN ("+ph+") AND "+cache.LiveItemFilter, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []ReviewItem
+		for rows.Next() {
+			item, err := scanResolvedRow(rows)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, *item)
+		}
+		return out, rows.Err()
 	})
 	if err != nil {
-		return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
+		return result.Err[int]("QUERY_FAILED", err.Error())
 	}
-	// A homed copy carries the terminal state, so its fork original collapses into it whatever state the list asks for.
-	homed := items
-	if len(states) > 0 {
-		if homed, err = getReviewItems(reviewQuery{Types: []string{string(ItemTypePullRequest)}, RepoURL: workspaceURL}); err != nil {
-			return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
-		}
-	}
-	adopted := adoptedOriginals(homed, workspaceURL)
-	// Deduplicate by hash: a mirror clone carries the same commit under two URLs.
-	seen := make(map[string]bool, len(items))
-	prs := make([]PullRequest, 0, len(items))
+	elsewhere := map[string]bool{}
 	for _, item := range items {
-		if seen[item.Hash] {
-			continue
+		if !forkPRTargetsWorkspace(item, workspaceURL) {
+			elsewhere[item.Hash] = true
 		}
-		if item.RepoURL != workspaceURL && !forkPRTargetsWorkspace(item, workspaceURL) {
-			continue
-		}
-		if item.RepoURL != workspaceURL && adopted[item.RepoURL+"#"+item.Hash] {
-			continue
-		}
-		seen[item.Hash] = true
-		prs = append(prs, ReviewItemToPullRequest(item))
 	}
-	return result.Ok(prs)
+	return result.Ok(len(elsewhere))
 }
 
 // adoptedOriginals keys the fork originals that a workspace copy adopts, by repository and hash.

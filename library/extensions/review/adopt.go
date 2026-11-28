@@ -66,11 +66,11 @@ func throughAdoptedCopy(workspaceURL string, existing *ReviewItem, prRef string)
 
 // adoptablePR reports whether a change from the workspace adopts this pull request: a registered fork's, targeting the workspace.
 func adoptablePR(workdir, workspaceURL string, existing *ReviewItem) bool {
-	return existing.RepoURL != workspaceURL && registeredRepository(workdir, workspaceURL, existing.RepoURL) && forkPRTargetsWorkspace(*existing, workspaceURL)
+	return existing.RepoURL != workspaceURL && RegisteredRepository(workdir, workspaceURL, existing.RepoURL) && forkPRTargetsWorkspace(*existing, workspaceURL)
 }
 
-// registeredRepository reports whether repoURL is the workspace or one of its registered forks, the repositories whose pull requests the workspace merges, closes and adopts.
-func registeredRepository(workdir, workspaceURL, repoURL string) bool {
+// RegisteredRepository reports whether repoURL is the workspace or one of its registered forks, the repositories whose pull requests the workspace merges, closes and adopts.
+func RegisteredRepository(workdir, workspaceURL, repoURL string) bool {
 	return repoURL == workspaceURL || pm.IsRegisteredFork(workdir, repoURL)
 }
 

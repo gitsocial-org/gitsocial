@@ -431,7 +431,7 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 	if baseRepo != repoURL {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot merge: pull request targets a different repository")
 	}
-	if !registeredRepository(workdir, repoURL, existing.RepoURL) {
+	if !RegisteredRepository(workdir, repoURL, existing.RepoURL) {
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("merge", existing.RepoURL))
 	}
 
@@ -594,7 +594,7 @@ func ClosePR(workdir, prRef string) Result[PullRequest] {
 	if existing.RepoURL != repoURL && !TargetsRepository(pr.Base, existing.RepoURL, repoURL) {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot close: pull request targets a different repository")
 	}
-	if !registeredRepository(workdir, repoURL, existing.RepoURL) {
+	if !RegisteredRepository(workdir, repoURL, existing.RepoURL) {
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("close", existing.RepoURL))
 	}
 	homedRef, err := homeForkPR(workdir, repoURL, prRef, existing, pr)

@@ -33,7 +33,9 @@ gitsocial review pr draft <ref> | ready <ref>
 gitsocial review pr stack <ref> | rebase-stack <ref> | sync-stack <ref>
 ```
 
-- `--base` and `--head` take `#branch:<name>` for this repository or `<url>#branch:<name>` for another one.
+- `--base` and `--head` take `#branch:<name>` or `<name>` for this repository, and `<url>#branch:<name>` for another one.
+- `<remote>:<branch>` names a branch of a git remote of the clone. `--base upstream:main` writes the identity of the URL of the remote `upstream`, and `origin:main` writes `#branch:main`. The identity has no user information for a `scheme://` URL other than `ssh://`, so a token does not get into a commit; an `ssh://` URL and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`. A name that is not a git remote, an empty remote or branch, and a branch with a `:` or a space are errors.
+- `pr create` prints `For: <repository>`, the repository that the pull request is for. `pr show` prints it when that is not the repository of the pull request.
 - `--stack` sets `depends-on` to the pull request whose head is the base of this one; `--depends-on` sets it explicitly.
 
 ## Feedback
@@ -118,16 +120,19 @@ To name a bucket as the base, use its `s3://` URL. A local reference such as `#b
       ●  review, merge                          │
 ```
 
-A relative `base` or `head` names a branch of the repository of the pull request, and a pull request is for the repository of its `base`. The contributor writes the URL of the upstream in `base`:
+A relative `base` or `head` names a branch of the repository of the pull request, and a pull request is for the repository of its `base`. In a clone from `gitsocial fork create`, the git remote `upstream` is the upstream, and the contributor writes:
 
 ```
-gitsocial review pr create "Fix the bug" --base <upstream-url>#branch:main --head feature
+git fetch upstream
+gitsocial review pr create "Fix the bug" --base upstream:main --head feature
 ```
 
-GitSocial finds a pull request of a fork when its `base` names the workspace by the identity of its origin URL. A fork pull request with a relative `base` is a pull request of the fork for itself. Its author brings it to the upstream with one edit, which keeps the pull request:
+`git fetch upstream` brings the current `main` of the upstream, so `base-tip` is current. In a clone with no `upstream` remote, write the URL of the upstream: `--base <upstream-url>#branch:main`. When `base` is relative and the clone has an `upstream` remote, `pr create` prints a `gitsocial:` line on stderr with the `pr edit` command that makes the pull request for the upstream.
+
+GitSocial finds a pull request of a fork when its `base` names the workspace by the identity of its origin URL. A fork pull request with a relative `base` is a pull request of the fork for itself. `pr list` in the upstream prints a `gitsocial:` line on stderr with the count of such open pull requests of registered forks, and `pr list --repo <fork-url>` lists them. Their author brings each to the upstream with one edit, which keeps the pull request:
 
 ```
-gitsocial review pr edit <ref> --base <upstream-url>#branch:main
+gitsocial review pr edit <ref> --base upstream:main
 ```
 
 The author of a pull request for an upstream closes or retracts it in the own clone.
@@ -200,7 +205,7 @@ GitSocial does not dismiss feedback automatically.
 - An inline feedback is on its new line, else on its old line. The TUI diff shows a feedback on an old line under that old line, not under a new line with the same number; a line that is not a positive number is no line.
 - A reviewer is one person by email, with no case. The latest feedback is the one with the later time, then the higher hash, and only `approved` and `changes-requested` count. An edit of a feedback changes its verdict and not its time.
 - A feedback gives a verdict when it is in the repository of the pull request, or when both repositories are this repository or a [registered fork](CLI.md#gitsocial-fork). A feedback of another repository, such as a followed repository, shows in the feedback list with its own state, and its author counts as `commented` in the summary and in `require-review`. A pull request of a followed repository counts only the verdicts of that repository.
-- `pr list` shows the pull requests of this repository, and the pull requests of [registered forks](CLI.md#gitsocial-fork) whose base is this repository.
+- `pr list` shows the pull requests of this repository, and the pull requests of [registered forks](CLI.md#gitsocial-fork) whose base is this repository. The open pull requests of registered forks for a different repository are counted in one line on stderr, with no limit and with no pull request of the repository of the git remote `upstream`, and `--json` output has no such line.
 - A relative `base` or `head` names a branch of the repository of the pull request. The tips, the branch notifications, `pr show`, the diff and the TUI read a relative `head` of a fork pull request in the fork, and `pr show` prints its `Fork:` line.
 - Fork registrations are at `refs/gitmsg/core/forks/<urlHash>` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).
 - `gitsocial fetch` brings the head branch of each open fork pull request into the fork repository under the cache, at `refs/fork/<urlHash>/<branch>`, in the same fetch as the fork's `gitmsg/*` branches. A pull request first seen in a fetch gets its head in a second fetch of that fork.

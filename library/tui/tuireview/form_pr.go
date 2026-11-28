@@ -40,6 +40,8 @@ type prForm struct {
 	baseField     *tuicore.TagField
 	headField     *tuicore.TagField
 	data          prFormData
+	editBase      string // the base the edit form starts with
+	editHead      string // the head the edit form starts with
 	contributors  []cache.Contributor
 	branches      []string
 	issues        []pm.Issue
@@ -170,6 +172,8 @@ func newPREditForm(workdir string, pr review.PullRequest, data prFormDataMsg) *p
 	f := &prForm{
 		workdir:      workdir,
 		prID:         pr.ID,
+		editBase:     firstSliceVal(base),
+		editHead:     firstSliceVal(head),
 		contributors: data.Contributors,
 		branches:     data.Branches,
 		issues:       data.Issues,
@@ -343,6 +347,7 @@ func (f *prForm) updatePRFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	prID := f.prID
+	editBase, editHead := f.editBase, f.editHead
 	return func() tea.Msg {
 		subject := strings.TrimSpace(data.Subject)
 		body := strings.TrimSpace(data.Body)
@@ -357,13 +362,18 @@ func (f *prForm) updatePRFromForm() tea.Cmd {
 		opts := review.UpdatePROptions{
 			Subject:   &subject,
 			Body:      &body,
-			Base:      &base,
-			Head:      &head,
 			Reviewers: &reviewers,
 			Closes:    &closes,
 			DependsOn: &dependsOn,
 			Labels:    &labels,
 			Draft:     &draft,
+		}
+		// An unchanged branch keeps its stored reference, so the edit that adopts a fork pull request keeps the URL of its head.
+		if base != editBase {
+			opts.Base = &base
+		}
+		if head != editHead {
+			opts.Head = &head
 		}
 		result := review.UpdatePR(workdir, prID, opts)
 		if !result.Success {

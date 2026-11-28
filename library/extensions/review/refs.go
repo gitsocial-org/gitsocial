@@ -4,11 +4,13 @@ package review
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // MergedHeadRefPrefix is the namespace of the refs that keep each merged pull request's merge head reachable, keyed by its 12-character hash (GITREVIEW.md 1.5).
@@ -77,11 +79,50 @@ func findRemoteForURL(workdir, normalizedURL string) string {
 		return ""
 	}
 	for _, r := range remotes {
-		if protocol.NormalizeURL(r.URL) == normalizedURL {
+		if protocol.NormalizeURL(r.URL) == normalizedURL || remoteIdentity(r.URL) == normalizedURL {
 			return r.Name
 		}
 	}
 	return ""
+}
+
+// RemoteBranchRef rewrites a base or head value <remote>:<branch> to a branch reference of that git remote: the relative form for the repository of the workspace, else the identity of the remote; a value with a # or with no : is returned as it is.
+func RemoteBranchRef(workdir, value string) Result[string] {
+	if strings.Contains(value, "#") || !strings.Contains(value, ":") {
+		return result.Ok(value)
+	}
+	name, branch, _ := strings.Cut(value, ":")
+	if name == "" || branch == "" {
+		return result.Err[string]("INVALID_REF", fmt.Sprintf("%q has an empty remote or branch: write <remote>:<branch>", value))
+	}
+	if strings.ContainsAny(branch, ": \t\n\r\v\f") {
+		return result.Err[string]("INVALID_REF", fmt.Sprintf("the branch %q in %q has a : or a space", branch, value))
+	}
+	remoteURL := git.RemoteURL(workdir, name)
+	if remoteURL == "" {
+		return result.Err[string]("INVALID_REF", fmt.Sprintf("no git remote %q: write the full reference <url>#branch:%s", name, branch))
+	}
+	repoURL := gitmsg.ResolveRepoURL(workdir)
+	identity := remoteIdentity(remoteURL)
+	if protocol.NormalizeURL(remoteURL) == repoURL {
+		identity = repoURL
+	}
+	if identity == "" {
+		return result.Err[string]("INVALID_REF", fmt.Sprintf("git remote %q has no repository URL: write the full reference <url>#branch:%s", name, branch))
+	}
+	return result.Ok(protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeBranch, branch, identity, ""), repoURL))
+}
+
+// remoteIdentity returns the identity of a git remote URL with its user information removed, so a token in the URL reaches no message; an ssh:// URL keeps its user, a login name, as gitmsg.ResolveRepoURL does.
+func remoteIdentity(remoteURL string) string {
+	if scheme, rest, ok := strings.Cut(strings.TrimSpace(remoteURL), "://"); ok && !strings.EqualFold(scheme, "ssh") {
+		host, path, _ := strings.Cut(rest, "/")
+		if at := strings.LastIndex(host, "@"); at >= 0 {
+			host = host[at+1:]
+		}
+		remoteURL = scheme + "://" + host + "/" + path
+	}
+	return protocol.NormalizeURL(remoteURL)
 }
 
 // isWorkspaceURL reports whether normalizedURL, or the empty shorthand, names the workdir's origin.
