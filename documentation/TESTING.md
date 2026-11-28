@@ -62,6 +62,8 @@ The report marks an edge against the core stack with `!`.
 
 The corpus is the set of cases of the read rules in `core/resolve`, at `library/core/resolve/testdata/corpus/`, one JSON file for each function. A case has `name`, `fn`, `in` and `want`: a person writes `name`, `fn` and `in`, and the Go test writes `want`. The Go function is the reference, and the `gs-resolve.js` function of the same name (`Items` is `items`) must give the same `want`. The corpus holds five families of rules: the rules of one message, social, pm, review, and the family of releases, memos, state refs and search. An equality test holds the cache readers of a family to `resolve`, and the caller of a rule that builds a shape or reads data, an adapter, has its test in its own package or suite.
 
+A change to a read rule goes in this order: the corpus case, the Go function, the JavaScript function, the cache call or the equality test, then each client. A new reader of a rule calls the function.
+
 ```bash
 go test ./library/core/resolve -update             # write the want of each case from the Go function
 go test ./library/core/resolve -run TestCorpus     # the Go runner

@@ -89,6 +89,10 @@ One set of rules for every session.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
 - A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
+- A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first.
+- An equality test reads the result of the real reader, and it has no list of accepted differences.
+- Before a suite is deleted, each assertion that it makes on a caller of a rule moves to a test that stays, and a broken line of the caller proves that test.
+- A rule that is copied from the cache is checked against the spec before the copy.
 - Each commit has a body; [STYLE.md](STYLE.md) has the register and the examples.
 - A commit whose net new comment lines outnumber its added code lines fails the push, unless it changes only documentation.
 - The branch flow is in [Branching and builds](#branching-and-builds), and the closing list is [Definition of done](#definition-of-done).
@@ -250,6 +254,20 @@ Outside the tree:
 | `rebuild` | the site | the verb of the site step: it uploads the shell and the artifacts, and sends no refs |
 
 A push is the sequence: the data push, then the site step after it.
+
+Each term of the data has one identity. The third column is what looks like the identity in the code and is not.
+
+| Term | Identity | Not the identity |
+|------|----------|------------------|
+| Repository | `protocol.NormalizeURL` of an address ([Refs and keys](#refs-and-keys)) | the address as typed |
+| Commit | the repository and the hash | the branch: in the cache it is the [home](#workspace-home-branch), a value that the refs give, and in a reference it is a hint (GITMSG.md §1.3) |
+| Message | a commit with a `GitMsg:` trailer; on a social branch, a commit with none is a `post` | |
+| Item | the repository and the hash of its first version, the original of GITMSG.md §1.5; the first version has a type of its extension, or no type | the hash alone: a fork and its upstream can hold the same hash |
+| Version | the repository and the hash of an edit that names an item of its own repository; it belongs to one item | the order of arrival |
+| Proposal | an edit that names an item of a different repository; it is never a version, and the accepting edit of the owner is one | |
+| Adopted copy | a new item with `adopts=<original>` in its own repository | the original, which stays an item of its repository |
+| Reference | the repository and the hash that it names; a relative reference names the repository of its message, with one exception in the known limits of the review rules | the text after `@` |
+| State element | a ref name under `refs/gitmsg/` in a repository; it is live by the message of its tip | the existence of the ref |
 
 ## Cache
 
