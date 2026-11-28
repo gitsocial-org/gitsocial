@@ -124,7 +124,6 @@ gitsocial push
 |----------|-------------|
 | [CLI](documentation/CLI.md) | Commands, flags, output formats |
 | [TUI](documentation/TUI-DIAGRAMS.md) | Per-view layouts, [keybindings](documentation/TUI-KEYS.md) |
-| [JSON-RPC](documentation/RPC.md) | Client integration over stdio |
 | [Agent Skill](https://github.com/gitsocial-org/gitsocial-agent-skill) | AI-assisted workflows for Claude Code, Cursor and other agents |
 
 ### Development

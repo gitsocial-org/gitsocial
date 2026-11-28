@@ -1,6 +1,6 @@
 # GitSocial Architecture
 
-GitSocial is one Go library that implements [GITMSG.md](../specs/GITMSG.md), with thin clients on top. The [CLI](CLI.md) and the TUI call it directly, JSON-RPC serves it over stdio, and the [static site](STATIC-SITE.md) reads the bucket that it publishes to over the [S3 remote](S3.md).
+GitSocial is one Go library that implements [GITMSG.md](../specs/GITMSG.md), with thin clients on top. The [CLI](CLI.md) and the TUI call it directly, and the [static site](STATIC-SITE.md) reads the bucket that it publishes to over the [S3 remote](S3.md).
 
 [Development](#development) · [Code Rules](#code-rules) · [Directory Structure](#directory-structure) · [Package Reference](#package-reference) · [Cache](#cache) · [TUI](#tui)
 
@@ -76,7 +76,7 @@ A change is done when each of these lines is true; a review checks them in order
 
 - The prose, help text and comments follow [STYLE.md](STYLE.md); each comment is one line, and the reason for the change is in the commit body.
 - The quick tier is green on the branch and the full tier before the fast-forward to `main`.
-- Each client that the feature affects is updated in the same branch, so the CLI, the TUI, RPC and the site get a feature at the same time.
+- Each client that the feature affects is updated in the same branch, so the CLI, the TUI and the site get a feature at the same time.
 - The guide says what the reader types or sees, the reference table carries the values, and a spec change goes into `specs/` first.
 - A change that needs a [design note](#design-notes) has its note, its one review and its triage recorded, and the note is deleted at merge.
 - Each ratcheted number (a prose count, a lint ceiling, an import edge, a coverage floor) has moved toward its target or has not changed.
@@ -99,7 +99,7 @@ One set of rules for every session.
 
 ```
 cli/gitsocial
-  library/tui, library/rpc
+  library/tui
     library/client, library/import, library/proposals
       library/extensions/*
         library/core/*
@@ -152,7 +152,7 @@ Extension public API (social.*)       return Result[T], built with result.Ok and
 Internal helpers                      return error
 ```
 
-- Convert to `Result[T]` at the API boundary, where the CLI, TUI and RPC read user-facing error codes.
+- Convert to `Result[T]` at the API boundary, where the CLI and the TUI read user-facing error codes.
 - A batch operation that continues on failure logs the failure instead of returning it.
 - An intentionally ignored error carries a comment.
 - One `*cobra.Command` per file under `cli/gitsocial/`, registered in `init()`.
@@ -184,7 +184,6 @@ gitsocial/                     # module github.com/gitsocial-org/gitsocial
 │   ├── proposals/             # cross-repo proposals: accept and decline
 │   ├── import/                # forge import; github/ and gitlab/ adapters
 │   ├── client/                # the fetch and push sequences the thin clients run
-│   ├── rpc/                   # JSON-RPC server
 │   ├── tui/                   # TUI
 │   └── internal/testutil/     # shared test fixtures
 ├── documentation/
@@ -214,7 +213,7 @@ Outside the tree:
 
 | Package | Key Types | Key Exports |
 |---------|-------|---------|
-| `core/git`<br>Git operations | `Commit`, `FileDiff`, `Hunk`, `DiffLine`, `DiffStats` | `GetCommits`, `CreateCommit`, `ReadRef`, `WriteRef`, `GetDiff`, `WorkingStatus`, `GetWorkingFileDiff`, `StageFiles`, `UnstageFiles`, `CommitIndex`, `GetFileDiff`, `GetFileContent`, `ListTree`, `ObjectType`, `ListTags`, `TagOrder`, `CompareTagsDesc`, `CountCommits`, `GetDiffStats`, `MergeBranches`, `SquashMerge`, `RebaseMerge`, `ForceMerge`, `RebaseBranch`, `RangeDiff`, `PatchesEqual`, `GetBehindCount`, `GetMergeBase`, `GetUserName`, `GetGitConfig`, `GetCommitSignerKey` |
+| `core/git`<br>Git operations | `Commit`, `FileDiff`, `Hunk`, `DiffLine`, `DiffStats` | `GetCommits`, `CreateCommit`, `ReadRef`, `WriteRef`, `GetDiff`, `WorkingStatus`, `GetWorkingFileDiff`, `StageFiles`, `UnstageFiles`, `CommitIndex`, `GetFileContent`, `ListTree`, `ObjectType`, `ListTags`, `TagOrder`, `CompareTagsDesc`, `CountCommits`, `GetDiffStats`, `MergeBranches`, `SquashMerge`, `RebaseMerge`, `ForceMerge`, `RebaseBranch`, `RangeDiff`, `PatchesEqual`, `GetBehindCount`, `GetMergeBase`, `GetUserName`, `GetGitConfig`, `GetCommitSignerKey` |
 | `core/protocol`<br>Message parsing | `Header`, `Message`, `Origin`, `Trailer`, `RefSpan`, `MentionSpan` | `ParseMessage`, `ParseHeader`, `CreateHeader`, `FormatMessage`, `ParseRef`, `CreateRef`, `FormatShortRef`, `QuoteContent`, `ApplyOrigin`, `ExtractTrailers`, `Trailer`, `FindRefs`, `FindMentions`, `TypeGlyph` |
 | `core/cache`<br>SQLite operations | `Repository`, `Commit`, `TrailerRef` | `Open`, `DB`, `ExecLocked`, `QueryLocked`, `InsertCommits`, `FilterUnfetchedCommitsByRepo`, `MarkCommitsStaleByRepo`, `MarkCommitsStaleByHome`, `GetCommitOnAnyBranch`, `ResetRepositoryData`, `ToNullString`, `ToNullInt64`, `GetTrailerRefsTo`, `TrailerRef`, `GetRepositoryBranches` |
 | `core/gitmsg`<br>Protocol-level storage | | `ResolveRepoURL`, `Push`, `ReadExtConfig`, `WriteList`, `GetHistory`, `GetExtBranch`, `IsBranchConfigurable`, `IsExtInitialized`, `GetForks`, `AddFork`, `AddForks`, `RemoveFork` |

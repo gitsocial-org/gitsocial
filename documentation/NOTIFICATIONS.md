@@ -53,20 +53,20 @@ The settings view of the TUI shows the level of the workspace as `notifications.
 | A notification of a repository at `off` is recorded as sent, is in the feed, goes to the webhook, gives no desktop message and is not in the count of a summary | `TestDeliver_offRepoNoDesktop` |
 | A registered fork with no level takes the level of the workspace | `TestLevel_forkTakesWorkspaceLevel` |
 | The level of a fork has priority over the level of the workspace | `TestLevel_forkOwnEntryWins` |
-| A running TUI, `serve` or RPC server reads a level that a different process wrote | `TestLevel_seenByRunningProcess` |
+| A running TUI or `serve` reads a level that a different process wrote | `TestLevel_seenByRunningProcess` |
 | A set stores the identity of the repository and the set time; `default` removes the level | `TestWriteNotificationLevel_roundTrip` |
 | The command sets, prints and removes a level | `TestNotificationsLevel_setAndList` |
 | An `activity` row in the TUI opens what the timeline row of the item opens | `TestActivityRow_timelineTarget` |
 
 ## Desktop notifications
 
-After a fetch, GitSocial sends a desktop message for each unread notification that no process sent before. Up to three notifications give one message each, and more give one summary message. The cache records each notification that is sent, so the TUI, `gitsocial fetch` and RPC on one cache send a notification one time.
+After a fetch, GitSocial sends a desktop message for each unread notification that no process sent before. Up to three notifications give one message each, and more give one summary message. The cache records each notification that is sent, so the TUI and `gitsocial fetch` on one cache send a notification one time.
 
 | Fetch | Desktop message | Webhook |
 |---|---|---|
 | the auto-fetch of the TUI | yes | yes |
 | the key `f` in the TUI | no, the footer shows the result; no later fetch sends these notifications | yes |
-| the command `gitsocial fetch`, RPC `core.fetch` | yes | yes |
+| the command `gitsocial fetch` | yes | yes |
 | the command `gitsocial fetch --json`, `gitsocial social fetch`, `gitsocial serve`, the sync when the TUI starts, the fetch of one repository or of an added repository in the TUI, an import | no; the next fetch of the first three rows sends the notifications | no; the same |
 
 Turn on `fetch.auto.enabled` to get desktop messages from the TUI. A notification that you read before a fetch sends it gets no message, also when you mark it unread again. The [branch notifications](#types) send no message. A new cache, or a repository that you add, can bring old unread notifications; they give a maximum of three messages or one summary.
@@ -87,11 +87,11 @@ A click on a message goes to the process that sent it.
 | Sender | macOS | Linux | Windows |
 |---|---|---|---|
 | the TUI | brings the terminal of the TUI to the front and opens the item in the TUI | opens the item in the TUI; in Ghostty 1.4 or later, in GNOME Terminal and in Konsole on KDE Plasma the tab of the TUI comes to the front; in Ptyxis the Ptyxis window that was used last comes to the front, and the tab is not selected; in another terminal the window stays behind | no click |
-| the CLI (`gitsocial fetch`), RPC | opens the item on the site | opens the item on the site | opens the item on the site |
+| the CLI (`gitsocial fetch`) | opens the item on the site | opens the item on the site | opens the item on the site |
 
 In the TUI, the click opens the view that Enter on the row of the feed opens, and marks the notification read. A summary opens the feed. Back goes to the view before the click. In Ghostty, Terminal and iTerm2, the tab of the TUI comes to the front; in another terminal app, only the app comes to the front. Inside tmux, the click selects the tmux window of the TUI and brings the terminal of the tmux client that was active last to the front, with the same result for each terminal as outside tmux.
 
-A click of `gitsocial fetch` or RPC opens the served site when `gitsocial serve` runs for the workspace, else the `site.url` of the workspace. With neither, the message has no click. A summary, and an item of another repository, open the start page of the site.
+A click of `gitsocial fetch` opens the served site when `gitsocial serve` runs for the workspace, else the `site.url` of the workspace. With neither, the message has no click. A summary, and an item of another repository, open the start page of the site.
 
 Known cases of a click on a message of the TUI:
 
@@ -164,7 +164,7 @@ Each type has this text, for the actor Alice. `S` is the subject and `E` the exc
 - More than three messages give one summary: the title is the count, `5 new notifications`, and the body is the titles of the first three, one on each line, then `and 2 more`.
 - `gitsocial notifications` prints the type, the read state, the title and the time, then the body, the item of an edit, the branch and the tips of a branch notification, and the id.
 
-Each part of a remote text goes through one safe line before it gets to a message or to the terminal. RPC and `--json` return the parts raw, as `Subject`, `Excerpt`, `Phrase` and `Glyph`.
+Each part of a remote text goes through one safe line before it gets to a message or to the terminal. `--json` returns the parts raw, as `Subject`, `Excerpt`, `Phrase` and `Glyph`.
 
 | Step | Safe line |
 |---|---|

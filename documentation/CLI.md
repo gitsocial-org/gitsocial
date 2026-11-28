@@ -266,14 +266,6 @@ gitsocial tui
 
 Keys are in [TUI-KEYS.md](TUI-KEYS.md).
 
-### gitsocial rpc
-
-JSON-RPC over stdio for editor integration. See [RPC.md](RPC.md).
-
-```
-gitsocial rpc
-```
-
 ### gitsocial docs
 
 ```
