@@ -410,7 +410,7 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 		ReviewStateField: cache.ToNullString("approved"),
 	})
 
-	result := GetFeedbackForPR(repoURL, prHash, reviewTestBranch)
+	result := GetFeedbackForPR(repoURL, prHash, reviewTestBranch, nil)
 	if !result.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", result.Error.Message)
 	}
@@ -538,7 +538,7 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 func TestGetFeedbackForPR_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetFeedbackForPR("", "", "")
+	res := GetFeedbackForPR("", "", "", nil)
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -803,7 +803,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	if res := GetPullRequestsWithForks(repoURL, reviewTestBranch, []string{"https://github.com/fork/null-state"}, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the pull request", res)
 	}
-	if res := GetFeedbackForPR(repoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(repoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback", res)
 	}
 	if notifs, err := getFeedbackNotifications(repoURL, "owner@test.com", false); err != nil || len(notifs) != 1 {

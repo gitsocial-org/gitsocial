@@ -31,6 +31,9 @@
   // isVerdict tells if a review-state is a verdict (GITREVIEW.md 1.8): approved or changes-requested, in this case; any other state is a comment.
   function isVerdict(state) { return state === "approved" || state === "changes-requested"; }
 
+  // canReview tells if a feedback of feedbackRepo can give a verdict on a pull request of prRepo (GITREVIEW.md 1.8): the two are one repository, or both are in the trusted set; the strings are repository identities, compared as they are.
+  function canReview(feedbackRepo, prRepo, trusted) { const t = trusted || []; return feedbackRepo === prRepo || (t.includes(feedbackRepo) && t.includes(prRepo)); }
+
   // latestVerdicts maps each reviewer key to the item of the latest review; verdict reads the email, state, time and hash of an item, and the caller passes no retracted review.
   function latestVerdicts(items, verdict) {
     const latest = new Map();
@@ -808,7 +811,7 @@
   const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
-    refTargets, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
+    refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
     compareStrings, itemType, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;

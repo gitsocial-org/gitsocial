@@ -3945,18 +3945,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // loadInteractionCounts builds the cross-branch comment, repost, quote and review tallies keyed by a target's short hash; cached on ctx.
   async function loadInteractionCounts(ctx) {
     if (ctx.interactionCounts) return ctx.interactionCounts;
-    ctx.interactionCounts = await countsFromLanes((ext, withRetracted) => loadExtItemsForCounts(ctx, ext, withRetracted).catch(countsMiss));
+    ctx.interactionCounts = await countsFromLanes((ext, withRetracted) => loadExtItemsForCounts(ctx, ext, withRetracted).catch(countsMiss), loadForkPulls(ctx).then(reviewTrusted));
     return ctx.interactionCounts;
   }
 
-  // countsFromLanes loads the social lane with its retracted items, for a reply-to chain that passes through one, and the review lane without, and tallies them.
-  async function countsFromLanes(load) {
-    const [social, review] = await Promise.all([load("social", true), load("review", false)]);
-    return interactionTallies(social, review);
+  // countsFromLanes loads the social lane with its retracted items, for a reply-to chain that passes through one, and the review lane without, and tallies them with the trusted repositories of reviewTrusted, a value or a promise.
+  async function countsFromLanes(load, trusted) {
+    const [social, review, set] = await Promise.all([load("social", true), load("review", false), trusted]);
+    return interactionTallies(social, review, set);
   }
 
-  // interactionTallies keys the tallies of the resolved social items, a retracted one included with its flag, and of the live review items by the short hash of each target.
-  function interactionTallies(social, review) {
+  // interactionTallies keys the tallies of the resolved social items, a retracted one included with its flag, and of the live review items by the short hash of each target; a verdict counts when GSR.canReview admits it for the trusted repositories.
+  function interactionTallies(social, review, trusted) {
     const counts = new Map();
     const bump = (short, key, n) => {
       if (!short || !n) return;
@@ -3987,12 +3987,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const pr = prOf[i] >= 0 ? set.entries[prOf[i]].hash.slice(0, 12) : named && !laneKeys.has(named) ? named : "";
       if (!pr) return;
       bump(pr, "comments", 1);
+      // The repository of a pull request of another repository is the trusted identity that its reference names, else the URL as written.
+      const repo = prOf[i] >= 0 ? "" : (trusted || []).find((r) => r && GSR.refTarget(ref, r) === named) || ref.slice(0, cut);
       if (!feedbackOf.has(pr)) feedbackOf.set(pr, []);
-      feedbackOf.get(pr).push(it);
+      feedbackOf.get(pr).push(reviewVerdict(it, repo, trusted));
     });
-    for (const [pr, items] of feedbackOf) {
+    for (const [pr, verdicts] of feedbackOf) {
       const r = counts.get(pr);
-      for (const v of GSR.latestVerdicts(items.map(reviewVerdict), (rv) => rv).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
+      for (const v of GSR.latestVerdicts(verdicts, (rv) => rv).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
     }
     return counts;
   }
@@ -4423,15 +4425,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return feedbackPullRequests(reviewItems.includes(fb) ? reviewItems : reviewItems.concat([fb])).get(fb);
   }
 
-  // reviewVerdict reads the reviewer email, review state, time and hash of a review item for GSR.latestVerdicts.
-  function reviewVerdict(it) {
-    return { email: effectiveAuthorEmail(it.commit, it.header), state: (it.header && it.header["review-state"]) || "", time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "" };
+  // reviewTrusted returns the repositories that GSR.canReview trusts on the site: its own, "" as GSR.feedback names it, and the fork of each pull request of the fork area, which a push writes for the registered forks alone.
+  function reviewTrusted(forkPulls) {
+    return [""].concat((forkPulls || []).map((it) => it.fork.repo));
   }
 
-  // reviewSummary adapts the feedback of a pull request to GSR.reviewSummary and names each reviewer chip by the display author of its latest feedback.
-  function reviewSummary(feedbackItems, reviewers) {
+  // reviewVerdict reads the reviewer email, review state, time and hash of a review item of the site for GSR.latestVerdicts; a review that GSR.canReview does not admit for a pull request of prRepo has no state.
+  function reviewVerdict(it, prRepo, trusted) {
+    const state = GSR.canReview("", prRepo || "", trusted) ? (it.header && it.header["review-state"]) || "" : "";
+    return { email: effectiveAuthorEmail(it.commit, it.header), state, time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "" };
+  }
+
+  // reviewSummary adapts the feedback of a pull request of prRepo to GSR.reviewSummary with the trusted repositories of reviewTrusted, and names each reviewer chip by the display author of its latest feedback.
+  function reviewSummary(feedbackItems, reviewers, prRepo, trusted) {
     const declared = typeof reviewers === "string" ? reviewers.split(",") : (reviewers || []);
-    const s = GSR.reviewSummary(feedbackItems.map(reviewVerdict), declared);
+    const s = GSR.reviewSummary(feedbackItems.map((it) => reviewVerdict(it, prRepo, trusted)), declared);
     const names = new Map();
     for (const it of feedbackItems) names.set(GSR.reviewerKey(effectiveAuthorEmail(it.commit, it.header)), effectiveAuthor(it.commit, it.header));
     return Object.assign({}, s, { reviewers: s.reviewers.map((r) => Object.assign({ name: names.get(r.email) || r.email }, r)) });
@@ -4923,7 +4931,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
-    reviewSummary,
+    reviewSummary, reviewTrusted,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,

@@ -68,7 +68,7 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 		headCommit, _ := git.ReadRef(diffCtx.Workdir, diffCtx.Head)
 		hash := extractHashFromID(pr.ID)
 		var feedbacks []review.Feedback
-		fbRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch)
+		fbRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch, review.TrustedRepositories(workdir))
 		if fbRes.Success {
 			feedbacks = fbRes.Data
 		}

@@ -42,9 +42,10 @@ type equalPR struct {
 	Closes       []string
 }
 
-// readEqualPRs reads the pull requests of a repository through GetPullRequests, GetFeedbackForPR and GetPRDetail, and checks that the open filter and the batch summary agree with them.
+// readEqualPRs reads the pull requests of a repository through GetPullRequests, GetFeedbackForPR and GetPRDetail with the repository as the trusted set, and checks that the open filter and the batch summary agree with them.
 func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	t.Helper()
+	trusted := []string{repo}
 	res := GetPullRequests(repo, "", nil, "", 0)
 	if !res.Success {
 		t.Fatalf("GetPullRequests() failed: %s", res.Error.Message)
@@ -53,13 +54,13 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	keys := make([]PRKey, 0, len(res.Data))
 	for _, pr := range res.Data {
 		hash := extractRefHash(pr.ID)
-		detail := GetPRDetail(pr.ID)
+		detail := GetPRDetail(pr.ID, trusted)
 		if !detail.Success {
 			t.Fatalf("GetPRDetail(%s) failed: %s", pr.ID, detail.Error.Message)
 		}
 		got := equalPR{State: string(pr.State), Draft: fmt.Sprint(pr.IsDraft), Feedback: []string{}, Summary: detail.Data.ReviewSummary,
 			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), repo), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), repo)}
-		feedback := GetFeedbackForPR(pr.Repository, hash, pr.Branch)
+		feedback := GetFeedbackForPR(pr.Repository, hash, pr.Branch, trusted)
 		if !feedback.Success {
 			t.Fatalf("GetFeedbackForPR(%s) failed: %s", hash, feedback.Error.Message)
 		}
@@ -70,7 +71,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 		out[hash] = got
 		keys = append(keys, PRKey{RepoURL: pr.Repository, Hash: hash, Branch: pr.Branch, Reviewers: pr.Reviewers})
 	}
-	for hash, s := range GetBatchReviewSummaries(keys) {
+	for hash, s := range GetBatchReviewSummaries(keys, trusted) {
 		if s != out[hash].Summary {
 			t.Errorf("the batch summary of %s is %+v, the detail summary %+v", hash, s, out[hash].Summary)
 		}

@@ -452,8 +452,13 @@ func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
 	return parsed.Repository == workspaceURL
 }
 
-// GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback.
-func GetFeedbackForPR(prRepoURL, prHash, prBranch string) Result[[]Feedback] {
+// GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback: of the rows of one hash, the first that resolve.CanReview admits for the trusted repositories, else the first.
+func GetFeedbackForPR(prRepoURL, prHash, prBranch string, trusted []string) Result[[]Feedback] {
+	return feedbackForPR(prRepoURL, prHash, prBranch, prRepoURL, trusted)
+}
+
+// feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
+func feedbackForPR(prRepoURL, prHash, prBranch, reviewRepo string, trusted []string) Result[[]Feedback] {
 	targets, err := pullRequestTargets([]PRKey{{RepoURL: prRepoURL, Hash: prHash, Branch: prBranch}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
@@ -463,14 +468,16 @@ func GetFeedbackForPR(prRepoURL, prHash, prBranch string) Result[[]Feedback] {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
 	// A registered fork that shares history has each feedback under a second URL.
-	seen := make(map[string]bool, len(items))
+	at := make(map[string]int, len(items))
 	feedback := make([]Feedback, 0, len(items))
 	for _, item := range items {
-		if seen[item.Hash] {
-			continue
+		i, seen := at[item.Hash]
+		if !seen {
+			at[item.Hash] = len(feedback)
+			feedback = append(feedback, reviewItemToFeedback(item))
+		} else if !resolve.CanReview(feedback[i].Repository, reviewRepo, trusted) && resolve.CanReview(item.RepoURL, reviewRepo, trusted) {
+			feedback[i] = reviewItemToFeedback(item)
 		}
-		seen[item.Hash] = true
-		feedback = append(feedback, reviewItemToFeedback(item))
 	}
 	return result.Ok(feedback)
 }

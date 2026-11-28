@@ -1776,7 +1776,7 @@ func siteCountChips(c siteEntryCounts) []sitePageChip {
 	return chips
 }
 
-// siteVerdicts counts the latest verdicts of resolve.ReviewSummary among the live feedback of a pull request's replies.
+// siteVerdicts counts the latest verdicts of resolve.ReviewSummary among the live feedback of a pull request's replies; each message of a page is in the own repository, so each feedback can review.
 func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
 	var live []resolve.Verdict
 	for _, r := range replies {

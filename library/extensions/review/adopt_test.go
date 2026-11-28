@@ -174,7 +174,7 @@ func TestGetReviewSummary_CountsAdoptedOriginal(t *testing.T) {
 		t.Fatalf("AdoptPR: %s", copied.Error.Message)
 	}
 	ref := protocol.ParseRef(copied.Data.ID)
-	if got := GetReviewSummary(copied.Data.Repository, ref.Value, ref.Branch, nil); got.Approved != 1 {
+	if got := GetReviewSummary(copied.Data.Repository, ref.Value, ref.Branch, nil, nil); got.Approved != 1 {
 		t.Errorf("copy approvals = %d, want the original's 1", got.Approved)
 	}
 }
@@ -218,17 +218,17 @@ func adoptedWithApproval(t *testing.T) protocol.ParsedRef {
 // TestGetFeedbackForPR_adoptedNoBranch asserts the feedback of an adopted original counts for the copy when the caller gives no branch.
 func TestGetFeedbackForPR_adoptedNoBranch(t *testing.T) {
 	ref := adoptedWithApproval(t)
-	res := GetFeedbackForPR(ref.Repository, ref.Value, "")
+	res := GetFeedbackForPR(ref.Repository, ref.Value, "", nil)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].ReviewState != ReviewStateApproved {
 		t.Errorf("GetFeedbackForPR = %+v, %+v, want the approval of the original", res.Data, res.Error)
 	}
 }
 
-// TestBatchSummary_equalsDetail asserts the list and the detail summary are equal for an adopted pull request and for a stale feedback.
+// TestBatchSummary_equalsDetail asserts the list and the detail summary are equal for an adopted pull request, for a stale feedback, and for the feedback of a registered fork and of a followed repository, where the version-aware reviews agree.
 func TestBatchSummary_equalsDetail(t *testing.T) {
 	ref := adoptedWithApproval(t)
-	detail := GetReviewSummary(ref.Repository, ref.Value, ref.Branch, nil)
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: ref.Repository, Hash: ref.Value, Branch: ref.Branch}})[ref.Value]
+	detail := GetReviewSummary(ref.Repository, ref.Value, ref.Branch, nil, nil)
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: ref.Repository, Hash: ref.Value, Branch: ref.Branch}}, nil)[ref.Value]
 	if detail.Approved != 1 || batch != detail {
 		t.Errorf("adopted: detail = %+v, batch = %+v, want one approval in each", detail, batch)
 	}
@@ -239,10 +239,62 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000002", "alice@t.com", "approved", ts)
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000003", "bob@t.com", "changes-requested", ts)
 	markStale(t, staleRepo, "5fb0aa000003", reviewTestBranch)
-	detail = GetReviewSummary(staleRepo, prHash, reviewTestBranch, nil)
-	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}})[prHash]
+	detail = GetReviewSummary(staleRepo, prHash, reviewTestBranch, nil, nil)
+	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}}, nil)[prHash]
 	if detail.Approved != 1 || detail.ChangesRequested != 0 || batch != detail {
 		t.Errorf("stale: detail = %+v, batch = %+v, want one approval and no change request in each", detail, batch)
+	}
+	const forkURL, followedURL, trustPR = "https://github.com/test/trust-fork", "https://github.com/test/trust-followed", "5fb0bb000001"
+	dir := initTestRepo(t)
+	homeURL := gitmsg.ResolveRepoURL(dir)
+	if err := gitmsg.AddFork(dir, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	trusted := TrustedRepositories(dir)
+	insertReviewTestCommit(t, homeURL, trustPR)
+	InsertReviewItem(ReviewItem{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	insertTestVerdict(t, forkURL, trustPR, "5fb0bb000002", "alice@t.com", "approved", ts)
+	insertTestVerdict(t, followedURL, trustPR, "5fb0bb000003", "mallory@t.com", "changes-requested", ts)
+	detail = GetReviewSummary(homeURL, trustPR, reviewTestBranch, nil, trusted)
+	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch}}, trusted)[trustPR]
+	if want := (ReviewSummary{Approved: 1, IsApproved: true}); detail != want || batch != detail {
+		t.Errorf("trusted %v: detail = %+v, batch = %+v, want %+v", trusted, detail, batch, want)
+	}
+	reviews := GetVersionAwareReviews(dir, homeURL+"#commit:"+trustPR+"@"+reviewTestBranch)
+	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewerEmail != "alice@t.com" || reviews.Data[0].State != ReviewStateApproved {
+		t.Errorf("GetVersionAwareReviews() = %+v, %+v, want the approval of the registered fork alone", reviews.Data, reviews.Error)
+	}
+}
+
+// TestBatchSummary_trustedForkCases asserts that the list and the detail summary are equal and count a verdict only with the fork in the trusted set: a feedback in the registered fork on the original of an adopted copy, and a feedback of the workspace on a pull request in the registered fork.
+func TestBatchSummary_trustedForkCases(t *testing.T) {
+	alice, pr := registeredForkPR(t, true)
+	homeURL, forkURL, orig := gitmsg.ResolveRepoURL(alice), pr.Repository, protocol.ParseRef(pr.ID)
+	insertKeyFeedback(t, forkURL, forkURL, orig.Value, "5fb0cc000001", "bob@test.com", "approved")
+	copied := AdoptPR(alice, pr.ID)
+	if !copied.Success {
+		t.Fatalf("AdoptPR: %s", copied.Error.Message)
+	}
+	copyRef := protocol.ParseRef(copied.Data.ID)
+	const forkPR = "5fb0cc000011"
+	insertReviewTestCommit(t, forkURL, forkPR)
+	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	insertKeyFeedback(t, homeURL, forkURL, forkPR, "5fb0cc000012", "alice@test.com", "approved")
+	for _, c := range []struct {
+		name string
+		key  PRKey
+	}{{"the fork feedback on the original of a copy", PRKey{RepoURL: copyRef.Repository, Hash: copyRef.Value, Branch: copyRef.Branch}}, {"the workspace feedback on a pull request in the fork", PRKey{RepoURL: forkURL, Hash: forkPR, Branch: reviewTestBranch}}} {
+		for _, trusted := range [][]string{TrustedRepositories(alice), {homeURL}, nil} {
+			want := 0
+			if len(trusted) == 2 {
+				want = 1
+			}
+			detail := GetReviewSummary(c.key.RepoURL, c.key.Hash, c.key.Branch, nil, trusted)
+			batch := GetBatchReviewSummaries([]PRKey{c.key}, trusted)[c.key.Hash]
+			if detail.Approved != want || batch != detail {
+				t.Errorf("%s, trusted %v: detail = %+v, batch = %+v, want %d approvals in each", c.name, trusted, detail, batch, want)
+			}
+		}
 	}
 }
 
@@ -264,9 +316,9 @@ func TestBatchSummary_twoOriginalsWithOneHash(t *testing.T) {
 		return err
 	})
 	keys := []PRKey{{RepoURL: workspace, Hash: "c0a000000001", Branch: reviewTestBranch}, {RepoURL: workspace, Hash: "c0b000000001", Branch: reviewTestBranch}}
-	batch := GetBatchReviewSummaries(keys)
+	batch := GetBatchReviewSummaries(keys, nil)
 	for _, k := range keys {
-		if detail := GetReviewSummary(k.RepoURL, k.Hash, k.Branch, nil); batch[k.Hash] != detail {
+		if detail := GetReviewSummary(k.RepoURL, k.Hash, k.Branch, nil, nil); batch[k.Hash] != detail {
 			t.Errorf("copy %s: batch = %+v, detail = %+v, want them equal", k.Hash, batch[k.Hash], detail)
 		}
 	}

@@ -158,25 +158,34 @@ func RetractFeedback(workdir, feedbackRef string) Result[bool] {
 	return result.Ok(true)
 }
 
-// GetReviewSummary computes the aggregate review state for a pull request.
-func GetReviewSummary(prRepoURL, prHash, prBranch string, reviewers []string) ReviewSummary {
-	res := GetFeedbackForPR(prRepoURL, prHash, prBranch)
+// TrustedRepositories returns the repositories that resolve.CanReview trusts for the workspace: its own repository and each registered fork (GITMSG.md 3.1).
+func TrustedRepositories(workdir string) []string {
+	return append([]string{gitmsg.ResolveRepoURL(workdir)}, gitmsg.GetForks(workdir)...)
+}
+
+// GetReviewSummary computes the aggregate review state for a pull request, with the verdicts of the feedback that resolve.CanReview admits for the trusted repositories.
+func GetReviewSummary(prRepoURL, prHash, prBranch string, reviewers, trusted []string) ReviewSummary {
+	res := GetFeedbackForPR(prRepoURL, prHash, prBranch, trusted)
 	if !res.Success {
 		return ReviewSummary{}
 	}
-	return ComputeReviewSummary(res.Data, reviewers)
+	return ComputeReviewSummary(res.Data, prRepoURL, reviewers, trusted)
 }
 
-// feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts.
-func feedbackVerdict(f Feedback) resolve.Verdict {
-	return resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
+// feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
+func feedbackVerdict(f Feedback, prRepo string, trusted []string) resolve.Verdict {
+	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
+	if !resolve.CanReview(f.Repository, prRepo, trusted) {
+		v.State = ""
+	}
+	return v
 }
 
-// ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice through resolve.ReviewSummary.
-func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary {
+// ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice of a pull request of prRepo through resolve.ReviewSummary.
+func ComputeReviewSummary(feedback []Feedback, prRepo string, reviewers, trusted []string) ReviewSummary {
 	verdicts := make([]resolve.Verdict, len(feedback))
 	for i, f := range feedback {
-		verdicts[i] = feedbackVerdict(f)
+		verdicts[i] = feedbackVerdict(f, prRepo, trusted)
 	}
 	s := resolve.ReviewSummary(verdicts, reviewers)
 	return ReviewSummary{Approved: s.Approved, ChangesRequested: s.ChangesRequested, Pending: s.Pending, IsBlocked: s.IsBlocked, IsApproved: s.IsApproved}
@@ -190,8 +199,8 @@ type PRKey struct {
 	Reviewers []string
 }
 
-// GetBatchReviewSummaries computes the review summaries of several pull requests in one query, with the feedback that GetFeedbackForPR selects.
-func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
+// GetBatchReviewSummaries computes the review summaries of several pull requests in one query, with the feedback that GetFeedbackForPR selects; each row of a feedback is a verdict when resolve.CanReview admits its repository.
+func GetBatchReviewSummaries(keys []PRKey, trusted []string) map[string]ReviewSummary {
 	result := make(map[string]ReviewSummary, len(keys))
 	if len(keys) == 0 {
 		return result
@@ -218,7 +227,7 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 			if err := dbRows.Scan(&target, &prRepo, &repo, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err
 			}
-			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
+			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Repository: repo, Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}
@@ -231,7 +240,7 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 		return result
 	}
 	for _, k := range keys {
-		result[k.Hash] = ComputeReviewSummary(byPR[k.Hash], k.Reviewers)
+		result[k.Hash] = ComputeReviewSummary(byPR[k.Hash], k.RepoURL, k.Reviewers, trusted)
 	}
 	return result
 }

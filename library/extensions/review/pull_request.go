@@ -134,15 +134,15 @@ func pullRequestItem(prRef, repoURL string) (*ReviewItem, error) {
 	return item, nil
 }
 
-// GetPRDetail retrieves a pull request with its review summary and, for a merged or closed one, the author and time of the edit that changed its state, with the merge record of a merge.
-func GetPRDetail(prRef string) Result[PullRequest] {
+// GetPRDetail retrieves a pull request with its review summary for the trusted repositories and, for a merged or closed one, the author and time of the edit that changed its state, with the merge record of a merge.
+func GetPRDetail(prRef string, trusted []string) Result[PullRequest] {
 	res := GetPR(prRef)
 	if !res.Success {
 		return res
 	}
 	pr := res.Data
 	hash := extractRefHash(pr.ID)
-	pr.ReviewSummary = GetReviewSummary(pr.Repository, hash, pr.Branch, pr.Reviewers)
+	pr.ReviewSummary = GetReviewSummary(pr.Repository, hash, pr.Branch, pr.Reviewers, trusted)
 	if pr.State != PRStateMerged && pr.State != PRStateClosed {
 		return result.Ok(pr)
 	}
@@ -419,10 +419,14 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot merge: pull request targets a different repository")
 	}
 
-	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition.
+	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
 	if GetReviewConfig(workdir).RequireReview {
-		summary := GetReviewSummary(existing.RepoURL, existing.Hash, existing.Branch, pr.Reviewers)
-		if !summary.IsApproved {
+		trusted := TrustedRepositories(workdir)
+		feedback := feedbackForPR(existing.RepoURL, existing.Hash, existing.Branch, repoURL, trusted)
+		if !feedback.Success {
+			return result.ErrFrom[PullRequest](feedback.Error)
+		}
+		if !ComputeReviewSummary(feedback.Data, repoURL, pr.Reviewers, trusted).IsApproved {
 			return result.Err[PullRequest]("REVIEW_REQUIRED",
 				"cannot merge: require-review is on and the pull request is not approved")
 		}

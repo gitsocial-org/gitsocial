@@ -208,7 +208,7 @@ type VersionAwareReview struct {
 	Stale           bool        `json:"stale"`
 }
 
-// GetVersionAwareReviews computes per-reviewer review staleness against PR versions.
+// GetVersionAwareReviews computes per-reviewer review staleness against PR versions, with the verdicts that resolve.CanReview admits for the trusted repositories of the workdir.
 func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] {
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	vRes := GetPRVersions(prRef, workspaceURL)
@@ -226,7 +226,8 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 		return result.ErrFrom[[]VersionAwareReview](prRes.Error)
 	}
 	pr := prRes.Data
-	feedbackRes := GetFeedbackForPR(pr.Repository, extractHashFromID(pr.ID), pr.Branch)
+	trusted := TrustedRepositories(workdir)
+	feedbackRes := GetFeedbackForPR(pr.Repository, extractHashFromID(pr.ID), pr.Branch, trusted)
 	if !feedbackRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}
@@ -235,7 +236,8 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 	latestHeadTip := versions[currentVersion].HeadTip
 
 	var reviews []VersionAwareReview
-	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, feedbackVerdict) {
+	verdict := func(f Feedback) resolve.Verdict { return feedbackVerdict(f, pr.Repository, trusted) }
+	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, verdict) {
 		// Find which version was current when feedback was given
 		reviewedVersion := 0
 		for i, v := range versions {

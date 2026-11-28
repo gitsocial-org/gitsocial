@@ -422,7 +422,7 @@ func (v *prsView) loadPRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(keys)
+		summaries := review.GetBatchReviewSummaries(keys, review.TrustedRepositories(workdir))
 		for i := range prs {
 			hash := extractHashFromID(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
@@ -463,7 +463,7 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(keys)
+		summaries := review.GetBatchReviewSummaries(keys, review.TrustedRepositories(workdir))
 		for i := range prs {
 			hash := extractHashFromID(prs[i].ID)
 			if s, ok := summaries[hash]; ok {

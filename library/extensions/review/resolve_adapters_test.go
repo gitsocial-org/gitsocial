@@ -40,14 +40,31 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	reviewers := []string{"alice@t.com", "bob@t.com", "carol@t.com"}
 	want := ReviewSummary{Approved: 1, ChangesRequested: 1, Pending: 1, IsBlocked: true}
 	for _, repo := range []string{reviewTestRepoURL, mirrorURL} {
-		if res := GetFeedbackForPR(repo, prHash, reviewTestBranch); !res.Success || len(res.Data) != 2 {
+		if res := GetFeedbackForPR(repo, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 2 {
 			t.Errorf("GetFeedbackForPR(%s) = %d rows, want 2", repo, len(res.Data))
 		}
-		detail := GetReviewSummary(repo, prHash, reviewTestBranch, reviewers)
-		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Reviewers: reviewers}})[prHash]
+		detail := GetReviewSummary(repo, prHash, reviewTestBranch, reviewers, nil)
+		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Reviewers: reviewers}}, nil)[prHash]
 		if detail != want || batch != want {
 			t.Errorf("%s: detail = %+v, batch = %+v, want %+v", repo, detail, batch, want)
 		}
+	}
+	const forkURL, followedURL, forkPR = "https://github.com/test/fork", "https://github.com/test/followed", "0e0c00000011"
+	insertReviewTestCommit(t, reviewTestRepoURL, forkPR)
+	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+		t.Fatal(err)
+	}
+	insertTestVerdict(t, forkURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
+	insertTestVerdict(t, followedURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
+	trusted := []string{reviewTestRepoURL, forkURL}
+	if res := GetFeedbackForPR(reviewTestRepoURL, forkPR, reviewTestBranch, trusted); !res.Success || len(res.Data) != 1 || res.Data[0].Repository != forkURL {
+		t.Errorf("GetFeedbackForPR() of a feedback under a trusted and a followed URL = %+v, want the row of %s", res.Data, forkURL)
+	}
+	want = ReviewSummary{Approved: 1, IsApproved: true}
+	detail := GetReviewSummary(reviewTestRepoURL, forkPR, reviewTestBranch, nil, trusted)
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: reviewTestRepoURL, Hash: forkPR, Branch: reviewTestBranch}}, trusted)[forkPR]
+	if detail != want || batch != want {
+		t.Errorf("a feedback under a trusted and a followed URL: detail = %+v, batch = %+v, want %+v", detail, batch, want)
 	}
 }
 
@@ -56,11 +73,11 @@ func TestMergePR_foreignFeedbackDoesNotApprove(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
 	repo, ref := gitmsg.ResolveRepoURL(dir), protocol.ParseRef(prID)
 	insertKeyFeedback(t, "https://github.com/test/foreign", "https://github.com/test/third", ref.Value, "0e0d00000001", "mallory@t.com", "approved")
-	if res := GetFeedbackForPR(repo, ref.Value, ref.Branch); !res.Success || len(res.Data) != 0 {
+	if res := GetFeedbackForPR(repo, ref.Value, ref.Branch, nil); !res.Success || len(res.Data) != 0 {
 		t.Errorf("GetFeedbackForPR = %+v, want no feedback", res.Data)
 	}
-	detail := GetReviewSummary(repo, ref.Value, ref.Branch, nil)
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repo, Hash: ref.Value, Branch: ref.Branch}})[ref.Value]
+	detail := GetReviewSummary(repo, ref.Value, ref.Branch, nil, nil)
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repo, Hash: ref.Value, Branch: ref.Branch}}, nil)[ref.Value]
 	if detail.Approved != 0 || batch.Approved != 0 {
 		t.Errorf("detail = %+v, batch = %+v, want no approval", detail, batch)
 	}
@@ -69,17 +86,74 @@ func TestMergePR_foreignFeedbackDoesNotApprove(t *testing.T) {
 	}
 }
 
-// TestGetFeedbackForPR_ownURLCounts checks that a feedback that names the repository of the pull request by its full URL counts, from any repository.
+// TestMergePR_untrustedRepositoryHasNoVerdict checks that with require-review on, an approval of a repository that is not trusted does not permit the merge, and a change request of it does not block.
+func TestMergePR_untrustedRepositoryHasNoVerdict(t *testing.T) {
+	dir, prID := requireReviewPR(t, nil)
+	ref := protocol.ParseRef(prID)
+	const followedURL = "https://github.com/test/followed"
+	insertKeyFeedback(t, followedURL, followedURL, ref.Value, "0e1000000001", "mallory@t.com", "approved")
+	if res := MergePR(dir, prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+		t.Fatalf("MergePR() with an approval of a repository that is not trusted = %+v, want REVIEW_REQUIRED", res)
+	}
+	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
+	}
+	insertKeyFeedback(t, followedURL, followedURL, ref.Value, "0e1000000002", "trent@t.com", "changes-requested")
+	if res := MergePR(dir, prID, MergeStrategyFF); !res.Success {
+		t.Errorf("MergePR() with an own approval and a change request of a repository that is not trusted = %+v, want a merge", res.Error)
+	}
+}
+
+// TestMergePR_registeredForkApproves checks that with require-review on, an approval of a registered fork permits the merge.
+func TestMergePR_registeredForkApproves(t *testing.T) {
+	dir, prID := requireReviewPR(t, nil)
+	ref := protocol.ParseRef(prID)
+	const forkURL = "https://github.com/test/fork"
+	if err := gitmsg.AddFork(dir, forkURL); err != nil {
+		t.Fatalf("AddFork() error = %v", err)
+	}
+	insertKeyFeedback(t, forkURL, forkURL, ref.Value, "0e1100000001", "fay@t.com", "approved")
+	if res := MergePR(dir, prID, MergeStrategyFF); !res.Success {
+		t.Errorf("MergePR() with an approval of a registered fork = %+v, want a merge", res.Error)
+	}
+}
+
+// TestMergePR_unregisteredForkCannotApproveItself checks that with require-review on, the approval of a fork that is not registered, on its own pull request, does not permit the merge, and that the same feedback commit under the workspace URL does.
+func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
+	alice, pr := registeredForkPR(t, false)
+	if err := SaveReviewConfig(alice, ReviewConfig{RequireReview: true}); err != nil {
+		t.Fatal(err)
+	}
+	ref := protocol.ParseRef(pr.ID)
+	insertKeyFeedback(t, pr.Repository, pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
+	if res := MergePR(alice, pr.ID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+		t.Fatalf("MergePR() with the approval of an unregistered fork on its own pull request = %+v, want REVIEW_REQUIRED", res)
+	}
+	insertKeyFeedback(t, gitmsg.ResolveRepoURL(alice), pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
+	if res := MergePR(alice, pr.ID, MergeStrategyFF); !res.Success && res.Error.Code == "REVIEW_REQUIRED" {
+		t.Errorf("MergePR() with the same approval also under the workspace URL = %+v, want no REVIEW_REQUIRED", res.Error)
+	}
+}
+
+// TestGetFeedbackForPR_ownURLCounts checks that a feedback that names the repository of the pull request by its full URL is listed from any repository, and that its verdict counts when its repository is trusted.
 func TestGetFeedbackForPR_ownURLCounts(t *testing.T) {
 	setupTestDB(t)
-	const prHash = "0e0e00000001"
+	const forkURL, prHash = "https://github.com/test/fork", "0e0e00000001"
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
 	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
 		t.Fatal(err)
 	}
-	insertKeyFeedback(t, "https://github.com/test/fork", reviewTestRepoURL, prHash, "0e0e00000002", "alice@t.com", "approved")
-	if got := GetReviewSummary(reviewTestRepoURL, prHash, reviewTestBranch, nil); got.Approved != 1 {
-		t.Errorf("summary = %+v, want the approval that names the repository of the pull request", got)
+	insertKeyFeedback(t, forkURL, reviewTestRepoURL, prHash, "0e0e00000002", "alice@t.com", "approved")
+	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
+		t.Errorf("GetFeedbackForPR() = %+v, want the feedback that names the repository of the pull request", res.Data)
+	}
+	for _, c := range []struct {
+		trusted []string
+		want    int
+	}{{nil, 0}, {[]string{reviewTestRepoURL, forkURL}, 1}} {
+		if got := GetReviewSummary(reviewTestRepoURL, prHash, reviewTestBranch, nil, c.trusted); got.Approved != c.want {
+			t.Errorf("trusted %v: summary = %+v, want %d approvals", c.trusted, got, c.want)
+		}
 	}
 }
 
@@ -102,7 +176,7 @@ func TestProcessReviewCommit_typelessIsPullRequest(t *testing.T) {
 	if n, err := CountPullRequests(reviewTestRepoURL, []string{string(PRStateOpen)}); err != nil || n != 1 {
 		t.Errorf("CountPullRequests(open) = %d, %v, want 1", n, err)
 	}
-	if got := GetReviewSummary(reviewTestRepoURL, pr, reviewTestBranch, nil); got.Approved != 1 {
+	if got := GetReviewSummary(reviewTestRepoURL, pr, reviewTestBranch, nil, nil); got.Approved != 1 {
 		t.Errorf("summary = %+v, want the approval whose reference has a plus in its branch", got)
 	}
 }
@@ -126,7 +200,7 @@ func TestGetPRDetail_summaryAndStateChange(t *testing.T) {
 	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
-	open := GetPRDetail(prID)
+	open := GetPRDetail(prID, nil)
 	if !open.Success || open.Data.ReviewSummary != (ReviewSummary{Approved: 1, Pending: 1}) || open.Data.MergedBy != nil {
 		t.Fatalf("GetPRDetail() of the open pull request = %+v, want one approval, one pending reviewer and no merge author", open.Data)
 	}
@@ -136,7 +210,7 @@ func TestGetPRDetail_summaryAndStateChange(t *testing.T) {
 	if res := MergePR(dir, prID, MergeStrategyFF); !res.Success {
 		t.Fatalf("MergePR() failed: %s", res.Error.Message)
 	}
-	merged := GetPRDetail(prID)
+	merged := GetPRDetail(prID, nil)
 	if !merged.Success || merged.Data.MergedBy == nil || merged.Data.MergedBy.Email != "test@test.com" || merged.Data.MergedAt.IsZero() || merged.Data.MergeHead == "" || merged.Data.ClosedBy != nil {
 		t.Errorf("GetPRDetail() of the merged pull request = %+v, want the merge author, its time and the merge record", merged.Data)
 	}

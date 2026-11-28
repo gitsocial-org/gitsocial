@@ -41,6 +41,11 @@ func IsVerdict(state string) bool {
 	return state == "approved" || state == "changes-requested"
 }
 
+// CanReview reports whether a feedback of feedbackRepo can give a verdict on a pull request of prRepo (GITREVIEW.md 1.8): the two are one repository, or both are in the trusted set; the strings are repository identities, compared as they are.
+func CanReview(feedbackRepo, prRepo string, trusted []string) bool {
+	return feedbackRepo == prRepo || slices.Contains(trusted, feedbackRepo) && slices.Contains(trusted, prRepo)
+}
+
 // LatestVerdicts keeps, for each reviewer key, the item of the latest review; the caller does not pass a retracted review.
 func LatestVerdicts[T any](items []T, verdict func(T) Verdict) map[string]T {
 	latest := map[string]T{}

@@ -338,7 +338,8 @@ func newReviewPRShowCmd() *cobra.Command {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.GetPRDetail(args[0])
+			trusted := review.TrustedRepositories(cfg.WorkDir)
+			result := review.GetPRDetail(args[0], trusted)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -373,7 +374,7 @@ func newReviewPRShowCmd() *cobra.Command {
 				}
 
 				// Show feedback
-				feedbackResult := review.GetFeedbackForPR(pr.Repository, extractHash(pr.ID), pr.Branch)
+				feedbackResult := review.GetFeedbackForPR(pr.Repository, extractHash(pr.ID), pr.Branch, trusted)
 				if feedbackResult.Success && len(feedbackResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout())
 					fmt.Fprintln(cmd.OutOrStdout(), "Feedback:")
@@ -468,7 +469,7 @@ func newReviewPREditCmd() *cobra.Command {
 				return exit(ExitError)
 			}
 			// Only the detail reader fills the summary and the merge or close author.
-			if detail := review.GetPRDetail(result.Data.ID); detail.Success {
+			if detail := review.GetPRDetail(result.Data.ID, review.TrustedRepositories(cfg.WorkDir)); detail.Success {
 				result = detail
 			}
 

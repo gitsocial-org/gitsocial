@@ -293,6 +293,16 @@ async function main() {
   await tick(80);
   eq(findClass(typelessPR, "review-summary-line").map(text), ["1 approved · 0 changes requested · 1 pending"], "a pull request with no type has its Reviews section, with a declared reviewer with no review pending");
   ok(text(typelessPR).indexOf("records no base or head tip") !== -1, "a pull request with no type has its Changes section", text(typelessPR));
+  const FORK_REPO = "https://example.com/fork";
+  commit("b5", "b6", 1750001294, "Fine from here", { ext: "review", type: "feedback", "pull-request": FORK_REPO + "#commit:" + short("5f") + "@gitmsg/review", "review-state": "approved" });
+  const forkPulls = GS.forkPullItems({ version: 1, items: [{ sha: sha("5f"), author: "Eve", email: "eve@example.com", ts: 1750001400, header: 'GitMsg: v="0.1.0" ext="review" type="pull-request" state="open" base="#branch:main" head="#branch:feature"', subject: "From the fork", repo: FORK_REPO }] });
+  const trustCtx = Object.assign({}, prCtx, { walks: { forkPulls: Promise.resolve(forkPulls) }, refMisses: new Set(), interactionCounts: undefined, manifest: Promise.resolve({
+    "refs/heads/gitmsg/review": sha("b5"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("ac"),
+  }) });
+  eq(((await GS.loadInteractionCounts(trustCtx)).get(short("5f")) || {}).approved, 1, "loadInteractionCounts counts the approval of a pull request of the fork area with the trusted repositories of reviewTrusted");
+  const trustedDetail = (await GS.itemDetail(trustCtx, sha("5f"), "gitmsg/review"))[0];
+  await tick(80);
+  eq(findClass(trustedDetail, "review-summary-line").map(text), ["1 approved · 0 changes requested · 0 pendingready to merge"], "the detail of a pull request of the fork area counts its approval with the trusted repositories of reviewTrusted");
 
   console.log("=== the trailer rows link their refs ===");
   const ddLinks = (node) => findTag(findTag(node, "dl")[0], "dd").map((dd) => findTag(dd, "a").map((a) => a.getAttribute("href")).join(",") || textOf(dd));

@@ -171,9 +171,16 @@ const splitOf = (pr) => { const f = GS.prFeedback(reviewItems, byShortRv.get(pr)
 eq([splitOf(RP), splitOf(CP)], [[["fd0000000001"], []], [[], ["fd0000000004"]]], "prFeedback splits the feedback with a file from the rest");
 const rs = GS.reviewSummary(GS.prFeedback(reviewItems, byShortRv.get(RP)).all, "bob@example.com,carol@example.com");
 eq([rs.approved, rs.pending, rs.isApproved, rs.reviewers.map((r) => r.name + " " + r.email + " " + r.state)], [1, 1, false, ["Bob bob@example.com approved"]], "reviewSummary passes the declared reviewers of the field to GSR.reviewSummary, keeps its result and names each chip");
-const rvTallies = GS.interactionTallies([], reviewItems);
+const OTHER = "https://example.com/other/app";
+const rvTallies = GS.interactionTallies([], reviewItems, ["", OTHER]);
 eq([(rvTallies.get(RP) || {}).comments, (rvTallies.get(RP) || {}).changesRequested, (rvTallies.get(CP) || {}).changesRequested, (rvTallies.get("0e0000000001") || {}).approved],
-  [1, 0, 1, 1], "interactionTallies counts the feedback of GSR.feedback, the original of a copy for the copy, and a pull request of another repository under its hash");
+  [1, 0, 1, 1], "interactionTallies counts the feedback of GSR.feedback, the original of a copy for the copy, and a pull request of a trusted repository under its hash");
+const untrusted = GS.interactionTallies([], reviewItems, [""]).get("0e0000000001") || {};
+eq([untrusted.comments, untrusted.approved], [1, 0], "interactionTallies counts a feedback on a pull request of a repository that GSR.canReview does not trust as a reply with no verdict");
+const forkFeedback = GS.prFeedback(reviewItems, forkPull).all;
+const forkSummary = (trusted) => { const s = GS.reviewSummary(forkFeedback, "", FORK, trusted); return [s.changesRequested, s.reviewers.map((r) => r.email + " " + r.state)]; };
+eq([forkSummary(GS.reviewTrusted([forkPull])), forkSummary(GS.reviewTrusted([]))], [[1, ["erin@example.com changes-requested"]], [0, ["erin@example.com commented"]]],
+  "reviewSummary counts the verdict on a fork pull request when reviewTrusted names the fork of the fork area, and reads it as a comment when it does not");
 const hunksBySide = [{ lines: [{ op: "eq", oldN: 1, newN: 1, line: "a" }, { op: "add", oldN: null, newN: 2, line: "b" }, { op: "del", oldN: 2, newN: null, line: "c" }] }];
 const anchored = GS.anchorFeedback([{ header: { file: "x", "old-line": "2" } }, { header: { file: "x", "new-line": "0", "old-line": "1" } }, { header: { file: "x", "new-line": "2x" } }, { header: { file: "x", "new-line": "2" } }, { header: { file: "x", "new-line": "99" } }], hunksBySide);
 eq([[...anchored.byKey.keys()], anchored.offscreen.length], [["o2", "o1", "n2"], 2], "anchorFeedback keys by GSR.anchor and GSR.diffLineKeys: an old line, a new line of 0 and a new line; a line that is no number and a line that no hunk shows offscreen");

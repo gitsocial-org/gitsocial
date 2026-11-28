@@ -109,6 +109,7 @@ function adapters(GSR) {
     LaneValue: (i) => GSR.laneValue(i.fields, i.author, i.field),
     LaneOrder: (i) => GSR.laneOrder(i.values, i.field),
     RefTargets: (i) => GSR.refTargets(i.value, i.repo || ""),
+    CanReview: (i) => GSR.canReview(i.feedbackRepo, i.prRepo, i.trusted),
     ReviewSummary: (i) => GSR.reviewSummary(i.feedback, i.reviewers),
     IsDraft: (i) => GSR.isDraft(i.state, i.draft),
     PullRequestRef: (i) => GSR.pullRequestRef(i.ref),

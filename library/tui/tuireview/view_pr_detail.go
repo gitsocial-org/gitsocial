@@ -118,7 +118,8 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			}
 			unpushedCh <- unpushed
 		}()
-		res := review.GetPRDetail(prID)
+		trusted := review.TrustedRepositories(workdir)
+		res := review.GetPRDetail(prID, trusted)
 		if !res.Success {
 			return prDetailLoadedMsg{}
 		}
@@ -130,7 +131,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			reviewComments map[int][]social.Post
 			prComments     []social.Post
 		)
-		reviewsRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch)
+		reviewsRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch, trusted)
 		if reviewsRes.Success {
 			reviews = reviewsRes.Data
 		}

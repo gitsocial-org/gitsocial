@@ -483,7 +483,7 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 			tip = now
 		}
 	}
-	detail := GetPRDetail(pr.Data.ID)
+	detail := GetPRDetail(pr.Data.ID, nil)
 	if !detail.Success || detail.Data.ReviewSummary.Approved != 1 {
 		t.Errorf("summary after the refused writes = %+v, want the approval kept", detail.Data.ReviewSummary)
 	}

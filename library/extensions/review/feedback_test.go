@@ -294,7 +294,7 @@ func TestGetReviewSummary(t *testing.T) {
 		ReviewStateField: cache.ToNullString("changes-requested"),
 	})
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"})
+	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"}, nil)
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1", summary.Approved)
 	}
@@ -318,7 +318,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	summary := GetReviewSummary("url", "hash", "branch", nil)
+	summary := GetReviewSummary("url", "hash", "branch", nil, nil)
 	if summary.Approved != 0 {
 		t.Error("should return empty summary when cache is not open")
 	}
@@ -326,7 +326,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 
 func TestGetReviewSummary_noFeedback(t *testing.T) {
 	setupTestDB(t)
-	summary := GetReviewSummary(reviewTestRepoURL, "nonexistent", reviewTestBranch, nil)
+	summary := GetReviewSummary(reviewTestRepoURL, "nonexistent", reviewTestBranch, nil, nil)
 	if summary.Approved != 0 || summary.ChangesRequested != 0 || summary.Pending != 0 {
 		t.Error("should be empty summary")
 	}
@@ -355,7 +355,7 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"a@t.com", "b@t.com"})
+	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"a@t.com", "b@t.com"}, nil)
 	if !summary.IsApproved {
 		t.Error("IsApproved should be true when all reviewers approved")
 	}
@@ -396,7 +396,7 @@ func TestGetReviewSummary_feedbackWithNoReviewState(t *testing.T) {
 		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
 	})
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"})
+	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"}, nil)
 	if summary.Approved != 0 {
 		t.Errorf("Approved = %d, want 0 (no review-state feedback)", summary.Approved)
 	}
@@ -431,7 +431,7 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@t.com"})
+	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@t.com"}, nil)
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1 (latest state wins)", summary.Approved)
 	}
@@ -502,11 +502,11 @@ func TestReviewSummary_editedVerdict(t *testing.T) {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil, nil)
 	if summary.Approved != 1 || summary.ChangesRequested != 0 {
 		t.Errorf("summary = %+v, want one approval and no change request", summary)
 	}
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}}, nil)
 	if got := batch[prHash]; got.Approved != 1 || got.ChangesRequested != 0 {
 		t.Errorf("batch summary = %+v, want one approval and no change request", got)
 	}
@@ -540,8 +540,8 @@ func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 		for _, state := range order {
 			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
 		}
-		detail := GetReviewSummary(repoURL, prHash, reviewTestBranch, nil)
-		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}})[prHash]
+		detail := GetReviewSummary(repoURL, prHash, reviewTestBranch, nil, nil)
+		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}}, nil)[prHash]
 		for name, got := range map[string]ReviewSummary{"detail": detail, "batch": batch} {
 			if got.ChangesRequested != 1 || got.Approved != 0 || !got.IsBlocked {
 				t.Errorf("order %v: %s summary = %+v, want the change request of the higher hash", order, name, got)
@@ -590,11 +590,11 @@ func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil, nil)
 	if !summary.IsBlocked || summary.Approved != 0 {
 		t.Errorf("summary = %+v, want the later review of the first version time to block", summary)
 	}
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}}, nil)
 	if got := batch[prHash]; !got.IsBlocked || got.Approved != 0 {
 		t.Errorf("batch summary = %+v, want blocked", got)
 	}
@@ -614,19 +614,19 @@ func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
 			ReviewStateField: cache.ToNullString("approved"),
 		})
 	}
-	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR = %d rows (%+v), want 1", len(res.Data), res.Error)
 	}
 }
 
-// TestGetFeedbackForPR_matchesByHash checks that a feedback under another repository URL with a relative reference to the same hash counts.
+// TestGetFeedbackForPR_matchesByHash checks that a feedback under another repository URL with a relative reference to the same hash is listed.
 func TestGetFeedbackForPR_matchesByHash(t *testing.T) {
 	setupTestDB(t)
 	const otherURL, prHash, fbHash = "https://github.com/test/other", "0e0b00000001", "0e0b00000002"
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
 	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
 	insertTestVerdict(t, otherURL, prHash, fbHash, "alice@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
-	res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch)
+	res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Repository != otherURL {
 		t.Errorf("GetFeedbackForPR = %+v, %+v, want the feedback of %s", res.Data, res.Error, otherURL)
 	}

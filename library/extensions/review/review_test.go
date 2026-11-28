@@ -100,7 +100,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 		}
 	}
 	prRef := protocol.ParseRef(created.Data.ID)
-	reviews := GetFeedbackForPR(prRef.Repository, prRef.Value, prRef.Branch)
+	reviews := GetFeedbackForPR(prRef.Repository, prRef.Value, prRef.Branch, nil)
 	if !reviews.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", reviews.Error.Message)
 	}

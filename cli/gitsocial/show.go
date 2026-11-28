@@ -105,7 +105,7 @@ func ambiguousHashes(hits []cache.ExtensionHit) (string, string) {
 func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit cache.ExtensionHit) (bool, error) {
 	switch hit.Extension {
 	case "review":
-		res := review.GetPRDetail(protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
+		res := review.GetPRDetail(protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch), review.TrustedRepositories(cfg.WorkDir))
 		if !res.Success {
 			return false, nil
 		}
@@ -145,7 +145,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 
 // showReview displays a pull request if the ref matches.
 func showReview(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
-	prResult := review.GetPRDetail(ref)
+	prResult := review.GetPRDetail(ref, review.TrustedRepositories(cfg.WorkDir))
 	if !prResult.Success {
 		return false, nil
 	}

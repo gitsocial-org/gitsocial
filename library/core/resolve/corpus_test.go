@@ -353,6 +353,15 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return IsVerdict(in.State), err
 		},
+		"CanReview": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				FeedbackRepo string   `json:"feedbackRepo"`
+				PRRepo       string   `json:"prRepo"`
+				Trusted      []string `json:"trusted"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return CanReview(in.FeedbackRepo, in.PRRepo, in.Trusted), err
+		},
 		"IsDraft": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				State string `json:"state"`
