@@ -354,30 +354,6 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 	return data, nil
 }
 
-// GetSBOMDetails resolves a release and returns its SBOM summary.
-func GetSBOMDetails(workdir, releaseRef string) Result[SBOMSummary] {
-	res := GetSingleRelease(releaseRef)
-	if !res.Success {
-		return result.ErrFrom[SBOMSummary](res.Error)
-	}
-	rel := res.Data
-	if rel.SBOM == "" {
-		return result.Err[SBOMSummary]("NO_SBOM", "release has no SBOM")
-	}
-	if rel.Version == "" {
-		return result.Err[SBOMSummary]("NO_VERSION", "release has no version: set it with gitsocial release edit --version")
-	}
-	repoURL := rel.Repository
-	if repoURL == "" {
-		repoURL = "."
-	}
-	summary, err := GetSBOMSummary(workdir, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
-	if err != nil {
-		return result.Err[SBOMSummary]("SBOM_FAILED", err.Error())
-	}
-	return result.Ok(*summary)
-}
-
 // GetSBOMRaw returns the raw SBOM file content from the artifact ref.
 func GetSBOMRaw(workdir, version, sbomFilename string) Result[string] {
 	ref := "refs/gitmsg/release/" + version + "/artifacts"

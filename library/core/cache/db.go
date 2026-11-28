@@ -536,22 +536,6 @@ func readUserVersion(dbPath string) (int, bool) {
 	return version, true
 }
 
-// Close runs PRAGMA optimize (so the next Open starts with fresh planner
-// stats) and closes the database connection.
-func Close() error {
-	mu.Lock()
-	defer mu.Unlock()
-	d := dbPtr.Swap(nil)
-	if d == nil {
-		return nil
-	}
-	_, _ = d.Exec("PRAGMA optimize")
-	err := d.Close()
-	closeLock(poolLock)
-	poolLock = nil
-	return err
-}
-
 // Reset closes the database and resets singleton state for testing.
 func Reset() {
 	mu.Lock()

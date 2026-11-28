@@ -289,7 +289,7 @@ func TestRetractRelease(t *testing.T) {
 }
 
 // TestRetractRelease_readsRetractedWithoutSync reads the release back with no
-// fetch and no workspace sync, the way an RPC session does.
+// fetch and no workspace sync.
 func TestRetractRelease_readsRetractedWithoutSync(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)

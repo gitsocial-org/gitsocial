@@ -278,48 +278,6 @@ func TestGetDiff_noDiff(t *testing.T) {
 	}
 }
 
-func TestGetFileDiff(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("aaa\n"), 0644)
-	os.WriteFile(filepath.Join(dir, "b.txt"), []byte("bbb\n"), 0644)
-	ExecGit(dir, []string{"add", "."})
-	ExecGit(dir, []string{"commit", "-m", "add files"})
-	base, _ := ReadRef(dir, "HEAD")
-
-	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("aaa modified\n"), 0644)
-	os.WriteFile(filepath.Join(dir, "b.txt"), []byte("bbb modified\n"), 0644)
-	ExecGit(dir, []string{"add", "."})
-	ExecGit(dir, []string{"commit", "-m", "modify files"})
-	head, _ := ReadRef(dir, "HEAD")
-
-	diff, err := GetFileDiff(dir, base, head, "a.txt")
-	if err != nil {
-		t.Fatalf("GetFileDiff() error = %v", err)
-	}
-	if diff == nil {
-		t.Fatal("GetFileDiff() returned nil")
-	}
-	if diff.NewPath != "a.txt" {
-		t.Errorf("NewPath = %q, want a.txt", diff.NewPath)
-	}
-}
-
-func TestGetFileDiff_noDiff(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-	head, _ := ReadRef(dir, "HEAD")
-
-	diff, err := GetFileDiff(dir, head, head, "nonexistent.txt")
-	if err != nil {
-		t.Fatalf("GetFileDiff() error = %v", err)
-	}
-	if diff != nil {
-		t.Error("GetFileDiff() should return nil for no diff")
-	}
-}
-
 func TestGetFileContent(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -387,16 +345,6 @@ func TestGetDiff_error(t *testing.T) {
 	_, err := GetDiff(dir, "nonexistent1", "nonexistent2")
 	if err == nil {
 		t.Error("GetDiff should error for invalid refs")
-	}
-}
-
-func TestGetFileDiff_error(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	_, err := GetFileDiff(dir, "nonexistent1", "nonexistent2", "file.txt")
-	if err == nil {
-		t.Error("GetFileDiff should error for invalid refs")
 	}
 }
 

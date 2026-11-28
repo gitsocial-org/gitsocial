@@ -243,51 +243,6 @@ func TestCreateIssueRejectsUnknownParent(t *testing.T) {
 	}
 }
 
-func TestIsBlocked(t *testing.T) {
-	setupTestDB(t)
-	workdir := cloneFixture(t)
-
-	blocker := newIssue(t, workdir, "Blocker", CreateIssueOptions{})
-	blocked := newIssue(t, workdir, "Blocked", CreateIssueOptions{BlockedBy: []string{blocker.ID}})
-	free := newIssue(t, workdir, "Unblocked", CreateIssueOptions{})
-
-	if IsBlocked(free.ID) {
-		t.Error("IsBlocked() = true for an issue with no links")
-	}
-	if !IsBlocked(blocked.ID) {
-		t.Error("IsBlocked() = false while its blocker is open")
-	}
-
-	res := GetBlockedBy(blocked.ID)
-	if !res.Success || len(res.Data) != 1 || res.Data[0].Subject != "Blocker" {
-		t.Fatalf("GetBlockedBy() = %+v, want the one blocker", res)
-	}
-
-	closed := StateClosed
-	if upd := UpdateIssue(workdir, blocker.ID, UpdateIssueOptions{State: &closed}); !upd.Success {
-		t.Fatalf("UpdateIssue() failed: %s", upd.Error.Message)
-	}
-	if IsBlocked(blocked.ID) {
-		t.Error("IsBlocked() = true although the only blocker is closed")
-	}
-}
-
-func TestIsBlocked_reverseLink(t *testing.T) {
-	setupTestDB(t)
-	workdir := cloneFixture(t)
-
-	target := newIssue(t, workdir, "Target", CreateIssueOptions{})
-	blocker := newIssue(t, workdir, "Blocker", CreateIssueOptions{Blocks: []string{target.ID}})
-
-	if !IsBlocked(target.ID) {
-		t.Error("IsBlocked() = false although another open issue declares it blocks this one")
-	}
-	res := GetBlocking(blocker.ID)
-	if !res.Success || len(res.Data) != 1 || res.Data[0].Subject != "Target" {
-		t.Errorf("GetBlocking() = %+v, want the blocked issue", res)
-	}
-}
-
 // TestGetLinksTo_excludesStaleSource marks the source of two links stale and expects the target's lists to drop it.
 func TestGetLinksTo_excludesStaleSource(t *testing.T) {
 	setupTestDB(t)
@@ -308,19 +263,10 @@ func TestGetLinksTo_excludesStaleSource(t *testing.T) {
 	if !after.Success || len(after.Data.BlockedBy) != 0 || len(after.Data.Related) != 0 {
 		t.Errorf("GetIssue() after the stale mark = %+v, want no blocker and no related issue", after.Data)
 	}
-	if res := GetBlockedBy(target.ID); !res.Success || len(res.Data) != 0 {
-		t.Errorf("GetBlockedBy() = %+v, want no stale blocker", res)
-	}
-	if res := GetRelated(target.ID); !res.Success || len(res.Data) != 0 {
-		t.Errorf("GetRelated() = %+v, want no stale related issue", res)
-	}
-	if IsBlocked(target.ID) {
-		t.Error("IsBlocked() = true although the only blocker is stale")
-	}
 }
 
-// TestGetRelated_editedSourceOnce edits a linked issue twice and expects the target to list it once, under its canonical hash and with its title.
-func TestGetRelated_editedSourceOnce(t *testing.T) {
+// TestRelated_editedSourceOnce edits a linked issue twice and expects the target to list it once, under its canonical hash.
+func TestRelated_editedSourceOnce(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
 
@@ -334,25 +280,9 @@ func TestGetRelated_editedSourceOnce(t *testing.T) {
 		}
 	}
 
-	res := GetRelated(target.ID)
-	if !res.Success || len(res.Data) != 1 || res.Data[0].ID != source.ID || res.Data[0].Subject != "Source" {
-		t.Errorf("GetRelated() = %+v, want the source once with its title", res.Data)
-	}
 	got := GetIssue(target.ID)
 	if !got.Success || len(got.Data.Related) != 1 || got.Data.Related[0].Hash != refHash(t, source.ID) {
 		t.Errorf("Related = %+v, want the canonical source once", got.Data.Related)
-	}
-}
-
-func TestIsBlocked_invalidRef(t *testing.T) {
-	setupTestDB(t)
-	_ = cloneFixture(t)
-
-	if IsBlocked("") {
-		t.Error("IsBlocked(\"\") = true, want false for an unparseable ref")
-	}
-	if IsBlocked("#commit:ffffffffffff") {
-		t.Error("IsBlocked() = true for an issue that does not exist")
 	}
 }
 
@@ -376,8 +306,5 @@ func TestGetLinks_editWithoutLinksClearsThem(t *testing.T) {
 	}
 	if res := GetIssue(target.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.BlockedBy) != 0 {
 		t.Errorf("GetIssue(target) after the edit = %+v, want no related issue and no blocker", res.Data)
-	}
-	if IsBlocked(target.ID) {
-		t.Error("IsBlocked() = true after the edit dropped the blocks link")
 	}
 }

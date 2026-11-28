@@ -266,25 +266,6 @@ func TestOpen_mkdirError(t *testing.T) {
 	Reset()
 }
 
-func TestClose(t *testing.T) {
-	Reset()
-	dir := t.TempDir()
-	if err := Open(dir); err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	if err := Close(); err != nil {
-		t.Errorf("Close() error = %v", err)
-	}
-	Reset()
-}
-
-func TestClose_notOpen(t *testing.T) {
-	Reset()
-	if err := Close(); err != nil {
-		t.Errorf("Close() when not open should not error, got %v", err)
-	}
-}
-
 func TestRegisterSchema(t *testing.T) {
 	Reset()
 	RegisterSchema("test_ext", `CREATE TABLE IF NOT EXISTS test_ext_items (id TEXT PRIMARY KEY)`)

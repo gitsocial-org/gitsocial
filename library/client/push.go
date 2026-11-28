@@ -33,7 +33,7 @@ type Options struct {
 // SiteOutcome is the site step's result in a push. Published is true
 // when the site step ran successfully; Skipped names why it didn't run (empty
 // when it ran); Err holds a site failure that did NOT fail the data push (the
-// data push still succeeded). Error mirrors Err as a string for JSON/RPC
+// data push still succeeded). Error mirrors Err as a string for JSON
 // consumers (error itself doesn't serialize).
 type SiteOutcome struct {
 	Published bool `json:"published"`
@@ -108,7 +108,7 @@ func Preview(workdir, remote string, opts Options) (*gitmsg.PushPreview, error) 
 }
 
 // resolveCodeBranches returns the reason-based code branches to publish against
-// the resolved remote, or nil when code is opted out. Centralized so CLI/TUI/RPC agree.
+// the resolved remote, or nil when code is opted out. Centralized so CLI/TUI agree.
 func resolveCodeBranches(workdir string, noCode bool, remote string) map[string]int {
 	if noCode {
 		return nil

@@ -723,29 +723,6 @@ func TestGetDefaultBranch_noMainNoMaster(t *testing.T) {
 
 // --- diff.go ---
 
-func TestGetFileDiff_noMatchingFile(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("aaa\n"), 0644)
-	ExecGit(dir, []string{"add", "."})
-	ExecGit(dir, []string{"commit", "-m", "add"})
-	base, _ := ReadRef(dir, "HEAD")
-
-	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("modified\n"), 0644)
-	ExecGit(dir, []string{"add", "."})
-	ExecGit(dir, []string{"commit", "-m", "modify"})
-	head, _ := ReadRef(dir, "HEAD")
-
-	diff, err := GetFileDiff(dir, base, head, "nonexistent.txt")
-	if err != nil {
-		t.Fatalf("GetFileDiff() error = %v", err)
-	}
-	if diff != nil {
-		t.Error("GetFileDiff() should return nil for unchanged file")
-	}
-}
-
 func TestGetDiffStats_binaryFile(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -766,26 +743,6 @@ func TestGetDiffStats_binaryFile(t *testing.T) {
 	}
 	if stats.Files != 1 {
 		t.Errorf("Files = %d, want 1", stats.Files)
-	}
-}
-
-func TestGetFileDiff_emptyParsedDiffs(t *testing.T) {
-	dir := initTestRepo(t)
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) > 0 && args[0] == "diff" {
-			// Return non-empty output that doesn't contain "diff --git" → parseDiff returns []
-			return &ExecResult{Stdout: "some random output\nwithout diff headers"}, nil, true
-		}
-		return nil, nil, false
-	}))
-	defer restore()
-
-	diff, err := GetFileDiff(dir, "a", "b", "file.txt")
-	if err != nil {
-		t.Fatalf("GetFileDiff() error = %v", err)
-	}
-	if diff != nil {
-		t.Error("GetFileDiff() should return nil when parseDiff returns empty")
 	}
 }
 

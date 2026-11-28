@@ -20,7 +20,7 @@ type divergenceProvider struct{}
 
 // init registers the branch divergence notification provider.
 func init() {
-	// Registering here gives the CLI, the TUI and RPC the same notification set.
+	// Registering here gives the CLI and the TUI the same notification set.
 	RegisterProvider("gitmsg-divergence", &divergenceProvider{})
 }
 

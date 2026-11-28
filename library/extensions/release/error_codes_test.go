@@ -104,36 +104,6 @@ func TestCreateRelease_duplicate(t *testing.T) {
 	}
 }
 
-// TestGetSBOMDetails_errorCodes asserts NO_SBOM, NO_VERSION and SBOM_FAILED on the SBOM lookup path.
-func TestGetSBOMDetails_errorCodes(t *testing.T) {
-	setupTestDB(t)
-	workdir := initTestRepo(t)
-
-	plain := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"})
-	if !plain.Success {
-		t.Fatalf("CreateRelease: %s", plain.Error.Message)
-	}
-	if res := GetSBOMDetails(workdir, plain.Data.ID); res.Success || res.Error.Code != "NO_SBOM" {
-		t.Errorf("GetSBOMDetails() on a release with no SBOM = %+v, want NO_SBOM", res)
-	}
-
-	unversioned := CreateRelease(workdir, "Nightly", "", CreateReleaseOptions{Tag: "nightly", SBOM: "sbom.json"})
-	if !unversioned.Success {
-		t.Fatalf("CreateRelease: %s", unversioned.Error.Message)
-	}
-	if res := GetSBOMDetails(workdir, unversioned.Data.ID); res.Success || res.Error.Code != "NO_VERSION" {
-		t.Errorf("GetSBOMDetails() on a release with no version = %+v, want NO_VERSION", res)
-	}
-
-	declared := CreateRelease(workdir, "v2.0.0", "", CreateReleaseOptions{Tag: "v2.0.0", Version: "2.0.0", SBOM: "sbom.json"})
-	if !declared.Success {
-		t.Fatalf("CreateRelease: %s", declared.Error.Message)
-	}
-	if res := GetSBOMDetails(workdir, declared.Data.ID); res.Success || res.Error.Code != "SBOM_FAILED" {
-		t.Errorf("GetSBOMDetails() without the declared SBOM file = %+v, want SBOM_FAILED", res)
-	}
-}
-
 // TestPushArtifacts_uploadFailed asserts UPLOAD_FAILED when the bucket refuses the write.
 func TestPushArtifacts_uploadFailed(t *testing.T) {
 	setupTestDB(t)

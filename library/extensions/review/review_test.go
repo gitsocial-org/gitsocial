@@ -64,7 +64,7 @@ func TestGetPR_mirrorHashResolvesByRepository(t *testing.T) {
 }
 
 // TestReviewRetract_readsRetractedWithoutSync reads a pull request and its
-// feedback back with no fetch and no workspace sync, the way an RPC session does.
+// feedback back with no fetch and no workspace sync.
 func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)

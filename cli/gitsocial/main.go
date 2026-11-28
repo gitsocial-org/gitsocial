@@ -135,7 +135,6 @@ func buildRootCmd() *cobra.Command {
 		newNotificationsCmd(),
 		newTUICmd(),
 		newDocsCmd(),
-		newRPCCmd(),
 		newImportCmd(),
 		newMirrorCmd(),
 		newServeCmd(),

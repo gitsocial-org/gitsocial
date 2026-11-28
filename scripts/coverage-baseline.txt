@@ -29,7 +29,6 @@ library/import/github	85.2	648
 library/import/gitlab	95.9	536
 library/internal/testutil	71.7	60
 library/proposals	65.4	191
-library/rpc	39.4	1027
 library/tui	57.4	1381
 library/tui/test	54.1	442
 library/tui/tuicore	78.9	4265

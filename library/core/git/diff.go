@@ -19,22 +19,6 @@ func GetDiff(workdir, base, head string) ([]FileDiff, error) {
 	return parseDiff(output), nil
 }
 
-// GetFileDiff returns a parsed diff for a single file between two refs.
-func GetFileDiff(workdir, base, head, file string) (*FileDiff, error) {
-	output, err := execGitSimple(workdir, []string{"diff", "--no-color", "--unified=3", base + ".." + head, "--", file})
-	if err != nil {
-		return nil, fmt.Errorf("get file diff: %w", err)
-	}
-	if output == "" {
-		return nil, nil
-	}
-	diffs := parseDiff(output)
-	if len(diffs) == 0 {
-		return nil, nil
-	}
-	return &diffs[0], nil
-}
-
 // GetFileContent returns file content at a specific ref.
 func GetFileContent(workdir, ref, file string) (string, error) {
 	output, err := execGitSimple(workdir, []string{"show", ref + ":" + file})

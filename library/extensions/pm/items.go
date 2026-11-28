@@ -768,11 +768,8 @@ func PMItemToIssue(item PMItem) Issue {
 		}
 	}
 
-	// Load links from pm_links table. Blocks is forward-only (issues I declared
-	// I block). BlockedBy and Related include reverse-edge contributions so the
-	// JSON shape matches GetBlockedBy / GetRelated union semantics — otherwise
-	// consumers (e.g., agentskill ready checks) miss blockers other issues
-	// declared via "I block this".
+	// Blocks is forward-only; BlockedBy and Related also take the reverse links,
+	// so a reader sees a blocker that another issue declared with "blocks".
 	var blocks, blockedBy, related []IssueRef
 	seenBlockedBy := map[string]bool{}
 	seenRelated := map[string]bool{}

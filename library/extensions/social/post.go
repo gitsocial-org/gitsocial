@@ -149,14 +149,13 @@ func GetPosts(workdir string, scope string, opts *GetPostsOptions) Result[[]Post
 }
 
 type GetPostsOptions struct {
-	Types           []PostType
-	Since           *time.Time
-	Until           *time.Time
-	Limit           int
-	Cursor          string // RFC3339 timestamp for keyset pagination (items older than this)
-	IncludeImplicit bool
-	GitRoot         string // pre-computed git root to avoid subprocess on hot path
-	SkipUnpushed    bool   // skip unpushed decoration for fast initial load
+	Types        []PostType
+	Since        *time.Time
+	Until        *time.Time
+	Limit        int
+	Cursor       string // RFC3339 timestamp for keyset pagination (items older than this)
+	GitRoot      string // pre-computed git root to avoid subprocess on hot path
+	SkipUnpushed bool   // skip unpushed decoration for fast initial load
 }
 
 // CreatePostOptions configures post creation.

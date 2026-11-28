@@ -27,11 +27,11 @@ case "${1:-}" in
 	;;
 esac
 
-# layer sets LAYER to the import layer of a package: 6 cli, 5 tui and rpc, 4 client orchestration, 3 extensions, 2 core, 1 testutil
+# layer sets LAYER to the import layer of a package: 6 cli, 5 tui, 4 client orchestration, 3 extensions, 2 core, 1 testutil
 layer() {
 	case "$1" in
 	cli/*) LAYER=6 ;;
-	library/tui* | library/rpc*) LAYER=5 ;;
+	library/tui*) LAYER=5 ;;
 	library/client* | library/import* | library/proposals*) LAYER=4 ;;
 	library/extensions/*) LAYER=3 ;;
 	library/core/*) LAYER=2 ;;

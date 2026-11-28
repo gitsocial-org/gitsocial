@@ -272,7 +272,7 @@ func TestIssueCRUD(t *testing.T) {
 }
 
 // TestPMRetract_readsRetractedWithoutSync reads an issue and a milestone back
-// with no fetch and no workspace sync, the way an RPC session does.
+// with no fetch and no workspace sync.
 func TestPMRetract_readsRetractedWithoutSync(t *testing.T) {
 	workdir := initWorkspace(t)
 	repoURL := gitmsg.ResolveRepoURL(workdir)

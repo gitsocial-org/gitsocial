@@ -19,7 +19,6 @@ import (
 // automatically.
 var jsonSkipPaths = map[string]bool{
 	"tui":             true, // takes over the terminal
-	"rpc":             true, // blocks reading stdin
 	"__git-remote-s3": true, // spawned by git, speaks the helper protocol on stdin
 	"fetch":           true, // network
 	"push":            true, // network
