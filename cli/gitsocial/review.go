@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
@@ -179,9 +180,9 @@ func newReviewPRCreateCmd() *cobra.Command {
 				if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				normalizedBase := protocol.EnsureBranchRef(base)
-				normalizedBase = protocol.LocalizeRef(normalizedBase, gitmsg.ResolveRepoURL(cfg.WorkDir))
-				matches := review.FindPRByHead(normalizedBase)
+				workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+				normalizedBase := protocol.LocalizeRef(protocol.EnsureBranchRef(base), workspaceURL)
+				matches := review.FindPRByHead(workspaceURL, normalizedBase)
 				switch len(matches) {
 				case 1:
 					dependsOnStr = matches[0].ID
@@ -1297,17 +1298,15 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest) {
 	if pr.Head != "" {
 		fmt.Fprintf(out, "Head: %s%s\n", pr.Head, formatTipStaleMarker("head", pr.HeadTip, observation))
 	}
-	// Fork info
-	headParsed := protocol.ParseRef(pr.Head)
+	headRepo, headName := resolve.BranchTarget(pr.Head, pr.Repository)
+	baseRepo, baseName := resolve.BranchTarget(pr.Base, pr.Repository)
 	wsURL := gitmsg.ResolveRepoURL(workdir)
-	if headParsed.Repository != "" && headParsed.Repository != wsURL {
-		fmt.Fprintf(out, "Fork: %s\n", headParsed.Repository)
+	if headRepo != "" && headRepo != wsURL {
+		fmt.Fprintf(out, "Fork: %s\n", headRepo)
 	}
-	// Behind count
+	// The behind count reads two branches of this clone.
 	if pr.State == review.PRStateOpen {
-		baseName := protocol.ParseRef(pr.Base).Value
-		headName := headParsed.Value
-		if baseName != "" && headName != "" && (headParsed.Repository == "" || headParsed.Repository == wsURL) {
+		if baseName != "" && headName != "" && headRepo == wsURL && baseRepo == wsURL {
 			if behind, err := git.GetBehindCount(workdir, baseName, headName); err == nil && behind > 0 {
 				fmt.Fprintf(out, "Behind: %d commits behind %s\n", behind, baseName)
 			}

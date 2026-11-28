@@ -28,21 +28,21 @@ func TestForkPulls_selection(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	open := createForkPR(t, bob, "Open one", "#branch:main")
+	open := createForkPR(t, bob, "Open one", upstreamURL+"#branch:main")
 	nextSecond()
 	if res := UpdatePR(bob, open, UpdatePROptions{Body: ptr("more detail")}); !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
-	closed := createForkPR(t, bob, "Closed one", "#branch:main")
+	closed := createForkPR(t, bob, "Closed one", upstreamURL+"#branch:main")
 	if res := ClosePR(bob, closed); !res.Success {
 		t.Fatalf("ClosePR by the author: %s", res.Error.Message)
 	}
-	adopted := createForkPR(t, bob, "Adopted one", "#branch:main")
+	adopted := createForkPR(t, bob, "Adopted one", upstreamURL+"#branch:main")
 	if res := ClosePR(alice, adopted); !res.Success {
 		t.Fatalf("ClosePR by the base owner: %s", res.Error.Message)
 	}
 	createForkPR(t, bob, "Other base", protocol.NormalizeURL(initBareOrigin(t))+"#branch:main")
-	merged := createForkPR(t, bob, "Merged one", "#branch:main")
+	merged := createForkPR(t, bob, "Merged one", upstreamURL+"#branch:main")
 	if res := MergePR(alice, merged, MergeStrategyFF); !res.Success {
 		t.Fatalf("MergePR: %s", res.Error.Message)
 	}
@@ -74,7 +74,7 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	createForkPR(t, bob, "Fix the bug", "#branch:main")
+	createForkPR(t, bob, "Fix the bug", upstreamURL+"#branch:main")
 	want, err := git.ExecGit(bob, []string{"rev-parse", "refs/heads/feature"})
 	if err != nil {
 		t.Fatalf("read the fork feature tip: %v", err)

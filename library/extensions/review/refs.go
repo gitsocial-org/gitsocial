@@ -41,50 +41,30 @@ func resolveBranchTip(workdir, repoURL, branch string, addresses map[string]stri
 	return "", fmt.Errorf("branch %q not found on remote %s", branch, repoURL)
 }
 
-// resolveTipForWrite returns the remote tip, falling back to a local workspace branch.
-func resolveTipForWrite(workdir, workspaceURL string, parsed protocol.ParsedRef, addresses map[string]string) (string, error) {
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
+// resolveTipForWrite returns the remote tip of branch in repoURL, falling back to a local workspace branch.
+func resolveTipForWrite(workdir, repoURL, branch string, addresses map[string]string) (string, error) {
+	if branch == "" {
 		return "", fmt.Errorf("not a branch ref")
 	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	if tip, err := resolveBranchTip(workdir, repoURL, parsed.Value, addresses); err == nil {
+	if tip, err := resolveBranchTip(workdir, repoURL, branch, addresses); err == nil {
 		return tip, nil
 	} else if !isWorkspaceURL(workdir, protocol.NormalizeURL(repoURL)) {
 		return "", err
 	}
-	return git.ReadRef(workdir, parsed.Value)
+	return git.ReadRef(workdir, branch)
 }
 
 // resolveTipForAuthor prefers a local workspace branch, so an unpushed tip is the proposed state.
-func resolveTipForAuthor(workdir, workspaceURL string, parsed protocol.ParsedRef, addresses map[string]string) (string, error) {
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
+func resolveTipForAuthor(workdir, repoURL, branch string, addresses map[string]string) (string, error) {
+	if branch == "" {
 		return "", fmt.Errorf("not a branch ref")
 	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
 	if isWorkspaceURL(workdir, protocol.NormalizeURL(repoURL)) {
-		if tip, err := git.ReadRef(workdir, parsed.Value); err == nil && tip != "" {
+		if tip, err := git.ReadRef(workdir, branch); err == nil && tip != "" {
 			return tip, nil
 		}
 	}
-	return resolveBranchTip(workdir, repoURL, parsed.Value, addresses)
-}
-
-// resolveTipForObservation returns the remote tip with no local fallback, so a deletion surfaces.
-func resolveTipForObservation(workdir, workspaceURL string, parsed protocol.ParsedRef, addresses map[string]string) (string, error) {
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
-		return "", fmt.Errorf("not a branch ref")
-	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	return resolveBranchTip(workdir, repoURL, parsed.Value, addresses)
+	return resolveBranchTip(workdir, repoURL, branch, addresses)
 }
 
 // findRemoteForURL returns the remote whose URL matches normalizedURL, or the empty string.

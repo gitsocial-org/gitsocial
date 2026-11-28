@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -252,8 +253,8 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 	headShort := shortenBranchRef(pr.Head)
 	if baseShort != "" && headShort != "" {
 		subtitleParts = append(subtitleParts,
-			tuicore.HeaderPart{Text: baseShort + " ←", Link: branchRefLocation(pr.Base, opts.WorkspaceURL)},
-			tuicore.HeaderPart{Text: headShort, Link: branchRefLocation(pr.Head, opts.WorkspaceURL)})
+			tuicore.HeaderPart{Text: baseShort + " ←", Link: branchRefLocation(pr.Base, pr.Repository)},
+			tuicore.HeaderPart{Text: headShort, Link: branchRefLocation(pr.Head, pr.Repository)})
 	}
 	if opts.Workdir != "" && review.IsHeadUnpushed(opts.Workdir, pr) {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "⚠ unpushed head"})
@@ -330,8 +331,8 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 	return card
 }
 
-// feedbackCodeLocation is the Code view at the lines a feedback anchors to: a new line at the commit the feedback names, else the head tip, and an old line at the base tip. A commit opens in the workspace, whose object database holds the fetched head; a branch opens in its repository.
-func feedbackCodeLocation(fb review.Feedback, pr *review.PullRequest, workspaceURL string) *tuicore.Location {
+// feedbackCodeLocation is the Code view at the lines a feedback anchors to: a new line at the commit the feedback names, else the head tip, and an old line at the base tip. A commit opens in the workspace, whose object database holds the fetched head; a branch opens in its repository, a relative one in the repository of the pull request.
+func feedbackCodeLocation(fb review.Feedback, pr *review.PullRequest) *tuicore.Location {
 	if pr == nil || fb.File == "" {
 		return nil
 	}
@@ -342,19 +343,15 @@ func feedbackCodeLocation(fb review.Feedback, pr *review.PullRequest, workspaceU
 	if line <= 0 {
 		ref, at, line, end = pr.Base, pr.BaseTip, fb.OldLine, fb.OldLineEnd
 	}
-	parsed := protocol.ParseRef(ref)
-	if line <= 0 || parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
+	repoURL, branch := resolve.BranchTarget(ref, pr.Repository)
+	if line <= 0 || branch == "" {
 		return nil
 	}
 	if at != "" {
 		loc := tuicore.LocRepoCode("", at, fb.File, line, end)
 		return &loc
 	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	loc := tuicore.LocRepoCode(repoURL, parsed.Value, fb.File, line, end)
+	loc := tuicore.LocRepoCode(repoURL, branch, fb.File, line, end)
 	return &loc
 }
 
@@ -647,20 +644,13 @@ func shortenBranchRef(ref string) string {
 	return ref
 }
 
-// branchRefLocation resolves a branch ref to a navigable repository location.
-func branchRefLocation(ref, workspaceURL string) *tuicore.Location {
-	parsed := protocol.ParseRef(ref)
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
+// branchRefLocation resolves a base or head field of a pull request of prRepo to a navigable repository location.
+func branchRefLocation(ref, prRepo string) *tuicore.Location {
+	repoURL, branch := resolve.BranchTarget(ref, prRepo)
+	if repoURL == "" || branch == "" {
 		return nil
 	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	if repoURL == "" {
-		return nil
-	}
-	loc := tuicore.LocRepository(repoURL, parsed.Value)
+	loc := tuicore.LocRepository(repoURL, branch)
 	return &loc
 }
 

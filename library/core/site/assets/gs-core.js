@@ -1024,6 +1024,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { url, name: m ? m[1] : "" };
   }
 
+  // prSide splits one side of a pull request into its repository URL, "" for this repository, and its branch: a pull request of the fork area reads the field through GSR.branchTarget in the fork, and its base is this repository, because the fork area holds only pull requests for it.
+  function prSide(field, fork, base) {
+    if (!fork) return parseBranchField(field);
+    const t = GSR.branchTarget(field, fork);
+    return { url: base ? "" : t.repo, name: t.branch };
+  }
+
   // resolveEntry builds the GSR entry of a commit read through a header: its extension, its fields with no ext and v, and the original of an adopted copy.
   function resolveEntry(commit, header) {
     const h = header || {};
@@ -3007,13 +3014,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return at > 0 ? a.slice(0, at) : a;
   }
 
-  // branchPart describes one side of a pull request's branch pair: a branch of this repository linked to its log, a browsable fork branch as owner/repo:branch linked to its URL, anything else as written. Mirrors siteBranchPart in site_pages_html.go.
-  function branchPart(field) {
-    const { url, name } = parseBranchField(field);
+  // branchPart describes one side of a pull request's branch pair, read through prSide: a branch of this repository linked to its log, a browsable fork branch as owner/repo:branch linked to its URL, anything else as written. Mirrors siteBranchPart in site_pages_html.go.
+  function branchPart(field, fork, base) {
+    const { url, name } = prSide(field, fork, base);
     if (!url && name) return { label: name, href: "#branch:" + name };
     if (/^https:\/\//.test(url)) {
       const repo = url.replace(/\.git$/, "").split("/").filter(Boolean).slice(-2).join("/");
-      return { label: repo + ":" + name, href: field, rel: "noopener", title: field };
+      const ref = url + "#branch:" + name;
+      return { label: repo + ":" + name, href: ref, rel: "noopener", title: ref };
     }
     return { label: field || "?" };
   }
@@ -3099,11 +3107,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return GSR.overdue(h.state, String(h.due || ""), new Date().toISOString().slice(0, 10));
   }
 
-  // tipPart describes one side of a pull request's tip pair: a hash by its short, linked to its commit on the branch of this repository it points into, else the value as written, "?" when absent. Mirrors siteTipPart in site_pages_html.go.
-  function tipPart(tip, field) {
+  // tipPart describes one side of a pull request's tip pair: a hash by its short, linked to its commit on the branch of this repository it points into, read through prSide, else the value as written, "?" when absent. Mirrors siteTipPart in site_pages_html.go.
+  function tipPart(tip, field, fork, base) {
     const val = String(tip || "");
     if (!/^[0-9a-f]{7,40}$/.test(val)) return { label: val || "?" };
-    const side = parseBranchField(field);
+    const side = prSide(field, fork, base);
     return { label: val.slice(0, 12), href: commitRef(val, side.url ? "" : side.name) };
   }
 
@@ -3118,11 +3126,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const assets = type === "release" ? releaseAssetLabel(h.artifacts) : "";
     if (assets) chips.push({ kind: "count", icon: TYPE_GLYPH.release, label: assets });
     if (type === "pull-request" && (h.head || h.base)) {
-      const parts = [branchPart(h.head), branchPart(h.base)];
+      const parts = [branchPart(h.head, o.fork, false), branchPart(h.base, o.fork, true)];
       chips.push({ kind: "reference", icon: "⎇", label: parts[0].label + " → " + parts[1].label, parts });
     }
     if (type === "pull-request" && (h["base-tip"] || h["head-tip"])) {
-      const parts = [tipPart(h["head-tip"], h.head), tipPart(h["base-tip"], h.base)];
+      const parts = [tipPart(h["head-tip"], h.head, o.fork, false), tipPart(h["base-tip"], h.base, o.fork, true)];
       chips.push({ kind: "reference", icon: TYPE_GLYPH.commit, label: parts[0].label + " → " + parts[1].label, parts });
     }
     if (h["depends-on"]) {
@@ -4928,7 +4936,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const core = { loadNotifyItems, eqFold,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, resolveEntry, adoptedOf,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, prSide, resolveItems, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,

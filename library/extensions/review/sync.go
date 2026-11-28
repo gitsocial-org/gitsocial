@@ -61,18 +61,6 @@ func buildReviewItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 
 // MessageToReviewItem builds a ReviewItem from a parsed review message and its coordinates.
 func MessageToReviewItem(msg *protocol.Message, repoURL, hash, branch string) ReviewItem {
-	base := msg.Header.Fields["base"]
-	head := msg.Header.Fields["head"]
-	if head != "" {
-		headParsed := protocol.ParseRef(head)
-		if headParsed.Repository == "" {
-			baseParsed := protocol.ParseRef(base)
-			if baseParsed.Repository != "" && baseParsed.Repository != repoURL {
-				head = protocol.CreateRef(headParsed.Type, headParsed.Value, repoURL, headParsed.Branch)
-			}
-		}
-	}
-
 	// An edit with no type gets its own row; the canonical keeps the type of its first version, which applyEditToCanonical does not copy.
 	item := ReviewItem{
 		RepoURL:          repoURL,
@@ -81,9 +69,9 @@ func MessageToReviewItem(msg *protocol.Message, repoURL, hash, branch string) Re
 		Type:             cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("review")),
 		State:            cache.ToNullString(msg.Header.Fields["state"]),
 		Draft:            boolToInt(msg.Header.Fields["draft"] == "true"),
-		Base:             cache.ToNullString(base),
+		Base:             cache.ToNullString(msg.Header.Fields["base"]),
 		BaseTip:          cache.ToNullString(msg.Header.Fields["base-tip"]),
-		Head:             cache.ToNullString(head),
+		Head:             cache.ToNullString(msg.Header.Fields["head"]),
 		HeadTip:          cache.ToNullString(msg.Header.Fields["head-tip"]),
 		DependsOn:        cache.ToNullString(msg.Header.Fields["depends-on"]),
 		Closes:           cache.ToNullString(msg.Header.Fields["closes"]),

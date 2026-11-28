@@ -173,7 +173,8 @@ func ComparePRVersions(workdir, cacheDir, prRef string, fromVersion, toVersion i
 	rd := workdir
 	if !tipsPresent(workdir, from, to) {
 		if pr := GetPR(prRef); pr.Success {
-			if ctx := ResolveDiffContext(workdir, cacheDir, pr.Data.Base, pr.Data.Head); ctx.Workdir != "" {
+			baseRef, headRef := qualifyPRRefs(workdir, &pr.Data)
+			if ctx := ResolveDiffContext(workdir, cacheDir, baseRef, headRef); ctx.Workdir != "" {
 				rd = ctx.Workdir
 			}
 		}

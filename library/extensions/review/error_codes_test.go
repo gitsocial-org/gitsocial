@@ -227,7 +227,7 @@ func TestSyncPRBranch_conflictingBranches(t *testing.T) {
 	}
 }
 
-// TestMergePR_foreignBase asserts INVALID_TARGET when the pull request targets another repository.
+// TestMergePR_foreignBase asserts INVALID_TARGET when the pull request targets another repository, and lets the author close it.
 func TestMergePR_foreignBase(t *testing.T) {
 	setupTestDB(t)
 
@@ -253,12 +253,12 @@ func TestMergePR_foreignBase(t *testing.T) {
 	if res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Errorf("MergePR() from the fork = %+v, want INVALID_TARGET", res)
 	}
-	closed := ClosePR(fork, created.Data.ID)
-	if closed.Success || closed.Error.Code != "INVALID_TARGET" {
-		t.Errorf("ClosePR() from the fork = %+v, want INVALID_TARGET", closed)
-	}
 	if pr := GetPR(created.Data.ID); pr.Success && pr.Data.State != PRStateOpen {
-		t.Errorf("PR state = %q after the refused merge and close, want open", pr.Data.State)
+		t.Errorf("PR state = %q after the refused merge, want open", pr.Data.State)
+	}
+	closed := ClosePR(fork, created.Data.ID)
+	if !closed.Success || closed.Data.State != PRStateClosed {
+		t.Errorf("ClosePR() by the author in the fork = %+v, want closed", closed)
 	}
 }
 

@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -1098,19 +1098,19 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return parts.every((p) => HEADER_REF_RE.test(p)) ? listValue(val, refLink) : val;
   }
 
-  // tipBranch names the branch of this repository a tip field points into: the head for head-tip, the base for the other tips, the head of the pull request for a feedback's commit; "" when unknown.
-  function tipBranch(key, header, pr) {
-    const field = key === "head-tip" ? header.head : key === "commit" ? pr && pr.head : header.base;
-    const side = parseBranchField(field);
+  // tipBranch names the branch of this repository a tip field points into, read through prSide with the fork of a pull request of the fork area: the head for head-tip, the base for the other tips, the head of the pull request for a feedback's commit; "" when unknown.
+  function tipBranch(key, header, pr, fork) {
+    const head = key === "head-tip" || key === "commit";
+    const side = key === "commit" ? prSide(pr && pr.head, fork, false) : prSide(head ? header.head : header.base, fork, !head);
     return side.url ? "" : side.name;
   }
 
   // trailerValue renders one trailer value: a tip to its commit on its branch, an email or label to its search facet, a feedback file to its lines on the branch of the pull request, each ref of a list to its route.
-  function trailerValue(key, val, header, pr) {
+  function trailerValue(key, val, header, pr, fork) {
     val = String(val);
-    if (TIP_KEYS[key]) return /^[0-9a-f]{7,40}$/.test(val) ? el("a", { href: commitRef(val, tipBranch(key, header, pr)) }, [val]) : val;
+    if (TIP_KEYS[key]) return /^[0-9a-f]{7,40}$/.test(val) ? el("a", { href: commitRef(val, tipBranch(key, header, pr, fork)) }, [val]) : val;
     if (FACET_KEYS[key]) return listValue(val, (v) => el("a", { href: searchHref(FACET_KEYS[key], v) }, [v]));
-    if (key === "file") { const href = feedbackFileRef(header, pr); return href ? el("a", { href }, [val]) : val; }
+    if (key === "file") { const href = feedbackFileRef(header, pr, fork); return href ? el("a", { href }, [val]) : val; }
     return refListValue(val);
   }
 
@@ -1124,21 +1124,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     "origin-author-name": 1, "origin-author-email": 1, "origin-time": 1, "origin-platform": 1, "origin-url": 1,
   };
 
-  // trailerRows lists a detail's trailer rows in key order; pr is the pull request header a feedback's file row links through.
-  function trailerRows(header, skip, pr) {
+  // trailerRows lists a detail's trailer rows in key order; pr is the pull request header a feedback's file row links through, and fork the repository of a pull request of the fork area.
+  function trailerRows(header, skip, pr, fork) {
     const h = header || {};
     const rows = {};
     for (const key of Object.keys(h)) {
       if (TRAILER_SKIP[key] || (skip || []).indexOf(key) !== -1) continue;
-      rows[key] = trailerValue(key, h[key], h, pr);
+      rows[key] = trailerValue(key, h[key], h, pr, fork);
     }
     return Object.keys(rows).sort().map((key) => ({ key, value: rows[key] }));
   }
 
   // trailerList fills a definition list with a detail's trailer rows.
-  function trailerList(dl, header, skip, pr) {
+  function trailerList(dl, header, skip, pr, fork) {
     dl.replaceChildren();
-    for (const row of trailerRows(header, skip, pr)) {
+    for (const row of trailerRows(header, skip, pr, fork)) {
       dl.append(el("dt", {}, [row.key]));
       dl.append(el("dd", {}, [row.value]));
     }
@@ -1219,12 +1219,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       meta.append(...slots.pills.map(chipEl));
       // The chip row of the card sits under the meta line; its fields are not rows.
       const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
-      const own = (v.header && v.header.type) === "feedback" ? feedbackChips(v.header, false, kind.pr) : [];
+      const own = (v.header && v.header.type) === "feedback" ? feedbackChips(v.header, false, kind.pr, item.fork && item.fork.repo) : [];
       const next = detailMeta(authorAvatar(v.author === "unknown" ? "" : v.author, email), meta, chipRow(own.concat(cardChips(v.header, ext, "", item.fork && item.fork.repo)), null, slots.identity));
       metaSlot.replaceWith(next);
       metaSlot = next;
       bodyPane.replaceChildren(cb.pane);
-      trailerList(dl, v.header, skip, kind.pr);
+      trailerList(dl, v.header, skip, kind.pr, item.fork && item.fork.repo);
     }
     // A section that follows the selected version hooks wrap.__onVersion.
     if (versions.length > 1) wrap.append(versionHistorySection(versions, (i) => { sel.idx = i; paint(); if (wrap.__onVersion) wrap.__onVersion(i); }));
@@ -2403,33 +2403,34 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return box;
   }
 
-  // feedbackFileRef builds the file route a feedback anchors: its new lines on the head branch of the pull request, its old lines on the base; "" when the branch is not one of this repository. Mirrors sitePageFeedbackFileRef in site_pages_html.go.
-  function feedbackFileRef(h, pr) {
+  // feedbackFileRef builds the file route a feedback anchors: its new lines on the head branch of the pull request, its old lines on the base, each read through prSide with the fork of a pull request of the fork area; "" when the branch is not one of this repository. Mirrors sitePageFeedbackFileRef in site_pages_html.go.
+  function feedbackFileRef(h, pr, fork) {
     const a = GSR.anchor(h);
     if (!a.file || !pr) return "";
-    const side = parseBranchField(a.side === "old" ? pr.base : pr.head);
+    const old = a.side === "old";
+    const side = prSide(old ? pr.base : pr.head, fork, old);
     if (side.url || !side.name) return "";
     return fileRef(a.file, side.name, a.line ? String(a.line) : "", a.end > 0 && a.end !== a.line ? String(a.end) : null);
   }
 
-  // feedbackChips lists a feedback's verdict, suggestion and anchor chips; atLine drops the anchor where the card already sits on its line, and pr is the pull request header the anchor links the file through.
-  function feedbackChips(h, atLine, pr) {
+  // feedbackChips lists a feedback's verdict, suggestion and anchor chips; atLine drops the anchor where the card already sits on its line, and pr is the pull request header the anchor links the file through, of the fork area when fork is set.
+  function feedbackChips(h, atLine, pr, fork) {
     const verdict = feedbackVerdict(h);
     const anchor = atLine ? "" : feedbackAnchorLabel(h);
     const chips = [];
     if (verdict) chips.push({ kind: "state", class: "verdict-" + verdict, label: verdict.replace("-", " ") });
     if (h.suggestion === "true") chips.push({ kind: "state", class: "chip-suggestion", label: "suggestion" });
-    if (anchor) chips.push({ kind: "reference", label: anchor, href: feedbackFileRef(h, pr) });
+    if (anchor) chips.push({ kind: "reference", label: anchor, href: feedbackFileRef(h, pr, fork) });
     return chips;
   }
 
   // feedbackCard renders one PR feedback as a card variant, its verdict and anchor in the chip row before its text under the clamp (feedbackChips).
-  function feedbackCard(fb, atLine, pr) {
+  function feedbackCard(fb, atLine, pr, fork) {
     const h = fb.header || {};
     const verdict = feedbackVerdict(h);
     const meta = el("span", { class: "meta" }, [authorEl(fb.author || "unknown", effectiveAuthorEmail(fb.commit, fb.header)), " · ",
       timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
-    const chips = feedbackChips(h, atLine, pr);
+    const chips = feedbackChips(h, atLine, pr, fork);
     let body;
     const code = h.suggestion === "true" ? GSR.suggestion(fb.content) : null;
     if (code !== null) body = suggestionBlock(fb, code);
@@ -2442,15 +2443,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function feedbackRow(fb) { return el("div", { class: "diff-feedback" }, [feedbackCard(fb, true)]); }
 
   // offscreenBlock renders feedback whose anchored line is not in the rendered hunks.
-  function offscreenBlock(fbList, pr) {
+  function offscreenBlock(fbList, pr, fork) {
     const box = el("div", { class: "diff-offscreen" }, []);
     box.append(el("div", { class: "diff-offscreen-head" }, ["Comments not on visible lines"]));
-    for (const fb of fbList) box.append(feedbackCard(fb, false, pr));
+    for (const fb of fbList) box.append(feedbackCard(fb, false, pr, fork));
     return box;
   }
 
   // diffSection renders a capped changed-file list with a unified|split toggle; every row starts collapsed, a diff loads on its first expand, and Expand all skips a generated file; pr is the pull request header its feedback links files through.
-  function diffSection(ctx, entries, title, caveats, fileFeedback, pr) {
+  function diffSection(ctx, entries, title, caveats, fileFeedback, pr, fork) {
     fileFeedback = fileFeedback || [];
     const shown = entries.slice(0, DIFF_FILE_CAP);
     const extra = entries.length - shown.length;
@@ -2541,14 +2542,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         }
         if (!f.model.hunks.length) {
           const kids = [el("div", { class: "empty" }, ["No line changes."])];
-          if (entryFb.length) kids.push(offscreenBlock(entryFb, pr));
+          if (entryFb.length) kids.push(offscreenBlock(entryFb, pr, fork));
           body.replaceChildren(...kids);
           return;
         }
         const anchor = entryFb.length ? anchorFeedback(entryFb, f.model.hunks) : { byKey: new Map(), offscreen: [] };
         const diffBody = mode === "split" ? renderHunksSplit(f.model.hunks, lang, { byKey: anchor.byKey }) : renderHunksUnified(f.model.hunks, lang, { byKey: anchor.byKey });
         const kids = [diffBody];
-        if (anchor.offscreen.length) kids.push(offscreenBlock(anchor.offscreen, pr));
+        if (anchor.offscreen.length) kids.push(offscreenBlock(anchor.offscreen, pr, fork));
         body.replaceChildren(...kids);
       };
       f.expand = async () => {
@@ -2678,7 +2679,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     // The manifest head is the final version's head; an older version shows its own recorded head or the notice.
     const tip = final ? "" : (header["head-tip"] || "");
     if (!/^[0-9a-f]{40}$/.test(fork.head) || !fork.head.startsWith(tip)) return prDiffNotice(PR_DIFF_NOTICE.tipsUnresolved);
-    const base = parseBranchField(header.base).name;
+    const base = prSide(header.base, fork.repo, true).name;
     const baseSha = base ? await refTip(ctx, "refs/heads/" + base) : null;
     if (!baseSha) return prDiffNotice(PR_DIFF_NOTICE.tipsUnresolved);
     const headTree = await commitTree(ctx, fork.head);
@@ -2688,11 +2689,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const mb = await resolveMergeBase(ctx, fork.head, baseSha, DETAIL_WALK_CAP);
     const leftTree = (mb && await commitTree(ctx, mb)) || baseTree;
     const entries = await diffTrees(ctx, leftTree, headTree);
-    return diffSection(ctx, entries, "Files changed", mb ? [] : ["raw two-tip diff"], fileFeedback, header);
+    return diffSection(ctx, entries, "Files changed", mb ? [] : ["raw two-tip diff"], fileFeedback, header, fork.repo);
   }
 
-  // reviewSummarySection renders the review counts, status chip, reviewer chips and verdict feedback, or null; pr is the pull request header the feedback links files through.
-  function reviewSummarySection(summary, verdictFeedback, pr) {
+  // reviewSummarySection renders the review counts, status chip, reviewer chips and verdict feedback, or null; pr is the pull request header the feedback links files through, of the fork area when fork is set.
+  function reviewSummarySection(summary, verdictFeedback, pr, fork) {
     const hasAny = summary.reviewers.length || summary.approved || summary.changesRequested || summary.pending;
     if (!hasAny) return null;
     const wrap = el("div", { class: "review-summary" }, []);
@@ -2715,7 +2716,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     }
     for (const fb of verdictFeedback || []) {
       if (!fb.content && !(fb.header && fb.header["review-state"])) continue;
-      wrap.append(feedbackCard(fb, false, pr));
+      wrap.append(feedbackCard(fb, false, pr, fork));
     }
     return wrap;
   }
@@ -2948,7 +2949,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         const fb = prFeedback(items, item);
         const [forks] = await Promise.all([loadForkPulls(ctx), hydrateItems(ctx, fb.all)]);
         const summary = reviewSummary(fb.all, item.header.reviewers || "", item.fork ? item.fork.repo : "", reviewTrusted(forks));
-        return reviewSummarySection(summary, fb.nonFile, item.header);
+        return reviewSummarySection(summary, fb.nonFile, item.header, item.fork && item.fork.repo);
       }, fill(slot()));
       const versions = item.versions && item.versions.length ? item.versions : [{ header: item.header }];
       const file = prFeedback(items, item).file;

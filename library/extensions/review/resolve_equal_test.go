@@ -121,7 +121,7 @@ func resolveEqualPRs(entries []resolve.Entry, repo string) map[string]equalPR {
 	return out
 }
 
-// TestCacheEqualsResolve_review: for each case of feedback.json, in both orders of arrival through the fetch path with the review processors, GetPullRequests gives the pull requests, states and draft flags of resolve.ItemState and resolve.IsDraft, its open filter the open ones, GetFeedbackForPR the feedback of resolve.Feedback, GetPRDetail and GetBatchReviewSummaries the summary of resolve.ReviewSummary, and depends-on and closes the targets of resolve.RefTargets.
+// TestCacheEqualsResolve_review: for each case of feedback.json, in both orders of arrival through the fetch path with the review processors, GetPullRequests gives the pull requests, states and draft flags of resolve.ItemState and resolve.IsDraft, its open filter the open ones, GetFeedbackForPR the feedback of resolve.Feedback, GetPRDetail and GetBatchReviewSummaries the summary of resolve.ReviewSummary, and depends-on and closes the targets of resolve.RefTargets; the list with a registered fork has the pull requests that resolve.BranchTarget gives for the workspace.
 func TestCacheEqualsResolve_review(t *testing.T) {
 	raw, err := os.ReadFile("../../core/resolve/testdata/corpus/feedback.json")
 	if err != nil {
@@ -166,5 +166,75 @@ func TestCacheEqualsResolve_review(t *testing.T) {
 				}
 			})
 		}
+	}
+	cacheEqualsMembership(t)
+}
+
+// cacheEqualsMembership: in both orders of arrival, GetPullRequestsWithForks lists each pull request of the workspace and each pull request of a registered fork whose base resolve.BranchTarget reads as the workspace, for the base of each case of branch_target.json.
+func cacheEqualsMembership(t *testing.T) {
+	raw, err := os.ReadFile("../../core/resolve/testdata/corpus/branch_target.json")
+	if err != nil {
+		t.Fatalf("read the corpus: %v", err)
+	}
+	var cases []struct {
+		In struct {
+			Ref string `json:"ref"`
+		} `json:"in"`
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatalf("parse the corpus: %v", err)
+	}
+	const workspace, fork = "https://example.com/team/app", "https://example.com/fork/app"
+	type row struct {
+		repo string
+		gc   git.Commit
+	}
+	rows := []row{}
+	want := map[string]bool{}
+	add := func(repo, base string) {
+		hash := fmt.Sprintf("%012x", len(rows)+1)
+		header := protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "base": base, "head": "#branch:feature"}}
+		message := protocol.FormatMessage("Pull request "+hash, header, nil)
+		parsed := protocol.ParseMessage(message).Header.Fields["base"]
+		if target, _ := resolve.BranchTarget(parsed, repo); repo == workspace || target == workspace {
+			want[hash] = true
+		}
+		rows = append(rows, row{repo, git.Commit{Hash: hash, Author: "Ada", Email: "ada@example.com", Message: message, Timestamp: time.Unix(int64(1000+len(rows)), 0)}})
+	}
+	add(workspace, "#branch:main")
+	for _, c := range cases {
+		add(fork, c.In.Ref)
+		add(fork, strings.ReplaceAll(c.In.Ref, "/fork/", "/team/"))
+	}
+	for _, order := range []string{"given", "reverse"} {
+		t.Run("membership/"+order, func(t *testing.T) {
+			setupTestDB(t)
+			indexes := make([]int, len(rows))
+			for i := range indexes {
+				indexes[i] = i
+			}
+			if order == "reverse" {
+				slices.Reverse(indexes)
+			}
+			for _, i := range indexes {
+				if _, err := fetch.ProcessCommits("", []git.Commit{rows[i].gc}, rows[i].repo, ReviewBranch, Processors()); err != nil {
+					t.Fatalf("ProcessCommits() error = %v", err)
+				}
+			}
+			res := GetPullRequestsWithForks(workspace, ReviewBranch, []string{fork}, nil, "", 0)
+			if !res.Success {
+				t.Fatalf("GetPullRequestsWithForks() failed: %s", res.Error.Message)
+			}
+			got := map[string]bool{}
+			for _, pr := range res.Data {
+				got[extractRefHash(pr.ID)] = true
+			}
+			if fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("\ncache   %v\nresolve %v", got, want)
+			}
+			if len(want) < 4 {
+				t.Errorf("the corpus gives %d pull requests for the workspace, want cases on both sides", len(want))
+			}
+		})
 	}
 }

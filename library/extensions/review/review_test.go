@@ -695,7 +695,7 @@ func TestForkMerge(t *testing.T) {
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: cache.ToNullString("open"),
-			Base: cache.ToNullString("#branch:main"),
+			Base: cache.ToNullString(repoURL + "#branch:main"),
 			Head: cache.ToNullString(repoURL + "#branch:feature3"),
 		})
 
@@ -723,7 +723,7 @@ func TestForkMerge(t *testing.T) {
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: cache.ToNullString("open"),
-			Base:   cache.ToNullString("#branch:main"),
+			Base:   cache.ToNullString(repoURL + "#branch:main"),
 			Head:   cache.ToNullString(repoURL + "#branch:feature4"),
 			Closes: cache.ToNullString("#commit:aabb11223344@gitmsg/pm"),
 		})
@@ -771,10 +771,11 @@ func TestForkMerge(t *testing.T) {
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: cache.ToNullString("open"),
-			Base: cache.ToNullString("#branch:main"),
+			Base: cache.ToNullString(repoURL + "#branch:main"),
 			Head: cache.ToNullString(repoURL + "#branch:feature5"),
 		})
 
+		gitmsg.ResolveRepoURL(dir)
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch

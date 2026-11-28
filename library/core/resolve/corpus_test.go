@@ -346,6 +346,15 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return PullRequestRef(in.Ref), err
 		},
+		"BranchTarget": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref  string `json:"ref"`
+				Repo string `json:"repo"`
+			}
+			err := json.Unmarshal(raw, &in)
+			repo, branch := BranchTarget(in.Ref, in.Repo)
+			return map[string]string{"repo": repo, "branch": branch}, err
+		},
 		"IsVerdict": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				State string `json:"state"`

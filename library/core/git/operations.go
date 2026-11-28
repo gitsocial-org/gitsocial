@@ -545,6 +545,11 @@ func GetMergeBase(workdir, base, head string) (string, error) {
 // happen to be checked out on the base branch — consistent with
 // SquashMerge / RebaseMerge / ForceMerge.
 func MergeBranches(workdir, base, head string) (string, error) {
+	return MergeBranchesNamed(workdir, base, head, head)
+}
+
+// MergeBranchesNamed is MergeBranches with headName for the head branch in the merge commit subject and in the conflict error.
+func MergeBranchesNamed(workdir, base, head, headName string) (string, error) {
 	// Check if fast-forward is possible
 	_, err := ExecGit(workdir, []string{"merge-base", "--is-ancestor", "refs/heads/" + base, "refs/heads/" + head})
 	if err == nil {
@@ -563,7 +568,7 @@ func MergeBranches(workdir, base, head string) (string, error) {
 	// Non-fast-forward: 3-way merge via plumbing
 	treeResult, err := ExecGit(workdir, []string{"merge-tree", "--write-tree", "refs/heads/" + base, "refs/heads/" + head})
 	if err != nil {
-		return "", fmt.Errorf("merge conflicts between %s and %s", base, head)
+		return "", fmt.Errorf("merge conflicts between %s and %s", base, headName)
 	}
 	tree := strings.TrimSpace(treeResult.Stdout)
 
@@ -576,7 +581,7 @@ func MergeBranches(workdir, base, head string) (string, error) {
 		return "", fmt.Errorf("resolve head branch: %w", err)
 	}
 
-	msg := fmt.Sprintf("Merge branch '%s' into %s", head, base)
+	msg := fmt.Sprintf("Merge branch '%s' into %s", headName, base)
 	commitResult, err := ExecGit(workdir, []string{
 		"commit-tree", tree,
 		"-p", strings.TrimSpace(baseHash),

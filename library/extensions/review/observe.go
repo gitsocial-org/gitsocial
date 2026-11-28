@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // branchObservation is a snapshot of one (repo_url, branch) pair.
@@ -41,43 +42,36 @@ func refreshOpenPRBranches(workdir string) error {
 	now := time.Now()
 	seen := make(map[[2]string]struct{})
 	rows := make([]branchObservation, 0, len(res.Data)*2)
-	collect := func(parsed protocol.ParsedRef) {
-		if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
-			return
-		}
-		repoURL := parsed.Repository
-		if repoURL == "" {
-			repoURL = workspaceURL
-		}
-		key := [2]string{repoURL, parsed.Value}
-		if _, ok := seen[key]; ok {
+	collect := func(ref, prRepo string) {
+		repoURL, branch := resolve.BranchTarget(ref, prRepo)
+		key := [2]string{repoURL, branch}
+		if _, ok := seen[key]; ok || branch == "" {
 			return
 		}
 		seen[key] = struct{}{}
-		rows = append(rows, observeBranch(workdir, repoURL, parsed.Value, now, addresses))
+		rows = append(rows, observeBranch(workdir, repoURL, branch, now, addresses))
 	}
 	for _, pr := range res.Data {
-		collect(protocol.ParseRef(pr.Head))
-		collect(protocol.ParseRef(pr.Base))
+		collect(pr.Head, pr.Repository)
+		collect(pr.Base, pr.Repository)
 	}
 	return upsertBranchObservations(rows)
 }
 
 // ObserveLivePR resolves both sides of one pull request against the remote, now.
 func ObserveLivePR(workdir string, pr PullRequest) *PRObservation {
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	baseParsed := protocol.ParseRef(pr.Base)
-	headParsed := protocol.ParseRef(pr.Head)
-	if baseParsed.Type != protocol.RefTypeBranch && headParsed.Type != protocol.RefTypeBranch {
+	headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
+	baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
+	if headBranch == "" && baseBranch == "" {
 		return nil
 	}
 	obs := &PRObservation{HeadExists: true, BaseExists: true}
 	addresses := gitmsg.ForkAddresses(workdir)
-	if headParsed.Type == protocol.RefTypeBranch && headParsed.Value != "" {
-		obs.HeadTip, obs.HeadExists = resolveTipShortObs(workdir, workspaceURL, headParsed, addresses)
+	if headBranch != "" {
+		obs.HeadTip, obs.HeadExists = resolveTipShortObs(workdir, headRepo, headBranch, addresses)
 	}
-	if baseParsed.Type == protocol.RefTypeBranch && baseParsed.Value != "" {
-		obs.BaseTip, obs.BaseExists = resolveTipShortObs(workdir, workspaceURL, baseParsed, addresses)
+	if baseBranch != "" {
+		obs.BaseTip, obs.BaseExists = resolveTipShortObs(workdir, baseRepo, baseBranch, addresses)
 	}
 	return obs
 }
@@ -91,11 +85,9 @@ type PRObservation struct {
 }
 
 // PRObservationFromCache reads the stored observations for a pull request, nil when it has none.
-func PRObservationFromCache(workspaceURL string, pr PullRequest) *PRObservation {
-	headParsed := protocol.ParseRef(pr.Head)
-	baseParsed := protocol.ParseRef(pr.Base)
-	headRepo, headBranch := refRepoAndBranch(headParsed, workspaceURL)
-	baseRepo, baseBranch := refRepoAndBranch(baseParsed, workspaceURL)
+func PRObservationFromCache(pr PullRequest) *PRObservation {
+	headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
+	baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
 	headObs, _ := getBranchObservation(headRepo, headBranch)
 	baseObs, _ := getBranchObservation(baseRepo, baseBranch)
 	if headObs == nil && baseObs == nil {
@@ -131,9 +123,9 @@ func observeBranch(workdir, repoURL, branch string, now time.Time, addresses map
 	return obs
 }
 
-// resolveTipShortObs returns a 12-character remote tip and whether the branch exists.
-func resolveTipShortObs(workdir, workspaceURL string, parsed protocol.ParsedRef, addresses map[string]string) (string, bool) {
-	tip, err := resolveTipForObservation(workdir, workspaceURL, parsed, addresses)
+// resolveTipShortObs returns a 12-character remote tip, with no local fallback so a deletion surfaces, and whether the branch exists.
+func resolveTipShortObs(workdir, repoURL, branch string, addresses map[string]string) (string, bool) {
+	tip, err := resolveBranchTip(workdir, repoURL, branch, addresses)
 	if err != nil || tip == "" {
 		return "", false
 	}
@@ -232,21 +224,18 @@ func LocalKnownBranches(repoURL string) []string {
 		}
 		open, args := cache.StateIn("state", []string{string(PRStateOpen)})
 		refRows, err := db.Query(`
-            SELECT base FROM review_items WHERE type = 'pull-request' AND `+open+`
+            SELECT repo_url, base FROM review_items WHERE type = 'pull-request' AND `+open+`
             UNION
-            SELECT head FROM review_items WHERE type = 'pull-request' AND `+open, append(args, args...)...)
+            SELECT repo_url, head FROM review_items WHERE type = 'pull-request' AND `+open, append(args, args...)...)
 		if err == nil {
 			for refRows.Next() {
-				var ref string
-				if refRows.Scan(&ref) != nil || ref == "" {
+				var prRepo string
+				var ref sql.NullString
+				if refRows.Scan(&prRepo, &ref) != nil {
 					continue
 				}
-				parsed := protocol.ParseRef(ref)
-				if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
-					continue
-				}
-				if parsed.Repository == repoURL {
-					set[parsed.Value] = struct{}{}
+				if repo, branch := resolve.BranchTarget(ref.String, prRepo); branch != "" && repo == repoURL {
+					set[branch] = struct{}{}
 				}
 			}
 			refRows.Close()
@@ -266,16 +255,12 @@ func IsHeadUnpushed(workdir string, pr PullRequest) bool {
 	if pr.State != PRStateOpen || pr.HeadTip == "" {
 		return false
 	}
-	parsed := protocol.ParseRef(pr.Head)
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
+	repoURL, branch := resolve.BranchTarget(pr.Head, pr.Repository)
+	if branch == "" {
 		return false
 	}
-	repoURL := parsed.Repository
 	wsURL := gitmsg.ResolveRepoURL(workdir)
-	if repoURL == "" {
-		repoURL = wsURL
-	}
-	obs, err := getBranchObservation(repoURL, parsed.Value)
+	obs, err := getBranchObservation(repoURL, branch)
 	if err != nil || obs == nil || !obs.Exists {
 		return false
 	}
@@ -283,7 +268,7 @@ func IsHeadUnpushed(workdir string, pr PullRequest) bool {
 		return false
 	}
 	if repoURL == wsURL {
-		unpushed, err := git.GetUnpushedCommits(workdir, parsed.Value)
+		unpushed, err := git.GetUnpushedCommits(workdir, branch)
 		if err != nil {
 			return false
 		}

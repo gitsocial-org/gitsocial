@@ -41,7 +41,7 @@ func TestGetForkPRNotifications_withForks(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
+		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
 	})
 
 	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
@@ -71,7 +71,7 @@ func TestGetForkPRNotifications_excludeOwnPRs(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
+		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
 	})
 
 	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
@@ -98,7 +98,7 @@ func TestGetForkPRNotifications_unreadOnly(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
+		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
 	})
 
 	if err := notifications.MarkAsRead(forkURL, hash); err != nil {
@@ -414,13 +414,13 @@ func countPRReady(t *testing.T, upstream string) int {
 // TestDraftReady_oncePerTransition drives a fork draft PR through the write path.
 func TestDraftReady_oncePerTransition(t *testing.T) {
 	setupTestDB(t)
-	alice, bob, _, forkURL := forkPRFixture(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
-		Base:  "#branch:main",
+		Base:  upstreamURL + "#branch:main",
 		Head:  "feature",
 		Draft: true,
 	})
@@ -488,7 +488,7 @@ func TestCountUnreadForkPRs_withForks(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
+		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
 	})
 
 	unread, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, true)
@@ -716,7 +716,7 @@ func TestNotificationText_fields(t *testing.T) {
 		item                        ReviewItem
 	}{
 		{wsURL, "900000000001", "me@test.com", "Add a dark theme\n\nThe body", ReviewItem{Type: "pull-request", State: cache.ToNullString("open")}},
-		{forkURL, "900000000002", "forker@test.com", "Fork the theme", ReviewItem{Type: "pull-request", State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main")}},
+		{forkURL, "900000000002", "forker@test.com", "Fork the theme", ReviewItem{Type: "pull-request", State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main")}},
 		{wsURL, "900000000003", "rev@test.com", "Ship it\n\nMore", ReviewItem{Type: "feedback", ReviewStateField: cache.ToNullString("approved")}},
 		{wsURL, "900000000004", "rev@test.com", "Too dark", ReviewItem{Type: "feedback", ReviewStateField: cache.ToNullString("changes-requested")}},
 		{wsURL, "900000000005", "rev@test.com", "A question", ReviewItem{Type: "feedback"}},

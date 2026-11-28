@@ -140,6 +140,19 @@
     return hash.slice(0, 12);
   }
 
+  // branchTarget returns the repository identity and the name of the branch that a base or head field of a message of messageRepo names (GITMSG.md 1.3, GITREVIEW.md 1.2): a relative #branch: reference and a bare name with no # name a branch of messageRepo, a full reference names the identity of its repository part; a repository part that normalizes to nothing, another reference type, and a name that is empty or holds a space or a # name none.
+  function branchTarget(ref, messageRepo) {
+    const s = ref || "";
+    const cut = s.indexOf("#");
+    if (cut >= 0 && !s.startsWith("branch:", cut + 1)) return { repo: "", branch: "" };
+    const part = cut >= 0 ? s.slice(0, cut) : "";
+    const branch = cut >= 0 ? s.slice(cut + 8) : s;
+    if (!branch || /[#\t\n\v\f\r ]/.test(branch)) return { repo: "", branch: "" };
+    if (!part) return { repo: messageRepo || "", branch };
+    const repo = normalizeURL(part);
+    return repo ? { repo, branch } : { repo: "", branch: "" };
+  }
+
   // fields returns the resolved fields of a version: its own, with the fixed fields of the first version in place of its own.
   function fields(first, latest) {
     const out = Object.assign({}, latest || {});
@@ -808,7 +821,7 @@
     return q;
   }
 
-  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

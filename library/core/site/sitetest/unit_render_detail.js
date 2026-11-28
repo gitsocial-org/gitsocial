@@ -551,6 +551,17 @@ async function main() {
   eq(findClass(config, "config-ext-head").map(textOf), ["social", "pm", "review", "release", "memo"], "every extension gets a config card");
   eq(findClass(config, "meta").map(textOf).filter((t) => t === "defaults").length, 5, "an extension with no pushed config reads as defaults");
 
+  console.log("=== the tip rows of a pull request of the fork area ===");
+  const forkRows = GS.trailerRows({ type: "pull-request", base: "https://example.com/team/app#branch:main", head: "#branch:feature", "merge-base": "b".repeat(12), "merge-head": "c".repeat(12) }, [], null, "https://example.com/fork/app");
+  const tipHref = (key) => { const r = forkRows.find((x) => x.key === key); return r && r.value && r.value.getAttribute ? r.value.getAttribute("href") : ""; };
+  eq([tipHref("merge-base"), tipHref("merge-head")], ["#commit:" + "b".repeat(12) + "@main", "#commit:" + "c".repeat(12) + "@main"], "the merge tips of a fork pull request link the base branch of this repository that its base names by URL");
+  const forkPR = { base: "https://example.com/team/app#branch:main", head: "#branch:feature" };
+  const oldLineRef = GS.feedbackFileRef({ file: "a.go", "old-line": "3" }, { base: "#branch:main", head: "#branch:feature" });
+  const fbRows = GS.trailerRows({ type: "feedback", commit: "d".repeat(12), file: "a.go", "new-line": "3" }, [], forkPR, "https://example.com/fork/app");
+  const fbHref = (key) => { const r = fbRows.find((x) => x.key === key); return r && r.value && r.value.getAttribute ? r.value.getAttribute("href") : ""; };
+  eq([GS.feedbackFileRef({ file: "a.go", "new-line": "3" }, forkPR, "https://example.com/fork/app"), GS.feedbackFileRef({ file: "a.go", "old-line": "3" }, forkPR, "https://example.com/fork/app"), fbHref("commit"), !!oldLineRef],
+    ["", oldLineRef, "#commit:" + "d".repeat(12) + "@", true], "a feedback of a fork pull request links no file or commit on a branch of this repository for a head in the fork, and its old lines on the base branch");
+
   console.log("=== the releases and memos tabs of the app read the type through the rule ===");
   const APP = require("../assets/gs-app.js");
   const { viewNode, setHash } = global.__shim;

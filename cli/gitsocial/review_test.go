@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -137,5 +138,25 @@ func TestPRWriters_refuseFeedbackID(t *testing.T) {
 	mustRunCLI(t, dir, cacheDir, "review", "pr", "close", prID)
 	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "edit", prID, "--title", "Closed work"); !strings.Contains(out, "Closed by: ") {
 		t.Errorf("pr edit of a closed pull request does not print its closer:\n%s", out)
+	}
+}
+
+// TestPRShow_forkLine prints the Fork line for a relative head of a pull request of another repository, and none for a relative head of the workspace.
+func TestPRShow_forkLine(t *testing.T) {
+	dir := initCLITestRepo(t)
+	const fork = "https://example.com/fork/cli-repo"
+	cases := []struct {
+		repo, want string
+	}{
+		{fork, "Fork: " + fork + "\n"},
+		{"https://github.com/test/cli-repo", ""},
+	}
+	for _, c := range cases {
+		var out bytes.Buffer
+		printPRDetails(&out, dir, review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: c.repo, State: review.PRStateClosed,
+			Base: "https://github.com/test/cli-repo#branch:main", Head: "#branch:feature"})
+		if got := out.String(); c.want != "" && !strings.Contains(got, c.want) || c.want == "" && strings.Contains(got, "Fork:") {
+			t.Errorf("pr show of a pull request of %s:\n%s\nwant the line %q", c.repo, got, c.want)
+		}
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // Verdict is the reviewer email, review state, time and hash of a review.
@@ -120,6 +122,28 @@ func reviewType(entries []Entry, it Item) string {
 		return ""
 	}
 	return cmp.Or(it.Fields["type"], DefaultType("review"))
+}
+
+// BranchTarget returns the repository identity and the name of the branch that a base or head field of a message of messageRepo names (GITMSG.md 1.3, GITREVIEW.md 1.2): a relative #branch: reference and a bare name with no # name a branch of messageRepo, a full reference names the identity of its repository part; a repository part that normalizes to nothing, another reference type, and a name that is empty or holds a space or a # name none.
+func BranchTarget(ref, messageRepo string) (repo, branch string) {
+	part, rest, ok := strings.Cut(ref, "#")
+	if ok {
+		if branch, ok = strings.CutPrefix(rest, "branch:"); !ok {
+			return "", ""
+		}
+	} else {
+		part, branch = "", ref
+	}
+	if branch == "" || strings.ContainsAny(branch, "# \t\n\r\v\f") {
+		return "", ""
+	}
+	if part == "" {
+		return messageRepo, branch
+	}
+	if repo = protocol.NormalizeURL(part); repo == "" {
+		return "", ""
+	}
+	return repo, branch
 }
 
 // PullRequestRef returns the commit reference that a pull-request field names: the field, with a reference #unknown:<hash>, which a writer gives for a bare hash, read as #commit:<hash>.

@@ -205,7 +205,7 @@ func TestForkPRMerge_relativeHead(t *testing.T) {
 	}
 
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
-		Base: "#branch:main",
+		Base: upstreamURL + "#branch:main",
 		Head: "feature",
 	})
 	if !created.Success {
@@ -242,7 +242,7 @@ func TestForkPRClose_relativeHead(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}

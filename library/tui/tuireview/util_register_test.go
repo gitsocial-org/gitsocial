@@ -2,6 +2,7 @@
 package tuireview
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -442,19 +443,82 @@ func TestPrCardRenderer_invalidType(t *testing.T) {
 // TestFeedbackCodeLocation: a new line opens the commit the feedback names in the workspace, else the head branch in its repository; an old line opens the base tip, and feedback without a file has no code link.
 func TestFeedbackCodeLocation(t *testing.T) {
 	pr := &review.PullRequest{Base: "#branch:main", BaseTip: "b45e12345678", Head: "https://forge.example/fork#branch:dark-mode"}
-	reviewed := feedbackCodeLocation(review.Feedback{File: "src/a.go", NewLine: 4, NewLineEnd: 6, Commit: "c0ffee123456"}, pr, "https://forge.example/r")
+	reviewed := feedbackCodeLocation(review.Feedback{File: "src/a.go", NewLine: 4, NewLineEnd: 6, Commit: "c0ffee123456"}, pr)
 	if reviewed == nil || reviewed.Param("url") != "" || reviewed.Param("branch") != "c0ffee123456" || reviewed.Param("path") != "src/a.go" || reviewed.Param("line") != "4" || reviewed.Param("lineEnd") != "6" {
 		t.Errorf("new line with a commit = %+v, want the workspace at that commit, src/a.go lines 4-6", reviewed)
 	}
-	head := feedbackCodeLocation(review.Feedback{File: "src/a.go", NewLine: 4}, pr, "https://forge.example/r")
+	head := feedbackCodeLocation(review.Feedback{File: "src/a.go", NewLine: 4}, pr)
 	if head == nil || head.Param("url") != "https://forge.example/fork" || head.Param("branch") != "dark-mode" || head.Param("line") != "4" {
 		t.Errorf("new line without a commit or tip = %+v, want the head branch in its repository", head)
 	}
-	base := feedbackCodeLocation(review.Feedback{File: "src/a.go", OldLine: 9}, pr, "https://forge.example/r")
+	base := feedbackCodeLocation(review.Feedback{File: "src/a.go", OldLine: 9}, pr)
 	if base == nil || base.Param("url") != "" || base.Param("branch") != "b45e12345678" || base.Param("line") != "9" {
 		t.Errorf("old line = %+v, want the workspace at the base tip, line 9", base)
 	}
-	if loc := feedbackCodeLocation(review.Feedback{Content: "LGTM"}, pr, ""); loc != nil {
+	if loc := feedbackCodeLocation(review.Feedback{Content: "LGTM"}, pr); loc != nil {
 		t.Errorf("feedback without a file = %+v, want no code link", loc)
+	}
+}
+
+// TestPRLinks_relativeBranchOfTheRow: the card, the detail rows, the stack links, the tip links, the feedback file link and the target gate of a fork pull request read a relative head in the fork and a base by its URL in the workspace.
+func TestPRLinks_relativeBranchOfTheRow(t *testing.T) {
+	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
+	pr := review.PullRequest{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix", State: review.PRStateOpen,
+		Base: ws + "#branch:main", BaseTip: "b45e12345678", Head: "#branch:feature", HeadTip: "c0ffee123456"}
+	at := func(loc *tuicore.Location) string {
+		if loc == nil {
+			return ""
+		}
+		return loc.Path + " " + loc.Param("url") + " " + loc.Param("branch") + " " + loc.Param("ref")
+	}
+	repoPath := tuicore.LocRepository("", "").Path
+	headLoc, baseLoc := tuicore.LocRepository(fork, "feature"), tuicore.LocRepository(ws, "main")
+	head, base := at(&headLoc), at(&baseLoc)
+	headTip, baseTip := "/ref   "+fork+"#commit:c0ffee123456", "/ref   "+ws+"#commit:b45e12345678"
+	var card []string
+	for _, p := range prToCardWithOptions(pr, prToCardOptions{WorkspaceURL: ws}).Header.Subtitle {
+		if p.Link != nil && p.Link.Path == repoPath && p.Link.Param("branch") != "" {
+			card = append(card, at(p.Link))
+		}
+	}
+	if strings.Join(card, ",") != base+","+head {
+		t.Errorf("card links = %q, want the base %q and the head %q", card, base, head)
+	}
+	anchors := tuicore.NewAnchorCollector("t", -1)
+	renderPRCard(&pr, 80, false, "", anchors, prCardOptions{workspaceURL: ws})
+	var rows []string
+	for _, z := range anchors.Zones() {
+		if z.Location.Path == repoPath || z.Location.Path == "/ref" {
+			loc := z.Location
+			rows = append(rows, at(&loc))
+		}
+	}
+	if strings.Join(rows, ",") != strings.Join([]string{base, baseTip, head, headTip}, ",") {
+		t.Errorf("detail rows = %q, want base, base tip, head and head tip of their repositories", rows)
+	}
+	links := branchPairLinks(pr.Base, pr.Head, pr.Repository)
+	pair := make([]string, 0, len(links))
+	for _, l := range links {
+		loc := l.Location
+		pair = append(pair, at(&loc))
+	}
+	if strings.Join(pair, ",") != base+","+head {
+		t.Errorf("stack links = %q, want the base and the head of their repositories", pair)
+	}
+	noTip := pr
+	noTip.HeadTip = ""
+	if loc := feedbackCodeLocation(review.Feedback{File: "a.go", NewLine: 4}, &noTip); loc == nil || loc.Param("url") != fork || loc.Param("branch") != "feature" {
+		t.Errorf("feedback file link = %+v, want the head branch in the fork", loc)
+	}
+	oldForm := pr
+	oldForm.Base = "#branch:main"
+	for _, c := range []struct {
+		pr   review.PullRequest
+		want bool
+	}{{pr, true}, {oldForm, false}} {
+		v := &prDetailView{pr: &c.pr, workspaceURL: ws}
+		if got := v.targetsWorkspace(); got != c.want {
+			t.Errorf("targetsWorkspace of base %q = %v, want %v", c.pr.Base, got, c.want)
+		}
 	}
 }

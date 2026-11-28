@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
@@ -51,14 +52,10 @@ func CreatePR(workdir, subject, body string, opts CreatePROptions) Result[PullRe
 	// Auto-resolve branch tips if not already set
 	addresses := gitmsg.ForkAddresses(workdir)
 	if opts.BaseTip == "" {
-		if tip, err := resolveTipForAuthor(workdir, repoURL, protocol.ParseRef(opts.Base), addresses); err == nil && len(tip) >= 12 {
-			opts.BaseTip = tip[:12]
-		}
+		opts.BaseTip = branchTipForAuthor(workdir, opts.Base, repoURL, addresses)
 	}
 	if opts.HeadTip == "" {
-		if tip, err := resolveTipForAuthor(workdir, repoURL, protocol.ParseRef(opts.Head), addresses); err == nil && len(tip) >= 12 {
-			opts.HeadTip = tip[:12]
-		}
+		opts.HeadTip = branchTipForAuthor(workdir, opts.Head, repoURL, addresses)
 	}
 
 	if opts.Head != "" && opts.HeadTip == "" && !opts.AllowUnpublishedHead {
@@ -80,6 +77,15 @@ func CreatePR(workdir, subject, body string, opts CreatePROptions) Result[PullRe
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}
 	return result.Ok(ReviewItemToPullRequest(*item))
+}
+
+// branchTipForAuthor returns the 12-character tip of the branch that a base or head field of a message of repoURL names, read by resolveTipForAuthor, "" when it does not resolve.
+func branchTipForAuthor(workdir, ref, repoURL string, addresses map[string]string) string {
+	repo, branch := resolve.BranchTarget(ref, repoURL)
+	if tip, err := resolveTipForAuthor(workdir, repo, branch, addresses); err == nil && len(tip) >= 12 {
+		return tip[:12]
+	}
+	return ""
 }
 
 // resolvePRRefs rewrites closes and depends-on to the workspace-relative refs a header stores.
@@ -212,6 +218,10 @@ func UpdatePR(workdir, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	}
 
 	pr := ReviewItemToPullRequest(*existing)
+	// A proposal is a message of the workspace, so an inherited relative branch names the repository of the item by URL.
+	if existing.RepoURL != repoURL {
+		pr.Base, pr.Head = qualifiedBranchRef(pr.Base, existing.RepoURL), qualifiedBranchRef(pr.Head, existing.RepoURL)
+	}
 	createOpts := CreatePROptions{
 		Base:      pr.Base,
 		BaseTip:   pr.BaseTip,
@@ -298,6 +308,14 @@ func UpdatePR(workdir, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	if err := resolvePRRefs(&createOpts, repoURL); err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
+	// A new base or head with no tip from the caller takes the tip of its new branch, as CreatePR does.
+	addresses := gitmsg.ForkAddresses(workdir)
+	if opts.Base != nil && opts.BaseTip == nil {
+		createOpts.BaseTip = branchTipForAuthor(workdir, createOpts.Base, repoURL, addresses)
+	}
+	if opts.Head != nil && opts.HeadTip == nil {
+		createOpts.HeadTip = branchTipForAuthor(workdir, createOpts.Head, repoURL, addresses)
+	}
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -326,23 +344,13 @@ func UpdatePR(workdir, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	return result.Ok(ReviewItemToPullRequest(*item))
 }
 
-// headSource returns the repository and branch a pull request's head lives on; a relative head names the item's own repository.
-func headSource(existing *ReviewItem, pr PullRequest) (repoURL, branch string) {
-	parsed := protocol.ParseRef(pr.Head)
-	repoURL = parsed.Repository
-	if repoURL == "" {
-		repoURL = existing.RepoURL
+// qualifiedBranchRef renders a base or head field of a message of repoURL as a reference that names its repository, the field as written when it names no branch.
+func qualifiedBranchRef(ref, repoURL string) string {
+	repo, branch := resolve.BranchTarget(ref, repoURL)
+	if branch == "" || repo == "" {
+		return ref
 	}
-	return repoURL, parsed.Value
-}
-
-// qualifiedHead renders a pull request's head as a ref naming the repository it lives on.
-func qualifiedHead(existing *ReviewItem, pr PullRequest) string {
-	sourceURL, branch := headSource(existing, pr)
-	if branch == "" {
-		return pr.Head
-	}
-	return protocol.CreateRef(protocol.RefTypeBranch, branch, sourceURL, "")
+	return protocol.CreateRef(protocol.RefTypeBranch, branch, repo, "")
 }
 
 // homeForkPR copies a fork-authored pull request onto the workspace review branch and returns its ref.
@@ -356,9 +364,9 @@ func homeForkPR(workdir, repoURL, prRef string, existing *ReviewItem, pr PullReq
 	}
 	branch := gitmsg.GetExtBranch(workdir, "review")
 	copyOpts := CreatePROptions{
-		Base: protocol.LocalizeRef(protocol.EnsureBranchRef(pr.Base), repoURL),
+		Base: protocol.LocalizeRef(qualifiedBranchRef(pr.Base, existing.RepoURL), repoURL),
 		// The copy outlives the fork, so its head names the fork by URL.
-		Head: protocol.LocalizeRef(qualifiedHead(existing, pr), repoURL),
+		Head: protocol.LocalizeRef(qualifiedBranchRef(pr.Head, existing.RepoURL), repoURL),
 		// The copy carries the source tips, so its diff pins to the same commits.
 		BaseTip:   pr.BaseTip,
 		HeadTip:   pr.HeadTip,
@@ -414,8 +422,13 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 		return result.Err[PullRequest]("DRAFT_PR", "cannot merge: pull request is a draft")
 	}
 
-	// Reject merge if the PR's base branch explicitly targets a different repository
-	if baseRepo := protocol.ParseRef(pr.Base).Repository; baseRepo != "" && baseRepo != repoURL {
+	// GITREVIEW.md 1.5 requires merge-base and merge-head, which a malformed ref cannot produce.
+	baseRepo, baseName := resolve.BranchTarget(pr.Base, existing.RepoURL)
+	if baseName == "" {
+		return result.Err[PullRequest]("MERGE_INCOMPLETE",
+			"cannot merge: base ref missing or not a branch ref")
+	}
+	if baseRepo != repoURL {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot merge: pull request targets a different repository")
 	}
 
@@ -453,14 +466,7 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 	prRef = homedRef
 
 	// Snapshot merge-base and head hash before the merge (lost after FF merge)
-	baseName := protocol.ParseRef(pr.Base).Value
-	headSourceURL, headBranch := headSource(existing, pr)
-
-	// GITREVIEW.md 1.5 requires merge-base and merge-head, which a malformed ref cannot produce.
-	if baseName == "" {
-		return result.Err[PullRequest]("MERGE_INCOMPLETE",
-			"cannot merge: base ref missing or not a branch ref")
-	}
+	headSourceURL, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL)
 	if headBranch == "" {
 		return result.Err[PullRequest]("MERGE_INCOMPLETE",
 			"cannot merge: head ref missing or not a branch ref")
@@ -581,8 +587,8 @@ func ClosePR(workdir, prRef string) Result[PullRequest] {
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot close: pull request is %s", pr.State))
 	}
-	// Lifecycle authority belongs to the base owner.
-	if baseRepo := protocol.ParseRef(pr.Base).Repository; baseRepo != "" && baseRepo != repoURL {
+	// The owner of the base closes a pull request, and the author closes the own one in its repository.
+	if existing.RepoURL != repoURL && !TargetsRepository(pr.Base, existing.RepoURL, repoURL) {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot close: pull request targets a different repository")
 	}
 	homedRef, err := homeForkPR(workdir, repoURL, prRef, existing, pr)
@@ -649,8 +655,8 @@ func UpdatePRTips(workdir, prRef string) Result[PullRequest] {
 	}
 	opts := UpdatePROptions{}
 	addresses := gitmsg.ForkAddresses(workdir)
-	if baseParsed := protocol.ParseRef(pr.Base); baseParsed.Value != "" {
-		tip, err := resolveTipForWrite(workdir, repoURL, baseParsed, addresses)
+	if baseRepo, baseBranch := resolve.BranchTarget(pr.Base, existing.RepoURL); baseBranch != "" {
+		tip, err := resolveTipForWrite(workdir, baseRepo, baseBranch, addresses)
 		if err != nil {
 			return result.Err[PullRequest]("BASE_UNRESOLVED",
 				fmt.Sprintf("cannot resolve base %q: %s", pr.Base, err))
@@ -662,8 +668,8 @@ func UpdatePRTips(workdir, prRef string) Result[PullRequest] {
 			}
 		}
 	}
-	if headParsed := protocol.ParseRef(pr.Head); headParsed.Value != "" {
-		tip, err := resolveTipForWrite(workdir, repoURL, headParsed, addresses)
+	if headRepo, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL); headBranch != "" {
+		tip, err := resolveTipForWrite(workdir, headRepo, headBranch, addresses)
 		if err != nil {
 			return result.Err[PullRequest]("HEAD_UNRESOLVED",
 				fmt.Sprintf("cannot resolve head %q: %s", pr.Head, err))
@@ -692,27 +698,60 @@ func SyncPRBranch(workdir, prRef, strategy string) Result[PullRequest] {
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot sync: pull request is %s", pr.State))
 	}
-	baseName := protocol.ParseRef(pr.Base).Value
-	headSourceURL, headName := headSource(existing, pr)
+	baseRepo, baseName := resolve.BranchTarget(pr.Base, existing.RepoURL)
+	headSourceURL, headName := resolve.BranchTarget(pr.Head, existing.RepoURL)
 	if baseName == "" || headName == "" {
 		return result.Err[PullRequest]("INVALID_REFS", "base or head branch not set")
 	}
 	// Syncing moves a branch, so it is refused on a head this workspace does not own.
 	if headSourceURL != repoURL {
 		return result.Err[PullRequest]("INVALID_TARGET",
-			fmt.Sprintf("cannot sync: head branch %q lives in %s", headName, headSourceURL))
+			fmt.Sprintf("cannot sync: head branch %q is in %s", headName, headSourceURL))
+	}
+	baseLabel := baseName
+	if baseRepo != repoURL {
+		tip, label, err := remoteBaseTip(workdir, baseRepo, baseName)
+		if err != nil {
+			return result.Err[PullRequest]("BASE_UNRESOLVED", "cannot sync: "+err.Error())
+		}
+		// The temporary branch is written and deleted only when no branch of the user has its name.
+		if _, err := git.ReadRef(workdir, "refs/heads/"+syncBaseBranch); err == nil {
+			return result.Err[PullRequest]("SYNC_FAILED",
+				fmt.Sprintf("cannot sync: the branch %s exists: rename or delete it, then run pr sync again", syncBaseBranch))
+		}
+		if err := git.WriteRef(workdir, "refs/heads/"+syncBaseBranch, tip); err != nil {
+			return result.Err[PullRequest]("SYNC_FAILED", err.Error())
+		}
+		defer func() { _, _ = git.ExecGit(workdir, []string{"branch", "-D", syncBaseBranch}) }()
+		baseName, baseLabel = syncBaseBranch, label
 	}
 	switch strategy {
 	case "merge":
-		if _, err := git.MergeBranches(workdir, headName, baseName); err != nil {
-			return result.Err[PullRequest]("SYNC_FAILED", err.Error())
+		if _, err := git.MergeBranchesNamed(workdir, headName, baseName, baseLabel); err != nil {
+			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot merge %s into %s: %s", baseLabel, headName, err))
 		}
 	default:
 		if _, err := git.RebaseBranch(workdir, baseName, headName); err != nil {
-			return result.Err[PullRequest]("SYNC_FAILED", err.Error())
+			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot rebase %s on %s: %s", headName, baseLabel, err))
 		}
 	}
 	return UpdatePRTips(workdir, prRef)
+}
+
+// syncBaseBranch is the temporary branch that pr sync rebases on when the base is in a different repository.
+const syncBaseBranch = "_gitmsg-sync-base"
+
+// remoteBaseTip returns the tip of branch in the tracking ref of the git remote whose identity is repoURL, with the name <remote>/<branch> of that ref.
+func remoteBaseTip(workdir, repoURL, branch string) (string, string, error) {
+	remote := findRemoteForURL(workdir, repoURL)
+	if remote == "" {
+		return "", "", fmt.Errorf("no git remote has the base repository %s: run git remote add upstream %s", repoURL, repoURL)
+	}
+	tip, err := git.ReadRef(workdir, "refs/remotes/"+remote+"/"+branch)
+	if err != nil || tip == "" {
+		return "", "", fmt.Errorf("base branch %q is not in refs/remotes/%s: run git fetch %s", branch, remote, remote)
+	}
+	return tip, remote + "/" + branch, nil
 }
 
 // RetractPR marks a pull request as retracted.

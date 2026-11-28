@@ -9,7 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
@@ -36,11 +36,10 @@ func openForkPulls(workdir string) ([]PullRequest, error) {
 
 // forkHeadBranch returns the head branch of a fork pull request when the head is on the fork itself, "" otherwise.
 func forkHeadBranch(pr PullRequest) string {
-	parsed := protocol.ParseRef(pr.Head)
-	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" || (parsed.Repository != "" && parsed.Repository != pr.Repository) {
-		return ""
+	if repo, branch := resolve.BranchTarget(pr.Head, pr.Repository); repo == pr.Repository {
+		return branch
 	}
-	return parsed.Value
+	return ""
 }
 
 // forkHeadRef is the ref a fetched fork head is at in the fork repository.

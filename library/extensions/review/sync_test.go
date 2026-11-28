@@ -259,7 +259,8 @@ func TestProcessReviewCommit_crossRepoEdit(t *testing.T) {
 	processReviewCommit(git.Commit{Hash: editHash, Timestamp: time.Now()}, msg, reviewTestRepoURL, reviewTestBranch)
 }
 
-func TestProcessReviewCommit_crossRepoHeadQualification(t *testing.T) {
+// TestProcessReviewCommit_crossRepoHeadKeepsText caches a relative head as the message writes it, also when the base names another repository.
+func TestProcessReviewCommit_crossRepoHeadKeepsText(t *testing.T) {
 	setupTestDB(t)
 	hash := "xr0123456789"
 	content := "Cross-repo PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="https://github.com/upstream/repo#branch:main"; head="#branch:feature"; v="0.1.0"`
@@ -269,8 +270,8 @@ func TestProcessReviewCommit_crossRepoHeadQualification(t *testing.T) {
 	processReviewCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if !item.Head.Valid || item.Head.String == "#branch:feature" {
-		t.Errorf("Head should be qualified with repo URL, got %v", item.Head)
+	if !item.Head.Valid || item.Head.String != "#branch:feature" {
+		t.Errorf("Head = %v, want the text of the message", item.Head)
 	}
 }
 

@@ -188,7 +188,7 @@ func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
 		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(state),
 			Reviewers: cache.ToNullString("alice@test.com"), Head: cache.ToNullString(head), Base: cache.ToNullString(repoURL + "#branch:main-" + hash[:3])})
 	}
-	if got := FindPRByHead(head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
+	if got := FindPRByHead(repoURL, head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
 		t.Errorf("FindPRByHead = %+v, want the pull request with no state alone", got)
 	}
 	if got := LocalKnownBranches(repoURL); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
@@ -345,11 +345,11 @@ func TestGetPullRequestsWithForks_withFiltering(t *testing.T) {
 		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
 	})
 
-	// Fork PR targeting workspace (local base ref = targets upstream)
+	// Fork PR targeting workspace (the base names the workspace by URL)
 	insertReviewTestCommit(t, forkURL, "wf2_12345678")
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: "wf2_12345678", Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"), Head: cache.ToNullString("#branch:feature"),
+		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"), Head: cache.ToNullString("#branch:feature"),
 	})
 
 	// Fork PR NOT targeting workspace (explicit base ref to different repo)
@@ -478,13 +478,13 @@ func TestForkPRTargetsWorkspace(t *testing.T) {
 		want         bool
 	}{
 		{"empty base", "", "https://github.com/ws/repo", false},
-		{"local ref targets upstream", "#branch:main", "https://github.com/ws/repo", true},
+		{"a local ref names the fork", "#branch:main", "https://github.com/ws/repo", false},
 		{"matches workspace", "https://github.com/ws/repo#branch:main", "https://github.com/ws/repo", true},
 		{"different repo", "https://github.com/other/repo#branch:main", "https://github.com/ws/repo", false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			item := ReviewItem{Base: cache.ToNullString(tt.base)}
+			item := ReviewItem{RepoURL: "https://github.com/fork/repo", Base: cache.ToNullString(tt.base)}
 			if tt.base == "" {
 				item.Base = sql.NullString{}
 			}

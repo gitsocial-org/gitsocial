@@ -189,6 +189,14 @@ eq([GS.headChips({ type: "pull-request", state: "closed", draft: "true" }, "revi
 const stackedHref = (deps) => (GS.itemChips({ type: "pull-request", "depends-on": deps }, "review").find((c) => c.label === "stacked") || {}).href;
 eq([stackedHref("#commit:" + RP + "@gitmsg/review"), stackedHref(FORK + "#commit:" + RP + "@gitmsg/review")], ["#commit:" + RP + "@gitmsg/review", undefined], "itemChips links the stacked target of GSR.refTarget");
 
+// A pull request of the fork area names the fork for a relative head and this repository for its base, through GSR.branchTarget.
+const FP = { type: "pull-request", state: "open", base: "https://example.com/team/app#branch:main", head: "#branch:feature", "base-tip": "b".repeat(12), "head-tip": "c".repeat(12) };
+const fpChips = GS.itemChips(FP, "review", { fork: FORK });
+const [fpBranches, fpTips] = fpChips.filter((c) => c.parts).map((c) => c.parts.map((p) => [p.label, p.href || ""]));
+eq(fpBranches, [["fork/app:feature", FORK + "#branch:feature"], ["main", "#branch:main"]], "itemChips names the head of a fork pull request in the fork and its base in this repository");
+eq(fpTips, [["c".repeat(12), "#commit:" + "c".repeat(12) + "@"], ["b".repeat(12), "#commit:" + "b".repeat(12) + "@main"]], "itemChips links the head tip of a fork pull request with no branch of this repository and the base tip on the base branch");
+eq(GS.itemChips(FP, "review").find((c) => c.icon === "⎇").parts.map((p) => p.label), ["feature", "team/app:main"], "itemChips of a pull request of this repository reads the fields as written");
+
 // A feedback that names a third repository by URL with the hash of an own pull request is no feedback of it, on the card, in the detail and in the timeline.
 const THIRD = "https://example.com/third/app#commit:" + RP + "@gitmsg/review";
 const thirdCommits = [

@@ -72,8 +72,8 @@ func GetStack(prRef string) Result[[]StackEntry] {
 	return result.Ok(entries)
 }
 
-// FindPRByHead finds the open pull requests whose head is the given branch ref.
-func FindPRByHead(headRef string) []PullRequest {
+// FindPRByHead finds the open pull requests of repoURL whose head is the given branch ref, so a relative head of another repository does not match.
+func FindPRByHead(repoURL, headRef string) []PullRequest {
 	if headRef == "" {
 		return nil
 	}
@@ -82,9 +82,9 @@ func FindPRByHead(headRef string) []PullRequest {
 		query := baseSelectFromView + `
 			WHERE v.type = 'pull-request'
 			  AND ` + open + `
-			  AND v.head = ?
+			  AND v.repo_url = ? AND v.head = ?
 			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		rows, err := db.Query(query, append(args, headRef)...)
+		rows, err := db.Query(query, append(args, repoURL, headRef)...)
 		if err != nil {
 			return nil, err
 		}

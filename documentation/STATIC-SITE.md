@@ -124,7 +124,7 @@ A source file is not published by default. To publish one, add its glob to `file
 gitsocial config site set forkPullRequests true
 ```
 
-With `publish` and `forkPullRequests` set, each push writes the open pull requests of [registered forks](REVIEW.md#forks) whose base is this repository under `.gitsocial/forks/`: one pack per head that `gitsocial fetch` brought, and a manifest. The app lists each one with a fork chip and the fork URL, and reads its pack when a reader opens it. A head not fetched yet, or one whose pack is over 32 MB, shows the pull request with a notice in place of the diff. Setting the key to `false` deletes the area on the next push. A `lock` key in the area, put with `gitsocial remote put .gitsocial/forks/lock <file>`, freezes it: the push writes and deletes nothing there and prints one note.
+With `publish` and `forkPullRequests` set, each push writes the open pull requests of [registered forks](REVIEW.md#forks) whose base is this repository under `.gitsocial/forks/`: one pack per head that `gitsocial fetch` brought, and a manifest. The app lists each one with a fork chip and the fork URL, and reads its pack when a reader opens it. A relative `head` of such a pull request is a branch of the fork, and its `base` is a branch of this repository, on the chips and the tip links. A head not fetched yet, or one whose pack is over 32 MB, shows the pull request with a notice in place of the diff. Setting the key to `false` deletes the area on the next push. A `lock` key in the area, put with `gitsocial remote put .gitsocial/forks/lock <file>`, freezes it: the push writes and deletes nothing there and prints one note.
 
 ## Design
 

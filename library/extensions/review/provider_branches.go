@@ -5,6 +5,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // getBranchStateNotifications reports every open pull request whose branch moved or vanished.
@@ -22,16 +23,16 @@ func getBranchStateNotifications(workdir, workspaceURL, userEmail string, forkUR
 		if !prStakeholder(pr, userEmail) {
 			continue
 		}
-		notifs := branchStateForPR(workspaceURL, pr)
+		notifs := branchStateForPR(pr)
 		result = append(result, notifs...)
 	}
 	return result
 }
 
 // branchStateForPR compares one pull request's stored tips to their observations.
-func branchStateForPR(workspaceURL string, pr PullRequest) []notifications.Notification {
-	headRepo, headBranch := refRepoAndBranch(protocol.ParseRef(pr.Head), workspaceURL)
-	baseRepo, baseBranch := refRepoAndBranch(protocol.ParseRef(pr.Base), workspaceURL)
+func branchStateForPR(pr PullRequest) []notifications.Notification {
+	headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
+	baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
 	headObs, _ := getBranchObservation(headRepo, headBranch)
 	baseObs, _ := getBranchObservation(baseRepo, baseBranch)
 	prRef := protocol.CreateRef(protocol.RefTypeCommit, protocol.ParseRef(pr.ID).Value, pr.Repository, pr.Branch)
@@ -53,18 +54,6 @@ func branchStateForPR(workspaceURL string, pr PullRequest) []notifications.Notif
 			"base-advanced", pr.Base, pr.BaseTip, baseObs.Tip, true))
 	}
 	return result
-}
-
-// refRepoAndBranch projects a parsed ref into the observation table's key.
-func refRepoAndBranch(parsed protocol.ParsedRef, workspaceURL string) (string, string) {
-	if parsed.Type != protocol.RefTypeBranch {
-		return "", ""
-	}
-	repo := parsed.Repository
-	if repo == "" {
-		repo = workspaceURL
-	}
-	return repo, parsed.Value
 }
 
 // prStakeholder returns true when userEmail authored the PR or is one of its reviewers.

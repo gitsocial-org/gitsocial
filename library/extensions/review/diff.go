@@ -376,22 +376,9 @@ func resolveMergedDiff(ctx *DiffContext, workdir string, pr *PullRequest) {
 
 // qualifyPRRefs qualifies a pull request's relative refs with the repository that holds it.
 func qualifyPRRefs(workdir string, pr *PullRequest) (baseRef, headRef string) {
-	baseRef, headRef = pr.Base, pr.Head
-	if pr.Repository == "" {
-		return
-	}
-	wsURL := gitmsg.ResolveRepoURL(workdir)
 	prURL := protocol.NormalizeURL(pr.Repository)
-	if prURL == "" || prURL == wsURL {
-		return
+	if prURL == "" || prURL == gitmsg.ResolveRepoURL(workdir) {
+		return pr.Base, pr.Head
 	}
-	baseParsed := protocol.ParseRef(baseRef)
-	if baseParsed.Repository == "" && baseParsed.Type == protocol.RefTypeBranch {
-		baseRef = prURL + baseRef
-	}
-	headParsed := protocol.ParseRef(headRef)
-	if headParsed.Repository == "" && headParsed.Type == protocol.RefTypeBranch {
-		headRef = prURL + headRef
-	}
-	return
+	return qualifiedBranchRef(pr.Base, prURL), qualifiedBranchRef(pr.Head, prURL)
 }

@@ -57,7 +57,7 @@ gitsocial fetch
 
 `fork add` fetches the URL that you type; `fork remove` accepts each form of it, because GitSocial compares URLs by identity. `fork remove` reaches the remote on the next `gitsocial push`.
 
-Pull requests from a registered fork show in `pr list` and create a `fork-pr` notification. When you merge or close a pull request of a fork, GitSocial adopts it into this repository and keeps the identity of its author.
+Pull requests from a registered fork whose `base` names this repository show in `pr list` and create a `fork-pr` notification. When you merge or close a pull request of a fork, GitSocial adopts it into this repository and keeps the identity of its author.
 
 ## Flows
 
@@ -100,7 +100,7 @@ The pull request is on Alice's `gitmsg/review` branch, and its `base` URL names 
       │                                 │  bob's repository, keeps its author
 ```
 
-To name a bucket as the base, use its `s3://` URL or a local reference such as `#branch:main`. A contributor reads a public bucket through its `https://` domain.
+To name a bucket as the base, use its `s3://` URL. A local reference such as `#branch:main` names a branch of the repository of the pull request. A contributor reads a public bucket through its `https://` domain.
 
 ### Fork discovery
 
@@ -109,7 +109,7 @@ To name a bucket as the base, use its `s3://` URL or a local reference such as `
       │                                         │
       ●  gitsocial fork add <fork-url>          │
       │                                         ●  push feature
-      │                                         ●  pr create, base=#branch:main
+      │                                         ●  pr create, base=<upstream-url>#branch:main
       ●  gitsocial fetch                        │
       │  fetches the fork's gitmsg/* branches   │
       │  and the heads of its open pull requests│
@@ -118,7 +118,19 @@ To name a bucket as the base, use its `s3://` URL or a local reference such as `
       ●  review, merge                          │
 ```
 
-GitSocial finds a pull request of a fork when its `base` is a local reference or names the workspace URL.
+A relative `base` or `head` names a branch of the repository of the pull request, and a pull request is for the repository of its `base`. The contributor writes the URL of the upstream in `base`:
+
+```
+gitsocial review pr create "Fix the bug" --base <upstream-url>#branch:main --head feature
+```
+
+GitSocial finds a pull request of a fork when its `base` names the workspace by the identity of its origin URL. A fork pull request with a relative `base` is a pull request of the fork for itself. Its author brings it to the upstream with one edit, which keeps the pull request:
+
+```
+gitsocial review pr edit <ref> --base <upstream-url>#branch:main
+```
+
+The author of a pull request for an upstream closes or retracts it in the own clone.
 
 ### Versions
 
@@ -172,9 +184,9 @@ GitSocial does not dismiss feedback automatically.
 - **Several reviewers.** With `--reviewers bob,carol`, one `changes-requested` blocks the pull request, and it is ready when the latest feedback of each reviewer is `approved`.
 - **Linked issues.** `--closes <issue-ref>,<issue-ref>` closes the issues when the pull request merges.
 - **Discussion.** General comments are social comments on the pull request (`gitsocial social comment <pr-ref> "..."`), and replies nest with `reply-to`.
-- **Lifecycle.** An edit from the owner of the base changes `open` to `merged` or `closed`, and the author withdraws a pull request with `retract`. You cannot reopen a pull request; create a new one.
+- **Lifecycle.** An edit from the owner of the base changes `open` to `merged` or `closed`, the author closes the own pull request in its repository, and the author withdraws a pull request with `retract`. You cannot reopen a pull request; create a new one.
 - **Merge strategies.** Set the strategy for each pull request with `pr merge --strategy ff|squash|rebase|merge`; the default is `ff`. GitSocial records `merge-base` and `merge-head` before the merge and pushes the base branch after it. If the push fails, GitSocial shows a warning and the merge stays in the local repository.
-- **Branch sync.** `pr sync` rebases the head onto the base, or merges the base into it with `--strategy merge`, and then records the new tips as a version. The head must be in this repository; a head in a different repository fails with `INVALID_TARGET`.
+- **Branch sync.** `pr sync` rebases the head onto the base, or merges the base into it with `--strategy merge`, and then records the new tips as a version. The head must be in this repository; a head in a different repository fails with `INVALID_TARGET`. A base in a different repository comes from the tracking ref of the git remote with its identity; with no such remote, `pr sync` fails with `BASE_UNRESOLVED`.
 
 ## Reference
 
@@ -189,6 +201,7 @@ GitSocial does not dismiss feedback automatically.
 - A reviewer is one person by email, with no case. The latest feedback is the one with the later time, then the higher hash, and only `approved` and `changes-requested` count. An edit of a feedback changes its verdict and not its time.
 - A feedback gives a verdict when it is in the repository of the pull request, or when both repositories are this repository or a [registered fork](CLI.md#gitsocial-fork). A feedback of another repository, such as a followed repository, shows in the feedback list with its own state, and its author counts as `commented` in the summary and in `require-review`. A pull request of a followed repository counts only the verdicts of that repository.
 - `pr list` shows the pull requests of this repository, and the pull requests of [registered forks](CLI.md#gitsocial-fork) whose base is this repository.
+- A relative `base` or `head` names a branch of the repository of the pull request. The tips, the branch notifications, `pr show`, the diff and the TUI read a relative `head` of a fork pull request in the fork, and `pr show` prints its `Fork:` line.
 - Fork registrations are at `refs/gitmsg/core/forks/<urlHash>` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).
 - `gitsocial fetch` brings the head branch of each open fork pull request into the fork repository under the cache, at `refs/fork/<urlHash>/<branch>`, in the same fetch as the fork's `gitmsg/*` branches. A pull request first seen in a fetch gets its head in a second fetch of that fork.
 - `pr merge` keeps the merged head at `refs/gitmsg/review/merged/<hash>`, where `<hash>` is the 12-character hash of the pull request. The push sends it with the state refs, so the merged range resolves in every clone after the head branch is deleted.

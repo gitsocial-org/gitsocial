@@ -439,17 +439,15 @@ func adoptedOriginals(items []ReviewItem, workspaceURL string) map[string]bool {
 	return adopted
 }
 
-// forkPRTargetsWorkspace reports whether a fork pull request's base names the workspace.
+// forkPRTargetsWorkspace reports whether a fork pull request is for the workspace.
 func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
-	base := cache.FromNullString(item.Base)
-	if base == "" {
-		return false
-	}
-	parsed := protocol.ParseRef(base)
-	if parsed.Repository == "" {
-		return true
-	}
-	return parsed.Repository == workspaceURL
+	return TargetsRepository(cache.FromNullString(item.Base), item.RepoURL, workspaceURL)
+}
+
+// TargetsRepository reports whether a pull request of prRepo with this base is for repoURL: a pull request is for the repository of its base, read by resolve.BranchTarget in prRepo (GITREVIEW.md 1.2).
+func TargetsRepository(base, prRepo, repoURL string) bool {
+	target, _ := resolve.BranchTarget(base, prRepo)
+	return target != "" && target == repoURL
 }
 
 // GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback: of the rows of one hash, the first that resolve.CanReview admits for the trusted repositories, else the first.

@@ -2,6 +2,7 @@
 package tuireview
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"sync"
@@ -181,7 +182,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		// populated by the post-fetch hook in RefreshOpenPRBranches; if no
 		// row exists yet, we render no marker and the user picks up the
 		// state on their next `gitsocial fetch`.
-		observation := review.PRObservationFromCache(v.workspaceURL, pr)
+		observation := review.PRObservationFromCache(pr)
 		trailerRefs, _ := cache.GetTrailerRefsTo(pr.Repository, hash) // no rows on a read error, as before the links
 		return prDetailLoadedMsg{pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, trailerRefs: trailerRefs}
 	}
@@ -629,17 +630,17 @@ func (v *prDetailView) buildSections() {
 					links = append(links, tuicore.CardLink{Label: "Adopted from", Location: tuicore.LocReviewPRDetail(pr.Adopts)})
 				}
 				links = append(links, authorLinks(pr)...)
-				if loc := branchRefLocation(pr.Base, v.workspaceURL); loc != nil {
+				if loc := branchRefLocation(pr.Base, pr.Repository); loc != nil {
 					links = append(links, tuicore.CardLink{Label: shortenBranchRef(pr.Base), Location: *loc})
 				}
 				if pr.Base != "" && pr.BaseTip != "" {
-					links = append(links, tuicore.CardLink{Label: "#" + pr.BaseTip, Location: tipLocation(pr.Base, pr.BaseTip, v.workspaceURL)})
+					links = append(links, tuicore.CardLink{Label: "#" + pr.BaseTip, Location: tipLocation(pr.Base, pr.BaseTip, pr.Repository)})
 				}
-				if loc := branchRefLocation(pr.Head, v.workspaceURL); loc != nil {
+				if loc := branchRefLocation(pr.Head, pr.Repository); loc != nil {
 					links = append(links, tuicore.CardLink{Label: shortenBranchRef(pr.Head), Location: *loc})
 				}
 				if pr.Head != "" && pr.HeadTip != "" {
-					links = append(links, tuicore.CardLink{Label: "#" + pr.HeadTip, Location: tipLocation(pr.Head, pr.HeadTip, v.workspaceURL)})
+					links = append(links, tuicore.CardLink{Label: "#" + pr.HeadTip, Location: tipLocation(pr.Head, pr.HeadTip, pr.Repository)})
 				}
 				for _, ref := range pr.DependsOn {
 					links = append(links, tuicore.CardLink{Label: protocol.FormatShortRef(ref, v.workspaceURL), Location: dependencyLocation(ref, pr.Repository)})
@@ -675,7 +676,7 @@ func (v *prDetailView) buildSections() {
 				},
 				SearchText: func() string { return entry.PullRequest.Subject },
 				Links: func() []tuicore.CardLink {
-					return branchPairLinks(entry.PullRequest.Base, entry.PullRequest.Head, v.workspaceURL)
+					return branchPairLinks(entry.PullRequest.Base, entry.PullRequest.Head, entry.PullRequest.Repository)
 				},
 				OnActivate: func() tea.Cmd {
 					targetID := entry.PullRequest.ID
@@ -751,7 +752,7 @@ func (v *prDetailView) buildSections() {
 				SearchText: func() string { return r.Content },
 				Links: func() []tuicore.CardLink {
 					isWorkspace := r.Repository == v.workspaceURL
-					card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr, v.workspaceURL))
+					card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
 					return card.AllLinks()
 				},
 				OnActivate: func() tea.Cmd {
@@ -999,13 +1000,9 @@ func (v *prDetailView) tipStaleMarker(side, storedTip string) string {
 		return ""
 	}
 	if side == "head" && review.IsHeadUnpushed(v.workdir, *v.pr) {
-		headParsed := protocol.ParseRef(v.pr.Head)
-		repoURL := headParsed.Repository
-		if repoURL == "" {
-			repoURL = v.workspaceURL
-		}
+		repoURL, branch := resolve.BranchTarget(v.pr.Head, v.pr.Repository)
 		if repoURL == v.workspaceURL {
-			return "  " + tuicore.Warning.Render("⚠ tip not on remote — push "+headParsed.Value)
+			return "  " + tuicore.Warning.Render("⚠ tip not on remote — push "+branch)
 		}
 		return "  " + tuicore.Warning.Render("⚠ author hasn't pushed head")
 	}
@@ -1233,14 +1230,9 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 	}
 	if pr.Base != "" {
 		display := shortenBranchRef(pr.Base)
-		parsed := protocol.ParseRef(pr.Base)
-		repoURL := parsed.Repository
-		if repoURL == "" {
-			repoURL = opts.workspaceURL
-		}
-		branchURL := protocol.BranchURL(repoURL, parsed.Value)
+		branchURL := protocol.BranchURL(resolve.BranchTarget(pr.Base, pr.Repository))
 		var baseText string
-		if loc := branchRefLocation(pr.Base, opts.workspaceURL); loc != nil {
+		if loc := branchRefLocation(pr.Base, pr.Repository); loc != nil {
 			baseText = anchors.MarkLink(display, branchURL, *loc)
 		} else if branchURL != "" {
 			baseText = tuicore.Hyperlink(branchURL, display)
@@ -1248,7 +1240,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 			baseText = styles.Value.Render(display)
 		}
 		if pr.BaseTip != "" {
-			baseText += tuicore.Dim.Render(" · ") + anchors.Mark(tuicore.Dim.Render("#"+pr.BaseTip), tipLocation(pr.Base, pr.BaseTip, opts.workspaceURL))
+			baseText += tuicore.Dim.Render(" · ") + anchors.Mark(tuicore.Dim.Render("#"+pr.BaseTip), tipLocation(pr.Base, pr.BaseTip, pr.Repository))
 		}
 		if opts.tipStaleMarker != nil {
 			if marker := opts.tipStaleMarker("base", pr.BaseTip); marker != "" {
@@ -1259,14 +1251,9 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 	}
 	if pr.Head != "" {
 		display := shortenBranchRef(pr.Head)
-		parsed := protocol.ParseRef(pr.Head)
-		repoURL := parsed.Repository
-		if repoURL == "" {
-			repoURL = opts.workspaceURL
-		}
-		branchURL := protocol.BranchURL(repoURL, parsed.Value)
+		branchURL := protocol.BranchURL(resolve.BranchTarget(pr.Head, pr.Repository))
 		var headText string
-		if loc := branchRefLocation(pr.Head, opts.workspaceURL); loc != nil {
+		if loc := branchRefLocation(pr.Head, pr.Repository); loc != nil {
 			headText = anchors.MarkLink(display, branchURL, *loc)
 		} else if branchURL != "" {
 			headText = tuicore.Hyperlink(branchURL, display)
@@ -1274,7 +1261,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 			headText = styles.Value.Render(display)
 		}
 		if pr.HeadTip != "" {
-			headText += tuicore.Dim.Render(" · ") + anchors.Mark(tuicore.Dim.Render("#"+pr.HeadTip), tipLocation(pr.Head, pr.HeadTip, opts.workspaceURL))
+			headText += tuicore.Dim.Render(" · ") + anchors.Mark(tuicore.Dim.Render("#"+pr.HeadTip), tipLocation(pr.Head, pr.HeadTip, pr.Repository))
 		}
 		if opts.tipStaleMarker != nil {
 			if marker := opts.tipStaleMarker("head", pr.HeadTip); marker != "" {
@@ -1398,13 +1385,10 @@ func authorLinks(pr *review.PullRequest) []tuicore.CardLink {
 	return links
 }
 
-// tipLocation is the target of a recorded tip: the commit, in the repository of its branch ref.
-func tipLocation(branchRef, tip, workspaceURL string) tuicore.Location {
-	repoURL := protocol.ParseRef(branchRef).Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	return tuicore.LocRef(protocol.CreateRef(protocol.RefTypeCommit, tip, repoURL, ""))
+// tipLocation is the target of a recorded tip: the commit, in the repository of its branch ref, a relative ref naming prRepo.
+func tipLocation(branchRef, tip, prRepo string) tuicore.Location {
+	repoURL, _ := resolve.BranchTarget(branchRef, prRepo)
+	return tuicore.LocRef(protocol.CreateRef(protocol.RefTypeCommit, tip, cmp.Or(repoURL, prRepo), ""))
 }
 
 // dependencyLocation is the target of a depends-on ref, which is relative to the repository of the pull request.
@@ -1412,20 +1396,20 @@ func dependencyLocation(ref, repoURL string) tuicore.Location {
 	return tuicore.LocRef(protocol.NormalizeRefWithContext(ref, repoURL, ""))
 }
 
-// branchText renders a branch ref dim, as a link to its repository view when the ref resolves.
-func branchText(ref, workspaceURL string, anchors *tuicore.AnchorCollector) string {
+// branchText renders a branch ref of a pull request of prRepo dim, as a link to its repository view when the ref resolves.
+func branchText(ref, prRepo string, anchors *tuicore.AnchorCollector) string {
 	text := tuicore.Dim.Render(shortenBranchRef(ref))
-	if loc := branchRefLocation(ref, workspaceURL); loc != nil {
+	if loc := branchRefLocation(ref, prRepo); loc != nil {
 		return anchors.Mark(text, *loc)
 	}
 	return text
 }
 
-// branchPairLinks lists the base and head of a pull request as links, in the order a row marks them.
-func branchPairLinks(base, head, workspaceURL string) []tuicore.CardLink {
+// branchPairLinks lists the base and head of a pull request of prRepo as links, in the order a row marks them.
+func branchPairLinks(base, head, prRepo string) []tuicore.CardLink {
 	var links []tuicore.CardLink
 	for _, ref := range []string{base, head} {
-		if loc := branchRefLocation(ref, workspaceURL); loc != nil {
+		if loc := branchRefLocation(ref, prRepo); loc != nil {
 			links = append(links, tuicore.CardLink{Label: shortenBranchRef(ref), Location: *loc})
 		}
 	}
@@ -1461,7 +1445,7 @@ func (v *prDetailView) renderStackRow(entry review.StackEntry, _ int, selected b
 	if searchQuery != "" {
 		subject = tuicore.HighlightInText(subject, searchQuery)
 	}
-	branches := branchText(pr.Base, v.workspaceURL, anchors) + tuicore.Dim.Render(" ← ") + branchText(pr.Head, v.workspaceURL, anchors)
+	branches := branchText(pr.Base, pr.Repository, anchors) + tuicore.Dim.Render(" ← ") + branchText(pr.Head, pr.Repository, anchors)
 	line := fmt.Sprintf("%s%s%s  %s  %s  %s",
 		currentMarker,
 		stateIcon,
@@ -1494,7 +1478,7 @@ func (v *prDetailView) renderCommitRow(c git.Commit, _ int, selected bool, searc
 // renderReviewRow renders one feedback card, its review-age note and, for inline feedback, its code context.
 func (v *prDetailView) renderReviewRow(r review.Feedback, width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector, vr *review.VersionAwareReview) []string {
 	isWorkspace := r.Repository == v.workspaceURL
-	card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr, v.workspaceURL))
+	card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
 	opts := tuicore.CardOptions{
 		MaxLines:      -1,
 		ShowStats:     true,
@@ -1647,13 +1631,9 @@ func (v *prDetailView) renderCodeContextLines(r review.Feedback, width int, sele
 	return lines
 }
 
-// targetsWorkspace returns true if the PR's base branch targets the current workspace repo.
+// targetsWorkspace reports whether the pull request is for the workspace, as the list of the workspace reads it.
 func (v *prDetailView) targetsWorkspace() bool {
-	if v.pr == nil {
-		return false
-	}
-	baseRepo := protocol.ParseRef(v.pr.Base).Repository
-	return baseRepo == "" || baseRepo == v.workspaceURL
+	return v.pr != nil && review.TargetsRepository(v.pr.Base, v.pr.Repository, v.workspaceURL)
 }
 
 // isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks.
