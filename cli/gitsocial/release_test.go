@@ -1,0 +1,149 @@
+// release_test.go - The latest.txt notice of release retract and release edit, and the release artifacts latest command
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
+)
+
+// latestNoticeText is the part of the notice that names the repair command.
+const latestNoticeText = "Run gitsocial release artifacts latest --update"
+
+// stderrOf runs the CLI in the test process, fails on a non-zero exit, and returns stderr.
+func stderrOf(t *testing.T, dir, cacheDir string, args ...string) string {
+	t.Helper()
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+	if code != ExitSuccess {
+		t.Fatalf("%v: exit %d\n%s%s", args, code, stdout, stderr)
+	}
+	return stderr
+}
+
+// TestReleaseWrites_latestNotice: a retraction or an edit that changes the latest stable release prints the notice, and one that does not prints none.
+func TestReleaseWrites_latestNotice(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "release", "init")
+	// Each release takes one write, so two edits of one item in one second do not compete.
+	ids := map[string]string{}
+	for _, version := range []string{"1.0.0", "2.0.0", "3.0.0", "4.0.0"} {
+		ids[version] = createdID(t, dir, cacheDir, "release", "create", "Release "+version, "--version", version, "--tag", "v"+version)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"edit of the body", []string{"release", "edit", ids["2.0.0"], "--body", "notes"}, ""},
+		{"retraction of an older release", []string{"release", "retract", ids["1.0.0"]}, ""},
+		{"edit to a prerelease", []string{"release", "edit", ids["4.0.0"], "--prerelease"}, "now 3.0.0 and artifacts/latest.txt can still name 4.0.0"},
+		{"retraction of the latest release", []string{"release", "retract", ids["3.0.0"]}, "now 2.0.0 and artifacts/latest.txt can still name 3.0.0"},
+	} {
+		stderr := stderrOf(t, dir, cacheDir, tc.args...)
+		if tc.want == "" && strings.Contains(stderr, latestNoticeText) {
+			t.Errorf("%s: stderr = %q, want no notice", tc.name, stderr)
+		}
+		if tc.want != "" && (!strings.Contains(stderr, tc.want) || !strings.Contains(stderr, latestNoticeText)) {
+			t.Errorf("%s: stderr = %q, want the notice %q", tc.name, stderr, tc.want)
+		}
+	}
+}
+
+// TestReleaseArtifactsLatest_command: the command shows both values, writes, deletes and refuses with --update, gives JSON, and stops with no bucket read when the workspace sync fails.
+func TestReleaseArtifactsLatest_command(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	bucket := membucket.New()
+	srv := httptest.NewServer(bucket)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	if out, err := exec.Command("git", "-C", dir, "remote", "add", "site", "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/bucket/repo").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, out)
+	}
+	const latestKey = "repo/artifacts/latest.txt"
+	run := func(wantCode int, args ...string) (string, string) {
+		t.Helper()
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"release", "artifacts", "latest", "--remote", "site"}, args...)...)
+		if code != wantCode {
+			t.Fatalf("latest %v: exit %d, want %d\n%s%s", args, code, wantCode, stdout, stderr)
+		}
+		return stdout, stderr
+	}
+	wantFile := func(want string) {
+		t.Helper()
+		if body, ok := bucket.Object(latestKey); body != want || ok != (want != "") {
+			t.Fatalf("latest.txt = %q, %v, want %q", body, ok, want)
+		}
+	}
+	mustRunCLI(t, dir, cacheDir, "release", "init")
+	ids := map[string]string{}
+	for _, version := range []string{"1.0.0", "2.0.0"} {
+		ids[version] = createdID(t, dir, cacheDir, "release", "create", "Release "+version, "--version", version, "--tag", "v"+version)
+	}
+	bucket.Seed("repo/artifacts/1.0.0/app.tar.gz", []byte("binary"))
+	bucket.Seed(latestKey, []byte("1.0.0\n"))
+
+	stdout, stderr := run(ExitSuccess)
+	if !strings.Contains(stdout, "latest.txt: 1.0.0") || !strings.Contains(stdout, "records:    1.0.0") || stderr != "" {
+		t.Errorf("show of a correct file: stdout %q, stderr %q, want both 1.0.0 and no stderr", stdout, stderr)
+	}
+	bucket.Seed("repo/artifacts/2.0.0/app.tar.gz", []byte("binary"))
+	stdout, stderr = run(ExitSuccess)
+	if !strings.Contains(stdout, "latest.txt: 1.0.0") || !strings.Contains(stdout, "records:    2.0.0") || !strings.Contains(stderr, "differ") {
+		t.Errorf("show of an old file: stdout %q, stderr %q, want 1.0.0, 2.0.0 and the line that they differ", stdout, stderr)
+	}
+	stdout, _ = run(ExitSuccess, "--json")
+	var shown struct{ Current, Latest string }
+	if err := json.Unmarshal([]byte(stdout), &shown); err != nil || shown.Current != "1.0.0" || shown.Latest != "2.0.0" {
+		t.Errorf("--json = %q (%v), want Current 1.0.0 and Latest 2.0.0", stdout, err)
+	}
+	if stdout, _ = run(ExitSuccess, "--update"); !strings.Contains(stdout, "1.0.0 → 2.0.0") {
+		t.Errorf("--update stdout = %q, want the write 1.0.0 → 2.0.0", stdout)
+	}
+	wantFile("2.0.0\n")
+	if stdout, _ = run(ExitSuccess, "--update"); !strings.Contains(stdout, "is correct: 2.0.0") {
+		t.Errorf("second --update stdout = %q, want is correct", stdout)
+	}
+	for _, version := range []string{"2.0.0", "1.0.0"} {
+		mustRunCLI(t, dir, cacheDir, "release", "retract", ids[version])
+	}
+	if stdout, _ = run(ExitSuccess, "--update"); !strings.Contains(stdout, "Deleted latest.txt") {
+		t.Errorf("--update with no release stdout = %q, want the delete", stdout)
+	}
+	wantFile("")
+
+	bucket.Seed("repo/artifacts/3.0.0/app.tar.gz", []byte("binary"))
+	bucket.Seed(latestKey, []byte("3.0.0\n"))
+	if _, stderr = run(ExitSuccess); !strings.Contains(stderr, "no release record of 3.0.0") {
+		t.Errorf("show of an unrecorded version: stderr %q, want the line that the cache has no record", stderr)
+	}
+	puts := bucket.PutCount(latestKey)
+	if _, stderr = run(ExitError, "--update"); !strings.Contains(stderr, "gitsocial fetch") {
+		t.Errorf("--update of an unrecorded version: stderr %q, want the refusal that names gitsocial fetch", stderr)
+	}
+	wantFile("3.0.0\n")
+	if n := bucket.PutCount(latestKey); n != puts {
+		t.Errorf("latest.txt PUT count after the refusal = %d, want %d", n, puts)
+	}
+
+	// A branch ref to an object that is not in the repository makes the workspace sync fail.
+	if err := os.WriteFile(filepath.Join(dir, ".git", "refs", "heads", "broken"), []byte(strings.Repeat("1", 40)+"\n"), 0o644); err != nil {
+		t.Fatalf("write the broken ref: %v", err)
+	}
+	gets, lists := bucket.GetCount(latestKey), bucket.ListCount()
+	if _, stderr = run(ExitError, "--update"); !strings.Contains(stderr, "sync workspace") {
+		t.Errorf("--update after a failed sync: stderr %q, want the sync error", stderr)
+	}
+	if bucket.GetCount(latestKey) != gets || bucket.ListCount() != lists {
+		t.Errorf("the bucket was read after the failed sync")
+	}
+	wantFile("3.0.0\n")
+}

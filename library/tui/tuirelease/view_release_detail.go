@@ -374,11 +374,12 @@ func (v *releaseDetailView) doRetract() tea.Cmd {
 	releaseID := v.rel.ID
 	workdir := v.workdir
 	return func() tea.Msg {
+		before := latestStable(workdir)
 		result := release.RetractRelease(workdir, releaseID)
 		if !result.Success {
 			return releaseRetractedMsg{ID: releaseID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return releaseRetractedMsg{ID: releaseID}
+		return releaseRetractedMsg{ID: releaseID, Notice: release.LatestNotice(before, latestStable(workdir))}
 	}
 }
 

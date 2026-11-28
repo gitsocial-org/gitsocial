@@ -348,6 +348,35 @@ func scanResolvedRow(s cache.RowScanner) (*ReleaseItem, error) {
 	return &item, nil
 }
 
+// recordedVersions returns the versions under artifacts/ that each version of each release of a repository can name, live or retracted, its edits included.
+func recordedVersions(repoURL string) (map[string]bool, error) {
+	return cache.QueryLocked(func(db *sql.DB) (map[string]bool, error) {
+		rows, err := db.Query(`SELECT v.raw_message FROM release_items_resolved v
+			WHERE v.repo_url = ? AND (v.stale_since IS NULL OR v.is_virtual = 1)`, repoURL)
+		if err != nil {
+			return nil, fmt.Errorf("recorded versions: %w", err)
+		}
+		defer rows.Close()
+		recorded := map[string]bool{}
+		for rows.Next() {
+			var raw sql.NullString
+			if err := rows.Scan(&raw); err != nil {
+				return nil, fmt.Errorf("recorded versions: %w", err)
+			}
+			msg := protocol.ParseMessage(raw.String)
+			if msg == nil {
+				continue
+			}
+			for _, version := range versionCandidates(msg.Header.Fields["version"], msg.Header.Fields["tag"]) {
+				if version != "" {
+					recorded[version] = true
+				}
+			}
+		}
+		return recorded, rows.Err()
+	})
+}
+
 // ReleaseTags returns the hash of the live release that names each tag or version of a repository, keyed by that name.
 func ReleaseTags(repoURL string) (map[string]string, error) {
 	return cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {

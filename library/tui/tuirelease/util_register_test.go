@@ -5,8 +5,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
+	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
+
+// TestResultMessage_latestNotice: the toast of a write that changes the latest stable release is a warning with the notice of the CLI, the toast of another write is a success, and with no stable release before there is no notice.
+func TestResultMessage_latestNotice(t *testing.T) {
+	notice := release.LatestNotice(result.Ok("2.0.0"), result.Ok("1.0.0"))
+	if text, kind := resultMessage("Release retracted", notice); kind != tuicore.MessageTypeWarning || text != "Release retracted: "+notice {
+		t.Errorf("resultMessage() = %q, %v, want a warning with the notice", text, kind)
+	}
+	if text, kind := resultMessage("Release retracted", release.LatestNotice(result.Ok("1.0.0"), result.Ok("1.0.0"))); kind != tuicore.MessageTypeSuccess || text != "Release retracted" {
+		t.Errorf("resultMessage() = %q, %v, want a success with no notice", text, kind)
+	}
+	if notice := release.LatestNotice(result.Ok(""), result.Ok("1.0.0")); notice != "" {
+		t.Errorf("LatestNotice() with no stable release before = %q, want none", notice)
+	}
+}
 
 func TestReleaseDimmedChecker(t *testing.T) {
 	active := release.Release{IsRetracted: false}

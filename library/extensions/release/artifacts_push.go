@@ -58,15 +58,9 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 		files[name] = data
 		infos = append(infos, ArtifactInfo{Filename: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 	}
-	if remote == "" {
-		remote = git.PushRemote(workdir)
-	}
-	remoteURL := git.RemoteURL(workdir, remote)
-	if remoteURL == "" {
-		return result.Err[ArtifactPushResult]("NOT_FOUND", fmt.Sprintf("remote %q is not configured", remote))
-	}
-	if !strings.HasPrefix(remoteURL, "s3://") {
-		return result.Err[ArtifactPushResult]("NOT_S3", fmt.Sprintf("remote %q is %s, not an s3 remote", remote, remoteURL))
+	remote, remoteURL, rerr := s3Remote(workdir, remote)
+	if rerr != nil {
+		return result.ErrFrom[ArtifactPushResult](rerr)
 	}
 	siteURL := effectiveSiteURL(workdir, remote)
 	if siteURL == "" {

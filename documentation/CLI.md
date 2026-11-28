@@ -303,7 +303,10 @@ gitsocial pm issue list --labels kind/wontfix --json | jq -r '.[].id' | xargs -I
 gitsocial review pr list --json | jq -e 'length > 0' >/dev/null && echo "PRs pending review"
 echo "Hello world" | gitsocial social post -          # stdin as the body
 cat CHANGELOG.md | gitsocial release create -
+gitsocial release artifacts latest --json | jq -e '.Current == .Latest' >/dev/null || gitsocial release artifacts latest --update
 ```
+
+`release artifacts latest` shows the version in `artifacts/latest.txt` of the s3 push remote and the version of the release records, and `--update` writes the version of the records to the file. After a retraction of the latest release, run `gitsocial release artifacts latest --update` ([RELEASE.md](RELEASE.md#artifacts)).
 
 ## Reference Format
 

@@ -100,6 +100,36 @@ func TestPushArtifactObjects(t *testing.T) {
 	})
 }
 
+// TestArtifactsLatest_readWriteDelete: the read gives latest.txt and each version with an object, the write puts the bare version, and an empty version deletes the file.
+func TestArtifactsLatest_readWriteDelete(t *testing.T) {
+	remoteURL, bucket := artifactsTestRemote(t)
+	env := HelperEnv{}
+	if current, versions, err := ReadArtifactsLatest(remoteURL, env); err != nil || current != "" || len(versions) != 0 {
+		t.Fatalf("empty bucket = %q, %v, %v, want nothing", current, versions, err)
+	}
+	bucket.Seed("repo/artifacts/2.0.0/app.tar.gz", []byte("a"))
+	bucket.Seed("repo/artifacts/2.0.0/checksums.txt", []byte("b"))
+	bucket.Seed("repo/artifacts/1.0.0/app.tar.gz", []byte("c"))
+	bucket.Seed("repo/artifacts/latest.txt", []byte("2.0.0\n"))
+	bucket.Seed("other/artifacts/9.0.0/app.tar.gz", []byte("d"))
+	current, versions, err := ReadArtifactsLatest(remoteURL, env)
+	if err != nil || current != "2.0.0" || strings.Join(versions, ",") != "1.0.0,2.0.0" {
+		t.Fatalf("ReadArtifactsLatest() = %q, %v, %v, want 2.0.0 and 1.0.0,2.0.0", current, versions, err)
+	}
+	if err := WriteArtifactsLatest(remoteURL, env, "1.0.0"); err != nil {
+		t.Fatalf("WriteArtifactsLatest: %v", err)
+	}
+	if body, _ := bucket.Object("repo/artifacts/latest.txt"); body != "1.0.0\n" {
+		t.Fatalf("latest.txt = %q, want %q", body, "1.0.0\n")
+	}
+	if err := WriteArtifactsLatest(remoteURL, env, ""); err != nil {
+		t.Fatalf("WriteArtifactsLatest(empty): %v", err)
+	}
+	if body, ok := bucket.Object("repo/artifacts/latest.txt"); ok {
+		t.Fatalf("latest.txt = %q, want no file", body)
+	}
+}
+
 func TestCacheControl_artifactKeys(t *testing.T) {
 	if got := cacheControlForKey("repo/artifacts/1.4.2/app.tar.gz"); got != CacheControlImmutable {
 		t.Errorf("version artifact = %q, want immutable", got)

@@ -33,6 +33,8 @@ gitsocial release edit <ref> --body "Updated notes" [--artifacts ...] [--prerele
 gitsocial release retract <ref>
 ```
 
+When an edit or a retraction changes the latest stable release, the command prints a notice on stderr: `artifacts/latest.txt` can still name the old version. Run `gitsocial release artifacts latest --update` to write it again ([Artifacts](#artifacts)). The notice is not printed when the repository had no stable release before the write. The notice reads only the release records, not the bucket, so it can stay silent when a newer release has a record and no artifacts yet.
+
 ## Query
 
 ```
@@ -50,11 +52,15 @@ gitsocial release sbom <ref>                            # format, packages, gene
 
 ```
 gitsocial release artifacts push <version> <file...> [--remote <name>]
+gitsocial release artifacts latest [--update] [--remote <name>]
 ```
 
 - Uploads the files to `artifacts/<version>/<name>` on the s3 push remote and removes a leading `v` from the version. A second push of a version overwrites its objects.
 - If the version is a stable version higher than the version in `artifacts/latest.txt`, or that file holds no stable version or does not exist, the command writes it to `latest.txt`, which install scripts read. A stable version is `major.minor.patch` with no `-` suffix, no leading `v` and no leading zero, of a release whose record has no `--prerelease`. Build metadata after `+` does not count in the comparison.
-- The `latest` chip of the site names the release with the highest stable version by number, not the newest by time, of the releases that the site reads. With no stable version, it names the newest release with no version. The chip and `latest.txt` can name different releases: the file changes only when this command runs, so a retraction or an edit to a prerelease does not change it.
+- The `latest` chip of the site names the release with the highest stable version by number, not the newest by time, of the releases that the site reads. With no stable version, it names the newest release with no version. The chip and `latest.txt` can name different releases: a push only moves the file to a higher version, so a retraction or an edit to a prerelease does not change it.
+- `artifacts latest` shows the version in `latest.txt` and the version of the records: the highest stable version of a live release of this repository that has objects under `artifacts/<version>/`. The version of a release is the first of its version and its tag, each without the leading `v`, that has objects in the bucket, as `artifacts push` finds the record of a version. The remote resolves as for `artifacts push` and must be an s3 remote.
+- `artifacts latest --update` writes the version of the records to `latest.txt`. It writes nothing when the file is correct, and deletes the file when no release has objects, so an install fails and does not get a retracted release. It refuses, with no write, when the file names a version that has objects and the cache has no release record of this repository for it, live or retracted: run `gitsocial fetch`, or create the record with `gitsocial release create`, then run the command again. The command stops when the workspace sync fails.
+- After a retraction of the latest release, or an edit that makes it a prerelease, run `gitsocial release artifacts latest --update`. The command reads the local cache: after a retraction in another clone, run `gitsocial fetch` first.
 - If the release of the version has no `artifact-url`, the command sets it to the site `url` of the remote plus `artifacts/<version>`, and fails if the site has no `url`. When no release has the version, the command skips this step.
 - Version objects are immutable and `latest.txt` is `no-cache` ([S3.md](S3.md#cache-policy)).
 

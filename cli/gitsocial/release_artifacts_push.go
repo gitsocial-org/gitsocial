@@ -35,7 +35,7 @@ overridable per remote).`,
 			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			version := normalizeReleaseVersion(args[0])
+			version := release.BareVersion(args[0])
 			result := release.PushArtifacts(cfg.WorkDir, version, args[1:], remote)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -60,13 +60,4 @@ overridable per remote).`,
 
 	cmd.Flags().StringVar(&remote, "remote", "", "Target remote, default the push remote")
 	return cmd
-}
-
-// normalizeReleaseVersion strips a conventional leading "v" from a version
-// argument (v1.2.3 → 1.2.3).
-func normalizeReleaseVersion(version string) string {
-	if len(version) > 1 && version[0] == 'v' && version[1] >= '0' && version[1] <= '9' {
-		return version[1:]
-	}
-	return version
 }

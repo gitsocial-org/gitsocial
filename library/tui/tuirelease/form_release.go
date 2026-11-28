@@ -237,11 +237,12 @@ func (f *releaseForm) updateReleaseFromForm() tea.Cmd {
 			Labels:      &labels,
 		}
 
+		before := latestStable(workdir)
 		result := release.EditRelease(workdir, releaseID, opts)
 		if !result.Success {
 			return releaseUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return releaseUpdatedMsg{Release: result.Data}
+		return releaseUpdatedMsg{Release: result.Data, Notice: release.LatestNotice(before, latestStable(workdir))}
 	}
 }
 

@@ -366,11 +366,14 @@ func newReleaseEditCmd() *cobra.Command {
 				opts.Prerelease = &prerelease
 			}
 
+			repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+			before := release.LatestStableVersion(repoURL)
 			result := release.EditRelease(cfg.WorkDir, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			printLatestNotice(cmd, before, release.LatestStableVersion(repoURL))
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -413,11 +416,14 @@ func newReleaseRetractCmd() *cobra.Command {
 				slog.Debug("sync workspace", "error", err)
 			}
 
+			repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+			before := release.LatestStableVersion(repoURL)
 			result := release.RetractRelease(cfg.WorkDir, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			printLatestNotice(cmd, before, release.LatestStableVersion(repoURL))
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]bool{"retracted": true})
@@ -426,6 +432,13 @@ func newReleaseRetractCmd() *cobra.Command {
 			}
 			return nil
 		},
+	}
+}
+
+// printLatestNotice prints one line on stderr when a write changed the latest stable release of the repository.
+func printLatestNotice(cmd *cobra.Command, before, after release.Result[string]) {
+	if notice := release.LatestNotice(before, after); notice != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: "+notice)
 	}
 }
 
@@ -441,6 +454,7 @@ func newReleaseArtifactsCmd() *cobra.Command {
 		newReleaseArtifactsListCmd(),
 		newReleaseArtifactsExportCmd(),
 		newReleaseArtifactsPushCmd(),
+		newReleaseArtifactsLatestCmd(),
 	)
 	return cmd
 }

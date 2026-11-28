@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -240,13 +241,28 @@ type releaseCreatedMsg struct {
 // releaseUpdatedMsg is sent when a release is updated.
 type releaseUpdatedMsg struct {
 	Release release.Release
+	Notice  string
 	Err     error
 }
 
 // releaseRetractedMsg is sent when a release is retracted.
 type releaseRetractedMsg struct {
-	ID  string
-	Err error
+	ID     string
+	Notice string
+	Err    error
+}
+
+// latestStable returns the latest stable release of the workspace by its records.
+func latestStable(workdir string) release.Result[string] {
+	return release.LatestStableVersion(gitmsg.ResolveRepoURL(workdir))
+}
+
+// resultMessage returns the toast of a release write and its type: a warning with the notice when the write changed the latest stable release.
+func resultMessage(text, notice string) (string, tuicore.MessageType) {
+	if notice != "" {
+		return text + ": " + notice, tuicore.MessageTypeWarning
+	}
+	return text, tuicore.MessageTypeSuccess
 }
 
 // handleReleaseMessages dispatches the release result messages to their handlers.
@@ -289,11 +305,8 @@ func handleReleaseUpdated(msg releaseUpdatedMsg, ctx tuicore.AppContext) (bool, 
 		// Pass through so the form clears its submitting state and the user can retry
 		return false, nil
 	}
-	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Updated: %s", msg.Release.Subject),
-		tuicore.MessageTypeSuccess,
-		5*time.Second,
-	)
+	text, kind := resultMessage(fmt.Sprintf("Updated: %s", msg.Release.Subject), msg.Notice)
+	msgCmd := ctx.Host().SetMessageWithTimeout(text, kind, 5*time.Second)
 	return true, tea.Batch(msgCmd, func() tea.Msg {
 		return tuicore.NavigateMsg{
 			Location: tuicore.LocReleaseDetail(msg.Release.ID),
@@ -308,7 +321,8 @@ func handleReleaseRetracted(msg releaseRetractedMsg, ctx tuicore.AppContext) (bo
 		ctx.Host().SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 		return true, nil
 	}
-	msgCmd := ctx.Host().SetMessageWithTimeout("Release retracted", tuicore.MessageTypeSuccess, 5*time.Second)
+	text, kind := resultMessage("Release retracted", msg.Notice)
+	msgCmd := ctx.Host().SetMessageWithTimeout(text, kind, 5*time.Second)
 	return true, tea.Batch(msgCmd, func() tea.Msg {
 		return tuicore.NavigateMsg{Action: tuicore.NavBack}
 	})
