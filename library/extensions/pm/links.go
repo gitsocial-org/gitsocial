@@ -66,14 +66,14 @@ func GetLinks(repoURL, hash, branch string) ([]Link, error) {
 	return links, nil
 }
 
-// GetLinksTo returns the links to an issue from the latest version of each source that is not stale, with the canonical issue as their source (reverse lookup).
-func GetLinksTo(repoURL, hash, branch string) ([]Link, error) {
+// GetLinksTo returns the links to an issue from the latest version of each source that is not stale, with the canonical issue as their source (reverse lookup); a link names its target by repository and hash, and the branch after @ is not read (resolve.Links).
+func GetLinksTo(repoURL, hash string) ([]Link, error) {
 	links, err := cache.QueryLocked(func(db *sql.DB) ([]Link, error) {
 		rows, err := db.Query(`SELECT l.from_repo_url, l.from_hash, l.from_branch, l.to_repo_url, l.to_hash, l.to_branch, l.link_type
 			FROM pm_links l
 			LEFT JOIN core_commits c ON c.repo_url = l.from_repo_url AND c.hash = l.from_hash AND c.branch = l.from_branch
-			WHERE l.to_repo_url = ? AND l.to_hash = ? AND l.to_branch = ? AND c.stale_since IS NULL`,
-			repoURL, hash, branch)
+			WHERE l.to_repo_url = ? AND l.to_hash = ? AND c.stale_since IS NULL`,
+			repoURL, hash)
 		if err != nil {
 			return nil, err
 		}

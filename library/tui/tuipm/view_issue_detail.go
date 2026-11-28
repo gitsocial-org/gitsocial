@@ -612,7 +612,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 	lines = append(lines, selectionBar+tuicore.Dim.Render(strings.Repeat("─", width-3)))
 	styles := tuicore.RowStylesWithWidths(14, 0)
 	stateStr := string(issue.State)
-	switch issue.State {
+	switch pm.State(stateOf(string(issue.State))) {
 	case pm.StateOpen:
 		stateStr = tuicore.Title.Render("open")
 	case pm.StateClosed:

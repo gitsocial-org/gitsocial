@@ -105,6 +105,49 @@ eq(actionFeed.filter((e) => e._action).map((e) => e.commit.short + " " + e._acti
 eq([byAction("e80000000001")._subject, byAction("e80000000001")._target.commit.short, byAction("e80000000001")._ext], ["Crash, closing", I, "pm"], "an action entry has the subject of its version and targets its item");
 eq([byAction("fb0000000004")._target.commit.short, byAction("fb0000000004")._subject], [PR, "Fix the crash"], "a review finds its pull request through a reference of any type and has its subject");
 
+// The pm adapters around GSR.members, GSR.hierarchy, GSR.links, GSR.boardColumn, GSR.laneOrder and GSR.overdue.
+const pmRef = (h) => "#commit:" + h + "@gitmsg/pm";
+const EP = "e10000000009", K1 = "c10000000009", K2 = "c20000000009", MS = "f10000000009", BL = "b10000000009";
+const pmItems = resolve([
+  commit(EP, 100, pm({ type: "issue", state: "open" }), "Epic", "Ada", "ada@example.com"),
+  commit(MS, 105, pm({ type: "milestone", state: "open" }), "v1", "Ada", "ada@example.com"),
+  commit(K1, 110, pm({ type: "issue", state: "canceled", root: pmRef(EP), milestone: pmRef(MS), labels: "priority/urgent" }), "Root only", "Ada", "ada@example.com"),
+  commit(K2, 120, pm({ type: "issue", state: "closed", parent: pmRef(K1), root: pmRef(EP), milestone: pmRef(MS), blocks: pmRef(BL), labels: "status/review,priority/high" }), "Nested", "Bob", "bob@example.com"),
+  commit(BL, 130, pm({ type: "issue", state: "open", due: "2000-01-01", related: pmRef(EP) }), "Blocked", "Carol", "carol@example.com"),
+]);
+const byShortPM = new Map(pmItems.map((it) => [it.commit.short, it]));
+const groups = GS.groupPM(pmItems);
+eq((groups.byMilestone.get(MS) || []).map((it) => it.commit.short).sort(), [K1, K2], "groupPM buckets the members of GSR.members, a canceled issue included");
+const hier = GS.buildIssueHierarchy(groups.issues);
+eq([(hier.childrenOf.get(EP) || []).map((it) => it.commit.short), (hier.childrenOf.get(K1) || []).map((it) => it.commit.short)], [[K1], [K2]], "buildIssueHierarchy takes the parents of GSR.hierarchy: a child with root alone is a child of its root");
+const linked = GS.pmLinkHeaders(pmItems);
+eq(linked.get(byShortPM.get(BL))["blocked-by"], pmRef(K2), "pmLinkHeaders gives an issue blocked only by an inverse link its blocker");
+const board = GS.buildBoard(groups.issues, { columns: [{ name: "Open", filter: "state:open" }, { name: "Review", filter: "status:review" }, { name: "Closed", filter: "state:closed" }] });
+eq(board.columns.map((c) => c.issues.map((it) => it.commit.short).sort()), [[EP, K1, BL].sort(), [K2], []], "buildBoard places by GSR.boardColumn: a label column over a state column, and an issue that matches none in the first");
+eq(GS.swimlaneOrder(groups.issues, "priority"), ["high", "urgent", ""], "swimlaneOrder gives the lanes of GSR.laneOrder, an unknown value after the known ones and none last");
+eq(GS.swimlaneOrder(groups.issues, "author"), ["Ada", "Bob", "Carol"], "swimlaneOrder sorts the author lanes");
+eq(GS.itemChips(byShortPM.get(BL).header, "pm").some((c) => /overdue/.test(c.class || "")), true, "itemChips marks an open item past its due date overdue through GSR.overdue");
+eq(linked.get(byShortPM.get(EP)).related, pmRef(BL), "pmLinkHeaders gives the other side of a related link");
+eq(GS.itemChips({ type: "issue", state: "closed", due: "2000-01-01" }, "pm").some((c) => /overdue/.test(c.class || "")), false, "itemChips reads the state: a closed item past its due date is not overdue");
+const GONE = "c30000000009", TL = "c40000000009";
+const withGone = GS.resolveItems([
+  commit(EP, 100, pm({ type: "issue", state: "open" }), "Epic", "Ada", "ada@example.com"),
+  commit(MS, 105, pm({ type: "milestone", state: "open" }), "v1", "Ada", "ada@example.com"),
+  commit(GONE, 110, pm({ type: "issue", state: "open", root: pmRef(EP), blocks: pmRef(BL) }), "Gone", "Ada", "ada@example.com"),
+  commit(BL, 120, pm({ type: "issue", state: "open" }), "Blocked", "Ada", "ada@example.com"),
+  commit(TL, 130, pm({ state: "open", milestone: pmRef(MS) }), "Typeless", "Imp", "imp@example.com"),
+  // The retraction carries the fields of the issue, so only the retracted flag keeps it out.
+  commit("e10000000019", 140, pm({ edits: pmRef(GONE), retracted: "true", root: pmRef(EP), blocks: pmRef(BL) }), "", "Ada", "ada@example.com"),
+].reverse(), true);
+const byShortGone = new Map(withGone.map((it) => [it.commit.short, it]));
+eq((GS.buildIssueHierarchy(withGone).childrenOf.get(EP) || []).length, 0, "buildIssueHierarchy keeps no retracted child");
+eq(GS.pmLinkHeaders(withGone).get(byShortGone.get(BL))["blocked-by"], undefined, "pmSet carries the retracted flag: a retracted issue gives no inverse link");
+eq((GS.groupPM(withGone).byMilestone.get(MS) || []).map((it) => it.commit.short), [TL], "groupPM reads a member with no type as an issue, the default type of pm");
+const imported = resolve([commit("c50000000009", 150, pm({ type: "issue", state: "open", "origin-author-name": "Dave" }), "Imported", "Importer", "import@example.com")]);
+eq(GS.swimlaneOrder(imported, "author"), ["Dave"], "swimlaneValue reads the origin author of an issue");
+eq([GS.typeGlyph({ header: { type: "issue", state: "cancel" } }, "pm"), GS.typeGlyph({ header: { type: "milestone", state: "cancel" } }, "pm"), GS.typeGlyph({ header: { type: "sprint", state: "cancel" } }, "pm")], ["☒", "◆", "⊘"], "typeGlyph reads each spelling of the canceled state through GSR.isCanceled");
+eq([GS.chipStateClass("cancel"), GS.headChips({ type: "issue" }, "pm", "", false)[0].label], ["canceled", "open"], "chipStateClass reads the canceled state through GSR.isCanceled and a head chip with no state is open through GSR.itemState");
+
 lanesDone.then(() => {
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

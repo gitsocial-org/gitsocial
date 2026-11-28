@@ -3,11 +3,13 @@ package resolve
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"flag"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -172,8 +174,164 @@ func corpusOrder(raw json.RawMessage) (any, error) {
 	return out, err
 }
 
+// corpusName names an item by its sha, "" for -1.
+func corpusName(names []string, i int) string {
+	if i < 0 {
+		return ""
+	}
+	return names[i]
+}
+
+// corpusHierarchy names the parent and the sub-issue count of each item that has one by sha.
+func corpusHierarchy(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	out := map[string]map[string]any{}
+	for i, n := range Hierarchy(entries, items, in.Repo) {
+		if n.Parent >= 0 || n.SubIssues > 0 {
+			out[names[i]] = map[string]any{"parent": corpusName(names, n.Parent), "subIssues": n.SubIssues}
+		}
+	}
+	return out, err
+}
+
+// corpusLinks names the links of each item that has one by sha, a target of the set by its sha too.
+func corpusLinks(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	byKey := map[string]string{}
+	for i, it := range items {
+		byKey[entryKey(entries[it.Versions[0]])] = names[i]
+	}
+	named := func(keys []string) []string {
+		out := make([]string, len(keys))
+		for i, k := range keys {
+			out[i] = cmp.Or(byKey[k], k)
+		}
+		return out
+	}
+	out := map[string]LinkSet{}
+	for i, l := range Links(entries, items, in.Repo) {
+		if len(l.Blocks)+len(l.BlockedBy)+len(l.Related) > 0 {
+			out[names[i]] = LinkSet{Blocks: named(l.Blocks), BlockedBy: named(l.BlockedBy), Related: named(l.Related)}
+		}
+	}
+	return out, err
+}
+
+// corpusMembers names the milestone, the sprint and the progress of each item that has one by sha.
+func corpusMembers(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	out := map[string]map[string]any{}
+	for i, m := range Members(entries, items, in.Repo) {
+		if m.Milestone >= 0 || m.Sprint >= 0 || m.Total > 0 {
+			out[names[i]] = map[string]any{"milestone": corpusName(names, m.Milestone), "sprint": corpusName(names, m.Sprint), "total": m.Total, "closed": m.Closed}
+		}
+	}
+	return out, err
+}
+
+// corpusPMAdapters maps the fn of a pm case to the call of its Go function on the input.
+func corpusPMAdapters() map[string]func(json.RawMessage) (any, error) {
+	return map[string]func(json.RawMessage) (any, error){
+		"Hierarchy": corpusHierarchy,
+		"Links":     corpusLinks,
+		"Members":   corpusMembers,
+		"IsCanceled": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				State string `json:"state"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return IsCanceled(in.State), err
+		},
+		"ItemState": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				State string `json:"state"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return ItemState(in.State), err
+		},
+		"IsOpen": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Type  string `json:"type"`
+				State string `json:"state"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return IsOpen(in.Type, in.State), err
+		},
+		"LabelValue": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Labels string `json:"labels"`
+				Scope  string `json:"scope"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if value, ok := LabelValue(in.Labels, in.Scope); ok {
+				return value, err
+			}
+			return nil, err
+		},
+		"DueDate": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Value string `json:"value"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return DueDate(in.Value), err
+		},
+		"Overdue": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				State string `json:"state"`
+				Due   string `json:"due"`
+				Today string `json:"today"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Overdue(in.State, in.Due, in.Today), err
+		},
+		"Frameworks": func(json.RawMessage) (any, error) { return Frameworks(), nil },
+		"ResolveBoard": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Framework string  `json:"framework"`
+				Boards    []Board `json:"boards"`
+				BoardID   string  `json:"boardId"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return ResolveBoard(in.Framework, in.Boards, in.BoardID), err
+		},
+		"BoardColumn": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Fields  map[string]string `json:"fields"`
+				Filters []string          `json:"filters"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return BoardColumn(in.Fields, in.Filters), err
+		},
+		"SwimlaneFields": func(json.RawMessage) (any, error) { return SwimlaneFields(), nil },
+		"LaneValue": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Fields map[string]string `json:"fields"`
+				Author Author            `json:"author"`
+				Field  string            `json:"field"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LaneValue(in.Fields, in.Author, in.Field), err
+		},
+		"LaneOrder": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Values []string `json:"values"`
+				Field  string   `json:"field"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LaneOrder(in.Values, in.Field), err
+		},
+	}
+}
+
 // corpusAdapters maps the fn of a case to the call of its Go function on the input.
 func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
+	adapters := corpusPMAdapters()
+	maps.Copy(adapters, corpusCoreAdapters())
+	return adapters
+}
+
+// corpusCoreAdapters maps the fn of a case of the rules of one message and of social to the call of its Go function on the input.
+func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 	return map[string]func(json.RawMessage) (any, error){
 		"Items": func(raw json.RawMessage) (any, error) {
 			var in struct {

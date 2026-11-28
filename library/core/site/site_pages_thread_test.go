@@ -141,3 +141,73 @@ func TestAffectedSitePageRoots_commentRepostEdit(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildSitePageThreads_pmLinksAndDue asserts the chip row of a pm item through the page builder: an issue blocked only by an inverse link shows the blocker, a related issue shows the other side, and an open item past its due date is overdue.
+func TestBuildSitePageThreads_pmLinksAndDue(t *testing.T) {
+	ref := func(tag string) string { return "#commit:" + tag + "@gitmsg/pm" }
+	roots := buildSitePageThreads(map[string][]sitePageMsg{"pm": {
+		threadMsg("pm", "aa0000000001", 100, `type="issue"; blocks="`+ref("bb0000000001")+`"; related="`+ref("bb0000000001")+`"`),
+		threadMsg("pm", "bb0000000001", 110, `type="issue"; state="open"; due="2000-01-01"`),
+	}})
+	var blocked *sitePageItem
+	for _, it := range roots["pm"] {
+		if it.Msg.Short == "bb0000000001" {
+			blocked = it
+		}
+	}
+	if blocked == nil {
+		t.Fatal("no blocked issue among the roots")
+	}
+	chips := siteItemChips(blocked, nil, nil, "", 0)
+	labels := make([]string, 0, len(chips))
+	overdue := false
+	for _, chip := range chips {
+		labels = append(labels, chipLabelText(chip))
+		overdue = overdue || strings.Contains(chip.Class, "overdue")
+	}
+	for _, want := range []string{"blocked by", "related"} {
+		if !slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, want) && strings.Contains(l, "aa0000000001") }) {
+			t.Errorf("chips %q have no %s chip of the blocker", labels, want)
+		}
+	}
+	if !overdue {
+		t.Errorf("chips %q have no overdue due date", labels)
+	}
+}
+
+// TestBuildSitePageThreads_retractedTakesNoInverseLinks asserts that a retracted pm item shows no link that another issue gives it, and that a closed item past its due date is not overdue.
+func TestBuildSitePageThreads_retractedTakesNoInverseLinks(t *testing.T) {
+	ref := func(tag string) string { return "#commit:" + tag + "@gitmsg/pm" }
+	roots := buildSitePageThreads(map[string][]sitePageMsg{"pm": {
+		threadMsg("pm", "aa0000000002", 100, `type="issue"; blocks="`+ref("bb0000000002")+`"`),
+		threadMsg("pm", "bb0000000002", 110, `type="issue"; state="closed"; due="2000-01-01"`),
+		threadMsg("pm", "ed0000000002", 120, `edits="`+ref("bb0000000002")+`"; retracted="true"`),
+		threadMsg("pm", "cc0000000002", 130, `type="issue"; state="closed"; due="2000-01-01"`),
+	}})
+	byShort := map[string]*sitePageItem{}
+	for _, it := range roots["pm"] {
+		byShort[it.Msg.Short] = it
+	}
+	if gone := byShort["bb0000000002"]; gone == nil || !gone.Retracted || len(gone.PM.Links.BlockedBy) != 0 {
+		t.Errorf("retracted item = %+v, want a retracted item with no inverse link", gone)
+	}
+	for _, chip := range siteItemChips(byShort["cc0000000002"], nil, nil, "", 0) {
+		if strings.Contains(chip.Class, "overdue") {
+			t.Errorf("chip %+v of a closed item past its due date is overdue", chip)
+		}
+	}
+}
+
+// TestBuildSiteListHeadPage_openCountsSprints asserts that the head of the pm list counts a planned and an active sprint and an open issue as open (resolve.IsOpen).
+func TestBuildSiteListHeadPage_openCountsSprints(t *testing.T) {
+	roots := buildSitePageThreads(map[string][]sitePageMsg{"pm": {
+		threadMsg("pm", "aa0000000003", 100, `type="sprint"; state="planned"`),
+		threadMsg("pm", "bb0000000003", 110, `type="sprint"; state="active"`),
+		threadMsg("pm", "cc0000000003", 120, `type="sprint"; state="completed"`),
+		threadMsg("pm", "dd0000000003", 130, `type="issue"`),
+	}})
+	page := buildSiteListHeadPage(sitePageLists[0], sitePageSite{Title: "Site", URL: "https://example.com/"}, roots["pm"], len(roots["pm"]), 0, nil, nil, nil)
+	if !slices.Contains(page.MetaBits, "3 open") {
+		t.Errorf("MetaBits = %q, want 3 open", page.MetaBits)
+	}
+}

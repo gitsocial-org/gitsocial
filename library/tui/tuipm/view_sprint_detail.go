@@ -95,7 +95,7 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 		if _, ok := unpushed[ref.Value]; ok {
 			result.Data.IsUnpushed = true
 		}
-		issueResult := pm.GetSprintIssues(result.Data.ID, []string{string(pm.StateOpen), string(pm.StateClosed)})
+		issueResult := pm.GetSprintIssues(result.Data.ID, nil)
 		var issues []pm.Issue
 		if issueResult.Success {
 			issues = issueResult.Data
@@ -423,7 +423,7 @@ func renderSprintCard(sp *pm.Sprint, width int, selected bool, searchQuery strin
 	lines = append(lines, selectionBar+tuicore.Dim.Render(strings.Repeat("─", width-3)))
 	styles := tuicore.RowStylesWithWidths(14, 0)
 	stateStr := string(sp.State)
-	switch sp.State {
+	switch pm.SprintState(stateOf(string(sp.State))) {
 	case pm.SprintStatePlanned:
 		stateStr = tuicore.Title.Render("planned")
 	case pm.SprintStateActive:

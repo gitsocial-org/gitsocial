@@ -1,0 +1,8 @@
+[
+  {"name":"canceled is canceled","fn":"IsCanceled","in":{"state":"canceled"},"want":true},
+  {"name":"cancelled is canceled","fn":"IsCanceled","in":{"state":"cancelled"},"want":true},
+  {"name":"cancel is canceled","fn":"IsCanceled","in":{"state":"cancel"},"want":true},
+  {"name":"Canceled with a capital is not","fn":"IsCanceled","in":{"state":"Canceled"},"want":false},
+  {"name":"closed is not","fn":"IsCanceled","in":{"state":"closed"},"want":false},
+  {"name":"no state is not","fn":"IsCanceled","in":{"state":""},"want":false}
+]

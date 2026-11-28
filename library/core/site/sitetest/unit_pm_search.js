@@ -26,16 +26,9 @@ const kanban = { name: "Board", columns: [
 ] };
 const board = GS.buildBoard(issues, kanban);
 eq(board.columns.map((c) => c.name), ["Backlog", "In Progress", "Review", "Done"], "board column names mirror the kanban framework");
-// board.go matchIssueToColumn PREFERS a status: label over a state: filter, so a
-// closed issue still carrying a status/in-progress label lands in In Progress
-// (Epsilon), not Done. This mirrors the shipped board (the spec's "closed
-// -> last column" SHOULD is not enforced by the implementation).
+// GSR.boardColumn prefers a label column over a state column, so a closed issue with a status/in-progress label (Epsilon) lands in In Progress, not Done.
 eq(board.columns.map((c) => c.issues.length), [1, 2, 1, 1], "counts: unlabeled-open->Backlog, status labels->their col (label preferred over state)");
 ok(board.columns[1].wip === 3 && board.columns[2].wip === 3, "In Progress / Review carry WIP 3");
-eq(GS.matchIssueColumn({ state: "open", labels: "status/review" }, board.columns.map((c) => c.filter)), 2, "open+status/review -> Review (label preferred over state:open)");
-eq(GS.matchIssueColumn({ state: "closed", labels: "status/in-progress" }, board.columns.map((c) => c.filter)), 1, "closed+status/in-progress -> In Progress (label preferred, mirrors board.go)");
-eq(GS.matchIssueColumn({ state: "closed" }, board.columns.map((c) => c.filter)), 3, "plain closed -> Done");
-eq(GS.matchIssueColumn({ state: "open" }, board.columns.map((c) => c.filter)), 0, "plain open -> Backlog (state:open first match)");
 // itemLabels parsing
 eq(GS.itemLabels({ labels: "kind/feature,status/in-progress,plain" }), [{ scope: "kind", value: "feature" }, { scope: "status", value: "in-progress" }, { scope: "", value: "plain" }], "itemLabels parses scoped + unscoped");
 eq(GS.itemLabels({}), [], "itemLabels empty header");
@@ -47,9 +40,6 @@ const nestedChild = mk(H("3"), 3, { type: "issue", state: "open", parent: ref(H(
 const hier = GS.buildIssueHierarchy([epic, directChild, nestedChild]);
 eq((hier.childrenOf.get(H("1")) || []).map((c) => c.commit.short), [H("2")], "epic's direct child is the root-only issue (not the nested grandchild)");
 eq((hier.childrenOf.get(H("2")) || []).map((c) => c.commit.short), [H("3")], "nested child attaches to its immediate parent, not root");
-eq(GS.pmParentHash({ root: ref(H("1")) }), H("1"), "pmParentHash: root when no parent");
-eq(GS.pmParentHash({ parent: ref(H("2")), root: ref(H("1")) }), H("2"), "pmParentHash: parent wins over root");
-eq(GS.pmParentHash({}), null, "pmParentHash: null for top-level");
 // children sorted chronologically
 const p2 = mk(H("4"), 1, { type: "issue" }, "P");
 const cA = mk(H("5"), 30, { type: "issue", parent: ref(H("4")) }, "cA-late");
@@ -164,7 +154,6 @@ eq(GS.parseRoute("#/issue/abc123def456"), { type: "notfound" }, "a pre-commit-ro
 console.log("=== B1 board config resolution ===");
 const bcfg = GS.buildBoard(issues, { name: "Minimal", columns: [{ name: "Open", filter: "state:open" }, { name: "Closed", filter: "state:closed" }] });
 eq(bcfg.columns.map((c) => c.name), ["Open", "Closed"], "buildBoard honors a configured minimal board");
-eq(bcfg.name, "Minimal", "configured board name carried");
 eq(bcfg.columns.map((c) => c.issues.length), [3, 2], "minimal columns: open (A,B,C) / closed (D,E)");
 // malformed / empty config falls back to the minimal default
 eq(GS.buildBoard(issues, null).columns.map((c) => c.name), ["Open", "Closed"], "null config -> minimal default");
@@ -217,20 +206,6 @@ const swIssues = [
   mk(H("3"), 1, { type: "issue", state: "closed", labels: "priority/high" }, "C", "Ada"),
   mk(H("4"), 1, { type: "issue", state: "open" }, "D", "Carol"),
 ];
-eq(GS.SWIMLANE_FIELDS, ["", "priority", "kind", "assignees", "author"], "swimlane fields mirror pm.SwimlaneFields");
-eq(GS.swimlaneValue(swIssues[0], "priority"), "high", "swimlaneValue: priority label");
-eq(GS.swimlaneValue(swIssues[3], "priority"), "", "swimlaneValue: no priority -> ungrouped");
-eq(GS.swimlaneValue(swIssues[1], "assignees"), "alice@x.com", "swimlaneValue: first assignee");
-eq(GS.swimlaneValue(swIssues[0], "author"), "Ada", "swimlaneValue: author display name");
-// priority order predefined, ungrouped last
-eq(GS.swimlaneOrder(swIssues, "priority"), ["high", "low", ""], "priority lane order (predefined, present-only, ungrouped last)");
-eq(GS.swimlaneOrder(swIssues, "kind"), ["bug", "feature", ""], "kind lane order predefined");
-// author order: alphabetical, ungrouped last (none here)
-eq(GS.swimlaneOrder(swIssues, "author"), ["Ada", "Bob", "Carol"], "author lanes alphabetical");
-eq(GS.swimlaneOrder(swIssues, ""), [], "no field -> no lanes");
-// custom label value appended before ungrouped
-const custom = [mk(H("5"), 1, { type: "issue", labels: "priority/urgent" }, "X"), mk(H("6"), 1, { type: "issue" }, "Y")];
-eq(GS.swimlaneOrder(custom, "priority"), ["urgent", ""], "custom priority value appended, ungrouped last");
 // grouping buckets by lane
 const lanes = GS.swimlaneOrder(swIssues, "priority");
 const grouped = GS.groupBySwimlane(swIssues, "priority", lanes);

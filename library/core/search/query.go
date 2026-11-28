@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -437,8 +438,10 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		where = append(where, subq)
 	}
 
-	// The state filter reads the resolved state, the same expression the list query shows.
-	if q.State != "" {
+	// The state filter reads the resolved state, the same expression the list query shows; a canceled state matches each spelling (resolve.IsCanceled).
+	if q.State != "" && resolve.IsCanceled(q.State) {
+		where = append(where, "substr("+buildResolvedStateExpr(aliasSet(tables))+", 1, 6) = 'cancel'")
+	} else if q.State != "" {
 		where = append(where, buildResolvedStateExpr(aliasSet(tables))+" = ?")
 		args = append(args, q.State)
 	}

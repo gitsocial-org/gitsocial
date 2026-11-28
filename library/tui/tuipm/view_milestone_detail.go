@@ -95,7 +95,7 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 		if _, ok := unpushed[ref.Value]; ok {
 			result.Data.IsUnpushed = true
 		}
-		issueResult := pm.GetMilestoneIssues(result.Data.ID, []string{string(pm.StateOpen), string(pm.StateClosed)})
+		issueResult := pm.GetMilestoneIssues(result.Data.ID, nil)
 		var issues []pm.Issue
 		if issueResult.Success {
 			issues = issueResult.Data
@@ -423,7 +423,7 @@ func renderMilestoneCard(ms *pm.Milestone, width int, selected bool, searchQuery
 	lines = append(lines, selectionBar+tuicore.Dim.Render(strings.Repeat("─", width-3)))
 	styles := tuicore.RowStylesWithWidths(14, 0)
 	stateStr := string(ms.State)
-	switch ms.State {
+	switch pm.State(stateOf(string(ms.State))) {
 	case pm.StateOpen:
 		stateStr = tuicore.Title.Render("open")
 	case pm.StateClosed:

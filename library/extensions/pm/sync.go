@@ -2,12 +2,15 @@
 package pm
 
 import (
+	"cmp"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the pm branch.
@@ -65,10 +68,8 @@ type pmLinkEntry struct {
 // buildPMItem builds a PMItem from a commit and message without inserting.
 // Returns nil item if the commit is not a PM item.
 func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) (*PMItem, *pmLinkEntry) {
-	itemType := msg.Header.Fields["type"]
-	if itemType == "" {
-		return nil, nil
-	}
+	// An edit with no type gets its own row; the canonical keeps the type of its first version, which applyEditToCanonical does not copy.
+	itemType := cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("pm"))
 
 	state := msg.Header.Fields["state"]
 	if state == "" {

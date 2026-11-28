@@ -12,95 +12,41 @@
 package site
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // siteConfigKey is the resolved PM board config the static site reads.
 const siteConfigKey = ".gitsocial/site/pm-config.json"
 
-// sitePMConfig is the raw PM config as stored at refs/gitmsg/pm/config (mirrors
-// pm.PMConfig; only the fields the site's board needs are kept).
+// sitePMConfig is the raw PM config as stored at refs/gitmsg/pm/config; only the fields the site's board needs are kept.
 type sitePMConfig struct {
-	Framework string        `json:"framework,omitempty"`
-	Boards    []sitePMBoard `json:"boards,omitempty"`
+	Framework string          `json:"framework,omitempty"`
+	Boards    []resolve.Board `json:"boards,omitempty"`
 }
 
-// sitePMBoard mirrors pm.BoardConfig (the fields the site board needs).
-type sitePMBoard struct {
-	ID              string         `json:"id,omitempty"`
-	Name            string         `json:"name,omitempty"`
-	Columns         []sitePMColumn `json:"columns,omitempty"`
-	DefaultSwimlane string         `json:"defaultSwimlane,omitempty"`
-}
-
-// sitePMColumn mirrors pm.ColumnConfig.
-type sitePMColumn struct {
-	Name   string `json:"name"`
-	Filter string `json:"filter"`
-	WIP    *int   `json:"wip,omitempty"`
-}
-
-// siteResolvedBoard is the resolved board the reader consumes: a board name and
-// its ordered columns (each with a WIP limit, 0 = none), and whether the
-// framework has milestones and sprints. It mirrors what the TUI derives from
-// PMConfig via ResolveBoardConfig and FrameworkFeatures, so the static site matches.
+// siteResolvedBoard is the resolved board the reader consumes: a board name and its ordered columns, the default lane field, and whether the framework has milestones and sprints.
 type siteResolvedBoard struct {
-	Name            string         `json:"name"`
-	Columns         []sitePMColumn `json:"columns"`
-	DefaultSwimlane string         `json:"defaultSwimlane,omitempty"`
-	Milestones      bool           `json:"milestones"`
-	Sprints         bool           `json:"sprints"`
+	Name            string           `json:"name"`
+	Columns         []resolve.Column `json:"columns"`
+	DefaultSwimlane string           `json:"defaultSwimlane,omitempty"`
+	Milestones      bool             `json:"milestones"`
+	Sprints         bool             `json:"sprints"`
 }
 
-// siteFrameworkFeatures maps a framework name to whether it has milestones and sprints, mirroring extensions/pm/framework.go.
-var siteFrameworkFeatures = map[string][2]bool{"minimal": {false, false}, "kanban": {true, false}, "scrum": {true, true}}
-
-// siteFrameworkBoards maps a framework name to its board columns, mirroring
-// extensions/pm/framework.go (minimal/kanban/scrum). Kept in sync by hand: a new
-// framework there needs a matching entry here for the static board to honor it.
-var siteFrameworkBoards = map[string][]sitePMColumn{
-	"minimal": {
-		{Name: "Open", Filter: "state:open"},
-		{Name: "Closed", Filter: "state:closed"},
-	},
-	"kanban": {
-		{Name: "Backlog", Filter: "state:open"},
-		{Name: "In Progress", Filter: "status:in-progress", WIP: intPtrSite(3)},
-		{Name: "Review", Filter: "status:review", WIP: intPtrSite(3)},
-		{Name: "Done", Filter: "state:closed"},
-	},
-	"scrum": {
-		{Name: "Backlog", Filter: "state:open"},
-		{Name: "Sprint", Filter: "status:sprint-backlog"},
-		{Name: "In Progress", Filter: "status:in-progress"},
-		{Name: "Review", Filter: "status:review"},
-		{Name: "Done", Filter: "state:closed"},
-	},
-}
-
-// intPtrSite returns a pointer to an int (WIP limits are optional).
-func intPtrSite(i int) *int { return &i }
-
-// resolveSiteBoard derives the board columns the site shows from a PMConfig,
-// mirroring pm.ResolveBoardConfig: a custom board (first one) wins, else the
-// framework's columns, else the built-in minimal default.
+// resolveSiteBoard derives the board the site shows from a PMConfig through resolve.ResolveBoard, with the features of its framework, minimal for an unknown one.
 func resolveSiteBoard(cfg sitePMConfig) siteResolvedBoard {
-	features := siteFrameworkFeatures[cfg.Framework]
-	board := siteResolvedBoard{Name: "Board", Columns: siteFrameworkBoards["minimal"], Milestones: features[0], Sprints: features[1]}
-	if len(cfg.Boards) > 0 {
-		b := cfg.Boards[0]
-		if b.Name != "" {
-			board.Name = b.Name
+	resolved := resolve.ResolveBoard(cfg.Framework, cfg.Boards, "")
+	board := siteResolvedBoard{Name: resolved.Name, Columns: append([]resolve.Column{}, resolved.Columns...), DefaultSwimlane: resolved.DefaultSwimlane}
+	for _, fw := range resolve.Frameworks() {
+		if fw.Name == cmp.Or(cfg.Framework, "minimal") {
+			board.Milestones, board.Sprints = fw.HasMilestones, fw.HasSprints
 		}
-		board.Columns, board.DefaultSwimlane = b.Columns, b.DefaultSwimlane
-		return board
-	}
-	if cols, ok := siteFrameworkBoards[cfg.Framework]; ok {
-		board.Columns = cols
 	}
 	return board
 }

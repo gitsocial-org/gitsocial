@@ -31,7 +31,7 @@ const (
 	sitePagesManifestKey = ".gitsocial/site/pages.json"
 	// sitePagesVersion is the page layer's schema version; bump it when a page
 	// head or its sealed markup changes.
-	sitePagesVersion = 62
+	sitePagesVersion = 63
 	// sitePagesListSize is one list page's entry count.
 	sitePagesListSize = 100
 	// sitePagesFeedSize is the Atom feeds' entry count.
@@ -701,7 +701,7 @@ func siteItemCounts(roots map[string][]*sitePageItem) map[string]int {
 					groups[key] = it
 				}
 			case ext == "pm" || (ext == "review" && pageItemField(it, "type") == "pull-request"):
-				if state == "" || state == "open" {
+				if resolve.IsOpen(t, state) {
 					counts[map[string]string{"pm": "issues", "review": "prs"}[ext]]++
 				}
 			case ext == "release" && pageItemField(it, "type") == "release":
@@ -712,15 +712,8 @@ func siteItemCounts(roots map[string][]*sitePageItem) map[string]int {
 		}
 	}
 	for _, it := range groups {
-		switch state := pageItemField(it, "state"); pageItemType(it) {
-		case "milestone":
-			if state == "" || state == "open" {
-				counts["milestones"]++
-			}
-		case "sprint":
-			if state == "" || state == "planned" || state == "active" || state == "open" {
-				counts["sprints"]++
-			}
+		if t := pageItemType(it); resolve.IsOpen(t, pageItemField(it, "state")) {
+			counts[t+"s"]++
 		}
 	}
 	return counts
@@ -997,7 +990,7 @@ func buildSiteListHeadPage(list sitePageList, site sitePageSite, head []*sitePag
 	if list.Ext == "pm" || list.Ext == "review" {
 		openCount := 0
 		for _, it := range head {
-			if state := pageItemField(it, "state"); state == "" || state == "open" {
+			if resolve.IsOpen(pageItemType(it), pageItemField(it, "state")) {
 				openCount++
 			}
 		}

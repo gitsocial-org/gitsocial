@@ -1,9 +1,7 @@
 // framework_test.go - Tests for PM framework definitions
 package pm
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestGetFramework(t *testing.T) {
 	tests := []struct {
@@ -72,69 +70,6 @@ func TestListFrameworks(t *testing.T) {
 		if !expected[name] {
 			t.Errorf("unexpected framework: %q", name)
 		}
-	}
-}
-
-func TestValidateLabel(t *testing.T) {
-	kanban := GetFramework("kanban")
-	if kanban == nil {
-		t.Fatal("kanban framework not found")
-	}
-
-	tests := []struct {
-		name  string
-		label Label
-		want  bool
-	}{
-		{"valid status", Label{Scope: "status", Value: "in-progress"}, true},
-		{"valid priority", Label{Scope: "priority", Value: "high"}, true},
-		{"invalid status value", Label{Scope: "status", Value: "unknown"}, false},
-		{"unknown scope (custom)", Label{Scope: "custom", Value: "anything"}, true},
-		{"unscoped label", Label{Value: "urgent"}, true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := kanban.ValidateLabel(tt.label)
-			if got != tt.want {
-				t.Errorf("ValidateLabel(%+v) = %v, want %v", tt.label, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestGetDefaultLabel(t *testing.T) {
-	kanban := GetFramework("kanban")
-	if kanban == nil {
-		t.Fatal("kanban framework not found")
-	}
-
-	// kanban has no default labels
-	got := kanban.GetDefaultLabel("status")
-	if got != nil {
-		t.Errorf("kanban GetDefaultLabel(status) = %+v, want nil", got)
-	}
-
-	// unknown scope
-	got = kanban.GetDefaultLabel("nonexistent")
-	if got != nil {
-		t.Errorf("GetDefaultLabel(nonexistent) = %+v, want nil", got)
-	}
-}
-
-func TestGetDefaultLabel_withDefault(t *testing.T) {
-	fw := Framework{
-		Name: "custom",
-		Labels: map[string]LabelConfig{
-			"priority": {Values: []string{"low", "medium", "high"}, Default: "medium"},
-		},
-	}
-	got := fw.GetDefaultLabel("priority")
-	if got == nil {
-		t.Fatal("GetDefaultLabel should return a label")
-	}
-	if got.Scope != "priority" || got.Value != "medium" {
-		t.Errorf("GetDefaultLabel = %+v, want priority/medium", got)
 	}
 }
 

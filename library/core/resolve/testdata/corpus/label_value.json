@@ -1,0 +1,10 @@
+[
+  {"name":"priority/high gives high","fn":"LabelValue","in":{"labels":"kind/bug,priority/high","scope":"priority"},"want":"high"},
+  {"name":"a longer label that contains priority/high gives its own value","fn":"LabelValue","in":{"labels":"priority/highest","scope":"priority"},"want":"highest"},
+  {"name":"the first label of a scope wins","fn":"LabelValue","in":{"labels":"priority/low, priority/high","scope":"priority"},"want":"low"},
+  {"name":"a value with a slash keeps it","fn":"LabelValue","in":{"labels":"kind/a/b","scope":"kind"},"want":"a/b"},
+  {"name":"a label that starts with a slash has no scope","fn":"LabelValue","in":{"labels":"/high","scope":""},"want":null},
+  {"name":"an unscoped label is no scope","fn":"LabelValue","in":{"labels":"high","scope":"priority"},"want":null},
+  {"name":"points/ gives its value","fn":"LabelValue","in":{"labels":"points/5","scope":"points"},"want":"5"},
+  {"name":"no labels give none","fn":"LabelValue","in":{"labels":"","scope":"kind"},"want":null}
+]

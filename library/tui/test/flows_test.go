@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -557,11 +558,11 @@ func TestFlows(t *testing.T) {
 	// The priority label keeps a label on the issue through its move to Done; a second move of one issue waits for the next second.
 	t.Run("BoardMoves", func(t *testing.T) {
 		iso := SetupFixture(t)
-		flow := []pm.ColumnConfig{
+		flow := []resolve.Column{
 			{Name: "Backlog", Filter: "state:open"}, {Name: "In Progress", Filter: "status:in-progress"},
 			{Name: "Review", Filter: "status:review"}, {Name: "Done", Filter: "state:closed"},
 		}
-		if err := pm.SetBoardConfig(iso.Workdir, pm.BoardConfig{ID: "triage", Name: "Triage", Columns: flow}); err != nil {
+		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: flow}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		labels := []pm.Label{{Scope: "priority", Value: "high"}}
@@ -593,11 +594,11 @@ func TestFlows(t *testing.T) {
 		out = rendered(ih)
 		assertContains(t, out, "Review (1")
 		assertContains(t, out, "Done (1)")
-		columns := []pm.ColumnConfig{
+		columns := []resolve.Column{
 			{Name: "Bare", Filter: "triage"}, {Name: "Either", Filter: "status:a,status:b"}, {Name: "Loose", Filter: "loose"},
 			{Name: "Shut", Filter: "state:closed"}, {Name: "Blank", Filter: "status:"},
 		}
-		if err := pm.SetBoardConfig(iso.Workdir, pm.BoardConfig{ID: "triage", Name: "Triage", Columns: columns}); err != nil {
+		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: columns}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		ih.SendKey("r")
@@ -611,7 +612,7 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("enter on a board cell: path = %q, want /pm/issue", got)
 		}
 		ih.SendKey("esc")
-		if err := pm.SetBoardConfig(iso.Workdir, pm.BoardConfig{ID: "triage", Name: "Triage", Columns: columns[:2]}); err != nil {
+		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: columns[:2]}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		ih.SendKeys("r", "down", "end", "right", "down")

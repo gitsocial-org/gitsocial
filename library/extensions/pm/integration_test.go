@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 
 	_ "github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -1009,10 +1010,10 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("SetBoardConfig_newBoard", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := BoardConfig{
+		board := resolve.Board{
 			ID:   "custom",
 			Name: "Custom Board",
-			Columns: []ColumnConfig{
+			Columns: []resolve.Column{
 				{Name: "Todo", Filter: "state:open"},
 				{Name: "Done", Filter: "state:closed"},
 			},
@@ -1032,14 +1033,14 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("SetBoardConfig_updateExisting", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := BoardConfig{
+		board := resolve.Board{
 			ID:      "update-me",
 			Name:    "Original",
-			Columns: []ColumnConfig{{Name: "Col1", Filter: "state:open"}},
+			Columns: []resolve.Column{{Name: "Col1", Filter: "state:open"}},
 		}
 		SetBoardConfig(workdir, board)
 		board.Name = "Updated"
-		board.Columns = append(board.Columns, ColumnConfig{Name: "Col2", Filter: "state:closed"})
+		board.Columns = append(board.Columns, resolve.Column{Name: "Col2", Filter: "state:closed"})
 		if err := SetBoardConfig(workdir, board); err != nil {
 			t.Fatalf("SetBoardConfig() update error = %v", err)
 		}
@@ -1079,10 +1080,10 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("GetBoardViewByID", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := BoardConfig{
+		board := resolve.Board{
 			ID:   "test-board",
 			Name: "Test Board",
-			Columns: []ColumnConfig{
+			Columns: []resolve.Column{
 				{Name: "Open", Filter: "state:open"},
 				{Name: "Closed", Filter: "state:closed"},
 			},
@@ -1101,10 +1102,10 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("GetBoardView_unmatchedIssueFallsToFirstColumn", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := BoardConfig{
+		board := resolve.Board{
 			ID:   "narrow",
 			Name: "Narrow Board",
-			Columns: []ColumnConfig{
+			Columns: []resolve.Column{
 				{Name: "Todo", Filter: "status:todo"},
 				{Name: "Done", Filter: "state:closed"},
 			},

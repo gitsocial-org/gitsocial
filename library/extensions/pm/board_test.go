@@ -1,8 +1,10 @@
-// board_test.go - Tests for board configuration and matching logic
+// board_test.go - Tests for the pm config and the board of ResolveBoardConfig
 package pm
 
 import (
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestDefaultPMConfig(t *testing.T) {
@@ -15,23 +17,10 @@ func TestDefaultPMConfig(t *testing.T) {
 	}
 }
 
-func TestDefaultBoardConfig(t *testing.T) {
-	board := DefaultBoardConfig()
-	if board.ID != "default" {
-		t.Errorf("ID = %q, want %q", board.ID, "default")
-	}
-	if len(board.Columns) != 2 {
-		t.Errorf("len(Columns) = %d, want 2", len(board.Columns))
-	}
-	if board.Columns[0].Name != "Open" {
-		t.Errorf("first column = %q, want %q", board.Columns[0].Name, "Open")
-	}
-}
-
 func TestResolveBoardConfig_customBoard(t *testing.T) {
 	config := PMConfig{
-		Boards: []BoardConfig{
-			{ID: "custom", Name: "My Board", Columns: []ColumnConfig{{Name: "Todo", Filter: "state:open"}}},
+		Boards: []resolve.Board{
+			{ID: "custom", Name: "My Board", Columns: []resolve.Column{{Name: "Todo", Filter: "state:open"}}},
 		},
 	}
 	board := ResolveBoardConfig(config, "custom")
@@ -45,7 +34,7 @@ func TestResolveBoardConfig_customBoard(t *testing.T) {
 
 func TestResolveBoardConfig_firstBoard(t *testing.T) {
 	config := PMConfig{
-		Boards: []BoardConfig{
+		Boards: []resolve.Board{
 			{ID: "first", Name: "First"},
 			{ID: "second", Name: "Second"},
 		},
@@ -78,7 +67,7 @@ func TestResolveBoardConfig_default(t *testing.T) {
 func TestResolveBoardConfig_unknownBoardID(t *testing.T) {
 	config := PMConfig{
 		Framework: "scrum",
-		Boards:    []BoardConfig{{ID: "first", Name: "First"}},
+		Boards:    []resolve.Board{{ID: "first", Name: "First"}},
 	}
 	// Unknown ID falls through to first board
 	board := ResolveBoardConfig(config, "nonexistent")
@@ -87,87 +76,22 @@ func TestResolveBoardConfig_unknownBoardID(t *testing.T) {
 	}
 }
 
-func TestMatchFilter_stateOpen(t *testing.T) {
-	issue := Issue{State: StateOpen}
-	if !matchFilter(issue, "state:open") {
-		t.Error("matchFilter should match state:open")
-	}
-	if matchFilter(issue, "state:closed") {
-		t.Error("matchFilter should not match state:closed")
-	}
-}
-
-func TestMatchFilter_label(t *testing.T) {
-	issue := Issue{
-		State:  StateOpen,
-		Labels: []Label{{Scope: "status", Value: "in-progress"}},
-	}
-	if !matchFilter(issue, "status:in-progress") {
-		t.Error("matchFilter should match label status:in-progress")
-	}
-	if matchFilter(issue, "status:review") {
-		t.Error("matchFilter should not match status:review")
-	}
-}
-
-func TestMatchFilter_orFilters(t *testing.T) {
-	issue := Issue{
-		State:  StateOpen,
-		Labels: []Label{{Scope: "priority", Value: "high"}},
-	}
-	if !matchFilter(issue, "priority:high,priority:critical") {
-		t.Error("matchFilter should match OR filter")
-	}
-}
-
-func TestMatchFilter_noColon(t *testing.T) {
-	issue := Issue{State: StateOpen}
-	if matchFilter(issue, "invalid") {
-		t.Error("matchFilter should not match filter without colon")
-	}
-}
-
-func TestMatchIssueToColumn(t *testing.T) {
-	issue := Issue{
-		State:  StateOpen,
-		Labels: []Label{{Scope: "status", Value: "in-progress"}},
-	}
-	filters := []string{"state:open", "status:in-progress", "status:review", "state:closed"}
-
-	got := matchIssueToColumn(issue, filters)
-	// Should prefer label match (status:in-progress at index 1) over state match (state:open at index 0)
-	if got != 1 {
-		t.Errorf("matchIssueToColumn() = %d, want 1", got)
-	}
-}
-
-func TestMatchIssueToColumn_stateOnly(t *testing.T) {
-	issue := Issue{State: StateOpen}
-	filters := []string{"state:open", "status:in-progress", "state:closed"}
-
-	got := matchIssueToColumn(issue, filters)
-	if got != 0 {
-		t.Errorf("matchIssueToColumn() = %d, want 0 (state:open)", got)
-	}
-}
-
-func TestMatchIssueToColumn_noMatch(t *testing.T) {
-	issue := Issue{
-		State:  StateCancelled,
-		Labels: []Label{{Scope: "status", Value: "unknown"}},
-	}
-	filters := []string{"state:open", "state:closed"}
-
-	got := matchIssueToColumn(issue, filters)
-	if got != -1 {
-		t.Errorf("matchIssueToColumn() = %d, want -1 (no match)", got)
-	}
-}
-
 func TestResolveBoardConfig_frameworkUnknown(t *testing.T) {
 	config := PMConfig{Framework: "nonexistent"}
 	board := ResolveBoardConfig(config, "")
 	if board.ID != "default" {
 		t.Errorf("unknown framework should return default board, got ID = %q", board.ID)
+	}
+}
+
+// TestIssueFields_assignees checks that IssueFields carries the state, the labels and the assignees that the lane rule of resolve reads.
+func TestIssueFields_assignees(t *testing.T) {
+	issue := Issue{State: StateOpen, Assignees: []string{"bob@example.com", "carol@example.com"}, Labels: []Label{{Scope: "priority", Value: "high"}}}
+	fields := IssueFields(issue)
+	if got := resolve.LaneValue(fields, resolve.Author{}, "assignees"); got != "bob@example.com" {
+		t.Errorf("LaneValue(assignees) = %q, want the first assignee", got)
+	}
+	if fields["state"] != "open" || fields["labels"] != "priority/high" {
+		t.Errorf("IssueFields() = %v, want the state and the labels", fields)
 	}
 }

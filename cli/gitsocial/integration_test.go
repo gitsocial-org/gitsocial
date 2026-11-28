@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
@@ -403,7 +404,7 @@ func TestPMInit_keepsConfig(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()
 	mustRunCLI(t, dir, cacheDir, "pm", "init", "--framework", "scrum")
-	if err := pm.SetBoardConfig(dir, pm.BoardConfig{ID: "team", Name: "Team"}); err != nil {
+	if err := pm.SetBoardConfig(dir, resolve.Board{ID: "team", Name: "Team"}); err != nil {
 		t.Fatalf("SetBoardConfig: %v", err)
 	}
 	if out := mustRunCLI(t, dir, cacheDir, "pm", "init"); !strings.Contains(out, "framework: scrum") {

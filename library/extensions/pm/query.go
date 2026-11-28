@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // Filter represents a single filter condition.
@@ -191,6 +192,14 @@ func (f *Filter) toSQLCondition() (string, []interface{}) {
 
 	if f.Field == "due" {
 		return f.dueSQLCondition(col)
+	}
+
+	// A canceled state matches each spelling by the prefix cancel (resolve.IsCanceled).
+	if f.Field == "state" && resolve.IsCanceled(f.Value) {
+		if f.Negate {
+			return "substr(" + col + ", 1, 6) != 'cancel'", nil
+		}
+		return "substr(" + col + ", 1, 6) = 'cancel'", nil
 	}
 
 	if f.Negate {

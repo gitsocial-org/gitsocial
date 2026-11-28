@@ -48,6 +48,14 @@ type sitePageItem struct {
 	host      *sitePageItem   // for a feedback: the root whose page shows it
 	Replies   []*sitePageItem // for roots: the thread, parent before children, siblings by time
 	Counts    resolve.Counts  // the live comments, reposts and quotes of the item, from resolve.InteractionCounts
+	PM        sitePagePM      // the hierarchy, the members and the links of a pm item
+}
+
+// sitePagePM is the place of a pm item from resolve.Hierarchy, resolve.Members and resolve.Links.
+type sitePagePM struct {
+	Hierarchy resolve.HierarchyNode
+	Members   resolve.Membership
+	Links     resolve.LinkSet
 }
 
 // pageHeaderField returns a header field, "" when the header is absent.
@@ -184,10 +192,15 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	// The page builder does not know the identity of its repository, so only a relative edits reference counts.
 	resolved := resolve.Items(entries, "")
 	members, counts := resolve.Threads(entries, resolved, ""), resolve.InteractionCounts(entries, resolved, "")
+	hierarchy, pmMembers, links := resolve.Hierarchy(entries, resolved, ""), resolve.Members(entries, resolved, ""), resolve.Links(entries, resolved, "")
 	items := make([]*sitePageItem, 0, len(resolved))
 	byShort := make(map[string]*sitePageItem, len(resolved))
 	for i, r := range resolved {
-		it := &sitePageItem{Msg: all[r.Versions[0]], Resolved: all[r.Versions[len(r.Versions)-1]], Edited: r.Edited, Retracted: r.Retracted, Counts: counts[i]}
+		it := &sitePageItem{Msg: all[r.Versions[0]], Resolved: all[r.Versions[len(r.Versions)-1]], Edited: r.Edited, Retracted: r.Retracted, Counts: counts[i], PM: sitePagePM{Hierarchy: hierarchy[i], Members: pmMembers[i]}}
+		// A retracted item shows no links that other items give it.
+		if !r.Retracted {
+			it.PM.Links = links[i]
+		}
 		items = append(items, it)
 		byShort[it.Msg.Short] = it
 	}

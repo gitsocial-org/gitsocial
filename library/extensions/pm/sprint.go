@@ -60,7 +60,9 @@ func GetSprint(sprintRef string) Result[Sprint] {
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
-	return result.Ok(PMItemToSprint(*item))
+	sprint := PMItemToSprint(*item)
+	sprint.IssueCount, sprint.ClosedCount = progressOf(memberProgress("sprint"), item.RepoURL, item.Hash)
+	return result.Ok(sprint)
 }
 
 type UpdateSprintOptions struct {
@@ -193,26 +195,12 @@ func RetractSprint(workdir, sprintRef string) Result[bool] {
 
 // GetSprintIssues retrieves issues linked to a sprint.
 func GetSprintIssues(sprintID string, states []string) Result[[]Issue] {
-	parsed := protocol.ParseRef(sprintID)
-	if parsed.Value == "" {
+	if protocol.ParseRef(sprintID).Value == "" {
 		return result.Err[[]Issue]("INVALID_REF", "invalid sprint reference")
 	}
-
-	q := PMQuery{
-		Types:  []string{string(ItemTypeIssue)},
-		States: states,
-		Limit:  1000,
-	}
-	items, err := GetPMItems(q)
+	issues, err := memberIssues(sprintID, "sprint", states)
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
-	}
-
-	var issues []Issue
-	for _, item := range items {
-		if item.SprintHash.Valid && item.SprintHash.String == parsed.Value {
-			issues = append(issues, PMItemToIssue(item))
-		}
 	}
 	return result.Ok(issues)
 }

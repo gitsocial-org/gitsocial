@@ -1,0 +1,9 @@
+[
+  {"name":"priority in its order, an unknown value after it and none last","fn":"LaneOrder","in":{"values":["","low","urgent","critical","low","blocker"],"field":"priority"},"want":["critical","low","blocker","urgent",""]},
+  {"name":"kind in its order","fn":"LaneOrder","in":{"values":["chore","bug","story"],"field":"kind"},"want":["bug","story","chore"]},
+  {"name":"assignees sorted and none last","fn":"LaneOrder","in":{"values":["carol@example.com","","bob@example.com"],"field":"assignees"},"want":["bob@example.com","carol@example.com",""]},
+  {"name":"no lane none when every issue has a value","fn":"LaneOrder","in":{"values":["Bob","Ada"],"field":"author"},"want":["Ada","Bob"]},
+  {"name":"no lane field gives no lanes","fn":"LaneOrder","in":{"values":["a"],"field":""},"want":[]},
+  {"name":"no values give no lanes","fn":"LaneOrder","in":{"values":[],"field":"priority"},"want":[]},
+  {"name":"a value above U+FFFF sorts after a value from U+E000 to U+FFFF, by code point","fn":"LaneOrder","in":{"values":["😀","","a"],"field":"assignees"},"want":["a","","😀"]}
+]

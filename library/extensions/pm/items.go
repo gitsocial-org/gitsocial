@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -348,12 +350,9 @@ func GetPMItems(q PMQuery) ([]PMItem, error) {
 		}
 
 		if len(q.States) > 0 {
-			ph := strings.Repeat("?,", len(q.States))
-			ph = ph[:len(ph)-1]
-			where = append(where, "v.state IN ("+ph+")")
-			for _, s := range q.States {
-				args = append(args, s)
-			}
+			cond, stateArgs := stateCondition(q.States)
+			where = append(where, cond)
+			args = append(args, stateArgs...)
 		}
 
 		if q.RepoURL != "" {
@@ -437,6 +436,21 @@ func GetPMItems(q PMQuery) ([]PMItem, error) {
 	})
 }
 
+// stateCondition returns the SQL condition of a list of states: a state as written, and a canceled state by the prefix cancel so that both spellings match (resolve.IsCanceled).
+func stateCondition(states []string) (string, []interface{}) {
+	conds := make([]string, 0, len(states))
+	var args []interface{}
+	for _, state := range states {
+		if resolve.IsCanceled(state) {
+			conds = append(conds, `substr(v.state, 1, 6) = 'cancel'`)
+			continue
+		}
+		conds = append(conds, "v.state = ?")
+		args = append(args, state)
+	}
+	return "(" + strings.Join(conds, " OR ") + ")", args
+}
+
 // GetPMItemsCount returns the total count of items matching the query (ignoring Limit/Cursor/Offset).
 func GetPMItemsCount(q PMQuery) (int, error) {
 	q.Limit = 0
@@ -462,12 +476,9 @@ func GetPMItemsCount(q PMQuery) (int, error) {
 			}
 		}
 		if len(q.States) > 0 {
-			ph := strings.Repeat("?,", len(q.States))
-			ph = ph[:len(ph)-1]
-			where = append(where, "v.state IN ("+ph+")")
-			for _, s := range q.States {
-				args = append(args, s)
-			}
+			cond, stateArgs := stateCondition(q.States)
+			where = append(where, cond)
+			args = append(args, stateArgs...)
 		}
 		if q.RepoURL != "" {
 			where = append(where, "v.repo_url = ?")
@@ -580,9 +591,11 @@ func GetMilestones(repoURL, branch string, states []string, cursor string, limit
 	if err != nil {
 		return result.Err[[]Milestone]("QUERY_FAILED", err.Error())
 	}
+	progress := memberProgress("milestone")
 	milestones := make([]Milestone, len(items))
 	for i, item := range items {
 		milestones[i] = PMItemToMilestone(item)
+		milestones[i].IssueCount, milestones[i].ClosedCount = progressOf(progress, item.RepoURL, item.Hash)
 	}
 	return result.Ok(milestones)
 }
@@ -603,11 +616,76 @@ func GetSprints(repoURL, branch string, states []string, cursor string, limit in
 	if err != nil {
 		return result.Err[[]Sprint]("QUERY_FAILED", err.Error())
 	}
+	progress := memberProgress("sprint")
 	sprints := make([]Sprint, len(items))
 	for i, item := range items {
 		sprints[i] = PMItemToSprint(item)
+		sprints[i].IssueCount, sprints[i].ClosedCount = progressOf(progress, item.RepoURL, item.Hash)
 	}
 	return result.Ok(sprints)
+}
+
+// progressCounts maps the repository and the 12-character hash of a milestone or sprint to its member issues and those of them in state closed.
+type progressCounts map[string][2]int
+
+// progressKey is the key of a milestone or sprint in progressCounts.
+func progressKey(repoURL, hash string) string {
+	return repoURL + "\x00" + hash[:min(len(hash), 12)]
+}
+
+// progressOf returns the member count and the closed count of the milestone or sprint of a repository and a hash.
+func progressOf(p progressCounts, repoURL, hash string) (int, int) {
+	c := p[progressKey(repoURL, hash)]
+	return c[0], c[1]
+}
+
+// memberProgress counts the live member issues of each milestone or sprint by the repository and the hash its field names, in any state, and those in state closed (resolve.Members); a member is an issue of the repository of the milestone or sprint, field is milestone or sprint, and an error gives no counts.
+func memberProgress(field string) progressCounts {
+	counts, err := cache.QueryLocked(func(db *sql.DB) (progressCounts, error) {
+		rows, err := db.Query(`SELECT v.`+field+`_repo_url, substr(v.`+field+`_hash, 1, 12), COUNT(*), SUM(CASE WHEN v.state = 'closed' THEN 1 ELSE 0 END)
+			FROM pm_items_resolved v
+			WHERE v.type = ? AND v.`+field+`_hash IS NOT NULL AND v.`+field+`_repo_url = v.repo_url AND `+cache.LiveItemFilter+`
+			GROUP BY 1, 2`, string(ItemTypeIssue))
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := progressCounts{}
+		for rows.Next() {
+			var repoURL, hash string
+			var total, closed int
+			if err := rows.Scan(&repoURL, &hash, &total, &closed); err != nil {
+				return nil, err
+			}
+			out[progressKey(repoURL, hash)] = [2]int{total, closed}
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		log.Debug("count pm members failed", "field", field, "error", err)
+	}
+	return counts
+}
+
+// memberIssues returns the issues of a milestone or sprint reference (resolve.Members): each issue of the repository of the reference whose field names it by repository and hash, a relative reference naming the repository of the issue; field is milestone or sprint.
+func memberIssues(ref, field string, states []string) ([]Issue, error) {
+	parsed := protocol.ParseRef(ref)
+	q := PMQuery{Types: []string{string(ItemTypeIssue)}, States: states, RepoURL: parsed.Repository, Limit: 1000}
+	items, err := GetPMItems(q)
+	if err != nil {
+		return nil, err
+	}
+	var issues []Issue
+	for _, item := range items {
+		repo, hash := item.MilestoneRepoURL, item.MilestoneHash
+		if field == "sprint" {
+			repo, hash = item.SprintRepoURL, item.SprintHash
+		}
+		if hash.Valid && repo.String == item.RepoURL && progressKey(repo.String, hash.String) == progressKey(item.RepoURL, parsed.Value) {
+			issues = append(issues, PMItemToIssue(item))
+		}
+	}
+	return issues, nil
 }
 
 // scanResolvedRow scans a baseSelectFromView row (single- or multi-row query).
@@ -768,17 +846,20 @@ func PMItemToIssue(item PMItem) Issue {
 		}
 	}
 
-	// Blocks is forward-only; BlockedBy and Related also take the reverse links,
-	// so a reader sees a blocker that another issue declared with "blocks".
+	// Each link type also takes the reverse links (resolve.Links): blocks and blocked-by are inverses, related goes both ways, and each target by repository and hash is one entry.
 	var blocks, blockedBy, related []IssueRef
+	seenBlocks := map[string]bool{}
 	seenBlockedBy := map[string]bool{}
 	seenRelated := map[string]bool{}
-	refKey := func(r IssueRef) string { return r.RepoURL + "\x00" + r.Hash + "\x00" + r.Branch }
+	refKey := func(r IssueRef) string { return r.RepoURL + "\x00" + r.Hash }
 	if links, err := GetLinks(item.RepoURL, item.Hash, item.Branch); err == nil {
 		for _, l := range links {
 			switch l.Type {
 			case LinkTypeBlocks:
-				blocks = append(blocks, l.To)
+				if k := refKey(l.To); !seenBlocks[k] {
+					seenBlocks[k] = true
+					blocks = append(blocks, l.To)
+				}
 			case LinkTypeBlockedBy:
 				if k := refKey(l.To); !seenBlockedBy[k] {
 					seenBlockedBy[k] = true
@@ -792,13 +873,18 @@ func PMItemToIssue(item PMItem) Issue {
 			}
 		}
 	}
-	if reverse, err := GetLinksTo(item.RepoURL, item.Hash, item.Branch); err == nil {
+	if reverse, err := GetLinksTo(item.RepoURL, item.Hash); err == nil {
 		for _, l := range reverse {
 			switch l.Type {
 			case LinkTypeBlocks:
 				if k := refKey(l.From); !seenBlockedBy[k] {
 					seenBlockedBy[k] = true
 					blockedBy = append(blockedBy, l.From)
+				}
+			case LinkTypeBlockedBy:
+				if k := refKey(l.From); !seenBlocks[k] {
+					seenBlocks[k] = true
+					blocks = append(blocks, l.From)
 				}
 			case LinkTypeRelated:
 				if k := refKey(l.From); !seenRelated[k] {

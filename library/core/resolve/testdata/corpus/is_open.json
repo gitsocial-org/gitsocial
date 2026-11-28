@@ -1,0 +1,19 @@
+[
+  {"name":"a issue in state none","fn":"IsOpen","in":{"type":"issue","state":""},"want":true},
+  {"name":"a issue in state open","fn":"IsOpen","in":{"type":"issue","state":"open"},"want":true},
+  {"name":"a issue in state closed","fn":"IsOpen","in":{"type":"issue","state":"closed"},"want":false},
+  {"name":"a issue in state canceled","fn":"IsOpen","in":{"type":"issue","state":"canceled"},"want":false},
+  {"name":"a issue in state cancelled","fn":"IsOpen","in":{"type":"issue","state":"cancelled"},"want":false},
+  {"name":"a milestone in state none","fn":"IsOpen","in":{"type":"milestone","state":""},"want":true},
+  {"name":"a milestone in state open","fn":"IsOpen","in":{"type":"milestone","state":"open"},"want":true},
+  {"name":"a milestone in state closed","fn":"IsOpen","in":{"type":"milestone","state":"closed"},"want":false},
+  {"name":"a milestone in state canceled","fn":"IsOpen","in":{"type":"milestone","state":"canceled"},"want":false},
+  {"name":"a milestone in state cancelled","fn":"IsOpen","in":{"type":"milestone","state":"cancelled"},"want":false},
+  {"name":"a sprint in state none","fn":"IsOpen","in":{"type":"sprint","state":""},"want":true},
+  {"name":"a sprint in state planned","fn":"IsOpen","in":{"type":"sprint","state":"planned"},"want":true},
+  {"name":"a sprint in state active","fn":"IsOpen","in":{"type":"sprint","state":"active"},"want":true},
+  {"name":"a sprint in state open","fn":"IsOpen","in":{"type":"sprint","state":"open"},"want":true},
+  {"name":"a sprint in state completed","fn":"IsOpen","in":{"type":"sprint","state":"completed"},"want":false},
+  {"name":"a sprint in state canceled","fn":"IsOpen","in":{"type":"sprint","state":"canceled"},"want":false},
+  {"name":"a sprint in state cancelled","fn":"IsOpen","in":{"type":"sprint","state":"cancelled"},"want":false}
+]

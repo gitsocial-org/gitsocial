@@ -1,0 +1,10 @@
+[
+  {"name":"an open item due yesterday","fn":"Overdue","in":{"state":"open","due":"2026-11-26","today":"2026-11-27"},"want":true},
+  {"name":"an open item due today","fn":"Overdue","in":{"state":"open","due":"2026-11-27","today":"2026-11-27"},"want":false},
+  {"name":"an open item due tomorrow","fn":"Overdue","in":{"state":"open","due":"2026-11-28","today":"2026-11-27"},"want":false},
+  {"name":"an item with no state due yesterday","fn":"Overdue","in":{"state":"","due":"2026-11-26","today":"2026-11-27"},"want":true},
+  {"name":"a closed item due yesterday","fn":"Overdue","in":{"state":"closed","due":"2026-11-26","today":"2026-11-27"},"want":false},
+  {"name":"a canceled item due yesterday","fn":"Overdue","in":{"state":"canceled","due":"2026-11-26","today":"2026-11-27"},"want":false},
+  {"name":"a due date that does not parse","fn":"Overdue","in":{"state":"open","due":"2026-13-01","today":"2026-11-27"},"want":false},
+  {"name":"a due date with a time","fn":"Overdue","in":{"state":"open","due":"2026-11-26T10:00:00Z","today":"2026-11-27"},"want":false}
+]

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -14,24 +15,9 @@ const PMBranch = "gitmsg/pm"
 
 // PMConfig represents the full PM configuration from refs/gitmsg/pm/config.
 type PMConfig struct {
-	Version   string        `json:"version"`
-	Framework string        `json:"framework,omitempty"`
-	Boards    []BoardConfig `json:"boards,omitempty"`
-}
-
-// BoardConfig represents a named board configuration.
-type BoardConfig struct {
-	ID              string         `json:"id,omitempty"`
-	Name            string         `json:"name,omitempty"`
-	Columns         []ColumnConfig `json:"columns,omitempty"`
-	DefaultSwimlane string         `json:"defaultSwimlane,omitempty"`
-}
-
-// ColumnConfig represents a board column definition.
-type ColumnConfig struct {
-	Name   string `json:"name"`
-	Filter string `json:"filter"`
-	WIP    *int   `json:"wip,omitempty"`
+	Version   string          `json:"version"`
+	Framework string          `json:"framework,omitempty"`
+	Boards    []resolve.Board `json:"boards,omitempty"`
 }
 
 // BoardView represents the full board with all columns.
@@ -46,18 +32,6 @@ func DefaultPMConfig() PMConfig {
 	return PMConfig{
 		Version:   "0.1.0",
 		Framework: "minimal",
-	}
-}
-
-// DefaultBoardConfig returns the default board configuration.
-func DefaultBoardConfig() BoardConfig {
-	return BoardConfig{
-		ID:   "default",
-		Name: "Board",
-		Columns: []ColumnConfig{
-			{Name: "Open", Filter: "state:open"},
-			{Name: "Closed", Filter: "state:closed"},
-		},
 	}
 }
 
@@ -81,41 +55,9 @@ func GetPMConfig(workdir string) PMConfig {
 	return config
 }
 
-// ResolveBoardConfig derives board config from PMConfig, using framework defaults.
-func ResolveBoardConfig(config PMConfig, boardID string) BoardConfig {
-	// Check for custom board by ID
-	if boardID != "" && len(config.Boards) > 0 {
-		for _, b := range config.Boards {
-			if b.ID == boardID {
-				return b
-			}
-		}
-	}
-	// Use first custom board if available
-	if len(config.Boards) > 0 {
-		return config.Boards[0]
-	}
-	// Fall back to framework
-	if config.Framework != "" {
-		fw := GetFramework(config.Framework)
-		if fw != nil {
-			return frameworkToBoardConfig(fw)
-		}
-	}
-	return DefaultBoardConfig()
-}
-
-// frameworkToBoardConfig converts framework board definition to BoardConfig.
-func frameworkToBoardConfig(fw *Framework) BoardConfig {
-	columns := make([]ColumnConfig, len(fw.Board.Columns))
-	for i, col := range fw.Board.Columns {
-		columns[i] = ColumnConfig(col)
-	}
-	return BoardConfig{
-		ID:      fw.Name,
-		Name:    fw.Name + " Board",
-		Columns: columns,
-	}
+// ResolveBoardConfig derives board config from PMConfig through resolve.ResolveBoard.
+func ResolveBoardConfig(config PMConfig, boardID string) resolve.Board {
+	return resolve.ResolveBoard(config.Framework, config.Boards, boardID)
 }
 
 // GetBoardView builds the board view by grouping issues into columns.
@@ -148,14 +90,9 @@ func GetBoardViewByID(workdir string, boardID string) Result[BoardView] {
 		filters[i] = col.Filter
 	}
 
-	// Group issues into columns
 	for _, issue := range issueResult.Data {
-		matchedCol := matchIssueToColumn(issue, filters)
-		if matchedCol >= 0 && matchedCol < len(columns) {
-			columns[matchedCol].Issues = append(columns[matchedCol].Issues, issue)
-		} else if len(columns) > 0 {
-			// No match: put in first column
-			columns[0].Issues = append(columns[0].Issues, issue)
+		if col := resolve.BoardColumn(IssueFields(issue), filters); col >= 0 {
+			columns[col].Issues = append(columns[col].Issues, issue)
 		}
 	}
 
@@ -166,57 +103,16 @@ func GetBoardViewByID(workdir string, boardID string) Result[BoardView] {
 	})
 }
 
-// matchIssueToColumn returns the best matching column index, or -1.
-// Prefers specific label matches (status:x) over broad state matches (state:open).
-func matchIssueToColumn(issue Issue, filters []string) int {
-	stateMatch := -1
-	for i, filter := range filters {
-		if matchFilter(issue, filter) {
-			// Prefer label filters over state filters
-			if !strings.HasPrefix(filter, "state:") {
-				return i
-			}
-			// Remember first state match as fallback
-			if stateMatch < 0 {
-				stateMatch = i
-			}
+// IssueFields returns the header fields of an issue that the board and lane rules of resolve read: its state, labels and assignees.
+func IssueFields(issue Issue) map[string]string {
+	labels := make([]string, len(issue.Labels))
+	for i, l := range issue.Labels {
+		labels[i] = l.Value
+		if l.Scope != "" {
+			labels[i] = l.Scope + "/" + l.Value
 		}
 	}
-	return stateMatch
-}
-
-// matchFilter checks if an issue matches a simple filter expression.
-// Supports: state:open, state:closed, scope:value, scope:v1,scope:v2 (OR)
-func matchFilter(issue Issue, filter string) bool {
-	// Handle comma-separated OR filters
-	parts := strings.Split(filter, ",")
-	for _, part := range parts {
-		if matchSingleFilter(issue, strings.TrimSpace(part)) {
-			return true
-		}
-	}
-	return false
-}
-
-// matchSingleFilter matches a single filter like "state:open" or "status:backlog".
-func matchSingleFilter(issue Issue, filter string) bool {
-	idx := strings.Index(filter, ":")
-	if idx < 0 {
-		return false
-	}
-	key := filter[:idx]
-	value := filter[idx+1:]
-
-	if key == "state" {
-		return string(issue.State) == value
-	}
-	// Label match
-	for _, label := range issue.Labels {
-		if label.Scope == key && label.Value == value {
-			return true
-		}
-	}
-	return false
+	return map[string]string{"state": string(issue.State), "labels": strings.Join(labels, ","), "assignees": strings.Join(issue.Assignees, ",")}
 }
 
 // SavePMConfig saves the PM configuration to refs/gitmsg/pm/config.
@@ -236,7 +132,7 @@ func SavePMConfig(workdir string, config PMConfig) error {
 }
 
 // SetBoardConfig saves or updates a board configuration.
-func SetBoardConfig(workdir string, boardConfig BoardConfig) error {
+func SetBoardConfig(workdir string, boardConfig resolve.Board) error {
 	config := GetPMConfig(workdir)
 	// Find and update existing board or append new one
 	found := false

@@ -74,20 +74,6 @@ func TestProcessPMCommit_wrongExtension(t *testing.T) {
 	}
 }
 
-func TestProcessPMCommit_missingType(t *testing.T) {
-	setupTestDB(t)
-	msg := &protocol.Message{
-		Content: "PM item without type",
-		Header:  protocol.Header{Ext: "pm", V: "0.1.0", Fields: map[string]string{"state": "open"}},
-	}
-	gc := git.Commit{Hash: "abc123456789"}
-	processPMCommit(gc, msg, "https://github.com/test/repo", "gitmsg/pm")
-	count := countPMItems(t)
-	if count != 0 {
-		t.Errorf("expected 0 pm_items for missing type, got %d", count)
-	}
-}
-
 func TestProcessPMCommit_basicIssue(t *testing.T) {
 	setupTestDB(t)
 	repoURL := pmSyncTestRepoURL
@@ -496,4 +482,42 @@ func queryPMItem(t *testing.T, hash string) PMItem {
 		t.Fatalf("queryPMItem error = %v", err)
 	}
 	return item
+}
+
+// TestProcessPMCommit_typelessIsIssue checks that the fetch path reads a pm message with no type as an issue (resolve.DefaultType), that an edit with no type applies and keeps the type of its original, and that a retraction with no type makes no item and retracts its original.
+func TestProcessPMCommit_typelessIsIssue(t *testing.T) {
+	setupTestDB(t)
+	process := func(hash, content string) {
+		insertTestCommit(t, hash, content)
+		processPMCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, protocol.ParseMessage(content), pmSyncTestRepoURL, pmSyncTestBranch)
+	}
+	issue, milestone := "c1a2c3d4e5f6", "c2a2c3d4e5f6"
+	process(issue, "No type\n\n"+`GitMsg: ext="pm"; state="open"; v="0.1.0"`)
+	process(milestone, "v1\n\n"+`GitMsg: ext="pm"; type="milestone"; state="open"; v="0.1.0"`)
+	issues := GetIssues(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0)
+	if !issues.Success || len(issues.Data) != 1 {
+		t.Fatalf("GetIssues() = %+v, want the typeless message as one issue", issues)
+	}
+	process("d2a2c3d4e5f6", "v1\n\n"+`GitMsg: ext="pm"; edits="#commit:`+milestone+`@gitmsg/pm"; state="closed"; v="0.1.0"`)
+	if got := GetMilestones(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 1 || got.Data[0].State != StateClosed {
+		t.Errorf("GetMilestones() = %+v, want the milestone closed by the edit with no type", got.Data)
+	}
+	process("d1a2c3d4e5f6", "\n\n"+`GitMsg: ext="pm"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)
+	if got := GetIssues(pmSyncTestRepoURL, pmSyncTestBranch, nil, "", 0); !got.Success || len(got.Data) != 0 {
+		t.Errorf("GetIssues() after the retraction = %+v, want no issue", got.Data)
+	}
+}
+
+// TestGetMilestones_canceledMatchesBothSpellings checks that a canceled state filter matches both spellings of the state (resolve.IsCanceled).
+func TestGetMilestones_canceledMatchesBothSpellings(t *testing.T) {
+	setupTestDB(t)
+	for hash, state := range map[string]string{"e1a2c3d4e5f6": "canceled", "e2a2c3d4e5f6": "cancel" + "led", "e3a2c3d4e5f6": "open"} {
+		content := "M " + state + "\n\n" + `GitMsg: ext="pm"; type="milestone"; state="` + state + `"; v="0.1.0"`
+		insertTestCommit(t, hash, content)
+		processPMCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, protocol.ParseMessage(content), pmSyncTestRepoURL, pmSyncTestBranch)
+	}
+	got := GetMilestones(pmSyncTestRepoURL, pmSyncTestBranch, []string{string(StateCancelled)}, "", 0)
+	if !got.Success || len(got.Data) != 2 {
+		t.Errorf("GetMilestones(canceled) = %+v, want the two canceled milestones", got.Data)
+	}
 }

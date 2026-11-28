@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -264,7 +265,7 @@ func getIssueStateChangeNotifications(userEmail string, unreadOnly bool, limit i
 			 AND pr.branch = ` + cache.LiveItemBranch("pm_items", "cv.canonical_repo_url", "cv.canonical_hash") + `
 			` + cache.ReadStateJoin("nr", "ec.repo_url", "ec.hash") + `
 			WHERE cv.edit_branch = ` + cache.LiveItemBranch("pm_items", "cv.edit_repo_url", "cv.edit_hash") + `
-			  AND ec.action IN ('closed', 'canceled', 'reopened')
+			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
 			  AND pr.type = 'issue'
 			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
 			  AND COALESCE(ec.origin_author_email, ec.author_email) != ?
@@ -346,9 +347,9 @@ func getIssueStateChangeNotifications(userEmail string, unreadOnly bool, limit i
 	})
 }
 
-// canceledPhrase returns the phrase of an edit that cancels an issue, or "" for another state.
+// canceledPhrase returns the phrase of an edit that cancels an issue (resolve.IsCanceled), or "" for another state.
 func canceledPhrase(state string) string {
-	if strings.HasPrefix(state, "cancel") {
+	if resolve.IsCanceled(state) {
 		return "canceled an issue of yours"
 	}
 	return ""

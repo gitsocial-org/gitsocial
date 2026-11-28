@@ -1,0 +1,10 @@
+[
+  {"name":"the first assignee","fn":"LaneValue","in":{"fields":{"assignees":"bob@example.com, carol@example.com"},"author":{"name":"Ada","email":"ada@example.com"},"field":"assignees"},"want":"bob@example.com"},
+  {"name":"no assignee is the lane none","fn":"LaneValue","in":{"fields":{},"author":{"name":"Ada","email":"ada@example.com"},"field":"assignees"},"want":""},
+  {"name":"the name of the author","fn":"LaneValue","in":{"fields":{},"author":{"name":"Ada","email":"ada@example.com"},"field":"author"},"want":"Ada"},
+  {"name":"the email of an author with no name","fn":"LaneValue","in":{"fields":{},"author":{"name":"","email":"ada@example.com"},"field":"author"},"want":"ada@example.com"},
+  {"name":"the value of the priority label","fn":"LaneValue","in":{"fields":{"labels":"kind/bug,priority/high"},"author":{"name":"Ada","email":"ada@example.com"},"field":"priority"},"want":"high"},
+  {"name":"an issue with no priority label is the lane none","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":"priority"},"want":""},
+  {"name":"the value of the kind label","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":"kind"},"want":"bug"},
+  {"name":"no lane field gives none","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":""},"want":""}
+]

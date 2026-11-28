@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -129,9 +130,9 @@ func sprintCardRenderer(data any, resolver tuicore.ItemResolver) tuicore.Card {
 func issueDimmedChecker(data any) bool {
 	switch d := data.(type) {
 	case issueItemData:
-		return d.Issue.State == pm.StateClosed || d.Issue.State == pm.StateCancelled
+		return d.Issue.State == pm.StateClosed || resolve.IsCanceled(string(d.Issue.State))
 	case pm.Issue:
-		return d.State == pm.StateClosed || d.State == pm.StateCancelled
+		return d.State == pm.StateClosed || resolve.IsCanceled(string(d.State))
 	}
 	return false
 }
@@ -142,7 +143,7 @@ func milestoneDimmedChecker(data any) bool {
 	if !ok {
 		return false
 	}
-	return milestone.State == pm.StateClosed || milestone.State == pm.StateCancelled
+	return milestone.State == pm.StateClosed || resolve.IsCanceled(string(milestone.State))
 }
 
 // sprintDimmedChecker checks if a sprint should be dimmed.
@@ -151,7 +152,7 @@ func sprintDimmedChecker(data any) bool {
 	if !ok {
 		return false
 	}
-	return sprint.State == pm.SprintStateCompleted || sprint.State == pm.SprintStateCancelled
+	return sprint.State == pm.SprintStateCompleted || resolve.IsCanceled(string(sprint.State))
 }
 
 // pmNotificationCardRenderer renders a PM notification (e.g. issue-assigned) to a Card.

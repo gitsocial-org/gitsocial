@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
@@ -905,7 +906,7 @@ func newPMMilestoneShowCmd() *cobra.Command {
 				printMilestoneDetails(cmd.OutOrStdout(), milestone)
 
 				// Show linked issues
-				issueResult := pm.GetMilestoneIssues(milestone.ID, []string{string(pm.StateOpen), string(pm.StateClosed)})
+				issueResult := pm.GetMilestoneIssues(milestone.ID, nil)
 				if issueResult.Success && len(issueResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout(), "\nLinked Issues:")
 					for _, issue := range issueResult.Data {
@@ -1316,7 +1317,7 @@ func newPMSprintShowCmd() *cobra.Command {
 				printSprintDetails(cmd.OutOrStdout(), sprint)
 
 				// Show linked issues
-				issueResult := pm.GetSprintIssues(sprint.ID, []string{string(pm.StateOpen), string(pm.StateClosed)})
+				issueResult := pm.GetSprintIssues(sprint.ID, nil)
 				if issueResult.Success && len(issueResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout(), "\nLinked Issues:")
 					for _, issue := range issueResult.Data {
@@ -1623,10 +1624,10 @@ func newPMSprintDeleteCmd() *cobra.Command {
 // printMilestoneLine prints one milestone as a list row.
 func printMilestoneLine(out io.Writer, m pm.Milestone) {
 	stateIcon := "◇"
-	switch m.State {
-	case pm.StateClosed:
+	switch {
+	case m.State == pm.StateClosed:
 		stateIcon = "◆"
-	case pm.StateCancelled:
+	case resolve.IsCanceled(string(m.State)):
 		stateIcon = "◈"
 	}
 
@@ -1669,12 +1670,12 @@ func printMilestoneDetails(out io.Writer, m pm.Milestone) {
 // printSprintLine prints one sprint as a list row.
 func printSprintLine(out io.Writer, s pm.Sprint) {
 	stateIcon := "◷"
-	switch s.State {
-	case pm.SprintStateActive:
+	switch {
+	case s.State == pm.SprintStateActive:
 		stateIcon = "▶"
-	case pm.SprintStateCompleted:
+	case s.State == pm.SprintStateCompleted:
 		stateIcon = "■"
-	case pm.SprintStateCancelled:
+	case resolve.IsCanceled(string(s.State)):
 		stateIcon = "□"
 	}
 
@@ -1735,10 +1736,7 @@ func printIssueLine(out io.Writer, issue pm.Issue) {
 
 // printIssueDetails prints an issue's fields and body.
 func printIssueDetails(out io.Writer, issue pm.Issue) {
-	stateDisplay := "open"
-	if issue.State == pm.StateClosed {
-		stateDisplay = "closed"
-	}
+	stateDisplay := resolve.ItemState(string(issue.State))
 
 	// An adopted copy names its original author, verified against the original's own commit.
 	author, when, verifyRepo, verifyHash := issue.Author, issue.Timestamp, issue.Repository, protocol.ParseRef(issue.ID).Value

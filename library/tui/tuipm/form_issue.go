@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -46,7 +47,7 @@ type issueForm struct {
 	bodyField     *huh.Text
 	bodyOtherRows int // count of non-body field rows, for body sizing
 	data          issueFormData
-	framework     *pm.Framework
+	framework     *resolve.Framework
 	contributors  []cache.Contributor
 	milestones    []pm.Milestone
 	sprints       []pm.Sprint

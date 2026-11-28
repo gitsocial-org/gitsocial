@@ -3003,7 +3003,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // chipStateClass maps a workflow state to its solid-fill chip class. Mirrors sitePageChipStateClass in site_pages_html.go.
   function chipStateClass(state) {
-    if (/^cancel/.test(state || "")) return "canceled";
+    if (GSR.isCanceled(state)) return "canceled";
     return CHIP_STATE_CLASSES[state] ? state : "unknown";
   }
 
@@ -3022,7 +3022,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     }
     if (!HEAD_STATE_TYPES[type]) return [];
     if (type === "pull-request" && h.draft === "true") return [{ class: "", label: "draft" }];
-    const state = h.state || "open";
+    const state = GSR.itemState(h.state);
     return [{ class: "state " + chipStateClass(state), label: state }];
   }
 
@@ -3144,10 +3144,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return chips;
   }
 
-  // dueOverdue reports a due date before today on an item that is open, or has no state; today is the UTC date. Mirrors siteDueOverdue in site_pages_html.go.
+  // dueOverdue reports through GSR.overdue that an item is overdue today, the UTC date.
   function dueOverdue(h) {
-    const due = String(h.due || "");
-    return /^\d{4}-\d{2}-\d{2}/.test(due) && (!h.state || h.state === "open") && due.slice(0, 10) < new Date().toISOString().slice(0, 10);
+    return GSR.overdue(h.state, String(h.due || ""), new Date().toISOString().slice(0, 10));
   }
 
   // tipPart describes one side of a pull request's tip pair: a hash by its short, linked to its commit on the branch of this repository it points into, else the value as written, "?" when absent. Mirrors siteTipPart in site_pages_html.go.
@@ -3228,7 +3227,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // stateCounts tallies items by header state and returns the total with a per-state map.
   function stateCounts(items) {
     const byState = {};
-    for (const it of items) { const s = (it.header && it.header.state) || "open"; byState[s] = (byState[s] || 0) + 1; }
+    for (const it of items) { const s = GSR.itemState(it.header && it.header.state); byState[s] = (byState[s] || 0) + 1; }
     return { total: items.length, byState };
   }
 
@@ -3800,89 +3799,82 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { chain, missing };
   }
 
-  // groupPM splits pm items by type and buckets issues under the milestone or sprint they reference, per GITPM 1.3.
+  // pmSet adapts resolved pm items to the entries and items of GSR: each item one version with its resolved fields and its retracted flag.
+  function pmSet(items) {
+    return { entries: items.map((it) => ({ hash: (it.commit && it.commit.hash) || "", ext: "pm" })), items: items.map((it, i) => ({ versions: [i], fields: it.header || {}, retracted: !!it.retracted })) };
+  }
+
+  // groupPM splits pm items by type and buckets the member issues of each milestone and sprint of GSR.members under its short hash.
   function groupPM(items) {
     const milestones = [], sprints = [], issues = [];
     for (const it of items) {
-      const t = (it.header && it.header.type) || "issue";
+      const t = (it.header && it.header.type) || GSR.defaultType("pm");
       if (t === "milestone") milestones.push(it);
       else if (t === "sprint") sprints.push(it);
       else issues.push(it);
     }
-    const bucket = (field) => {
+    const set = pmSet(items);
+    const places = GSR.members(set.entries, set.items, "");
+    const bucket = (key) => {
       const map = new Map();
-      for (const it of issues) {
-        const h = refHash(it.header[field]);
-        if (!h) continue;
+      places.forEach((m, i) => {
+        if (m[key] < 0) return;
+        const h = items[m[key]].commit.short;
         if (!map.has(h)) map.set(h, []);
-        map.get(h).push(it);
-      }
+        map.get(h).push(items[i]);
+      });
       return map;
     };
     return { milestones, sprints, issues, byMilestone: bucket("milestone"), bySprint: bucket("sprint") };
+  }
+
+  // pmLinkHeaders maps each resolved pm item to its header with the targets of GSR.links that its link fields do not name appended to them, as references of gitmsg/pm. Mirrors sitePageWithLinks in site_pages_html.go.
+  function pmLinkHeaders(items) {
+    const set = pmSet(items);
+    const out = new Map();
+    GSR.links(set.entries, set.items, "").forEach((l, i) => {
+      const h = Object.assign({}, items[i].header || {});
+      for (const [key, targets] of [["blocks", l.blocks], ["blocked-by", l.blockedBy], ["related", l.related]]) {
+        const refs = GSR.labels(h[key]), own = refs.length;
+        for (const t of targets) if (!refs.some((r) => (GSR.refTarget(r, "") || r) === t)) refs.push("#commit:" + t + "@gitmsg/pm");
+        if (refs.length > own) h[key] = refs.join(",");
+      }
+      out.set(items[i], h);
+    });
+    return out;
   }
 
   // itemLabels parses an item's labels header into { scope, value } entries, per GITPM 1.2.
   function itemLabels(header) {
     return ((header && header.labels) || "").split(",").map((s) => s.trim()).filter(Boolean).map((l) => {
       const i = l.indexOf("/");
-      return i < 0 ? { scope: "", value: l } : { scope: l.slice(0, i), value: l.slice(i + 1) };
+      return i > 0 ? { scope: l.slice(0, i), value: l.slice(i + 1) } : { scope: "", value: l };
     });
-  }
-
-  // PM_BOARD_COLUMNS mirrors the shipped minimal framework board, the default a static reader falls back to.
-  const PM_BOARD_COLUMNS = [
-    { name: "Open", filter: "state:open", wip: 0 },
-    { name: "Closed", filter: "state:closed", wip: 0 },
-  ];
-
-  // matchColumnFilter tests an issue header against a board filter expression, mirroring board.go matchFilter.
-  function matchColumnFilter(header, filter) {
-    for (const part of filter.split(",")) {
-      const p = part.trim();
-      const idx = p.indexOf(":");
-      if (idx < 0) continue;
-      const key = p.slice(0, idx), value = p.slice(idx + 1);
-      if (key === "state") { if (((header && header.state) || "open") === value) return true; continue; }
-      for (const l of itemLabels(header)) if (l.scope === key && l.value === value) return true;
-    }
-    return false;
-  }
-
-  // matchIssueColumn returns the best-matching column index, a label filter over a state filter; -1 when nothing matches.
-  function matchIssueColumn(header, filters) {
-    let stateMatch = -1;
-    for (let i = 0; i < filters.length; i++) {
-      if (!matchColumnFilter(header, filters[i])) continue;
-      if (filters[i].indexOf("state:") !== 0) return i;
-      if (stateMatch < 0) stateMatch = i;
-    }
-    return stateMatch;
   }
 
   // boardColumnsFrom normalizes a resolved-board config into the column shape buildBoard groups against, else the minimal default.
   function boardColumnsFrom(config) {
     const swimlane = (config && config.defaultSwimlane) || "";
+    const fallback = GSR.resolveBoard("", [], "").columns.map((c) => ({ name: c.name, filter: c.filter, wip: 0 }));
     const cols = config && Array.isArray(config.columns) ? config.columns : null;
-    if (!cols || !cols.length) return { name: "Board", columns: PM_BOARD_COLUMNS, defaultSwimlane: swimlane };
+    if (!cols || !cols.length) return { columns: fallback, defaultSwimlane: swimlane };
     const columns = cols
       .filter((c) => c && c.name && c.filter)
       .map((c) => ({ name: c.name, filter: c.filter, wip: (typeof c.wip === "number" && c.wip > 0) ? c.wip : 0 }));
-    if (!columns.length) return { name: "Board", columns: PM_BOARD_COLUMNS, defaultSwimlane: swimlane };
-    return { name: config.name || "Board", columns, defaultSwimlane: swimlane };
+    return { columns: columns.length ? columns : fallback, defaultSwimlane: swimlane };
   }
 
-  // buildBoard groups resolved issues into board columns; an unmatched issue falls into the first, matching board.go.
+  // buildBoard groups resolved issues into the board columns of GSR.boardColumn.
   function buildBoard(issues, config) {
     const board = boardColumnsFrom(config);
     const columns = board.columns.map((c) => ({ name: c.name, filter: c.filter, wip: c.wip || 0, issues: [] }));
     const filters = board.columns.map((c) => c.filter);
     for (const it of issues) {
-      let idx = matchIssueColumn(it.header || {}, filters);
+      let idx = GSR.boardColumn(it.header || {}, filters);
       if (idx < 0 || idx >= columns.length) idx = 0;
       columns[idx].issues.push(it);
     }
-    return { name: board.name, columns, defaultSwimlane: board.defaultSwimlane || "" };
+    return { columns, defaultSwimlane: board.defaultSwimlane || "" };
   }
 
   // loadSiteConfig fetches the resolved PM board config once per context; null when the bucket carries none.
@@ -3947,47 +3939,17 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return keys;
   }
 
-  // SWIMLANE_FIELDS are the board group-by options, mirroring pm.SwimlaneFields.
-  const SWIMLANE_FIELDS = ["", "priority", "kind", "assignees", "author"];
   // SWIMLANE_LABELS names each field for the group-by control (none for "").
   const SWIMLANE_LABELS = { "": "none", priority: "priority", kind: "kind", assignees: "assignees", author: "author" };
-  // SWIMLANE_ORDER holds the predefined lane orders for priority and kind, mirroring view_board.go getSwimlaneOrder.
-  const SWIMLANE_ORDER = {
-    priority: ["critical", "high", "medium", "low", ""],
-    kind: ["bug", "feature", "task", "story", "spike", "chore", ""],
-  };
 
-  // swimlaneValue extracts an issue's lane value for a group-by field, mirroring view_board.go getSwimlaneValue.
+  // swimlaneValue returns an issue's lane for a group-by field through GSR.laneValue, its author the label of the display author of its first version.
   function swimlaneValue(item, field) {
-    const h = item.header || {};
-    if (field === "assignees") {
-      const a = (h.assignees || "").split(",").map((s) => s.trim()).filter(Boolean);
-      return a.length ? a[0] : "";
-    }
-    if (field === "author") return item.author || (item.commit && (item.commit.authorName || item.commit.authorEmail)) || "";
-    if (field === "priority" || field === "kind") {
-      for (const l of itemLabels(h)) if (l.scope === field) return l.value;
-      return "";
-    }
-    return "";
+    return GSR.laneValue(item.header || {}, { name: item.author || (item.commit && (item.commit.authorName || item.commit.authorEmail)) || "", email: "" }, field);
   }
 
-  // swimlaneOrder returns the ordered lane values for a field over an issue set, the ungrouped lane last.
+  // swimlaneOrder returns the lanes of a field over an issue set through GSR.laneOrder.
   function swimlaneOrder(issues, field) {
-    if (!field) return [];
-    const present = new Set();
-    for (const it of issues) present.add(swimlaneValue(it, field));
-    if (SWIMLANE_ORDER[field]) {
-      const out = SWIMLANE_ORDER[field].filter((v) => present.has(v));
-      // A present value outside the predefined order is appended alphabetically, before the ungrouped lane.
-      const extra = Array.from(present).filter((v) => v && SWIMLANE_ORDER[field].indexOf(v) === -1).sort();
-      const hasBlank = out.indexOf("") !== -1;
-      const base = out.filter((v) => v !== "").concat(extra);
-      return hasBlank ? base.concat([""]) : base;
-    }
-    const vals = Array.from(present).filter((v) => v).sort();
-    if (present.has("")) vals.push("");
-    return vals;
+    return GSR.laneOrder(issues.map((it) => swimlaneValue(it, field)), field);
   }
 
   // groupBySwimlane buckets a column's issues by lane value, empty lanes included so every column aligns.
@@ -4005,25 +3967,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // swimlaneLabel names a lane for display; the ungrouped lane reads "(none)".
   function swimlaneLabel(value) { return value === "" ? "(none)" : value; }
 
-  // pmParentHash returns an issue's immediate-parent short hash per GITPM 1.7; null for a top-level issue.
-  function pmParentHash(header) {
-    return refHash((header && header.parent) || "") || refHash((header && header.root) || "") || null;
-  }
-
-  // buildIssueHierarchy indexes parent and child relationships over a resolved issue set, per GITPM 1.7.
+  // buildIssueHierarchy indexes the children of each issue of a resolved issue set through GSR.hierarchy, oldest first.
   function buildIssueHierarchy(issues) {
     const byShort = new Map();
     for (const it of issues) byShort.set(it.commit.short, it);
     const childrenOf = new Map();
-    for (const it of issues) {
-      const p = pmParentHash(it.header);
-      if (!p) continue;
-      let key = null;
-      for (const s of byShort.keys()) if (hashEq(s, p)) { key = s; break; }
-      if (!key || key === it.commit.short) continue;
+    const set = pmSet(issues);
+    GSR.hierarchy(set.entries, set.items, "").forEach((n, i) => {
+      if (n.parent < 0 || issues[i].retracted) return;
+      const key = issues[n.parent].commit.short;
       if (!childrenOf.has(key)) childrenOf.set(key, []);
-      childrenOf.get(key).push(it);
-    }
+      childrenOf.get(key).push(issues[i]);
+    });
     for (const arr of childrenOf.values()) arr.sort((a, b) => a.effectiveTime - b.effectiveTime);
     return { byShort, childrenOf };
   }
@@ -4031,7 +3986,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // pmProgress counts closed against total over an item set.
   function pmProgress(items) {
     let closed = 0;
-    for (const it of items) if (((it.header && it.header.state) || "open") === "closed") closed++;
+    for (const it of items) if (GSR.itemState(it.header && it.header.state) === "closed") closed++;
     return { closed, total: items.length };
   }
 
@@ -4144,7 +4099,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // isBodyOnly reports whether an item renders whole rather than as subject plus body, mirroring site_pages_html.go sitePageBodyOnly.
   function isBodyOnly(item, ext) { return !!BODY_ONLY_TYPES[facetType(item, ext)]; }
   // facetState returns an item's State-facet value, or "" for a stateless extension.
-  function facetState(item, ext) { return (ext === "pm" || ext === "review") ? ((item.header && item.header.state) || "open") : ""; }
+  function facetState(item, ext) { return (ext === "pm" || ext === "review") ? GSR.itemState(item.header && item.header.state) : ""; }
   // itemLabelStrings returns an item's raw label strings (Label-facet values).
   function itemLabelStrings(item) { return GSR.labels(item.header && item.header.labels); }
   // authorBlob is the lowercased name and emails an author: substring matches against, the origin email included.
@@ -4158,15 +4113,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const TYPE_GLYPH = { post: "•", comment: "↩", repost: "↻", quote: "↻", milestone: "◇", sprint: "◷", "pull-request": "△", feedback: "↩", release: "⏏", memo: "☞", commit: "•" };
 
   // STATE_GLYPH gives a merged pull request and a done milestone their filled shape, and a sprint one shape per state: the quadrant turns as the sprint runs. Mirrors sitePageGlyph in site_pages_html.go.
-  const STATE_GLYPH = { "pull-request": { merged: "▲" }, milestone: { closed: "◆", canceled: "◆", cancelled: "◆" }, sprint: { active: "◶", completed: "◵", canceled: "⊘", cancelled: "⊘" } };
+  const STATE_GLYPH = { "pull-request": { merged: "▲" }, milestone: { closed: "◆", canceled: "◆" }, sprint: { active: "◶", completed: "◵", canceled: "⊘" } };
 
   // typeGlyph returns an item's leading type glyph, or "" when the type is unknown; an issue, a milestone and a sprint vary by state.
   function typeGlyph(item, ext) {
     const h = item.header || {};
     const t = h.type || extDefaultType(h.ext || ext) || "";
-    if (t === "issue") return (h.state === "canceled" || h.state === "cancelled") ? "☒" : (h.state === "closed" || h.state === "completed") ? "☑" : "☐";
+    const state = GSR.isCanceled(h.state) ? "canceled" : h.state;
+    if (t === "issue") return state === "canceled" ? "☒" : (state === "closed" || state === "completed") ? "☑" : "☐";
     const byState = STATE_GLYPH[t];
-    return (byState && byState[h.state]) || TYPE_GLYPH[t] || "";
+    return (byState && byState[state]) || TYPE_GLYPH[t] || "";
   }
 
   // COMMIT_HASH_RE recognizes a bare commit-hash token and DATE_RE the strict after: and before: date, mirroring core/search/parse.go.
@@ -5076,8 +5032,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     embeddedRefs, groupPM, authorStats, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,
-    itemLabels, isBodyOnly, facetType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, matchIssueColumn, PM_BOARD_COLUMNS, pmParentHash,
-    SWIMLANE_FIELDS, SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
+    itemLabels, isBodyOnly, facetType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
+    SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
     buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, parseSearchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
     SEARCH_GROUPS, hashEq,
     parseListRef, enumerateLists, listMemberRef, jsonCommitMessage,

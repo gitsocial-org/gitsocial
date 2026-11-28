@@ -1,14 +1,13 @@
 // prefs.go - User preferences for PM boards
 package pm
 
+import "github.com/gitsocial-org/gitsocial/library/core/resolve"
+
 // UserPrefs holds in-session board view preferences (collapse, swimlane); not persisted.
 type UserPrefs struct {
 	CollapsedColumns []string
 	SwimlaneField    string
 }
-
-// SwimlaneFields defines available swimlane grouping options.
-var SwimlaneFields = []string{"", "priority", "kind", "assignees", "author"}
 
 // IsColumnCollapsed checks if a column is collapsed in user preferences.
 func (p *UserPrefs) IsColumnCollapsed(name string) bool {
@@ -33,13 +32,13 @@ func (p *UserPrefs) ToggleColumnCollapsed(name string) {
 
 // CycleSwimlaneField cycles to the next swimlane grouping field.
 func (p *UserPrefs) CycleSwimlaneField() {
+	fields := resolve.SwimlaneFields()
 	current := 0
-	for i, f := range SwimlaneFields {
+	for i, f := range fields {
 		if f == p.SwimlaneField {
 			current = i
 			break
 		}
 	}
-	next := (current + 1) % len(SwimlaneFields)
-	p.SwimlaneField = SwimlaneFields[next]
+	p.SwimlaneField = fields[(current+1)%len(fields)]
 }

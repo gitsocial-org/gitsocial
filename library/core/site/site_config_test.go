@@ -1,5 +1,4 @@
-// site_config_test.go - resolveSiteBoard mirrors pm.ResolveBoardConfig: a custom
-// board wins, else the framework columns, else the minimal default.
+// site_config_test.go - resolveSiteBoard gives the board of resolve.ResolveBoard: a custom board wins, else the framework columns, else the minimal default.
 
 package site
 
@@ -8,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestResolveSiteBoard(t *testing.T) {
@@ -60,7 +60,7 @@ func TestResolveSiteBoard(t *testing.T) {
 
 	t.Run("framework features ride the artifact", func(t *testing.T) {
 		for name, want := range map[string][2]bool{"": {false, false}, "minimal": {false, false}, "kanban": {true, false}, "scrum": {true, true}, "waterfall": {false, false}} {
-			b := resolveSiteBoard(sitePMConfig{Framework: name, Boards: []sitePMBoard{{Columns: []sitePMColumn{{Name: "Todo", Filter: "state:open"}}}}})
+			b := resolveSiteBoard(sitePMConfig{Framework: name, Boards: []resolve.Board{{Columns: []resolve.Column{{Name: "Todo", Filter: "state:open"}}}}})
 			if b.Milestones != want[0] || b.Sprints != want[1] {
 				t.Fatalf("%q features = %v/%v, want %v/%v", name, b.Milestones, b.Sprints, want[0], want[1])
 			}
@@ -70,10 +70,10 @@ func TestResolveSiteBoard(t *testing.T) {
 	t.Run("custom board wins over framework", func(t *testing.T) {
 		cfg := sitePMConfig{
 			Framework: "kanban",
-			Boards: []sitePMBoard{{
+			Boards: []resolve.Board{{
 				ID:   "custom",
 				Name: "My Flow",
-				Columns: []sitePMColumn{
+				Columns: []resolve.Column{
 					{Name: "Todo", Filter: "state:open"},
 					{Name: "Doing", Filter: "status:wip"},
 					{Name: "Done", Filter: "state:closed"},

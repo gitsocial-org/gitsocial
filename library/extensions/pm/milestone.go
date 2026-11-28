@@ -77,7 +77,9 @@ func GetMilestone(milestoneRef string) Result[Milestone] {
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
-	return result.Ok(PMItemToMilestone(*item))
+	milestone := PMItemToMilestone(*item)
+	milestone.IssueCount, milestone.ClosedCount = progressOf(memberProgress("milestone"), item.RepoURL, item.Hash)
+	return result.Ok(milestone)
 }
 
 type UpdateMilestoneOptions struct {
@@ -206,26 +208,12 @@ func RetractMilestone(workdir, milestoneRef string) Result[bool] {
 
 // GetMilestoneIssues retrieves issues linked to a milestone.
 func GetMilestoneIssues(milestoneID string, states []string) Result[[]Issue] {
-	parsed := protocol.ParseRef(milestoneID)
-	if parsed.Value == "" {
+	if protocol.ParseRef(milestoneID).Value == "" {
 		return result.Err[[]Issue]("INVALID_REF", "invalid milestone reference")
 	}
-
-	q := PMQuery{
-		Types:  []string{string(ItemTypeIssue)},
-		States: states,
-		Limit:  1000,
-	}
-	items, err := GetPMItems(q)
+	issues, err := memberIssues(milestoneID, "milestone", states)
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
-	}
-
-	var issues []Issue
-	for _, item := range items {
-		if item.MilestoneHash.Valid && item.MilestoneHash.String == parsed.Value {
-			issues = append(issues, PMItemToIssue(item))
-		}
 	}
 	return result.Ok(issues)
 }

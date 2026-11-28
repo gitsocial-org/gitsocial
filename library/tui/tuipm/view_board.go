@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -294,7 +295,7 @@ func parseColumnFilter(filter string) (field, value string, ok bool) {
 // match destFilter and stop matching sourceFilter. State-filter columns set
 // State; label-filter columns add the label. The source's matching label is
 // removed when it was label-based, otherwise the issue stays put because
-// matchIssueToColumn prefers label matches over state matches.
+// resolve.BoardColumn prefers label matches over state matches.
 func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.UpdateIssueOptions, error) {
 	destField, destValue, ok := parseColumnFilter(destFilter)
 	if !ok {
@@ -717,62 +718,23 @@ func (v *boardView) renderIssueCell(issue pm.Issue, width int, isSelected bool) 
 	return style.Render(cell)
 }
 
-// getSwimlaneOrder returns ordered swimlane values based on field type.
+// getSwimlaneOrder returns the lanes of the board through resolve.LaneOrder.
 func (v *boardView) getSwimlaneOrder() []string {
-	field := v.prefs.SwimlaneField
-	// Predefined order for known fields
-	switch field {
-	case "priority":
-		return []string{"critical", "high", "medium", "low", ""}
-	case "kind":
-		return []string{"bug", "feature", "task", "story", "spike", "chore", ""}
-	default:
-		// Collect unique values from issues
-		seen := make(map[string]bool)
-		var values []string
-		for _, col := range v.board.Columns {
-			for _, issue := range col.Issues {
-				val := v.getSwimlaneValue(issue)
-				if !seen[val] {
-					seen[val] = true
-					values = append(values, val)
-				}
-			}
+	var values []string
+	for _, col := range v.board.Columns {
+		for _, issue := range col.Issues {
+			values = append(values, v.getSwimlaneValue(issue))
 		}
-		return values
 	}
+	return resolve.LaneOrder(values, v.prefs.SwimlaneField)
 }
 
-// getSwimlaneValue extracts the swimlane field value from an issue.
+// getSwimlaneValue returns the lane of an issue through resolve.LaneValue, its author the display author of resolve.DisplayAuthor.
 func (v *boardView) getSwimlaneValue(issue pm.Issue) string {
-	field := v.prefs.SwimlaneField
-	switch field {
-	case "assignees":
-		if len(issue.Assignees) > 0 {
-			return issue.Assignees[0]
-		}
-		return ""
-	case "author":
-		if issue.Origin != nil && issue.Origin.AuthorEmail != "" {
-			if issue.Origin.AuthorName != "" {
-				return issue.Origin.AuthorName
-			}
-			return issue.Origin.AuthorEmail
-		}
-		if issue.Author.Name != "" {
-			return issue.Author.Name
-		}
-		return issue.Author.Email
-	case "priority", "kind":
-		for _, label := range issue.Labels {
-			if label.Scope == field {
-				return label.Value
-			}
-		}
-		return ""
-	default:
-		return ""
-	}
+	fields := map[string]string{}
+	protocol.ApplyOrigin(fields, issue.Origin)
+	author := resolve.DisplayAuthor(resolve.Entry{Author: issue.Author.Name, Email: issue.Author.Email, Fields: fields})
+	return resolve.LaneValue(pm.IssueFields(issue), author, v.prefs.SwimlaneField)
 }
 
 // groupIssuesBySwimlane groups issues by swimlane value for each column.

@@ -32,7 +32,9 @@ gitsocial pm issue comments <ref>
 - `-f` takes the field terms `state:`, `assignees:`, `milestone:`, `parent:`, `root:` and `due:`, a leading `-` to exclude, and quoted free text for full-text search. Each other `<scope>:<value>` term matches the label `<scope>/<value>`, so `priority:high` finds `priority/high`.
 - `due:` takes `today`, `overdue`, `week` or `<n>d`.
 - `--sort` takes `created`, `due` or `priority`, each with `:asc` or `:desc`. `updated` is also accepted and sorts the same as `created`.
-- A sub-issue names its `--parent`, and GitSocial derives `root` from it. `--blocks`, `--blocked-by` and `--related` link issues.
+- A sub-issue names its `--parent`, and GitSocial derives `root` from it. An issue with `root` and no `parent` is a sub-issue of its root.
+- `--blocks`, `--blocked-by` and `--related` link issues. The other issue shows the inverse link: `blocked-by` for `blocks`, `blocks` for `blocked-by`, and `related` for `related`. A link names the other issue by its repository and hash; the branch after `@` is not read.
+- An issue with no `type` field is an issue. A filter by the state `canceled`, as in `pm milestone list -s canceled` or `-f state:canceled`, and a search in that state match both spellings of the state.
 - An issue closes when a pull request whose `--closes` names it is merged.
 
 ## Milestones and sprints
@@ -44,7 +46,7 @@ gitsocial pm sprint create "Sprint 14" --start 2026-05-01 --end 2026-05-14
 gitsocial pm sprint list | show <ref> | edit <ref> | start <ref> | complete <ref> | cancel <ref> | delete <ref>
 ```
 
-`delete` retracts. An issue joins a milestone or sprint with `-m` or `-s` on create or edit.
+`delete` retracts. An issue joins a milestone or sprint with `-m` or `-s` on create or edit. A milestone or sprint lists the member issues of its own repository in each state, and its progress counts the members in state `closed` against all members, so a canceled member counts in the total only.
 
 ## Labels
 
@@ -76,7 +78,10 @@ Issues opened on a registered fork appear in `pm issue list` and create notifica
 gitsocial pm board          # a summary; the board is in the TUI
 ```
 
-Columns come from a custom `boards` list or, if there is none, from the `framework` config (`minimal`, `kanban`, `scrum`) ([GITPM.md §2](../specs/GITPM.md#2-configuration)).
+Columns come from a custom `boards` list or, if there is none, from the `framework` config (`minimal`, `kanban`, `scrum`) ([GITPM.md §2](../specs/GITPM.md#2-configuration)). The board of a framework is named `<framework> Board`; with no custom board and no known framework, the board is `Board` with the columns of `minimal`.
+
+- An issue is in the first column whose filter names one of its labels, else in the first column whose `state:` filter matches its state, else in the first column. A closed issue with `status/review` is in the Review column.
+- The lanes of `priority` and `kind` show the known values in their order, then other values in sort order, then the lane `(none)`. The lanes of `assignees` and `author` are in sort order, and an author lane names the display author.
 
 ## Reference
 

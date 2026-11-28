@@ -1,0 +1,9 @@
+[
+  {"name":"a date","fn":"DueDate","in":{"value":"2026-11-27"},"want":true},
+  {"name":"a leap day","fn":"DueDate","in":{"value":"2024-02-29"},"want":true},
+  {"name":"a day the month does not have","fn":"DueDate","in":{"value":"2026-02-30"},"want":false},
+  {"name":"a month of one digit","fn":"DueDate","in":{"value":"2026-1-05"},"want":false},
+  {"name":"a date with a time","fn":"DueDate","in":{"value":"2026-11-27T00:00:00Z"},"want":false},
+  {"name":"a word","fn":"DueDate","in":{"value":"tomorrow"},"want":false},
+  {"name":"no value","fn":"DueDate","in":{"value":""},"want":false}
+]

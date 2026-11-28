@@ -1,0 +1,6 @@
+[
+  {"name":"no state is open","fn":"ItemState","in":{"state":""},"want":"open"},
+  {"name":"open is open","fn":"ItemState","in":{"state":"open"},"want":"open"},
+  {"name":"closed stays","fn":"ItemState","in":{"state":"closed"},"want":"closed"},
+  {"name":"cancelled stays as written","fn":"ItemState","in":{"state":"cancelled"},"want":"cancelled"}
+]

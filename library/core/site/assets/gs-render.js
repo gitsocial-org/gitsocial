@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmParentHash, pmProgress, prFeedback, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, suggestionBody, topItemAuthors, walkHistory, parseRoute, SWIMLANE_FIELDS, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, suggestionBody, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -610,12 +610,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const t = facetType(item, ext);
     const stateful = t === "issue" || t === "pull-request" || t === "milestone" || t === "sprint";
     const mod = stateful ? glyphStateClass(h.state) : t;
-    return el("span", { class: "type-glyph tg-" + mod, title: stateful ? t + " · " + (h.state || "open") : t }, [g]);
+    return el("span", { class: "type-glyph tg-" + mod, title: stateful ? t + " · " + GSR.itemState(h.state) : t }, [g]);
   }
   // glyphStateClass maps an item state to its glyph tint class; unknown states are open.
   function glyphStateClass(state) {
     if (state === "merged") return "merged";
-    if (state === "closed" || state === "canceled" || state === "cancelled" || state === "completed") return "closed";
+    if (state === "closed" || state === "completed" || GSR.isCanceled(state)) return "closed";
     return "open";
   }
 
@@ -2751,9 +2751,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const RELEASE_DETAIL_SKIP = ["artifacts", "artifact-url", "checksums", "sbom", "signed-by"];
   const ISSUE_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "closed", label: "Closed" }];
   const PR_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "merged", label: "Merged" }, { key: "closed", label: "Closed" }];
-  // A chip with states matches any of them; the sidebar counts open milestones and sprints the same way (siteItemCounts).
-  const MILESTONE_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "closed", label: "Closed" }, { key: "cancelled", label: "Cancelled", states: ["cancelled", "canceled"] }];
-  const SPRINT_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open", states: ["planned", "active", "open"] }, { key: "completed", label: "Completed" }, { key: "cancelled", label: "Cancelled", states: ["cancelled", "canceled"] }];
+  // A chip with match takes the states it matches, else its key alone; the sidebar counts open milestones and sprints the same way (siteItemCounts).
+  const MILESTONE_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open" }, { key: "closed", label: "Closed" }, { key: "canceled", label: "Cancelled", match: GSR.isCanceled }];
+  const SPRINT_STATES = [{ key: "all", label: "All" }, { key: "open", label: "Open", match: (state) => GSR.isOpen("sprint", state) }, { key: "completed", label: "Completed" }, { key: "canceled", label: "Cancelled", match: GSR.isCanceled }];
   // filterState is the per-tab state filter selection, kept out of the route; each list opens on the work left, the number its sidebar count shows.
   const filterState = { issues: "open", prs: "open", milestones: "open", sprints: "open" };
 
@@ -2900,13 +2900,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return cv.ext === "pm" && (type === "milestone" || type === "sprint") ? type + "s" : cv.tab;
   }
 
+  // withLinkHeader returns an item with a header in place of its own and of its latest version, the version the detail opens on.
+  function withLinkHeader(item, header) {
+    const versions = (item.versions || []).map((v, i, all) => (i === all.length - 1 ? Object.assign({}, v, { header }) : v));
+    return Object.assign({}, item, { header, versions });
+  }
+
   // itemDetail paints the base detail as soon as the item resolves, then enriches sections in the background.
   // paint is the caller's generation-guarded setView, so a superseded search never repaints over a newer view; onTab, guarded the same way, takes the item's nav tab.
   async function itemDetail(ctx, hash, branch, paint, onTab) {
     const cv = COMMIT_VIEW[branch];
     const show = paint || setView;
     const onProgress = (visited) => show([el("div", { class: "loading" }, [spinner(), " " + visited + " commits scanned"])]);
-    const { item: own, items } = await findItemDeep(ctx, cv.ext, hash, onProgress);
+    const { item: found, items } = await findItemDeep(ctx, cv.ext, hash, onProgress);
+    // A pm item and its latest version show the links of pmLinkHeaders, its inverse links included.
+    const own = found && cv.ext === "pm" ? withLinkHeader(found, pmLinkHeaders(items.includes(found) ? items : items.concat([found])).get(found) || found.header) : found;
     // A pull request of a registered fork is in the fork area, not on the review branch.
     const forkPull = !own && cv.ext === "review" ? await findForkPull(ctx, hash) : null;
     const item = own || forkPull;
@@ -3003,6 +3011,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return fill();
   }
 
+  // stateMatch returns the test of a state chip: its match, else the state of its key.
+  function stateMatch(chip) { return chip.match || ((state) => state === chip.key); }
+
   // filteredListView renders a state chip bar with exact counts and the compact toggle above a client-paginated list; hydrate, when given, fills the excerpts of the drawn cards.
   function filteredListView(items, cardFn, tab, states, emptyText, hydrate) {
     const counts = stateCounts(items);
@@ -3015,13 +3026,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     function render() {
       const sel = filterState[tab] || "all";
       const chosen = states.find((s) => s.key === sel);
-      const shown = !chosen || sel === "all" ? items : items.filter((it) => (chosen.states || [sel]).includes((it.header && it.header.state) || "open"));
+      const shown = !chosen || sel === "all" ? items : items.filter((it) => stateMatch(chosen)(GSR.itemState(it.header && it.header.state)));
       const filled = windowedRows(listBox, shown, cardFn, items.length ? "Nothing matches this filter." : emptyText, hydrate);
       if (!outer.__hydrated) outer.__hydrated = filled;
       for (const c of chips) c.classList.toggle("active", c._key === sel);
     }
     for (const s of states) {
-      const n = s.key === "all" ? counts.total : (s.states || [s.key]).reduce((sum, k) => sum + (counts.byState[k] || 0), 0);
+      const n = s.key === "all" ? counts.total : Object.keys(counts.byState).filter(stateMatch(s)).reduce((sum, k) => sum + counts.byState[k], 0);
       const chip = el("button", { class: "filter-chip", type: "button" }, [s.label + " " + n]);
       chip._key = s.key;
       chip.addEventListener("click", () => { filterState[tab] = s.key; render(); });
@@ -3044,11 +3055,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return card({ avatar: itemAvatar(item), glyph: typeGlyphEl({ header }, "pm"), variant: "pm-group", parts: [meta, chipRow(itemChips(header, "pm", { subject: chipSubject, type: chipType, more: commitRef(item.commit.hash, "gitmsg/pm"), issues: members.length }), counts), head, excerptBlock(cardBody(item)), rows], nav: { hash: item.commit.hash, branch: "gitmsg/pm" } });
   }
 
-  // issuesBody renders the state-filtered issue list as a node array; hydrate fills the excerpts of the drawn cards.
+  // issuesBody renders the state-filtered issue list as a node array, each card with the links of pmLinkHeaders; hydrate fills the excerpts of the drawn cards.
   function issuesBody(pmItems, counts, hydrate) {
     const g = groupPM(pmItems);
     const hier = buildIssueHierarchy(g.issues);
-    const row = (it) => issueCard(it, (hier.childrenOf.get(it.commit.short) || []).length, countsFor(counts, it.commit.short));
+    const linked = pmLinkHeaders(pmItems);
+    const row = (it) => issueCard(Object.assign({}, it, { header: linked.get(it) || it.header }), (hier.childrenOf.get(it.commit.short) || []).length, countsFor(counts, it.commit.short));
     return filteredListView(g.issues, row, "issues", ISSUE_STATES, LIST_EMPTY.issues, hydrate);
   }
 
@@ -3124,7 +3136,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function issueMemberRow(item) {
     const subject = itemSubject(item);
     return el("div", { class: "pm-member" }, [
-      stateChip((item.header && item.header.state) || "open"), " ",
+      stateChip(GSR.itemState(item.header && item.header.state)), " ",
       el("a", { href: commitRef(item.commit.hash, "gitmsg/pm") }, [subject || "(untitled)"]),
     ]);
   }
@@ -3157,8 +3169,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // pmDetailExtras builds the member, relationship and sub-issue sections for a pm item detail.
   async function pmDetailExtras(ctx, item, items) {
-    const type = (item.header && item.header.type) || "issue";
-    const issues = items.filter((i) => ((i.header && i.header.type) || "issue") === "issue");
+    const type = (item.header && item.header.type) || GSR.defaultType("pm");
+    const issues = items.filter((i) => ((i.header && i.header.type) || GSR.defaultType("pm")) === "issue");
     const out = [];
     if (type === "milestone") {
       const g = groupPM(items);
@@ -3272,12 +3284,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     outer.append(headingRow("board", controls));
     const body = el("div", {}, []);
     outer.append(body);
-    let field = SWIMLANE_FIELDS.indexOf(board.defaultSwimlane) >= 0 ? board.defaultSwimlane : "";
+    let field = GSR.swimlaneFields().indexOf(board.defaultSwimlane) >= 0 ? board.defaultSwimlane : "";
     const rerender = () => draw();
     // draw rebuilds the controls and the flat or laned board.
     function draw() {
       controls.replaceChildren();
-      for (const f of SWIMLANE_FIELDS) {
+      for (const f of GSR.swimlaneFields()) {
         const chip = el("button", { class: "filter-chip" + (f === field ? " active" : ""), type: "button" }, [SWIMLANE_LABELS[f]]);
         chip.addEventListener("click", () => { field = f; draw(); });
         controls.append(chip);
@@ -3335,7 +3347,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // boardView loads the full pm set and the board config and renders the board.
   async function boardView(ctx) {
-    const issuesOf = (items) => items.filter((i) => ((i.header && i.header.type) || "issue") === "issue");
+    const issuesOf = (items) => items.filter((i) => ((i.header && i.header.type) || GSR.defaultType("pm")) === "issue");
     const [all, config] = await Promise.all([loadExtItemsAll(ctx, "pm"), loadSiteConfig(ctx)]);
     return [boardBody(issuesOf(all), config)];
   }

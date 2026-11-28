@@ -694,7 +694,7 @@ func sitePageGlyphTitle(itemType, state string) string {
 
 // sitePageStateClass maps a workflow state to its chip color class; a cancel state matches by prefix, since the misspell linter rewrites the doubled-l spelling.
 func sitePageStateClass(state string) string {
-	if strings.HasPrefix(state, "cancel") {
+	if resolve.IsCanceled(state) {
 		return "closed"
 	}
 	switch state {
@@ -709,7 +709,7 @@ func sitePageStateClass(state string) string {
 
 // sitePageChipStateClass maps a workflow state to the app's solid-fill chip class (gs-render.js stateChip).
 func sitePageChipStateClass(state string) string {
-	if strings.HasPrefix(state, "cancel") {
+	if resolve.IsCanceled(state) {
 		return "canceled"
 	}
 	switch state {
@@ -1082,17 +1082,6 @@ func siteRelationChips(word, icon, val string, capped bool, subjects, types map[
 	return chips
 }
 
-// siteDueOverdue reports a due date before today on an item that is open, or has no state; today is the UTC date. Mirrors dueOverdue in gs-core.js.
-func siteDueOverdue(due, state string) bool {
-	if len(due) < 10 || !siteDateRe.MatchString(due[:10]) || (state != "" && state != "open") {
-		return false
-	}
-	return due[:10] < time.Now().UTC().Format(time.DateOnly)
-}
-
-// siteDateRe matches a YYYY-MM-DD date.
-var siteDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-
 // siteTipPart builds one side of a pull request's tip pair: a hash by its short, linked to its commit on the branch of this repository it points into, else the value as written, "?" when absent. Mirrors tipPart in gs-core.js.
 func siteTipPart(key string, h map[string]string) sitePageBit {
 	val := h[key]
@@ -1104,7 +1093,7 @@ func siteTipPart(key string, h map[string]string) sitePageBit {
 
 // siteItemChips lists an item's chip row in kind order: the sprint dates first; the issue count, none at zero, and the asset count; the branch pair, the tip pair, stacked and the relations; the due date; priority, assignees, reviewers and labels; origin and bot. subjects names a reference target by its short hash and types its type, more is the page a card's "+n" chip opens, "" on a page, which shows every chip, and issues the member issues of a milestone or sprint entry. Mirrors itemChips in gs-core.js.
 func siteItemChips(it *sitePageItem, subjects, types map[string]string, more string, issues int) []sitePageChip {
-	h := sitePageItemHeader(it)
+	h := sitePageWithLinks(sitePageItemHeader(it), it.PM.Links)
 	t := pageItemType(it)
 	var chips []sitePageChip
 	if start, end := h["start"], h["end"]; t == "sprint" && (start != "" || end != "") {
@@ -1140,7 +1129,7 @@ func siteItemChips(it *sitePageItem, subjects, types map[string]string, more str
 	}
 	if due := h["due"]; due != "" {
 		class := "chip-due"
-		if siteDueOverdue(due, h["state"]) {
+		if resolve.Overdue(h["state"], due, time.Now().UTC().Format(time.DateOnly)) {
 			class += " overdue"
 		}
 		chips = append(chips, sitePageChip{Kind: "date", Class: class, Label: "due " + due})
@@ -1223,6 +1212,24 @@ var sitePageHeaderRefRe = regexp.MustCompile(`^[^#\s]*#(?:commit|branch|tag|file
 
 // sitePageTipRe matches a bare commit hash in a tip field.
 var sitePageTipRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// sitePageWithLinks returns a header with the targets of resolve.Links that its link fields do not name appended to them, as references of gitmsg/pm. Mirrors pmLinkHeaders in gs-core.js.
+func sitePageWithLinks(h map[string]string, links resolve.LinkSet) map[string]string {
+	out := maps.Clone(h)
+	for key, targets := range map[string][]string{"blocks": links.Blocks, "blocked-by": links.BlockedBy, "related": links.Related} {
+		refs := resolve.Labels(h[key])
+		added := false
+		for _, target := range targets {
+			if !slices.ContainsFunc(refs, func(ref string) bool { return cmp.Or(resolve.RefTarget(ref, ""), ref) == target }) {
+				refs, added = append(refs, "#commit:"+target+"@gitmsg/pm"), true
+			}
+		}
+		if added {
+			out[key] = strings.Join(refs, ",")
+		}
+	}
+	return out
+}
 
 // sitePageItemHeader returns an item's resolved header fields through resolve.Fields; the page of a retracted item keeps the canonical's fields under the retraction's, to name what was retracted.
 func sitePageItemHeader(it *sitePageItem) map[string]string {
@@ -1813,24 +1820,14 @@ func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
 	return approved, changes
 }
 
-// siteEntryTallies counts, by the short hash of each target, the sub-issues of an issue and the member issues of a milestone or sprint, from the index alone. Mirrors groupPM in gs-core.js.
+// siteEntryTallies keys, by the short hash of each pm item, its sub-issues from resolve.Hierarchy and its member issues from resolve.Members.
 func siteEntryTallies(roots map[string][]*sitePageItem) map[string]siteEntryCounts {
 	tallies := map[string]siteEntryCounts{}
-	tally := func(ref string, bump func(c *siteEntryCounts)) {
-		if hash := pageLocalCommitHash(ref); hash != "" {
-			c := tallies[hash]
-			bump(&c)
-			tallies[hash] = c
-		}
-	}
-	for ext, rs := range roots {
+	for _, rs := range roots {
 		for _, it := range rs {
-			if it.Retracted || ext != "pm" || pageItemType(it) != "issue" {
-				continue
+			if c := (siteEntryCounts{Sub: it.PM.Hierarchy.SubIssues, Issues: it.PM.Members.Total}); c != (siteEntryCounts{}) {
+				tallies[it.Msg.Short] = c
 			}
-			tally(pageItemField(it, "parent"), func(c *siteEntryCounts) { c.Sub++ })
-			tally(pageItemField(it, "milestone"), func(c *siteEntryCounts) { c.Issues++ })
-			tally(pageItemField(it, "sprint"), func(c *siteEntryCounts) { c.Issues++ })
 		}
 	}
 	return tallies

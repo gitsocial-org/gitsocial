@@ -74,6 +74,39 @@ function adapters(GSR) {
     LatestVerdicts: (i) => Object.fromEntries(GSR.latestVerdicts(i.reviews, (r) => r)),
     Action: (i) => GSR.action(i.prev, i.cur),
     Actions: (i) => GSR.actions(i.versions),
+    Hierarchy: (i) => {
+      const s = setOf(GSR, i);
+      const out = {};
+      GSR.hierarchy(s.entries, s.items, s.repo).forEach((n, k) => { if (n.parent >= 0 || n.subIssues > 0) out[s.names[k]] = { parent: n.parent >= 0 ? s.names[n.parent] : "", subIssues: n.subIssues }; });
+      return out;
+    },
+    Links: (i) => {
+      const s = setOf(GSR, i);
+      const byKey = new Map(s.names.map((n) => [n.slice(0, 12), n]));
+      const named = (keys) => keys.map((k) => byKey.get(k) || k);
+      const out = {};
+      GSR.links(s.entries, s.items, s.repo).forEach((l, k) => { if (l.blocks.length + l.blockedBy.length + l.related.length) out[s.names[k]] = { blocks: named(l.blocks), blockedBy: named(l.blockedBy), related: named(l.related) }; });
+      return out;
+    },
+    Members: (i) => {
+      const s = setOf(GSR, i);
+      const name = (x) => (x >= 0 ? s.names[x] : "");
+      const out = {};
+      GSR.members(s.entries, s.items, s.repo).forEach((m, k) => { if (m.milestone >= 0 || m.sprint >= 0 || m.total > 0) out[s.names[k]] = { milestone: name(m.milestone), sprint: name(m.sprint), total: m.total, closed: m.closed }; });
+      return out;
+    },
+    IsCanceled: (i) => GSR.isCanceled(i.state),
+    ItemState: (i) => GSR.itemState(i.state),
+    IsOpen: (i) => GSR.isOpen(i.type, i.state),
+    LabelValue: (i) => GSR.labelValue(i.labels, i.scope),
+    DueDate: (i) => GSR.dueDate(i.value),
+    Overdue: (i) => GSR.overdue(i.state, i.due, i.today),
+    Frameworks: () => GSR.frameworks(),
+    ResolveBoard: (i) => GSR.resolveBoard(i.framework, i.boards, i.boardId),
+    BoardColumn: (i) => GSR.boardColumn(i.fields, i.filters),
+    SwimlaneFields: () => GSR.swimlaneFields(),
+    LaneValue: (i) => GSR.laneValue(i.fields, i.author, i.field),
+    LaneOrder: (i) => GSR.laneOrder(i.values, i.field),
   };
 }
 

@@ -1,0 +1,15 @@
+[
+  {"name":"an issue that matches two columns goes to the label column","fn":"BoardColumn","in":{"fields":{"state":"open","labels":"status/review"},"filters":["state:open","status:in-progress","status:review","state:closed"]},"want":2},
+  {"name":"an issue that matches no column goes to the first","fn":"BoardColumn","in":{"fields":{"state":"canceled"},"filters":["state:open","status:in-progress","status:review","state:closed"]},"want":0},
+  {"name":"a closed issue on a board with no closed column goes to the first","fn":"BoardColumn","in":{"fields":{"state":"closed"},"filters":["state:open","status:in-progress"]},"want":0},
+  {"name":"a closed issue with a status label goes to the label column","fn":"BoardColumn","in":{"fields":{"state":"closed","labels":"status/review"},"filters":["state:open","status:in-progress","status:review","state:closed"]},"want":2},
+  {"name":"a label column wins over a state column before it","fn":"BoardColumn","in":{"fields":{"state":"open","labels":"status/in-progress"},"filters":["state:open","status:in-progress"]},"want":1},
+  {"name":"two state columns that match give the first","fn":"BoardColumn","in":{"fields":{"state":"open"},"filters":["status:x","state:open","state:open"]},"want":1},
+  {"name":"commas join parts that any one matches","fn":"BoardColumn","in":{"fields":{"state":"open","labels":"kind/bug"},"filters":["state:closed","kind:feature, kind:bug"]},"want":1},
+  {"name":"a filter with a state part after a label part is a label filter","fn":"BoardColumn","in":{"fields":{"state":"open"},"filters":["state:open","status:x,state:open"]},"want":1},
+  {"name":"an absent state reads as open","fn":"BoardColumn","in":{"fields":{},"filters":["state:closed","state:open"]},"want":1},
+  {"name":"a board with no columns gives none","fn":"BoardColumn","in":{"fields":{"state":"open"},"filters":[]},"want":-1},
+  {"name":"a part with no colon matches nothing","fn":"BoardColumn","in":{"fields":{"state":"open","labels":"review"},"filters":["state:closed","review"]},"want":0},
+  {"name":"a closed issue with no label goes to the closed column","fn":"BoardColumn","in":{"fields":{"state":"closed"},"filters":["state:open","status:in-progress","status:review","state:closed"]},"want":3},
+  {"name":"a label with no scope matches no label filter","fn":"BoardColumn","in":{"fields":{"state":"open","labels":"review"},"filters":["state:open","status:review"]},"want":0}
+]

@@ -3,6 +3,8 @@ package pm
 
 import (
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestIsColumnCollapsed(t *testing.T) {
@@ -48,8 +50,8 @@ func TestCycleSwimlaneField(t *testing.T) {
 	}
 
 	// Cycle through all fields
-	expected := SwimlaneFields[1:]  // skip first empty
-	expected = append(expected, "") // wraps back to empty
+	expected := resolve.SwimlaneFields()[1:] // skip first empty
+	expected = append(expected, "")          // wraps back to empty
 	for _, want := range expected {
 		p.CycleSwimlaneField()
 		if p.SwimlaneField != want {

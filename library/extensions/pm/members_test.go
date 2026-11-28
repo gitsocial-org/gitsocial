@@ -1,0 +1,83 @@
+// members_test.go - Tests for the members and the progress of a milestone by repository, and for the canceled state in the pm readers
+package pm
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+// processPM puts one pm commit of a repository into the cache through the fetch path.
+func processPM(t *testing.T, repoURL, hash string, at int, message string) {
+	t.Helper()
+	gc := git.Commit{Hash: hash, Author: "Bob", Email: "bob@x.com", Message: message, Timestamp: time.Date(2025, 10, 21, 12, at, 0, 0, time.UTC)}
+	if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repoURL, PMBranch, Processors()); err != nil {
+		t.Fatalf("ProcessCommits(%s) error = %v", hash, err)
+	}
+}
+
+// TestMemberProgress_repositoryOfTheMilestone checks that the progress and the members of a milestone are those of its repository: a fork mirror with the same hashes and an issue that names the milestone of another repository by URL do not count.
+func TestMemberProgress_repositoryOfTheMilestone(t *testing.T) {
+	setupTestDB(t)
+	const workspace, fork = "https://github.com/test/members", "https://github.com/test/members-fork"
+	const ms = "f1a2c3d4e5f6"
+	for _, repo := range []string{workspace, fork} {
+		processPM(t, repo, ms, 0, "v1\n\n"+`GitMsg: ext="pm"; type="milestone"; state="open"; v="0.1.0"`)
+		processPM(t, repo, "a1a2c3d4e5f6", 1, "Open\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; milestone="#commit:`+ms+`@gitmsg/pm"; v="0.1.0"`)
+		processPM(t, repo, "a2a2c3d4e5f6", 2, "Closed\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; milestone="#commit:`+ms+`@gitmsg/pm"; v="0.1.0"`)
+	}
+	processPM(t, workspace, "a3a2c3d4e5f6", 3, "Other\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; milestone="`+fork+`#commit:`+ms+`@gitmsg/pm"; v="0.1.0"`)
+	for _, repo := range []string{workspace, fork} {
+		listed := GetMilestones(repo, PMBranch, nil, "", 0)
+		if !listed.Success || len(listed.Data) != 1 {
+			t.Fatalf("GetMilestones(%s) = %+v, want one milestone", repo, listed)
+		}
+		if m := listed.Data[0]; m.IssueCount != 2 || m.ClosedCount != 1 {
+			t.Errorf("GetMilestones(%s) progress = %d of %d closed, want 1 of 2", repo, m.ClosedCount, m.IssueCount)
+		}
+		members := GetMilestoneIssues(listed.Data[0].ID, nil)
+		var got []string
+		for _, issue := range members.Data {
+			got = append(got, issue.Repository+" "+protocol.ParseRef(issue.ID).Value)
+		}
+		slices.Sort(got)
+		if want := []string{repo + " a1a2c3d4e5f6", repo + " a2a2c3d4e5f6"}; !slices.Equal(got, want) {
+			t.Errorf("GetMilestoneIssues(%s) = %v, want %v", repo, got, want)
+		}
+	}
+}
+
+// TestCanceledState_pmReaders checks that a filter by state and the notification of a state change match each spelling of the canceled state (resolve.IsCanceled).
+func TestCanceledState_pmReaders(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/canceled"
+	for i, state := range []string{"canceled", "cancel" + "led", "open"} {
+		hash := []string{"b1a2c3d4e5f6", "b2a2c3d4e5f6", "b3a2c3d4e5f6"}[i]
+		processPM(t, repo, hash, i, "Issue "+state+"\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; assignees="me@x.com"; v="0.1.0"`)
+		processPM(t, repo, "e"+hash[1:], 10+i, "Issue "+state+"\n\n"+`GitMsg: ext="pm"; type="issue"; state="`+state+`"; assignees="me@x.com"; edits="#commit:`+hash+`@gitmsg/pm"; v="0.1.0"`)
+	}
+	for _, filter := range []string{"state:canceled", "state:cancel" + "led"} {
+		items, err := GetPMItems(PMQuery{RepoURL: repo, FilterStr: filter})
+		if err != nil || len(items) != 2 {
+			t.Errorf("GetPMItems(%s) = %d items (error %v), want the two canceled issues", filter, len(items), err)
+		}
+	}
+	if items, err := GetPMItems(PMQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
+		t.Errorf("GetPMItems(-state:canceled) = %d items (error %v), want the open issue", len(items), err)
+	}
+	got, err := getIssueStateChangeNotifications("me@x.com", false, 0)
+	if err != nil {
+		t.Fatalf("getIssueStateChangeNotifications() error = %v", err)
+	}
+	phrases := make([]string, 0, len(got))
+	for _, n := range got {
+		phrases = append(phrases, n.Phrase)
+	}
+	if want := []string{"canceled an issue of yours", "canceled an issue of yours"}; !slices.Equal(phrases, want) {
+		t.Errorf("state-change phrases = %q, want %q: one for each spelling of the canceled state", phrases, want)
+	}
+}

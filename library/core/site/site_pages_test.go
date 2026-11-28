@@ -2076,20 +2076,25 @@ func TestSitePageSidebar_mirrorsTheShell(t *testing.T) {
 	}
 }
 
-// TestSiteEntryTallies_countsFromTheIndex asserts the counts other entries add to a row: a sub-issue, the members of a milestone or sprint, and none from a retracted entry; the latest verdict of a reviewer counts once.
+// TestSiteEntryTallies_countsFromTheIndex asserts the counts other entries add to a row through buildSitePageThreads: the sub-issues of resolve.Hierarchy, a first-level child with root alone included, the members of resolve.Members, and none from a retracted entry; the latest verdict of a reviewer counts once.
 func TestSiteEntryTallies_countsFromTheIndex(t *testing.T) {
-	issue := pagesTestRoot("pm", "a", "Fix the walk", map[string]string{"type": "issue"})
-	milestone := pagesTestRoot("pm", "b", "v1.0", map[string]string{"type": "milestone"})
-	ref := func(it *sitePageItem) string { return "#commit:" + it.Msg.Short + "@gitmsg/" + it.Msg.Ext }
-	child := pagesTestRoot("pm", "c", "A child", map[string]string{"type": "issue", "parent": ref(issue), "milestone": ref(milestone), "sprint": ref(milestone)})
-	gone := pagesTestRoot("pm", "d", "Gone", map[string]string{"type": "issue", "parent": ref(issue), "milestone": ref(milestone)})
-	gone.Retracted = true
-	tallies := siteEntryTallies(map[string][]*sitePageItem{"pm": {issue, milestone, child, gone}})
-	if got, want := tallies[issue.Msg.Short], (siteEntryCounts{Sub: 1}); got != want {
+	ref := func(tag string) string { return "#commit:" + tag + "@gitmsg/pm" }
+	tallies := siteEntryTallies(buildSitePageThreads(map[string][]sitePageMsg{"pm": {
+		threadMsg("pm", "aa0000000001", 100, `type="issue"`),
+		threadMsg("pm", "bb0000000001", 110, `type="milestone"`),
+		threadMsg("pm", "cc0000000001", 120, `type="issue"; milestone="`+ref("bb0000000001")+`"; sprint="`+ref("bb0000000001")+`"; root="`+ref("aa0000000001")+`"`),
+		threadMsg("pm", "cc0000000002", 130, `type="issue"; milestone="`+ref("bb0000000001")+`"; parent="`+ref("cc0000000001")+`"; root="`+ref("aa0000000001")+`"`),
+		threadMsg("pm", "cc0000000003", 140, `type="issue"; milestone="`+ref("bb0000000001")+`"; root="`+ref("aa0000000001")+`"`),
+		threadMsg("pm", "dd0000000001", 150, `edits="`+ref("cc0000000003")+`"; retracted="true"`),
+	}}))
+	if got, want := tallies["aa0000000001"], (siteEntryCounts{Sub: 1}); got != want {
 		t.Errorf("issue counts = %+v, want %+v", got, want)
 	}
-	if got := tallies[milestone.Msg.Short].Issues; got != 2 {
-		t.Errorf("milestone issues = %d, want 2", got)
+	if got, want := tallies["cc0000000001"], (siteEntryCounts{Sub: 1}); got != want {
+		t.Errorf("child counts = %+v, want %+v", got, want)
+	}
+	if got := tallies["bb0000000001"].Issues; got != 3 {
+		t.Errorf("milestone issues = %d, want 3", got)
 	}
 	verdict := func(digit, state string, ts int64) *sitePageItem {
 		r := pagesTestRoot("review", digit, "", map[string]string{"type": "feedback", "review-state": state})

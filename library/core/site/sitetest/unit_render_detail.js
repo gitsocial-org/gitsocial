@@ -13,6 +13,7 @@ function fire(node, ev, props) { for (const fn of (node && node._handlers && nod
 const tick = (ms) => new Promise((r) => setTimeout(r, ms || 20));
 const text = (node) => textOf(node).replace(/\s+/g, " ").trim();
 const elems = (node) => ((node && node._children) || []).filter((c) => c && c.nodeType === 1);
+const chipTexts = (node) => findClass(node, "chip").map((c) => text(c));
 
 // Nothing is served: every bucket read misses, so only the seeded objects answer.
 global.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
@@ -268,6 +269,11 @@ async function main() {
   eq(findTag(pr, "dt").map(textOf), [], "a pull request with its branches and tips has no field rows");
   eq(flowLinks(pr), ["#branch:feature", "#branch:main", "#commit:" + short("ac") + "@feature", "#commit:" + short("ab") + "@main"], "its branch pair links each branch log, then its tip pair, head first, each tip on its branch");
   eq(flowLinks(fpr), ["https://example.com/fork#branch:feature", "#branch:main", "#commit:" + short("ac") + "@", "#commit:" + short("ab") + "@main"], "a cross-repository head links to its URL, and its tip takes a branchless route");
+  commit("7a", null, 1750000800, "The blocker", { ext: "pm", type: "issue", state: "open", blocks: ref("7b", "pm") });
+  commit("7b", "7a", 1750000900, "The blocked", { ext: "pm", type: "issue", state: "open" });
+  const linkCtx = Object.assign({}, ctx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({ "refs/heads/gitmsg/pm": sha("7b") }) });
+  const blockedDetail = (await GS.itemDetail(linkCtx, sha("7b"), "gitmsg/pm"))[0];
+  ok(chipTexts(blockedDetail).some((t) => t.startsWith("blocked by")), "an issue blocked only by an inverse link shows its blocked-by chip on the detail", chipTexts(blockedDetail).join(" | "));
   const dueDetail = (await GS.itemDetail(ctx, sha("d2"), "gitmsg/pm"))[0];
   eq(findClass(dueDetail, "chip-due").map((c) => c.tagName + " " + textOf(c)), ["SPAN due 2026-09-01"], "a due date is a chip of the detail's chip row, as text");
   eq(findTag(dueDetail, "dt").map(textOf).indexOf("due"), -1, "and not a field row");

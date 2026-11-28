@@ -6,10 +6,23 @@
   // fixedFields are the header fields of a message that take the value of its first version.
   const fixedFields = Object.freeze(["type", "adopts", "original", "reply-to", "pull-request", "origin-author-email", "origin-author-name", "origin-platform", "origin-time", "origin-url"]);
 
+  // compareStrings orders two strings by their code points, as Go orders the bytes of UTF-8: -1, 0 or 1.
+  function compareStrings(a, b) {
+    const x = String(a == null ? "" : a), y = String(b == null ? "" : b);
+    let i = 0, j = 0;
+    while (i < x.length && j < y.length) {
+      const cx = x.codePointAt(i), cy = y.codePointAt(j);
+      if (cx !== cy) return cx < cy ? -1 : 1;
+      i += cx > 0xffff ? 2 : 1;
+      j += cy > 0xffff ? 2 : 1;
+    }
+    return i < x.length ? 1 : j < y.length ? -1 : 0;
+  }
+
   // laterVersion tells if version a is later than version b: the later time, then the higher hash.
   function laterVersion(aTime, aHash, bTime, bHash) {
     const ta = aTime || 0, tb = bTime || 0;
-    return ta !== tb ? ta > tb : (aHash || "") > (bHash || "");
+    return ta !== tb ? ta > tb : compareStrings(aHash, bHash) > 0;
   }
 
   // reviewerKey is the key of a reviewer: the email in lower case with no outer spaces.
@@ -293,7 +306,7 @@
     nodes = nodes || [];
     const children = nodes.map(() => []), tops = [];
     nodes.forEach((n, i) => { if (n.parent >= 0 && n.parent < nodes.length && n.parent !== i) children[n.parent].push(i); else tops.push(i); });
-    const byTime = (a, b) => (nodes[a].time - nodes[b].time) || (nodes[a].hash < nodes[b].hash ? -1 : nodes[a].hash > nodes[b].hash ? 1 : 0);
+    const byTime = (a, b) => (nodes[a].time - nodes[b].time) || compareStrings(nodes[a].hash, nodes[b].hash);
     const out = [], placed = nodes.map(() => false);
     const walk = (list, depth) => {
       for (const i of list.slice().sort(byTime)) {
@@ -335,8 +348,198 @@
     return out;
   }
 
+  // isCanceled tells if a state is the canceled state; the prefix cancel matches both spellings.
+  function isCanceled(state) { return String(state || "").startsWith("cancel"); }
+
+  // itemState returns the state of a pm item: its state field, open when it has none.
+  function itemState(state) { return state || "open"; }
+
+  // isOpen tells if a pm item of a type is open: a sprint that is planned, active or open, an item of another type that is open; an absent state is open.
+  function isOpen(type, state) {
+    const s = itemState(state);
+    return type === "sprint" ? s === "planned" || s === "active" || s === "open" : s === "open";
+  }
+
+  // pmType returns the type of a pm item, the default of pm when its header names none, and "" for an item of another extension.
+  function pmType(entries, it) { return entries[it.versions[0]].ext === "pm" ? ((it.fields || {}).type || defaultType("pm")) : ""; }
+
+  // REF_VALUE_RES are the value patterns of protocol.ParseRef for each reference type, in the order it tries them.
+  const REF_VALUE_RES = Object.freeze([["#commit:", /#commit:([a-f0-9]{12,})(?:@([a-zA-Z0-9/_.-]+))?$/], ["#branch:", /#branch:([^#\s]+)$/], ["#tag:", /#tag:([^#\s]+)$/],
+    ["#file:", /#file:([^@\s]+)@([a-zA-Z0-9/_.-]+)(?::(?:L(\d+)(?:-(\d+))?|([a-zA-Z0-9/_.-]+)))?$/], ["#list:", /#list:([^#\s]+)$/]]);
+
+  // commitValue returns the value of a reference as protocol.ParseRef reads it: the part its type pattern matches, "" when it does not match, and the text as written for text of no reference type.
+  function commitValue(ref) {
+    const s = String(ref || "");
+    for (const [marker, re] of REF_VALUE_RES) {
+      if (!s.includes(marker)) continue;
+      const m = re.exec(s);
+      if (m || marker !== "#file:") return m ? m[1] : "";
+    }
+    return s;
+  }
+
+  // hierarchy returns the place of each item (GITPM.md 1.7): the parent of an issue is the item its parent field names, else the item its root field names when commitValue reads no value from the parent field (an empty field, or a reference whose value does not parse); a parent value that is no reference names an absent parent, an absent item or the issue itself is no parent, and a cycle of parents stays.
+  function hierarchy(entries, list, repoURL) {
+    list = list || [];
+    const parents = itemTargets(entries, list, "parent", repoURL), roots = itemTargets(entries, list, "root", repoURL);
+    const out = list.map(() => ({ parent: -1, subIssues: 0 }));
+    list.forEach((it, i) => {
+      if (pmType(entries, it) !== "issue") return;
+      const p = commitValue((it.fields || {}).parent) ? parents[i] : roots[i];
+      out[i].parent = p;
+      if (p >= 0 && !it.retracted) out[p].subIssues++;
+    });
+    return out;
+  }
+
+  // linkKeys returns the target of each reference of a link field that names a commit: its refTarget hash, else the reference as written.
+  function linkKeys(value, repoURL) { return splitCSV(value).filter((ref) => commitValue(ref)).map((ref) => refTarget(ref, repoURL) || ref); }
+
+  // links returns the links of each pm item (GITPM.md 1.6): the targets its own fields name, then the inverse of the links of each other pm item that is not retracted: a blocks link gives blocked-by, a blocked-by link gives blocks, and related goes both ways; each target once.
+  function links(entries, list, repoURL) {
+    list = list || [];
+    const byKey = new Map(list.map((it, i) => [entryKey(entries[it.versions[0]]), i]));
+    const out = list.map((it) => {
+      const f = it.fields || {};
+      return pmType(entries, it) ? { blocks: linkKeys(f.blocks, repoURL), blockedBy: linkKeys(f["blocked-by"], repoURL), related: linkKeys(f.related, repoURL) } : { blocks: [], blockedBy: [], related: [] };
+    });
+    list.forEach((it, i) => {
+      if (!pmType(entries, it) || it.retracted) return;
+      const self = entryKey(entries[it.versions[0]]);
+      const inverse = (keys, key) => {
+        for (const k of keys) {
+          const t = byKey.get(k);
+          if (t !== undefined && t !== i && pmType(entries, list[t])) out[t][key].push(self);
+        }
+      };
+      inverse(out[i].blocks.slice(), "blockedBy");
+      inverse(out[i].blockedBy.slice(), "blocks");
+      inverse(out[i].related.slice(), "related");
+    });
+    const once = (values) => values.filter((v, k) => values.indexOf(v) === k);
+    return out.map((l) => ({ blocks: once(l.blocks), blockedBy: once(l.blockedBy), related: once(l.related) }));
+  }
+
+  // members returns the place of each item among the milestones and sprints (GITPM.md 1.3): an issue is a member of the items its milestone and sprint fields name, in any state; the total and the closed count of a milestone or a sprint count its members that are not retracted, closed by the state closed alone.
+  function members(entries, list, repoURL) {
+    list = list || [];
+    const milestones = itemTargets(entries, list, "milestone", repoURL), sprints = itemTargets(entries, list, "sprint", repoURL);
+    const out = list.map(() => ({ milestone: -1, sprint: -1, total: 0, closed: 0 }));
+    list.forEach((it, i) => {
+      if (pmType(entries, it) !== "issue") return;
+      out[i].milestone = milestones[i];
+      out[i].sprint = sprints[i];
+      if (it.retracted) return;
+      for (const t of [milestones[i], sprints[i]]) {
+        if (t < 0) continue;
+        out[t].total++;
+        if (itemState((it.fields || {}).state) === "closed") out[t].closed++;
+      }
+    });
+    return out;
+  }
+
+  // labelValue returns the value of the first label of a scope in a labels field (GITPM.md 1.2): the text after the first slash, when the slash is not the first character; null when no label has the scope.
+  function labelValue(value, scope) {
+    for (const label of splitCSV(value)) {
+      const idx = label.indexOf("/");
+      if (idx > 0 && label.slice(0, idx) === scope) return label.slice(idx + 1);
+    }
+    return null;
+  }
+
+  // dueDate tells if a due field is a date of the calendar in the form YYYY-MM-DD.
+  function dueDate(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+    if (!m) return false;
+    const [y, mo, d] = m.slice(1).map(Number);
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    return !!dim && d >= 1 && d <= dim;
+  }
+
+  // overdue tells if an open item with a due date is overdue on the date today, in the form YYYY-MM-DD: its due date is a date and is before today.
+  function overdue(state, due, today) { return itemState(state) === "open" && dueDate(due) && due < today; }
+
+  // frameworks returns the framework presets: minimal, kanban and scrum.
+  function frameworks() {
+    const priority = { values: ["critical", "high", "medium", "low"], single: true };
+    return [
+      { name: "minimal", description: "Quick capture, no process overhead", labels: {}, board: { scope: "status", columns: [{ name: "Open", filter: "state:open" }, { name: "Closed", filter: "state:closed" }] }, hasMilestones: false, hasSprints: false },
+      { name: "kanban", description: "Flow-based with status columns", hasMilestones: true, hasSprints: false,
+        labels: { status: { values: ["in-progress", "review", "done"], single: true }, priority, kind: { values: ["bug", "feature", "task", "chore"], single: true } },
+        board: { scope: "status", columns: [{ name: "Backlog", filter: "state:open" }, { name: "In Progress", filter: "status:in-progress", wip: 3 }, { name: "Review", filter: "status:review", wip: 3 }, { name: "Done", filter: "state:closed" }] } },
+      { name: "scrum", description: "Sprint-based with story points", hasMilestones: true, hasSprints: true,
+        labels: { status: { values: ["sprint-backlog", "in-progress", "review"], single: true }, priority, kind: { values: ["story", "bug", "task", "spike"], single: true }, points: { values: ["1", "2", "3", "5", "8", "13"], single: true } },
+        board: { scope: "status", columns: [{ name: "Backlog", filter: "state:open" }, { name: "Sprint", filter: "status:sprint-backlog" }, { name: "In Progress", filter: "status:in-progress" }, { name: "Review", filter: "status:review" }, { name: "Done", filter: "state:closed" }] } },
+    ];
+  }
+
+  // resolveBoard returns the board of a pm config: the custom board of boardID, else the first custom board, else the board of the framework named <framework> Board, else the default board, named Board with the columns of minimal.
+  function resolveBoard(framework, boards, boardID) {
+    const list = boards || [];
+    const byID = boardID ? list.find((b) => b.id === boardID) : null;
+    if (byID) return byID;
+    if (list.length) return list[0];
+    const all = frameworks();
+    const fw = all.find((f) => f.name === framework);
+    return fw ? { id: fw.name, name: fw.name + " Board", columns: fw.board.columns } : { id: "default", name: "Board", columns: all[0].board.columns };
+  }
+
+  // matchesFilter tells if an issue matches a column filter: any of its comma-separated scope:value parts; state:value matches the state, an absent state reading as open, and any other part a label of that scope and value.
+  function matchesFilter(f, filter) {
+    for (const part of String(filter).split(",")) {
+      const p = part.trim(), idx = p.indexOf(":");
+      if (idx < 0) continue;
+      const key = p.slice(0, idx), value = p.slice(idx + 1);
+      if (key === "state") { if (itemState(f.state) === value) return true; continue; }
+      for (const label of splitCSV(f.labels)) {
+        const s = label.indexOf("/");
+        const scope = s > 0 ? label.slice(0, s) : "", rest = s > 0 ? label.slice(s + 1) : label;
+        if (scope === key && rest === value) return true;
+      }
+    }
+    return false;
+  }
+
+  // boardColumn returns the column of an issue on a board of filters: the first column whose filter matches and does not start with state:, else the first column whose filter matches, else the first column; -1 for a board with no columns.
+  function boardColumn(f, filters) {
+    const list = filters || [];
+    let stateMatch = -1;
+    for (let i = 0; i < list.length; i++) {
+      if (!matchesFilter(f || {}, list[i])) continue;
+      if (!String(list[i]).startsWith("state:")) return i;
+      if (stateMatch < 0) stateMatch = i;
+    }
+    return stateMatch < 0 && list.length ? 0 : stateMatch;
+  }
+
+  // swimlaneFields returns the fields a board groups its lanes by, "" for no lanes first.
+  function swimlaneFields() { return ["", "priority", "kind", "assignees", "author"]; }
+
+  // laneValue returns the lane of an issue for a lane field: its first assignee, the name of its display author else the email, or the value of its first label of the scope priority or kind; "" for none.
+  function laneValue(f, author, field) {
+    if (field === "assignees") return splitCSV((f || {}).assignees)[0] || "";
+    if (field === "author") return (author && (author.name || author.email)) || "";
+    if (field === "priority" || field === "kind") return labelValue((f || {}).labels, field) || "";
+    return "";
+  }
+
+  // LANE_ORDERS are the known values of the lane fields priority and kind, in their order.
+  const LANE_ORDERS = Object.freeze({ priority: ["critical", "high", "medium", "low"], kind: ["bug", "feature", "task", "story", "spike", "chore"] });
+
+  // laneOrder returns the lanes of a lane field for a set of lane values: for priority and kind the known values that are present in their order, else none; then each other present value in sort order, and the lane "" last when present.
+  function laneOrder(values, field) {
+    if (!field) return [];
+    const present = values || [];
+    const known = Object.prototype.hasOwnProperty.call(LANE_ORDERS, field) ? LANE_ORDERS[field] : [];
+    const extra = present.filter((v, k) => v && !known.includes(v) && present.indexOf(v) === k).sort(compareStrings);
+    return known.filter((v) => present.includes(v)).concat(extra, present.includes("") ? [""] : []);
+  }
+
   const GSR = { fixedFields, laterVersion, reviewerKey, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
-    threadMaxDepth, threads, interactionCounts, orderThread, timeline };
+    threadMaxDepth, threads, interactionCounts, orderThread, timeline,
+    isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

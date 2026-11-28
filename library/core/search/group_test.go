@@ -693,6 +693,33 @@ func TestSearch_stateFilterReadsResolvedState(t *testing.T) {
 	}
 }
 
+// TestSearch_stateCanceledMatchesBothSpellings checks that a search in state canceled matches each spelling of the canceled state (resolve.IsCanceled).
+func TestSearch_stateCanceledMatchesBothSpellings(t *testing.T) {
+	cache.RegisterSchema("pm", pmSchemaForSearchTest)
+	cache.RegisterSchema("review", reviewSchemaForSearchTest)
+	testutil.OpenTempCache(t, "")
+	workdir := t.TempDir()
+	repoURL := gitmsg.ResolveRepoURL(workdir)
+	states := map[string]string{"abcabcabca01": "canceled", "abcabcabca02": "cancel" + "led", "abcabcabca03": "closed"}
+	for hash, state := range states {
+		c := cache.Commit{Hash: hash, Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"" + state + "\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)}
+		c.RepoURL, c.Branch, c.AuthorName, c.AuthorEmail = repoURL, "main", "Alice", "alice@test.com"
+		if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+			t.Fatalf("InsertCommits(%s): %v", hash, err)
+		}
+		execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', ?)`, repoURL, hash, state)
+	}
+	for _, state := range []string{"canceled", "cancel" + "led"} {
+		got, err := Search(workdir, Params{Type: "issue", State: state})
+		if err != nil {
+			t.Fatalf("Search %s: %v", state, err)
+		}
+		if len(got.Results) != 2 || got.Total != 2 {
+			t.Errorf("state %s = %d results, total %d; want the two canceled issues", state, len(got.Results), got.Total)
+		}
+	}
+}
+
 // TestSearch_hashPrefixRange pins invariant 4: a hash filter matches the hashes that start with the prefix, in any case, and a LIKE wildcard in it matches nothing.
 func TestSearch_hashPrefixRange(t *testing.T) {
 	testutil.OpenTempCache(t, "")

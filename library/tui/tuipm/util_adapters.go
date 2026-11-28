@@ -7,6 +7,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -38,10 +39,18 @@ type issueItemData struct {
 	ContributorNames map[string]string
 }
 
+// stateOf returns a pm state, a canceled state in either spelling as canceled (resolve.IsCanceled).
+func stateOf(state string) string {
+	if resolve.IsCanceled(state) {
+		return string(pm.StateCancelled)
+	}
+	return state
+}
+
 // issueToCardWithOptions converts a pm.Issue to a subject-first Card.
 func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Card {
 	badge := ""
-	switch issue.State {
+	switch pm.State(stateOf(string(issue.State))) {
 	case pm.StateClosed:
 		badge = "closed"
 	case pm.StateCancelled:
@@ -188,7 +197,7 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: ref, Link: &loc})
 	}
 	badge := ""
-	switch milestone.State {
+	switch pm.State(stateOf(string(milestone.State))) {
 	case pm.StateClosed:
 		badge = "closed"
 	case pm.StateCancelled:
@@ -323,7 +332,7 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: ref, Link: &loc})
 	}
 	badge := ""
-	switch sprint.State {
+	switch pm.SprintState(stateOf(string(sprint.State))) {
 	case pm.SprintStateActive:
 		badge = "active"
 	case pm.SprintStateCompleted:
