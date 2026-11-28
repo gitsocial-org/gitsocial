@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -467,7 +468,10 @@ func headerOf(t *testing.T, workdir, ref string) string {
 
 func TestPRHeaderOrder_adoptedCopy(t *testing.T) {
 	setupTestDB(t)
-	alice, bob, upstreamURL, _ := forkPRFixture(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 
 	created := CreatePR(bob, "Fix the bug", "the body", CreatePROptions{
 		Base:      upstreamURL + "#branch:main",

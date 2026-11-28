@@ -431,6 +431,9 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 	if baseRepo != repoURL {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot merge: pull request targets a different repository")
 	}
+	if !registeredRepository(workdir, repoURL, existing.RepoURL) {
+		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("merge", existing.RepoURL))
+	}
 
 	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
 	if GetReviewConfig(workdir).RequireReview {
@@ -591,12 +594,20 @@ func ClosePR(workdir, prRef string) Result[PullRequest] {
 	if existing.RepoURL != repoURL && !TargetsRepository(pr.Base, existing.RepoURL, repoURL) {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot close: pull request targets a different repository")
 	}
+	if !registeredRepository(workdir, repoURL, existing.RepoURL) {
+		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("close", existing.RepoURL))
+	}
 	homedRef, err := homeForkPR(workdir, repoURL, prRef, existing, pr)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
 	closed := PRStateClosed
 	return UpdatePR(workdir, homedRef, UpdatePROptions{State: &closed})
+}
+
+// notRegisteredMessage names a pull request of a repository that is not a registered fork, and the command that registers it.
+func notRegisteredMessage(verb, repoURL string) string {
+	return fmt.Sprintf("cannot %s: %s is not a registered fork: run gitsocial fork add %s", verb, repoURL, repoURL)
 }
 
 // MarkReady removes the draft flag from a pull request.

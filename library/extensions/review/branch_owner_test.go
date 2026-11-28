@@ -280,6 +280,26 @@ func TestMergePR_refusesOtherTarget(t *testing.T) {
 	}
 }
 
+// TestMergePR_refusesUnregisteredRepository refuses the merge of a pull request for the workspace from a repository that is not a registered fork, and writes nothing.
+func TestMergePR_refusesUnregisteredRepository(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, _ := forkPRFixture(t)
+	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	if !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	mainBefore := fullRef(t, alice, "refs/heads/main")
+	if res := MergePR(alice, created.Data.ID, MergeStrategyMerge); res.Success || res.Error.Code != "NOT_A_FORK" {
+		t.Errorf("MergePR: want NOT_A_FORK, got success=%v %+v", res.Success, res.Error)
+	}
+	if got := fullRef(t, alice, "refs/heads/main"); got != mainBefore {
+		t.Errorf("the upstream main moved to %s", got)
+	}
+	if _, err := git.ReadRef(alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review")); err == nil {
+		t.Error("the refused merge wrote a commit on the review branch of the upstream")
+	}
+}
+
 // TestClosePR_authorAndTarget lets the author close the own pull request for an upstream, and refuses the close of a fork pull request that is not for the workspace.
 func TestClosePR_authorAndTarget(t *testing.T) {
 	setupTestDB(t)
@@ -290,6 +310,15 @@ func TestClosePR_authorAndTarget(t *testing.T) {
 	forUpstream := CreatePR(bob, "For the upstream", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !forUpstream.Success {
 		t.Fatalf("CreatePR: %s", forUpstream.Error.Message)
+	}
+	unregistered := cloneAs(t, initBareOrigin(t), "carol", "carol@test.com")
+	pushBranch(t, unregistered, "feature")
+	fromCarol := CreatePR(unregistered, "From a repository that is not registered", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	if !fromCarol.Success {
+		t.Fatalf("CreatePR: %s", fromCarol.Error.Message)
+	}
+	if res := ClosePR(alice, fromCarol.Data.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
+		t.Errorf("ClosePR of a repository that is not registered: want NOT_A_FORK, got success=%v %+v", res.Success, res.Error)
 	}
 	closed := ClosePR(bob, forUpstream.Data.ID)
 	if !closed.Success {

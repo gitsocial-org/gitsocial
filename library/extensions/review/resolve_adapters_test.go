@@ -118,7 +118,7 @@ func TestMergePR_registeredForkApproves(t *testing.T) {
 	}
 }
 
-// TestMergePR_unregisteredForkCannotApproveItself checks that with require-review on, the approval of a fork that is not registered, on its own pull request, does not permit the merge, and that the same feedback commit under the workspace URL does.
+// TestMergePR_unregisteredForkCannotApproveItself checks that pr merge refuses a pull request of a fork that is not registered, that with require-review on the summary of the gate does not count the approval of that fork on its own pull request, and that the same feedback commit under the workspace URL counts.
 func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	alice, pr := registeredForkPR(t, false)
 	if err := SaveReviewConfig(alice, ReviewConfig{RequireReview: true}); err != nil {
@@ -126,12 +126,20 @@ func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	}
 	ref := protocol.ParseRef(pr.ID)
 	insertKeyFeedback(t, pr.Repository, pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
-	if res := MergePR(alice, pr.ID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
-		t.Fatalf("MergePR() with the approval of an unregistered fork on its own pull request = %+v, want REVIEW_REQUIRED", res)
+	if res := MergePR(alice, pr.ID, MergeStrategyFF); res.Success || res.Error.Code != "NOT_A_FORK" {
+		t.Fatalf("MergePR() of a pull request of an unregistered fork = %+v, want NOT_A_FORK", res)
 	}
-	insertKeyFeedback(t, gitmsg.ResolveRepoURL(alice), pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
-	if res := MergePR(alice, pr.ID, MergeStrategyFF); !res.Success && res.Error.Code == "REVIEW_REQUIRED" {
-		t.Errorf("MergePR() with the same approval also under the workspace URL = %+v, want no REVIEW_REQUIRED", res.Error)
+	ws, trusted := gitmsg.ResolveRepoURL(alice), TrustedRepositories(alice)
+	gate := func() bool {
+		feedback := feedbackForPR(pr.Repository, ref.Value, pr.Branch, ws, trusted)
+		return feedback.Success && ComputeReviewSummary(feedback.Data, ws, pr.Reviewers, trusted).IsApproved
+	}
+	if gate() {
+		t.Error("the summary of the gate counts the approval of an unregistered fork on its own pull request")
+	}
+	insertKeyFeedback(t, ws, pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
+	if !gate() {
+		t.Error("the summary of the gate does not count the same approval under the workspace URL")
 	}
 }
 

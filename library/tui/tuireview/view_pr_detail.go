@@ -195,7 +195,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		preserveCursor := v.pr != nil && msg.pr != nil && v.pr.ID == msg.pr.ID && v.focusID == ""
 		v.loaded = true
 		v.pr = msg.pr
-		v.adoptable = v.pr != nil && v.pr.Repository != v.workspaceURL && v.isLocalPR() && v.targetsWorkspace()
+		v.adoptable = v.pr != nil && v.pr.Repository != v.workspaceURL && v.canMerge()
 		v.reviews = msg.reviews
 		for idx, comments := range msg.reviewComments {
 			for i := range comments {
@@ -276,7 +276,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			case "[":
 				return v.navigateStack(-1)
 			case "M":
-				if v.pr != nil && v.pr.State == review.PRStateOpen && !v.pr.IsDraft && v.targetsWorkspace() {
+				if v.pr != nil && v.pr.State == review.PRStateOpen && !v.pr.IsDraft && v.canMerge() {
 					v.choice.Show("Merge strategy?", []tuicore.Choice{
 						{Key: "f", Label: "ast-forward"},
 						{Key: "s", Label: "quash"},
@@ -294,7 +294,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					return nil
 				}
 			case "C":
-				if v.pr != nil && v.pr.State == review.PRStateOpen && v.targetsWorkspace() {
+				if v.pr != nil && v.pr.State == review.PRStateOpen && v.canClose() {
 					prompt := "Close this pull request?"
 					if v.pr.Repository != v.workspaceURL {
 						prompt = "Close this fork pull request? (recorded on your repo)"
@@ -1140,8 +1140,10 @@ func (v *prDetailView) Render(state *tuicore.State) string {
 			exclude["M"] = true
 			exclude["C"] = true
 		}
-		if v.pr != nil && !v.targetsWorkspace() {
+		if v.pr != nil && !v.canMerge() {
 			exclude["M"] = true
+		}
+		if v.pr != nil && !v.canClose() {
 			exclude["C"] = true
 		}
 		if v.pr != nil && v.pr.IsDraft {
@@ -1634,6 +1636,16 @@ func (v *prDetailView) renderCodeContextLines(r review.Feedback, width int, sele
 // targetsWorkspace reports whether the pull request is for the workspace, as the list of the workspace reads it.
 func (v *prDetailView) targetsWorkspace() bool {
 	return v.pr != nil && review.TargetsRepository(v.pr.Base, v.pr.Repository, v.workspaceURL)
+}
+
+// canMerge reports whether the workspace merges the pull request, as pr merge does: it is for the workspace and of the workspace or a registered fork.
+func (v *prDetailView) canMerge() bool {
+	return v.targetsWorkspace() && v.isLocalPR()
+}
+
+// canClose reports whether the workspace closes the pull request, as pr close does: the own one, or one that it merges.
+func (v *prDetailView) canClose() bool {
+	return v.pr != nil && v.pr.Repository == v.workspaceURL || v.canMerge()
 }
 
 // isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks.

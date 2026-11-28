@@ -86,6 +86,9 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	setupTestDB(t)
 
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
 		Base: upstreamURL + "#branch:main",
@@ -189,6 +192,9 @@ func TestForkPRReadiness_authorOnly(t *testing.T) {
 func TestForkPRMerge_relativeHead(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 
 	// The upstream has a branch of the same name, which must not be merged.
 	pushBranch(t, alice, "feature")
@@ -241,6 +247,9 @@ func TestForkPRMerge_relativeHead(t *testing.T) {
 func TestForkPRClose_relativeHead(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
@@ -359,7 +368,10 @@ func TestRebaseStack_forkDependentRefused(t *testing.T) {
 // TestMergePR_mergedHeadRef_forkPR keys the merged ref by the adopted copy and points it at the fork's head tip.
 func TestMergePR_mergedHeadRef_forkPR(t *testing.T) {
 	setupTestDB(t)
-	alice, bob, upstreamURL, _ := forkPRFixture(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 	forkTip := fullRef(t, bob, "refs/heads/feature")
 
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
@@ -389,6 +401,9 @@ func TestMergePR_mergedHeadRef_forkPR(t *testing.T) {
 func TestForkPRClose_openFilterCollapsesAdopted(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
 	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)

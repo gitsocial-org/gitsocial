@@ -699,6 +699,9 @@ func TestForkMerge(t *testing.T) {
 			Head: cache.ToNullString(repoURL + "#branch:feature3"),
 		})
 
+		if err := gitmsg.AddFork(dir, forkURL); err != nil {
+			t.Fatalf("AddFork: %v", err)
+		}
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
 		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
 		if !mergeRes.Success {
@@ -728,6 +731,9 @@ func TestForkMerge(t *testing.T) {
 			Closes: cache.ToNullString("#commit:aabb11223344@gitmsg/pm"),
 		})
 
+		if err := gitmsg.AddFork(dir, forkURL); err != nil {
+			t.Fatalf("AddFork: %v", err)
+		}
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
 		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
 		if !mergeRes.Success {
@@ -762,6 +768,9 @@ func TestForkMerge(t *testing.T) {
 	})
 
 	t.Run("forkPR_commitFailed", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("uid 0 writes to a read-only directory, so chmod cannot make the copy commit fail")
+		}
 		dir := initTestRepo(t)
 		repoURL := "https://github.com/test/repo"
 		forkURL := "https://github.com/fork/cfail"
@@ -775,8 +784,21 @@ func TestForkMerge(t *testing.T) {
 			Head: cache.ToNullString(repoURL + "#branch:feature5"),
 		})
 
-		gitmsg.ResolveRepoURL(dir)
-		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
+		if err := gitmsg.AddFork(dir, forkURL); err != nil {
+			t.Fatalf("AddFork: %v", err)
+		}
+		// The object database is read-only, so the fork registration reads and the copy commit fails.
+		objects := filepath.Join(dir, ".git", "objects")
+		setMode := func(mode os.FileMode) {
+			_ = filepath.WalkDir(objects, func(path string, d os.DirEntry, err error) error {
+				if err == nil && d.IsDir() {
+					_ = os.Chmod(path, mode)
+				}
+				return nil
+			})
+		}
+		setMode(0o555)
+		t.Cleanup(func() { setMode(0o755) })
 
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
 		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
