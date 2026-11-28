@@ -1,0 +1,8 @@
+[
+  {"name":"a message","fn":"StateLive","in":{"message":"https://example.com/one#branch:main\n"},"want":true},
+  {"name":"an empty message is a tombstone","fn":"StateLive","in":{"message":""},"want":false},
+  {"name":"a message of spaces is a tombstone","fn":"StateLive","in":{"message":" \n\t\n"},"want":false},
+  {"name":"U+0085 is a space","fn":"StateLive","in":{"message":""},"want":false},
+  {"name":"U+00A0 is a space","fn":"StateLive","in":{"message":" "},"want":false},
+  {"name":"U+FEFF is no space","fn":"StateLive","in":{"message":"﻿"},"want":true}
+]

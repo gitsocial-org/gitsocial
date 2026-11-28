@@ -10,13 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -74,10 +74,10 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 	}
 	baseURL := siteURL + objstore.ArtifactsPrefix + version
 	// A release that its record marks as a prerelease does not become the latest.
-	record := findReleaseRecord(version)
-	prerelease := record != nil && record.Prerelease && record.RepoURL == gitmsg.ResolveRepoURL(workdir)
+	record := findReleaseRecord(gitmsg.ResolveRepoURL(workdir), version)
+	prerelease := record != nil && record.Prerelease
 	advanced, err := objstore.PushArtifactObjects(remoteURL, objstore.HelperEnvFromOS(), version, files, func(current string) bool {
-		return !prerelease && shouldAdvanceLatest(current, version)
+		return advancesLatest(current, version, prerelease)
 	})
 	if err != nil {
 		return result.Err[ArtifactPushResult]("UPLOAD_FAILED", err.Error())
@@ -115,8 +115,8 @@ func effectiveSiteURL(workdir, remote string) string {
 // missing record, a foreign-repo record, or an already-set URL is a silent
 // no-op. Returns whether the record was edited.
 func setRecordArtifactURL(workdir, version, baseURL string) (bool, error) {
-	item := findReleaseRecord(version)
-	if item == nil || item.RepoURL != gitmsg.ResolveRepoURL(workdir) {
+	item := findReleaseRecord(gitmsg.ResolveRepoURL(workdir), version)
+	if item == nil {
 		return false, nil
 	}
 	if item.ArtifactURL.String != "" {
@@ -130,55 +130,18 @@ func setRecordArtifactURL(workdir, version, baseURL string) (bool, error) {
 	return true, nil
 }
 
-// findReleaseRecord looks up the release record for a bare version, also
-// trying the conventional v-prefixed tag; nil when no record is cached.
-func findReleaseRecord(version string) *ReleaseItem {
-	if item, err := GetReleaseItemByTagOrVersion(version); err == nil {
+// findReleaseRecord returns the release record of a repository for a bare version or its v-prefixed tag, nil when no record is cached.
+func findReleaseRecord(repoURL, version string) *ReleaseItem {
+	if item, err := GetReleaseItemByTagOrVersion(repoURL, version); err == nil {
 		return item
 	}
-	if item, err := GetReleaseItemByTagOrVersion("v" + version); err == nil {
+	if item, err := GetReleaseItemByTagOrVersion(repoURL, "v"+version); err == nil {
 		return item
 	}
 	return nil
 }
 
-// shouldAdvanceLatest reports whether pushing version should rewrite
-// artifacts/latest.txt (current is its existing content, "" when absent):
-// prereleases never advance; a missing or unparsable current always does;
-// otherwise only a strictly newer version wins.
-func shouldAdvanceLatest(current, version string) bool {
-	parts, pre, ok := parseSemver(version)
-	if !ok || pre != "" {
-		return false
-	}
-	currentParts, _, currentOK := parseSemver(strings.TrimSpace(current))
-	if !currentOK {
-		return true
-	}
-	for i := range parts {
-		if parts[i] != currentParts[i] {
-			return parts[i] > currentParts[i]
-		}
-	}
-	return false
-}
-
-// parseSemver splits a bare semver string into its numeric parts and
-// prerelease suffix, without its build metadata; ok is false when the shape
-// is not `major.minor.patch[-suffix][+build]`.
-func parseSemver(v string) (parts [3]int, pre string, ok bool) {
-	v, _, _ = strings.Cut(v, "+")
-	base, pre, _ := strings.Cut(v, "-")
-	fields := strings.Split(base, ".")
-	if len(fields) != 3 {
-		return parts, "", false
-	}
-	for i, f := range fields {
-		n, err := strconv.Atoi(f)
-		if err != nil || n < 0 || f != strconv.Itoa(n) {
-			return parts, "", false
-		}
-		parts[i] = n
-	}
-	return parts, pre, true
+// advancesLatest reports whether the push of a version rewrites artifacts/latest.txt, whose content is current, "" when absent: resolve.LatestRelease names the pushed version over the current one, which keeps an equal version.
+func advancesLatest(current, version string, prerelease bool) bool {
+	return resolve.LatestRelease([]resolve.ReleaseVersion{{Version: strings.TrimSpace(current), Time: 1}, {Version: version, Prerelease: prerelease}}) == 1
 }

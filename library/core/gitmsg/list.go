@@ -12,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type ListData struct {
@@ -39,43 +40,48 @@ func itemRefPath(extension, name, memberRef string) string {
 		extension, name, itemsSubpath, hex.EncodeToString(h[:6]))
 }
 
-// EnumerateLists returns the name of each list of an extension whose _meta ref is live.
+// EnumerateLists returns the ID of each live list of an extension by resolve.Lists, in the order of the IDs.
 func EnumerateLists(workdir, extension string) ([]string, error) {
-	refs, err := git.ListRefs(workdir, fmt.Sprintf("%s/lists/", extension))
+	tips, err := ReadStateTips(workdir, fmt.Sprintf("refs/gitmsg/%s/lists/", extension))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("enumerate lists: %w", err)
 	}
-	prefix := fmt.Sprintf("%s/lists/", extension)
-	seen := make(map[string]struct{})
-	var names []string
-	for _, ref := range refs {
-		stripped := strings.TrimPrefix(ref, prefix)
-		if stripped == "" {
-			continue
-		}
-		// Every ref under lists/ is <name>/_meta or <name>/items/<h>, so the first segment is the name.
-		if i := strings.Index(stripped, "/"); i >= 0 {
-			stripped = stripped[:i]
-		}
-		if _, ok := seen[stripped]; ok {
-			continue
-		}
-		seen[stripped] = struct{}{}
-		if _, live := ReadStateRef(workdir, refPath(extension, stripped)); live {
-			names = append(names, stripped)
-		}
+	lists := resolve.Lists(tips)
+	names := make([]string, 0, len(lists))
+	for _, l := range lists {
+		names = append(names, l.ID)
 	}
 	return names, nil
 }
 
-// ReadList reads a list's metadata and its member set from the per-element refs.
+// ReadList reads a live list by resolve.Lists, its metadata and its members, from the per-element refs; nil when the list is not live.
 func ReadList(workdir, extension, name string) (*ListData, error) {
-	data := readListMetadata(workdir, extension, name)
-	if data == nil {
+	tips, err := ReadStateTips(workdir, fmt.Sprintf("refs/gitmsg/%s/lists/%s/", extension, name))
+	if err != nil {
+		return nil, fmt.Errorf("read list: %w", err)
+	}
+	// The prefix of the list admits one list.
+	lists := resolve.Lists(tips)
+	if len(lists) == 0 {
 		return nil, nil
 	}
-	data.Repositories = readListMembers(workdir, extension, name)
-	return data, nil
+	raw, err := json.Marshal(lists[0].Meta)
+	if err != nil {
+		return nil, fmt.Errorf("read list metadata: %w", err)
+	}
+	var data ListData
+	if err := json.Unmarshal(raw, &data); err != nil {
+		slog.Warn("list data JSON parse", "error", err, "extension", extension, "name", name)
+		return nil, nil
+	}
+	data.Repositories = lists[0].Members
+	return &data, nil
+}
+
+// ListMetaLive reports whether the _meta ref path of a list is live; on a file system that ignores case it also finds a list whose ID differs only in case.
+func ListMetaLive(workdir, extension, name string) bool {
+	_, live := ReadStateRef(workdir, refPath(extension, name))
+	return live
 }
 
 // WriteList writes the list's metadata; Repositories is stripped, since members live in per-element refs.
@@ -121,7 +127,15 @@ func RemoveListMember(workdir, extension, name, memberRef string) error {
 
 // DeleteList tombstones each live member ref of a list and then its _meta ref.
 func DeleteList(workdir, extension, name string) error {
-	for _, member := range readListMembers(workdir, extension, name) {
+	data, err := ReadList(workdir, extension, name)
+	if err != nil {
+		return err
+	}
+	var members []string
+	if data != nil {
+		members = data.Repositories
+	}
+	for _, member := range members {
 		if err := RemoveListMember(workdir, extension, name, member); err != nil {
 			return err
 		}
@@ -135,7 +149,11 @@ func DeleteList(workdir, extension, name string) error {
 // FindListAdditionTime finds when a member was added by reading the item-ref's commit timestamp.
 func FindListAdditionTime(workdir, extension, listName, targetURL string) (time.Time, string, bool) {
 	normalizedTarget := protocol.NormalizeURL(targetURL)
-	for _, memberRef := range readListMembers(workdir, extension, listName) {
+	data, err := ReadList(workdir, extension, listName)
+	if err != nil || data == nil {
+		return time.Time{}, "", false
+	}
+	for _, memberRef := range data.Repositories {
 		parts := strings.Split(memberRef, "#branch:")
 		if protocol.NormalizeURL(parts[0]) != normalizedTarget {
 			continue
@@ -155,52 +173,4 @@ func FindListAdditionTime(workdir, extension, listName, targetURL string) (time.
 		return commits[0].Timestamp, commits[0].Hash, true
 	}
 	return time.Time{}, "", false
-}
-
-// readListMetadata reads the metadata commit at the list's _meta ref, or nil when it does not resolve or is a tombstone.
-func readListMetadata(workdir, extension, name string) *ListData {
-	hash, err := git.ReadRef(workdir, refPath(extension, name))
-	if err != nil {
-		return nil
-	}
-	msg, err := git.GetCommitMessage(workdir, hash)
-	if err != nil {
-		slog.Debug("read list commit message", "error", err, "extension", extension, "name", name)
-		return nil
-	}
-	if strings.TrimSpace(msg) == "" {
-		return nil
-	}
-	var data ListData
-	if err := json.Unmarshal([]byte(strings.TrimSpace(msg)), &data); err != nil {
-		slog.Warn("list data JSON parse", "error", err, "extension", extension, "name", name)
-		return nil
-	}
-	return &data
-}
-
-// readListMembers returns the member refs for a list by reading every
-// per-element ref under <list>/items/.
-func readListMembers(workdir, extension, name string) []string {
-	prefix := fmt.Sprintf("%s/lists/%s%s", extension, name, itemsSubpath)
-	refs, err := git.ListRefs(workdir, prefix)
-	if err != nil || len(refs) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		hash, err := git.ReadRef(workdir, "refs/gitmsg/"+ref)
-		if err != nil {
-			continue
-		}
-		msg, err := git.GetCommitMessage(workdir, hash)
-		if err != nil {
-			continue
-		}
-		member := strings.TrimSpace(msg)
-		if member != "" {
-			out = append(out, member)
-		}
-	}
-	return out
 }

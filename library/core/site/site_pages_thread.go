@@ -210,6 +210,10 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	for i, it := range items {
 		ref := pageReplyRootRef(it.Msg)
 		if ref == "" {
+			// A release or memo message of another type is no item of its list (resolve.ItemType).
+			if ext := it.Msg.Ext; (ext == "release" || ext == "memo") && pageItemType(it) != ext {
+				continue
+			}
 			roots[it.Msg.Ext] = append(roots[it.Msg.Ext], it)
 			continue
 		}

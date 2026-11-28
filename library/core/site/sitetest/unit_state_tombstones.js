@@ -49,8 +49,8 @@ async function main() {
   man[L + "gone/items/1"] = state(lists, "b2", "https://example.com/orphan#branch:main");
   man[L + "bare/items/1"] = state(lists, "c1", "https://example.com/bare#branch:main");
   const summary = await GS.loadListsSummary(lists);
-  eq(summary.map((l) => l.id + ":" + l.count), ["social/bare:1", "social/team:2"], "a deleted list is in no result, and each count is of live members");
-  eq(summary.find((l) => l.id === "social/bare").meta, {}, "a list with no _meta ref keeps an empty metadata object");
+  eq(summary.map((l) => l.id + ":" + l.count), ["social/team:2"], "a deleted list and a list with no _meta ref are in no result, and each count is of live members");
+  eq(await GS.loadListDetail(lists, "social/bare"), null, "a list with no _meta ref is no list (GSR.lists)");
   const page = text((await GS.listsView(lists))[0]);
   ok(page.indexOf("Gone") === -1 && page.indexOf("gone") === -1, "the lists page does not show a deleted list", page);
   ok(page.indexOf("Team") !== -1 && page.indexOf("2 members") !== -1, "the lists page counts the live members", page);

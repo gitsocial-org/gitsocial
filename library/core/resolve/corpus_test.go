@@ -414,7 +414,113 @@ func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
 	adapters := corpusPMAdapters()
 	maps.Copy(adapters, corpusCoreAdapters())
 	maps.Copy(adapters, corpusReviewAdapters())
+	maps.Copy(adapters, corpusReleaseAdapters())
 	return adapters
+}
+
+// corpusReleaseAdapters maps the fn of a case of release, memo, state and search to the call of its Go function on the input.
+func corpusReleaseAdapters() map[string]func(json.RawMessage) (any, error) {
+	return map[string]func(json.RawMessage) (any, error){
+		"ItemType": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ext  string `json:"ext"`
+				Type string `json:"type"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return ItemType(in.Ext, in.Type), err
+		},
+		"LatestRelease": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Releases []ReleaseVersion `json:"releases"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LatestRelease(in.Releases), err
+		},
+		"AssetURL": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Base string `json:"base"`
+				Name string `json:"name"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return AssetURL(in.Base, in.Name), err
+		},
+		"TagBase": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Name string `json:"name"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return TagBase(in.Name), err
+		},
+		"CompareTags": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				A string `json:"a"`
+				B string `json:"b"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return CompareTags(in.A, in.B), err
+		},
+		"TagOrder": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Tags []struct {
+					Name string `json:"name"`
+					Time int64  `json:"time"`
+				} `json:"tags"`
+			}
+			err := json.Unmarshal(raw, &in)
+			names, times := make([]string, len(in.Tags)), make([]int64, len(in.Tags))
+			for i, tag := range in.Tags {
+				names[i], times[i] = tag.Name, tag.Time
+			}
+			out := make([]string, 0, len(names))
+			for _, i := range TagOrder(names, times) {
+				out = append(out, names[i])
+			}
+			return out, err
+		},
+		"Expired": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Labels []string `json:"labels"`
+				Today  string   `json:"today"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Expired(in.Labels, in.Today), err
+		},
+		"StateRef": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref string `json:"ref"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return StateRef(in.Ref), err
+		},
+		"StateLive": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Message string `json:"message"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return StateLive(in.Message), err
+		},
+		"Lists": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Tips []StateTip `json:"tips"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Lists(in.Tips), err
+		},
+		"Forks": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Tips []StateTip `json:"tips"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Forks(in.Tips), err
+		},
+		"ParseSearch": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Query string `json:"query"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return ParseSearch(in.Query), err
+		},
+	}
 }
 
 // corpusCoreAdapters maps the fn of a case of the rules of one message and of social to the call of its Go function on the input.
@@ -724,7 +830,7 @@ func TestResolve_pureImports(t *testing.T) {
 	allowed := []string{
 		"github.com/gitsocial-org/gitsocial/library/core/protocol",
 		"github.com/gitsocial-org/gitsocial/library/core/text",
-		"cmp", "errors", "maps", "math", "regexp", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf8",
+		"cmp", "encoding/json", "errors", "maps", "math", "regexp", "slices", "sort", "strconv", "strings", "time", "unicode", "unicode/utf8",
 	}
 	allowedVars := []string{"FixedFields"}
 	for _, f := range packageFiles(t, 0) {

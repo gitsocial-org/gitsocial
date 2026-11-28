@@ -266,3 +266,17 @@ func TestParseSearchQuery_dateFilters(t *testing.T) {
 		t.Errorf("Before = %v, want 2025-12-31", q.Before)
 	}
 }
+
+// TestParseSearchQuery_resolveGrammar: the cache reads the grammar of resolve.ParseSearch; a filter that only the site app applies and a filter in upper case stay text in their place, and a date that does not parse is no bound and no text.
+func TestParseSearchQuery_resolveGrammar(t *testing.T) {
+	q := parseSearchQuery("dark state:open @ada Type:issue after:2026-13-01 before:2026-11-28 commit:abc1234 labels:a,b mode")
+	if q.Terms != "dark state:open @ada Type:issue mode" {
+		t.Errorf("Terms = %q", q.Terms)
+	}
+	if q.After != nil || q.Before == nil || !q.Before.Equal(time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("After = %v, Before = %v, want no after bound and the start of 2026-11-28", q.After, q.Before)
+	}
+	if q.Hash != "abc1234" || q.Labels != "a,b" || q.Type != "" {
+		t.Errorf("Hash = %q, Labels = %q, Type = %q", q.Hash, q.Labels, q.Type)
+	}
+}

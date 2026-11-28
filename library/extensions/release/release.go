@@ -63,7 +63,7 @@ type EditReleaseOptions struct {
 // CI/CD lookups by tag.
 func CreateRelease(workdir, subject, body string, opts CreateReleaseOptions) Result[Release] {
 	if !opts.AllowDuplicate && opts.Tag != "" {
-		if existing, err := GetReleaseItemByTagOrVersion(opts.Tag); err == nil && existing != nil {
+		if existing, err := GetReleaseItemByTagOrVersion(gitmsg.ResolveRepoURL(workdir), opts.Tag); err == nil && existing != nil {
 			return result.Err[Release]("DUPLICATE",
 				fmt.Sprintf("release with tag %q already exists: pass --allow-duplicate", opts.Tag))
 		}
@@ -229,7 +229,7 @@ func GetSingleRelease(releaseRef string) Result[Release] {
 		}
 	}
 	// Fall back to tag or version match
-	if item, err := GetReleaseItemByTagOrVersion(releaseRef); err == nil {
+	if item, err := GetReleaseItemByTagOrVersion("", releaseRef); err == nil {
 		return result.Ok(ReleaseItemToRelease(*item))
 	}
 	if !errors.Is(hashErr, sql.ErrNoRows) {
@@ -312,7 +312,7 @@ func cacheReleaseFromCommit(workdir, repoURL, hash, branch string) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
-	if msg == nil || msg.Header.Ext != "release" {
+	if !isReleaseMessage(msg) {
 		return nil
 	}
 

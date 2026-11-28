@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestListTags reads a lightweight and an annotated tag with the author and date of each, in display order.
+// TestListTags reads a lightweight and an annotated tag with the author and date of each, in display order, and orders two tags of one version base newest first by the date of each.
 func TestListTags(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -42,22 +42,14 @@ func TestListTags(t *testing.T) {
 	if n, err := CountCommits(dir, tags[1].Commit, ""); err != nil || n != 1 {
 		t.Errorf("CountCommits of the history = %d, %v, want 1", n, err)
 	}
-}
-
-// TestTagOrder puts versions first and highest, a plain version before its pre-release, hash-suffix ties by date, and names last.
-func TestTagOrder(t *testing.T) {
-	t.Parallel()
-	names := []string{"nightly", "v1.2.0-rc.1", "v1.2.0", "v1.10.0", "v0.9.0.abcdef1", "v0.9.0.1234567", "build"}
-	times := []int64{0, 0, 0, 0, 100, 200, 0}
-	got := make([]string, 0, len(names))
-	for _, i := range TagOrder(names, times) {
-		got = append(got, names[i])
-	}
-	want := []string{"v1.10.0", "v1.2.0", "v1.2.0-rc.1", "v0.9.0.1234567", "v0.9.0.abcdef1", "nightly", "build"}
-	for i := range want {
-		if i >= len(got) || got[i] != want[i] {
-			t.Fatalf("order = %v, want %v", got, want)
+	for _, c := range []struct{ tag, date string }{{"v2.0.0.aaaaaaa", "@1700000000 +0000"}, {"v2.0.0.bbbbbbb", "@1800000000 +0000"}} {
+		ExecGit(dir, []string{"commit", "--allow-empty", "--date", c.date, "-m", c.tag})
+		if _, err := ExecGit(dir, []string{"tag", c.tag}); err != nil {
+			t.Fatalf("tag %s: %v", c.tag, err)
 		}
+	}
+	if tags, _ = ListTags(dir); len(tags) != 4 || tags[0].Name != "v2.0.0.bbbbbbb" || tags[1].Name != "v2.0.0.aaaaaaa" {
+		t.Errorf("tags = %+v, want the two tags of one version base newest first by date", tags)
 	}
 }
 

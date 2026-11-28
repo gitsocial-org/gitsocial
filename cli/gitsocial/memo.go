@@ -62,13 +62,14 @@ func newMemoStatusCmd() *cobra.Command {
 			projectInit := gitmsg.IsExtInitialized(cfg.WorkDir, memoExt)
 			personalPath, _ := settings.PersonalRepoPath()
 			sessionDir, _ := memo.SessionDir()
-			sessions := memo.ListSessions(gitmsg.ResolveRepoURL(cfg.WorkDir))
+			today := time.Now().UTC().Format(time.DateOnly)
+			sessions := memo.ListSessions(gitmsg.ResolveRepoURL(cfg.WorkDir), today)
 			inherits := memo.InheritsStatus(cfg.WorkDir)
 
 			counts := map[string]int{}
 			tiers := []memo.Tier{memo.TierSession, memo.TierPersonal, memo.TierProject}
 			for _, t := range tiers {
-				res := memo.ListMemos(cfg.WorkDir, memo.ListOptions{Tier: t})
+				res := memo.ListMemos(cfg.WorkDir, memo.ListOptions{Tier: t, Today: today})
 				if res.Success {
 					counts[string(t)] = len(res.Data)
 				}
@@ -219,7 +220,7 @@ printed.`,
 			if cfg != nil {
 				workspaceURL = gitmsg.ResolveRepoURL(cfg.WorkDir)
 			}
-			res := memo.ListSessions(workspaceURL)
+			res := memo.ListSessions(workspaceURL, time.Now().UTC().Format(time.DateOnly))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -592,6 +593,7 @@ reasons, need --include-external.`,
 				IncludeExternal: includeExternal,
 				Labels:          text.SplitCSV(labels),
 				Limit:           limit,
+				Today:           time.Now().UTC().Format(time.DateOnly),
 			})
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())

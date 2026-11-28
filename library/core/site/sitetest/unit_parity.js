@@ -225,7 +225,7 @@ console.log("=== parity invariant: the sidebar counts are the rows the app's lis
     milestones: cards(GS.milestonesBody(of("pm"))),
     sprints: cards(GS.sprintsBody(of("pm"))),
     prs: cards(GS.filteredListView(of("review").filter((it) => GS.laneType(it, "review") === "pull-request"), (it) => GS.prCard(it), "prs", GS.PR_STATES, "")),
-    releases: of("release").filter((it) => it.header.type === "release").length,
+    releases: of("release").filter((it) => GS.laneType(it, "release") === "release").length,
     memos: of("memo").length,
   };
   eq(JSON.stringify(got), JSON.stringify(FIX.itemCounts.expect), "the manifest's counts are the rows each list opens on");
@@ -404,13 +404,5 @@ for (const c of FIX.typeGlyphs) eq(GS.typeGlyph({ header: { type: c.type, state:
 for (const c of FIX.safeLines) eq(GS.safeLine(c.in, c.limit), c.out, "safe line: " + JSON.stringify(c.in));
 for (const [kind, phrase] of Object.entries(FIX.newItemPhrases)) eq(GS.newItemPhrase(kind), phrase, "new item phrase: " + kind);
 
-console.log("=== parity invariant: tag display order ===");
-(async () => {
-  for (const c of FIX.tagOrder) {
-    const tags = c.tags.map((t) => ({ name: t.name, sha: "" })).sort(GS.compareTagsDesc);
-    const dates = new Map(c.tags.map((t) => [t.name, { time: t.time }]));
-    eq(JSON.stringify((await GS.orderTagTies(null, tags, dates)).map((t) => t.name)), JSON.stringify(c.expect), c.name + ": tag order");
-  }
-  console.log("\n" + pass + " passed, " + fail + " failed");
-  process.exit(fail ? 1 : 0);
-})();
+console.log("\n" + pass + " passed, " + fail + " failed");
+process.exit(fail ? 1 : 0);

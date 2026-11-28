@@ -174,16 +174,6 @@ const searchExt = {
   ],
   review: [], social: [], release: [], memo: [],
 };
-// parseSearchFilters extraction
-const pf = GS.parseSearchFilters("hash:abc1234 after:2026-01-01 before:2026-12-31 dark");
-eq(pf.hashes, ["abc1234"], "hash: filter extracted");
-eq(pf.terms, "dark", "free text kept after stripping typed filters");
-ok(pf.dateFrom !== null && pf.dateTo !== null, "after:/before: bounds parsed");
-// bare hex token becomes a hash prefix
-eq(GS.parseSearchFilters("abc1234").hashes, ["abc1234"], "bare 7-40 hex token becomes a hash prefix");
-eq(GS.parseSearchFilters("abc").hashes, [], "a <7-char token is NOT treated as a hash");
-// strict date format: an invalid date is not a bound (stays literal)
-ok(GS.parseSearchFilters("after:2026-13-40").dateFrom === null, "invalid strict date rejected (not a bound)");
 // hash search surfaces the matching item prominently (first)
 let hs = GS.searchItemsFaceted("hash:abc1234", searchExt);
 eq(hs.total, 1, "hash:abc1234 matches one item");

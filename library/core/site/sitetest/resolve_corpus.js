@@ -121,6 +121,18 @@ function adapters(GSR) {
     Anchor: (i) => GSR.anchor(i.fields),
     DiffLineKeys: (i) => GSR.diffLineKeys(i.old, i.new),
     Suggestion: (i) => GSR.suggestion(i.body),
+    ItemType: (i) => GSR.itemType(i.ext, i.type),
+    LatestRelease: (i) => GSR.latestRelease(i.releases),
+    AssetURL: (i) => GSR.assetURL(i.base, i.name),
+    TagBase: (i) => GSR.tagBase(i.name),
+    CompareTags: (i) => GSR.compareTags(i.a, i.b),
+    TagOrder: (i) => GSR.tagOrder(i.tags.map((t) => t.name), i.tags.map((t) => t.time)).map((k) => i.tags[k].name),
+    Expired: (i) => GSR.expired(i.labels, i.today),
+    StateRef: (i) => GSR.stateRef(i.ref),
+    StateLive: (i) => GSR.stateLive(i.message),
+    Lists: (i) => GSR.lists(i.tips),
+    Forks: (i) => GSR.forks(i.tips),
+    ParseSearch: (i) => GSR.parseSearch(i.query),
   };
 }
 

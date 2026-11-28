@@ -1,0 +1,18 @@
+[
+  {"name":"1.10 before 1.9","fn":"CompareTags","in":{"a":"v1.10.0","b":"v1.9.0"},"want":-1},
+  {"name":"1.9 after 1.10","fn":"CompareTags","in":{"a":"v1.9.0","b":"v1.10.0"},"want":1},
+  {"name":"a plain version before its prerelease","fn":"CompareTags","in":{"a":"v1.0.0","b":"v1.0.0-rc.1"},"want":-1},
+  {"name":"two prereleases by name: beta.1 before beta.10","fn":"CompareTags","in":{"a":"v2.0.0-beta.1","b":"v2.0.0-beta.10"},"want":-1},
+  {"name":"two prereleases by name: beta before rc","fn":"CompareTags","in":{"a":"v2.0.0-rc.1","b":"v2.0.0-beta.1"},"want":1},
+  {"name":"build metadata is a suffix","fn":"CompareTags","in":{"a":"v1.0.0+build","b":"v1.0.0"},"want":1},
+  {"name":"at one version, the tag with no v first","fn":"CompareTags","in":{"a":"v1.0.0","b":"1.0.0"},"want":1},
+  {"name":"a hash suffix is not a suffix of the version","fn":"CompareTags","in":{"a":"v1.2.3.abcdef0","b":"v1.2.3"},"want":1},
+  {"name":"a missing part reads as 0","fn":"CompareTags","in":{"a":"v1","b":"v1.0"},"want":-1},
+  {"name":"a version before a name","fn":"CompareTags","in":{"a":"nightly","b":"v1.0"},"want":1},
+  {"name":"names from the highest","fn":"CompareTags","in":{"a":"alpha","b":"zeta"},"want":1},
+  {"name":"names by bytes: upper case after lower case from the highest","fn":"CompareTags","in":{"a":"Beta","b":"alpha"},"want":1},
+  {"name":"names by code point above U+E000","fn":"CompareTags","in":{"a":"","b":"😀"},"want":1},
+  {"name":"equal names","fn":"CompareTags","in":{"a":"v1.0","b":"v1.0"},"want":0},
+  {"name":"two v are no version","fn":"CompareTags","in":{"a":"vv1","b":"x"},"want":1},
+  {"name":"a trailing dot is a suffix","fn":"CompareTags","in":{"a":"v1.","b":"v1"},"want":1}
+]

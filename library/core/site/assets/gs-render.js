@@ -4090,7 +4090,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       releases = new Map();
       for (const it of items) {
         const tag = it.header.tag || "";
-        if ((it.header.type || "") === "release" && tag && !releases.has(tag)) releases.set(tag, it);
+        if (laneType(it, "release") === "release" && tag && !releases.has(tag)) releases.set(tag, it);
       }
       for (const name of heads.keys()) addReleaseChip(name);
     }).catch(() => { /* the chips are best-effort; the list already painted */ });

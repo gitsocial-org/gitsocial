@@ -214,14 +214,14 @@ Inline prefixes, in the order the parser reads them:
 | `hash:<prefix>` | commit hash prefix |
 | `commit:<prefix>` | commit hash prefix, the long form of `hash:` |
 | `list:<name>` | list name or ID |
-| `after:<YYYY-MM-DD>` | items after the date |
-| `before:<YYYY-MM-DD>` | items before the date |
+| `after:<YYYY-MM-DD>` | items from the start of the date, UTC |
+| `before:<YYYY-MM-DD>` | items up to the start of the date, UTC |
 | `assignee:<email>` | assignee email, or a part of it; implies `type:issue` |
 | `reviewer:<email>` | reviewer email, or a part of it; implies `type:pr` |
 | `label:<name>` | a label, without case; a comma-separated list matches any |
 | `labels:<name>` | the same as `label:`, the name of the flag |
 
-A token with any other prefix is text, not a filter: `state:open` searches for "state:open". Any space character ends a value.
+A token with any other prefix is text, not a filter: `state:open` searches for "state:open", and `@ada` for "@ada". A prefix is a filter only in lower case, so `Type:issue` is text. An `after:` or `before:` date that does not parse gives no bound and is not text. Any space character ends a value.
 
 ### gitsocial show
 

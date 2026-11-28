@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -141,6 +142,7 @@ func (v *memosView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				ShowEmail:    v.showEmail,
 				UserEmail:    v.userEmail,
 				WorkspaceURL: m.workspaceURL,
+				Today:        m.today,
 			})
 		}
 		v.cardList.SetItems(items)
@@ -423,6 +425,7 @@ func (v *memosView) defaultCreateTier() string {
 type memosLoadedMsg struct {
 	memos        []memo.Memo
 	workspaceURL string
+	today        string
 	err          error
 }
 
@@ -439,7 +442,7 @@ func (v *memosView) loadMemos() tea.Cmd {
 	return func() tea.Msg {
 		_, _ = client.SyncWorkspaceLocal(workdir)
 		_ = memo.SyncAllTierReposToCache(workdir)
-		opts := memo.ListOptions{IncludeSessions: "all"}
+		opts := memo.ListOptions{IncludeSessions: "all", Today: time.Now().UTC().Format(time.DateOnly)}
 		switch variant {
 		case variantProject:
 			opts.Tier = memo.TierProject
@@ -458,6 +461,7 @@ func (v *memosView) loadMemos() tea.Cmd {
 		return memosLoadedMsg{
 			memos:        res.Data,
 			workspaceURL: gitmsg.ResolveRepoURL(workdir),
+			today:        opts.Today,
 		}
 	}
 }

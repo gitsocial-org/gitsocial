@@ -93,6 +93,8 @@ Labels are the core `<scope>/<value>` field ([GITMSG.md §1.7](../specs/GITMSG.m
 ## Reference
 
 - Versions follow [GITMSG.md §1.5](../specs/GITMSG.md#15-versioning) and labels [§1.7](../specs/GITMSG.md#17-labels).
+- A memo message with no `type` is a memo, and a message of another type on the memo branch is not listed.
+- A memo is expired from the day after the date of its `expires/` label, by the UTC date. The first ten characters after the prefix are the date, the prefix is in lower case, and a value that is no date never expires. The TUI marks an expired memo with the same rule.
 - `memo list` sorts by tier, then by `priority/` rank, then newest first. It excludes these memos:
 
   | Excluded | Show them with |

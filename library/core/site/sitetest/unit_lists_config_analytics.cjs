@@ -1,17 +1,10 @@
 // unit_lists_config_analytics.cjs - DOM-free core units across three areas:
-//  - lists: parseListRef, enumerateLists, listMemberRef
+//  - lists: enumerateLists, listMemberRef
 //  - config: jsonCommitMessage parsing
-//  - analytics: commitsByMonth, extensionStats, latestReleaseVersion
+//  - analytics: commitsByMonth, extensionStats
 const GS = require('../assets/gs-core.js');
 let pass=0, fail=0;
 function eq(name, got, want){ const a=JSON.stringify(got), b=JSON.stringify(want); if(a===b){pass++;} else {fail++; console.log("FAIL",name,"\n got",a,"\n want",b);} }
-
-// parseListRef
-eq("meta", GS.parseListRef("refs/gitmsg/social/lists/team/_meta"), {ext:"social",name:"team",kind:"meta",hash:""});
-eq("item", GS.parseListRef("refs/gitmsg/social/lists/team/items/abcdef"), {ext:"social",name:"team",kind:"item",hash:"abcdef"});
-eq("legacy", GS.parseListRef("refs/gitmsg/social/lists/team"), {ext:"social",name:"team",kind:"meta",hash:""});
-eq("nonlist", GS.parseListRef("refs/gitmsg/social/config"), null);
-eq("head", GS.parseListRef("refs/heads/main"), null);
 
 // enumerateLists
 const man = {
@@ -61,19 +54,6 @@ eq("prs", st.prs, {open:1,merged:1,closed:1,total:3});
 eq("releases", st.releases, 2);
 eq("posts", st.posts, 2);
 eq("memos", st.memos, 1);
-
-// latestReleaseVersion
-eq("lrv-ver", GS.latestReleaseVersion([{header:{type:"release",version:"1.2.0"},effectiveTime:1},{header:{type:"release",version:"1.3.0"},effectiveTime:2}]), "v1.3.0");
-eq("lrv-tag", GS.latestReleaseVersion([{header:{type:"release",tag:"nightly"},effectiveTime:5}]), "nightly");
-eq("lrv-none", GS.latestReleaseVersion([]), "");
-// The latest release is the highest stable version by number, not the newest by time.
-const rel = (version, time, extra) => ({ header: Object.assign({ type: "release", version }, extra || {}), effectiveTime: time });
-eq("lrv-suffix", GS.latestReleaseVersion([rel("1.3.0", 1), rel("1.4.0-beta.1", 2)]), "v1.3.0");
-eq("lrv-field", GS.latestReleaseVersion([rel("1.3.0", 1), rel("1.4.0", 2, { prerelease: "true" })]), "v1.3.0");
-eq("lrv-old-line", GS.latestReleaseVersion([rel("1.10.0", 1), rel("1.9.1", 2)]), "v1.10.0");
-eq("lrv-build", GS.latestReleaseVersion([rel("1.3.0", 2), rel("1.4.0+build.5", 1)]), "v1.4.0+build.5");
-eq("lrv-only-pre", GS.latestReleaseVersion([rel("1.0.0-rc.1", 1)]), "");
-eq("lrv-no-version", GS.latestReleaseVersion([rel("1.3.0", 1), { header: { type: "release", tag: "nightly" }, effectiveTime: 9 }]), "v1.3.0");
 
 // forkRefNames (manifest fork refs, valid shas only, sorted)
 const fman = {

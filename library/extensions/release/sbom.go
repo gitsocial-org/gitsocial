@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -337,7 +338,10 @@ func GetSBOMSummary(workdir, repoURL, version, sbomFilename, artifactURL string)
 
 // fetchSBOMHTTP downloads an SBOM file from artifactURL/filename.
 func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
-	url := strings.TrimRight(artifactURL, "/") + "/" + filename
+	url := resolve.AssetURL(artifactURL, filename)
+	if url == "" {
+		return nil, fmt.Errorf("artifact-url %q is not an http or https URL", artifactURL)
+	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Get(url)
 	if err != nil {

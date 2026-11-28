@@ -1,10 +1,10 @@
 comment-block-css	39
-comment-block-go	410
+comment-block-go	408
 comment-block-html	4
 comment-block-js	124
 comment-heavy	0
 confidence	2
-emdash	497
+emdash	496
 error-shape	0
 flag-help	0
 func-comment	0

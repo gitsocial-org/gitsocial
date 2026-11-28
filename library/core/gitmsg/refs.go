@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type UnpushedCounts struct {
@@ -218,7 +219,22 @@ func ReadStateRef(workdir, ref string) (string, bool) {
 	if err != nil {
 		return tip, false
 	}
-	return tip, strings.TrimSpace(msg) != ""
+	return tip, resolve.StateLive(msg)
+}
+
+// ReadStateTips reads each state ref under a prefix with the message of its tip, in the order of the ref names, in one for-each-ref; a tip that cannot be read fails the read.
+func ReadStateTips(workdir, prefix string) ([]resolve.StateTip, error) {
+	out, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname)%00%(contents)%00", prefix})
+	if err != nil {
+		return nil, fmt.Errorf("read state refs %s: %w", prefix, err)
+	}
+	// A message has no NUL, so the fields alternate: a ref name after the newline of the record before it, then its message.
+	fields := strings.Split(out.Stdout, "\x00")
+	var tips []resolve.StateTip
+	for i := 0; i+1 < len(fields); i += 2 {
+		tips = append(tips, resolve.StateTip{Ref: strings.TrimPrefix(fields[i], "\n"), Message: fields[i+1]})
+	}
+	return tips, nil
 }
 
 // AddStateRef writes message to a state ref that is not live, on top of its tombstone, and reports whether it wrote.

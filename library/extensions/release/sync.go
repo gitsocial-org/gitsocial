@@ -8,6 +8,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the release branch.
@@ -39,10 +40,15 @@ func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
 	cache.SyncEditExtensionFields(editKeys)
 }
 
+// isReleaseMessage reports whether a message is a release or an edit: an edit takes the type of its original, and a first version is a release by resolve.ItemType.
+func isReleaseMessage(msg *protocol.Message) bool {
+	return msg != nil && msg.Header.Ext == "release" && (msg.Header.Fields["edits"] != "" || resolve.ItemType("release", msg.Header.Fields["type"]) == "release")
+}
+
 // processReleaseCommit handles a single commit for release extension processing.
 func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
 	// GITMSG.md 3.4: gitmsg/release is the only branch scanned for release messages.
-	if branch != ReleaseBranch || msg == nil || msg.Header.Ext != "release" {
+	if branch != ReleaseBranch || !isReleaseMessage(msg) {
 		return
 	}
 

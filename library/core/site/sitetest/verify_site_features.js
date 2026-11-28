@@ -264,7 +264,6 @@ async function main() {
   const gtags = await GS.listTags(GS.newContext(BASE));
   const gnames = gtags.map((t) => t.name);
   ok("versioned tag sorts before its pre-release-ish sibling (v1.0 < v1.0-light)", gnames.indexOf("v1.0") >= 0 && gnames.indexOf("v1.0-light") >= 0 && gnames.indexOf("v1.0") < gnames.indexOf("v1.0-light"), gnames.join(","));
-  ok("compareTagsDesc orders highest version first, non-version last", JSON.stringify(["v1.2", "v1.10", "v1.0", "zeta", "alpha"].map((n) => ({ name: n })).sort(GS.compareTagsDesc).map((t) => t.name)) === JSON.stringify(["v1.10", "v1.2", "v1.0", "zeta", "alpha"]));
 
   // ---- annotated tag signature stripped, "signed" note stands in ----
   const strip = GS.stripSignatureBlock("Real notes\n\n-----BEGIN PGP SIGNATURE-----\nZm9v\n-----END PGP SIGNATURE-----\n");

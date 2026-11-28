@@ -56,8 +56,9 @@ func CreateList(workdir, listID, name string) Result[List] {
 		return failure[List]("INVALID_LIST_ID", "list ID must match [a-zA-Z0-9_-]{1,40}")
 	}
 
+	// The write path can reach a list whose ID differs only in case, on a file system that ignores case.
 	existing, _ := gitmsg.ReadList(workdir, socialExtension, listID)
-	if existing != nil {
+	if existing != nil || gitmsg.ListMetaLive(workdir, socialExtension, listID) {
 		return failure[List]("LIST_EXISTS", "list '"+listID+"' already exists")
 	}
 

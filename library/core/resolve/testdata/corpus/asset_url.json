@@ -1,0 +1,15 @@
+[
+  {"name":"one trailing slash","fn":"AssetURL","in":{"base":"https://dl.example.com/v1/","name":"a.tar.gz"},"want":"https://dl.example.com/v1/a.tar.gz"},
+  {"name":"two trailing slashes","fn":"AssetURL","in":{"base":"https://dl.example.com/v1//","name":"a.tar.gz"},"want":"https://dl.example.com/v1/a.tar.gz"},
+  {"name":"no trailing slash","fn":"AssetURL","in":{"base":"https://dl.example.com/v1","name":"a.tar.gz"},"want":"https://dl.example.com/v1/a.tar.gz"},
+  {"name":"a javascript URL is no link","fn":"AssetURL","in":{"base":"javascript:alert(1)","name":"a.tar.gz"},"want":""},
+  {"name":"a data URL is no link","fn":"AssetURL","in":{"base":"data:text/html,x","name":"a.tar.gz"},"want":""},
+  {"name":"an ftp URL is no link","fn":"AssetURL","in":{"base":"ftp://dl.example.com","name":"a.tar.gz"},"want":""},
+  {"name":"no scheme is no link","fn":"AssetURL","in":{"base":"dl.example.com/v1","name":"a.tar.gz"},"want":""},
+  {"name":"a query stays before the name","fn":"AssetURL","in":{"base":"https://dl.example.com/get?token=1","name":"a.tar.gz"},"want":"https://dl.example.com/get?token=1/a.tar.gz"},
+  {"name":"a path from the root","fn":"AssetURL","in":{"base":"/artifacts/1.0.0","name":"a.tar.gz"},"want":"/artifacts/1.0.0/a.tar.gz"},
+  {"name":"a scheme in upper case","fn":"AssetURL","in":{"base":"HTTPS://dl.example.com/v1","name":"a.tar.gz"},"want":"HTTPS://dl.example.com/v1/a.tar.gz"},
+  {"name":"http","fn":"AssetURL","in":{"base":"http://localhost:8080/artifacts/1.0.0","name":"SHA256SUMS"},"want":"http://localhost:8080/artifacts/1.0.0/SHA256SUMS"},
+  {"name":"no artifact-url","fn":"AssetURL","in":{"base":"","name":"a.tar.gz"},"want":""},
+  {"name":"an artifact-url of slashes alone","fn":"AssetURL","in":{"base":"//","name":"a.tar.gz"},"want":""}
+]

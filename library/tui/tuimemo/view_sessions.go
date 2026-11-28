@@ -4,6 +4,7 @@ package tuimemo
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
@@ -65,7 +66,7 @@ func (v *sessionsView) Activate(state *tuicore.State) tea.Cmd {
 // the previous selection across data reloads (activation, push/fetch, gc).
 func (v *sessionsView) reload() {
 	prev := v.cursor
-	res := memo.ListSessions(gitmsg.ResolveRepoURL(v.workdir))
+	res := memo.ListSessions(gitmsg.ResolveRepoURL(v.workdir), time.Now().UTC().Format(time.DateOnly))
 	if res.Success {
 		v.sessions = res.Data
 	}

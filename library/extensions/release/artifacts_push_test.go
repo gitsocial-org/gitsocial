@@ -13,40 +13,51 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
-func TestShouldAdvanceLatest(t *testing.T) {
-	tests := []struct {
-		name    string
-		current string
-		version string
-		want    bool
-	}{
-		{"missing current", "", "1.0.0", true},
-		{"unparsable current", "not-a-version", "1.0.0", true},
-		{"newer patch", "1.4.1", "1.4.2", true},
-		{"newer minor with two digits", "1.9.0", "1.10.0", true},
-		{"newer major", "1.9.9", "2.0.0", true},
-		{"older", "1.4.2", "1.4.1", false},
-		{"equal", "1.4.2", "1.4.2", false},
-		{"prerelease never advances", "1.4.2", "2.0.0-rc1", false},
-		{"prerelease over missing never advances", "", "1.0.0-beta.1", false},
-		{"unparsable pushed version", "1.0.0", "latest", false},
-		{"current with trailing newline", "1.4.1\n", "1.4.2", true},
-		{"build metadata is ignored", "1.4.1", "1.4.2+build.5", true},
-		{"equal apart from build metadata", "1.4.2+a", "1.4.2+b", false},
-	}
-	for _, tt := range tests {
+// advanceCases are the contents of latest.txt and the pushed versions of the latest rule.
+var advanceCases = []struct {
+	name    string
+	current string
+	version string
+	want    bool
+}{
+	{"missing current", "", "1.0.0", true},
+	{"unparsable current", "not-a-version", "1.0.0", true},
+	{"newer patch", "1.4.1", "1.4.2", true},
+	{"newer minor with two digits", "1.9.0", "1.10.0", true},
+	{"newer major", "1.9.9", "2.0.0", true},
+	{"older", "1.4.2", "1.4.1", false},
+	{"equal", "1.4.2", "1.4.2", false},
+	{"prerelease never advances", "1.4.2", "2.0.0-rc1", false},
+	{"prerelease over missing never advances", "", "1.0.0-beta.1", false},
+	{"unparsable pushed version", "1.0.0", "latest", false},
+	{"current with trailing newline", "1.4.1\n", "1.4.2", true},
+	{"build metadata is ignored", "1.4.1", "1.4.2+build.5", true},
+	{"equal apart from build metadata", "1.4.2+a", "1.4.2+b", false},
+	{"an empty prerelease suffix never advances", "1.0.0", "2.0.0-", false},
+}
+
+// TestAdvancesLatest: the artifact writer advances latest.txt to a higher stable version through resolve.LatestRelease, and never to a release that its record marks as a prerelease.
+func TestAdvancesLatest(t *testing.T) {
+	for _, tt := range advanceCases {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := shouldAdvanceLatest(tt.current, tt.version); got != tt.want {
-				t.Errorf("shouldAdvanceLatest(%q, %q) = %v, want %v", tt.current, tt.version, got, tt.want)
+			if got := advancesLatest(tt.current, tt.version, false); got != tt.want {
+				t.Errorf("advancesLatest(%q, %q) = %v, want %v", tt.current, tt.version, got, tt.want)
 			}
 		})
+	}
+	if advancesLatest("1.0.0", "2.0.0", true) || advancesLatest("", "2.0.0", true) {
+		t.Error("a release with the prerelease mark advanced latest.txt")
 	}
 }
 
@@ -158,7 +169,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 	if body, _ := stub.object("bucket/repo/artifacts/latest.txt"); body != "1.0.0\n" {
 		t.Errorf("latest.txt = %q, want %q", body, "1.0.0\n")
 	}
-	item, err := GetReleaseItemByTagOrVersion("1.0.0")
+	item, err := GetReleaseItemByTagOrVersion("", "1.0.0")
 	if err != nil {
 		t.Fatalf("GetReleaseItemByTagOrVersion: %v", err)
 	}
@@ -254,6 +265,46 @@ func TestPushArtifacts_prereleaseRecordKeepsLatest(t *testing.T) {
 	}
 	if body, _ := stub.object("bucket/repo/artifacts/latest.txt"); body != "1.0.0\n" {
 		t.Errorf("latest.txt = %q, want the stable 1.0.0", body)
+	}
+}
+
+// TestPushArtifacts_recordOfAnotherRepository: a newer prerelease record of a followed repository under the same tag neither keeps latest.txt nor gets the artifact-url, and the artifact names of a followed record are not the list of the workspace.
+func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	stub := &artifactStub{objs: map[string][]byte{}}
+	srv := httptest.NewServer(stub)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	git.ExecGit(workdir, []string{"remote", "add", "site", "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/bucket/repo"})
+	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
+	const followed = "https://example.com/other/repo"
+	for _, gc := range []git.Commit{
+		{Hash: "f0220000000a", Message: "v1.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v1.0.0\"; version=\"1.0.0\"; prerelease=\"true\"; v=\"0.1.0\""},
+		{Hash: "f0220000000b", Message: "v3.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v3.0.0\"; version=\"3.0.0\"; artifacts=\"other.tar.gz\"; artifact-url=\"https://dl.example.com/other\"; v=\"0.1.0\""},
+	} {
+		gc.Author, gc.Email, gc.Timestamp = "Bob", "bob@example.com", time.Unix(4000000000, 0)
+		if err := cache.InsertCommits([]cache.Commit{{Hash: gc.Hash, RepoURL: followed, Branch: ReleaseBranch, AuthorName: gc.Author, AuthorEmail: gc.Email, Message: gc.Message, Timestamp: gc.Timestamp}}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		processReleaseCommit(gc, protocol.ParseMessage(gc.Message), followed, ReleaseBranch)
+	}
+	if list := ListArtifacts(workdir, "3.0.0"); list.Success {
+		t.Errorf("ListArtifacts() = %+v, want no artifacts: the record of another repository is not read", list.Data)
+	}
+	if exp := ExportArtifact(workdir, gitmsg.ResolveRepoURL(workdir), "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
+		t.Errorf("ExportArtifact() = %+v, want NOT_FOUND: the record of another repository is not read", exp)
+	}
+	res := PushArtifacts(workdir, "1.0.0", []string{writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")}, "site")
+	if !res.Success {
+		t.Fatalf("PushArtifacts: %s", res.Error.Message)
+	}
+	if !res.Data.LatestAdvanced || res.Data.RecordUpdated {
+		t.Errorf("push = %+v, want latest.txt advanced and no record edited", res.Data)
+	}
+	if item, err := GetReleaseItem(followed, "f0220000000a", ReleaseBranch); err != nil || item.ArtifactURL.String != "" {
+		t.Errorf("record of the followed repository = %+v, %v, want no artifact-url", item, err)
 	}
 }
 

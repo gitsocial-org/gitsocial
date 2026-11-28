@@ -188,7 +188,7 @@ func TestSessionCommands_noHomeDirectory(t *testing.T) {
 	setupTestDB(t)
 	homelessEnv(t)
 
-	if res := ListSessions(""); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {
+	if res := ListSessions("", ""); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {
 		t.Errorf("ListSessions() without a home directory = %+v, want SESSION_DIR_FAILED", res)
 	}
 	if res := GCSession("homeless"); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {

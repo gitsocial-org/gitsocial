@@ -31,7 +31,7 @@ const (
 	sitePagesManifestKey = ".gitsocial/site/pages.json"
 	// sitePagesVersion is the page layer's schema version; bump it when a page
 	// head or its sealed markup changes.
-	sitePagesVersion = 64
+	sitePagesVersion = 65
 	// sitePagesListSize is one list page's entry count.
 	sitePagesListSize = 100
 	// sitePagesFeedSize is the Atom feeds' entry count.
@@ -684,7 +684,7 @@ func incrementalSitePages(client *objstore.Client, prefix string, site sitePageS
 	return commits.Pending || sitePagesFilesPending(manifest), nil
 }
 
-// siteItemCounts counts the open items per app list: issues and pull requests in state open, milestones open and sprints planned, active or open, each merged as the app's dedupePmGroups merges them; releases and memos count whole. A review message with no type is a pull request (resolve.DefaultType), and a release counts only with its literal type, as the app's lists filter.
+// siteItemCounts counts the open items per app list: issues and pull requests in state open, milestones open and sprints planned, active or open, each merged as the app's dedupePmGroups merges them; releases and memos count whole. A review or release message with no type takes the default type of its extension (resolve.ItemType), as the app's lists read it.
 func siteItemCounts(roots map[string][]*sitePageItem) map[string]int {
 	counts := map[string]int{"issues": 0, "milestones": 0, "sprints": 0, "prs": 0, "releases": 0, "memos": 0}
 	groups := map[string]*sitePageItem{}
@@ -704,7 +704,7 @@ func siteItemCounts(roots map[string][]*sitePageItem) map[string]int {
 				if resolve.IsOpen(t, state) {
 					counts[map[string]string{"pm": "issues", "review": "prs"}[ext]]++
 				}
-			case ext == "release" && pageItemField(it, "type") == "release":
+			case ext == "release" && t == "release":
 				counts["releases"]++
 			case ext == "memo":
 				counts["memos"]++

@@ -8,6 +8,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
 
@@ -102,10 +103,15 @@ func indexCommits(repoURL, branch string, commits []git.Commit) error {
 	return nil
 }
 
+// isMemoMessage reports whether a message is a memo or an edit: an edit takes the type of its original, and a first version is a memo by resolve.ItemType.
+func isMemoMessage(msg *protocol.Message) bool {
+	return msg != nil && msg.Header.Ext == "memo" && (msg.Header.Fields["edits"] != "" || resolve.ItemType("memo", msg.Header.Fields["type"]) == "memo")
+}
+
 // processMemoCommit handles a single commit for memo extension processing.
 func processMemoCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
 	// GITMSG.md 3.4: gitmsg/memo is the only branch scanned for memo messages.
-	if branch != MemoBranch || msg == nil || msg.Header.Ext != "memo" {
+	if branch != MemoBranch || !isMemoMessage(msg) {
 		return
 	}
 	cache.ProcessVersionFromHeader(msg, gc.Hash, repoURL, branch)

@@ -1,0 +1,13 @@
+[
+  {"name":"a dot and seven hex characters","fn":"TagBase","in":{"name":"v1.2.3.abcdef0"},"want":"v1.2.3"},
+  {"name":"a minus and a hash","fn":"TagBase","in":{"name":"v1.2.3-abcdef0"},"want":"v1.2.3"},
+  {"name":"a plus and twelve hex characters","fn":"TagBase","in":{"name":"v1.2.3+abcdef012345"},"want":"v1.2.3"},
+  {"name":"digits are hex too","fn":"TagBase","in":{"name":"v1.2.3-1234567"},"want":"v1.2.3"},
+  {"name":"upper-case hex is no hash","fn":"TagBase","in":{"name":"v1.2.3.ABCDEF0"},"want":"v1.2.3.ABCDEF0"},
+  {"name":"six hex characters are no hash","fn":"TagBase","in":{"name":"v1.2.3.abcdef"},"want":"v1.2.3.abcdef"},
+  {"name":"forty-one hex characters are no hash","fn":"TagBase","in":{"name":"v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"want":"v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  {"name":"forty hex characters are a hash","fn":"TagBase","in":{"name":"v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"want":"v1"},
+  {"name":"no separator","fn":"TagBase","in":{"name":"abcdef0"},"want":"abcdef0"},
+  {"name":"a hash alone after the separator","fn":"TagBase","in":{"name":".abcdef0"},"want":""},
+  {"name":"a plain version","fn":"TagBase","in":{"name":"v1.2.3"},"want":"v1.2.3"}
+]

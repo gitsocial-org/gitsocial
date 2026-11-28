@@ -183,7 +183,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         const first = await loadExtItemsWindow(ctx, "memo", false);
         let counts = null, redraw = null;
         const list = pagedListView(first,
-          (items, box) => { redraw = () => box.replaceChildren(...renderList(items, (it) => memoCard(it, countsFor(counts, it.commit.short)), LIST_EMPTY.memos)); redraw(); },
+          (items, box) => { redraw = () => box.replaceChildren(...renderList(items.filter((i) => laneType(i, "memo") === "memo"), (it) => memoCard(it, countsFor(counts, it.commit.short)), LIST_EMPTY.memos)); redraw(); },
           () => loadExtItemsWindow(ctx, "memo", true));
         setView([cardsHeading("memos", list[0]), ...list]);
         loadInteractionCounts(ctx).then((c) => { counts = c; if (redraw) redraw(); }).catch(() => {});
@@ -210,7 +210,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         ctx.viewSettled = view[0].__hydrated;
         setView(view);
       } else if (r.type === "index" && r.tab === "releases") {
-        const relsOf = (items) => items.filter((i) => (i.header.type || "") === "release");
+        const relsOf = (items) => items.filter((i) => laneType(i, "release") === "release");
         const first = await loadExtItemsWindow(ctx, "release", false);
         let counts = null, redraw = null;
         // The total-count line (the branches/tags treatment) fills in once the

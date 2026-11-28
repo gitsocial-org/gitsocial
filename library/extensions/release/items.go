@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -251,13 +252,9 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 	}
 }
 
-// GetArtifactURL returns the full URL for an artifact given a release and filename.
+// GetArtifactURL returns the download link of an artifact of a release through resolve.AssetURL, "" when the release gives none.
 func GetArtifactURL(rel Release, filename string) string {
-	if rel.ArtifactURL == "" {
-		return ""
-	}
-	base := strings.TrimRight(rel.ArtifactURL, "/")
-	return base + "/" + filename
+	return resolve.AssetURL(rel.ArtifactURL, filename)
 }
 
 // GetReleaseItemByHashPrefix retrieves a release item by hash prefix, its live row first, refusing a prefix that several items share.
@@ -298,13 +295,13 @@ func GetReleaseItemByHashPrefix(hashPrefix string) (*ReleaseItem, error) {
 	})
 }
 
-// GetReleaseItemByTagOrVersion retrieves a release item by tag or version string.
-func GetReleaseItemByTagOrVersion(value string) (*ReleaseItem, error) {
+// GetReleaseItemByTagOrVersion retrieves the live release of a repository by its tag or version, the newest first; an empty repoURL reads each repository.
+func GetReleaseItemByTagOrVersion(repoURL, value string) (*ReleaseItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
 		query := baseSelectFromView + `
-			WHERE (v.tag = ? OR v.version = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
+			WHERE (v.tag = ? OR v.version = ?) AND (? = '' OR v.repo_url = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
 			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		row := db.QueryRow(query, value, value)
+		row := db.QueryRow(query, value, value, repoURL, repoURL)
 		return scanResolvedRow(row)
 	})
 }

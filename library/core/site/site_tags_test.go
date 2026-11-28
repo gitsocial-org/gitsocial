@@ -248,30 +248,14 @@ func TestSiteTags_CarriedLastTagDropsItsLink(t *testing.T) {
 	}
 }
 
-// TestSiteTagOrderParity pins the Go tag order to the shared fixture the app's order is checked against (unit_parity.js).
-func TestSiteTagOrderParity(t *testing.T) {
-	f := loadParityFixtures(t)
-	if len(f.TagOrder) == 0 {
-		t.Fatal("no tagOrder cases in parity fixtures")
+// TestOrderSiteTags_namesAndTimes checks that orderSiteTags gives resolve.TagOrder the name and the time of each entry: the hash suffixes of one version newest first, not by name.
+func TestOrderSiteTags_namesAndTimes(t *testing.T) {
+	entries := []siteTagEntry{{Name: "v3.1.0.41f0e9d", Time: 100}, {Name: "nightly"}, {Name: "v3.1.0.7a1b2c3", Time: 200}, {Name: "v3.10.0"}}
+	got := make([]string, 0, len(entries))
+	for _, e := range orderSiteTags(entries) {
+		got = append(got, e.Name)
 	}
-	for _, c := range f.TagOrder {
-		t.Run(c.Name, func(t *testing.T) {
-			entries := make([]siteTagEntry, len(c.Tags))
-			for i, tg := range c.Tags {
-				entries[i] = siteTagEntry{Name: tg.Name, Time: tg.Time}
-			}
-			got := []string{}
-			for _, e := range orderSiteTags(entries) {
-				got = append(got, e.Name)
-			}
-			if len(got) != len(c.Expect) {
-				t.Fatalf("order = %v, want %v", got, c.Expect)
-			}
-			for i := range got {
-				if got[i] != c.Expect[i] {
-					t.Fatalf("order = %v, want %v", got, c.Expect)
-				}
-			}
-		})
+	if want := []string{"v3.10.0", "v3.1.0.7a1b2c3", "v3.1.0.41f0e9d", "nightly"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
 	}
 }

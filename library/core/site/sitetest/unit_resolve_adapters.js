@@ -1,4 +1,4 @@
-// unit_resolve_adapters.js - the adapters of gs-core.js around GSR: the item shape that resolveItems builds, the verdict that reviewSummary reads, the thread, the tallies and the timeline feed, and the review adapters
+// unit_resolve_adapters.js - the adapters of gs-core.js around GSR: the item shape that resolveItems builds, the verdict that reviewSummary reads, the thread, the tallies and the timeline feed, the review adapters, and the release, tag, list, fork and search adapters
 const GS = require("../assets/gs-core.js");
 let pass = 0, fail = 0;
 function eq(a, b, msg) { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; } else { fail++; console.log("FAIL", msg, "got", JSON.stringify(a), "want", JSON.stringify(b)); } }
@@ -197,12 +197,72 @@ eq([thirdTally.comments, thirdTally.approved, GS.prFeedback(thirdItems, thirdIte
 // A review message with no type is a pull request on each lane filter of the app (GSR.defaultType); a release message with no type is no release.
 const NT = "d30000000001";
 const typeless = resolve([commit(NT, 10, rv({ state: "open" }), "Typeless change", "Ada", "ada@example.com")]);
-eq([GS.laneType(typeless[0], "review"), GS.laneType({ header: {} }, "release")], ["pull-request", ""], "laneType reads a review item with no type as a pull request, and a release with no type as none");
+eq([GS.laneType(typeless[0], "review"), GS.laneType({ header: {} }, "release"), GS.laneType({ header: { type: "note" } }, "release")], ["pull-request", "release", "note"], "laneType reads a review item with no type as a pull request, a release with no type as a release (GSR.itemType), and a release message of another type as that type");
 eq(GS.timelineFeed([lane("review", "pull-request", [commit(NT, 10, rv({ state: "open" }), "Typeless change", "Ada", "ada@example.com")])]).map((e) => e.commit.short), [NT], "the timeline lists a review message with no type as a pull request");
 eq(GS.extensionStats({ review: typeless }).prs, { open: 1, merged: 0, closed: 0, total: 1 }, "the analytics count a review message with no type as an open pull request");
 eq(GS.searchItemsFaceted("typeless", { review: typeless }).groups.map((g) => g.ext + " " + g.count), ["review 1"], "the search finds a review message with no type in the pull request group");
 
-lanesDone.then(() => {
+// The release, tag, state and search adapters of gs-core.js around GSR.latestRelease, GSR.assetURL, GSR.tagOrder, GSR.stateRef, GSR.lists, GSR.forks and GSR.parseSearch.
+const relItem = (short, time, header) => ({ commit: { hash: (short + "0".repeat(40)).slice(0, 40), short }, header, effectiveTime: time });
+eq([
+  GS.latestReleaseLabel([relItem("a1", 1, { type: "release", version: "1.0.0" }), relItem("a2", 2, { version: "1.1.0" }), relItem("a3", 3, { type: "note", version: "9.0.0" })]),
+  GS.latestReleaseLabel([relItem("b1", 1, { type: "release", version: "1.0.0" }), relItem("b2", 2, { type: "release", version: "2.0.0-" })]),
+  GS.latestReleaseLabel([relItem("c1", 5, { type: "release", version: "3.0.0", tag: "first" }), relItem("c2", 5, { type: "release", version: "3.0.0+b", tag: "second" })]),
+  GS.latestReleaseLabel([relItem("d1", 1, { type: "release", version: "1.0.0-rc.1" })]),
+  GS.latestReleaseLabel([relItem("f1", 1, { type: "release", version: "1.3.0" }), relItem("f2", 2, { type: "release", version: "1.4.0", prerelease: "true" })]),
+  GS.latestReleaseLabel([relItem("g1", 5, { type: "release", tag: "nightly" })]),
+], ["v1.1.0", "v1.0.0", "v3.0.0+b", "", "v1.3.0", "nightly"], "latestReleaseLabel names the release of GSR.latestRelease: a release with no type counts and one of another type does not, an empty prerelease suffix is no stable version, the higher hash wins on one version and one time, only prereleases give none, the prerelease field is the mark, and a release with no version is named by its tag");
+eq(GS.extensionStats({ release: [relItem("e1", 1, { version: "1.0.0" }), relItem("e2", 2, { type: "note" })] }).releases, 1, "the analytics count a release with no type and no release message of another type");
+eq([GS.laneType({ header: {} }, "memo"), GS.laneType({ header: { type: "note" } }, "memo"), GS.laneType({ header: {} }, "pm"), GS.laneType({ header: { type: "sprint" } }, "pm"), GS.laneType({ header: {} }, "social"), GS.laneType({ header: { type: "comment" } }, "social")],
+  ["memo", "note", "issue", "sprint", "post", "comment"], "laneType reads the type of each lane through GSR.itemType: a memo, an issue and a post with no type, and the type field when it is set");
+const memoItems = [relItem("m1", 1, { type: "memo" }), relItem("m2", 2, {}), relItem("m3", 3, { type: "note" })];
+eq(GS.extensionStats({ memo: memoItems }).memos, 2, "the analytics count a memo with no type and no memo message of another type");
+const assets = GS.releaseAssets({ artifacts: "a.tar.gz", checksums: "SUMS", "artifact-url": "https://dl.example.com/v1//" });
+eq([assets.artifacts[0].href, assets.checksums.href, GS.releaseAssets({ artifacts: "a.tar.gz", "artifact-url": "javascript:alert(1)" }).artifacts[0].href],
+  ["https://dl.example.com/v1/a.tar.gz", "https://dl.example.com/v1/SUMS", null], "releaseAssets links each asset through GSR.assetURL: no trailing slash, and no link that is not fetchable");
+
+const tagsDone = (async () => {
+  const named = (names, times) => names.map((name, i) => ({ name, sha: "", time: times[i] }));
+  const dates = (tags) => new Map(tags.map((t) => [t.name, { time: t.time }]));
+  const order = async (names, times) => { const tags = named(names, times); return (await GS.orderTags(null, tags, dates(tags))).map((t) => t.name); };
+  eq(await order(["v3.1.0.41f0e9d", "v3.1.0.7a1b2c3", "v3.0.9.aa11bb2", "\ue000", "\u{1F600}", "zeta"], [100, 200, 50, 0, 0, 0]),
+    ["v3.1.0.7a1b2c3", "v3.1.0.41f0e9d", "v3.0.9.aa11bb2", "\u{1F600}", "\ue000", "zeta"], "orderTags gives the order of GSR.tagOrder: hash suffixes by date, not by name, and names by code point");
+  const tagCtx = Object.assign(GS.newContext("http://bucket.test/tags/"), { manifest: Promise.resolve({ "refs/tags/v1.9.0": "1".repeat(40), "refs/tags/v1.10.0": "2".repeat(40), "refs/tags/\ue000": "3".repeat(40), "refs/tags/\u{1F600}": "4".repeat(40) }) });
+  eq((await GS.listTags(tagCtx)).map((t) => t.name), ["v1.10.0", "v1.9.0", "\u{1F600}", "\ue000"], "listTags sorts by GSR.compareTags");
+
+  const enc = new TextEncoder();
+  const sha = (s) => (s + "0".repeat(40)).slice(0, 40);
+  const stateCtx = (refs) => {
+    const ctx = GS.newContext("http://seeded/");
+    const manifest = {};
+    Object.entries(refs).forEach(([ref, message], i) => {
+      const id = sha("f" + i.toString(16).padStart(3, "0"));
+      manifest[ref] = id;
+      ctx.objects.set(id, { type: "commit", body: enc.encode("tree " + sha("ee") + "\nauthor Ada <ada@example.com> " + (1750000000 + i) + " +0000\n\n" + message) });
+    });
+    ctx.manifest = Promise.resolve(manifest);
+    return ctx;
+  };
+  const realFetch = global.fetch;
+  global.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
+  const L = "refs/gitmsg/social/lists/";
+  const listCtx = stateCtx({ [L + "team/_meta"]: "{\"name\":\"Team\"}", [L + "team/items/1"]: "https://example.com/b#branch:main", [L + "team/items/2"]: "\u0085", [L + "B/_meta"]: "{}", [L + "a/_meta"]: "{}", [L + "bare/items/1"]: "https://example.com/bare", [L + "text/_meta"]: "Team", [L + "legacy"]: "{\"name\":\"Legacy\"}", [L + "team/items/a/b"]: "https://example.com/deep" });
+  eq((await GS.loadListsSummary(listCtx)).map((l) => l.id + ":" + l.count), ["social/B:0", "social/a:0", "social/team:1"], "loadListsSummary lists the lists of GSR.lists by code point: no list with no _meta, a meta that is not JSON or a legacy ref, and a member of spaces is a tombstone");
+  eq((await GS.loadListDetail(listCtx, "social/team")).members, ["https://example.com/b#branch:main"], "loadListDetail gives the live members of GSR.lists");
+  const F = "refs/gitmsg/core/forks/";
+  const forkCtx = stateCtx({ [F + "111111111111"]: "https://Example.com/one/repo.git", [F + "222222222222"]: "https://example.com/one/repo", [F + "333333333333"]: "https://example.com/two/repo\nfrom the import", [F + "a/b"]: "https://example.com/deep/repo", [F + "444444444444"]: "" });
+  const forks = await GS.loadForks(forkCtx);
+  eq([forks.map((f) => f.url).sort(), forks.complete], [["https://Example.com/one/repo.git", "https://example.com/two/repo"], true], "loadForks gives the forks of GSR.forks: one address for each identity, the first line of the message, no tombstone and no ref of another shape");
+  global.fetch = realFetch;
+})();
+
+const sf = GS.searchFilters("dark Type:issue state:open repo:https://x.test/r @Ada after:2026-13-01 before:2026-11-28 hash:xyz");
+eq([sf.terms, sf.typed.state, sf.typed.author, sf.hashes, sf.dateFrom, sf.dateTo], ["dark type:issue repo:https://x.test/r", ["open"], ["ada"], ["xyz"], null, Date.UTC(2026, 10, 28) / 1000],
+  "searchFilters reads GSR.parseSearch: a filter in upper case and repo: are text, state: and @ are facets, a date that does not parse is no bound and no text, before: is the start of its day, and a hash: value is a hash");
+eq([GS.searchFilters("abc1234 abc").hashes, GS.searchFilters("abc1234 abc").terms, GS.searchFilters("after:2026-01-02").dateFrom], [["abc1234"], "abc", Date.UTC(2026, 0, 2) / 1000],
+  "searchFilters reads a bare token of 7 to 40 hex characters as a hash prefix and a shorter one as text, and after: is the start of its day");
+
+Promise.all([lanesDone, tagsDone]).then(() => {
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 });

@@ -6,12 +6,13 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 var hashPattern = regexp.MustCompile(`^[0-9a-fA-F]{7,40}$`)
 
-// filterPrefixes lists every inline prefix the parser reads, in the order it reads them.
+// filterPrefixes lists every inline prefix the cache applies, in the order of documentation/CLI.md; the grammar is resolve.ParseSearch.
 var filterPrefixes = []string{"author", "repo", "repository", "type", "hash", "commit", "list", "after", "before", "assignee", "reviewer", "label", "labels"}
 
 type parsedQuery struct {
@@ -28,55 +29,43 @@ type parsedQuery struct {
 	Labels   string
 }
 
-// parseSearchQuery extracts filters and terms from a search query string.
+// parseSearchQuery reads a search query through resolve.ParseSearch: a filter whose prefix filterPrefixes lists sets its field, the bounds are the dates of resolve, and each other token, a filter that only the site app applies included, is text.
 func parseSearchQuery(query string) parsedQuery {
-	result := parsedQuery{}
+	q := resolve.ParseSearch(query)
+	result := parsedQuery{After: parseFilterDate(q.After), Before: parseFilterDate(q.Before)}
 	var terms []string
-
-	for _, token := range strings.FieldsFunc(query, unicode.IsSpace) {
-		key, value, found := strings.Cut(token, ":")
-		if found && value != "" && applyFilter(&result, key, value) {
+	for _, token := range q.Tokens {
+		prefix, _, _ := strings.Cut(token.Text, ":")
+		if token.Key != "" && slices.Contains(filterPrefixes, prefix) {
+			applyFilter(&result, token.Key, token.Value)
 			continue
 		}
-		terms = append(terms, token)
+		terms = append(terms, token.Text)
 	}
-
 	result.Terms = strings.Join(terms, " ")
 	return result
 }
 
-// applyFilter fills the field a prefix names, and reports whether filterPrefixes lists the prefix.
-func applyFilter(q *parsedQuery, key, value string) bool {
-	if !slices.Contains(filterPrefixes, key) {
-		return false
-	}
+// applyFilter fills the field of a filter key of resolve.ParseSearch; the bounds are read from the dates of the query.
+func applyFilter(q *parsedQuery, key, value string) {
 	switch key {
 	case "author":
 		q.Author = value
-	case "repo", "repository":
+	case "repo":
 		q.Repo = value
 	case "type":
 		q.Type = value
-	case "hash", "commit":
+	case "hash":
 		q.Hash = value
 	case "list":
 		q.List = value
-	case "after":
-		if t := parseFilterDate(value); t != nil {
-			q.After = t
-		}
-	case "before":
-		if t := parseFilterDate(value); t != nil {
-			q.Before = t
-		}
 	case "assignee":
 		q.Assignee = value
 	case "reviewer":
 		q.Reviewer = value
-	case "label", "labels":
+	case "label":
 		q.Labels = value
 	}
-	return true
 }
 
 // parseFilterDate reads a YYYY-MM-DD filter value, or returns nil.

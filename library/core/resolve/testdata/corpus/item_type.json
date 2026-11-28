@@ -1,0 +1,11 @@
+[
+  {"name":"a release with no type is a release","fn":"ItemType","in":{"ext":"release","type":""},"want":"release"},
+  {"name":"a release with its type","fn":"ItemType","in":{"ext":"release","type":"release"},"want":"release"},
+  {"name":"a release message with another type keeps that type","fn":"ItemType","in":{"ext":"release","type":"comment"},"want":"comment"},
+  {"name":"a memo with no type is a memo","fn":"ItemType","in":{"ext":"memo","type":""},"want":"memo"},
+  {"name":"a memo message with another type keeps that type","fn":"ItemType","in":{"ext":"memo","type":"note"},"want":"note"},
+  {"name":"a pm message with no type is an issue","fn":"ItemType","in":{"ext":"pm","type":""},"want":"issue"},
+  {"name":"a review message with no type is a pull request","fn":"ItemType","in":{"ext":"review","type":""},"want":"pull-request"},
+  {"name":"an unknown extension with no type has none","fn":"ItemType","in":{"ext":"code","type":""},"want":""},
+  {"name":"an unknown extension keeps its type","fn":"ItemType","in":{"ext":"code","type":"x"},"want":"x"}
+]

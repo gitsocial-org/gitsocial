@@ -58,6 +58,7 @@ type MemoQuery struct {
 	Limit              int
 	IncludeExpired     bool
 	OnlyExpired        bool
+	Today              string // the UTC date YYYY-MM-DD the expiry is read on; empty reads no memo as expired
 }
 
 // InsertMemoItem upserts a memo marker row in the cache.
@@ -214,21 +215,18 @@ func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
 			args = append(args, "local:"+sessionDirPrefix(), currentSessionURL)
 		}
 
-		// Expiry derived from labels: rows with `expires/<date>` past today
-		// are filtered unless explicitly included or solely requested.
-		// Comparison is lexical on the YYYY-MM-DD prefix, valid because ISO 8601
-		// dates sort chronologically.
-		today := time.Now().UTC().Format("2006-01-02")
+		// The expiry of resolve.Expired: an expires/ label, in its case, whose first ten characters after the prefix are a date before today.
 		expiresExpr := `EXISTS (SELECT 1 FROM core_labels el WHERE
 			el.repo_url = v.repo_url AND el.hash = v.hash AND el.branch = v.branch
-			AND el.label LIKE 'expires/%'
+			AND substr(el.label, 1, 8) = 'expires/'
+			AND date(substr(el.label, 9, 10)) = substr(el.label, 9, 10)
 			AND substr(el.label, 9, 10) < ?)`
 		if q.OnlyExpired {
 			where = append(where, expiresExpr)
-			args = append(args, today)
+			args = append(args, q.Today)
 		} else if !q.IncludeExpired {
 			where = append(where, "NOT "+expiresExpr)
-			args = append(args, today)
+			args = append(args, q.Today)
 		}
 
 		// Labels: every requested label must be present (AND semantics).

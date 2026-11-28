@@ -271,3 +271,36 @@ func TestSiteItemChips_stackedTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildSitePageThreads_releaseAndMemoTypes asserts the page builder lists a release and a memo with no type, leaves out a release or memo message of another type, and counts the typeless release in the sidebar.
+func TestBuildSitePageThreads_releaseAndMemoTypes(t *testing.T) {
+	roots := buildSitePageThreads(map[string][]sitePageMsg{
+		"release": {threadMsg("release", "a10000000001", 100, `type="release"; tag="v1.0.0"`), threadMsg("release", "a10000000002", 110, `tag="v1.1.0"`), threadMsg("release", "a10000000003", 120, `type="note"; tag="v9.0.0"`)},
+		"memo":    {threadMsg("memo", "b10000000001", 100, `type="memo"`), threadMsg("memo", "b10000000002", 110, ``), threadMsg("memo", "b10000000003", 120, `type="note"`)},
+	})
+	var got []string
+	for _, ext := range []string{"release", "memo"} {
+		for _, r := range roots[ext] {
+			got = append(got, r.Msg.Short)
+		}
+	}
+	if want := []string{"a10000000002", "a10000000001", "b10000000002", "b10000000001"}; !slices.Equal(got, want) {
+		t.Errorf("roots = %v, want %v", got, want)
+	}
+	if counts := siteItemCounts(roots); counts["releases"] != 2 || counts["memos"] != 2 {
+		t.Errorf("counts = %v, want 2 releases and 2 memos", counts)
+	}
+}
+
+// TestBuildSiteReleaseAssets_assetURL asserts the asset rows of a release page take the links of resolve.AssetURL: no trailing slash and no link that is not fetchable.
+func TestBuildSiteReleaseAssets_assetURL(t *testing.T) {
+	link := func(base string) string {
+		m := threadMsg("release", "a20000000001", 100, `type="release"; artifacts="a.tar.gz"; artifact-url="`+base+`"`)
+		return buildSiteReleaseAssets(&sitePageItem{Msg: &m, Resolved: &m}).Artifacts[0].Href
+	}
+	for base, want := range map[string]string{"https://dl.example.com/v1//": "https://dl.example.com/v1/a.tar.gz", "javascript:alert(1)": "", "/artifacts/1.0.0/": "/artifacts/1.0.0/a.tar.gz"} {
+		if got := link(base); got != want {
+			t.Errorf("artifact-url %q: link %q, want %q", base, got, want)
+		}
+	}
+}

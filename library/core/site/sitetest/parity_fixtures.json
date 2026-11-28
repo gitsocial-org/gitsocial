@@ -494,7 +494,7 @@
       { "ext": "memo", "type": "memo", "subject": "A memo", "ts": 19 },
       { "ext": "social", "type": "post", "subject": "A post", "ts": 20 }
     ],
-    "expect": { "issues": 2, "milestones": 2, "sprints": 3, "prs": 2, "releases": 1, "memos": 1 }
+    "expect": { "issues": 2, "milestones": 2, "sprints": 3, "prs": 2, "releases": 2, "memos": 1 }
   },
   "releaseNotes": [
     { "name": "a block of commit lines becomes rows", "body": "abc1234 Fix the walk\ndef5678 Add a retry budget", "expect": [{ "notes": [{ "hash": "abc1234", "text": "Fix the walk" }, { "hash": "def5678", "text": "Add a retry budget" }] }] },
@@ -655,12 +655,6 @@
     { "name": "a sealed commits page", "route": "/commits/3", "site": "Demo", "expect": "Commits · page 3 · Demo" },
     { "name": "the front page", "route": "/", "site": "Demo", "expect": "Demo" },
     { "name": "a route with no page", "route": "/board", "site": "Demo", "expect": "Demo" }
-  ],
-  "tagOrder": [
-    { "name": "hash suffixes tie and sort by date", "tags": [{ "name": "v3.1.0.7a1b2c3", "time": 100 }, { "name": "v3.1.0.41f0e9d", "time": 200 }, { "name": "v3.0.9.aa11bb2", "time": 50 }], "expect": ["v3.1.0.41f0e9d", "v3.1.0.7a1b2c3", "v3.0.9.aa11bb2"] },
-    { "name": "a plain version joins its hash-suffixed group", "tags": [{ "name": "v2.0", "time": 10 }, { "name": "v2.0.abcdef1", "time": 20 }], "expect": ["v2.0.abcdef1", "v2.0"] },
-    { "name": "equal dates keep name order", "tags": [{ "name": "v4.0.2222222", "time": 5 }, { "name": "v4.0.1111111", "time": 5 }], "expect": ["v4.0.1111111", "v4.0.2222222"] },
-    { "name": "versions first, suffix after plain, names by code point", "tags": [{ "name": "alpha", "time": 0 }, { "name": "v1.0-light", "time": 0 }, { "name": "Beta", "time": 0 }, { "name": "v1.2", "time": 0 }, { "name": "zeta", "time": 0 }, { "name": "v1.10", "time": 0 }, { "name": "v1.0", "time": 0 }], "expect": ["v1.10", "v1.2", "v1.0", "v1.0-light", "zeta", "alpha", "Beta"] }
   ],
   "rowText": [
     { "name": "a plain line", "message": "Great point from upstream, quoting for the thread.\n\nGitMsg: ext=\"social\"; type=\"quote\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "Great point from upstream, quoting for the thread." },

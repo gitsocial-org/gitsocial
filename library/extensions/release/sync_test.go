@@ -297,7 +297,7 @@ func TestSyncWorkspace_editSurvivesResync(t *testing.T) {
 	if res := CreateRelease(workdir, "v3.0.0", "", CreateReleaseOptions{Tag: "v3.0.0", Version: "3.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
-	item, err := GetReleaseItemByTagOrVersion("3.0.0")
+	item, err := GetReleaseItemByTagOrVersion("", "3.0.0")
 	if err != nil {
 		t.Fatalf("lookup canonical: %v", err)
 	}
@@ -311,7 +311,7 @@ func TestSyncWorkspace_editSurvivesResync(t *testing.T) {
 	if err := syncWorkspace(workdir); err != nil {
 		t.Fatalf("syncWorkspace: %v", err)
 	}
-	resynced, err := GetReleaseItemByTagOrVersion("3.0.0")
+	resynced, err := GetReleaseItemByTagOrVersion("", "3.0.0")
 	if err != nil {
 		t.Fatalf("lookup after resync: %v", err)
 	}

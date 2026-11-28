@@ -73,7 +73,7 @@ gitsocial social followers [--json]
 ## Reference
 
 - Where social messages are stored is specified in [GITMSG.md §3.4](../specs/GITMSG.md#34-content-branch).
-- Lists are at `refs/gitmsg/social/lists/<name>/`, one ref per member and metadata at `_meta` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).
+- Lists are at `refs/gitmsg/social/lists/<name>/`, one ref per member and metadata at `_meta` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)). A list with no `_meta` ref, or with a `_meta` that is not JSON, is not a list in the CLI, the TUI or the site.
 - The timeline excludes retracted posts ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). It sorts by effective timestamp, newest first, and imported content sorts by its origin time.
 - The timeline shows an action as an entry at the time of the action; see [Timeline actions](#timeline-actions). The TUI words the entry as one line. The site shows the glyph of the item, the actor and the verb on the author line, then the subject of the item, with its text as the excerpt.
 - The thread of an item lists its comments. A repost or a quote is an item of its own, and the counts of the item it names include it. A reply whose parent is retracted or absent shows at the first level of the thread.

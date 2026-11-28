@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1342,6 +1343,30 @@ func TestListManagement(t *testing.T) {
 		}
 		if result.Error.Code != "LIST_EXISTS" {
 			t.Errorf("error code = %q, want LIST_EXISTS", result.Error.Code)
+		}
+	})
+
+	t.Run("CreateList_caseOfAnotherList", func(t *testing.T) {
+		t.Parallel()
+		workdir := cloneFixture(t)
+		CreateList(workdir, "Team", "First")
+		AddRepositoryToList(workdir, "Team", "https://github.com/a/b", "main", false)
+		probe := filepath.Join(t.TempDir(), "CaseProbe")
+		if err := os.WriteFile(probe, nil, 0o644); err != nil {
+			t.Fatalf("write probe: %v", err)
+		}
+		_, err := os.Stat(strings.ToLower(probe))
+		ignoresCase := err == nil
+		result := CreateList(workdir, "team", "Second")
+		if ignoresCase && (result.Success || result.Error.Code != "LIST_EXISTS") {
+			t.Errorf("CreateList(team) on a file system that ignores case = %+v, want LIST_EXISTS", result)
+		}
+		if !ignoresCase && !result.Success {
+			t.Errorf("CreateList(team) on a file system that compares case = %+v, want a second list", result.Error)
+		}
+		first := GetList(workdir, "Team")
+		if first.Data == nil || first.Data.Name != "First" || len(first.Data.Repositories) != 1 {
+			t.Errorf("list Team after CreateList(team) = %+v, want its name and its member", first.Data)
 		}
 	})
 

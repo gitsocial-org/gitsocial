@@ -637,10 +637,179 @@
     return m ? m[1] : null;
   }
 
+  // GO_SPACE is the class of the space characters of Go's unicode.IsSpace; JavaScript's \s differs at U+0085 and U+FEFF.
+  const GO_SPACE = "[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+  const GO_TRIM_RE = new RegExp("^" + GO_SPACE + "+|" + GO_SPACE + "+$", "g");
+  const GO_SPLIT_RE = new RegExp(GO_SPACE + "+");
+
+  // goTrim drops the outer space characters of a text as Go's strings.TrimSpace does.
+  function goTrim(s) { return String(s == null ? "" : s).replace(GO_TRIM_RE, ""); }
+
+  // itemType returns the type of an item of an extension: its type field, else the default type of the extension.
+  function itemType(ext, type) { return type || defaultType(ext); }
+
+  // stableVersion returns the numbers of a version major.minor.patch with no prerelease suffix, the build metadata after + cut; null for any other text, a leading v and a leading zero included.
+  function stableVersion(version) {
+    const fields = String(version == null ? "" : version).split("+")[0].split(".");
+    if (fields.length !== 3) return null;
+    const parts = [];
+    for (const f of fields) {
+      if (!/^[0-9]+$/.test(f) || (f.length > 1 && f[0] === "0")) return null;
+      const n = Number(f);
+      if (!Number.isSafeInteger(n)) return null;
+      parts.push(n);
+    }
+    return parts;
+  }
+
+  // latestRelease returns the index of the latest release, -1 for none: the release with the highest stable version that is not retracted and has no prerelease mark, the later version (laterVersion) between equal versions; with no stable version, the latest release with no version that is neither retracted nor a prerelease.
+  function latestRelease(releases) {
+    const list = releases || [];
+    let best = -1, bestParts = null;
+    list.forEach((r, i) => {
+      const parts = stableVersion(r.version);
+      if (r.retracted || r.prerelease || !parts) return;
+      const d = bestParts ? (parts[0] - bestParts[0] || parts[1] - bestParts[1] || parts[2] - bestParts[2]) : 1;
+      if (d > 0 || (d === 0 && laterVersion(r.time, r.hash, list[best].time, list[best].hash))) { best = i; bestParts = parts; }
+    });
+    if (best >= 0) return best;
+    list.forEach((r, i) => {
+      if (r.retracted || r.prerelease || r.version) return;
+      if (best < 0 || laterVersion(r.time, r.hash, list[best].time, list[best].hash)) best = i;
+    });
+    return best;
+  }
+
+  // assetURL returns the download link of a release asset (GITRELEASE.md 3.2): the artifact-url with no trailing slash, a slash and the file name; "" when the artifact-url is empty or the link does not start with http:// or https://, in any case, or with a slash.
+  function assetURL(base, name) {
+    const b = String(base == null ? "" : base).replace(/\/+$/, "");
+    if (!b) return "";
+    const href = b + "/" + name;
+    return /^(https?:\/\/|\/)/i.test(href) ? href : "";
+  }
+
+  // tagBase returns a tag name without its hash suffix: a dot, a plus or a minus and 7 to 40 lower-case hex characters at its end.
+  function tagBase(name) { return String(name == null ? "" : name).replace(/[.+-][0-9a-f]{7,40}$/, ""); }
+
+  // tagVersion returns the dotted version that a tag name without its hash suffix starts with, after an optional v, as numbers, and the text after it; null when the name starts with no digit.
+  function tagVersion(name) {
+    const base = tagBase(name);
+    const s = base.startsWith("v") ? base.slice(1) : base;
+    const m = /^\d+(?:\.\d+)*/.exec(s);
+    return m ? { key: m[0].split(".").map(Number), suffix: s.slice(m[0].length) } : null;
+  }
+
+  // compareTags orders two tag names for the tag list: -1 when a comes first; the higher dotted version first, a missing part read as 0, a plain version before one with a suffix, two suffixes by name; a name with a version before a name with none, and those by name from the highest; names compare by code points.
+  function compareTags(a, b) {
+    const va = tagVersion(a), vb = tagVersion(b);
+    if (va && vb) {
+      for (let i = 0; i < Math.max(va.key.length, vb.key.length); i++) {
+        const d = (vb.key[i] || 0) - (va.key[i] || 0);
+        if (d !== 0) return d < 0 ? -1 : 1;
+      }
+      if (!va.suffix !== !vb.suffix) return va.suffix ? 1 : -1;
+      return compareStrings(a, b);
+    }
+    if (va) return -1;
+    if (vb) return 1;
+    return compareStrings(b, a);
+  }
+
+  // tagOrder returns the indexes of the tags in the order of the tag list: by compareTags, and the tags of one tagBase newest first by time in the places of their group, equal times in the order of compareTags.
+  function tagOrder(names, times) {
+    const order = (names || []).map((_, i) => i).sort((a, b) => compareTags(names[a], names[b]));
+    const groups = new Map();
+    order.forEach((i, slot) => { const key = tagBase(names[i]); groups.set(key, (groups.get(key) || []).concat(slot)); });
+    const out = order.slice();
+    for (const slots of groups.values()) {
+      if (slots.length < 2) continue;
+      const members = slots.map((slot) => order[slot]).sort((a, b) => (times[b] || 0) - (times[a] || 0));
+      slots.forEach((slot, j) => { out[slot] = members[j]; });
+    }
+    return out;
+  }
+
+  // expired tells if a memo is expired on the date today, in the form YYYY-MM-DD: a label expires/<value> whose first ten characters are a date (dueDate) before today; a memo is live through the day of its date, and a value that is no date never expires.
+  function expired(labelList, today) {
+    return (labelList || []).some((label) => {
+      const l = goTrim(label);
+      if (!l.startsWith("expires/")) return false;
+      const date = l.slice(8, 18);
+      return date.length === 10 && dueDate(date) && date < today;
+    });
+  }
+
+  // stateRef returns what a state ref name names: refs/gitmsg/<ext>/lists/<list>/_meta, refs/gitmsg/<ext>/lists/<list>/items/<key>, refs/gitmsg/core/forks/<key> and refs/gitmsg/memo/inherits/<key>, each part one segment.
+  function stateRef(ref) {
+    const none = { kind: "", ext: "", list: "", key: "" };
+    const s = String(ref == null ? "" : ref);
+    if (!s.startsWith("refs/gitmsg/")) return none;
+    const p = s.slice(12).split("/");
+    if (p.includes("")) return none;
+    if (p.length === 4 && p[1] === "lists" && p[3] === "_meta") return { kind: "list", ext: p[0], list: p[2], key: "" };
+    if (p.length === 5 && p[1] === "lists" && p[3] === "items") return { kind: "member", ext: p[0], list: p[2], key: p[4] };
+    if (p.length === 3 && p[0] === "core" && p[1] === "forks") return { kind: "fork", ext: "core", list: "", key: p[2] };
+    if (p.length === 3 && p[0] === "memo" && p[1] === "inherits") return { kind: "inherit", ext: "memo", list: "", key: p[2] };
+    return none;
+  }
+
+  // stateLive tells if the tip of a state ref holds a live element: its message has text other than spaces; a tombstone has none (GITMSG.md 2).
+  function stateLive(message) { return goTrim(message) !== ""; }
+
+  // lists returns the live lists of a set of state tips, by extension and then ID in the order of the code points: a list is live when the tip of its _meta ref is a JSON object; a list with no _meta ref, with a tombstone or with any other text there is no list, and its members are not listed; a member is the message of a live member tip with no outer spaces.
+  function lists(tips) {
+    const byKey = new Map(), members = new Map();
+    for (const tip of tips || []) {
+      const name = stateRef(tip.ref), key = name.ext + "\x00" + name.list;
+      if (name.kind === "list") {
+        let meta = null;
+        try { meta = JSON.parse(goTrim(tip.message)); } catch { meta = null; }
+        if (meta && typeof meta === "object" && !Array.isArray(meta)) byKey.set(key, { ext: name.ext, id: name.list, meta, members: [] });
+      } else if (name.kind === "member" && stateLive(tip.message)) {
+        members.set(key, (members.get(key) || []).concat(goTrim(tip.message)));
+      }
+    }
+    const out = Array.from(byKey, ([key, l]) => Object.assign(l, { members: (members.get(key) || []).slice().sort(compareStrings) }));
+    return out.sort((a, b) => compareStrings(a.ext, b.ext) || compareStrings(a.id, b.id));
+  }
+
+  // forks returns the address of each live fork of a set of state tips, in the order of the tips: the first line of the message of a fork tip with no outer spaces; a tombstone is no fork, an address whose identity (normalizeURL) is empty is skipped, and of two addresses with one identity the first stays.
+  function forks(tips) {
+    const out = [], seen = new Set();
+    for (const tip of tips || []) {
+      if (stateRef(tip.ref).kind !== "fork") continue;
+      const address = goTrim(goTrim(tip.message).split("\n")[0]);
+      const identity = normalizeURL(address);
+      if (identity && !seen.has(identity)) { seen.add(identity); out.push(address); }
+    }
+    return out;
+  }
+
+  // SEARCH_KEYS maps each prefix of a search filter to its key; a prefix is compared in its case.
+  const SEARCH_KEYS = Object.freeze({ author: "author", repo: "repo", repository: "repo", type: "type", hash: "hash", commit: "hash", list: "list", after: "after", before: "before", assignee: "assignee", reviewer: "reviewer", label: "label", labels: "label", state: "state" });
+
+  // parseSearch returns the tokens of a search query, split at each space character of Go's unicode.IsSpace: a token <prefix>:<value> with a value is a filter of the key of its prefix, a token @<name> is a filter of the key @, and each other token is a term; an after: or before: filter whose value is no date gives no bound. A quote and a minus are text.
+  function parseSearch(query) {
+    const q = { tokens: [], after: "", before: "" };
+    for (const text of String(query == null ? "" : query).split(GO_SPLIT_RE)) {
+      if (!text) continue;
+      const token = { text, key: "", value: "" };
+      const cut = text.indexOf(":");
+      const prefix = cut < 0 ? "" : text.slice(0, cut), value = cut < 0 ? "" : text.slice(cut + 1);
+      if (cut >= 0 && value && Object.prototype.hasOwnProperty.call(SEARCH_KEYS, prefix)) { token.key = SEARCH_KEYS[prefix]; token.value = value; }
+      else if (text.length > 1 && text[0] === "@") { token.key = "@"; token.value = text.slice(1); }
+      if (token.key === "after" && dueDate(token.value)) q.after = token.value;
+      if (token.key === "before" && dueDate(token.value)) q.before = token.value;
+      q.tokens.push(token);
+    }
+    return q;
+  }
+
   const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
-    refTargets, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion };
+    refTargets, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
+    compareStrings, itemType, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

@@ -1,0 +1,16 @@
+[
+  {"name":"an expires label of yesterday","fn":"Expired","in":{"labels":["expires/2026-11-27"],"today":"2026-11-28"},"want":true},
+  {"name":"an expires label of today is live through the day","fn":"Expired","in":{"labels":["expires/2026-11-28"],"today":"2026-11-28"},"want":false},
+  {"name":"an expires label of tomorrow","fn":"Expired","in":{"labels":["expires/2026-11-29"],"today":"2026-11-28"},"want":false},
+  {"name":"a value that is no date never expires","fn":"Expired","in":{"labels":["expires/never"],"today":"2026-11-28"},"want":false},
+  {"name":"a short number is no date","fn":"Expired","in":{"labels":["expires/1"],"today":"2026-11-28"},"want":false},
+  {"name":"a day that the month does not have is no date","fn":"Expired","in":{"labels":["expires/2026-02-30"],"today":"2026-11-28"},"want":false},
+  {"name":"two expires labels, one of them past","fn":"Expired","in":{"labels":["expires/2026-12-01","expires/2026-11-01"],"today":"2026-11-28"},"want":true},
+  {"name":"an RFC 3339 time of yesterday","fn":"Expired","in":{"labels":["expires/2026-11-27T23:59:59Z"],"today":"2026-11-28"},"want":true},
+  {"name":"an RFC 3339 time of today reads by its date","fn":"Expired","in":{"labels":["expires/2026-11-28T00:00:00+05:00"],"today":"2026-11-28"},"want":false},
+  {"name":"a label with outer spaces","fn":"Expired","in":{"labels":[" expires/2026-01-01 "],"today":"2026-11-28"},"want":true},
+  {"name":"the prefix in upper case is no expiry","fn":"Expired","in":{"labels":["Expires/2026-01-01"],"today":"2026-11-28"},"want":false},
+  {"name":"the prefix inside a scope is no expiry","fn":"Expired","in":{"labels":["kind/expires/2026-01-01"],"today":"2026-11-28"},"want":false},
+  {"name":"no labels","fn":"Expired","in":{"labels":[],"today":"2026-11-28"},"want":false},
+  {"name":"other labels","fn":"Expired","in":{"labels":["kind/policy","priority/high"],"today":"2026-11-28"},"want":false}
+]

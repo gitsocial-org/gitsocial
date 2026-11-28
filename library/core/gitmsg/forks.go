@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const forksRefPrefix = "refs/gitmsg/core/forks/"
@@ -17,51 +19,34 @@ const forksRefPrefix = "refs/gitmsg/core/forks/"
 // ErrForkNotRegistered reports a URL with no live ref under refs/gitmsg/core/forks/.
 var ErrForkNotRegistered = errors.New("fork not registered")
 
-// GetForks returns the identity of every fork registered in the workspace.
+// GetForks returns the identity of every fork registered in the workspace, one for each address of resolve.Forks.
 func GetForks(workdir string) []string {
-	addresses := forkAddressList(workdir)
+	addresses := liveForkAddresses(workdir)
 	out := make([]string, 0, len(addresses))
-	seen := make(map[string]bool, len(addresses))
 	for _, address := range addresses {
-		if identity := protocol.NormalizeURL(address); identity != "" && !seen[identity] {
-			seen[identity] = true
-			out = append(out, identity)
-		}
+		out = append(out, protocol.NormalizeURL(address))
 	}
 	return out
 }
 
-// ForkAddresses maps each registered fork's identity to the address it is fetched from.
+// ForkAddresses maps each registered fork's identity to the address of resolve.Forks it is fetched from.
 func ForkAddresses(workdir string) map[string]string {
-	addresses := forkAddressList(workdir)
+	addresses := liveForkAddresses(workdir)
 	out := make(map[string]string, len(addresses))
 	for _, address := range addresses {
-		if identity := protocol.NormalizeURL(address); identity != "" && out[identity] == "" {
-			out[identity] = address
-		}
+		out[protocol.NormalizeURL(address)] = address
 	}
 	return out
 }
 
-// forkAddressList reads every fork ref's address in one `for-each-ref`, the
-// subprocess budget hot interactive paths allow.
-func forkAddressList(workdir string) []string {
-	result, err := git.ExecGit(workdir, []string{
-		"for-each-ref",
-		"--format=%(contents:subject)",
-		forksRefPrefix,
-	})
-	if err != nil || result.Stdout == "" {
+// liveForkAddresses returns the addresses of resolve.Forks for the fork refs; a read error is logged and gives no fork.
+func liveForkAddresses(workdir string) []string {
+	tips, err := ReadStateTips(workdir, forksRefPrefix)
+	if err != nil {
+		slog.Warn("read fork refs", "error", err)
 		return nil
 	}
-	lines := strings.Split(result.Stdout, "\n")
-	out := make([]string, 0, len(lines))
-	for _, line := range lines {
-		if address := strings.TrimSpace(line); address != "" {
-			out = append(out, address)
-		}
-	}
-	return out
+	return resolve.Forks(tips)
 }
 
 // AddFork registers a fork by its address, keyed by identity; a live fork under that key is left as it is.

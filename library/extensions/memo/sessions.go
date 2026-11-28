@@ -59,8 +59,8 @@ func InitSession(id, workspaceURL string) Result[string] {
 	return result.Ok(resolved)
 }
 
-// ListSessions returns the session repos of workspaceURL, or every session for "", each synced to the cache before its stats are read.
-func ListSessions(workspaceURL string) Result[[]SessionInfo] {
+// ListSessions returns the session repos of workspaceURL, or every session for "", each synced to the cache before its stats are read on the UTC date today.
+func ListSessions(workspaceURL, today string) Result[[]SessionInfo] {
 	dir, err := SessionDir()
 	if err != nil {
 		return result.Err[[]SessionInfo]("SESSION_DIR_FAILED", err.Error())
@@ -71,7 +71,7 @@ func ListSessions(workspaceURL string) Result[[]SessionInfo] {
 	paths := listSessionReposForWorkspace(workspaceURL)
 	sessions := make([]SessionInfo, 0, len(paths))
 	for _, path := range paths {
-		count, recents := sessionStats(path)
+		count, recents := sessionStats(path, today)
 		sessions = append(sessions, SessionInfo{
 			ID:          filepath.Base(path),
 			Path:        path,
@@ -115,7 +115,7 @@ func GCSession(id string) Result[bool] {
 // Cache rows for each deleted session are removed alongside the bare repo.
 // Returns the ids deleted.
 func GCSessionsOlderThan(d time.Duration) Result[[]string] {
-	listed := ListSessions("")
+	listed := ListSessions("", "")
 	if !listed.Success {
 		return result.ErrFrom[[]string](listed.Error)
 	}
@@ -222,7 +222,7 @@ func fetchBareRepoMemos(path, notFoundCode, notFoundMsg string) Result[bool] {
 // (up to 3) active memos for a session bare repo. Syncs the repo into the
 // cache first so the stats reflect what `memo list` would show.
 // Best-effort: errors result in a zero count and empty summaries.
-func sessionStats(path string) (int, []SessionMemoSummary) {
+func sessionStats(path, today string) (int, []SessionMemoSummary) {
 	if err := SyncTierRepoToCache(path); err != nil {
 		return 0, nil
 	}
@@ -230,6 +230,7 @@ func sessionStats(path string) (int, []SessionMemoSummary) {
 	items, err := GetMemoItems(MemoQuery{
 		RepoURL: repoURL,
 		Branch:  MemoBranch,
+		Today:   today,
 	})
 	if err != nil {
 		return 0, nil

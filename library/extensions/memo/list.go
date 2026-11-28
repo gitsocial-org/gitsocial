@@ -17,6 +17,7 @@ type ListOptions struct {
 	IncludeExternal bool // include external (incidentally-followed) repos in the default merge
 	Labels          []string
 	Limit           int
+	Today           string // the UTC date YYYY-MM-DD the expiry is read on
 }
 
 // ListMemos returns memos visible from the workspace using the documented
@@ -39,6 +40,7 @@ func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
 		Limit:          opts.Limit,
 		IncludeExpired: opts.IncludeExpired,
 		OnlyExpired:    opts.OnlyExpired,
+		Today:          opts.Today,
 	}
 
 	switch opts.IncludeSessions {

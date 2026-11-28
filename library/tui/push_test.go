@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -270,5 +271,20 @@ func TestResolveRefLocation(t *testing.T) {
 	miss := resolveRefLocation("#commit:0123456789ab", "https://example.com/r")
 	if miss.Path != tuicore.LocCommitDiff("0123456789ab").Path {
 		t.Errorf("unknown hash = %+v, want the commit diff view", miss)
+	}
+	for repo, hash := range map[string]string{"https://example.com/r": "7a9112345678", "https://example.com/other": "7a9212345678"} {
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "gitmsg/release", AuthorName: "T", AuthorEmail: "t@t.com", Message: "a release", Timestamp: time.Now()}}); err != nil {
+			t.Fatalf("InsertCommits: %v", err)
+		}
+		tag := map[string]string{"https://example.com/r": "v2.0.0", "https://example.com/other": "v3.0.0"}[repo]
+		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/release", Tag: cache.ToNullString(tag)}); err != nil {
+			t.Fatalf("InsertReleaseItem: %v", err)
+		}
+	}
+	if own := resolveRefLocation("https://example.com/other#tag:v3.0.0", "https://example.com/r"); own.Path != tuicore.LocReleaseDetail("7a9212345678").Path || own.Param("releaseID") != tuicore.LocReleaseDetail("7a9212345678").Param("releaseID") {
+		t.Errorf("tag ref of a release of that repository = %+v, want its release", own)
+	}
+	if other := resolveRefLocation("https://example.com/other#tag:v2.0.0", "https://example.com/r"); other.Path != tuicore.LocCommitDiff("refs/tags/v2.0.0").Path {
+		t.Errorf("tag ref of another repository = %+v, want the tag, not the release of the workspace", other)
 	}
 }

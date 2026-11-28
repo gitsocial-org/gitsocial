@@ -260,16 +260,6 @@ type parityAdmonitionCase struct {
 	ExpectBodyHas string `json:"expectBodyHas"`
 }
 
-// parityTagOrderCase pins the display order of a set of tag names and dates.
-type parityTagOrderCase struct {
-	Name string `json:"name"`
-	Tags []struct {
-		Name string `json:"name"`
-		Time int64  `json:"time"`
-	} `json:"tags"`
-	Expect []string `json:"expect"`
-}
-
 // parityPRDiff pins the Files changed section both renderers build: its head, the file cap, the shared slots of a file row, the status letters, the hunk head form, the notice variant's parts, the notice wording and the generated files.
 type parityPRDiff struct {
 	Head          string            `json:"head"`
@@ -413,7 +403,6 @@ type parityFixtures struct {
 	ListEmpty      map[string]string                     `json:"listEmpty"`
 	ListHeadings   map[string]string                     `json:"listHeadings"`
 	RouteTitles    []parityRouteTitleCase                `json:"routeTitles"`
-	TagOrder       []parityTagOrderCase                  `json:"tagOrder"`
 	TreeIcons      []parityTreeIconCase                  `json:"treeIcons"`
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`

@@ -385,6 +385,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
+	today := time.Now().UTC().Format(time.DateOnly)
 	pastLabel := "expires/" + time.Now().Add(-48*time.Hour).Format("2006-01-02")
 	futureLabel := "expires/" + time.Now().Add(48*time.Hour).Format("2006-01-02")
 
@@ -395,7 +396,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Fatalf("Create future: %s", r.Error.Message)
 	}
 
-	def := ListMemos(dir, ListOptions{IncludeSessions: "all"})
+	def := ListMemos(dir, ListOptions{IncludeSessions: "all", Today: today})
 	if !def.Success {
 		t.Fatalf("List: %s", def.Error.Message)
 	}
@@ -415,7 +416,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Error("default list should include not-yet-expired memo")
 	}
 
-	expired := ListMemos(dir, ListOptions{IncludeSessions: "all", OnlyExpired: true})
+	expired := ListMemos(dir, ListOptions{IncludeSessions: "all", OnlyExpired: true, Today: today})
 	if !expired.Success {
 		t.Fatalf("List expired: %s", expired.Error.Message)
 	}
@@ -423,7 +424,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Errorf("--expired result = %v", expired.Data)
 	}
 
-	includeExpired := ListMemos(dir, ListOptions{IncludeSessions: "all", IncludeExpired: true})
+	includeExpired := ListMemos(dir, ListOptions{IncludeSessions: "all", IncludeExpired: true, Today: today})
 	if !includeExpired.Success {
 		t.Fatalf("List include-expired: %s", includeExpired.Error.Message)
 	}
@@ -497,7 +498,7 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Errorf("init returned %q, want %q", res.Data, id)
 	}
 
-	listed := ListSessions("")
+	listed := ListSessions("", "")
 	if !listed.Success {
 		t.Fatalf("ListSessions: %s", listed.Error.Message)
 	}
@@ -515,7 +516,7 @@ func TestSessionLifecycle(t *testing.T) {
 	if !gc.Success {
 		t.Fatalf("GCSession: %s", gc.Error.Message)
 	}
-	listed2 := ListSessions("")
+	listed2 := ListSessions("", "")
 	for _, s := range listed2.Data {
 		if s.ID == id {
 			t.Errorf("session %q still present after gc", id)
@@ -540,7 +541,7 @@ func TestSessionWorkspaceFilter(t *testing.T) {
 		t.Fatalf("InitSession legacy: %s", res.Error.Message)
 	}
 
-	listedA := ListSessions(urlA)
+	listedA := ListSessions(urlA, "")
 	if !listedA.Success {
 		t.Fatalf("ListSessions(A): %s", listedA.Error.Message)
 	}
@@ -558,7 +559,7 @@ func TestSessionWorkspaceFilter(t *testing.T) {
 		t.Errorf("workspace A list has untagged sess-legacy; got %v", ids)
 	}
 
-	listedAll := ListSessions("")
+	listedAll := ListSessions("", "")
 	if !listedAll.Success {
 		t.Fatalf("ListSessions(\"\"): %s", listedAll.Error.Message)
 	}
@@ -925,7 +926,7 @@ func TestSessionInfo_JSONCollapsesHomePath(t *testing.T) {
 	if r := InitSession(id, ""); !r.Success {
 		t.Fatalf("InitSession: %s", r.Error.Message)
 	}
-	listed := ListSessions("")
+	listed := ListSessions("", "")
 	if !listed.Success {
 		t.Fatalf("ListSessions: %s", listed.Error.Message)
 	}
@@ -1180,7 +1181,7 @@ func TestSessionLastUsed_tracksCommitTime(t *testing.T) {
 	}
 	afterCreate := time.Now().Add(1 * time.Minute)
 
-	listed := ListSessions("")
+	listed := ListSessions("", "")
 	if !listed.Success || len(listed.Data) == 0 {
 		t.Fatalf("ListSessions: %+v", listed)
 	}
@@ -1207,7 +1208,7 @@ func TestSessionLastUsed_tracksCommitTime(t *testing.T) {
 	if err := os.Chtimes(path, future, future); err != nil {
 		t.Fatalf("Chtimes: %v", err)
 	}
-	listed2 := ListSessions("")
+	listed2 := ListSessions("", "")
 	if !listed2.Success {
 		t.Fatalf("ListSessions: %s", listed2.Error.Message)
 	}

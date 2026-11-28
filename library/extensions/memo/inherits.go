@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
@@ -32,24 +32,17 @@ func inheritRefPath(normalizedURL string) string {
 	return inheritsRefPrefix + hex.EncodeToString(h[:6])
 }
 
-// ListInherits returns the URLs of every memo source the workspace inherits from.
+// ListInherits returns the URLs of every memo source the workspace inherits from: the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
 func ListInherits(workdir string) []string {
-	refs, err := git.ListRefs(workdir, "memo/inherits/")
-	if err != nil || len(refs) == 0 {
+	tips, err := gitmsg.ReadStateTips(workdir, inheritsRefPrefix)
+	if err != nil {
+		log.Warn("read memo inherits", "error", err)
 		return nil
 	}
-	out := make([]string, 0, len(refs))
-	for _, ref := range refs {
-		hash, err := git.ReadRef(workdir, "refs/gitmsg/"+ref)
-		if err != nil {
-			continue
-		}
-		msg, err := git.GetCommitMessage(workdir, hash)
-		if err != nil {
-			continue
-		}
-		if url := strings.TrimSpace(msg); url != "" {
-			out = append(out, url)
+	var out []string
+	for _, tip := range tips {
+		if resolve.StateRef(tip.Ref).Kind == "inherit" && resolve.StateLive(tip.Message) {
+			out = append(out, strings.TrimSpace(tip.Message))
 		}
 	}
 	return out

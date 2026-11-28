@@ -13,6 +13,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // siteTagsKey is the tags artifact the Tags page reads in one request.
@@ -189,14 +190,14 @@ func fillSiteTagCounts(src *objstore.LocalCommitSource, entries, prior []siteTag
 	}
 }
 
-// orderSiteTags sorts entries in the display order git.TagOrder defines, the one the app's compareTagsDesc and orderTagTies follow.
+// orderSiteTags sorts entries in the display order of resolve.TagOrder, the one the app gives through GSR.tagOrder.
 func orderSiteTags(entries []siteTagEntry) []siteTagEntry {
 	names, times := make([]string, len(entries)), make([]int64, len(entries))
 	for i, e := range entries {
 		names[i], times[i] = e.Name, e.Time
 	}
 	out := make([]siteTagEntry, len(entries))
-	for i, j := range git.TagOrder(names, times) {
+	for i, j := range resolve.TagOrder(names, times) {
 		out[i] = entries[j]
 	}
 	return out

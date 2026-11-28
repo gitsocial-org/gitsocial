@@ -2019,45 +2019,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         tags.push({ name: ref.slice(10), ref, sha });
       }
     }
-    tags.sort(compareTagsDesc);
+    tags.sort((a, b) => GSR.compareTags(a.name, b.name));
     return tags;
-  }
-
-  // TAG_HASH_SUFFIX matches a commit-hash component at the end of a tag name (v<version>.<hash>); it is not part of the version.
-  const TAG_HASH_SUFFIX = /[.+-][0-9a-f]{7,40}$/;
-
-  // tagVersionKey extracts a tag name's dotted version as a number array; null when the name carries none.
-  function tagVersionKey(name) {
-    const m = /^v?(\d+(?:\.\d+)*)/.exec(String(name || "").replace(TAG_HASH_SUFFIX, ""));
-    return m ? m[1].split(".").map(Number) : null;
-  }
-
-  // compareNames orders two names by UTF-16 code unit, the Go writer's byte order for every name without a character above U+E000.
-  function compareNames(a, b) {
-    return a < b ? -1 : a > b ? 1 : 0;
-  }
-
-  // compareTagsDesc orders tags highest version first, non-version tags after them by name descending; site_tags.go mirrors it.
-  function compareTagsDesc(a, b) {
-    const va = tagVersionKey(a.name), vb = tagVersionKey(b.name);
-    if (va && vb) {
-      for (let i = 0; i < Math.max(va.length, vb.length); i++) {
-        const d = (vb[i] || 0) - (va[i] || 0);
-        if (d) return d;
-      }
-      const sa = tagVersionSuffix(a.name), sb = tagVersionSuffix(b.name);
-      if (!sa && sb) return -1;
-      if (sa && !sb) return 1;
-      return compareNames(a.name, b.name);
-    }
-    if (va) return -1;
-    if (vb) return 1;
-    return compareNames(b.name, a.name);
-  }
-
-  // tagVersionSuffix returns the text after a tag name's leading numeric version.
-  function tagVersionSuffix(name) {
-    return String(name || "").replace(TAG_HASH_SUFFIX, "").replace(/^v?\d+(?:\.\d+)*/, "");
   }
 
   // parseTagger splits a tag object's tagger line into name, email and time; null when absent.
@@ -2081,21 +2044,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return (await tagAuthorship(ctx, sha)).time;
   }
 
-  // orderTagTies sorts each group of tags that differ only by a commit-hash suffix by date, newest first, in the group's own slots; a fresh artifact entry spares the peel.
-  async function orderTagTies(ctx, tags, fresh) {
-    const groups = new Map();
-    tags.forEach((t, i) => {
-      const key = t.name.replace(TAG_HASH_SUFFIX, "");
-      groups.set(key, (groups.get(key) || []).concat(i));
-    });
-    const ties = [...groups.values()].filter((slots) => slots.length > 1);
-    const dated = await Promise.all(ties.map((slots) => Promise.all(slots.map(async (i) => ({ tag: tags[i], time: fresh && fresh.has(tags[i].name) ? fresh.get(tags[i].name).time : await tagTime(ctx, tags[i].sha) })))));
-    const out = tags.slice();
-    ties.forEach((slots, g) => {
-      const sorted = dated[g].slice().sort((a, b) => b.time - a.time);
-      slots.forEach((slot, j) => { out[slot] = sorted[j].tag; });
-    });
-    return out;
+  // orderTags puts tags in the display order of GSR.tagOrder; it reads the date of a tag only when another tag has its GSR.tagBase, and a fresh artifact entry spares the peel.
+  async function orderTags(ctx, tags, fresh) {
+    const bases = tags.map((t) => GSR.tagBase(t.name));
+    const times = await Promise.all(tags.map(async (t, i) => bases.indexOf(bases[i]) === bases.lastIndexOf(bases[i]) ? 0
+      : fresh && fresh.has(t.name) ? fresh.get(t.name).time : tagTime(ctx, t.sha)));
+    return GSR.tagOrder(tags.map((t) => t.name), times).map((i) => tags[i]);
   }
 
   // loadSiteTags fetches the push-written tags artifact once per context; null when the bucket carries none or another version.
@@ -2155,7 +2109,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const chained = entries.every((e, i) => (e.prev || "") === (i + 1 < entries.length ? entries[i + 1].name : ""));
       if (chained) return { tags: entries.map((e) => ({ name: e.name, ref: "refs/tags/" + e.name, sha: e.sha, entry: e })), complete: true };
     }
-    const ordered = await orderTagTies(ctx, tags, fresh);
+    const ordered = await orderTags(ctx, tags, fresh);
     return { tags: ordered.map((t) => Object.assign({}, t, { entry: fresh.get(t.name) || null })), complete: false };
   }
 
@@ -2935,16 +2889,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // releaseAssets turns a release header's asset fields into entries, with external hrefs when artifact-url is set.
   function releaseAssets(header) {
     header = header || {};
-    const base = (header["artifact-url"] || "").replace(/\/$/, "");
-    // Only a fetchable target becomes a link; anything else leaves the name as plain text.
-    const href = (name) => {
-      const u = base ? base + "/" + name : "";
-      return /^(https?:\/\/|\/)/i.test(u) ? u : null;
-    };
+    // Only a fetchable target of GSR.assetURL becomes a link; anything else leaves the name as plain text.
+    const href = (name) => GSR.assetURL(header["artifact-url"], name) || null;
     const artifacts = (header.artifacts || "").split(",").map((s) => s.trim()).filter(Boolean).map((name) => ({ name, href: href(name) }));
     const checksums = header.checksums ? { name: header.checksums, href: href(header.checksums) } : null;
     const sbom = header.sbom ? { name: header.sbom, href: href(header.sbom) } : null;
-    return { artifactUrl: base, artifacts, checksums, sbom, signedBy: header["signed-by"] || "" };
+    return { artifacts, checksums, sbom, signedBy: header["signed-by"] || "" };
   }
 
   // RELEASE_NOTE_RE matches a release-note line: a commit hash, then the message beside it.
@@ -4066,7 +4016,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     { ext: "review", label: "Pull Requests", branch: "gitmsg/review", type: "pull-request" },
     { ext: "social", label: "Posts", branch: "gitmsg/social", type: null },
     { ext: "release", label: "Releases", branch: "gitmsg/release", type: "release" },
-    { ext: "memo", label: "Memos", branch: "gitmsg/memo", type: null },
+    { ext: "memo", label: "Memos", branch: "gitmsg/memo", type: "memo" },
     { ext: "code", label: "Commits", branch: "", type: null },
   ];
   // SEARCH_EXTS is every gitmsg extension branch the search walks; the code lane is fed from the code items index.
@@ -4098,8 +4048,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // TYPE_ALIASES normalizes a typed type: token to the chip vocabulary.
   const TYPE_ALIASES = { pr: "pull-request", prs: "pull-request" };
 
-  // laneType returns the type of an item of an extension lane: its header type, else for review GSR.defaultType, a pull request; a release is a release only with its type, as the static pages count it.
-  function laneType(item, ext) { return (item.header && item.header.type) || (ext === "review" ? GSR.defaultType(ext) : ""); }
+  // laneType returns the type of an item of an extension lane by GSR.itemType: its header type, else the default type of the extension.
+  function laneType(item, ext) { return GSR.itemType(ext, item.header && item.header.type); }
 
   // facetType returns an item's Type-facet token (header type or the ext default).
   function facetType(item, ext) { return (item.header && item.header.type) || extDefaultType(ext) || ext; }
@@ -4136,16 +4086,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return (byState && byState[state]) || TYPE_GLYPH[t] || "";
   }
 
-  // COMMIT_HASH_RE recognizes a bare commit-hash token and DATE_RE the strict after: and before: date, mirroring core/search/parse.go.
+  // COMMIT_HASH_RE recognizes a bare commit-hash token, which the app searches as a hash prefix.
   const COMMIT_HASH_RE = /^[0-9a-fA-F]{7,40}$/;
-  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-  // dateBound parses a strict YYYY-MM-DD (UTC) to unix seconds; end returns the inclusive end of day.
-  function dateBound(s, end) {
-    if (!DATE_RE.test(s)) return NaN;
-    const ms = Date.parse(s + "T00:00:00Z");
-    if (isNaN(ms)) return NaN;
-    return Math.floor(ms / 1000) + (end ? 86399 : 0);
+  // dayStart returns the unix seconds of the start of the UTC day of a date of GSR.parseSearch, null for none.
+  function dayStart(date) {
+    return date ? Math.floor(Date.parse(date + "T00:00:00Z") / 1000) : null;
   }
 
   // EMAIL_FACETS are the typed filters that match a part of an email in a header field, without case, as core/search does.
@@ -4157,29 +4103,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return Object.keys(EMAIL_FACETS).every((facet) => !typed[facet].length || typed[facet].some((v) => (h[EMAIL_FACETS[facet]] || "").toLowerCase().indexOf(v) !== -1));
   }
 
-  // parseSearchFilters splits a raw query into free text, typed facet selections, hash prefixes and date bounds.
-  function parseSearchFilters(query) {
+  // SEARCH_APP_KEYS are the filter keys of GSR.parseSearch that the app applies; repo and list are text, as the app does not read them.
+  const SEARCH_APP_KEYS = { type: 1, state: 1, author: 1, label: 1, assignee: 1, reviewer: 1, hash: 1, after: 1, before: 1, "@": 1 };
+
+  // searchFilters reads a raw query through GSR.parseSearch into free text, typed facet selections, hash prefixes and the date bounds, each the start of its UTC day: a bare 7 to 40 hex token is a hash prefix.
+  function searchFilters(query) {
+    const q = GSR.parseSearch(query);
     const typed = { type: [], state: [], author: [], label: [], assignee: [], reviewer: [] };
-    const hashes = [];
-    let dateFrom = null, dateTo = null;
-    let terms = String(query || "").replace(/(\w+):(\S+)/g, (m, key, val) => {
-      const k = key.toLowerCase(), v = val.toLowerCase();
-      if (k === "type") { typed.type.push(TYPE_ALIASES[v] || v); return " "; }
-      if (k === "state") { typed.state.push(v); return " "; }
-      if (k === "author") { typed.author.push(v); return " "; }
-      if (k === "label" || k === "labels") { typed.label.push(v); return " "; }
-      if (EMAIL_FACETS[k]) { typed[k].push(v); return " "; }
-      if (k === "hash" || k === "commit") { if (COMMIT_HASH_RE.test(val)) { hashes.push(v); return " "; } return m; }
-      if (k === "after") { const b = dateBound(val, false); if (!isNaN(b)) { dateFrom = b; return " "; } return m; }
-      if (k === "before") { const b = dateBound(val, true); if (!isNaN(b)) { dateTo = b; return " "; } return m; }
-      return m;
-    }).replace(/(^|\s)@(\S+)/g, (m, pre, val) => { typed.author.push(val.toLowerCase()); return pre; });
-    // A bare hex token (7-40) is a hash prefix, not free text — pull it out.
-    terms = terms.split(/\s+/).filter((tok) => {
+    const hashes = [], text = [];
+    for (const t of q.tokens) {
+      const v = t.value.toLowerCase();
+      if (!SEARCH_APP_KEYS[t.key]) text.push(t.text);
+      else if (t.key === "type") typed.type.push(TYPE_ALIASES[v] || v);
+      else if (t.key === "hash") hashes.push(v);
+      else if (t.key === "@") typed.author.push(v);
+      else if (typed[t.key]) typed[t.key].push(v);
+    }
+    const terms = text.filter((tok) => {
       if (COMMIT_HASH_RE.test(tok)) { hashes.push(tok.toLowerCase()); return false; }
       return true;
     }).join(" ");
-    return { terms: terms.trim().toLowerCase(), typed, hashes, dateFrom, dateTo };
+    return { terms: terms.toLowerCase(), typed, hashes, dateFrom: dayStart(q.after), dateTo: dayStart(q.before) };
   }
 
   // itemMatchesHash reports whether an item's commit hash matches any of the query's prefixes.
@@ -4225,7 +4169,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function searchItemsFaceted(query, perExt, filters) {
     const f = filters || {};
     const chip = { type: f.type || new Set(), state: f.state || new Set(), author: f.author || new Set(), label: f.label || new Set() };
-    const { terms, typed, hashes, dateFrom, dateTo } = parseSearchFilters(query);
+    const { terms, typed, hashes, dateFrom, dateTo } = searchFilters(query);
     const active = !!terms || hashes.length > 0 || dateFrom !== null || dateTo !== null || FACET_FIELDS.some((k) => typed[k].length || chip[k].size) || Object.keys(EMAIL_FACETS).some((k) => typed[k].length);
     if (!active) return { query: "", terms: "", total: 0, groups: [], facets: {} };
     // Flatten the corpus once, pre-filtered by the terms, hash prefixes, date bounds, email facets and the group's own type guard.
@@ -4520,38 +4464,45 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // ---- Lists (per-element refs; discovery/parsing is DOM-free, testable) ----
 
-  // List refs (gitmsg/list.go): metadata at <name>/_meta, one member per ref under <name>/items/<hash>.
-  const LIST_META_SUFFIX = "/_meta";
-  const LIST_ITEMS_SEG = "/items/";
-
-  // parseListRef splits a lists-namespace ref name into { ext, name, kind, hash }; null outside the namespace.
-  function parseListRef(ref) {
-    const m = /^refs\/gitmsg\/([^/]+)\/lists\/(.+)$/.exec(ref || "");
-    if (!m) return null;
-    const ext = m[1], rest = m[2];
-    if (rest.endsWith(LIST_META_SUFFIX)) return { ext, name: rest.slice(0, -LIST_META_SUFFIX.length), kind: "meta", hash: "" };
-    const i = rest.indexOf(LIST_ITEMS_SEG);
-    if (i >= 0) return { ext, name: rest.slice(0, i), kind: "item", hash: rest.slice(i + LIST_ITEMS_SEG.length) };
-    if (rest.indexOf("/") < 0) return { ext, name: rest, kind: "meta", hash: "" };
-    return null;
-  }
-
-  // enumerateLists groups a manifest's list refs into per-list descriptors, sorted by ext then name.
+  // enumerateLists groups the list refs of a manifest by GSR.stateRef into one descriptor for each list, by ext and then name in the order of the code points; a list has its descriptor whether or not it is live.
   function enumerateLists(manifest) {
     if (!manifest) return [];
     const byKey = new Map();
     for (const ref of Object.keys(manifest)) {
-      const p = parseListRef(ref);
-      if (!p) continue;
-      const key = p.ext + "\x00" + p.name;
-      if (!byKey.has(key)) byKey.set(key, { ext: p.ext, name: p.name, id: p.ext + "/" + p.name, metaRef: "", itemRefs: [] });
+      const p = GSR.stateRef(ref);
+      if (p.kind !== "list" && p.kind !== "member") continue;
+      const key = p.ext + "\x00" + p.list;
+      if (!byKey.has(key)) byKey.set(key, { ext: p.ext, name: p.list, id: p.ext + "/" + p.list, metaRef: "", itemRefs: [] });
       const rec = byKey.get(key);
-      if (p.kind === "meta") rec.metaRef = ref;
+      if (p.kind === "list") rec.metaRef = ref;
       else rec.itemRefs.push(ref);
     }
-    const out = Array.from(byKey.values());
-    out.sort((a, b) => (a.ext < b.ext ? -1 : a.ext > b.ext ? 1 : a.name.localeCompare(b.name)));
-    return out;
+    return Array.from(byKey.values()).sort((a, b) => GSR.compareStrings(a.ext, b.ext) || GSR.compareStrings(a.name, b.name));
+  }
+
+  // stateTipMessage reads the message of the tip of a state ref; "" when the ref or its commit is absent, which GSR reads as a tombstone.
+  async function stateTipMessage(ctx, ref, sha) {
+    const tip = sha || await refTip(ctx, ref);
+    if (!tip) return "";
+    const obj = await getStateObject(ctx, tip);
+    return obj && obj.type === "commit" ? parseCommit(tip, obj.body).content : "";
+  }
+
+  // loadList resolves a list descriptor through GSR.lists: its metadata and its live members, null when the list is not live; the members are read only for a live list.
+  async function loadList(ctx, list) {
+    if (!list.metaRef) return null;
+    const meta = { ref: list.metaRef, message: await stateTipMessage(ctx, list.metaRef) };
+    if (!GSR.lists([meta]).length) return null;
+    const tips = [meta];
+    let i = 0;
+    const worker = async () => {
+      while (i < list.itemRefs.length) {
+        const ref = list.itemRefs[i++];
+        tips.push({ ref, message: await stateTipMessage(ctx, ref) });
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, list.itemRefs.length) }, worker));
+    return GSR.lists(tips)[0] || null;
   }
 
   // listMemberRef classifies a member ref string as local to this bucket or foreign.
@@ -4565,44 +4516,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     try { const v = JSON.parse((msg || "").trim()); return (v && typeof v === "object") ? v : null; } catch { return null; }
   }
 
-  // loadListMeta resolves a list's _meta commit into its metadata object; {} when the ref is absent, null when the list is deleted (an empty message).
-  async function loadListMeta(ctx, list) {
-    if (!list.metaRef) return {};
-    const sha = await refTip(ctx, list.metaRef);
-    if (!sha) return {};
-    const obj = await getStateObject(ctx, sha);
-    if (!obj || obj.type !== "commit") return {};
-    const content = parseCommit(sha, obj.body).content;
-    if (!content.trim()) return null;
-    return jsonCommitMessage(content) || {};
-  }
-
-  // loadListMembers resolves a list's item refs into its live member ref strings, sorted.
-  async function loadListMembers(ctx, list) {
-    const out = [];
-    let i = 0;
-    const worker = async () => {
-      while (i < list.itemRefs.length) {
-        const sha = await refTip(ctx, list.itemRefs[i++]);
-        if (!sha) continue;
-        const obj = await getStateObject(ctx, sha);
-        if (!obj || obj.type !== "commit") continue;
-        const member = parseCommit(sha, obj.body).content.trim();
-        if (member) out.push(member);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, list.itemRefs.length) }, worker));
-    out.sort();
-    return out;
-  }
-
   // loadListsSummary returns every list in the bucket that is not deleted, with its metadata and live member count.
   async function loadListsSummary(ctx) {
     const lists = enumerateLists(await manifestFor(ctx));
     const out = [];
     for (const l of lists) {
-      const meta = await loadListMeta(ctx, l);
-      if (meta) out.push({ ext: l.ext, name: l.name, id: l.id, meta, count: (await loadListMembers(ctx, l)).length });
+      const live = await loadList(ctx, l);
+      if (live) out.push({ ext: l.ext, name: l.name, id: l.id, meta: live.meta, count: live.members.length });
     }
     return out;
   }
@@ -4610,10 +4530,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // loadListDetail resolves one list by id with its live members; null when no such list exists or it is deleted.
   async function loadListDetail(ctx, id) {
     const l = enumerateLists(await manifestFor(ctx)).find((x) => x.id === id);
-    if (!l) return null;
-    const meta = await loadListMeta(ctx, l);
-    if (!meta) return null;
-    return { ext: l.ext, name: l.name, id: l.id, meta, members: await loadListMembers(ctx, l) };
+    const live = l && await loadList(ctx, l);
+    if (!live) return null;
+    return { ext: l.ext, name: l.name, id: l.id, meta: live.meta, members: live.members };
   }
 
   // loadExtConfig resolves an extension's config ref into its JSON object; null when the ref is absent or unparseable.
@@ -4627,15 +4546,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // ---- Forks (refs/gitmsg/core/forks/<urlHash>, per-element refs) ----
 
-  // FORKS_PREFIX is the ref namespace one ref per registered fork lives under; the ref name hashes the URL, which the commit message carries.
-  const FORKS_PREFIX = "refs/gitmsg/core/forks/";
-
-  // forkRefNames returns the manifest's fork ref names, sorted; the browser's only fork-ref discovery.
+  // forkRefNames returns the fork ref names of GSR.stateRef in a manifest with a sha, in the order of the code points; the browser's only fork-ref discovery.
   function forkRefNames(manifest) {
     if (!manifest) return [];
     return Object.keys(manifest)
-      .filter((r) => r.startsWith(FORKS_PREFIX) && /^[0-9a-f]{40}$/.test(manifest[r] || ""))
-      .sort();
+      .filter((r) => GSR.stateRef(r).kind === "fork" && /^[0-9a-f]{40}$/.test(manifest[r] || ""))
+      .sort(GSR.compareStrings);
   }
 
   // loadForks reads the fork refs in name order until limit forks are live or failed; complete is true when every ref was read, a partial result carries a failed count, and a 403 rejects whole.
@@ -4643,22 +4559,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const manifest = await manifestFor(ctx);
     const refs = forkRefNames(manifest);
     const cap = limit == null ? Infinity : limit;
-    const out = [];
-    let i = 0, failed = 0, pending = 0;
+    const tips = [], times = new Map();
+    let i = 0, live = 0, failed = 0, pending = 0;
     const worker = async () => {
-      while (i < refs.length && out.length + pending + failed < cap) {
-        const sha = manifest[refs[i++]];
+      while (i < refs.length && live + pending + failed < cap) {
+        const k = i++, ref = refs[k], sha = manifest[ref];
         pending++;
         let obj = null;
         try { obj = await getStateObject(ctx, sha); } catch (e) { if (e && e.forbidden) throw e; failed++; continue; } finally { pending--; }
         if (!obj || obj.type !== "commit") continue;
         const c = parseCommit(sha, obj.body);
-        const url = c.content.trim();
-        if (url) out.push({ url, time: c.authorTime || 0 });
+        tips[k] = { ref, message: c.content };
+        times.set(ref, c.authorTime || 0);
+        if (GSR.forks([tips[k]]).length) live++;
       }
     };
     await Promise.all(Array.from({ length: Math.min(HYDRATE_CONCURRENCY, cap, refs.length) }, worker));
-    out.sort((a, b) => (b.time - a.time) || a.url.localeCompare(b.url));
+    // GSR.forks keeps the first address of an identity in the order of the refs; the view lists the forks newest first.
+    const read = tips.filter(Boolean);
+    const timeOf = new Map(read.map((t) => [GSR.forks([t])[0], times.get(t.ref)]));
+    const out = GSR.forks(read).map((url) => ({ url, time: timeOf.get(url) || 0 }));
+    out.sort((a, b) => (b.time - a.time) || GSR.compareStrings(a.url, b.url));
     out.failed = failed;
     out.complete = i >= refs.length;
     return out;
@@ -4744,34 +4665,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       else if (s === "closed") prState.closed++;
       else prState.open++;
     }
-    const releases = (perExt.release || []).filter((i) => (i.header && i.header.type) === "release");
+    const releases = (perExt.release || []).filter((i) => laneType(i, "release") === "release");
     return {
       issues: { open: issue.total - issue.closed, closed: issue.closed, total: issue.total },
       milestones: pm.milestones.length, sprints: pm.sprints.length,
       prs: { open: prState.open, merged: prState.merged, closed: prState.closed, total: prs.length },
       releases: releases.length,
       posts: (perExt.social || []).length,
-      memos: (perExt.memo || []).length,
+      memos: (perExt.memo || []).filter((i) => laneType(i, "memo") === "memo").length,
     };
   }
 
-  // stableVersion returns the numeric parts of a release version with no prerelease suffix, without its build metadata; null otherwise. Mirrors parseSemver in release/artifacts_push.go.
-  function stableVersion(version) {
-    const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(version || "").split("+")[0]);
-    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
-  }
-
-  // latestReleaseVersion returns the label of the latest release: the highest stable version by number, as artifacts/latest.txt has it; with no such version, the newest release that is not a prerelease; else "".
-  function latestReleaseVersion(releaseItems) {
-    const rels = (releaseItems || []).filter((i) => (i.header && i.header.type) === "release" && i.header.prerelease !== "true");
-    let top = null, topParts = null;
-    for (const r of rels) {
-      const parts = stableVersion(r.header.version);
-      if (!parts) continue;
-      const d = topParts ? (parts[0] - topParts[0] || parts[1] - topParts[1] || parts[2] - topParts[2]) : 1;
-      if (d > 0 || (d === 0 && r.effectiveTime > top.effectiveTime)) { top = r; topParts = parts; }
-    }
-    if (!top) top = rels.filter((r) => !r.header.version).sort((a, b) => b.effectiveTime - a.effectiveTime)[0];
+  // latestReleaseLabel returns the label of the latest release of GSR.latestRelease, the one artifacts/latest.txt names: v and its version, else its tag; "" for none.
+  function latestReleaseLabel(releaseItems) {
+    const rels = (releaseItems || []).filter((i) => laneType(i, "release") === "release");
+    const top = rels[GSR.latestRelease(rels.map((r) => ({ version: (r.header && r.header.version) || "", prerelease: (r.header && r.header.prerelease) === "true", retracted: false, time: r.effectiveTime || 0, hash: (r.commit && r.commit.hash) || "" })))];
     if (!top) return "";
     const h = top.header || {};
     return h.version ? ("v" + h.version) : (h.tag || "");
@@ -4786,7 +4694,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     { ext: "review", kind: "prs", type: "pull-request" },
     { ext: "review", kind: "reviews", type: "feedback" },
     { ext: "release", kind: "releases", type: "release" },
-    { ext: "memo", kind: "memos", type: "" },
+    { ext: "memo", kind: "memos", type: "memo" },
   ];
   const ANALYTICS_KINDS = ANALYTICS_SPECS.map((s) => s.kind);
   const ANALYTICS_EXTS = [...new Set(ANALYTICS_SPECS.map((s) => s.ext))];
@@ -4848,7 +4756,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     perKind.tags = tags.length;
     for (const { ext, items, complete } of lanes) {
       if (!complete) partial = true;
-      if (ext === "release") latestRelease = latestReleaseVersion(items);
+      if (ext === "release") latestRelease = latestReleaseLabel(items);
     }
     for (const spec of ANALYTICS_SPECS) {
       const { items } = lanes.find((l) => l.ext === spec.ext);
@@ -5021,7 +4929,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
     manifestFor, refTip, parseRoute, commitRef, compareRef, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
-    parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTagTies, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, compareTagsDesc, tagVersionKey, peelTag, stripSignatureBlock, headBranchName,
+    parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTags, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, peelTag, stripSignatureBlock, headBranchName,
     parseInline, parseMarkdown, parseList, isTableSeparator, cellAlign, splitTableRow, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter,
     splitLines, diffLines, buildHunks, diffTrees, commitTree, mergeBase, resolveMergeBase, fileDiff,
     intraLine, MAX_DIFF_LINES, DIFF_TREE_SCAN_CAP,
@@ -5031,12 +4939,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     CONCURRENCY, isBinary, isLFSPointer,
     itemLabels, isBodyOnly, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
     SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
-    buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, parseSearchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
+    buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, searchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
     SEARCH_GROUPS, hashEq,
-    parseListRef, enumerateLists, listMemberRef, jsonCommitMessage,
+    enumerateLists, listMemberRef, jsonCommitMessage,
     loadListsSummary, loadListDetail, loadExtConfig,
     forkRefNames, loadForks, forkPullItems, loadForkPulls, findForkPull, hydrateForkPull,
-    commitsByMonth, extensionStats, latestReleaseVersion,
+    commitsByMonth, extensionStats, latestReleaseLabel,
     loadExtItemsAll, loadSiteStats, loadAnalyticsData, activityBuckets, topItemAuthors,
   };
 

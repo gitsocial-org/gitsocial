@@ -273,7 +273,7 @@ func cacheMemoFromCommit(workdir, repoURL, hash, branch string) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
-	if msg == nil || msg.Header.Ext != "memo" {
+	if !isMemoMessage(msg) {
 		return nil
 	}
 	cache.ProcessVersionFromHeader(msg, hash, repoURL, branch)

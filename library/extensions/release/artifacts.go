@@ -13,7 +13,9 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -67,7 +69,7 @@ func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	res, err := git.ExecGit(workdir, []string{"ls-tree", "-l", ref})
 	if err != nil {
-		if names := externalArtifactNames(version); len(names) > 0 {
+		if names := externalArtifactNames(gitmsg.ResolveRepoURL(workdir), version); len(names) > 0 {
 			infos := make([]ArtifactInfo, 0, len(names))
 			for _, name := range names {
 				infos = append(infos, ArtifactInfo{Filename: name})
@@ -125,7 +127,7 @@ func ExportArtifact(repoDir, repoURL, version, filename, destPath string) Result
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	content, err := git.GetFileContent(repoDir, ref, filename)
 	if err != nil {
-		if baseURL := externalArtifactURL(version); baseURL != "" {
+		if baseURL := externalArtifactURL(repoURL, version); baseURL != "" {
 			return exportExternalArtifact(baseURL, filename, destPath)
 		}
 		return result.Err[string]("NOT_FOUND", fmt.Sprintf("artifact %s not found in %s: %s", filename, version, err))
@@ -152,10 +154,9 @@ func ExportArtifact(repoDir, repoURL, version, filename, destPath string) Result
 	return result.Ok(destPath)
 }
 
-// externalArtifactURL returns the release record's artifact-url for a version
-// ("" when there is no record or no URL).
-func externalArtifactURL(version string) string {
-	item := findReleaseRecord(version)
+// externalArtifactURL returns the artifact-url of the release record of a repository for a version, "" for no record or no URL.
+func externalArtifactURL(repoURL, version string) string {
+	item := findReleaseRecord(repoURL, version)
 	if item == nil {
 		return ""
 	}
@@ -164,8 +165,8 @@ func externalArtifactURL(version string) string {
 
 // externalArtifactNames returns the release record's artifact filenames for an
 // externally hosted version (nil when there is no record or no artifact-url).
-func externalArtifactNames(version string) []string {
-	item := findReleaseRecord(version)
+func externalArtifactNames(repoURL, version string) []string {
+	item := findReleaseRecord(repoURL, version)
 	if item == nil || item.ArtifactURL.String == "" {
 		return nil
 	}
@@ -175,7 +176,10 @@ func externalArtifactNames(version string) []string {
 // exportExternalArtifact downloads `<artifact-url>/<filename>` over HTTP and
 // writes it to destPath (GITRELEASE.md §3.2 external storage).
 func exportExternalArtifact(baseURL, filename, destPath string) Result[string] {
-	fullURL := strings.TrimSuffix(baseURL, "/") + "/" + filename
+	fullURL := resolve.AssetURL(baseURL, filename)
+	if fullURL == "" {
+		return result.Err[string]("DOWNLOAD_FAILED", fmt.Sprintf("artifact-url %q is not an http or https URL", baseURL))
+	}
 	resp, err := http.Get(fullURL)
 	if err != nil {
 		return result.Err[string]("DOWNLOAD_FAILED", fmt.Sprintf("download %s: %s", fullURL, err))

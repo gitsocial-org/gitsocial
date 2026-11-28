@@ -1468,33 +1468,20 @@ func buildSiteQuote(it *sitePageItem, link func(ref string) string, types, avata
 	return nil
 }
 
-// siteReleaseAssetHref builds an asset's download link from the release's artifact-url base, "" when it has none or the result is not a fetchable target. Mirrors assetRow's gate in gs-render.js.
-func siteReleaseAssetHref(base, name string) string {
-	if base == "" {
-		return ""
-	}
-	href := base + "/" + name
-	lower := strings.ToLower(href)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(href, "/") {
-		return href
-	}
-	return ""
-}
-
 // buildSiteReleaseAssets returns a release page's asset block: the artifacts, then the checksums and the SBOM, then the signing key. Mirrors releaseAssetsSection in gs-render.js.
 func buildSiteReleaseAssets(it *sitePageItem) *sitePageAssets {
-	base := strings.TrimSuffix(pageItemField(it, "artifact-url"), "/")
+	base := pageItemField(it, "artifact-url")
 	assets := &sitePageAssets{SignedBy: pageItemField(it, "signed-by")}
 	for _, name := range strings.Split(pageItemField(it, "artifacts"), ",") {
 		if name = strings.TrimSpace(name); name != "" {
-			assets.Artifacts = append(assets.Artifacts, sitePageAsset{Name: name, Href: siteReleaseAssetHref(base, name)})
+			assets.Artifacts = append(assets.Artifacts, sitePageAsset{Name: name, Href: resolve.AssetURL(base, name)})
 		}
 	}
 	if c := pageItemField(it, "checksums"); c != "" {
-		assets.Extra = append(assets.Extra, sitePageAsset{Name: c, Href: siteReleaseAssetHref(base, c), Chip: "checksums"})
+		assets.Extra = append(assets.Extra, sitePageAsset{Name: c, Href: resolve.AssetURL(base, c), Chip: "checksums"})
 	}
 	if s := pageItemField(it, "sbom"); s != "" {
-		assets.Extra = append(assets.Extra, sitePageAsset{Name: s, Href: siteReleaseAssetHref(base, s), Chip: "SBOM"})
+		assets.Extra = append(assets.Extra, sitePageAsset{Name: s, Href: resolve.AssetURL(base, s), Chip: "SBOM"})
 	}
 	if len(assets.Artifacts) == 0 && len(assets.Extra) == 0 && assets.SignedBy == "" {
 		return nil

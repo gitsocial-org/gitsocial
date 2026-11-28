@@ -1,7 +1,7 @@
 // unit_render_detail.js - shim-rendered units for the detail routes, over an
 // object store seeded in the read context: the version picker and its diff, the
 // share control, the pm relation sections, release assets, the PR Changes
-// section with its notices, and the config page.
+// section with its notices, the config page, and the releases and memos tabs.
 require("./shim.js");
 const GS = require("../assets/gs-render.js");
 const { textOf, findTag } = global.__shim;
@@ -35,7 +35,12 @@ commit("d2", "d1", 1750000100, "v1.0", { ext: "pm", type: "milestone", state: "o
 commit("d3", "d2", 1750000200, "Cache the walk\n\nThe second version of the body.", { ext: "pm", state: "closed", labels: "kind/bug", edits: ref("d1", "pm") });
 commit("d4", "d3", 1750000300, "A child task", { ext: "pm", type: "issue", state: "closed", parent: ref("d1", "pm"), milestone: ref("d2", "pm") });
 commit("e1", null, 1750000400, "Release notes", { ext: "release", type: "release", tag: "v1.2", version: "1.2.0", artifacts: "gitsocial-linux.tar.gz,gitsocial-mac.tar.gz", "artifact-url": "https://example.com/dl", checksums: "SHA256SUMS", sbom: "sbom.json", "signed-by": "ada@example.com", "origin-platform": "github", "origin-url": "https://example.com/releases/9", "origin-author-name": "Ada Lovelace", "origin-time": "2026-01-02T03:04:05Z" });
+commit("e3", "e1", 1750000410, "Typeless notes", { ext: "release", tag: "v1.1" });
+commit("e4", "e3", 1750000420, "A note on the release branch", { ext: "release", type: "note", tag: "v1.15" });
 commit("f1", null, 1750000500, "A comment on the issue", { ext: "social", type: "comment", original: ref("d1", "pm") });
+commit("9a", null, 1750000800, "A typed memo", { ext: "memo", type: "memo" });
+commit("9b", "9a", 1750000810, "A typeless memo", { ext: "memo" });
+commit("9c", "9b", 1750000820, "A note on the memo branch", { ext: "memo", type: "note" });
 // c9 is an adopted copy, its raw message the parity fixture's, so its GitMsg-Ref names the original author and time.
 const ADOPTED = require("./parity_fixtures.json").adopted;
 const PAGE_BITS = require("./parity_fixtures.json").metaRow.pageBits;
@@ -44,8 +49,9 @@ ctx.objects.set(sha("c9"), { type: "commit", body: enc.encode("tree " + sha("a1"
 commit("ca", "c9", 1750000700, "Crash on startup", { ext: "pm", state: "closed", edits: ref("c9", "pm") });
 ctx.manifest = Promise.resolve({
   "refs/heads/gitmsg/pm": sha("ca"),
-  "refs/heads/gitmsg/release": sha("e1"),
+  "refs/heads/gitmsg/release": sha("e4"),
   "refs/heads/gitmsg/social": sha("f1"),
+  "refs/heads/gitmsg/memo": sha("9c"),
 });
 
 async function main() {
@@ -140,12 +146,14 @@ async function main() {
     ["https://example.com/dl/gitsocial-linux.tar.gz", "https://example.com/dl/gitsocial-mac.tar.gz", "https://example.com/dl/SHA256SUMS", "https://example.com/dl/sbom.json"],
     "a row with a resolvable URL is a link under the artifact base");
   ok(text(assets).indexOf("✓ signed ada@example.com") !== -1, "the signing identity is shown after its signed chip", text(assets));
+  const analytics = (await GS.analyticsView(Object.assign({}, ctx, { walks: {} })))[0];
+  ok(findClass(analytics, "chip").some((c) => textOf(c) === "latest v1.2.0"), "the analytics page names the latest release of latestReleaseLabel", text(analytics));
   const bare = GS.releaseCard({ commit: { hash: sha("e2"), short: short("e2"), authorTime: 1, refs: [] }, header: { type: "release", tag: "v9" }, content: "v9", effectiveTime: 1, author: "Ada" });
   ok(!!bare, "a release with no assets still renders its card");
 
   console.log("=== the tags page reads the tags artifact ===");
   // tagsCtx is a read context over the seeded objects with two tags and the given tags artifact.
-  const tagsCtx = (doc) => Object.assign({}, ctx, { walks: {}, siteTags: doc, manifest: Promise.resolve({ "refs/heads/gitmsg/release": sha("e1"), "refs/tags/v1.2": sha("b2"), "refs/tags/v1.1": sha("b1") }) });
+  const tagsCtx = (doc) => Object.assign({}, ctx, { walks: {}, siteTags: doc, manifest: Promise.resolve({ "refs/heads/gitmsg/release": sha("e4"), "refs/tags/v1.2": sha("b2"), "refs/tags/v1.1": sha("b1") }) });
   const tagEntry = (name, id, count, prev) => ({ name, sha: sha(id), commit: sha(id), time: 1750000400, author: "Ada", email: "ada@example.com", prev, count });
   const tagRows = (nodes) => nodes.flatMap((n) => findClass(n, "card"));
   const tagsPage = await GS.tagsView(tagsCtx({ version: 1, tags: [tagEntry("v1.2", "b2", 3, "v1.1"), tagEntry("v1.1", "b1", 1)] }));
@@ -155,8 +163,10 @@ async function main() {
   await tick(60);
   const chip = findClass(tagRows(tagsPage)[0], "chip")[0];
   ok(chip && textOf(chip) === "release" && chip.getAttribute("href") === "#commit:" + sha("e1") + "@gitmsg/release", "a tag a release names links to the release", chip && chip.getAttribute("href"));
-  eq(findClass(tagRows(tagsPage)[1], "chip").length, 0, "a tag no release names gets no chip");
+  eq(findClass(tagRows(tagsPage)[1], "chip").map((c) => c.getAttribute("href")), ["#commit:" + sha("e3") + "@gitmsg/release"], "a tag that a release with no type names links to that release (GSR.itemType)");
   const brokenPage = await GS.tagsView(tagsCtx({ version: 1, tags: [tagEntry("v1.2", "b2", 3, "v1.15"), tagEntry("v1.15", "b3", 2, "v1.1"), tagEntry("v1.1", "b1", 1)] }));
+  await tick(60);
+  eq(findClass(tagRows(brokenPage).find((r) => textOf(findClass(r, "subject")[0]) === "v1.15"), "chip").length, 0, "a tag that only a message of another type names gets no chip");
   ok(/Ada/.test(text(tagRows(brokenPage)[0])) && !/commits/.test(text(tagRows(brokenPage)[0])), "a count whose previous tag is not the next row is not shown", text(tagRows(brokenPage)[0]));
   const stalePage = await GS.tagsView(tagsCtx({ version: 1, tags: [tagEntry("v1.2", "b2", 3, "v1.1"), tagEntry("v1.1", "c1", 1)] }));
   ok(/Ada/.test(text(tagRows(stalePage)[0])) && !/commits/.test(text(tagRows(stalePage)[0])), "a partial artifact keeps the fresh author and date but no count", text(tagRows(stalePage)[0]));
@@ -530,6 +540,20 @@ async function main() {
   ok(text(config).indexOf("Repository configuration") !== -1, "the repository configuration section renders", text(config));
   eq(findClass(config, "config-ext-head").map(textOf), ["social", "pm", "review", "release", "memo"], "every extension gets a config card");
   eq(findClass(config, "meta").map(textOf).filter((t) => t === "defaults").length, 5, "an extension with no pushed config reads as defaults");
+
+  console.log("=== the releases and memos tabs of the app read the type through the rule ===");
+  const APP = require("../assets/gs-app.js");
+  const { viewNode, setHash } = global.__shim;
+  const tabCtx = Object.assign({}, ctx, { walks: {} });
+  const subjects = () => findClass(viewNode, "subject").map(textOf);
+  setHash("#/releases");
+  await APP.route(tabCtx);
+  await tick(60);
+  eq(subjects().sort(), ["v1.1", "v1.2"], "the releases tab lists a release with no type and no message of another type");
+  setHash("#/memos");
+  await APP.route(tabCtx);
+  await tick(60);
+  eq(subjects(), ["A typeless memo", "A typed memo"], "the memos tab lists a memo with no type and no message of another type");
 
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

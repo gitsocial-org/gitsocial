@@ -1,0 +1,8 @@
+[
+  {"name":"no tips","fn":"Forks","in":{"tips":[]},"want":[]},
+  {"name":"live forks in the order of their refs, a tombstone not among them","fn":"Forks","in":{"tips":[{"ref":"refs/gitmsg/core/forks/111111111111","message":"https://example.com/one/repo\n"},{"ref":"refs/gitmsg/core/forks/222222222222","message":""},{"ref":"refs/gitmsg/core/forks/333333333333","message":"  https://example.com/three/repo  \n"}]},"want":["https://example.com/one/repo","https://example.com/three/repo"]},
+  {"name":"two spellings of one identity: the first stays","fn":"Forks","in":{"tips":[{"ref":"refs/gitmsg/core/forks/111111111111","message":"https://Example.com/one/repo.git\n"},{"ref":"refs/gitmsg/core/forks/222222222222","message":"https://example.com/one/repo\n"}]},"want":["https://Example.com/one/repo.git"]},
+  {"name":"an address whose identity is empty is skipped","fn":"Forks","in":{"tips":[{"ref":"refs/gitmsg/core/forks/111111111111","message":"javascript://example.com/x\n"},{"ref":"refs/gitmsg/core/forks/222222222222","message":"https://example.com/two/repo\n"}]},"want":["https://example.com/two/repo"]},
+  {"name":"the first line of the message is the address","fn":"Forks","in":{"tips":[{"ref":"refs/gitmsg/core/forks/111111111111","message":"https://example.com/one/repo\nadded from the import\n"},{"ref":"refs/gitmsg/core/forks/222222222222","message":"\n\nhttps://example.com/two/repo\n"}]},"want":["https://example.com/one/repo","https://example.com/two/repo"]},
+  {"name":"a ref that is no fork is skipped","fn":"Forks","in":{"tips":[{"ref":"refs/gitmsg/social/lists/team/items/111111111111","message":"https://example.com/member/repo\n"},{"ref":"refs/gitmsg/core/forks/a/b","message":"https://example.com/deep/repo\n"}]},"want":[]}
+]

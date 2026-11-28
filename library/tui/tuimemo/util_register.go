@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -145,6 +146,7 @@ type memoItemData struct {
 	ShowEmail    bool
 	UserEmail    string
 	WorkspaceURL string
+	Today        string // the UTC date YYYY-MM-DD the expired badge is read on
 }
 
 // memoCardRenderer renders a memo as a Card.
@@ -153,7 +155,7 @@ func memoCardRenderer(data any, _ tuicore.ItemResolver) tuicore.Card {
 	case memoItemData:
 		return memoToCard(d)
 	case memo.Memo:
-		return memoToCard(memoItemData{Memo: d})
+		return memoToCard(memoItemData{Memo: d, Today: time.Now().UTC().Format(time.DateOnly)})
 	}
 	return tuicore.Card{Header: tuicore.CardHeader{Title: "Invalid memo"}}
 }
@@ -207,7 +209,7 @@ func memoToCard(d memoItemData) tuicore.Card {
 	switch {
 	case m.IsRetracted:
 		badge = "retracted"
-	case isMemoExpired(m.Labels):
+	case resolve.Expired(m.Labels, d.Today):
 		badge = "expired"
 	}
 
@@ -235,30 +237,6 @@ func memoToCard(d memoItemData) tuicore.Card {
 		card.Header.IsVerified = identity.IsVerifiedCommit(m.Repository, hash, m.Author.Email)
 	}
 	return card
-}
-
-// isMemoExpired reports whether any expires/<date> label is in the past.
-// Accepts YYYY-MM-DD and RFC3339, matching memo.validateLabels.
-func isMemoExpired(labels []string) bool {
-	now := time.Now()
-	for _, l := range labels {
-		v, ok := strings.CutPrefix(l, "expires/")
-		if !ok {
-			continue
-		}
-		if t, err := time.Parse("2006-01-02", v); err == nil {
-			if t.Before(now) {
-				return true
-			}
-			continue
-		}
-		if t, err := time.Parse(time.RFC3339, v); err == nil {
-			if t.Before(now) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // handleMemoMessages dispatches memo extension messages (form submit results).

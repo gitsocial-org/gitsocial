@@ -2081,7 +2081,7 @@ func resolveRefLocation(ref, workspaceURL string) tuicore.Location {
 		return tuicore.LocRepoCode(parsed.Repository, at, parsed.FilePath, parsed.LineStart, parsed.LineEnd)
 	}
 	if parsed.Type == protocol.RefTypeTag && parsed.Value != "" {
-		if item, err := release.GetReleaseItemByTagOrVersion(parsed.Value); err == nil {
+		if item, err := release.GetReleaseItemByTagOrVersion(parsed.Repository, parsed.Value); err == nil {
 			return tuicore.LocReleaseDetail(item.Hash)
 		}
 		// The refs/tags/ prefix keeps a tag name from reading as a git option.

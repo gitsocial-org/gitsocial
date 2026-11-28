@@ -1,0 +1,15 @@
+[
+  {"name":"the metadata of a list","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists/team/_meta"},"want":{"ext":"social","key":"","kind":"list","list":"team"}},
+  {"name":"a member of a list","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists/team/items/abcdef012345"},"want":{"ext":"social","key":"abcdef012345","kind":"member","list":"team"}},
+  {"name":"a fork","fn":"StateRef","in":{"ref":"refs/gitmsg/core/forks/abcdef012345"},"want":{"ext":"core","key":"abcdef012345","kind":"fork","list":""}},
+  {"name":"an inherit of memo","fn":"StateRef","in":{"ref":"refs/gitmsg/memo/inherits/abcdef012345"},"want":{"ext":"memo","key":"abcdef012345","kind":"inherit","list":""}},
+  {"name":"a config ref is no element","fn":"StateRef","in":{"ref":"refs/gitmsg/social/config"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a list ref with no _meta is no element","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists/team"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a ref name of an unknown shape","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists/a/b/c"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a member with an empty key","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists/team/items/"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"an empty list ID","fn":"StateRef","in":{"ref":"refs/gitmsg/social/lists//_meta"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a fork key with a slash","fn":"StateRef","in":{"ref":"refs/gitmsg/core/forks/abc/def"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a fork of another extension","fn":"StateRef","in":{"ref":"refs/gitmsg/social/forks/abc"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a ref with no refs/ prefix","fn":"StateRef","in":{"ref":"gitmsg/social/lists/team/_meta"},"want":{"ext":"","key":"","kind":"","list":""}},
+  {"name":"a branch","fn":"StateRef","in":{"ref":"refs/heads/main"},"want":{"ext":"","key":"","kind":"","list":""}}
+]
