@@ -52,9 +52,9 @@ func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
 
 // syncEditFields propagates extension fields from edit items to their canonicals.
 func syncEditFields(items []PMItem) {
-	edits := make([]cache.EditKey, 0, len(items))
+	edits := make([]protocol.ResolvedRef, 0, len(items))
 	for _, item := range items {
-		edits = append(edits, cache.EditKey{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch})
+		edits = append(edits, protocol.ResolvedRef{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch})
 	}
 	cache.SyncEditExtensionFields(edits)
 }
@@ -62,7 +62,7 @@ func syncEditFields(items []PMItem) {
 // pmLinkEntry holds link data for batch processing.
 type pmLinkEntry struct {
 	hash                       string
-	blocks, blockedBy, related []IssueRef
+	blocks, blockedBy, related []protocol.ResolvedRef
 }
 
 // buildPMItem builds a PMItem from a commit and message without inserting.
@@ -165,5 +165,5 @@ func processPMCommit(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 			log.Debug("insert pm links failed", "hash", gc.Hash, "error", err)
 		}
 	}
-	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: gc.Hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: gc.Hash, Branch: branch}})
 }

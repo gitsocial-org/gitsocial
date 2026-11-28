@@ -407,11 +407,6 @@ func InsertVersion(editRepoURL, editHash, editBranch, canonicalRepoURL, canonica
 	})
 }
 
-// EditKey identifies an edit commit for extension field syncing.
-type EditKey struct {
-	RepoURL, Hash, Branch string
-}
-
 // SyncEditExtensionFields re-applies each edit's content to its canonical via
 // the unified writer. Callers (extension fetch hooks) invoke this after they
 // insert the edit's extension row, since ProcessVersionFromHeader runs before
@@ -420,7 +415,7 @@ type EditKey struct {
 //
 // The function name is preserved for caller compatibility; the work it does
 // now also includes resolved_message / is_retracted / FTS, all idempotent.
-func SyncEditExtensionFields(edits []EditKey) {
+func SyncEditExtensionFields(edits []protocol.ResolvedRef) {
 	if len(edits) == 0 {
 		return
 	}

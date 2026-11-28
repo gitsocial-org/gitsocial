@@ -482,8 +482,8 @@ func buildIssueOptions(issues []pm.Issue, repoURL string) []tuicore.TagOption {
 	return opts
 }
 
-// issueRefsToTags converts IssueRef slices to tag value strings (ref IDs).
-func issueRefsToTags(refs []pm.IssueRef) []string {
+// issueRefsToTags converts refs to tag value strings (ref IDs).
+func issueRefsToTags(refs []protocol.ResolvedRef) []string {
 	if len(refs) == 0 {
 		return nil
 	}

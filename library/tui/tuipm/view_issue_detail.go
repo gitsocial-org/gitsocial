@@ -156,7 +156,7 @@ type issueDetailLoadedMsg struct {
 // referenced issue can't be resolved, a stub carrying just the ref is returned
 // so the card can fall back to a short-ref display with a working anchor.
 func resolveParentIssue(issue *pm.Issue) *pm.Issue {
-	var ref *pm.IssueRef
+	var ref *protocol.ResolvedRef
 	if issue.Parent != nil {
 		ref = issue.Parent
 	} else if issue.Root != nil {
@@ -712,7 +712,7 @@ func renderChildRow(issue pm.Issue, selected bool, searchQuery string) []string 
 }
 
 // renderLinkRows renders metadata rows for issue links (blocks, blocked-by, related).
-func renderLinkRows(label string, refs []pm.IssueRef, selectionBar string, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) []string {
+func renderLinkRows(label string, refs []protocol.ResolvedRef, selectionBar string, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) []string {
 	if len(refs) == 0 {
 		return nil
 	}

@@ -1830,7 +1830,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 
 // formatParentDisplay resolves the current subject of a parent/root issue ref,
 // falling back to its short ref when unresolvable.
-func formatParentDisplay(ref pm.IssueRef) string {
+func formatParentDisplay(ref protocol.ResolvedRef) string {
 	refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 	shortRef := protocol.FormatShortRef(refID, "")
 	if item, err := pm.GetPMItem(ref.RepoURL, ref.Hash, ref.Branch); err == nil {
@@ -1842,7 +1842,7 @@ func formatParentDisplay(ref pm.IssueRef) string {
 }
 
 // formatIssueRefList joins issue refs into a comma-separated list of short refs.
-func formatIssueRefList(refs []pm.IssueRef) string {
+func formatIssueRefList(refs []protocol.ResolvedRef) string {
 	parts := make([]string, len(refs))
 	for i, ref := range refs {
 		parts[i] = protocol.FormatShortRef(protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch), "")

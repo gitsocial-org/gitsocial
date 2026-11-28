@@ -822,36 +822,36 @@ func PMItemToIssue(item PMItem) Issue {
 		}
 	}
 
-	var milestone *IssueRef
+	var milestone *protocol.ResolvedRef
 	if item.MilestoneRepoURL != "" && item.MilestoneHash != "" {
-		milestone = &IssueRef{
+		milestone = &protocol.ResolvedRef{
 			RepoURL: item.MilestoneRepoURL,
 			Hash:    item.MilestoneHash,
 			Branch:  item.MilestoneBranch,
 		}
 	}
 
-	var sprint *IssueRef
+	var sprint *protocol.ResolvedRef
 	if item.SprintRepoURL != "" && item.SprintHash != "" {
-		sprint = &IssueRef{
+		sprint = &protocol.ResolvedRef{
 			RepoURL: item.SprintRepoURL,
 			Hash:    item.SprintHash,
 			Branch:  item.SprintBranch,
 		}
 	}
 
-	var parent *IssueRef
+	var parent *protocol.ResolvedRef
 	if item.ParentRepoURL != "" && item.ParentHash != "" {
-		parent = &IssueRef{
+		parent = &protocol.ResolvedRef{
 			RepoURL: item.ParentRepoURL,
 			Hash:    item.ParentHash,
 			Branch:  item.ParentBranch,
 		}
 	}
 
-	var root *IssueRef
+	var root *protocol.ResolvedRef
 	if item.RootRepoURL != "" && item.RootHash != "" {
-		root = &IssueRef{
+		root = &protocol.ResolvedRef{
 			RepoURL: item.RootRepoURL,
 			Hash:    item.RootHash,
 			Branch:  item.RootBranch,
@@ -859,11 +859,11 @@ func PMItemToIssue(item PMItem) Issue {
 	}
 
 	// Each link type also takes the reverse links (resolve.Links): blocks and blocked-by are inverses, related goes both ways, and each target by repository and hash is one entry.
-	var blocks, blockedBy, related []IssueRef
+	var blocks, blockedBy, related []protocol.ResolvedRef
 	seenBlocks := map[string]bool{}
 	seenBlockedBy := map[string]bool{}
 	seenRelated := map[string]bool{}
-	refKey := func(r IssueRef) string { return r.RepoURL + "\x00" + r.Hash }
+	refKey := func(r protocol.ResolvedRef) string { return r.RepoURL + "\x00" + r.Hash }
 	if links, err := GetLinks(item.RepoURL, item.Hash, item.Branch); err == nil {
 		for _, l := range links {
 			switch l.Type {

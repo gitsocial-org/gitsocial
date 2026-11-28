@@ -280,6 +280,6 @@ func cacheMemoFromCommit(workdir, repoURL, hash, branch string) error {
 	if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "memo"}); err != nil {
 		return fmt.Errorf("insert memo item: %w", err)
 	}
-	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: hash, Branch: branch}})
 	return nil
 }

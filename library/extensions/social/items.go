@@ -236,8 +236,8 @@ func insertSocialItems(items []SocialItem) error {
 		if err := tx.Commit(); err != nil {
 			return err
 		}
-		var targets []itemKey
-		seen := make(map[itemKey]bool)
+		var targets []protocol.ResolvedRef
+		seen := make(map[protocol.ResolvedRef]bool)
 		for _, item := range items {
 			for _, t := range interactionTargets(db, item) {
 				if !seen[t] {
@@ -296,9 +296,6 @@ func InsertSocialItem(item SocialItem) error {
 	})
 }
 
-// itemKey is the composite key of a cached item.
-type itemKey struct{ repoURL, hash, branch string }
-
 // maxThreadDepth bounds the reply-to walk so a cyclic chain cannot loop.
 const maxThreadDepth = 50
 
@@ -321,18 +318,18 @@ const recountInteractionsQuery = `
 `
 
 // liveTarget returns the key of a target's live row, by branch name between two live rows, or the stored key when the target has no row.
-func liveTarget(db *sql.DB, k itemKey) itemKey {
+func liveTarget(db *sql.DB, k protocol.ResolvedRef) protocol.ResolvedRef {
 	var branch string
 	if err := db.QueryRow(`SELECT t.branch FROM core_commits t WHERE t.repo_url = ? AND t.hash = ?
-		ORDER BY `+cache.LiveFirstOrder("t")+`, t.branch LIMIT 1`, k.repoURL, k.hash).Scan(&branch); err != nil {
+		ORDER BY `+cache.LiveFirstOrder("t")+`, t.branch LIMIT 1`, k.RepoURL, k.Hash).Scan(&branch); err != nil {
 		return k
 	}
-	return itemKey{k.repoURL, k.hash, branch}
+	return protocol.ResolvedRef{RepoURL: k.RepoURL, Hash: k.Hash, Branch: branch}
 }
 
 // recountInteractions is the one writer of social_interactions: a count follows the live items and sits on the live row of its target.
-func recountInteractions(db *sql.DB, targets []itemKey) {
-	seen := make(map[itemKey]bool, len(targets))
+func recountInteractions(db *sql.DB, targets []protocol.ResolvedRef) {
+	seen := make(map[protocol.ResolvedRef]bool, len(targets))
 	for _, stored := range targets {
 		t := liveTarget(db, stored)
 		if seen[t] {
@@ -341,9 +338,9 @@ func recountInteractions(db *sql.DB, targets []itemKey) {
 		seen[t] = true
 		var comments, reposts, quotes int
 		if err := db.QueryRow(recountInteractionsQuery,
-			t.repoURL, t.hash, t.branch, t.hash, t.hash, t.hash, t.repoURL, t.hash,
+			t.RepoURL, t.Hash, t.Branch, t.Hash, t.Hash, t.Hash, t.RepoURL, t.Hash,
 		).Scan(&comments, &reposts, &quotes); err != nil {
-			log.Warn("recount interactions failed", "hash", t.hash, "error", err)
+			log.Warn("recount interactions failed", "hash", t.Hash, "error", err)
 			continue
 		}
 		if _, err := db.Exec(`
@@ -351,8 +348,8 @@ func recountInteractions(db *sql.DB, targets []itemKey) {
 			VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT(repo_url, hash, branch) DO UPDATE SET
 				comments = excluded.comments, reposts = excluded.reposts, quotes = excluded.quotes`,
-			t.repoURL, t.hash, t.branch, comments, reposts, quotes); err != nil {
-			log.Warn("write interaction counts failed", "hash", t.hash, "error", err)
+			t.RepoURL, t.Hash, t.Branch, comments, reposts, quotes); err != nil {
+			log.Warn("write interaction counts failed", "hash", t.Hash, "error", err)
 		}
 	}
 }
@@ -416,25 +413,25 @@ func recountAllInteractions(db *sql.DB) {
 }
 
 // interactionTargets returns the items an item changes: itself, for the replies that came before it, its original, its reply-to chain, the canonical's.
-func interactionTargets(db *sql.DB, item SocialItem) []itemKey {
+func interactionTargets(db *sql.DB, item SocialItem) []protocol.ResolvedRef {
 	if item.Hash == "" {
 		return nil
 	}
-	seen := make(map[itemKey]bool)
-	var targets []itemKey
-	add := func(keys []itemKey) {
+	seen := make(map[protocol.ResolvedRef]bool)
+	var targets []protocol.ResolvedRef
+	add := func(keys []protocol.ResolvedRef) {
 		for _, k := range keys {
-			if k.hash == "" || seen[k] {
+			if k.Hash == "" || seen[k] {
 				continue
 			}
 			seen[k] = true
 			targets = append(targets, k)
 		}
 	}
-	add([]itemKey{{item.RepoURL, item.Hash, item.Branch}})
+	add([]protocol.ResolvedRef{{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}})
 	add(threadTargets(db, nullKey(item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch)),
 		nullKey(cache.ToNullString(item.ReplyToRepoURL), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch))))
-	if canonical, ok := canonicalOf(db, itemKey{item.RepoURL, item.Hash, item.Branch}); ok {
+	if canonical, ok := canonicalOf(db, protocol.ResolvedRef{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}); ok {
 		original, replyTo := itemRefs(db, canonical)
 		add(threadTargets(db, original, replyTo))
 	}
@@ -442,10 +439,10 @@ func interactionTargets(db *sql.DB, item SocialItem) []itemKey {
 }
 
 // threadTargets returns the original plus each ancestor up to it.
-func threadTargets(db *sql.DB, original, replyTo itemKey) []itemKey {
-	targets := []itemKey{original}
+func threadTargets(db *sql.DB, original, replyTo protocol.ResolvedRef) []protocol.ResolvedRef {
+	targets := []protocol.ResolvedRef{original}
 	current := replyTo
-	for depth := 0; depth < maxThreadDepth && current.hash != "" && current != original; depth++ {
+	for depth := 0; depth < maxThreadDepth && current.Hash != "" && current != original; depth++ {
 		targets = append(targets, current)
 		_, current = itemRefs(db, current)
 	}
@@ -453,38 +450,38 @@ func threadTargets(db *sql.DB, original, replyTo itemKey) []itemKey {
 }
 
 // itemRefs reads an item's original and reply-to keys, matched by repository and hash, the row of the branch of k first.
-func itemRefs(db *sql.DB, k itemKey) (original, replyTo itemKey) {
+func itemRefs(db *sql.DB, k protocol.ResolvedRef) (original, replyTo protocol.ResolvedRef) {
 	var oRepo, oHash, oBranch, rRepo, rHash, rBranch sql.NullString
 	if err := db.QueryRow(`
 		SELECT original_repo_url, original_hash, original_branch, reply_to_repo_url, reply_to_hash, reply_to_branch
 		FROM social_items WHERE repo_url = ? AND hash = ?
 		ORDER BY branch = ? DESC, branch LIMIT 1`,
-		k.repoURL, k.hash, k.branch,
+		k.RepoURL, k.Hash, k.Branch,
 	).Scan(&oRepo, &oHash, &oBranch, &rRepo, &rHash, &rBranch); err != nil {
-		return itemKey{}, itemKey{}
+		return protocol.ResolvedRef{}, protocol.ResolvedRef{}
 	}
 	return nullKey(oRepo, oHash, oBranch), nullKey(rRepo, rHash, rBranch)
 }
 
 // canonicalOf returns the canonical an edit or retraction replaces, matched by repository and hash, on the canonical's live row.
-func canonicalOf(db *sql.DB, k itemKey) (itemKey, bool) {
-	var canonical itemKey
+func canonicalOf(db *sql.DB, k protocol.ResolvedRef) (protocol.ResolvedRef, bool) {
+	var canonical protocol.ResolvedRef
 	err := db.QueryRow(`
 		SELECT v.canonical_repo_url, v.canonical_hash, `+cache.CanonicalBranch("v")+`
 		FROM core_commits_version v
 		WHERE v.edit_repo_url = ? AND v.edit_hash = ?
 		ORDER BY v.edit_branch = ? DESC LIMIT 1`,
-		k.repoURL, k.hash, k.branch,
-	).Scan(&canonical.repoURL, &canonical.hash, &canonical.branch)
+		k.RepoURL, k.Hash, k.Branch,
+	).Scan(&canonical.RepoURL, &canonical.Hash, &canonical.Branch)
 	return canonical, err == nil
 }
 
 // nullKey builds an item key from three nullable columns.
-func nullKey(repoURL, hash, branch sql.NullString) itemKey {
+func nullKey(repoURL, hash, branch sql.NullString) protocol.ResolvedRef {
 	if !repoURL.Valid || !hash.Valid || !branch.Valid {
-		return itemKey{}
+		return protocol.ResolvedRef{}
 	}
-	return itemKey{repoURL.String, hash.String, branch.String}
+	return protocol.ResolvedRef{RepoURL: repoURL.String, Hash: hash.String, Branch: branch.String}
 }
 
 // GetSocialItem retrieves a single social item by its composite key.

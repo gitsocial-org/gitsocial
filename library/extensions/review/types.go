@@ -46,12 +46,6 @@ const (
 	MergeStrategyMerge  MergeStrategy = "merge"
 )
 
-type Ref struct {
-	RepoURL string
-	Hash    string
-	Branch  string
-}
-
 type PullRequest struct {
 	ID               string
 	Repository       string
@@ -95,7 +89,7 @@ type Feedback struct {
 	Author      resolve.Author
 	Timestamp   time.Time
 	Content     string
-	PullRequest Ref
+	PullRequest protocol.ResolvedRef
 	Commit      string
 	File        string
 	OldLine     int

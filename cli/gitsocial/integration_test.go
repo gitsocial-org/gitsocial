@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
@@ -182,6 +183,30 @@ func TestCLI_createJSON_authorKeys(t *testing.T) {
 	} {
 		if stdout := mustRunCLI(t, dir, cacheDir, append([]string{"--json"}, args...)...); !strings.Contains(stdout, author) {
 			t.Errorf("%v --json:\n%s\nwant the author object%s", args, stdout, author)
+		}
+	}
+}
+
+// TestCLI_createJSON_refKeys: the --json output prints the root of a pm issue and the pull request of a feedback with the keys RepoURL, Hash and Branch in that order.
+func TestCLI_createJSON_refKeys(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "pm", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	parentID := createdID(t, dir, cacheDir, "pm", "issue", "create", "A parent")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "A pull request", "--base", "main", "--head", "feature-merge")
+	refObject := func(key, id, branch string) string {
+		return "\n  \"" + key + "\": {\n    \"RepoURL\": \"https://github.com/test/cli-repo\",\n    \"Hash\": \"" + protocol.ParseRef(id).Value + "\",\n    \"Branch\": \"" + branch + "\"\n  },\n"
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"pm", "issue", "create", "A child", "--parent", parentID}, refObject("Root", parentID, "gitmsg/pm")},
+		{[]string{"review", "feedback", "approve", prID}, refObject("PullRequest", prID, "gitmsg/review")},
+	} {
+		if stdout := mustRunCLI(t, dir, cacheDir, append([]string{"--json"}, c.args...)...); !strings.Contains(stdout, c.want) {
+			t.Errorf("%v --json:\n%s\nwant the reference object%s", c.args, stdout, c.want)
 		}
 	}
 }

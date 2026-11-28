@@ -776,7 +776,7 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		},
 		Timestamp: item.Timestamp,
 		Content:   content,
-		PullRequest: Ref{
+		PullRequest: protocol.ResolvedRef{
 			RepoURL: item.PullRequestRepoURL,
 			Hash:    item.PullRequestHash,
 			Branch:  item.PullRequestBranch,

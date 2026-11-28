@@ -65,9 +65,9 @@ func syncEditFields(repoURL, branch string, hashes []string) {
 	if len(hashes) == 0 {
 		return
 	}
-	keys := make([]cache.EditKey, 0, len(hashes))
+	keys := make([]protocol.ResolvedRef, 0, len(hashes))
 	for _, hash := range hashes {
-		keys = append(keys, cache.EditKey{RepoURL: repoURL, Hash: hash, Branch: branch})
+		keys = append(keys, protocol.ResolvedRef{RepoURL: repoURL, Hash: hash, Branch: branch})
 	}
 	cache.SyncEditExtensionFields(keys)
 }

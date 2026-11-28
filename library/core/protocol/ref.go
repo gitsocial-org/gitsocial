@@ -190,7 +190,7 @@ func parseInt(s string) (int, error) {
 	return strconv.Atoi(s)
 }
 
-// ResolvedRef holds the resolved components of a ref after applying defaults.
+// ResolvedRef holds the repository, hash and branch that identify a commit: a resolved ref, a link target or a cache key.
 type ResolvedRef struct {
 	RepoURL string
 	Hash    string

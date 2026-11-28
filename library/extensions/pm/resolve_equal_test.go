@@ -64,7 +64,7 @@ type equalState struct {
 }
 
 // sortedHashes returns the hashes of issue refs, sorted.
-func sortedHashes(refs []IssueRef) []string {
+func sortedHashes(refs []protocol.ResolvedRef) []string {
 	out := make([]string, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, r.Hash)

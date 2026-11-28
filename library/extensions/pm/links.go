@@ -11,7 +11,7 @@ import (
 )
 
 // InsertLinks writes link rows for an issue, replacing any existing links.
-func InsertLinks(repoURL, hash, branch string, blocks, blockedBy, related []IssueRef) error {
+func InsertLinks(repoURL, hash, branch string, blocks, blockedBy, related []protocol.ResolvedRef) error {
 	return cache.ExecLocked(func(db *sql.DB) error {
 		// Delete existing links from this issue
 		if _, err := db.Exec(`DELETE FROM pm_links WHERE from_repo_url = ? AND from_hash = ? AND from_branch = ?`,
@@ -61,7 +61,7 @@ func GetLinks(repoURL, hash, branch string) ([]Link, error) {
 		return nil, err
 	}
 	for i := range links {
-		links[i].From = IssueRef{RepoURL: repoURL, Hash: hash, Branch: branch}
+		links[i].From = protocol.ResolvedRef{RepoURL: repoURL, Hash: hash, Branch: branch}
 	}
 	return links, nil
 }
@@ -98,19 +98,19 @@ func GetLinksTo(repoURL, hash string) ([]Link, error) {
 }
 
 // currentSource returns the canonical issue of a link source, and false when the source is not the latest version of that issue.
-func currentSource(from IssueRef) (IssueRef, bool, error) {
+func currentSource(from protocol.ResolvedRef) (protocol.ResolvedRef, bool, error) {
 	repoURL, hash, branch, err := cache.ResolveToCanonical(from.RepoURL, from.Hash, from.Branch)
 	if err != nil {
-		return IssueRef{}, false, fmt.Errorf("resolve canonical of %s: %w", from.Hash, err)
+		return protocol.ResolvedRef{}, false, fmt.Errorf("resolve canonical of %s: %w", from.Hash, err)
 	}
 	latest, err := cache.GetLatestVersion(repoURL, hash, branch)
 	if err != nil {
-		return IssueRef{}, false, fmt.Errorf("resolve latest version of %s: %w", hash, err)
+		return protocol.ResolvedRef{}, false, fmt.Errorf("resolve latest version of %s: %w", hash, err)
 	}
 	if latest.RepoURL != from.RepoURL || latest.Hash != from.Hash {
-		return IssueRef{}, false, nil
+		return protocol.ResolvedRef{}, false, nil
 	}
-	return IssueRef{RepoURL: repoURL, Hash: hash, Branch: branch}, true, nil
+	return protocol.ResolvedRef{RepoURL: repoURL, Hash: hash, Branch: branch}, true, nil
 }
 
 // scanLinks reads issue link rows into links.
@@ -128,16 +128,16 @@ func scanLinks(rows *sql.Rows) ([]Link, error) {
 	return links, rows.Err()
 }
 
-// ParseRefList parses a comma-separated ref string into forward IssueRef slices.
-func ParseRefList(refsStr, defaultRepoURL, defaultBranch string) []IssueRef {
+// ParseRefList parses a comma-separated ref string into forward refs.
+func ParseRefList(refsStr, defaultRepoURL, defaultBranch string) []protocol.ResolvedRef {
 	if refsStr == "" {
 		return nil
 	}
-	var refs []IssueRef
+	var refs []protocol.ResolvedRef
 	for _, part := range splitComma(refsStr) {
 		resolved := protocol.ResolveRefWithDefaults(part, defaultRepoURL, defaultBranch)
 		if resolved.Hash != "" {
-			refs = append(refs, IssueRef{RepoURL: resolved.RepoURL, Hash: resolved.Hash, Branch: resolved.Branch})
+			refs = append(refs, resolved)
 		}
 	}
 	return refs

@@ -460,7 +460,7 @@ func cacheIssueFromCommit(workdir, repoURL, hash, branch string) error {
 	}
 
 	// Propagate mutable fields from edit to canonical (extension row now exists)
-	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: hash, Branch: branch}})
 
 	// Parse and store links
 	blocks := ParseRefList(msg.Header.Fields["blocks"], repoURL, branch)

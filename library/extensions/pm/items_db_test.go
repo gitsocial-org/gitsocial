@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const pmTestBranch = "gitmsg/pm"
@@ -484,7 +485,7 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
-	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: "ac7100000002", Branch: pmTestBranch}})
+	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: "ac7100000002", Branch: pmTestBranch}})
 
 	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
 	items, err := GetPMItems(q)

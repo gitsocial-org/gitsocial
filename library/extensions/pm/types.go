@@ -46,12 +46,6 @@ type Label struct {
 	Value string
 }
 
-type IssueRef struct {
-	RepoURL string
-	Hash    string
-	Branch  string
-}
-
 type Issue struct {
 	ID               string
 	Repository       string
@@ -63,13 +57,13 @@ type Issue struct {
 	State            State
 	Assignees        []string
 	Due              *time.Time
-	Milestone        *IssueRef
-	Sprint           *IssueRef
-	Parent           *IssueRef
-	Root             *IssueRef
-	Blocks           []IssueRef
-	BlockedBy        []IssueRef
-	Related          []IssueRef
+	Milestone        *protocol.ResolvedRef
+	Sprint           *protocol.ResolvedRef
+	Parent           *protocol.ResolvedRef
+	Root             *protocol.ResolvedRef
+	Blocks           []protocol.ResolvedRef
+	BlockedBy        []protocol.ResolvedRef
+	Related          []protocol.ResolvedRef
 	Labels           []Label
 	IsEdited         bool
 	HasProposedEdits bool
@@ -139,7 +133,7 @@ const (
 )
 
 type Link struct {
-	From IssueRef
-	To   IssueRef
+	From protocol.ResolvedRef
+	To   protocol.ResolvedRef
 	Type LinkType
 }
