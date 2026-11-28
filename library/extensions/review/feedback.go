@@ -4,8 +4,6 @@ package review
 import (
 	"database/sql"
 	"fmt"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -42,7 +40,7 @@ func CreateFeedback(workdir, content string, opts CreateFeedbackOptions) Result[
 		return result.Err[Feedback]("VALIDATION_ERROR", "inline feedback must include file, commit, and at least one of old-line or new-line")
 	}
 	// GITREVIEW.md 1.4: a suggestion carries its replacement in a suggestion fence.
-	if opts.Suggestion && !fencePattern.MatchString(content) {
+	if _, ok := resolve.Suggestion(content); opts.Suggestion && !ok {
 		return result.Err[Feedback]("VALIDATION_ERROR", "a suggestion must include a suggestion fenced code block")
 	}
 
@@ -174,26 +172,14 @@ func feedbackVerdict(f Feedback) resolve.Verdict {
 	return resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
 }
 
-// ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice.
+// ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice through resolve.ReviewSummary.
 func ComputeReviewSummary(feedback []Feedback, reviewers []string) ReviewSummary {
-	latestByAuthor := resolve.LatestVerdicts(feedback, feedbackVerdict)
-	summary := ReviewSummary{}
-	for _, r := range latestByAuthor {
-		switch r.ReviewState {
-		case ReviewStateApproved:
-			summary.Approved++
-		case ReviewStateChangesRequested:
-			summary.ChangesRequested++
-		}
+	verdicts := make([]resolve.Verdict, len(feedback))
+	for i, f := range feedback {
+		verdicts[i] = feedbackVerdict(f)
 	}
-	for _, email := range reviewers {
-		if _, reviewed := latestByAuthor[resolve.ReviewerKey(email)]; !reviewed {
-			summary.Pending++
-		}
-	}
-	summary.IsBlocked = summary.ChangesRequested > 0
-	summary.IsApproved = summary.Approved > 0 && summary.ChangesRequested == 0 && summary.Pending == 0
-	return summary
+	s := resolve.ReviewSummary(verdicts, reviewers)
+	return ReviewSummary{Approved: s.Approved, ChangesRequested: s.ChangesRequested, Pending: s.Pending, IsBlocked: s.IsBlocked, IsApproved: s.IsApproved}
 }
 
 // PRKey identifies a pull request for batch operations.
@@ -210,17 +196,13 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 	if len(keys) == 0 {
 		return result
 	}
-	prHashes := make([]string, len(keys))
-	for i, k := range keys {
-		prHashes[i] = k.Hash
-	}
-	targets, err := pullRequestTargets(prHashes)
+	targets, err := pullRequestTargets(keys)
 	if err != nil {
 		return result
 	}
 	byPR, err := cache.QueryLocked(func(db *sql.DB) (map[string][]Feedback, error) {
-		cond, args := inHashes("v.pull_request_hash", slices.Collect(maps.Keys(targets)))
-		query := `SELECT v.pull_request_hash, v.hash, v.author_email, v.review_state, v.timestamp
+		cond, args := feedbackCondition(targets)
+		query := `SELECT v.pull_request_hash, COALESCE(v.pull_request_repo_url, ''), v.repo_url, v.hash, v.author_email, v.review_state, v.timestamp
 			FROM review_items_resolved v
 			WHERE v.type = 'feedback' AND ` + cond + ` AND ` + cache.LiveItemFilter + `
 			  AND v.review_state IS NOT NULL AND v.review_state != ''`
@@ -230,22 +212,18 @@ func GetBatchReviewSummaries(keys []PRKey) map[string]ReviewSummary {
 		}
 		defer dbRows.Close()
 		grouped := map[string][]Feedback{}
-		seen := map[string]bool{}
 		for dbRows.Next() {
-			var target, hash, authorEmail, reviewState string
+			var target, prRepo, repo, hash, authorEmail, reviewState string
 			var ts sql.NullString
-			if err := dbRows.Scan(&target, &hash, &authorEmail, &reviewState, &ts); err != nil {
+			if err := dbRows.Scan(&target, &prRepo, &repo, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err
 			}
-			if seen[hash] {
-				continue
-			}
-			seen[hash] = true
 			f := Feedback{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, "", ""), Author: Author{Email: authorEmail}, ReviewState: ReviewState(reviewState)}
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}
-			grouped[targets[target]] = append(grouped[targets[target]], f)
+			pr := targetOf(targets, target, prRepo, repo)
+			grouped[pr] = append(grouped[pr], f)
 		}
 		return grouped, dbRows.Err()
 	})

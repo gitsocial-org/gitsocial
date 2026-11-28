@@ -5,23 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
-
-// fencePattern matches the suggestion fence GITREVIEW.md 1.4 requires; no other fence is a suggestion.
-var fencePattern = regexp.MustCompile("(?s)```suggestion[ \t]*\n(.*?)\n```")
-
-// ParseSuggestionCode extracts the replacement code from a feedback body's suggestion fence.
-func ParseSuggestionCode(content string) string {
-	match := fencePattern.FindStringSubmatch(content)
-	if len(match) < 2 {
-		return ""
-	}
-	return match[1]
-}
 
 // ApplySuggestion applies a suggestion to the working tree without committing.
 func ApplySuggestion(workdir string, feedback Feedback) Result[string] {
@@ -31,7 +19,7 @@ func ApplySuggestion(workdir string, feedback Feedback) Result[string] {
 	if feedback.File == "" {
 		return result.Err[string]("NOT_SUGGESTION", "feedback has no file reference")
 	}
-	suggested := ParseSuggestionCode(feedback.Content)
+	suggested, _ := resolve.Suggestion(feedback.Content)
 	if suggested == "" {
 		return result.Err[string]("PARSE_ERROR", "could not parse suggestion code from feedback content")
 	}

@@ -1,0 +1,8 @@
+[
+  {"name":"an approval is a verdict","fn":"IsVerdict","in":{"state":"approved"},"want":true},
+  {"name":"a change request is a verdict","fn":"IsVerdict","in":{"state":"changes-requested"},"want":true},
+  {"name":"commented is no verdict","fn":"IsVerdict","in":{"state":"commented"},"want":false},
+  {"name":"pending is no verdict","fn":"IsVerdict","in":{"state":"pending"},"want":false},
+  {"name":"no state is no verdict","fn":"IsVerdict","in":{"state":""},"want":false},
+  {"name":"another case is no verdict","fn":"IsVerdict","in":{"state":"Approved"},"want":false}
+]

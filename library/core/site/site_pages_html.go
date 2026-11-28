@@ -726,13 +726,10 @@ func sitePageItemChip(it *sitePageItem) *sitePageChip {
 	}
 	switch pageItemType(it) {
 	case "issue", "milestone", "sprint", "pull-request":
-		if pageItemType(it) == "pull-request" && pageItemField(it, "draft") == "true" {
+		if pageItemType(it) == "pull-request" && resolve.IsDraft(pageItemField(it, "state"), pageItemField(it, "draft")) {
 			return &sitePageChip{Label: "draft"}
 		}
-		state := pageItemField(it, "state")
-		if state == "" {
-			state = "open"
-		}
+		state := resolve.ItemState(pageItemField(it, "state"))
 		return &sitePageChip{Class: "state " + sitePageChipStateClass(state), Label: state}
 	case "release":
 		if pageItemField(it, "prerelease") == "true" {
@@ -1117,7 +1114,7 @@ func siteItemChips(it *sitePageItem, subjects, types map[string]string, more str
 	}
 	if deps := h["depends-on"]; deps != "" {
 		chip := sitePageChip{Kind: "reference", Icon: sitePageTypeGlyph("pull-request"), Label: "stacked"}
-		if under := sitePageAnyRefHash(strings.Split(deps, ",")[0]); under != "" {
+		if under := resolve.RefTarget(strings.TrimSpace(strings.Split(deps, ",")[0]), ""); under != "" {
 			chip.Href = cmp.Or(siteRootPageHref(under, types), "../index.html#commit:"+under+"@gitmsg/review")
 		}
 		chips = append(chips, chip)
@@ -1328,53 +1325,47 @@ func siteItemPageRows(it *sitePageItem, types map[string]string) []sitePageRow {
 	return rows
 }
 
-// sitePageFeedbackVerdict returns a feedback's review verdict, "" for a plain comment. Mirrors feedbackVerdict in gs-core.js.
+// sitePageFeedbackVerdict returns a feedback's review verdict through resolve.IsVerdict, "" for a plain comment.
 func sitePageFeedbackVerdict(r *sitePageItem) string {
-	switch state := pageItemField(r, "review-state"); state {
-	case "approved", "changes-requested":
+	if state := pageItemField(r, "review-state"); resolve.IsVerdict(state) {
 		return state
 	}
 	return ""
 }
 
-// sitePageFeedbackAnchor formats a line-anchored feedback's "file:line" chip label. Mirrors feedbackAnchorLabel in gs-core.js.
+// sitePageAnchor returns the anchor of a feedback through resolve.Anchor, from its resolved fields.
+func sitePageAnchor(r *sitePageItem) resolve.FeedbackAnchor {
+	fields := map[string]string{}
+	for _, key := range []string{"file", "commit", "new-line", "new-line-end", "old-line", "old-line-end"} {
+		fields[key] = pageItemField(r, key)
+	}
+	return resolve.Anchor(fields)
+}
+
+// sitePageFeedbackAnchor formats a line-anchored feedback's "file:line" chip label, the label of resolve.Anchor.
 func sitePageFeedbackAnchor(r *sitePageItem) string {
-	file := pageItemField(r, "file")
-	if file == "" {
-		return ""
-	}
-	line, end := pageItemField(r, "new-line"), pageItemField(r, "new-line-end")
-	if line == "" {
-		line, end = pageItemField(r, "old-line"), pageItemField(r, "old-line-end")
-	}
-	if line == "" {
-		return file
-	}
-	if end != "" && end != line {
-		return file + ":" + line + "-" + end
-	}
-	return file + ":" + line
+	return sitePageAnchor(r).Label
 }
 
 // sitePageFeedbackFileRef builds the app route a feedback's file chip opens: its new lines on the head branch of the pull request, its old lines on the base; "" when the branch is not one of this repository. Mirrors feedbackFileRef in gs-render.js.
 func sitePageFeedbackFileRef(r, pr *sitePageItem) string {
-	file := pageItemField(r, "file")
-	if file == "" || pr == nil || pageItemType(pr) != "pull-request" {
+	a := sitePageAnchor(r)
+	if a.File == "" || pr == nil || pageItemType(pr) != "pull-request" {
 		return ""
 	}
-	side, line, end := "base", "old-line", "old-line-end"
-	if pageItemField(r, "new-line") != "" || pageItemField(r, "old-line") == "" {
-		side, line, end = "head", "new-line", "new-line-end"
+	side := "head"
+	if a.Side == "old" {
+		side = "base"
 	}
 	p := protocol.ParseRef(pageItemField(pr, side))
 	if p.Repository != "" || p.Type != protocol.RefTypeBranch || p.Value == "" {
 		return ""
 	}
-	ref := "#file:" + file + "@" + p.Value
-	if n := pageItemField(r, line); n != "" {
-		ref += ":L" + n
-		if e := pageItemField(r, end); e != "" && e != n {
-			ref += "-" + e
+	ref := "#file:" + a.File + "@" + p.Value
+	if a.Line > 0 {
+		ref += ":L" + strconv.Itoa(a.Line)
+		if a.End > 0 && a.End != a.Line {
+			ref += "-" + strconv.Itoa(a.End)
 		}
 	}
 	return "../index.html" + ref
@@ -1798,26 +1789,17 @@ func siteCountChips(c siteEntryCounts) []sitePageChip {
 	return chips
 }
 
-// siteVerdicts counts the latest verdict of each reviewer among a pull request's replies.
+// siteVerdicts counts the latest verdicts of resolve.ReviewSummary among the live feedback of a pull request's replies.
 func siteVerdicts(replies []*sitePageItem) (approved, changes int) {
-	var live []*sitePageItem
+	var live []resolve.Verdict
 	for _, r := range replies {
-		if !r.Retracted {
-			live = append(live, r)
+		if !r.Retracted && pageItemType(r) == "feedback" {
+			_, email := pageDisplayAuthor(r.Msg)
+			live = append(live, resolve.Verdict{Email: email, State: pageItemField(r, "review-state"), Time: pageEffectiveTime(r.Msg), Hash: r.Msg.SHA})
 		}
 	}
-	latest := resolve.LatestVerdicts(live, func(r *sitePageItem) resolve.Verdict {
-		_, email := pageDisplayAuthor(r.Msg)
-		return resolve.Verdict{Email: email, State: sitePageFeedbackVerdict(r), Time: pageEffectiveTime(r.Msg), Hash: r.Msg.SHA}
-	})
-	for _, r := range latest {
-		if sitePageFeedbackVerdict(r) == "approved" {
-			approved++
-		} else {
-			changes++
-		}
-	}
-	return approved, changes
+	s := resolve.ReviewSummary(live, nil)
+	return s.Approved, s.ChangesRequested
 }
 
 // siteEntryTallies keys, by the short hash of each pm item, its sub-issues from resolve.Hierarchy and its member issues from resolve.Members.

@@ -1,0 +1,10 @@
+[
+  {"name":"two references","fn":"RefTargets","in":{"value":"#commit:a10000000000@gitmsg/review,#commit:a20000000000@gitmsg/review"},"want":["a10000000000","a20000000000"]},
+  {"name":"a reference of another repository stays as written","fn":"RefTargets","in":{"value":"#commit:a10000000000@gitmsg/review, https://example.com/other/app#commit:a20000000000@gitmsg/review","repo":"https://example.com/team/app"},"want":["a10000000000","https://example.com/other/app#commit:a20000000000@gitmsg/review"]},
+  {"name":"the full URL of the own repository is its hash","fn":"RefTargets","in":{"value":"https://example.com/team/app#commit:a10000000000@gitmsg/review","repo":"https://example.com/team/app"},"want":["a10000000000"]},
+  {"name":"a hash of 7 characters names nothing","fn":"RefTargets","in":{"value":"#commit:a100000@gitmsg/review"},"want":[]},
+  {"name":"a branch reference stays as written","fn":"RefTargets","in":{"value":"#branch:main"},"want":["#branch:main"]},
+  {"name":"an empty field has no target","fn":"RefTargets","in":{"value":""},"want":[]},
+  {"name":"text that is no reference stays as written","fn":"RefTargets","in":{"value":"fix-123"},"want":["fix-123"]},
+  {"name":"the text after @ is not read, a + included","fn":"RefTargets","in":{"value":"#commit:a10000000000@feature+x, https://example.com/other/app#commit:a20000000000@feature+x","repo":"https://example.com/team/app"},"want":["a10000000000","https://example.com/other/app#commit:a20000000000@feature+x"]}
+]

@@ -2,6 +2,7 @@
 package review
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -242,5 +243,34 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}})[prHash]
 	if detail.Approved != 1 || detail.ChangesRequested != 0 || batch != detail {
 		t.Errorf("stale: detail = %+v, batch = %+v, want one approval and no change request in each", detail, batch)
+	}
+}
+
+// TestBatchSummary_twoOriginalsWithOneHash asserts that the list summary gives a feedback to the copy whose original it names by repository, when two copies adopt originals with one hash from two forks.
+func TestBatchSummary_twoOriginalsWithOneHash(t *testing.T) {
+	setupTestDB(t)
+	const workspace, forkA, forkB, original = "https://github.com/test/home", "https://github.com/test/fork-a", "https://github.com/test/fork-b", "0f0000000001"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for copyHash, fork := range map[string]string{"c0a000000001": forkA, "c0b000000001": forkB} {
+		message := protocol.FormatMessage("Copy", protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "adopts": fork + "#commit:" + original + "@gitmsg/review"}}, nil)
+		if err := cache.InsertCommits([]cache.Commit{{Hash: copyHash, RepoURL: workspace, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: "a@t.com", Message: message, Timestamp: ts}}); err != nil {
+			t.Fatal(err)
+		}
+		InsertReviewItem(ReviewItem{RepoURL: workspace, Hash: copyHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	}
+	insertTestVerdict(t, workspace, original, "fb0000000009", "bob@t.com", "approved", ts)
+	cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`UPDATE review_items SET pull_request_repo_url = ? WHERE hash = 'fb0000000009'`, forkB)
+		return err
+	})
+	keys := []PRKey{{RepoURL: workspace, Hash: "c0a000000001", Branch: reviewTestBranch}, {RepoURL: workspace, Hash: "c0b000000001", Branch: reviewTestBranch}}
+	batch := GetBatchReviewSummaries(keys)
+	for _, k := range keys {
+		if detail := GetReviewSummary(k.RepoURL, k.Hash, k.Branch, nil); batch[k.Hash] != detail {
+			t.Errorf("copy %s: batch = %+v, detail = %+v, want them equal", k.Hash, batch[k.Hash], detail)
+		}
+	}
+	if batch["c0a000000001"].Approved != 0 || batch["c0b000000001"].Approved != 1 {
+		t.Errorf("batch = %+v, want the approval for the copy of the fork it names alone", batch)
 	}
 }

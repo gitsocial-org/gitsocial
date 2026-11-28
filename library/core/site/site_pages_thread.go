@@ -177,7 +177,7 @@ func pageRowExcerpt(it *sitePageItem) string {
 	return it.Resolved.Excerpt
 }
 
-// buildSitePageThreads resolves versions and assembles reply threads, returning each extension's top-level items newest-first: a comment is in the thread of resolve.Threads, a feedback under the item it names with the thread of the feedback under it, and a reply with no local root is dropped.
+// buildSitePageThreads resolves versions and assembles reply threads, returning each extension's top-level items newest-first: a comment is in the thread of resolve.Threads, a feedback under the pull request of resolve.Feedback with the thread of the feedback under it, and a reply with no local root is dropped.
 func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageItem {
 	var all []*sitePageMsg
 	for ext := range msgs {
@@ -193,6 +193,7 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	resolved := resolve.Items(entries, "")
 	members, counts := resolve.Threads(entries, resolved, ""), resolve.InteractionCounts(entries, resolved, "")
 	hierarchy, pmMembers, links := resolve.Hierarchy(entries, resolved, ""), resolve.Members(entries, resolved, ""), resolve.Links(entries, resolved, "")
+	prs := resolve.Feedback(entries, resolved, "")
 	items := make([]*sitePageItem, 0, len(resolved))
 	byShort := make(map[string]*sitePageItem, len(resolved))
 	for i, r := range resolved {
@@ -222,7 +223,8 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 		if pageItemType(it) == "comment" {
 			continue
 		}
-		if root := pageResolveRoot(byShort, ref); root != nil && root != it {
+		if pr := prs[i]; pr >= 0 {
+			root := items[pr]
 			if parentHash := pageLocalCommitHash(pageHeaderField(it.Msg, "reply-to")); parentHash != "" {
 				if parent := byShort[parentHash]; parent != nil && parent != root {
 					it.parent = parent
@@ -278,23 +280,6 @@ func pageOrderReplies(replies []*sitePageItem) []*sitePageItem {
 		out = append(out, r)
 	}
 	return out
-}
-
-// pageResolveRoot follows the reference of a feedback to its top-level item, walking up a bounded chain when the item it names is itself a reply.
-func pageResolveRoot(byShort map[string]*sitePageItem, ref string) *sitePageItem {
-	target := byShort[pageLocalCommitHash(ref)]
-	for depth := 0; target != nil && depth < 16; depth++ {
-		up := pageReplyRootRef(target.Msg)
-		if up == "" {
-			return target
-		}
-		next := byShort[pageLocalCommitHash(up)]
-		if next == nil || next == target {
-			return target
-		}
-		target = next
-	}
-	return target
 }
 
 // readSitePagesMeta reads back one extension's metadata index into parsed page messages, oldest-first, with no bodies attached.

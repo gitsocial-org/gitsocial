@@ -2106,7 +2106,7 @@ func TestSiteEntryTallies_countsFromTheIndex(t *testing.T) {
 	}
 }
 
-// TestSiteVerdicts_tieEachOrder asserts that on equal times the verdict with the higher hash counts, for each order of the replies.
+// TestSiteVerdicts_tieEachOrder asserts that on equal times the verdict with the higher hash counts, for each order of the replies, and that a retracted review does not count.
 func TestSiteVerdicts_tieEachOrder(t *testing.T) {
 	verdict := func(digit, state string) *sitePageItem {
 		return pagesTestRoot("review", digit, "", map[string]string{"type": "feedback", "review-state": state})
@@ -2116,6 +2116,11 @@ func TestSiteVerdicts_tieEachOrder(t *testing.T) {
 		if approved, changes := siteVerdicts(replies); approved != 0 || changes != 1 {
 			t.Errorf("verdicts of %s first = %d approved, %d changes requested, want the change request of the higher hash", replies[0].Msg.Short, approved, changes)
 		}
+	}
+	retracted := verdict("3", "approved")
+	retracted.Retracted = true
+	if approved, changes := siteVerdicts([]*sitePageItem{low, high, retracted}); approved != 0 || changes != 1 {
+		t.Errorf("verdicts with a retracted approval = %d approved, %d changes requested, want the retracted review left out", approved, changes)
 	}
 }
 

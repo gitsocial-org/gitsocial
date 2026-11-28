@@ -1,0 +1,169 @@
+// resolve_equal_test.go - The review readers give the pull requests, the feedback, the summaries, depends-on and closes of resolve for each review case of the corpus, in each order of arrival
+package review
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+)
+
+// equalCase is one case of the corpus that starts from messages.
+type equalCase struct {
+	Name string `json:"name"`
+	In   struct {
+		Repo    string `json:"repo"`
+		Commits []struct {
+			SHA     string `json:"sha"`
+			Author  string `json:"author"`
+			Email   string `json:"email"`
+			Time    int64  `json:"time"`
+			Message string `json:"message"`
+		} `json:"commits"`
+	} `json:"in"`
+}
+
+// equalPR is what a reader gives for one pull request: its state, its draft flag, its live feedback, its summary, depends-on and closes.
+type equalPR struct {
+	State, Draft string
+	Feedback     []string
+	Summary      ReviewSummary
+	DependsOn    []string
+	Closes       []string
+}
+
+// readEqualPRs reads the pull requests of a repository through GetPullRequests, GetFeedbackForPR and GetPRDetail, and checks that the open filter and the batch summary agree with them.
+func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
+	t.Helper()
+	res := GetPullRequests(repo, "", nil, "", 0)
+	if !res.Success {
+		t.Fatalf("GetPullRequests() failed: %s", res.Error.Message)
+	}
+	out := map[string]equalPR{}
+	keys := make([]PRKey, 0, len(res.Data))
+	for _, pr := range res.Data {
+		hash := extractRefHash(pr.ID)
+		detail := GetPRDetail(pr.ID)
+		if !detail.Success {
+			t.Fatalf("GetPRDetail(%s) failed: %s", pr.ID, detail.Error.Message)
+		}
+		got := equalPR{State: string(pr.State), Draft: fmt.Sprint(pr.IsDraft), Feedback: []string{}, Summary: detail.Data.ReviewSummary,
+			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), repo), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), repo)}
+		feedback := GetFeedbackForPR(pr.Repository, hash, pr.Branch)
+		if !feedback.Success {
+			t.Fatalf("GetFeedbackForPR(%s) failed: %s", hash, feedback.Error.Message)
+		}
+		for _, f := range feedback.Data {
+			got.Feedback = append(got.Feedback, extractRefHash(f.ID))
+		}
+		slices.Sort(got.Feedback)
+		out[hash] = got
+		keys = append(keys, PRKey{RepoURL: pr.Repository, Hash: hash, Branch: pr.Branch, Reviewers: pr.Reviewers})
+	}
+	for hash, s := range GetBatchReviewSummaries(keys) {
+		if s != out[hash].Summary {
+			t.Errorf("the batch summary of %s is %+v, the detail summary %+v", hash, s, out[hash].Summary)
+		}
+	}
+	open := GetPullRequests(repo, "", []string{string(PRStateOpen)}, "", 0)
+	if !open.Success {
+		t.Fatalf("GetPullRequests(open) failed: %s", open.Error.Message)
+	}
+	listed := map[string]bool{}
+	for _, pr := range open.Data {
+		listed[extractRefHash(pr.ID)] = true
+	}
+	for hash, pr := range out {
+		if listed[hash] != (pr.State == string(PRStateOpen)) {
+			t.Errorf("the open filter lists %s: %v, its state is %s", hash, listed[hash], pr.State)
+		}
+	}
+	return out
+}
+
+// resolveEqualPRs returns what resolve gives for the pull requests of the entries of a case.
+func resolveEqualPRs(entries []resolve.Entry, repo string) map[string]equalPR {
+	items := resolve.Items(entries, repo)
+	targets := resolve.Feedback(entries, items, repo)
+	out := map[string]equalPR{}
+	verdicts := map[int][]resolve.Verdict{}
+	for i, it := range items {
+		if pr := targets[i]; pr >= 0 && !it.Retracted && !items[pr].Retracted {
+			first := entries[it.Versions[0]]
+			verdicts[pr] = append(verdicts[pr], resolve.Verdict{Email: resolve.DisplayAuthor(first).Email, State: it.Fields["review-state"], Time: resolve.DisplayTime(first), Hash: first.Hash})
+		}
+	}
+	for i, it := range items {
+		if entries[it.Versions[0]].Ext != "review" || cmp.Or(it.Fields["type"], resolve.DefaultType("review")) != "pull-request" || it.Retracted {
+			continue
+		}
+		pr := equalPR{State: resolve.ItemState(it.Fields["state"]), Draft: fmt.Sprint(resolve.IsDraft(it.Fields["state"], it.Fields["draft"])), Feedback: []string{},
+			DependsOn: resolve.RefTargets(it.Fields["depends-on"], repo), Closes: resolve.RefTargets(it.Fields["closes"], repo)}
+		for _, v := range verdicts[i] {
+			pr.Feedback = append(pr.Feedback, v.Hash)
+		}
+		slices.Sort(pr.Feedback)
+		s := resolve.ReviewSummary(verdicts[i], resolve.Labels(it.Fields["reviewers"]))
+		pr.Summary = ReviewSummary{Approved: s.Approved, ChangesRequested: s.ChangesRequested, Pending: s.Pending, IsBlocked: s.IsBlocked, IsApproved: s.IsApproved}
+		out[entries[it.Versions[0]].Hash] = pr
+	}
+	return out
+}
+
+// TestCacheEqualsResolve_review: for each case of feedback.json, in both orders of arrival through the fetch path with the review processors, GetPullRequests gives the pull requests, states and draft flags of resolve.ItemState and resolve.IsDraft, its open filter the open ones, GetFeedbackForPR the feedback of resolve.Feedback, GetPRDetail and GetBatchReviewSummaries the summary of resolve.ReviewSummary, and depends-on and closes the targets of resolve.RefTargets.
+func TestCacheEqualsResolve_review(t *testing.T) {
+	raw, err := os.ReadFile("../../core/resolve/testdata/corpus/feedback.json")
+	if err != nil {
+		t.Fatalf("read the corpus: %v", err)
+	}
+	var cases []equalCase
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatalf("parse the corpus: %v", err)
+	}
+	for _, c := range cases {
+		repo := cmp.Or(c.In.Repo, reviewTestRepoURL)
+		entries := make([]resolve.Entry, len(c.In.Commits))
+		for i, commit := range c.In.Commits {
+			entries[i] = resolve.Entry{Hash: commit.SHA[:12], Author: commit.Author, Email: commit.Email, Time: commit.Time, Fields: map[string]string{}}
+			if msg := protocol.ParseMessage(commit.Message); msg != nil {
+				entries[i].Ext, entries[i].Fields = msg.Header.Ext, msg.Header.Fields
+			}
+		}
+		want := resolveEqualPRs(entries, repo)
+		for _, order := range []string{"given", "reverse"} {
+			t.Run(c.Name+"/"+order, func(t *testing.T) {
+				setupTestDB(t)
+				indexes := make([]int, len(c.In.Commits))
+				for i := range indexes {
+					indexes[i] = i
+				}
+				if order == "reverse" {
+					slices.Reverse(indexes)
+				}
+				for _, i := range indexes {
+					commit := c.In.Commits[i]
+					gc := git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
+					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, ReviewBranch, Processors()); err != nil {
+						t.Fatalf("ProcessCommits() error = %v", err)
+					}
+				}
+				if _, err := cache.ReconcileVersions(); err != nil {
+					t.Fatalf("ReconcileVersions() error = %v", err)
+				}
+				if got, wantText := fmt.Sprintf("%+v", readEqualPRs(t, repo)), fmt.Sprintf("%+v", want); got != wantText {
+					t.Errorf("\ncache   %s\nresolve %s", got, wantText)
+				}
+			})
+		}
+	}
+}

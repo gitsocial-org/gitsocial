@@ -159,19 +159,6 @@ func TestProcessReviewCommit_wrongExtension(t *testing.T) {
 	}
 }
 
-func TestProcessReviewCommit_noType(t *testing.T) {
-	setupTestDB(t)
-	msg := &protocol.Message{
-		Content: "No type field",
-		Header:  protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{}},
-	}
-	gc := git.Commit{Hash: "abc123456789"}
-	processReviewCommit(gc, msg, reviewTestRepoURL, reviewTestBranch)
-	if count := countReviewItems(t); count != 0 {
-		t.Errorf("expected 0 review_items for no type, got %d", count)
-	}
-}
-
 func TestProcessReviewCommit_basicPR(t *testing.T) {
 	setupTestDB(t)
 	hash := "pr0123456789"

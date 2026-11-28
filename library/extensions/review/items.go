@@ -4,13 +4,13 @@ package review
 import (
 	"database/sql"
 	"fmt"
-	"maps"
-	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -209,13 +209,13 @@ func findByHash(repoURL, prefix string) (*ReviewItem, error) {
 }
 
 type reviewQuery struct {
-	Types    []string
-	States   []string
-	RepoURL  string
-	Branch   string
-	PRHashes []string
-	Limit    int
-	Cursor   string // RFC3339 timestamp; items older than this, for keyset paging
+	Types   []string
+	States  []string
+	RepoURL string
+	Branch  string
+	Targets []prTarget
+	Limit   int
+	Cursor  string // RFC3339 timestamp; items older than this, for keyset paging
 }
 
 // getReviewItems queries review items with filtering and pagination.
@@ -234,12 +234,9 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 		}
 
 		if len(q.States) > 0 {
-			ph := strings.Repeat("?,", len(q.States))
-			ph = ph[:len(ph)-1]
-			where = append(where, "v.state IN ("+ph+")")
-			for _, s := range q.States {
-				args = append(args, s)
-			}
+			cond, stateArgs := stateCondition(q.States)
+			where = append(where, cond)
+			args = append(args, stateArgs...)
 		}
 
 		if q.RepoURL != "" {
@@ -252,10 +249,10 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 			args = append(args, q.Branch)
 		}
 
-		if len(q.PRHashes) > 0 {
-			cond, hashArgs := inHashes("v.pull_request_hash", q.PRHashes)
+		if len(q.Targets) > 0 {
+			cond, targetArgs := feedbackCondition(q.Targets)
 			where = append(where, cond)
-			args = append(args, hashArgs...)
+			args = append(args, targetArgs...)
 		}
 
 		if q.Cursor != "" {
@@ -306,11 +303,9 @@ func CountPullRequests(repoURL string, states []string) (int, error) {
 			args = append(args, repoURL)
 		}
 		if len(states) > 0 {
-			ph := strings.Repeat("?,", len(states))
-			query += " AND v.state IN (" + ph[:len(ph)-1] + ")"
-			for _, s := range states {
-				args = append(args, s)
-			}
+			cond, stateArgs := stateCondition(states)
+			query += " AND " + cond
+			args = append(args, stateArgs...)
 		}
 		var count int
 		err := db.QueryRow(query, args...).Scan(&count)
@@ -371,12 +366,9 @@ func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, st
 			args = append(args, u)
 		}
 		if len(states) > 0 {
-			sph := strings.Repeat("?,", len(states))
-			sph = sph[:len(sph)-1]
-			where = append(where, "v.state IN ("+sph+")")
-			for _, s := range states {
-				args = append(args, s)
-			}
+			cond, stateArgs := stateCondition(states)
+			where = append(where, cond)
+			args = append(args, stateArgs...)
 		}
 		if cursor != "" {
 			where = append(where, "v.timestamp < ?")
@@ -460,13 +452,13 @@ func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
 	return parsed.Repository == workspaceURL
 }
 
-// GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by hash, one row per feedback.
+// GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback.
 func GetFeedbackForPR(prRepoURL, prHash, prBranch string) Result[[]Feedback] {
-	targets, err := pullRequestTargets([]string{prHash})
+	targets, err := pullRequestTargets([]PRKey{{RepoURL: prRepoURL, Hash: prHash, Branch: prBranch}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
-	items, err := getReviewItems(reviewQuery{Types: []string{string(itemTypeFeedback)}, PRHashes: slices.Collect(maps.Keys(targets))})
+	items, err := getReviewItems(reviewQuery{Types: []string{string(itemTypeFeedback)}, Targets: targets})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
@@ -492,11 +484,46 @@ func inHashes(column string, hashes []string) (string, []interface{}) {
 	return column + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(hashes)), ",") + ")", args
 }
 
-// pullRequestTargets maps each pull request hash, and the hash of the fork original it adopts, to the pull request hash.
-func pullRequestTargets(prHashes []string) (map[string]string, error) {
-	targets := make(map[string]string, len(prHashes))
-	for _, h := range prHashes {
-		targets[h] = h
+// stateCondition is the condition that the state of a pull request is one of the states, an absent state read as open (cache.StateIn), with its arguments.
+func stateCondition(states []string) (string, []interface{}) {
+	return cache.StateIn("v.state", states)
+}
+
+// prTarget is a commit that the pull-request reference of a feedback names for a pull request: the pull request itself in its repository, or the fork original it adopts in the repository of that original.
+type prTarget struct {
+	pr, hash, repo string
+}
+
+// feedbackCondition is the condition that a feedback names one of the targets, as resolve.Feedback reads it: the hash of a target, named in the repository of the target or by a reference to the repository of the feedback, with its arguments.
+func feedbackCondition(targets []prTarget) (string, []interface{}) {
+	conds := make([]string, len(targets))
+	args := make([]interface{}, 0, 2*len(targets))
+	for i, t := range targets {
+		conds[i] = "(v.pull_request_hash = ? AND (v.pull_request_repo_url = v.repo_url OR v.pull_request_repo_url = ?))"
+		args = append(args, t.hash, t.repo)
+	}
+	return "(" + strings.Join(conds, " OR ") + ")", args
+}
+
+// targetOf returns the pull request that a feedback row names among the targets, "" for none.
+func targetOf(targets []prTarget, hash, prRepo, repo string) string {
+	for _, t := range targets {
+		if t.hash == hash && (prRepo == repo || prRepo == t.repo) {
+			return t.pr
+		}
+	}
+	return ""
+}
+
+// pullRequestTargets returns the targets of each pull request: its hash in its repository, and the fork original it adopts in the repository of that original.
+func pullRequestTargets(keys []PRKey) ([]prTarget, error) {
+	targets := make([]prTarget, 0, len(keys))
+	listed := make(map[string]bool, len(keys))
+	prHashes := make([]string, len(keys))
+	for i, k := range keys {
+		targets = append(targets, prTarget{pr: k.Hash, hash: k.Hash, repo: k.RepoURL})
+		listed[k.Hash] = true
+		prHashes[i] = k.Hash
 	}
 	adopts, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
 		cond, args := inHashes("v.hash", prHashes)
@@ -522,10 +549,10 @@ func pullRequestTargets(prHashes []string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	for prHash, ref := range adopts {
+	for _, k := range keys {
 		// A listed original keeps its own feedback.
-		if orig := protocol.ParseRef(ref); orig.Type == protocol.RefTypeCommit && orig.Value != "" && targets[orig.Value] == "" {
-			targets[orig.Value] = prHash
+		if orig := protocol.ParseRef(adopts[k.Hash]); orig.Type == protocol.RefTypeCommit && orig.Value != "" && !listed[orig.Value] {
+			targets = append(targets, prTarget{pr: k.Hash, hash: orig.Value, repo: orig.Repository})
 		}
 	}
 	return targets, nil
@@ -636,8 +663,8 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
-		State:            PRState(cache.FromNullString(item.State)),
-		IsDraft:          item.Draft == 1,
+		State:            PRState(resolve.ItemState(cache.FromNullString(item.State))),
+		IsDraft:          resolve.IsDraft(cache.FromNullString(item.State), strconv.FormatBool(item.Draft == 1)),
 		MergeBase:        item.MergeBase,
 		MergeHead:        item.MergeHead,
 		Base:             cache.FromNullString(item.Base),

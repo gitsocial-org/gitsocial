@@ -28,13 +28,16 @@
   // reviewerKey is the key of a reviewer: the email in lower case with no outer spaces.
   function reviewerKey(email) { return (email || "").trim().toLowerCase(); }
 
+  // isVerdict tells if a review-state is a verdict (GITREVIEW.md 1.8): approved or changes-requested, in this case; any other state is a comment.
+  function isVerdict(state) { return state === "approved" || state === "changes-requested"; }
+
   // latestVerdicts maps each reviewer key to the item of the latest review; verdict reads the email, state, time and hash of an item, and the caller passes no retracted review.
   function latestVerdicts(items, verdict) {
     const latest = new Map();
     const times = new Map();
     for (const item of items || []) {
       const v = verdict(item);
-      if (v.state !== "approved" && v.state !== "changes-requested") continue;
+      if (!isVerdict(v.state)) continue;
       const key = reviewerKey(v.email);
       const prev = times.get(key);
       if (!prev || laterVersion(v.time, v.hash, prev.time, prev.hash)) { latest.set(key, item); times.set(key, v); }
@@ -392,8 +395,11 @@
     return out;
   }
 
-  // linkKeys returns the target of each reference of a link field that names a commit: its refTarget hash, else the reference as written.
-  function linkKeys(value, repoURL) { return splitCSV(value).filter((ref) => commitValue(ref)).map((ref) => refTarget(ref, repoURL) || ref); }
+  // refTargets returns the target of each reference of a field of references that names a value: its refTarget hash, else the reference as written; a commit reference names a value when refTarget reads it in its own repository, so the text after @ is not read.
+  function refTargets(value, repoURL) {
+    const named = (ref) => { const cut = ref.indexOf("#"); return refTarget(ref, cut > 0 ? ref.slice(0, cut) : "") || commitValue(ref); };
+    return splitCSV(value).filter(named).map((ref) => refTarget(ref, repoURL) || ref);
+  }
 
   // links returns the links of each pm item (GITPM.md 1.6): the targets its own fields name, then the inverse of the links of each other pm item that is not retracted: a blocks link gives blocked-by, a blocked-by link gives blocks, and related goes both ways; each target once.
   function links(entries, list, repoURL) {
@@ -401,7 +407,7 @@
     const byKey = new Map(list.map((it, i) => [entryKey(entries[it.versions[0]]), i]));
     const out = list.map((it) => {
       const f = it.fields || {};
-      return pmType(entries, it) ? { blocks: linkKeys(f.blocks, repoURL), blockedBy: linkKeys(f["blocked-by"], repoURL), related: linkKeys(f.related, repoURL) } : { blocks: [], blockedBy: [], related: [] };
+      return pmType(entries, it) ? { blocks: refTargets(f.blocks, repoURL), blockedBy: refTargets(f["blocked-by"], repoURL), related: refTargets(f.related, repoURL) } : { blocks: [], blockedBy: [], related: [] };
     });
     list.forEach((it, i) => {
       if (!pmType(entries, it) || it.retracted) return;
@@ -537,9 +543,104 @@
     return known.filter((v) => present.includes(v)).concat(extra, present.includes("") ? [""] : []);
   }
 
-  const GSR = { fixedFields, laterVersion, reviewerKey, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  // reviewSummary returns the review state of a pull request from its live feedback, each as a verdict, and its declared reviewers (GITREVIEW.md 1.8): blocked when a latest verdict requests changes, approved when it has a latest verdict, is not blocked and each declared reviewer has a latest review; a reviewer declared more than one time is one reviewer by its key; the reviewers run by time, then by key.
+  function reviewSummary(feedbackList, reviewers) {
+    const list = feedbackList || [];
+    const latest = latestVerdicts(list, (v) => v);
+    let approved = 0, changesRequested = 0, pending = 0;
+    for (const v of latest.values()) { if (v.state === "approved") approved++; else changesRequested++; }
+    const declared = new Set();
+    for (const email of reviewers || []) {
+      const key = reviewerKey(email);
+      if (!key || declared.has(key)) continue;
+      declared.add(key);
+      if (!latest.has(key)) pending++;
+    }
+    const acted = new Map();
+    for (const v of list) {
+      const key = reviewerKey(v.email), t = v.time || 0;
+      if (!acted.has(key) || t >= acted.get(key)) acted.set(key, t);
+    }
+    const out = Array.from(acted, ([email, time]) => {
+      const v = latest.get(email);
+      return v ? { email, state: v.state, time: v.time || 0 } : { email, state: "commented", time };
+    });
+    out.sort((a, b) => (a.time - b.time) || compareStrings(a.email, b.email));
+    const isBlocked = changesRequested > 0;
+    return { approved, changesRequested, pending, isBlocked, isApproved: approved > 0 && !isBlocked && pending === 0, reviewers: out };
+  }
+
+  // isDraft tells if a pull request shows as a draft: its draft field is true and its state is open; a closed or merged pull request that kept the field is no draft.
+  function isDraft(state, draft) { return draft === "true" && itemState(state) === "open"; }
+
+  // reviewType returns the type of a review item, the default of review when its header names none, and "" for an item of another extension.
+  function reviewType(entries, it) { return entries[it.versions[0]].ext === "review" ? ((it.fields || {}).type || defaultType("review")) : ""; }
+
+  // pullRequestRef returns the commit reference that a pull-request field names: the field, with a reference #unknown:<hash>, which a writer gives for a bare hash, read as #commit:<hash>.
+  function pullRequestRef(ref) { const s = String(ref == null ? "" : ref); return s.startsWith("#unknown:") ? "#commit:" + s.slice(9) : s; }
+
+  // feedback returns, for each item, the index of the pull request it is a feedback of, -1 for none (GITREVIEW.md 1.3): the pull-request field of a review feedback, read through pullRequestRef, names a pull request of the set by a reference that refTarget reads in repoURL, or the fork original that a pull request of the set adopts, read in the repository of that original (GITMSG.md 1.5); the original field is not read.
+  function feedback(entries, list, repoURL) {
+    list = list || [];
+    const byKey = new Map(), adopters = [];
+    list.forEach((it, i) => {
+      if (reviewType(entries, it) !== "pull-request") return;
+      const key = entryKey(entries[it.versions[0]]);
+      if (!byKey.has(key)) byKey.set(key, i);
+      const adopts = (it.fields || {}).adopts || "";
+      if (!adopts) return;
+      const cut = adopts.indexOf("#");
+      const repo = (cut < 0 ? adopts : adopts.slice(0, cut)) || repoURL;
+      const hash = refTarget(adopts, repo);
+      if (hash) adopters.push({ item: i, repo, hash });
+    });
+    return list.map((it, i) => {
+      if (reviewType(entries, it) !== "feedback") return -1;
+      const ref = pullRequestRef((it.fields || {})["pull-request"]);
+      const own = byKey.get(refTarget(ref, repoURL));
+      if (own !== undefined && own !== i) return own;
+      const a = adopters.find((x) => x.item !== i && refTarget(ref, x.repo) === x.hash);
+      return a ? a.item : -1;
+    });
+  }
+
+  // lineNumber returns a line field as Go's strconv.Atoi reads it when it is a positive integer, 0 for any other text.
+  function lineNumber(value) {
+    const s = String(value == null ? "" : value);
+    if (!/^[+-]?[0-9]+$/.test(s)) return 0;
+    const n = Number(s);
+    return n > 0 && Number.isSafeInteger(n) ? n : 0;
+  }
+
+  // anchor returns the anchor of a feedback from its fields: the new line, else the old line, each with the end of its own side; a line that is not a positive integer is no line; the key is n or o and the line, the label file:line, file:line-end for a range, the file alone with no line and "" with no file.
+  function anchor(fields) {
+    const f = fields || {};
+    const a = { file: f.file || "", commit: f.commit || "", side: "", line: 0, end: 0, key: "", label: "" };
+    const nl = lineNumber(f["new-line"]), ol = lineNumber(f["old-line"]);
+    if (nl > 0) Object.assign(a, { side: "new", line: nl, end: lineNumber(f["new-line-end"]), key: "n" + nl });
+    else if (ol > 0) Object.assign(a, { side: "old", line: ol, end: lineNumber(f["old-line-end"]), key: "o" + ol });
+    if (a.file) a.label = !a.line ? a.file : a.end > 0 && a.end !== a.line ? a.file + ":" + a.line + "-" + a.end : a.file + ":" + a.line;
+    return a;
+  }
+
+  // diffLineKeys returns the anchor keys a diff line answers to: its new line, then its old line, so a context line answers to both; 0 is no line.
+  function diffLineKeys(oldLine, newLine) {
+    const keys = [];
+    if (newLine > 0) keys.push("n" + newLine);
+    if (oldLine > 0) keys.push("o" + oldLine);
+    return keys;
+  }
+
+  // suggestion returns the replacement of a suggestion body: the text of the first suggestion fence, a fence suggestion with only spaces after it on its line, up to the next line that starts with three backticks; null when the body has no such fence.
+  function suggestion(body) {
+    const m = /```suggestion[ \t]*\n([\s\S]*?)\n```/.exec(String(body == null ? "" : body));
+    return m ? m[1] : null;
+  }
+
+  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
-    isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder };
+    isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
+    refTargets, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

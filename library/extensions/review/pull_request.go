@@ -115,14 +115,49 @@ func resolvePRRefs(opts *CreatePROptions, repoURL string) error {
 
 // GetPR retrieves a single pull request by reference, full ref or bare hash.
 func GetPR(prRef string) Result[PullRequest] {
-	item, err := GetReviewItemByRef(prRef, "")
+	item, err := pullRequestItem(prRef, "")
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
-	}
-	if item.Type != string(ItemTypePullRequest) {
-		return result.Err[PullRequest]("NOT_FOUND", "not a pull request: "+prRef)
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	return result.Ok(ReviewItemToPullRequest(*item))
+}
+
+// pullRequestItem looks up the review item of a reference as GetReviewItemByRef does, and refuses an item whose resolved type is not pull-request, so a writer never edits a feedback as a pull request.
+func pullRequestItem(prRef, repoURL string) (*ReviewItem, error) {
+	item, err := GetReviewItemByRef(prRef, repoURL)
+	if err != nil {
+		return nil, errors.New(notFoundMessage("pull request", prRef, err))
+	}
+	if item.Type != string(ItemTypePullRequest) {
+		return nil, errors.New("not a pull request: " + prRef)
+	}
+	return item, nil
+}
+
+// GetPRDetail retrieves a pull request with its review summary and, for a merged or closed one, the author and time of the edit that changed its state, with the merge record of a merge.
+func GetPRDetail(prRef string) Result[PullRequest] {
+	res := GetPR(prRef)
+	if !res.Success {
+		return res
+	}
+	pr := res.Data
+	hash := extractRefHash(pr.ID)
+	pr.ReviewSummary = GetReviewSummary(pr.Repository, hash, pr.Branch, pr.Reviewers)
+	if pr.State != PRStateMerged && pr.State != PRStateClosed {
+		return result.Ok(pr)
+	}
+	// A state with no edit that changed it, such as a first version written merged, has no author to show.
+	info, err := GetStateChangeInfo(pr.Repository, hash, pr.Branch, pr.State)
+	if err != nil {
+		return result.Ok(pr)
+	}
+	by := &Author{Name: info.AuthorName, Email: info.AuthorEmail}
+	if pr.State == PRStateMerged {
+		pr.MergedBy, pr.MergedAt, pr.MergeBase, pr.MergeHead = by, info.Timestamp, info.MergeBase, info.MergeHead
+	} else {
+		pr.ClosedBy, pr.ClosedAt = by, info.Timestamp
+	}
+	return result.Ok(pr)
 }
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
@@ -155,9 +190,9 @@ type UpdatePROptions struct {
 // UpdatePR edits an existing pull request using core versioning.
 func UpdatePR(workdir, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 
 	branch := gitmsg.GetExtBranch(workdir, "review")
@@ -366,9 +401,9 @@ func homeForkPR(workdir, repoURL, prRef string, existing *ReviewItem, pr PullReq
 // MergePR merges the head branch into the base branch, then updates PR state to merged.
 func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	existing, prRef = throughAdoptedCopy(repoURL, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
@@ -533,9 +568,9 @@ func MergePR(workdir, prRef string, strategy MergeStrategy) Result[PullRequest] 
 // ClosePR sets a pull request's state to closed, adopting a fork pull request first.
 func ClosePR(workdir, prRef string) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	existing, prRef = throughAdoptedCopy(repoURL, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
@@ -557,9 +592,9 @@ func ClosePR(workdir, prRef string) Result[PullRequest] {
 // MarkReady removes the draft flag from a pull request.
 func MarkReady(workdir, prRef string) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
 		return result.Err[PullRequest]("NOT_AUTHOR", "cannot mark ready: a pull request's draft state is the author's to set")
@@ -578,9 +613,9 @@ func MarkReady(workdir, prRef string) Result[PullRequest] {
 // ConvertToDraft sets the draft flag on a pull request.
 func ConvertToDraft(workdir, prRef string) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
 		return result.Err[PullRequest]("NOT_AUTHOR", "cannot convert to draft: a pull request's draft state is the author's to set")
@@ -599,9 +634,9 @@ func ConvertToDraft(workdir, prRef string) Result[PullRequest] {
 // UpdatePRTips records the current branch tips as a new version, or the pull request unchanged.
 func UpdatePRTips(workdir, prRef string) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	existing, prRef = throughAdoptedCopy(repoURL, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
@@ -645,9 +680,9 @@ func UpdatePRTips(workdir, prRef string) Result[PullRequest] {
 // SyncPRBranch updates the head branch with changes from the base branch.
 func SyncPRBranch(workdir, prRef, strategy string) Result[PullRequest] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
@@ -679,9 +714,9 @@ func SyncPRBranch(workdir, prRef, strategy string) Result[PullRequest] {
 // RetractPR marks a pull request as retracted.
 func RetractPR(workdir, prRef string) Result[bool] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := pullRequestItem(prRef, repoURL)
 	if err != nil {
-		return result.Err[bool]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
+		return result.Err[bool]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
 		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their pull request")

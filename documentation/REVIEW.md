@@ -168,7 +168,7 @@ GitSocial does not dismiss feedback automatically.
 
 ### Other flows
 
-- **Suggestions.** `feedback comment --suggest` puts a replacement in a `suggestion` fence; the author applies it with `suggestion apply`, commits and pushes.
+- **Suggestions.** `feedback comment --suggest` puts a replacement in a `suggestion` fence; the author applies it with `suggestion apply`, commits and pushes. The replacement is the text after the first `` ```suggestion `` line with only spaces after it, up to the next line that starts with three backticks. A body with no such fence is no suggestion: `--suggest` refuses it, `suggestion apply` fails with `PARSE_ERROR`, and the app shows it as text.
 - **Several reviewers.** With `--reviewers bob,carol`, one `changes-requested` blocks the pull request, and it is ready when the latest feedback of each reviewer is `approved`.
 - **Linked issues.** `--closes <issue-ref>,<issue-ref>` closes the issues when the pull request merges.
 - **Discussion.** General comments are social comments on the pull request (`gitsocial social comment <pr-ref> "..."`), and replies nest with `reply-to`.
@@ -181,6 +181,11 @@ GitSocial does not dismiss feedback automatically.
 - Versions and review aggregation: [GITREVIEW.md §1.5](../specs/GITREVIEW.md#15-editing-and-retracting) and [§1.8](../specs/GITREVIEW.md#18-review-aggregation).
 - Errors when you apply a suggestion with `suggestion apply` or the TUI: `NOT_SUGGESTION`, `INVALID_PATH`, `PARSE_ERROR`, `FILE_ERROR`, `RANGE_ERROR`, `WRITE_ERROR`.
 - `review config set require-review true` makes approval a merge condition, so `pr merge` fails with `REVIEW_REQUIRED` until the latest feedback of each reviewer is `approved`.
+- The feedback of a pull request is each feedback whose `pull-request` reference names it in its repository, by a relative reference or by the URL of that repository, or names the fork original that it adopts. A reference to another repository with the same hash does not count, also in `require-review`. The branch after `@` is not read, and `#unknown:<hash>` is a commit reference.
+- A review message with no `type` is a pull request, and a pull request with no `state` is open: `pr list -s open` lists it, `pr merge` merges it, `pr create --stack` finds it under the new pull request, its declared reviewers get a review-request notification, the analytics count it as open and the search `state:open` finds it. The app lists it, shows its Reviews and Changes sections and its timeline entry, and the sidebar and the analytics count it. A closed or merged pull request that kept `draft` shows its state, not draft.
+- `pr edit`, `pr merge`, `pr close`, `pr draft`, `pr ready`, `pr update`, `pr sync` and `pr retract` refuse the reference of a feedback with `not a pull request`, and write nothing.
+- The summary of `pr show` counts the latest verdict of each reviewer, and each declared reviewer with no verdict is pending, one time when `reviewers` names the reviewer more than one time. `pr show`, `pr edit` and `show` print who merged or closed the pull request and when, and the JSON of `pr show` and `show` has `MergedBy`, `ClosedBy` and their times.
+- An inline feedback is on its new line, else on its old line. The TUI diff shows a feedback on an old line under that old line, not under a new line with the same number; a line that is not a positive number is no line.
 - A reviewer is one person by email, with no case. The latest feedback is the one with the later time, then the higher hash, and only `approved` and `changes-requested` count. An edit of a feedback changes its verdict and not its time.
 - `pr list` shows the pull requests of this repository, and the pull requests of [registered forks](CLI.md#gitsocial-fork) whose base is this repository.
 - Fork registrations are at `refs/gitmsg/core/forks/<urlHash>` ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys)).

@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, suggestionBody, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -2393,26 +2393,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // ---- PR review feedback (inline comments on the diff) ----
 
-  // suggestionBlock renders a suggestion body as a code panel with an "applies to L<n>" note.
-  function suggestionBlock(fb) {
-    const h = fb.header || {};
-    const line = h["new-line"] || h["old-line"] || "";
-    const end = h["new-line-end"] || h["old-line-end"] || "";
-    const label = line ? ("applies to L" + line + (end && end !== line ? "-" + end : "")) : "suggestion";
+  // suggestionBlock renders the replacement code of a suggestion as a code panel with an "applies to L<n>" note from GSR.anchor.
+  function suggestionBlock(fb, code) {
+    const a = GSR.anchor(fb.header);
+    const label = a.line ? ("applies to L" + a.line + (a.end > 0 && a.end !== a.line ? "-" + a.end : "")) : "suggestion";
     const box = el("div", { class: "suggestion" }, []);
     box.append(el("div", { class: "suggestion-head mono" }, [label]));
-    box.append(el("pre", { class: "codeblock suggestion-code" }, [el("code", {}, [suggestionBody(fb.content)])]));
+    box.append(el("pre", { class: "codeblock suggestion-code" }, [el("code", {}, [code])]));
     return box;
   }
 
   // feedbackFileRef builds the file route a feedback anchors: its new lines on the head branch of the pull request, its old lines on the base; "" when the branch is not one of this repository. Mirrors sitePageFeedbackFileRef in site_pages_html.go.
   function feedbackFileRef(h, pr) {
-    if (!h || !h.file || !pr) return "";
-    const onHead = !!h["new-line"] || !h["old-line"];
-    const side = parseBranchField(onHead ? pr.head : pr.base);
+    const a = GSR.anchor(h);
+    if (!a.file || !pr) return "";
+    const side = parseBranchField(a.side === "old" ? pr.base : pr.head);
     if (side.url || !side.name) return "";
-    const line = onHead ? h["new-line"] : h["old-line"], end = onHead ? h["new-line-end"] : h["old-line-end"];
-    return fileRef(h.file, side.name, line, end && end !== line ? end : null);
+    return fileRef(a.file, side.name, a.line ? String(a.line) : "", a.end > 0 && a.end !== a.line ? String(a.end) : null);
   }
 
   // feedbackChips lists a feedback's verdict, suggestion and anchor chips; atLine drops the anchor where the card already sits on its line, and pr is the pull request header the anchor links the file through.
@@ -2434,7 +2431,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
     const chips = feedbackChips(h, atLine, pr);
     let body;
-    if (h.suggestion === "true") body = suggestionBlock(fb);
+    const code = h.suggestion === "true" ? GSR.suggestion(fb.content) : null;
+    if (code !== null) body = suggestionBlock(fb, code);
     else if (fb.content) body = renderCommitBody(fb.content);
     else body = el("div", { class: "body" }, ["(no content)"]);
     return card({ glyph: typeGlyphEl(fb, "review"), variant: "feedback" + (verdict ? " verdict-" + verdict : ""), parts: [meta, chipRow(chips), clampNode(body)] });
@@ -2924,7 +2922,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (onTab) onTab(tab);
     const skip = cv.ext === "release" ? RELEASE_DETAIL_SKIP : [];
     // A feedback's file row links through the branches of its pull request.
-    const pr = (item.header.type || "") === "feedback" ? items.find((i) => hashEq(i.commit.short, anyRefHash(item.header["pull-request"]))) : null;
+    const pr = (item.header.type || "") === "feedback" ? feedbackPullRequest(items, item) : null;
     const nodes = detailView(item, { tab, branch, pr: pr ? pr.header : null }, skip, ctx);
     const root = nodes[0];
     root.__subject = headSubject(item.header, cv.ext, itemSubject(item));
@@ -2945,15 +2943,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         return wrap.childNodes.length ? wrap : null;
       }, fill(slot()));
     }
-    if (branch === "gitmsg/review" && (item.header.type || "") === "pull-request") {
+    if (branch === "gitmsg/review" && laneType(item, "review") === "pull-request") {
       enrichDetail(root, async () => {
-        const fb = prFeedback(items, item.commit.short);
+        const fb = prFeedback(items, item);
         await hydrateItems(ctx, fb.all);
         const summary = reviewSummary(fb.all, item.header.reviewers || "");
         return reviewSummarySection(summary, fb.nonFile, item.header);
       }, fill(slot()));
       const versions = item.versions && item.versions.length ? item.versions : [{ header: item.header }];
-      const file = prFeedback(items, item.commit.short).file;
+      const file = prFeedback(items, item).file;
       // changesFor builds one version's Changes section; a throw resolves to the notice, so the section never goes blank.
       const changesFor = async (i) => {
         const final = i === versions.length - 1;

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -104,12 +105,11 @@ func ambiguousHashes(hits []cache.ExtensionHit) (string, string) {
 func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit cache.ExtensionHit) (bool, error) {
 	switch hit.Extension {
 	case "review":
-		item, err := review.GetReviewItem(hit.RepoURL, hit.Hash, hit.Branch)
-		if err != nil || item.Type != string(review.ItemTypePullRequest) {
+		res := review.GetPRDetail(protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
+		if !res.Success {
 			return false, nil
 		}
-		pr := review.ReviewItemToPullRequest(*item)
-		pr.ReviewSummary = review.GetReviewSummary(pr.Repository, extractHash(pr.ID), pr.Branch, pr.Reviewers)
+		pr := res.Data
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, pr)
 		}
@@ -145,12 +145,11 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 
 // showReview displays a pull request if the ref matches.
 func showReview(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
-	prResult := review.GetPR(ref)
+	prResult := review.GetPRDetail(ref)
 	if !prResult.Success {
 		return false, nil
 	}
 	pr := prResult.Data
-	pr.ReviewSummary = review.GetReviewSummary(pr.Repository, extractHash(pr.ID), pr.Branch, pr.Reviewers)
 	if cfg.JSONOutput {
 		return true, PrintJSON(cmd, pr)
 	}

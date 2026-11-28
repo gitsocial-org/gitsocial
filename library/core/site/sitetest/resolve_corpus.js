@@ -71,6 +71,7 @@ function adapters(GSR) {
     FixedFields: () => GSR.fixedFields,
     LaterVersion: (i) => GSR.laterVersion(i.aTime, i.aHash, i.bTime, i.bHash),
     ReviewerKey: (i) => GSR.reviewerKey(i.email),
+    IsVerdict: (i) => GSR.isVerdict(i.state),
     LatestVerdicts: (i) => Object.fromEntries(GSR.latestVerdicts(i.reviews, (r) => r)),
     Action: (i) => GSR.action(i.prev, i.cur),
     Actions: (i) => GSR.actions(i.versions),
@@ -107,6 +108,19 @@ function adapters(GSR) {
     SwimlaneFields: () => GSR.swimlaneFields(),
     LaneValue: (i) => GSR.laneValue(i.fields, i.author, i.field),
     LaneOrder: (i) => GSR.laneOrder(i.values, i.field),
+    RefTargets: (i) => GSR.refTargets(i.value, i.repo || ""),
+    ReviewSummary: (i) => GSR.reviewSummary(i.feedback, i.reviewers),
+    IsDraft: (i) => GSR.isDraft(i.state, i.draft),
+    PullRequestRef: (i) => GSR.pullRequestRef(i.ref),
+    Feedback: (i) => {
+      const s = setOf(GSR, i);
+      const out = {};
+      GSR.feedback(s.entries, s.items, s.repo).forEach((pr, k) => { if (pr >= 0) out[s.names[k]] = s.names[pr]; });
+      return out;
+    },
+    Anchor: (i) => GSR.anchor(i.fields),
+    DiffLineKeys: (i) => GSR.diffLineKeys(i.old, i.new),
+    Suggestion: (i) => GSR.suggestion(i.body),
   };
 }
 

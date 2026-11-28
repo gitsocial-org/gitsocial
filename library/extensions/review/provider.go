@@ -263,14 +263,15 @@ func getReviewRequestedNotifications(userEmail string, unreadOnly bool) ([]notif
 		return nil, nil
 	}
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
+		open, args := stateCondition([]string{string(PRStateOpen)})
 		query := notificationSelectFromView + `
 			WHERE v.type = 'pull-request'
-			  AND v.state = 'open'
+			  AND ` + open + `
 			  AND COALESCE(v.draft, 0) = 0
 			  AND v.reviewers LIKE '%' || ? || '%' ESCAPE '\'
 			  AND v.author_email != ?
 			  AND ` + cache.LiveItemFilter
-		args := []interface{}{cache.EscapeLike(userEmail), userEmail}
+		args = append(args, cache.EscapeLike(userEmail), userEmail)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

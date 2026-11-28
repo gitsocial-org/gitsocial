@@ -3,6 +3,8 @@ package cache
 
 import (
 	"database/sql"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -37,6 +39,19 @@ func LiveFirstOrder(alias string) string {
 
 // LiveItemFilter keeps the rows a list shows from a resolved view aliased v: not an edit, not retracted, and live or virtual.
 const LiveItemFilter = `NOT v.is_edit_commit AND NOT v.is_retracted AND (v.stale_since IS NULL OR v.is_virtual = 1)`
+
+// StateIn is the condition that a state column holds one of the states, with its arguments; an absent or empty state reads as open (resolve.ItemState), in a form that keeps an index on the column usable.
+func StateIn(column string, states []string) (string, []any) {
+	args := make([]any, 0, len(states))
+	for _, s := range states {
+		args = append(args, s)
+	}
+	cond := column + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(states)), ",")
+	if !slices.Contains(states, "open") {
+		return cond + ")", args
+	}
+	return "(" + cond + ", '') OR " + column + " IS NULL)", args
+}
 
 // TimelineItemFilter is LiveItemFilter for the timeline, which also shows an edit that has an action and whose item is not retracted.
 const TimelineItemFilter = `NOT v.is_retracted AND (v.stale_since IS NULL OR v.is_virtual = 1)

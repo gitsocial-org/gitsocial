@@ -1,4 +1,4 @@
-// suggestion_test.go - Tests for suggestion code parsing and application
+// suggestion_test.go - Tests for the application of a suggestion and the fence that a suggestion needs
 package review
 
 import (
@@ -7,64 +7,6 @@ import (
 	"strings"
 	"testing"
 )
-
-func TestParseSuggestionCode(t *testing.T) {
-	tests := []struct {
-		name    string
-		content string
-		want    string
-	}{
-		{
-			"suggestion fence",
-			"```suggestion\nfmt.Println(\"hello\")\n```",
-			"fmt.Println(\"hello\")",
-		},
-		{
-			"multiline suggestion",
-			"```suggestion\nline1\nline2\nline3\n```",
-			"line1\nline2\nline3",
-		},
-		{
-			"with surrounding text",
-			"Consider using:\n```suggestion\nfmt.Println(\"hello\")\n```\nThis is better.",
-			"fmt.Println(\"hello\")",
-		},
-		{
-			"a language fence before the suggestion fence",
-			"Today it reads:\n```go\ncurrent\n```\nMake it:\n```suggestion\nreplacement\n```",
-			"replacement",
-		},
-		{
-			"a language fence alone is not a suggestion",
-			"```go\nfmt.Println(\"hello\")\n```",
-			"",
-		},
-		{
-			"a fence with no language is not a suggestion",
-			"```\nsome code\n```",
-			"",
-		},
-		{
-			"no fence",
-			"Just regular text without fences",
-			"",
-		},
-		{
-			"empty suggestion fence",
-			"```suggestion\n\n```",
-			"",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := ParseSuggestionCode(tt.content)
-			if got != tt.want {
-				t.Errorf("ParseSuggestionCode() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
 
 func TestApplySuggestion(t *testing.T) {
 	dir := t.TempDir()

@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // initConflictingPRRepo builds a repo whose `conflict-head` branch and `main` change the same line.
@@ -434,4 +435,64 @@ func TestApplySuggestion_writeFailed(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "line2") {
 		t.Errorf("the file changed after the refused write: %q err=%v", data, err)
 	}
+}
+
+// TestPRWriters_refuseFeedback asserts that each pull request writer refuses the reference of a feedback with NOT_FOUND, writes no commit, and keeps the verdict of the feedback.
+func TestPRWriters_refuseFeedback(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(dir, "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	fb := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+	if !fb.Success {
+		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
+	}
+	branch := gitmsg.GetExtBranch(dir, "review")
+	tip, _ := git.ReadRef(dir, branch)
+	title := "Not a pull request"
+	writers := []struct {
+		name  string
+		write func() (bool, string)
+	}{
+		{"UpdatePR", func() (bool, string) {
+			r := UpdatePR(dir, fb.Data.ID, UpdatePROptions{Subject: &title})
+			return r.Success, errCode(r.Error)
+		}},
+		{"MergePR", func() (bool, string) {
+			r := MergePR(dir, fb.Data.ID, MergeStrategyFF)
+			return r.Success, errCode(r.Error)
+		}},
+		{"ClosePR", func() (bool, string) { r := ClosePR(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"MarkReady", func() (bool, string) { r := MarkReady(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"ConvertToDraft", func() (bool, string) { r := ConvertToDraft(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"UpdatePRTips", func() (bool, string) { r := UpdatePRTips(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"SyncPRBranch", func() (bool, string) {
+			r := SyncPRBranch(dir, fb.Data.ID, "rebase")
+			return r.Success, errCode(r.Error)
+		}},
+		{"RetractPR", func() (bool, string) { r := RetractPR(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+	}
+	for _, w := range writers {
+		if ok, code := w.write(); ok || code != "NOT_FOUND" {
+			t.Errorf("%s(feedback) = success %v, code %q, want NOT_FOUND", w.name, ok, code)
+		}
+		if now, _ := git.ReadRef(dir, branch); now != tip {
+			t.Errorf("%s(feedback) wrote a commit on %s", w.name, branch)
+			tip = now
+		}
+	}
+	detail := GetPRDetail(pr.Data.ID)
+	if !detail.Success || detail.Data.ReviewSummary.Approved != 1 {
+		t.Errorf("summary after the refused writes = %+v, want the approval kept", detail.Data.ReviewSummary)
+	}
+}
+
+// errCode returns the code of a result error, "" for none.
+func errCode(e *result.Error) string {
+	if e == nil {
+		return ""
+	}
+	return e.Code
 }

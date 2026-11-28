@@ -1,0 +1,17 @@
+[
+  {"name":"a suggestion fence","fn":"Suggestion","in":{"body":"Use the constant\n\n```suggestion\nconst limit = 10\n```\n"},"want":"const limit = 10"},
+  {"name":"no fence is no suggestion","fn":"Suggestion","in":{"body":"Use the constant limit here"},"want":null},
+  {"name":"a fence of another language is no suggestion","fn":"Suggestion","in":{"body":"Try this\n```go\nconst limit = 10\n```"},"want":null},
+  {"name":"a language fence, then a suggestion fence","fn":"Suggestion","in":{"body":"Today it reads:\n```go\ncurrent\n```\nMake it:\n```suggestion\nreplacement\n```"},"want":"replacement"},
+  {"name":"a fence with no language is no suggestion","fn":"Suggestion","in":{"body":"```\nsome code\n```"},"want":null},
+  {"name":"two fences take the first","fn":"Suggestion","in":{"body":"```suggestion\none\n```\n```suggestion\ntwo\n```"},"want":"one"},
+  {"name":"an info string after suggestion is no suggestion fence","fn":"Suggestion","in":{"body":"```suggestion js\nconst a = 1\n```"},"want":null},
+  {"name":"an info string, then a suggestion fence","fn":"Suggestion","in":{"body":"```suggestion js\nconst a = 1\n```\n```suggestion\nconst b = 2\n```"},"want":"const b = 2"},
+  {"name":"spaces after suggestion","fn":"Suggestion","in":{"body":"```suggestion  \t\nconst a = 1\n```"},"want":"const a = 1"},
+  {"name":"several lines","fn":"Suggestion","in":{"body":"```suggestion\nline one\nline two\n```"},"want":"line one\nline two"},
+  {"name":"an empty suggestion","fn":"Suggestion","in":{"body":"```suggestion\n\n```"},"want":""},
+  {"name":"no closing fence is no suggestion","fn":"Suggestion","in":{"body":"```suggestion\nconst a = 1\n"},"want":null},
+  {"name":"a closing fence with text after it","fn":"Suggestion","in":{"body":"```suggestion\nconst a = 1\n```js trailing"},"want":"const a = 1"},
+  {"name":"a carriage return after suggestion is no suggestion fence","fn":"Suggestion","in":{"body":"```suggestion\r\nconst a = 1\r\n```"},"want":null},
+  {"name":"a fence of four backticks","fn":"Suggestion","in":{"body":"````suggestion\nx\n````"},"want":"x"}
+]

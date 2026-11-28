@@ -1715,7 +1715,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const seen = new Set();
       for (const e of (idx ? idx.items : [])) {
         const h = parseGitmsg(String(e.header || ""));
-        if (!h || h.ext !== "review" || h.type !== "pull-request" || h.state !== "merged") continue;
+        if (!h || h.ext !== "review" || laneType({ header: h }, "review") !== "pull-request" || h.state !== "merged") continue;
         const name = parseBranchField(h.head).name;
         if (!name || name.startsWith("gitmsg/")) continue;
         // A merged state rides on an edit, so the canonical PR sha comes from that edit's edits field.
@@ -3021,7 +3021,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       return version ? chips.concat([{ class: "", label: version }]) : chips;
     }
     if (!HEAD_STATE_TYPES[type]) return [];
-    if (type === "pull-request" && h.draft === "true") return [{ class: "", label: "draft" }];
+    if (type === "pull-request" && GSR.isDraft(h.state, h.draft)) return [{ class: "", label: "draft" }];
     const state = GSR.itemState(h.state);
     return [{ class: "state " + chipStateClass(state), label: state }];
   }
@@ -3176,7 +3176,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       chips.push({ kind: "reference", icon: TYPE_GLYPH.commit, label: parts[0].label + " → " + parts[1].label, parts });
     }
     if (h["depends-on"]) {
-      const under = anyRefHash(h["depends-on"].split(",")[0]);
+      const under = GSR.refTarget(h["depends-on"].split(",")[0].trim(), "");
       chips.push(Object.assign({ kind: "reference", icon: TYPE_GLYPH["pull-request"], label: "stacked" }, under ? { href: commitRef(under, "gitmsg/review") } : {}));
     }
     for (const rel of ITEM_REFS) if (h[rel[0]]) chips.push(...relationChips(rel, h[rel[0]], o.subject, o.more, o.type));
@@ -3278,18 +3278,19 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // timelineTyped applies a spec's optional item-type filter to resolved items.
   function timelineTyped(spec, items) {
     if (!spec.type) return items;
-    return items.filter((it) => ((it.header && it.header.type) || "") === spec.type);
+    return items.filter((it) => laneType(it, spec.ext) === spec.type);
   }
 
-  // actionEntry builds the timeline entry of one version of an item that has an action; a review targets the pull request it names among the items of its lane.
-  function actionEntry(byShort, it, v, ext, branch) {
+  // actionEntry builds the timeline entry of one version of an item that has an action; a review targets its pull request, which pullRequestOf gives from feedbackPullRequests of its lane.
+  function actionEntry(pullRequestOf, it, v, ext, branch) {
     const own = Object.assign({}, v.commit.gitmsg || {});
-    const target = own.type === "feedback" ? (byShort.get(anyRefHash(own["pull-request"] || "")) || it) : it;
+    const review = ((it.header || {}).type || "") === "feedback";
+    const target = review ? (pullRequestOf(it) || it) : it;
     return {
       commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
       author: effectiveAuthor(v.commit, v.commit.gitmsg), effectiveTime: v.effectiveTime, versions: [],
       _ext: ext, _branch: branch, _action: v.action, _target: target,
-      _subject: own.type === "feedback" ? itemSubject(target) : (v.commit.subject || itemSubject(it)),
+      _subject: review ? itemSubject(target) : (v.commit.subject || itemSubject(it)),
     };
   }
 
@@ -3297,21 +3298,22 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function timelineFeed(lanes) {
     const entries = [], items = [], owners = [];
     for (const { spec, items: laneItems } of lanes) {
-      const byShort = new Map(laneItems.map((it) => [it.commit.short, it]));
+      let prs = null;
+      const pullRequestOf = (it) => (prs = prs || feedbackPullRequests(laneItems)).get(it);
       for (const it of laneItems) {
         const versions = it.versions && it.versions.length ? it.versions : [{ commit: it.commit, action: "" }];
         items.push({ versions: versions.map((_, k) => entries.length + k), actions: versions.map((v) => v.action || ""), fields: it.header || {} });
         for (const v of versions) entries.push(resolveEntry(v.commit, v.commit.gitmsg));
-        owners.push({ spec, it, byShort });
+        owners.push({ spec, it, pullRequestOf });
       }
     }
     const out = [];
     for (const e of GSR.timeline(entries, items, "")) {
-      const { spec, it, byShort } = owners[e.item];
+      const { spec, it, pullRequestOf } = owners[e.item];
       if (e.version === 0 && !e.action) {
         if (timelineTyped(spec, [it]).length) { it._ext = spec.ext; it._branch = spec.branch; out.push(it); }
       } else if (spec.ext === "pm" || spec.ext === "review") {
-        out.push(actionEntry(byShort, it, it.versions[e.version], spec.ext, spec.branch));
+        out.push(actionEntry(pullRequestOf, it, it.versions[e.version], spec.ext, spec.branch));
       }
     }
     return out;
@@ -4021,17 +4023,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if (target && !keys.has(target)) { keys.add(target); items.push({ versions: [entries.length], fields: {} }); entries.push({ hash: target }); }
     }
     GSR.interactionCounts(entries, items, "").forEach((c, i) => { for (const key of ["comments", "reposts", "quotes"]) bump(entries[i].hash.slice(0, 12), key, c[key]); });
-    // The feedback of each PR, so the latest verdict of a reviewer counts once.
+    // The feedback of each PR through GSR.feedback, so the latest verdict of a reviewer counts once; a feedback that names a pull request of another repository by its URL counts under its hash only when the review lane holds no item of that hash, a fork pull request.
     const feedbackOf = new Map();
-    for (const it of review) {
+    const set = reviewSet(review);
+    const prOf = GSR.feedback(set.entries, set.items, "");
+    const laneKeys = new Set(set.entries.map((e) => e.hash.slice(0, 12)));
+    review.forEach((it, i) => {
       const h = it.header || {};
-      if ((h.type || "") !== "feedback") continue;
-      const pr = anyRefHash(h["pull-request"]) || anyRefHash(h.original);
-      if (!pr) continue;
+      if ((h.type || "") !== "feedback") return;
+      const ref = GSR.pullRequestRef(h["pull-request"]);
+      const cut = ref.indexOf("#");
+      const named = cut > 0 ? GSR.refTarget(ref, ref.slice(0, cut)) : "";
+      const pr = prOf[i] >= 0 ? set.entries[prOf[i]].hash.slice(0, 12) : named && !laneKeys.has(named) ? named : "";
+      if (!pr) return;
       bump(pr, "comments", 1);
       if (!feedbackOf.has(pr)) feedbackOf.set(pr, []);
       feedbackOf.get(pr).push(it);
-    }
+    });
     for (const [pr, items] of feedbackOf) {
       const r = counts.get(pr);
       for (const v of GSR.latestVerdicts(items.map(reviewVerdict), (rv) => rv).values()) { if (v.state === "approved") r.approved++; else r.changesRequested++; }
@@ -4089,6 +4097,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function extDefaultType(ext) { return ext === "code" ? "commit" : GSR.defaultType(ext); }
   // TYPE_ALIASES normalizes a typed type: token to the chip vocabulary.
   const TYPE_ALIASES = { pr: "pull-request", prs: "pull-request" };
+
+  // laneType returns the type of an item of an extension lane: its header type, else for review GSR.defaultType, a pull request; a release is a release only with its type, as the static pages count it.
+  function laneType(item, ext) { return (item.header && item.header.type) || (ext === "review" ? GSR.defaultType(ext) : ""); }
 
   // facetType returns an item's Type-facet token (header type or the ext default).
   function facetType(item, ext) { return (item.header && item.header.type) || extDefaultType(ext) || ext; }
@@ -4221,7 +4232,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const pool = [];
     for (const spec of SEARCH_GROUPS) {
       for (const it of (perExt[spec.ext] || [])) {
-        if (spec.type && ((it.header && it.header.type) || "") !== spec.type) continue;
+        if (spec.type && laneType(it, spec.ext) !== spec.type) continue;
         if (terms && searchableText(it).indexOf(terms) === -1) continue;
         if (hashes.length && !itemMatchesHash(it, hashes)) continue;
         if (!matchesEmailFacets(it, typed)) continue;
@@ -4398,43 +4409,25 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // ---- Review feedback (DOM-free, testable) ----
 
-  // feedbackLine returns a feedback's anchor { side, line }, the new-file line preferred; null without a line ref.
-  function feedbackLine(header) {
-    const nl = parseInt((header && header["new-line"]) || "", 10);
-    const ol = parseInt((header && header["old-line"]) || "", 10);
-    if (!isNaN(nl) && nl > 0) return { side: "new", line: nl };
-    if (!isNaN(ol) && ol > 0) return { side: "old", line: ol };
-    return null;
-  }
-
-  // feedbackAnchorKey returns the diff-line key a feedback anchors to, or null.
+  // feedbackAnchorKey returns the diff-line key a feedback anchors to through GSR.anchor, or null.
   function feedbackAnchorKey(header) {
-    const a = feedbackLine(header);
-    return a ? (a.side === "new" ? "n" : "o") + a.line : null;
+    return GSR.anchor(header).key || null;
   }
 
-  // feedbackVerdict returns a feedback's review verdict, "" for a plain comment. Mirrors sitePageFeedbackVerdict in site_pages_html.go.
+  // feedbackVerdict returns a feedback's review verdict through GSR.isVerdict, "" for a plain comment.
   function feedbackVerdict(header) {
     const state = (header && header["review-state"]) || "";
-    return state === "approved" || state === "changes-requested" ? state : "";
+    return GSR.isVerdict(state) ? state : "";
   }
 
-  // feedbackAnchorLabel returns a feedback's "file:line" chip label, "" when it names no file. Mirrors sitePageFeedbackAnchor in site_pages_html.go.
+  // feedbackAnchorLabel returns a feedback's "file:line" chip label through GSR.anchor, "" when it names no file.
   function feedbackAnchorLabel(header) {
-    const h = header || {};
-    if (!h.file) return "";
-    let line = h["new-line"], end = h["new-line-end"];
-    if (!line) { line = h["old-line"]; end = h["old-line-end"]; }
-    if (!line) return h.file;
-    return end && end !== line ? h.file + ":" + line + "-" + end : h.file + ":" + line;
+    return GSR.anchor(header).label;
   }
 
-  // hunkLineKeys returns the anchor keys a rendered diff line answers to; a context line answers to both.
+  // hunkLineKeys returns the anchor keys a rendered diff line answers to through GSR.diffLineKeys; a context line answers to both.
   function hunkLineKeys(l) {
-    const ks = [];
-    if (l.newN) ks.push("n" + l.newN);
-    if (l.oldN) ks.push("o" + l.oldN);
-    return ks;
+    return GSR.diffLineKeys(l.oldN || 0, l.newN || 0);
   }
 
   // anchorFeedback partitions a file's feedback into the keys of rendered hunk lines and an offscreen list.
@@ -4453,12 +4446,37 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { byKey, offscreen };
   }
 
-  // prFeedback selects the feedback referencing a PR, splitting the file-anchored from the rest.
-  function prFeedback(reviewItems, prShort) {
-    const all = reviewItems.filter((i) => i.header && i.header.type === "feedback" && hashEq(anyRefHash(i.header["pull-request"]), prShort));
+  // reviewSet adapts resolved review items to the entries and the items of GSR.feedback, each item its own version.
+  function reviewSet(reviewItems) {
+    return {
+      entries: reviewItems.map((it) => ({ hash: (it.commit && it.commit.hash) || "", ext: (it.header || {}).ext || "review", fields: it.header || {} })),
+      items: reviewItems.map((it, i) => ({ versions: [i], fields: it.header || {}, retracted: !!it.retracted })),
+    };
+  }
+
+  // prFeedback selects the feedback of a pull request through GSR.feedback, read in the repository of a fork pull request, splitting the file-anchored from the rest.
+  function prFeedback(reviewItems, pr) {
+    const at = reviewItems.findIndex((it) => it.commit && pr.commit && it.commit.hash === pr.commit.hash);
+    const list = at >= 0 ? reviewItems : reviewItems.concat([pr]);
+    const { entries, items } = reviewSet(list);
+    const of = GSR.feedback(entries, items, (pr.fork && pr.fork.repo) || "");
+    const index = at >= 0 ? at : list.length - 1;
+    const all = list.filter((_, i) => of[i] === index);
     const file = all.filter((i) => i.header.file);
     const nonFile = all.filter((i) => !i.header.file);
     return { all, file, nonFile };
+  }
+
+  // feedbackPullRequests maps each review item to the pull request it is a feedback of through GSR.feedback, null for none.
+  function feedbackPullRequests(reviewItems) {
+    const { entries, items } = reviewSet(reviewItems);
+    const of = GSR.feedback(entries, items, "");
+    return new Map(reviewItems.map((it, i) => [it, of[i] >= 0 ? reviewItems[of[i]] : null]));
+  }
+
+  // feedbackPullRequest returns the pull request of a feedback among review items through GSR.feedback, or null.
+  function feedbackPullRequest(reviewItems, fb) {
+    return feedbackPullRequests(reviewItems.includes(fb) ? reviewItems : reviewItems.concat([fb])).get(fb);
   }
 
   // reviewVerdict reads the reviewer email, review state, time and hash of a review item for GSR.latestVerdicts.
@@ -4466,34 +4484,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { email: effectiveAuthorEmail(it.commit, it.header), state: (it.header && it.header["review-state"]) || "", time: it.effectiveTime || (it.commit && it.commit.authorTime) || 0, hash: (it.commit && it.commit.hash) || "" };
   }
 
-  // reviewSummary aggregates a PR's feedback into review state, mirroring review.ComputeReviewSummary.
+  // reviewSummary adapts the feedback of a pull request to GSR.reviewSummary and names each reviewer chip by the display author of its latest feedback.
   function reviewSummary(feedbackItems, reviewers) {
-    const latestVerdict = GSR.latestVerdicts(feedbackItems.map(reviewVerdict), (v) => v);
-    const acted = new Map();
-    for (const it of feedbackItems) {
-      const email = GSR.reviewerKey(effectiveAuthorEmail(it.commit, it.header));
-      const t = it.effectiveTime || (it.commit && it.commit.authorTime) || 0;
-      const a = acted.get(email);
-      if (!a || t >= a.time) acted.set(email, { name: effectiveAuthor(it.commit, it.header), time: t });
-    }
-    let approved = 0, changesRequested = 0;
-    for (const v of latestVerdict.values()) { if (v.state === "approved") approved++; else changesRequested++; }
-    const declared = (typeof reviewers === "string" ? reviewers.split(",") : (reviewers || [])).map(GSR.reviewerKey).filter(Boolean);
-    let pending = 0;
-    for (const em of declared) if (!latestVerdict.has(em)) pending++;
-    const chips = [];
-    for (const [email, a] of acted) {
-      const v = latestVerdict.get(email);
-      chips.push({ email, name: a.name, state: v ? v.state : "commented", time: v ? v.time : a.time });
-    }
-    chips.sort((x, y) => x.time - y.time);
-    return { approved, changesRequested, pending, isBlocked: changesRequested > 0, isApproved: approved > 0 && changesRequested === 0 && pending === 0, reviewers: chips };
-  }
-
-  // suggestionBody extracts a suggestion feedback's replacement text, per GITREVIEW 1.4.
-  function suggestionBody(content) {
-    const m = /```suggestion[^\n]*\n([\s\S]*?)```/.exec(content || "");
-    return m ? m[1].replace(/\n$/, "") : (content || "").trim();
+    const declared = typeof reviewers === "string" ? reviewers.split(",") : (reviewers || []);
+    const s = GSR.reviewSummary(feedbackItems.map(reviewVerdict), declared);
+    const names = new Map();
+    for (const it of feedbackItems) names.set(GSR.reviewerKey(effectiveAuthorEmail(it.commit, it.header)), effectiveAuthor(it.commit, it.header));
+    return Object.assign({}, s, { reviewers: s.reviewers.map((r) => Object.assign({ name: names.get(r.email) || r.email }, r)) });
   }
 
   // authorStats aggregates commit counts by author name over an already-walked commit set.
@@ -4739,7 +4736,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function extensionStats(perExt) {
     const pm = groupPM(perExt.pm || []);
     const issue = pmProgress(pm.issues);
-    const prs = (perExt.review || []).filter((i) => (i.header && i.header.type) === "pull-request");
+    const prs = (perExt.review || []).filter((i) => laneType(i, "review") === "pull-request");
     const prState = { open: 0, merged: 0, closed: 0 };
     for (const p of prs) {
       const s = (p.header && p.header.state) || "open";
@@ -4857,7 +4854,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const { items } = lanes.find((l) => l.ext === spec.ext);
       let count = 0;
       for (const it of items) {
-        if (spec.type && ((it.header && it.header.type) || "") !== spec.type) continue;
+        if (spec.type && laneType(it, spec.ext) !== spec.type) continue;
         const c = it.commit;
         entries.push({
           kind: spec.kind,
@@ -5017,8 +5014,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, resolveItems, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
-    feedbackLine, feedbackAnchorKey, feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback,
-    reviewSummary, suggestionBody,
+    feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
+    reviewSummary,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
@@ -5032,7 +5029,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     embeddedRefs, groupPM, authorStats, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,
-    itemLabels, isBodyOnly, facetType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
+    itemLabels, isBodyOnly, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
     SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
     buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, parseSearchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
     SEARCH_GROUPS, hashEq,

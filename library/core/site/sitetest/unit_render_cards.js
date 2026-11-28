@@ -55,6 +55,7 @@ const closedIssue = GS.timelineCard(Object.assign(item("y", { type: "issue", sta
 eq([markerOf(closedIssue), chipText(findClass(closedIssue, "card-head")[0])], ["closed", []], "a state other than open is worded on the author line, off the head");
 eq(markerOf(GS.timelineCard(Object.assign(item("y", { type: "issue", state: "open" }, "Open one"), { _ext: "pm" }))), "", "an open item words no state");
 eq(markerOf(GS.prCard(item("y", { type: "pull-request", state: "open", draft: "true" }, "Drafted"))), "draft", "a draft pull request words its marker");
+eq([markerOf(GS.prCard(item("y", { type: "pull-request", state: "closed", draft: "true" }, "Closed draft"))), markerOf(GS.prCard(item("y", { type: "pull-request", state: "merged", draft: "true" }, "Merged draft")))], ["closed", "merged"], "a closed or merged pull request that kept draft words its state through GSR.isDraft");
 const editedClosed = GS.timelineCard(Object.assign(item("y", { type: "issue", state: "closed" }, "Closed one"), { _ext: "pm", edited: true }));
 eq([markerOf(editedClosed), findClass(editedClosed, "edited").length], ["closed", 0], "the state word stands in for the edited marker");
 eq(findClass(marked, "chip-origin")[0].getAttribute("title"), "https://example.com/1", "the origin chip links its upstream URL in the title");

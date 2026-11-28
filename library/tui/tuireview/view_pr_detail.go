@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -117,27 +118,12 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			}
 			unpushedCh <- unpushed
 		}()
-		res := review.GetPR(prID)
+		res := review.GetPRDetail(prID)
 		if !res.Success {
 			return prDetailLoadedMsg{}
 		}
 		pr := res.Data
 		hash := extractHashFromID(pr.ID)
-		// Resolve state change info (fast DB query, needed for diff context on merged PRs)
-		switch pr.State {
-		case review.PRStateMerged:
-			if info, err := review.GetStateChangeInfo(pr.Repository, hash, pr.Branch, review.PRStateMerged); err == nil {
-				pr.MergedBy = &review.Author{Name: info.AuthorName, Email: info.AuthorEmail}
-				pr.MergedAt = info.Timestamp
-				pr.MergeBase = info.MergeBase
-				pr.MergeHead = info.MergeHead
-			}
-		case review.PRStateClosed:
-			if info, err := review.GetStateChangeInfo(pr.Repository, hash, pr.Branch, review.PRStateClosed); err == nil {
-				pr.ClosedBy = &review.Author{Name: info.AuthorName, Email: info.AuthorEmail}
-				pr.ClosedAt = info.Timestamp
-			}
-		}
 		// Feedback + comments
 		var (
 			reviews        []review.Feedback
@@ -148,7 +134,6 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		if reviewsRes.Success {
 			reviews = reviewsRes.Data
 		}
-		pr.ReviewSummary = review.ComputeReviewSummary(reviews, pr.Reviewers)
 		reviewComments = map[int][]social.Post{}
 		var mu sync.Mutex
 		var wgComments sync.WaitGroup
@@ -1550,8 +1535,8 @@ func (v *prDetailView) renderReviewRow(r review.Feedback, width int, selected bo
 
 // renderSuggestionPreview renders the suggested replacement against the current file as a small diff.
 func (v *prDetailView) renderSuggestionPreview(r review.Feedback, width int, selectionBar, iconPad string) []string {
-	suggested := review.ParseSuggestionCode(r.Content)
-	if suggested == "" {
+	suggested, ok := resolve.Suggestion(r.Content)
+	if !ok || suggested == "" {
 		return nil
 	}
 	if v.pr == nil {

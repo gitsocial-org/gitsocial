@@ -448,16 +448,16 @@ async function main() {
   }
 
   {
-    // A feedback item's pull-request field carries whatever ref type the writer
-    // produced; StripRepoFromRef writes "#unknown:<hash>" for a bare id, and
-    // every published bucket already has it, so matching is by hash.
-    const fb = (prRef) => ({ header: { type: "feedback", "pull-request": prRef }, commit: { short: "ffffffffffff" } });
+    // A feedback names its pull request through GSR.feedback: a commit reference, the #unknown:<hash> that a writer gives for a bare id, or the URL of a fork pull request.
+    const fb = (prRef) => ({ header: { ext: "review", type: "feedback", "pull-request": prRef }, commit: { hash: "f".repeat(40), short: "ffffffffffff" } });
     const PR = "56ba42e1ca50";
-    for (const [name, ref] of [["unknown", "#unknown:" + PR], ["commit", "#commit:" + PR + "@gitmsg/review"], ["url-prefixed", "https://example.com/r#commit:" + PR]]) {
-      const got = GS.prFeedback([fb(ref)], PR);
-      ok("prFeedback matches a " + name + " pull-request ref", got.all.length === 1, JSON.stringify(ref) + " -> " + got.all.length);
+    const prItem = { header: { ext: "review", type: "pull-request" }, commit: { hash: PR + "0".repeat(28), short: PR } };
+    const forkItem = Object.assign({}, prItem, { fork: { repo: "https://example.com/r" } });
+    for (const [name, ref, pr, want] of [["unknown", "#unknown:" + PR, prItem, 1], ["commit", "#commit:" + PR + "@gitmsg/review", prItem, 1], ["url-prefixed fork", "https://example.com/r#commit:" + PR, forkItem, 1], ["url-prefixed other", "https://example.com/r#commit:" + PR, prItem, 0]]) {
+      const got = GS.prFeedback([fb(ref)], pr);
+      ok("prFeedback reads a " + name + " pull-request ref", got.all.length === want, JSON.stringify(ref) + " -> " + got.all.length);
     }
-    const other = GS.prFeedback([fb("#unknown:aaaaaaaaaaaa")], PR);
+    const other = GS.prFeedback([fb("#unknown:aaaaaaaaaaaa")], prItem);
     ok("prFeedback ignores feedback for another pull request", other.all.length === 0, "matched " + other.all.length);
   }
 

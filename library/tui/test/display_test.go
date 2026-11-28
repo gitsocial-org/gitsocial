@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -135,4 +137,16 @@ func TestDisplay(t *testing.T) {
 		assertFitsTerminal(t, h)
 		assertContains(t, out, "Help")
 	})
+}
+
+// TestPRDetail_detailReader checks that the detail view shows the review summary of an approved pull request and the merge author of a merged one, which only review.GetPRDetail fills.
+func TestPRDetail_detailReader(t *testing.T) {
+	f := getFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	assertRendersItem(t, h, tuicore.LocReviewPRDetail(f.PRID), f.PRSubject, "1 approved, 0 changes requested, 0 pending")
+	merged := review.GetPullRequests(gitmsg.ResolveRepoURL(f.Workdir), gitmsg.GetExtBranch(f.Workdir, "review"), []string{string(review.PRStateMerged)}, "", 10)
+	if !merged.Success || len(merged.Data) == 0 {
+		t.Fatalf("no merged pull request in the fixture")
+	}
+	assertRendersItem(t, h, tuicore.LocReviewPRDetail(merged.Data[0].ID), "Merged by")
 }

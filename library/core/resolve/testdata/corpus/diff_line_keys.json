@@ -1,0 +1,6 @@
+[
+  {"name":"a context line answers to both sides","fn":"DiffLineKeys","in":{"old":4,"new":5},"want":["n5","o4"]},
+  {"name":"an added line answers to its new line","fn":"DiffLineKeys","in":{"old":0,"new":5},"want":["n5"]},
+  {"name":"a removed line answers to its old line","fn":"DiffLineKeys","in":{"old":4,"new":0},"want":["o4"]},
+  {"name":"no line","fn":"DiffLineKeys","in":{"old":0,"new":0},"want":[]}
+]

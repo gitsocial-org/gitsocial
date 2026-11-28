@@ -653,6 +653,32 @@ func TestGetAnalytics_withReviewData(t *testing.T) {
 	}
 }
 
+// TestReviewAnalytics_pullRequestWithNoStateIsOpen asserts that the open counts of the repository and of the network count a pull request with no state.
+func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
+	setupTestDBWithAllSchemas(t)
+	now := time.Now().UTC()
+	repoURL := "https://github.com/user/repo"
+	insertTestCommit(t, repoURL, "pr_nost_hsh", now.Add(-1*time.Hour))
+	insertTestCommit(t, repoURL, "pr_clsd_hsh", now.Add(-2*time.Hour))
+	ExecLocked(func(db *sql.DB) error {
+		db.Exec(`INSERT INTO review_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', 'pull-request')`, repoURL, "pr_nost_hsh")
+		db.Exec(`INSERT INTO review_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'pull-request', 'closed')`, repoURL, "pr_clsd_hsh")
+		return nil
+	})
+	data, err := GetAnalytics(repoURL)
+	if err != nil {
+		t.Fatalf("GetAnalytics() error = %v", err)
+	}
+	if data.Review == nil || data.Review.OpenPRs != 1 || data.Review.ClosedPRs != 1 {
+		t.Errorf("review analytics = %+v, want 1 open and 1 closed", data.Review)
+	}
+	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
+	AddRepositoryToList("list-1", repoURL, "main")
+	if na := GetNetworkAnalytics("/tmp/test"); na.Review == nil || na.Review.TotalOpen != 1 {
+		t.Errorf("network review = %+v, want 1 open", na.Review)
+	}
+}
+
 // TestGetAnalytics_milestoneCountsExcludeStale pins invariant 3: a stale issue does not count toward its milestone.
 func TestGetAnalytics_milestoneCountsExcludeStale(t *testing.T) {
 	setupTestDBWithAllSchemas(t)

@@ -562,13 +562,14 @@ func queryNetworkReview(db *sql.DB, listRepos []string) *NetworkReview {
 	nrv := &NetworkReview{}
 	inClause, inArgs := listFilter("v", listRepos)
 
+	open, openArgs := StateIn("rv.state", []string{"open"})
 	q := `SELECT v.repo_url,
-		SUM(CASE WHEN rv.state='open' THEN 1 ELSE 0 END) open_cnt,
+		SUM(CASE WHEN ` + open + ` THEN 1 ELSE 0 END) open_cnt,
 		SUM(CASE WHEN rv.state='merged' THEN 1 ELSE 0 END) merged_cnt
 		FROM review_items rv JOIN core_commits v ON rv.repo_url=v.repo_url AND rv.hash=v.hash AND rv.branch=v.branch
 		WHERE rv.type='pull-request' AND ` + resolvedFilter + inClause + `
 		GROUP BY v.repo_url ORDER BY open_cnt DESC LIMIT 8`
-	rows, err := db.Query(q, inArgs...)
+	rows, err := db.Query(q, append(openArgs, inArgs...)...)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
@@ -812,10 +813,11 @@ func queryReviewAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *ReviewAnal
 		{"merged", &rva.MergedPRs},
 		{"closed", &rva.ClosedPRs},
 	} {
+		state, stateArgs := StateIn("rv.state", []string{item.state})
 		q := `SELECT COUNT(*) FROM review_items rv
 			JOIN core_commits v ON rv.repo_url=v.repo_url AND rv.hash=v.hash AND rv.branch=v.branch
-			WHERE rv.type='pull-request' AND rv.state=? AND ` + resolvedFilter + rfv
-		row := db.QueryRow(q, append([]any{item.state}, rfvArgs...)...)
+			WHERE rv.type='pull-request' AND ` + state + ` AND ` + resolvedFilter + rfv
+		row := db.QueryRow(q, append(stateArgs, rfvArgs...)...)
 		logScanErr(row.Scan(item.count))
 	}
 

@@ -1,0 +1,18 @@
+[
+  {"name":"a single new line","fn":"Anchor","in":{"fields":{"file":"main.go","commit":"c10000000000","new-line":"12"}},"want":{"commit":"c10000000000","end":0,"file":"main.go","key":"n12","label":"main.go:12","line":12,"side":"new"}},
+  {"name":"a single old line","fn":"Anchor","in":{"fields":{"file":"main.go","commit":"c10000000000","old-line":"7"}},"want":{"commit":"c10000000000","end":0,"file":"main.go","key":"o7","label":"main.go:7","line":7,"side":"old"}},
+  {"name":"a range on the new side","fn":"Anchor","in":{"fields":{"file":"main.go","commit":"c10000000000","new-line":"12","new-line-end":"15"}},"want":{"commit":"c10000000000","end":15,"file":"main.go","key":"n12","label":"main.go:12-15","line":12,"side":"new"}},
+  {"name":"a range on the old side","fn":"Anchor","in":{"fields":{"file":"main.go","commit":"c10000000000","old-line":"7","old-line-end":"9"}},"want":{"commit":"c10000000000","end":9,"file":"main.go","key":"o7","label":"main.go:7-9","line":7,"side":"old"}},
+  {"name":"a new line before an old line, each with its own end","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"12","old-line":"7","old-line-end":"9"}},"want":{"commit":"","end":0,"file":"main.go","key":"n12","label":"main.go:12","line":12,"side":"new"}},
+  {"name":"an end equal to the line is no range","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"12","new-line-end":"12"}},"want":{"commit":"","end":12,"file":"main.go","key":"n12","label":"main.go:12","line":12,"side":"new"}},
+  {"name":"a file only","fn":"Anchor","in":{"fields":{"file":"main.go","commit":"c10000000000"}},"want":{"commit":"c10000000000","end":0,"file":"main.go","key":"","label":"main.go","line":0,"side":""}},
+  {"name":"a commit only","fn":"Anchor","in":{"fields":{"commit":"c10000000000"}},"want":{"commit":"c10000000000","end":0,"file":"","key":"","label":"","line":0,"side":""}},
+  {"name":"a line of 0 is no line","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"0"}},"want":{"commit":"","end":0,"file":"main.go","key":"","label":"main.go","line":0,"side":""}},
+  {"name":"a new line of 0 gives the old line","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"0","old-line":"5"}},"want":{"commit":"","end":0,"file":"main.go","key":"o5","label":"main.go:5","line":5,"side":"old"}},
+  {"name":"a line that is not a number is no line","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"7x"}},"want":{"commit":"","end":0,"file":"main.go","key":"","label":"main.go","line":0,"side":""}},
+  {"name":"a negative line is no line","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"-3"}},"want":{"commit":"","end":0,"file":"main.go","key":"","label":"main.go","line":0,"side":""}},
+  {"name":"a line with a plus sign","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"+3"}},"want":{"commit":"","end":0,"file":"main.go","key":"n3","label":"main.go:3","line":3,"side":"new"}},
+  {"name":"a line with leading zeros","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"007"}},"want":{"commit":"","end":0,"file":"main.go","key":"n7","label":"main.go:7","line":7,"side":"new"}},
+  {"name":"an end that is not a number is no end","fn":"Anchor","in":{"fields":{"file":"main.go","new-line":"4","new-line-end":"x"}},"want":{"commit":"","end":0,"file":"main.go","key":"n4","label":"main.go:4","line":4,"side":"new"}},
+  {"name":"no fields","fn":"Anchor","in":{"fields":{}},"want":{"commit":"","end":0,"file":"","key":"","label":"","line":0,"side":""}}
+]

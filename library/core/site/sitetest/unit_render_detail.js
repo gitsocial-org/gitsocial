@@ -250,8 +250,11 @@ async function main() {
   console.log("=== the reviewers of a pull request ===");
   commit("ba", "af", 1750001250, "Looks good", { ext: "review", type: "feedback", "pull-request": ref("aa", "review"), "review-state": "approved", file: "notes.txt", "new-line": "2" });
   commit("bb", "ba", 1750001260, "Past the hunk", { ext: "review", type: "feedback", "pull-request": ref("aa", "review"), file: "notes.txt", "new-line": "9" });
+  commit("bc", "bb", 1750001270, "Use a constant here", { ext: "review", type: "feedback", "pull-request": ref("aa", "review"), file: "notes.txt", "new-line": "9", suggestion: "true" });
+  commit("bd", "bc", 1750001280, "Needs work", { ext: "review", type: "feedback", original: ref("aa", "review"), "review-state": "changes-requested" });
+  commit("be", "bd", 1750001290, "Rename it\n\n```suggestion\nconst x = 1\n```", { ext: "review", type: "feedback", "pull-request": ref("aa", "review"), file: "notes.txt", "new-line": "9", suggestion: "true" });
   const fbCtx = Object.assign({}, prCtx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({
-    "refs/heads/gitmsg/review": sha("bb"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("ac"),
+    "refs/heads/gitmsg/review": sha("be"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("ac"),
   }) });
   const reviewed = (await GS.itemDetail(fbCtx, sha("aa"), "gitmsg/review"))[0];
   await tick(80);
@@ -260,8 +263,26 @@ async function main() {
   fire(findClass(findClass(reviewed, "diff-section")[0], "diff-file-head")[0], "click");
   await tick(40);
   const offscreen = findClass(reviewed, "diff-offscreen")[0];
-  eq(offscreen ? findClass(offscreen, "chip").map((c) => c.tagName + " " + textOf(c) + "@" + c.getAttribute("href")) : null, ["A notes.txt:9@#file:notes.txt@feature:L9"],
+  eq(offscreen ? findClass(offscreen, "chip").map((c) => c.tagName + " " + textOf(c) + "@" + c.getAttribute("href")) : null, ["SPAN suggestion@null", "A notes.txt:9@#file:notes.txt@feature:L9", "SPAN suggestion@null", "A notes.txt:9@#file:notes.txt@feature:L9", "A notes.txt:9@#file:notes.txt@feature:L9"],
     "the file chip of a feedback off the visible lines opens its line on the head branch");
+  eq(offscreen ? findClass(offscreen, "suggestion-code").map(textOf) : null, ["const x = 1"], "a suggestion shows the code of its fence (GSR.suggestion)");
+  ok(offscreen && text(offscreen).indexOf("Use a constant here") !== -1, "a suggestion with no suggestion fence shows its body, not code (GSR.suggestion)", offscreen && text(offscreen));
+  eq(findClass(reviewed, "reviewer-chip").length, 1, "a feedback that names the pull request in original alone is no review of it (GSR.feedback)");
+  commit("b7", "be", 1750001291, "Fold the range\n\n```suggestion\nconst y = 2\n```", { ext: "review", type: "feedback", "pull-request": ref("aa", "review"), file: "notes.txt", "new-line": "9", "new-line-end": "11", suggestion: "true" });
+  commit("bf", "b7", 1750001292, "No type", { ext: "review", state: "open", reviewers: "carol@example.com", base: "#branch:main", head: "#branch:feature" });
+  commit("b6", "bf", 1750001293, "Fine", { ext: "review", type: "feedback", "pull-request": ref("bf", "review"), "review-state": "approved" });
+  const rangeCtx = Object.assign({}, prCtx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({
+    "refs/heads/gitmsg/review": sha("b6"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("ac"),
+  }) });
+  const ranged = (await GS.itemDetail(rangeCtx, sha("aa"), "gitmsg/review"))[0];
+  await tick(80);
+  fire(findClass(findClass(ranged, "diff-section")[0], "diff-file-head")[0], "click");
+  await tick(40);
+  ok(findClass(ranged, "suggestion-head").map(textOf).indexOf("applies to L9-11") !== -1, "the label of a suggestion block names the end of its range", findClass(ranged, "suggestion-head").map(textOf).join(" | "));
+  const typelessPR = (await GS.itemDetail(rangeCtx, sha("bf"), "gitmsg/review"))[0];
+  await tick(80);
+  eq(findClass(typelessPR, "review-summary-line").map(text), ["1 approved · 0 changes requested · 1 pending"], "a pull request with no type has its Reviews section, with a declared reviewer with no review pending");
+  ok(text(typelessPR).indexOf("records no base or head tip") !== -1, "a pull request with no type has its Changes section", text(typelessPR));
 
   console.log("=== the trailer rows link their refs ===");
   const ddLinks = (node) => findTag(findTag(node, "dl")[0], "dd").map((dd) => findTag(dd, "a").map((a) => a.getAttribute("href")).join(",") || textOf(dd));

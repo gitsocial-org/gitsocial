@@ -323,10 +323,97 @@ func corpusPMAdapters() map[string]func(json.RawMessage) (any, error) {
 	}
 }
 
+// corpusFeedback names the pull request of each feedback that has one by sha.
+func corpusFeedback(raw json.RawMessage) (any, error) {
+	in, entries, items, names, err := corpusItems(raw)
+	out := map[string]string{}
+	for i, pr := range Feedback(entries, items, in.Repo) {
+		if pr >= 0 {
+			out[names[i]] = names[pr]
+		}
+	}
+	return out, err
+}
+
+// corpusReviewAdapters maps the fn of a review case to the call of its Go function on the input.
+func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
+	return map[string]func(json.RawMessage) (any, error){
+		"Feedback": corpusFeedback,
+		"PullRequestRef": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref string `json:"ref"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return PullRequestRef(in.Ref), err
+		},
+		"IsVerdict": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				State string `json:"state"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return IsVerdict(in.State), err
+		},
+		"IsDraft": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				State string `json:"state"`
+				Draft string `json:"draft"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return IsDraft(in.State, in.Draft), err
+		},
+		"ReviewSummary": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Feedback  []verdictCase `json:"feedback"`
+				Reviewers []string      `json:"reviewers"`
+			}
+			err := json.Unmarshal(raw, &in)
+			verdicts := make([]Verdict, len(in.Feedback))
+			for i, v := range in.Feedback {
+				verdicts[i] = Verdict(v)
+			}
+			return ReviewSummary(verdicts, in.Reviewers), err
+		},
+		"RefTargets": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Value string `json:"value"`
+				Repo  string `json:"repo"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return RefTargets(in.Value, in.Repo), err
+		},
+		"Anchor": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Fields map[string]string `json:"fields"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return Anchor(in.Fields), err
+		},
+		"DiffLineKeys": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Old int `json:"old"`
+				New int `json:"new"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return DiffLineKeys(in.Old, in.New), err
+		},
+		"Suggestion": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Body string `json:"body"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if code, ok := Suggestion(in.Body); ok {
+				return code, err
+			}
+			return nil, err
+		},
+	}
+}
+
 // corpusAdapters maps the fn of a case to the call of its Go function on the input.
 func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
 	adapters := corpusPMAdapters()
 	maps.Copy(adapters, corpusCoreAdapters())
+	maps.Copy(adapters, corpusReviewAdapters())
 	return adapters
 }
 

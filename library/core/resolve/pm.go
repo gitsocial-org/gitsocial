@@ -78,11 +78,12 @@ func Hierarchy(entries []Entry, items []Item, repoURL string) []HierarchyNode {
 	return out
 }
 
-// linkKeys returns the target of each reference of a link field that names a commit: its RefTarget hash, else the reference as written.
-func linkKeys(value, repoURL string) []string {
-	var keys []string
+// RefTargets returns the target of each reference of a field of references that names a value: its RefTarget hash, else the reference as written; a commit reference names a value when RefTarget reads it in its own repository, so the text after @ is not read.
+func RefTargets(value, repoURL string) []string {
+	keys := []string{}
 	for _, ref := range Labels(value) {
-		if protocol.ParseRef(ref).Value == "" {
+		repo, _, _ := strings.Cut(ref, "#")
+		if RefTarget(ref, repo) == "" && protocol.ParseRef(ref).Value == "" {
 			continue
 		}
 		keys = append(keys, cmp.Or(RefTarget(ref, repoURL), ref))
@@ -97,7 +98,7 @@ func Links(entries []Entry, items []Item, repoURL string) []LinkSet {
 	for i, it := range items {
 		byKey[entryKey(entries[it.Versions[0]])] = i
 		if pmType(entries, it) != "" {
-			out[i] = LinkSet{Blocks: linkKeys(it.Fields["blocks"], repoURL), BlockedBy: linkKeys(it.Fields["blocked-by"], repoURL), Related: linkKeys(it.Fields["related"], repoURL)}
+			out[i] = LinkSet{Blocks: RefTargets(it.Fields["blocks"], repoURL), BlockedBy: RefTargets(it.Fields["blocked-by"], repoURL), Related: RefTargets(it.Fields["related"], repoURL)}
 		}
 	}
 	add := func(list []string, key string) []string {

@@ -527,15 +527,6 @@ func insertTestVerdict(t *testing.T, repoURL, prHash, hash, email, state string,
 	}
 }
 
-// TestComputeReviewSummary_emailCase checks that a declared reviewer is not pending after an approval with a different case of the email.
-func TestComputeReviewSummary_emailCase(t *testing.T) {
-	feedback := []Feedback{{ID: "#commit:aaaaaaaaaaaa@gitmsg/review", Author: Author{Email: "bob@example.com"}, ReviewState: ReviewStateApproved}}
-	summary := ComputeReviewSummary(feedback, []string{"Bob@Example.com"})
-	if summary.Pending != 0 || !summary.IsApproved {
-		t.Errorf("summary = %+v, want no pending reviewer and approved", summary)
-	}
-}
-
 // TestGetBatchReviewSummaries_tieByHash checks that the list and the detail summary take the review with the higher hash on equal times, for each order of insertion.
 func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 	setupTestDB(t)

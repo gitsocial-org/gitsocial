@@ -7,8 +7,11 @@
 package tuireview
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore/diff"
@@ -27,7 +30,7 @@ func newFeedbackLayer(items []review.Feedback, userEmail string, showEmail bool)
 }
 
 // Decorate walks the plan and, after each body row that has matching
-// feedback (by file + line), inserts feedback rows built from cells.
+// feedback (by file and the keys of resolve.DiffLineKeys), inserts feedback rows built from cells.
 func (l feedbackLayer) Decorate(plan diff.DisplayPlan, _ diff.ViewState) diff.DisplayPlan {
 	if len(l.items) == 0 {
 		return plan
@@ -38,20 +41,10 @@ func (l feedbackLayer) Decorate(plan diff.DisplayPlan, _ diff.ViewState) diff.Di
 		if row.Kind != diff.RowAdded && row.Kind != diff.RowRemoved && row.Kind != diff.RowContext {
 			continue
 		}
-		line := row.Anchor.NewLine
-		if line == 0 {
-			line = row.Anchor.OldLine
-		}
+		keys := resolve.DiffLineKeys(row.Anchor.OldLine, row.Anchor.NewLine)
 		filePath := filePathFromLogical(plan.Logical, row.Anchor.FileIdx)
 		for _, fb := range l.items {
-			if fb.File != filePath {
-				continue
-			}
-			fbLine := fb.NewLine
-			if fbLine == 0 {
-				fbLine = fb.OldLine
-			}
-			if fbLine != line {
+			if a := feedbackAnchor(fb); a.File != filePath || !slices.Contains(keys, a.Key) {
 				continue
 			}
 			anchor := diff.RowAnchor{
@@ -65,6 +58,17 @@ func (l feedbackLayer) Decorate(plan diff.DisplayPlan, _ diff.ViewState) diff.Di
 		}
 	}
 	return out
+}
+
+// feedbackAnchor returns the anchor of a feedback through resolve.Anchor, from the file, commit and line fields that the cache keeps.
+func feedbackAnchor(fb review.Feedback) resolve.FeedbackAnchor {
+	fields := map[string]string{"file": fb.File, "commit": fb.Commit}
+	for key, n := range map[string]int{"new-line": fb.NewLine, "new-line-end": fb.NewLineEnd, "old-line": fb.OldLine, "old-line-end": fb.OldLineEnd} {
+		if n > 0 {
+			fields[key] = strconv.Itoa(n)
+		}
+	}
+	return resolve.Anchor(fields)
 }
 
 // filePathFromLogical reads the file path for the given fileIdx from

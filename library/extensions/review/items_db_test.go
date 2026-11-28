@@ -3,6 +3,7 @@ package review
 
 import (
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -177,6 +178,28 @@ func TestGetReviewItems_filterByRepo(t *testing.T) {
 	}
 }
 
+// TestOpenReaders_pullRequestWithNoState asserts that the stack lookup by head, the known branches and the review-request notification read a pull request with no state as open, and a closed one as not open.
+func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
+	setupTestDB(t)
+	repoURL := reviewTestRepoURL
+	head := repoURL + "#branch:feature"
+	for hash, state := range map[string]string{"ns1_12345678": "", "ns2_12345678": "closed"} {
+		insertReviewTestCommit(t, repoURL, hash)
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(state),
+			Reviewers: cache.ToNullString("alice@test.com"), Head: cache.ToNullString(head), Base: cache.ToNullString(repoURL + "#branch:main-" + hash[:3])})
+	}
+	if got := FindPRByHead(head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
+		t.Errorf("FindPRByHead = %+v, want the pull request with no state alone", got)
+	}
+	if got := LocalKnownBranches(repoURL); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
+		t.Errorf("LocalKnownBranches = %v, want the base of the pull request with no state and not that of the closed one", got)
+	}
+	notifs, err := getReviewRequestedNotifications("alice@test.com", false)
+	if err != nil || len(notifs) != 1 || notifs[0].Hash != "ns1_12345678" {
+		t.Errorf("review-requested notifications = %+v (%v), want the pull request with no state alone", notifs, err)
+	}
+}
+
 // TestReviewRequested_filterByReviewer exercises the reviewer filter production reads.
 func TestReviewRequested_filterByReviewer(t *testing.T) {
 	setupTestDB(t)
@@ -195,47 +218,6 @@ func TestReviewRequested_filterByReviewer(t *testing.T) {
 	}
 	if notifs[0].Hash != "rv1_12345678" {
 		t.Errorf("notification hash = %q, want alice's pull request", notifs[0].Hash)
-	}
-}
-
-func TestGetReviewItems_filterByPR(t *testing.T) {
-	setupTestDB(t)
-	repoURL := reviewTestRepoURL
-	insertReviewTestCommit(t, repoURL, "fbp_12345678")
-	insertReviewTestCommit(t, repoURL, "fbp_23456789")
-	InsertReviewItem(ReviewItem{
-		RepoURL: repoURL, Hash: "fbp_12345678", Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString("pr123"), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-	})
-	InsertReviewItem(ReviewItem{
-		RepoURL: repoURL, Hash: "fbp_23456789", Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString("pr456"), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-	})
-
-	items, err := getReviewItems(reviewQuery{PRHashes: []string{"pr123"}})
-	if err != nil {
-		t.Fatalf("getReviewItems() error = %v", err)
-	}
-	if len(items) != 1 {
-		t.Errorf("expected 1 feedback for pr123, got %d", len(items))
-	}
-}
-
-func TestGetReviewItems_filterByPR_noBranch(t *testing.T) {
-	setupTestDB(t)
-	repoURL := reviewTestRepoURL
-	insertReviewTestCommit(t, repoURL, "fbn_12345678")
-	InsertReviewItem(ReviewItem{
-		RepoURL: repoURL, Hash: "fbn_12345678", Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString("pr789"),
-	})
-
-	items, err := getReviewItems(reviewQuery{PRHashes: []string{"pr789"}})
-	if err != nil {
-		t.Fatalf("getReviewItems() error = %v", err)
-	}
-	if len(items) != 1 {
-		t.Errorf("expected 1 feedback, got %d", len(items))
 	}
 }
 

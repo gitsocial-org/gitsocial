@@ -250,6 +250,10 @@ func buildResolvedStateExpr(has map[string]bool) string {
 	if has["pi"] {
 		rawFallbacks = append(rawFallbacks, "pi.state")
 	}
+	// A pull request with no state is open, the rule of resolve.ItemState that cache.StateIn holds for the review readers.
+	if has["ri"] {
+		rawFallbacks = append(rawFallbacks, "CASE WHEN ri.type = 'pull-request' THEN 'open' END")
+	}
 
 	if len(editJoins) == 0 {
 		if len(rawFallbacks) == 0 {

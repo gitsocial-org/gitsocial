@@ -1,0 +1,8 @@
+[
+  {"name":"an open draft is a draft","fn":"IsDraft","in":{"state":"open","draft":"true"},"want":true},
+  {"name":"a draft with no state is a draft","fn":"IsDraft","in":{"state":"","draft":"true"},"want":true},
+  {"name":"a closed pull request that kept draft is no draft","fn":"IsDraft","in":{"state":"closed","draft":"true"},"want":false},
+  {"name":"a merged pull request that kept draft is no draft","fn":"IsDraft","in":{"state":"merged","draft":"true"},"want":false},
+  {"name":"an open pull request with no draft field","fn":"IsDraft","in":{"state":"open","draft":""},"want":false},
+  {"name":"draft false is no draft","fn":"IsDraft","in":{"state":"open","draft":"false"},"want":false}
+]

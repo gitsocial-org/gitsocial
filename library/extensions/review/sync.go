@@ -2,7 +2,9 @@
 package review
 
 import (
+	"cmp"
 	"strconv"
+	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
@@ -10,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the review branch.
@@ -50,10 +53,6 @@ func buildReviewItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 		return nil
 	}
 
-	if msg.Header.Fields["type"] == "" {
-		return nil
-	}
-
 	cache.ProcessVersionFromHeader(msg, gc.Hash, repoURL, branch)
 
 	item := MessageToReviewItem(msg, repoURL, gc.Hash, branch)
@@ -74,11 +73,12 @@ func MessageToReviewItem(msg *protocol.Message, repoURL, hash, branch string) Re
 		}
 	}
 
+	// An edit with no type gets its own row; the canonical keeps the type of its first version, which applyEditToCanonical does not copy.
 	item := ReviewItem{
 		RepoURL:          repoURL,
 		Hash:             hash,
 		Branch:           branch,
-		Type:             msg.Header.Fields["type"],
+		Type:             cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("review")),
 		State:            cache.ToNullString(msg.Header.Fields["state"]),
 		Draft:            boolToInt(msg.Header.Fields["draft"] == "true"),
 		Base:             cache.ToNullString(base),
@@ -107,16 +107,30 @@ func MessageToReviewItem(msg *protocol.Message, repoURL, hash, branch string) Re
 		item.NewLineEnd = cache.ToNullInt64(v)
 	}
 
-	if prRef := msg.Header.Fields["pull-request"]; prRef != "" {
-		ref := protocol.ResolveRefWithDefaults(prRef, repoURL, branch)
-		if ref.Hash != "" {
-			item.PullRequestRepoURL = cache.ToNullString(ref.RepoURL)
-			item.PullRequestHash = cache.ToNullString(ref.Hash)
-			item.PullRequestBranch = cache.ToNullString(ref.Branch)
-		}
+	if repo, hash, prBranch := pullRequestRef(msg.Header.Fields["pull-request"], repoURL, branch); hash != "" {
+		item.PullRequestRepoURL = cache.ToNullString(repo)
+		item.PullRequestHash = cache.ToNullString(hash)
+		item.PullRequestBranch = cache.ToNullString(prBranch)
 	}
 
 	return item
+}
+
+// pullRequestRef returns the repository identity, the 12-character hash and the branch text of a pull-request reference read through resolve.PullRequestRef: a relative reference names repoURL, the hash is read as resolve.RefTarget reads it, and the text after @ is not read, else the branch.
+func pullRequestRef(ref, repoURL, branch string) (repo, hash, refBranch string) {
+	ref, repo = resolve.PullRequestRef(ref), repoURL
+	part, value, _ := strings.Cut(ref, "#")
+	if part != "" {
+		repo = protocol.NormalizeURL(part)
+	}
+	if hash = resolve.RefTarget(ref, repo); hash == "" {
+		return "", "", ""
+	}
+	refBranch = branch
+	if _, after, ok := strings.Cut(value, "@"); ok && after != "" {
+		refBranch = after
+	}
+	return repo, hash, refBranch
 }
 
 // processReviewCommit ingests one commit, matching the fetch.CommitProcessor signature.

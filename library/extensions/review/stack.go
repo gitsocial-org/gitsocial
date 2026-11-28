@@ -78,12 +78,13 @@ func FindPRByHead(headRef string) []PullRequest {
 		return nil
 	}
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
+		open, args := stateCondition([]string{string(PRStateOpen)})
 		query := baseSelectFromView + `
 			WHERE v.type = 'pull-request'
-			  AND v.state = 'open'
+			  AND ` + open + `
 			  AND v.head = ?
 			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		rows, err := db.Query(query, headRef)
+		rows, err := db.Query(query, append(args, headRef)...)
 		if err != nil {
 			return nil, err
 		}

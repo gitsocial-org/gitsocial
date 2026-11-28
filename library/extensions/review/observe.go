@@ -230,10 +230,11 @@ func LocalKnownBranches(repoURL string) []string {
 			}
 			obsRows.Close()
 		}
+		open, args := cache.StateIn("state", []string{string(PRStateOpen)})
 		refRows, err := db.Query(`
-            SELECT base FROM review_items WHERE state = 'open'
+            SELECT base FROM review_items WHERE type = 'pull-request' AND `+open+`
             UNION
-            SELECT head FROM review_items WHERE state = 'open'`)
+            SELECT head FROM review_items WHERE type = 'pull-request' AND `+open, append(args, args...)...)
 		if err == nil {
 			for refRows.Next() {
 				var ref string

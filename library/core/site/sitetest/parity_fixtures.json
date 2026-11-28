@@ -494,7 +494,7 @@
       { "ext": "memo", "type": "memo", "subject": "A memo", "ts": 19 },
       { "ext": "social", "type": "post", "subject": "A post", "ts": 20 }
     ],
-    "expect": { "issues": 2, "milestones": 2, "sprints": 3, "prs": 1, "releases": 1, "memos": 1 }
+    "expect": { "issues": 2, "milestones": 2, "sprints": 3, "prs": 2, "releases": 1, "memos": 1 }
   },
   "releaseNotes": [
     { "name": "a block of commit lines becomes rows", "body": "abc1234 Fix the walk\ndef5678 Add a retry budget", "expect": [{ "notes": [{ "hash": "abc1234", "text": "Fix the walk" }, { "hash": "def5678", "text": "Add a retry budget" }] }] },

@@ -1,4 +1,4 @@
-// unit_resolve_adapters.js - the adapters of gs-core.js around GSR: the item shape that resolveItems builds, the verdict that reviewSummary reads, and the thread, the tallies and the timeline feed
+// unit_resolve_adapters.js - the adapters of gs-core.js around GSR: the item shape that resolveItems builds, the verdict that reviewSummary reads, the thread, the tallies and the timeline feed, and the review adapters
 const GS = require("../assets/gs-core.js");
 let pass = 0, fail = 0;
 function eq(a, b, msg) { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; } else { fail++; console.log("FAIL", msg, "got", JSON.stringify(a), "want", JSON.stringify(b)); } }
@@ -147,6 +147,60 @@ const imported = resolve([commit("c50000000009", 150, pm({ type: "issue", state:
 eq(GS.swimlaneOrder(imported, "author"), ["Dave"], "swimlaneValue reads the origin author of an issue");
 eq([GS.typeGlyph({ header: { type: "issue", state: "cancel" } }, "pm"), GS.typeGlyph({ header: { type: "milestone", state: "cancel" } }, "pm"), GS.typeGlyph({ header: { type: "sprint", state: "cancel" } }, "pm")], ["☒", "◆", "⊘"], "typeGlyph reads each spelling of the canceled state through GSR.isCanceled");
 eq([GS.chipStateClass("cancel"), GS.headChips({ type: "issue" }, "pm", "", false)[0].label], ["canceled", "open"], "chipStateClass reads the canceled state through GSR.isCanceled and a head chip with no state is open through GSR.itemState");
+
+// The review adapters around GSR.feedback, GSR.reviewSummary, GSR.anchor, GSR.diffLineKeys, GSR.isDraft and GSR.refTarget.
+const rv = (h) => Object.assign({ ext: "review", v: "0.1.0" }, h);
+const RP = "d20000000001", CP = "d20000000002", FORK = "https://example.com/fork/app", ORIG = FORK + "#commit:0f0000000001@gitmsg/review";
+const reviewItems = resolve([
+  commit(RP, 10, rv({ type: "pull-request", state: "open", reviewers: "bob@example.com" }), "Fix", "Ada", "ada@example.com"),
+  commit(CP, 20, rv({ type: "pull-request", state: "open", adopts: ORIG }), "Adopted", "Ada", "ada@example.com"),
+  commit("fd0000000001", 30, rv({ type: "feedback", "pull-request": "#commit:" + RP + "@gitmsg/review", "review-state": "approved", file: "x", "new-line": "1" }), "Good", "Bob", "Bob@Example.com"),
+  commit("fd0000000002", 40, rv({ type: "feedback", original: "#commit:" + RP + "@gitmsg/review", "review-state": "changes-requested" }), "Original only", "Carol", "carol@example.com"),
+  commit("fd0000000003", 50, rv({ type: "feedback", "pull-request": "#commit:" + RP.slice(0, 7) + "@gitmsg/review", "review-state": "changes-requested" }), "Short", "Dave", "dave@example.com"),
+  commit("fd0000000004", 60, rv({ type: "feedback", "pull-request": ORIG, "review-state": "changes-requested" }), "On the original", "Erin", "erin@example.com"),
+  commit("fd0000000005", 70, rv({ type: "feedback", "pull-request": "https://example.com/other/app#commit:0e0000000001@gitmsg/review", "review-state": "approved" }), "Elsewhere", "Fay", "fay@example.com"),
+]);
+const shortOfRv = (list) => list.map((it) => it.commit.short).sort();
+const byShortRv = new Map(reviewItems.map((it) => [it.commit.short, it]));
+eq(shortOfRv(GS.prFeedback(reviewItems, byShortRv.get(RP)).all), ["fd0000000001"], "prFeedback takes the feedback of GSR.feedback: no original alone and no hash of 7 characters");
+eq(shortOfRv(GS.prFeedback(reviewItems, byShortRv.get(CP)).all), ["fd0000000004"], "prFeedback gives a copy the feedback of the fork original it adopts");
+const forkPull = { commit: { hash: "0f0000000001" + "0".repeat(28), short: "0f0000000001" }, header: rv({ type: "pull-request", state: "open" }), fork: { repo: FORK } };
+eq(shortOfRv(GS.prFeedback(reviewItems, forkPull).all), ["fd0000000004"], "prFeedback reads a fork pull request in the repository of the fork");
+eq(GS.feedbackPullRequest(reviewItems, byShortRv.get("fd0000000004")).commit.short, CP, "feedbackPullRequest finds the copy of an adopted original");
+const splitOf = (pr) => { const f = GS.prFeedback(reviewItems, byShortRv.get(pr)); return [shortOfRv(f.file), shortOfRv(f.nonFile)]; };
+eq([splitOf(RP), splitOf(CP)], [[["fd0000000001"], []], [[], ["fd0000000004"]]], "prFeedback splits the feedback with a file from the rest");
+const rs = GS.reviewSummary(GS.prFeedback(reviewItems, byShortRv.get(RP)).all, "bob@example.com,carol@example.com");
+eq([rs.approved, rs.pending, rs.isApproved, rs.reviewers.map((r) => r.name + " " + r.email + " " + r.state)], [1, 1, false, ["Bob bob@example.com approved"]], "reviewSummary passes the declared reviewers of the field to GSR.reviewSummary, keeps its result and names each chip");
+const rvTallies = GS.interactionTallies([], reviewItems);
+eq([(rvTallies.get(RP) || {}).comments, (rvTallies.get(RP) || {}).changesRequested, (rvTallies.get(CP) || {}).changesRequested, (rvTallies.get("0e0000000001") || {}).approved],
+  [1, 0, 1, 1], "interactionTallies counts the feedback of GSR.feedback, the original of a copy for the copy, and a pull request of another repository under its hash");
+const hunksBySide = [{ lines: [{ op: "eq", oldN: 1, newN: 1, line: "a" }, { op: "add", oldN: null, newN: 2, line: "b" }, { op: "del", oldN: 2, newN: null, line: "c" }] }];
+const anchored = GS.anchorFeedback([{ header: { file: "x", "old-line": "2" } }, { header: { file: "x", "new-line": "0", "old-line": "1" } }, { header: { file: "x", "new-line": "2x" } }, { header: { file: "x", "new-line": "2" } }, { header: { file: "x", "new-line": "99" } }], hunksBySide);
+eq([[...anchored.byKey.keys()], anchored.offscreen.length], [["o2", "o1", "n2"], 2], "anchorFeedback keys by GSR.anchor and GSR.diffLineKeys: an old line, a new line of 0 and a new line; a line that is no number and a line that no hunk shows offscreen");
+eq([GS.feedbackAnchorLabel({ file: "x", "new-line": "7x" }), GS.hunkLineKeys({ oldN: 3, newN: 4 })], ["x", ["n4", "o3"]], "feedbackAnchorLabel and hunkLineKeys read GSR.anchor and GSR.diffLineKeys");
+eq([GS.headChips({ type: "pull-request", state: "closed", draft: "true" }, "review", "", false)[0].label, GS.headChips({ type: "pull-request", draft: "true" }, "review", "", false)[0].label], ["closed", "draft"], "headChips reads the draft flag through GSR.isDraft");
+const stackedHref = (deps) => (GS.itemChips({ type: "pull-request", "depends-on": deps }, "review").find((c) => c.label === "stacked") || {}).href;
+eq([stackedHref("#commit:" + RP + "@gitmsg/review"), stackedHref(FORK + "#commit:" + RP + "@gitmsg/review")], ["#commit:" + RP + "@gitmsg/review", undefined], "itemChips links the stacked target of GSR.refTarget");
+
+// A feedback that names a third repository by URL with the hash of an own pull request is no feedback of it, on the card, in the detail and in the timeline.
+const THIRD = "https://example.com/third/app#commit:" + RP + "@gitmsg/review";
+const thirdCommits = [
+  commit(RP, 10, rv({ type: "pull-request", state: "open" }), "Fix", "Ada", "ada@example.com"),
+  commit("fd0000000006", 30, rv({ type: "feedback", "pull-request": THIRD, "review-state": "approved" }), "Elsewhere", "Gus", "gus@example.com"),
+];
+const thirdItems = resolve(thirdCommits);
+const thirdTally = GS.interactionTallies([], thirdItems).get(RP) || { comments: 0, approved: 0 };
+const thirdEntry = GS.timelineFeed([lane("review", "pull-request", thirdCommits)]).find((e) => e._action === "approved");
+eq([thirdTally.comments, thirdTally.approved, GS.prFeedback(thirdItems, thirdItems.find((it) => it.commit.short === RP)).all.length, thirdEntry._target.commit.short], [0, 0, 0, "fd0000000006"],
+  "the card tallies, the detail and the timeline target agree: a feedback that names a third repository by URL with the hash of an own pull request is no feedback of it");
+
+// A review message with no type is a pull request on each lane filter of the app (GSR.defaultType); a release message with no type is no release.
+const NT = "d30000000001";
+const typeless = resolve([commit(NT, 10, rv({ state: "open" }), "Typeless change", "Ada", "ada@example.com")]);
+eq([GS.laneType(typeless[0], "review"), GS.laneType({ header: {} }, "release")], ["pull-request", ""], "laneType reads a review item with no type as a pull request, and a release with no type as none");
+eq(GS.timelineFeed([lane("review", "pull-request", [commit(NT, 10, rv({ state: "open" }), "Typeless change", "Ada", "ada@example.com")])]).map((e) => e.commit.short), [NT], "the timeline lists a review message with no type as a pull request");
+eq(GS.extensionStats({ review: typeless }).prs, { open: 1, merged: 0, closed: 0, total: 1 }, "the analytics count a review message with no type as an open pull request");
+eq(GS.searchItemsFaceted("typeless", { review: typeless }).groups.map((g) => g.ext + " " + g.count), ["review 1"], "the search finds a review message with no type in the pull request group");
 
 lanesDone.then(() => {
   console.log(`\n${pass} passed, ${fail} failed`);

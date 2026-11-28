@@ -1,0 +1,7 @@
+[
+  {"name":"a commit reference stays","fn":"PullRequestRef","in":{"ref":"#commit:a10000000000@gitmsg/review"},"want":"#commit:a10000000000@gitmsg/review"},
+  {"name":"a reference #unknown is read as a commit","fn":"PullRequestRef","in":{"ref":"#unknown:a10000000000"},"want":"#commit:a10000000000"},
+  {"name":"a reference #unknown with a short hash","fn":"PullRequestRef","in":{"ref":"#unknown:a100000"},"want":"#commit:a100000"},
+  {"name":"a full URL stays","fn":"PullRequestRef","in":{"ref":"https://example.com/team/app#commit:a10000000000@gitmsg/review"},"want":"https://example.com/team/app#commit:a10000000000@gitmsg/review"},
+  {"name":"no field","fn":"PullRequestRef","in":{"ref":""},"want":""}
+]

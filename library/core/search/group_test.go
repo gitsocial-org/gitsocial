@@ -720,6 +720,30 @@ func TestSearch_stateCanceledMatchesBothSpellings(t *testing.T) {
 	}
 }
 
+// TestSearch_stateOpenMatchesPullRequestWithNoState asserts that state:open finds a pull request with no state, and no feedback, which has no state either.
+func TestSearch_stateOpenMatchesPullRequestWithNoState(t *testing.T) {
+	cache.RegisterSchema("pm", pmSchemaForSearchTest)
+	cache.RegisterSchema("review", reviewSchemaForSearchTest)
+	testutil.OpenTempCache(t, "")
+	workdir := t.TempDir()
+	repoURL := gitmsg.ResolveRepoURL(workdir)
+	for hash, typ := range map[string]string{"abcabcabcb01": "pull-request", "abcabcabcb02": "feedback"} {
+		c := cache.Commit{Hash: hash, Message: "Change\n\nGitMsg: ext=\"review\"; type=\"" + typ + "\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)}
+		c.RepoURL, c.Branch, c.AuthorName, c.AuthorEmail = repoURL, "main", "Alice", "alice@test.com"
+		if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+			t.Fatalf("InsertCommits(%s): %v", hash, err)
+		}
+		execTestSQL(t, `INSERT INTO review_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', ?)`, repoURL, hash, typ)
+	}
+	got, err := Search(workdir, Params{State: "open"})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(got.Results) != 1 || got.Results[0].Hash != "abcabcabcb01" {
+		t.Errorf("state open = %+v, want the pull request with no state alone", got.Results)
+	}
+}
+
 // TestSearch_hashPrefixRange pins invariant 4: a hash filter matches the hashes that start with the prefix, in any case, and a LIKE wildcard in it matches nothing.
 func TestSearch_hashPrefixRange(t *testing.T) {
 	testutil.OpenTempCache(t, "")

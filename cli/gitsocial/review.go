@@ -338,14 +338,13 @@ func newReviewPRShowCmd() *cobra.Command {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.GetPR(args[0])
+			result := review.GetPRDetail(args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
 
 			pr := result.Data
-			pr.ReviewSummary = review.GetReviewSummary(pr.Repository, extractHash(pr.ID), pr.Branch, pr.Reviewers)
 
 			if cfg.JSONOutput {
 				data := map[string]interface{}{"pull_request": pr}
@@ -467,6 +466,10 @@ func newReviewPREditCmd() *cobra.Command {
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
+			}
+			// Only the detail reader fills the summary and the merge or close author.
+			if detail := review.GetPRDetail(result.Data.ID); detail.Success {
+				result = detail
 			}
 
 			if cfg.JSONOutput {
@@ -1260,7 +1263,7 @@ func printPRLine(out io.Writer, pr review.PullRequest) {
 	fmt.Fprintf(out, "%s %s  %s ← %s  [%s]  %s\n", icon, pr.Subject, baseShort, headShort, stateStr, dateStr)
 }
 
-// printPRDetails prints a pull request's fields, review summary and body.
+// printPRDetails prints the fields, the review summary, the state change and the body of a pull request from review.GetPRDetail.
 func printPRDetails(out io.Writer, workdir string, pr review.PullRequest) {
 	fmt.Fprintf(out, "Pull Request: %s\n", pr.ID)
 	if pr.IsDraft {
@@ -1325,17 +1328,11 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest) {
 		fmt.Fprintln(out, "(edited)")
 	}
 
-	// Merge/close metadata
-	hash := extractHash(pr.ID)
-	switch pr.State {
-	case review.PRStateMerged:
-		if info, err := review.GetStateChangeInfo(pr.Repository, hash, pr.Branch, review.PRStateMerged); err == nil {
-			fmt.Fprintf(out, "Merged by: %s <%s> on %s\n", info.AuthorName, info.AuthorEmail, info.Timestamp.Format(time.RFC3339))
-		}
-	case review.PRStateClosed:
-		if info, err := review.GetStateChangeInfo(pr.Repository, hash, pr.Branch, review.PRStateClosed); err == nil {
-			fmt.Fprintf(out, "Closed by: %s <%s> on %s\n", info.AuthorName, info.AuthorEmail, info.Timestamp.Format(time.RFC3339))
-		}
+	if pr.MergedBy != nil {
+		fmt.Fprintf(out, "Merged by: %s <%s> on %s\n", pr.MergedBy.Name, pr.MergedBy.Email, pr.MergedAt.Format(time.RFC3339))
+	}
+	if pr.ClosedBy != nil {
+		fmt.Fprintf(out, "Closed by: %s <%s> on %s\n", pr.ClosedBy.Name, pr.ClosedBy.Email, pr.ClosedAt.Format(time.RFC3339))
 	}
 
 	summary := pr.ReviewSummary

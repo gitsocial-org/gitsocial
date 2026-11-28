@@ -96,3 +96,46 @@ func TestReviewInit_keepsConfig(t *testing.T) {
 		t.Errorf("review config get require-review = %q, want true", got)
 	}
 }
+
+// TestPRShow_detailReader checks that pr show and show print the state, the review summary and the closer from review.GetPRDetail, and that a closed pull request that kept draft shows closed in pr show and pr list.
+func TestPRShow_detailReader(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Draft work", "--base", "main", "--head", "feature-merge", "--draft", "--reviewers", "carol@example.com")
+	mustRunCLI(t, dir, cacheDir, "review", "feedback", "approve", prID, "-m", "LGTM")
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "close", prID)
+	for _, args := range [][]string{{"review", "pr", "show", prID}, {"show", prID}} {
+		out := mustRunCLI(t, dir, cacheDir, args...)
+		for _, want := range []string{"State: closed\n", "Closed by: ", "Review: 1 approved, 0 changes requested, 1 pending"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v output does not contain %q:\n%s", args, want, out)
+			}
+		}
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "list", "--state", "closed"); !strings.Contains(out, "[closed]") || strings.Contains(out, "[draft]") {
+		t.Errorf("pr list = %q, want the closed draft as closed", out)
+	}
+}
+
+// TestPRWriters_refuseFeedbackID checks that pr close and pr draft refuse the ID of a feedback and keep its approval, and that pr edit of a closed pull request prints its closer.
+func TestPRWriters_refuseFeedbackID(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Reviewed work", "--base", "main", "--head", "feature-merge")
+	fbID := createdID(t, dir, cacheDir, "review", "feedback", "approve", prID, "-m", "LGTM")
+	for _, verb := range []string{"close", "draft"} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", verb, fbID)
+		if code != ExitError || !strings.Contains(stderr, "not a pull request") {
+			t.Errorf("pr %s <feedback>: exit %d, want %d and not a pull request\n%s%s", verb, code, ExitError, stdout, stderr)
+		}
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", prID); !strings.Contains(out, "Review: 1 approved") {
+		t.Errorf("pr show after the refused writes does not keep the approval:\n%s", out)
+	}
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "close", prID)
+	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "edit", prID, "--title", "Closed work"); !strings.Contains(out, "Closed by: ") {
+		t.Errorf("pr edit of a closed pull request does not print its closer:\n%s", out)
+	}
+}
