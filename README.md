@@ -4,19 +4,23 @@
 
 ---
 
-GitSocial stores issues, pull requests and comments as git commits on `gitmsg/*` branches ([GitMsg](specs/GITMSG.md)), so they travel with the code in every clone, independent of any host.
+GitSocial stores issues, pull requests, reviews, releases, discussions and AI agent memory as git commits using the [GitMsg](specs/GITMSG.md) protocol, so every clone carries the full project. A project needs no forge to host it: any S3-compatible bucket can be its git remote and its static site.
 
-It is a single open source binary:
+[GitSocial.org](https://gitsocial.org) is an example: it is static files in this project's own bucket. Plain `git clone https://gitsocial.org` clones this repository, and `git log --glob='*/gitmsg/*'` reads its history.
 
-- `gitsocial tui` to read and write issues, pull requests, reviews, releases and posts in the terminal
-- `gitsocial serve` to browse the site of a repository in the browser
-- `gitsocial import` to bring in the issues, pull requests and releases of a GitHub or GitLab project
-- `gitsocial push` to publish a repository and its static site to an S3 bucket, like [GitSocial.org](https://gitsocial.org)
-- `gitsocial mirror` to import and publish a GitHub or GitLab project in one step, and to refresh it later
+## Why GitSocial
 
-GitSocial lets you own all your project data and keep a full copy of it offline, change host at any time without losing anything, host your project on any S3 bucket with no server to run, attest your identity with your own key and domain without needing a host account, and make your AI agent memories portable across any model, harness or platform. See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for more.
+- **Own a full local copy of your data.** All collaboration data is stored in git, so you can read, write and review offline and sync with fetch and push.
+- **Host on any S3 bucket.** Any S3-compatible bucket works as both a git remote and a static site at your own domain, so you pay only for storage, with no server, database or per-seat cost.
+- **Adopt without migrating.** Contributors keep their existing workflows while you pull issues, pull requests and releases from GitHub or GitLab with `gitsocial import`, or mirror them to a bucket with `gitsocial mirror`.
+- **Keep AI agent memory in git.** Store conventions and lessons as commits with `gitsocial memo`, organized across session, personal, project, inherited and external tiers and portable across any model, harness or platform.
+- **Verify identity with keys and domains.** Your identity is tied to a signing key and a domain you control, not to a host account that someone else can close.
+
+See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for the full design and comparison with GitHub, GitLab, Radicle, Fossil, git-bug and others.
 
 ## Install
+
+GitSocial ships as a single open source Go binary and needs git 2.38 or later.
 
 ### macOS / Linux with Homebrew
 
@@ -38,35 +42,40 @@ scoop install gitsocial
 - Go: `go install github.com/gitsocial-org/gitsocial/cli/gitsocial@latest`
 - Binary: download from the [releases](https://gitsocial.org/releases/index.html) page
 
-GitSocial needs git 2.38 or later.
-
 ## Quick Start
 
-In any cloned repository, show the code, the commits and the tags in the browser:
+In any cloned repository, open the local web UI to browse code, commits and tags:
 
 ```bash
 gitsocial serve
 ```
 
-To bring the issues, pull requests and releases from GitHub or GitLab:
+Bring in issues, pull requests and releases from GitHub (through the `gh` CLI) or GitLab (set `GITLAB_TOKEN` for a private project):
 
 ```bash
 gitsocial import -n 20
 ```
 
-`-n` caps the items per type. Drop it for a full import, which can take a while on a large repository.
+`-n` caps the items per type. Omit it for a full import, which can take longer on a large repository.
 
-## Terminal UI
-
-Use the TUI to browse and create the same items and to configure the repository ([demo](documentation/demo/demo.gif)):
+Open the terminal UI ([demo](documentation/demo/demo.gif)) to browse, create and review items or configure the repository:
 
 ```bash
 gitsocial tui
 ```
 
-## Publish to a bucket
+Store AI agent memos as project commits:
 
-Any S3-compatible bucket works, whether AWS S3, Cloudflare R2, DigitalOcean Spaces or Hetzner Object Storage, and it serves as a git remote and a static site at the same time.
+```bash
+gitsocial memo project init
+gitsocial memo create "Cache writes use ExecLocked" --scope project --labels kind/policy,priority/high
+```
+
+See [Memo](documentation/MEMO.md) for tiers, promotion and inheritance, and the [Agent Skill](https://github.com/gitsocial-org/gitsocial-agent-skill) for Claude Code, Cursor and other agents.
+
+## Publish to a Bucket
+
+Any S3-compatible bucket works, including AWS S3, Cloudflare R2, DigitalOcean Spaces and Hetzner Object Storage.
 
 To mirror a GitHub or GitLab project into a bucket:
 
@@ -74,11 +83,11 @@ To mirror a GitHub or GitLab project into a bucket:
 gitsocial mirror https://github.com/owner/repo s3://s3.example.com/mybucket/repo
 ```
 
-To publish your own repository:
+To publish your own repository (replace `s3` with `origin` if the repository has no remote yet):
 
 ```bash
 gitsocial config credentials set s3.example.com
-gitsocial remote add s3://s3.example.com/mybucket/myrepo --default --site
+gitsocial remote add s3 s3://s3.example.com/mybucket/myrepo --default --site
 gitsocial push
 ```
 
@@ -88,9 +97,10 @@ A private bucket needs no further setup, and anyone with the credentials can clo
 gitsocial clone s3://s3.example.com/mybucket/myrepo
 ```
 
-For a public project, enable public access in the dashboard of the hosting provider, and anyone can then `git clone` from the public URL of the bucket. To serve the HTML pages at your own domain, configure the domain in the same dashboard, then set the URL and push again:
+For a public project, enable public reads in the hosting provider's dashboard; anyone can then `git clone` from the bucket's public URL. To serve crawlable HTML pages at your own domain, configure the domain in the dashboard, enable `pages`, set the URL and push again:
 
 ```bash
+gitsocial config site set pages true
 gitsocial config site set url https://example.org/
 gitsocial push
 ```
@@ -116,7 +126,7 @@ gitsocial push
 | [PM](documentation/PM.md) | Issues, milestones, sprints, labels, boards | [GitPM](specs/GITPM.md) |
 | [Review](documentation/REVIEW.md) | Pull requests, feedback, forks, version tracking, cross-forge scenarios | [GitReview](specs/GITREVIEW.md) |
 | [Release](documentation/RELEASE.md) | Releases, artifacts, checksums, signatures, SBOM | [GitRelease](specs/GITRELEASE.md) |
-| [Memo](documentation/MEMO.md) | Tiered memos for knowledge as commits | none |
+| [Memo](documentation/MEMO.md) | Tiered memos for knowledge as commits | - |
 
 ### Clients
 
@@ -134,6 +144,7 @@ gitsocial push
 | [Architecture](documentation/ARCHITECTURE.md) | Layers, packages, cache schema, TUI structure |
 | [Style](documentation/STYLE.md) | Prose, help text, errors, comments, commits |
 | [Testing](documentation/TESTING.md) | Test tiers, check stages, coverage, supported platforms |
+| [Signing](documentation/SIGNING.md) | macOS release code signing and notarization |
 
 ## License
 

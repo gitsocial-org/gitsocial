@@ -12,7 +12,7 @@ GitSocial stores the issues, pull requests, releases, posts and memos of a proje
 
 Nobody can read that data except the people you give the remote to. There is no host in between that indexes it, mines it or trains a model on it. Publishing is a separate step, to a host of your choice, and it is off until you turn it on.
 
-GitSocial stores your data in the format of the [GitMsg](../specs/GITMSG.md) protocol, so it stays compatible with future tools. Even plain `git log --branches='gitmsg/*'` shows every issue, pull request, release, post and memo without GitSocial installed.
+GitSocial stores your data in the format of the [GitMsg](../specs/GITMSG.md) protocol, so it stays compatible with future tools. Even plain `git log --glob='*/gitmsg/*'` shows every issue, pull request, release, post and memo without GitSocial installed.
 
 ## Static Hosting
 
@@ -34,9 +34,9 @@ There is nothing to run, patch or upgrade, and a bucket of static files offers v
 
 Today a project that changes hosts leaves its issues, pull requests and reviews behind, and each of its contributors is asked to sign up again on the new one.
 
-GitSocial lets an organization move a project from one host to another, or keep projects on different hosts, and the history, the reviews and the contributors come along. The issues, pull requests and releases move with the repository, because they are part of it. A review follows each version of its pull request, so it survives a rebase, and a merged pull request records its merge head where any clone can find it after the branch is deleted.
+Your contributors do not have to adopt anything for you to begin, and they keep the workflows they have. `gitsocial import` reads the issues, pull requests and releases of a project on GitHub or GitLab into the `gitmsg/*` branches of your clone, so a project that has lived on a forge for years is in the GitMsg format in one command. The import becomes a sync from then on: the contributors continue to work on the forge, and each later import brings their new work into your clone. `gitsocial mirror` does the import and publishes the result to a bucket in one step, and refreshes the bucket on each later run. From that day the project has a complete copy of its data outside the host, and a way out that is ready before it is needed.
 
-Your contributors do not have to adopt anything for you to begin. `gitsocial import` reads the issues, pull requests and releases of a project on GitHub or GitLab into the `gitmsg/*` branches of your clone, so a project that has lived on a forge for years is in the GitMsg format in one command, and the import becomes a sync from then on. From that day the project has a complete copy of its data outside the host, and a way out that is ready before it is needed.
+GitSocial lets an organization move a project from one host to another, or keep projects on different hosts, and the history, the reviews and the contributors come along. The issues, pull requests and releases move with the repository, because they are part of it. A review follows each version of its pull request, so it survives a rebase, and a merged pull request records its merge head where any clone can find it after the branch is deleted.
 
 A fork can be on GitHub, GitLab or Codeberg, or in a bucket of its own. The maintainer registers the fork once. From then on its pull requests arrive with `gitsocial fetch` and appear next to the project's own, reviewed with the same tool and the same history. A fork in a bucket can be a thin one that borrows the objects of the project it forked, so it does not copy the full history. [REVIEW.md](REVIEW.md) walks through the flows and [S3.md](S3.md#thin-fork-buckets) describes thin forks.
 
