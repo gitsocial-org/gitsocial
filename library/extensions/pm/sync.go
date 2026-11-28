@@ -84,46 +84,46 @@ func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) (
 		Branch:    branch,
 		Type:      itemType,
 		State:     state,
-		Assignees: cache.ToNullString(msg.Header.Fields["assignees"]),
-		Due:       cache.ToNullString(msg.Header.Fields["due"]),
-		StartDate: cache.ToNullString(msg.Header.Fields["start"]),
-		EndDate:   cache.ToNullString(msg.Header.Fields["end"]),
-		Labels:    cache.ToNullString(msg.Header.Fields["labels"]),
+		Assignees: msg.Header.Fields["assignees"],
+		Due:       msg.Header.Fields["due"],
+		StartDate: msg.Header.Fields["start"],
+		EndDate:   msg.Header.Fields["end"],
+		Labels:    msg.Header.Fields["labels"],
 	}
 
 	if milestone := msg.Header.Fields["milestone"]; milestone != "" {
 		ref := protocol.ResolveRefWithDefaults(milestone, repoURL, branch)
 		if ref.Hash != "" {
-			item.MilestoneRepoURL = cache.ToNullString(ref.RepoURL)
-			item.MilestoneHash = cache.ToNullString(ref.Hash)
-			item.MilestoneBranch = cache.ToNullString(ref.Branch)
+			item.MilestoneRepoURL = ref.RepoURL
+			item.MilestoneHash = ref.Hash
+			item.MilestoneBranch = ref.Branch
 		}
 	}
 
 	if sprint := msg.Header.Fields["sprint"]; sprint != "" {
 		ref := protocol.ResolveRefWithDefaults(sprint, repoURL, branch)
 		if ref.Hash != "" {
-			item.SprintRepoURL = cache.ToNullString(ref.RepoURL)
-			item.SprintHash = cache.ToNullString(ref.Hash)
-			item.SprintBranch = cache.ToNullString(ref.Branch)
+			item.SprintRepoURL = ref.RepoURL
+			item.SprintHash = ref.Hash
+			item.SprintBranch = ref.Branch
 		}
 	}
 
 	if parent := msg.Header.Fields["parent"]; parent != "" {
 		ref := protocol.ResolveRefWithDefaults(parent, repoURL, branch)
 		if ref.Hash != "" {
-			item.ParentRepoURL = cache.ToNullString(ref.RepoURL)
-			item.ParentHash = cache.ToNullString(ref.Hash)
-			item.ParentBranch = cache.ToNullString(ref.Branch)
+			item.ParentRepoURL = ref.RepoURL
+			item.ParentHash = ref.Hash
+			item.ParentBranch = ref.Branch
 		}
 	}
 
 	if root := msg.Header.Fields["root"]; root != "" {
 		ref := protocol.ResolveRefWithDefaults(root, repoURL, branch)
 		if ref.Hash != "" {
-			item.RootRepoURL = cache.ToNullString(ref.RepoURL)
-			item.RootHash = cache.ToNullString(ref.Hash)
-			item.RootBranch = cache.ToNullString(ref.Branch)
+			item.RootRepoURL = ref.RepoURL
+			item.RootHash = ref.Hash
+			item.RootBranch = ref.Branch
 		}
 	}
 

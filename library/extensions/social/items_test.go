@@ -186,8 +186,8 @@ func TestSocialItemToPost_withOriginal(t *testing.T) {
 		Branch:          "main",
 		Type:            "comment",
 		OriginalRepoURL: sql.NullString{String: "https://github.com/c/d", Valid: true},
-		OriginalHash:    sql.NullString{String: "post1", Valid: true},
-		OriginalBranch:  sql.NullString{String: "main", Valid: true},
+		OriginalHash:    "post1",
+		OriginalBranch:  "main",
 	}
 	post := SocialItemToPost(item)
 	if post.OriginalPostID == "" {
@@ -201,9 +201,9 @@ func TestSocialItemToPost_withReplyTo(t *testing.T) {
 		Hash:           "reply1",
 		Branch:         "main",
 		Type:           "comment",
-		ReplyToRepoURL: sql.NullString{String: "https://github.com/a/b", Valid: true},
-		ReplyToHash:    sql.NullString{String: "comment1", Valid: true},
-		ReplyToBranch:  sql.NullString{String: "main", Valid: true},
+		ReplyToRepoURL: "https://github.com/a/b",
+		ReplyToHash:    "comment1",
+		ReplyToBranch:  "main",
 	}
 	post := SocialItemToPost(item)
 	if post.ParentCommentID == "" {
@@ -216,7 +216,7 @@ func TestSocialItemToPost_withEditOf(t *testing.T) {
 		Hash:   "edit1",
 		Branch: "main",
 		Type:   "post",
-		EditOf: sql.NullString{String: "#commit:orig123@main", Valid: true},
+		EditOf: "#commit:orig123@main",
 	}
 	post := SocialItemToPost(item)
 	if post.EditOf != "#commit:orig123@main" {
@@ -225,7 +225,7 @@ func TestSocialItemToPost_withEditOf(t *testing.T) {
 }
 
 func TestSocialItemToPost_editOfEmpty(t *testing.T) {
-	item := SocialItem{Hash: "abc", Branch: "main", Type: "post", EditOf: sql.NullString{}}
+	item := SocialItem{Hash: "abc", Branch: "main", Type: "post", EditOf: ""}
 	post := SocialItemToPost(item)
 	if post.EditOf != "" {
 		t.Errorf("EditOf should be empty, got %q", post.EditOf)
@@ -440,8 +440,8 @@ func TestInsertSocialItem_interactionCounts(t *testing.T) {
 		Branch:          itemsTestBranch,
 		Type:            "comment",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("root12345678"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "root12345678",
+		OriginalBranch:  itemsTestBranch,
 	})
 
 	// Verify interaction counts
@@ -548,7 +548,7 @@ func TestGetSocialItems_filterByType(t *testing.T) {
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ1_1234567", Branch: itemsTestBranch, Type: "post"})
 	insertItemsTestCommit(t, itemsTestRepoURL, "typ2_1234567")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ2_1234567", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("typ1_1234567"), OriginalBranch: cache.ToNullString(itemsTestBranch)})
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "typ1_1234567", OriginalBranch: itemsTestBranch})
 
 	items, err := getSocialItems(socialQuery{Types: []string{"post"}, RepoURL: itemsTestRepoURL})
 	if err != nil {
@@ -659,11 +659,11 @@ func TestGetThread(t *testing.T) {
 		Branch:          itemsTestBranch,
 		Type:            "comment",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("thrd_root123"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL:  cache.ToNullString(itemsTestRepoURL),
-		ReplyToHash:     cache.ToNullString("thrd_root123"),
-		ReplyToBranch:   cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "thrd_root123",
+		OriginalBranch:  itemsTestBranch,
+		ReplyToRepoURL:  itemsTestRepoURL,
+		ReplyToHash:     "thrd_root123",
+		ReplyToBranch:   itemsTestBranch,
 	})
 
 	items, err := getThread(itemsTestRepoURL, "thrd_root123", itemsTestBranch, "", nil)
@@ -688,11 +688,11 @@ func TestGetParentChain(t *testing.T) {
 		Branch:          itemsTestBranch,
 		Type:            "comment",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("pc_root12345"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL:  cache.ToNullString(itemsTestRepoURL),
-		ReplyToHash:     cache.ToNullString("pc_root12345"),
-		ReplyToBranch:   cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "pc_root12345",
+		OriginalBranch:  itemsTestBranch,
+		ReplyToRepoURL:  itemsTestRepoURL,
+		ReplyToHash:     "pc_root12345",
+		ReplyToBranch:   itemsTestBranch,
 	})
 
 	insertItemsTestCommit(t, itemsTestRepoURL, "pc_grch12345")
@@ -702,11 +702,11 @@ func TestGetParentChain(t *testing.T) {
 		Branch:          itemsTestBranch,
 		Type:            "comment",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("pc_root12345"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL:  cache.ToNullString(itemsTestRepoURL),
-		ReplyToHash:     cache.ToNullString("pc_chld12345"),
-		ReplyToBranch:   cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "pc_root12345",
+		OriginalBranch:  itemsTestBranch,
+		ReplyToRepoURL:  itemsTestRepoURL,
+		ReplyToHash:     "pc_chld12345",
+		ReplyToBranch:   itemsTestBranch,
 	})
 
 	parents, err := getParentChain(itemsTestRepoURL, "pc_grch12345", itemsTestBranch, "")
@@ -738,14 +738,14 @@ func TestRefreshInteractionCounts_withInteractions(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "ric_cmnt1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "ric_cmnt1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("ric_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
 	})
 
 	// Add repost
 	insertItemsTestCommit(t, itemsTestRepoURL, "ric_rpst1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "ric_rpst1234", Branch: itemsTestBranch, Type: "repost",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("ric_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
 	})
 
 	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "ric_root1234", itemsTestBranch)
@@ -913,8 +913,8 @@ func TestInsertSocialItem_repostInteraction(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpi_rpst1234", Branch: itemsTestBranch, Type: "repost",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("rpi_root1234"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "rpi_root1234",
+		OriginalBranch:  itemsTestBranch,
 	})
 	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "rpi_root1234", itemsTestBranch)
 	if err != nil {
@@ -933,8 +933,8 @@ func TestInsertSocialItem_quoteInteraction(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qti_quot1234", Branch: itemsTestBranch, Type: "quote",
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
-		OriginalHash:    cache.ToNullString("qti_root1234"),
-		OriginalBranch:  cache.ToNullString(itemsTestBranch),
+		OriginalHash:    "qti_root1234",
+		OriginalBranch:  itemsTestBranch,
 	})
 	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "qti_root1234", itemsTestBranch)
 	if err != nil {
@@ -953,14 +953,14 @@ func TestInsertSocialItem_replyToDifferentFromOriginal(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "rtd_cmnt1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("rtd_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("rtd_root1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rtd_nest1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_nest1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("rtd_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("rtd_cmnt1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_cmnt1234", ReplyToBranch: itemsTestBranch,
 	})
 	// Check comment1 got incremented (reply_to != original)
 	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "rtd_cmnt1234", itemsTestBranch)
@@ -977,20 +977,20 @@ func TestUpdateAncestorInteractions_deepChain(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("anc_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("anc_root1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c2__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c2__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("anc_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("anc_c1__1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c3__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c3__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("anc_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("anc_c2__1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c2__1234", ReplyToBranch: itemsTestBranch,
 	})
 	// c1 should have been incremented by ancestor walk from c3
 	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "anc_c1__1234", itemsTestBranch)
@@ -1195,8 +1195,8 @@ func TestGetThread_withWorkspaceURL(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "tw_cmnt12345")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "tw_cmnt12345", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("tw_root12345"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("tw_root12345"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "tw_root12345", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "tw_root12345", ReplyToBranch: itemsTestBranch,
 	})
 
 	items, err := getThread(itemsTestRepoURL, "tw_root12345", itemsTestBranch, wsURL, nil)
@@ -1289,14 +1289,14 @@ func TestInsertSocialItem_repostAncestorInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpa_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("rpa_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("rpa_root1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpa_rp__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_rp__1234", Branch: itemsTestBranch, Type: "repost",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("rpa_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("rpa_c1__1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "rpa_root1234", itemsTestBranch)
 	if counts.Reposts < 1 {
@@ -1312,14 +1312,14 @@ func TestInsertSocialItem_quoteAncestorInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "qta_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("qta_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("qta_root1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "qta_qt__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_qt__1234", Branch: itemsTestBranch, Type: "quote",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: cache.ToNullString("qta_root1234"), OriginalBranch: cache.ToNullString(itemsTestBranch),
-		ReplyToRepoURL: cache.ToNullString(itemsTestRepoURL), ReplyToHash: cache.ToNullString("qta_c1__1234"), ReplyToBranch: cache.ToNullString(itemsTestBranch),
+		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
+		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "qta_root1234", itemsTestBranch)
 	if counts.Quotes < 1 {

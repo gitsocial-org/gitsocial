@@ -58,7 +58,7 @@ func resolveItem(workdir, itemID string) *SocialItem {
 			origParsed := protocol.ParseRef(normalizedRef)
 			if origParsed.Value != "" {
 				item.OriginalRepoURL = sql.NullString{String: origParsed.Repository, Valid: true}
-				item.OriginalHash = sql.NullString{String: origParsed.Value, Valid: true}
+				item.OriginalHash = origParsed.Value
 			}
 		}
 		return item
@@ -164,14 +164,10 @@ func createInteraction(workdir string, interactionType PostType, targetPostID, c
 
 	if isNested {
 		// GITSOCIAL.md 1.3: original names the thread's first post, not the parent comment.
-		if !targetItem.OriginalRepoURL.Valid || !targetItem.OriginalHash.Valid {
+		if !targetItem.OriginalRepoURL.Valid || targetItem.OriginalHash == "" {
 			return failure[Post]("INVALID_TARGET", "the target comment has no root post reference")
 		}
-		origBranch := ""
-		if targetItem.OriginalBranch.Valid {
-			origBranch = targetItem.OriginalBranch.String
-		}
-		originalID := protocol.CreateRef(protocol.RefTypeCommit, targetItem.OriginalHash.String, targetItem.OriginalRepoURL.String, origBranch)
+		originalID := protocol.CreateRef(protocol.RefTypeCommit, targetItem.OriginalHash, targetItem.OriginalRepoURL.String, targetItem.OriginalBranch)
 		originalItem := resolveItem(workdir, originalID)
 		if originalItem == nil {
 			return failure[Post]("NOT_FOUND", "root post of the comment thread not found")
@@ -238,11 +234,11 @@ func createInteraction(workdir string, interactionType PostType, targetPostID, c
 		Branch:          branch,
 		Type:            string(interactionType),
 		OriginalRepoURL: cache.ToNullString(originalRepoURL),
-		OriginalHash:    cache.ToNullString(originalHash),
-		OriginalBranch:  cache.ToNullString(originalBranch),
-		ReplyToRepoURL:  cache.ToNullString(replyToRepoURL),
-		ReplyToHash:     cache.ToNullString(replyToHash),
-		ReplyToBranch:   cache.ToNullString(replyToBranch),
+		OriginalHash:    originalHash,
+		OriginalBranch:  originalBranch,
+		ReplyToRepoURL:  replyToRepoURL,
+		ReplyToHash:     replyToHash,
+		ReplyToBranch:   replyToBranch,
 	}, message, author, now)
 
 	return success(Post{
@@ -319,17 +315,17 @@ func addThreadFields(fields map[string]string, item *SocialItem, workspaceURL st
 	if ref := localItemRef(item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch, workspaceURL); ref != "" {
 		fields["original"] = ref
 	}
-	if ref := localItemRef(item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch, workspaceURL); ref != "" {
+	if ref := localItemRef(cache.ToNullString(item.ReplyToRepoURL), item.ReplyToHash, item.ReplyToBranch, workspaceURL); ref != "" {
 		fields["reply-to"] = ref
 	}
 }
 
 // localItemRef builds a ref from an item's stored key, relative to the workspace.
-func localItemRef(repoURL, hash, branch sql.NullString, workspaceURL string) string {
-	if !repoURL.Valid || !hash.Valid || hash.String == "" {
+func localItemRef(repoURL sql.NullString, hash, branch, workspaceURL string) string {
+	if !repoURL.Valid || hash == "" {
 		return ""
 	}
-	ref := protocol.CreateRef(protocol.RefTypeCommit, hash.String, repoURL.String, branch.String)
+	ref := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL.String, branch)
 	return protocol.LocalizeRef(ref, workspaceURL)
 }
 

@@ -106,12 +106,13 @@ func getNotifications(workdir string, filter notificationFilter) ([]Notification
 		for rows.Next() {
 			var row notificationRow
 			var message, originalMessage, ts, targetMessage sql.NullString
+			var originalHash, originalBranch, replyToRepoURL, replyToHash, replyToBranch sql.NullString
 			var isVirtual int
 			var isRead int
 			err := rows.Scan(
 				&row.item.RepoURL, &row.item.Hash, &row.item.Branch, &row.item.Type,
-				&row.item.OriginalRepoURL, &row.item.OriginalHash, &row.item.OriginalBranch,
-				&row.item.ReplyToRepoURL, &row.item.ReplyToHash, &row.item.ReplyToBranch,
+				&row.item.OriginalRepoURL, &originalHash, &originalBranch,
+				&replyToRepoURL, &replyToHash, &replyToBranch,
 				&message, &originalMessage, &row.item.AuthorName, &row.item.AuthorEmail, &ts,
 				&isVirtual,
 				&row.item.Comments, &row.item.Reposts, &row.item.Quotes, &isRead, &targetMessage,
@@ -119,6 +120,8 @@ func getNotifications(workdir string, filter notificationFilter) ([]Notification
 			if err != nil {
 				return nil, err
 			}
+			row.item.OriginalHash, row.item.OriginalBranch = originalHash.String, originalBranch.String
+			row.item.ReplyToRepoURL, row.item.ReplyToHash, row.item.ReplyToBranch = replyToRepoURL.String, replyToHash.String, replyToBranch.String
 			if message.Valid {
 				row.item.Content = protocol.ExtractCleanContent(message.String)
 				row.item.OriginalExtension, row.item.OriginalType = extractOriginalExtType(message.String)
@@ -147,8 +150,8 @@ func getNotifications(workdir string, filter notificationFilter) ([]Notification
 	for _, row := range items {
 		post := SocialItemToPost(row.item)
 		targetID := ""
-		if row.item.OriginalRepoURL.Valid && row.item.OriginalHash.Valid {
-			targetID = row.item.OriginalRepoURL.String + "#commit:" + row.item.OriginalHash.String
+		if row.item.OriginalRepoURL.Valid && row.item.OriginalHash != "" {
+			targetID = row.item.OriginalRepoURL.String + "#commit:" + row.item.OriginalHash
 		}
 		notifications = append(notifications, Notification{
 			ID:              post.ID,

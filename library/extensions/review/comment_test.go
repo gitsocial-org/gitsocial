@@ -16,7 +16,7 @@ func TestGetCommentsByKey_feedbackNoComments(t *testing.T) {
 	hash := "fc0e12345678"
 	insertReviewTestCommit(t, repoURL, hash)
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		ReviewStateField: cache.ToNullString("approved")})
+		ReviewStateField: "approved"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + reviewTestBranch
 	res := GetCommentsByKey(repoURL, hash, refStr)
@@ -57,7 +57,7 @@ func TestGetCommentsByKey_feedbackWithComments(t *testing.T) {
 	socialBranch := "gitmsg/social"
 	insertReviewTestCommit(t, repoURL, fbHash)
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		ReviewStateField: cache.ToNullString("approved")})
+		ReviewStateField: "approved"})
 
 	commentHash := "fc3e32345678"
 	cache.InsertCommits([]cache.Commit{{
@@ -68,8 +68,8 @@ func TestGetCommentsByKey_feedbackWithComments(t *testing.T) {
 	social.InsertSocialItem(social.SocialItem{
 		RepoURL: repoURL, Hash: commentHash, Branch: socialBranch, Type: "comment",
 		OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
-		OriginalHash:    sql.NullString{String: fbHash, Valid: true},
-		OriginalBranch:  sql.NullString{String: reviewTestBranch, Valid: true},
+		OriginalHash:    fbHash,
+		OriginalBranch:  reviewTestBranch,
 	})
 
 	refStr := repoURL + "#commit:" + fbHash + "@" + reviewTestBranch

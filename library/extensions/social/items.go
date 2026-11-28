@@ -19,11 +19,11 @@ type SocialItem struct {
 	Hash            string
 	Type            string
 	OriginalRepoURL sql.NullString
-	OriginalHash    sql.NullString
-	OriginalBranch  sql.NullString
-	ReplyToRepoURL  sql.NullString
-	ReplyToHash     sql.NullString
-	ReplyToBranch   sql.NullString
+	OriginalHash    string
+	OriginalBranch  string
+	ReplyToRepoURL  string
+	ReplyToHash     string
+	ReplyToBranch   string
 	// Derived from core_commits via JOIN
 	Origin      *protocol.Origin
 	Branch      string
@@ -37,7 +37,7 @@ type SocialItem struct {
 	EditHash         string
 	EditBranch       string
 	Timestamp        time.Time
-	EditOf           sql.NullString
+	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
 	HasProposedEdits bool
@@ -207,8 +207,8 @@ const socialItemUpsert = `
 func socialItemArgs(item SocialItem) []interface{} {
 	return []interface{}{
 		item.RepoURL, item.Hash, item.Branch, item.Type,
-		item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch,
-		item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch,
+		item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch),
+		cache.ToNullString(item.ReplyToRepoURL), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch),
 	}
 }
 
@@ -432,8 +432,8 @@ func interactionTargets(db *sql.DB, item SocialItem) []itemKey {
 		}
 	}
 	add([]itemKey{{item.RepoURL, item.Hash, item.Branch}})
-	add(threadTargets(db, nullKey(item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch),
-		nullKey(item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch)))
+	add(threadTargets(db, nullKey(item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch)),
+		nullKey(cache.ToNullString(item.ReplyToRepoURL), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch))))
 	if canonical, ok := canonicalOf(db, itemKey{item.RepoURL, item.Hash, item.Branch}); ok {
 		original, replyTo := itemRefs(db, canonical)
 		add(threadTargets(db, original, replyTo))
@@ -791,14 +791,14 @@ func getEditHistory(repoURL, hash, branch string, workspaceURL string) ([]Social
 			AuthorEmail:     v.AuthorEmail,
 			Timestamp:       v.Timestamp,
 			IsRetracted:     v.IsRetracted,
-			EditOf:          sql.NullString{String: v.EditOf, Valid: v.EditOf != ""},
+			EditOf:          v.EditOf,
 			Labels:          v.Labels,
 			OriginalRepoURL: sql.NullString{String: originalRepoURL, Valid: originalRepoURL != ""},
-			OriginalHash:    sql.NullString{String: originalHash, Valid: originalHash != ""},
-			OriginalBranch:  sql.NullString{String: originalBranch, Valid: originalBranch != ""},
-			ReplyToRepoURL:  sql.NullString{String: replyToRepoURL, Valid: replyToRepoURL != ""},
-			ReplyToHash:     sql.NullString{String: replyToHash, Valid: replyToHash != ""},
-			ReplyToBranch:   sql.NullString{String: replyToBranch, Valid: replyToBranch != ""},
+			OriginalHash:    originalHash,
+			OriginalBranch:  originalBranch,
+			ReplyToRepoURL:  replyToRepoURL,
+			ReplyToHash:     replyToHash,
+			ReplyToBranch:   replyToBranch,
 		})
 	}
 	return items, nil
@@ -876,15 +876,15 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	var item SocialItem
 	var ts, message, originalMessage, staleSince, editorName, editorEmail sql.NullString
 	var editRepoURL, editHash, editBranch sql.NullString
-	var labelsStr sql.NullString
+	var labelsStr, originalHash, originalBranch, replyToRepoURL, replyToHash, replyToBranch, editOf sql.NullString
 	var isVirtual, isRetracted, hasEdits, followsWorkspace, hasProposed int
 	dest := append(make([]any, 0, 32+len(extra)),
 		&item.RepoURL, &item.Hash, &item.Branch,
 		&item.AuthorName, &item.AuthorEmail, &message, &originalMessage, &ts,
 		&item.Type,
-		&item.OriginalRepoURL, &item.OriginalHash, &item.OriginalBranch,
-		&item.ReplyToRepoURL, &item.ReplyToHash, &item.ReplyToBranch,
-		&item.EditOf, &item.Comments, &item.Reposts, &item.Quotes,
+		&item.OriginalRepoURL, &originalHash, &originalBranch,
+		&replyToRepoURL, &replyToHash, &replyToBranch,
+		&editOf, &item.Comments, &item.Reposts, &item.Quotes,
 		&isVirtual, &isRetracted, &hasEdits, &staleSince,
 		&editorName, &editorEmail,
 		&editRepoURL, &editHash, &editBranch,
@@ -895,6 +895,8 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	if err := s.Scan(append(dest, extra...)...); err != nil {
 		return nil, err
 	}
+	item.OriginalHash, item.OriginalBranch, item.EditOf = originalHash.String, originalBranch.String, editOf.String
+	item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch = replyToRepoURL.String, replyToHash.String, replyToBranch.String
 	if message.Valid {
 		item.Content = protocol.ExtractCleanContent(message.String)
 		item.OriginalExtension, item.OriginalType = extractOriginalExtType(message.String)
@@ -943,26 +945,13 @@ func SocialItemToPost(item SocialItem) Post {
 	}
 
 	originalPostID := ""
-	if item.OriginalRepoURL.Valid && item.OriginalHash.Valid {
-		origBranch := ""
-		if item.OriginalBranch.Valid {
-			origBranch = item.OriginalBranch.String
-		}
-		originalPostID = protocol.CreateRef(protocol.RefTypeCommit, item.OriginalHash.String, item.OriginalRepoURL.String, origBranch)
+	if item.OriginalRepoURL.Valid && item.OriginalHash != "" {
+		originalPostID = protocol.CreateRef(protocol.RefTypeCommit, item.OriginalHash, item.OriginalRepoURL.String, item.OriginalBranch)
 	}
 
 	parentCommentID := ""
-	if item.ReplyToRepoURL.Valid && item.ReplyToHash.Valid {
-		replyBranch := ""
-		if item.ReplyToBranch.Valid {
-			replyBranch = item.ReplyToBranch.String
-		}
-		parentCommentID = protocol.CreateRef(protocol.RefTypeCommit, item.ReplyToHash.String, item.ReplyToRepoURL.String, replyBranch)
-	}
-
-	editOf := ""
-	if item.EditOf.Valid {
-		editOf = item.EditOf.String
+	if item.ReplyToRepoURL != "" && item.ReplyToHash != "" {
+		parentCommentID = protocol.CreateRef(protocol.RefTypeCommit, item.ReplyToHash, item.ReplyToRepoURL, item.ReplyToBranch)
 	}
 
 	content := strings.ReplaceAll(item.Content, "\r", "")
@@ -982,7 +971,7 @@ func SocialItemToPost(item SocialItem) Post {
 		CleanContent:      content,
 		OriginalPostID:    originalPostID,
 		ParentCommentID:   parentCommentID,
-		EditOf:            editOf,
+		EditOf:            item.EditOf,
 		EditorName:        item.EditorName,
 		EditorEmail:       item.EditorEmail,
 		EditRepoURL:       item.EditRepoURL,

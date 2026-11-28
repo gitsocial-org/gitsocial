@@ -113,7 +113,7 @@ func setRecordArtifactURL(workdir, version, baseURL string) (bool, error) {
 	if item == nil {
 		return false, nil
 	}
-	if item.ArtifactURL.String != "" {
+	if item.ArtifactURL != "" {
 		return false, nil
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)

@@ -619,8 +619,8 @@ func TestGetPostsIntegration(t *testing.T) {
 		}})
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: workspaceURL, Hash: commentHash, Branch: branch, Type: "comment",
-			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: cache.ToNullString(rootHash), OriginalBranch: cache.ToNullString(branch),
-			ReplyToRepoURL: cache.ToNullString(workspaceURL), ReplyToHash: cache.ToNullString(rootHash), ReplyToBranch: cache.ToNullString(branch),
+			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: rootHash, OriginalBranch: branch,
+			ReplyToRepoURL: workspaceURL, ReplyToHash: rootHash, ReplyToBranch: branch,
 		})
 
 		rootRef := workspaceURL + "#commit:" + rootHash + "@" + branch
@@ -994,8 +994,8 @@ func TestCommentOps(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: wsURL, Hash: commentHash, Branch: branch, Type: "comment",
 			OriginalRepoURL: cache.ToNullString("https://github.com/ghost/repo"),
-			OriginalHash:    cache.ToNullString("aabbccddeeff"),
-			OriginalBranch:  cache.ToNullString("main"),
+			OriginalHash:    "aabbccddeeff",
+			OriginalBranch:  "main",
 		})
 		commentRef := protocol.CreateRef(protocol.RefTypeCommit, commentHash, wsURL, branch)
 		result := CreateComment(workdir, commentRef, "Reply to nested", nil)
@@ -1032,8 +1032,8 @@ func TestCommentOps(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: wsURL, Hash: nestedHash, Branch: branch, Type: "comment",
 			OriginalRepoURL: cache.ToNullString(wsURL),
-			OriginalHash:    cache.ToNullString(rootHash),
-			OriginalBranch:  cache.ToNullString(branch),
+			OriginalHash:    rootHash,
+			OriginalBranch:  branch,
 		})
 		nestedRef := protocol.CreateRef(protocol.RefTypeCommit, nestedHash, wsURL, branch)
 		result := CreateComment(workdir, nestedRef, "Reply to nested-of-comment", nil)
@@ -2751,8 +2751,8 @@ func TestNotificationIntegration(t *testing.T) {
 			_ = InsertSocialItem(SocialItem{
 				RepoURL: extRepo, Hash: hash, Branch: "main", Type: "comment",
 				OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
-				OriginalHash:    sql.NullString{String: parsed.Value, Valid: true},
-				OriginalBranch:  sql.NullString{String: branch, Valid: true},
+				OriginalHash:    parsed.Value,
+				OriginalBranch:  branch,
 			})
 		}
 		notifs, err := getNotifications(workdir, notificationFilter{Limit: 2})
@@ -2868,8 +2868,8 @@ func TestNotificationIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
 			OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
-			OriginalHash:    sql.NullString{String: parsed.Value, Valid: true},
-			OriginalBranch:  sql.NullString{String: branch, Valid: true},
+			OriginalHash:    parsed.Value,
+			OriginalBranch:  branch,
 		})
 		_ = insertFollower("https://github.com/prov/follower", workspaceURL, "list1", "", time.Now())
 		p := &notificationProvider{}
@@ -2995,8 +2995,8 @@ func TestNotificationIntegration(t *testing.T) {
 			_ = InsertSocialItem(SocialItem{
 				RepoURL: extRepo, Hash: hash, Branch: "main", Type: "comment",
 				OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
-				OriginalHash:    sql.NullString{String: parsed.Value, Valid: true},
-				OriginalBranch:  sql.NullString{String: branch, Valid: true},
+				OriginalHash:    parsed.Value,
+				OriginalBranch:  branch,
 			})
 		}
 		// Also add a follower
@@ -3078,8 +3078,8 @@ func TestNotificationIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
 			OriginalRepoURL: cache.ToNullString(wsURL),
-			OriginalHash:    cache.ToNullString(postHash),
-			OriginalBranch:  cache.ToNullString(branch),
+			OriginalHash:    postHash,
+			OriginalBranch:  branch,
 		})
 		count, err := unreadOf(&notificationProvider{}, workdir)
 		if err != nil {
@@ -3112,8 +3112,8 @@ func TestNotificationIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
 			OriginalRepoURL: cache.ToNullString(wsURL),
-			OriginalHash:    cache.ToNullString(postHash),
-			OriginalBranch:  cache.ToNullString(branch),
+			OriginalHash:    postHash,
+			OriginalBranch:  branch,
 		})
 		// Also add a follower
 		_ = insertFollower(extRepo, wsURL, "", "", time.Now())
@@ -3146,8 +3146,8 @@ func TestNotificationIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
 			OriginalRepoURL: cache.ToNullString(wsURL),
-			OriginalHash:    cache.ToNullString(postHash),
-			OriginalBranch:  cache.ToNullString(branch),
+			OriginalHash:    postHash,
+			OriginalBranch:  branch,
 		})
 		// Mark all as read first
 		_ = notifications.MarkAllAsRead(workdir)
@@ -3368,8 +3368,8 @@ func setupExternalInteraction(t *testing.T, workdir, interactionType string) (ex
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: externalRepo, Hash: externalHash, Branch: "main", Type: interactionType,
 		OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
-		OriginalHash:    sql.NullString{String: parsed.Value, Valid: true},
-		OriginalBranch:  sql.NullString{String: branch, Valid: true},
+		OriginalHash:    parsed.Value,
+		OriginalBranch:  branch,
 	})
 	return
 }
@@ -3436,7 +3436,7 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 	processWorkspaceBatch(commits, repoURL, branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
-		err := db.QueryRow(`SELECT type, original_hash, reply_to_hash FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
+		err := db.QueryRow(`SELECT type, COALESCE(original_hash, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, "aaa012345678", branch).Scan(
 			&s.Type, &s.OriginalHash, &s.ReplyToHash)
 		return s, err
@@ -3447,10 +3447,10 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 	if item.Type != "comment" {
 		t.Errorf("Type = %q", item.Type)
 	}
-	if !item.OriginalHash.Valid {
+	if item.OriginalHash == "" {
 		t.Error("OriginalHash should be valid")
 	}
-	if !item.ReplyToHash.Valid {
+	if item.ReplyToHash == "" {
 		t.Error("ReplyToHash should be valid")
 	}
 }
@@ -3819,14 +3819,14 @@ func TestProcessWorkspaceBatch_originalNoBranch(t *testing.T) {
 	}}
 	processWorkspaceBatch(commits, repoURL, branch)
 	// Verify the social item was created with branch defaulted to current branch
-	item, _ := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
-		var s SocialItem
+	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
+		var value sql.NullString
 		err := db.QueryRow(`SELECT original_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
-			repoURL, "onb_112233445").Scan(&s.OriginalBranch)
-		return s, err
+			repoURL, "onb_112233445").Scan(&value)
+		return value, err
 	})
-	if item.OriginalBranch.Valid && item.OriginalBranch.String != branch {
-		t.Errorf("OriginalBranch = %q, want %q", item.OriginalBranch.String, branch)
+	if stored.Valid && stored.String != branch {
+		t.Errorf("original_branch = %+v, want NULL or %q", stored, branch)
 	}
 }
 
@@ -3850,14 +3850,14 @@ func TestProcessWorkspaceBatch_replyToNoBranch(t *testing.T) {
 		Message: content, Timestamp: time.Now(),
 	}}
 	processWorkspaceBatch(commits, repoURL, branch)
-	item, _ := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
-		var s SocialItem
+	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
+		var value sql.NullString
 		err := db.QueryRow(`SELECT reply_to_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
-			repoURL, "rnb_112233445").Scan(&s.ReplyToBranch)
-		return s, err
+			repoURL, "rnb_112233445").Scan(&value)
+		return value, err
 	})
-	if item.ReplyToBranch.Valid && item.ReplyToBranch.String != branch {
-		t.Errorf("ReplyToBranch = %q, want %q", item.ReplyToBranch.String, branch)
+	if stored.Valid && stored.String != branch {
+		t.Errorf("reply_to_branch = %+v, want NULL or %q", stored, branch)
 	}
 }
 
@@ -3880,14 +3880,14 @@ func TestProcessSocialCommit_originalNoBranch(t *testing.T) {
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: "pso_112233445", Author: "Test", Email: "t@t.com", Message: content, Timestamp: time.Now()}
 	processSocialCommit(gc, msg, repoURL, branch)
-	item, _ := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
-		var s SocialItem
+	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
+		var value sql.NullString
 		err := db.QueryRow(`SELECT original_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
-			repoURL, "pso_112233445").Scan(&s.OriginalBranch)
-		return s, err
+			repoURL, "pso_112233445").Scan(&value)
+		return value, err
 	})
-	if item.OriginalBranch.Valid && item.OriginalBranch.String != branch {
-		t.Errorf("OriginalBranch = %q, want %q", item.OriginalBranch.String, branch)
+	if stored.Valid && stored.String != branch {
+		t.Errorf("original_branch = %+v, want NULL or %q", stored, branch)
 	}
 }
 
@@ -3909,14 +3909,14 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: "psr_112233445", Author: "Test", Email: "t@t.com", Message: content, Timestamp: time.Now()}
 	processSocialCommit(gc, msg, repoURL, branch)
-	item, _ := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
-		var s SocialItem
+	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
+		var value sql.NullString
 		err := db.QueryRow(`SELECT reply_to_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
-			repoURL, "psr_112233445").Scan(&s.ReplyToBranch)
-		return s, err
+			repoURL, "psr_112233445").Scan(&value)
+		return value, err
 	})
-	if item.ReplyToBranch.Valid && item.ReplyToBranch.String != branch {
-		t.Errorf("ReplyToBranch = %q, want %q", item.ReplyToBranch.String, branch)
+	if stored.Valid && stored.String != branch {
+		t.Errorf("reply_to_branch = %+v, want NULL or %q", stored, branch)
 	}
 }
 
@@ -3986,11 +3986,11 @@ func TestGetThread_withReplies(t *testing.T) {
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: repoURL, Hash: childHash, Branch: branch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(rootHash),
-		OriginalBranch:  cache.ToNullString(branch),
-		ReplyToRepoURL:  cache.ToNullString(repoURL),
-		ReplyToHash:     cache.ToNullString(rootHash),
-		ReplyToBranch:   cache.ToNullString(branch),
+		OriginalHash:    rootHash,
+		OriginalBranch:  branch,
+		ReplyToRepoURL:  repoURL,
+		ReplyToHash:     rootHash,
+		ReplyToBranch:   branch,
 	})
 	items, err := getThread(repoURL, rootHash, branch, "", nil)
 	if err != nil {
@@ -4016,11 +4016,11 @@ func TestGetParentChain_withParent(t *testing.T) {
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: repoURL, Hash: childHash, Branch: branch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(parentHash),
-		OriginalBranch:  cache.ToNullString(branch),
-		ReplyToRepoURL:  cache.ToNullString(repoURL),
-		ReplyToHash:     cache.ToNullString(parentHash),
-		ReplyToBranch:   cache.ToNullString(branch),
+		OriginalHash:    parentHash,
+		OriginalBranch:  branch,
+		ReplyToRepoURL:  repoURL,
+		ReplyToHash:     parentHash,
+		ReplyToBranch:   branch,
 	})
 	parents, err := getParentChain(repoURL, childHash, branch, "")
 	if err != nil {
@@ -4124,21 +4124,21 @@ func TestUpdateAncestorInteractions_nestedChain(t *testing.T) {
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: repoURL, Hash: midHash, Branch: branch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(rootHash),
-		OriginalBranch:  cache.ToNullString(branch),
-		ReplyToRepoURL:  cache.ToNullString(repoURL),
-		ReplyToHash:     cache.ToNullString(rootHash),
-		ReplyToBranch:   cache.ToNullString(branch),
+		OriginalHash:    rootHash,
+		OriginalBranch:  branch,
+		ReplyToRepoURL:  repoURL,
+		ReplyToHash:     rootHash,
+		ReplyToBranch:   branch,
 	})
 	// Leaf comment replying to mid, original is root
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: repoURL, Hash: leafHash, Branch: branch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(rootHash),
-		OriginalBranch:  cache.ToNullString(branch),
-		ReplyToRepoURL:  cache.ToNullString(repoURL),
-		ReplyToHash:     cache.ToNullString(midHash),
-		ReplyToBranch:   cache.ToNullString(branch),
+		OriginalHash:    rootHash,
+		OriginalBranch:  branch,
+		ReplyToRepoURL:  repoURL,
+		ReplyToHash:     midHash,
+		ReplyToBranch:   branch,
 	})
 	// Check that mid has comment count from leaf
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -4167,11 +4167,11 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 	_ = InsertSocialItem(SocialItem{
 		RepoURL: repoURL, Hash: commentHash, Branch: branch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(postHash),
-		OriginalBranch:  cache.ToNullString(branch),
-		ReplyToRepoURL:  cache.ToNullString(repoURL),
-		ReplyToHash:     cache.ToNullString(postHash),
-		ReplyToBranch:   cache.ToNullString(branch),
+		OriginalHash:    postHash,
+		OriginalBranch:  branch,
+		ReplyToRepoURL:  repoURL,
+		ReplyToHash:     postHash,
+		ReplyToBranch:   branch,
 	})
 	countFor := func() int {
 		c, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {

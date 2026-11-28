@@ -50,7 +50,7 @@ func TestGetReleaseComments_noComments(t *testing.T) {
 	hash := "c0e0a0123456"
 	branch := "gitmsg/release"
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v1.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
 	res := GetReleaseComments(refStr, repoURL)
@@ -70,7 +70,7 @@ func TestGetReleaseComments_withComments(t *testing.T) {
 	socialBranch := "gitmsg/social"
 
 	insertReleaseTestCommit(t, repoURL, releaseHash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: releaseHash, Branch: branch, Tag: cache.ToNullString("v1.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: releaseHash, Branch: branch, Tag: "v1.0.0"})
 
 	commentHash := "c0e2a0123456"
 	cache.InsertCommits([]cache.Commit{{
@@ -88,8 +88,8 @@ func TestGetReleaseComments_withComments(t *testing.T) {
 		Branch:          socialBranch,
 		Type:            "comment",
 		OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
-		OriginalHash:    sql.NullString{String: releaseHash, Valid: true},
-		OriginalBranch:  sql.NullString{String: branch, Valid: true},
+		OriginalHash:    releaseHash,
+		OriginalBranch:  branch,
 	})
 
 	refStr := repoURL + "#commit:" + releaseHash + "@" + branch

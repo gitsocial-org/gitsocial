@@ -21,13 +21,13 @@ type MemoItem struct {
 	Hash        string
 	Branch      string
 	Type        string
-	Labels      sql.NullString
+	Labels      string
 	Origin      *protocol.Origin
 	Content     string
 	AuthorName  string
 	AuthorEmail string
 	Timestamp   time.Time
-	EditOf      sql.NullString
+	EditOf      string
 	IsRetracted bool
 	IsEdited    bool
 	IsVirtual   bool
@@ -360,8 +360,8 @@ func MemoItemToMemo(item MemoItem, workspaceURL string, inheritedURLs []string) 
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	var labels []string
-	if item.Labels.Valid && item.Labels.String != "" {
-		for _, l := range strings.Split(item.Labels.String, ",") {
+	if item.Labels != "" {
+		for _, l := range strings.Split(item.Labels, ",") {
 			l = strings.TrimSpace(l)
 			if l != "" {
 				labels = append(labels, l)
@@ -390,17 +390,18 @@ func MemoItemToMemo(item MemoItem, workspaceURL string, inheritedURLs []string) 
 // scanResolvedRow scans a baseSelectFromView row (single- or multi-row query).
 func scanResolvedRow(s cache.RowScanner) (*MemoItem, error) {
 	var item MemoItem
-	var ts, message, originalMessage, staleSince sql.NullString
+	var ts, message, originalMessage, staleSince, labels, editOf sql.NullString
 	var isVirtual, isRetracted, hasEdits int
 	err := s.Scan(
 		&item.RepoURL, &item.Hash, &item.Branch,
 		&item.AuthorName, &item.AuthorEmail, &message, &originalMessage, &ts,
-		&item.Type, &item.Labels,
-		&item.EditOf, &isVirtual, &isRetracted, &hasEdits, &staleSince,
+		&item.Type, &labels,
+		&editOf, &isVirtual, &isRetracted, &hasEdits, &staleSince,
 	)
 	if err != nil {
 		return nil, err
 	}
+	item.Labels, item.EditOf = labels.String, editOf.String
 	populateFromMessage(&item, message, originalMessage, ts)
 	item.IsVirtual = isVirtual == 1
 	item.IsRetracted = isRetracted == 1

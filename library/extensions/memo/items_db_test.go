@@ -72,7 +72,7 @@ func TestMemoCommentNotifications_excludesStaleComment(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: cache.ToNullString(memo), OriginalBranch: cache.ToNullString(MemoBranch)}); err != nil {
+		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	if got, err := getMemoCommentNotifications("me@x.com", notifications.Filter{}); err != nil || len(got) != 1 {

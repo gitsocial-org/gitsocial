@@ -82,7 +82,7 @@ func TestLevel_defaultAddsNothing(t *testing.T) {
 		activityCommit(other, "ac0000000003", "gitmsg/social", "b@example.com", 20, "A comment", ""),
 	)
 	if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: "ac0000000003", Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: cache.ToNullString("ac0000000001"), OriginalBranch: cache.ToNullString("gitmsg/social")}); err != nil {
+		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: "ac0000000001", OriginalBranch: "gitmsg/social"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	setAll(t, "https://github.com/activity/unrelated", -10)

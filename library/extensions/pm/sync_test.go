@@ -126,10 +126,10 @@ func TestProcessPMCommit_withLabelsAssignees(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.Labels.Valid || item.Labels.String != "priority/high,kind/bug" {
+	if item.Labels != "priority/high,kind/bug" {
 		t.Errorf("Labels = %v, want priority/high,kind/bug", item.Labels)
 	}
-	if !item.Assignees.Valid || item.Assignees.String != "alice@test.com,bob@test.com" {
+	if item.Assignees != "alice@test.com,bob@test.com" {
 		t.Errorf("Assignees = %v, want alice@test.com,bob@test.com", item.Assignees)
 	}
 }
@@ -147,7 +147,7 @@ func TestProcessPMCommit_withMilestoneRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.MilestoneHash.Valid || item.MilestoneHash.String != "bbb444555666" {
+	if item.MilestoneHash != "bbb444555666" {
 		t.Errorf("MilestoneHash = %v, want bbb444555666", item.MilestoneHash)
 	}
 }
@@ -165,7 +165,7 @@ func TestProcessPMCommit_withSprintRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.SprintHash.Valid || item.SprintHash.String != "ddd444555666" {
+	if item.SprintHash != "ddd444555666" {
 		t.Errorf("SprintHash = %v, want ddd444555666", item.SprintHash)
 	}
 }
@@ -183,7 +183,7 @@ func TestProcessPMCommit_withParentRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.ParentHash.Valid || item.ParentHash.String != "fff444555666" {
+	if item.ParentHash != "fff444555666" {
 		t.Errorf("ParentHash = %v, want fff444555666", item.ParentHash)
 	}
 }
@@ -201,7 +201,7 @@ func TestProcessPMCommit_withRootRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.RootHash.Valid || item.RootHash.String != "aac444555666" {
+	if item.RootHash != "aac444555666" {
 		t.Errorf("RootHash = %v, want aac444555666", item.RootHash)
 	}
 }
@@ -254,10 +254,10 @@ func TestProcessPMCommit_withFullURLMilestoneRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.MilestoneHash.Valid || item.MilestoneHash.String != "bbb444555666" {
+	if item.MilestoneHash != "bbb444555666" {
 		t.Errorf("MilestoneHash = %v, want bbb444555666", item.MilestoneHash)
 	}
-	if !item.MilestoneRepoURL.Valid || item.MilestoneRepoURL.String != "https://github.com/other/repo" {
+	if item.MilestoneRepoURL != "https://github.com/other/repo" {
 		t.Errorf("MilestoneRepoURL = %v, want other/repo", item.MilestoneRepoURL)
 	}
 }
@@ -275,10 +275,10 @@ func TestProcessPMCommit_withFullURLSprintRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.SprintHash.Valid || item.SprintHash.String != "aaa444555666" {
+	if item.SprintHash != "aaa444555666" {
 		t.Errorf("SprintHash = %v, want aaa444555666", item.SprintHash)
 	}
-	if !item.SprintRepoURL.Valid || item.SprintRepoURL.String != "https://github.com/other/repo" {
+	if item.SprintRepoURL != "https://github.com/other/repo" {
 		t.Errorf("SprintRepoURL = %v, want other/repo", item.SprintRepoURL)
 	}
 }
@@ -296,10 +296,10 @@ func TestProcessPMCommit_withFullURLParentRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.ParentHash.Valid || item.ParentHash.String != "ccc444555666" {
+	if item.ParentHash != "ccc444555666" {
 		t.Errorf("ParentHash = %v, want ccc444555666", item.ParentHash)
 	}
-	if !item.ParentRepoURL.Valid || item.ParentRepoURL.String != "https://github.com/other/repo" {
+	if item.ParentRepoURL != "https://github.com/other/repo" {
 		t.Errorf("ParentRepoURL = %v, want other/repo", item.ParentRepoURL)
 	}
 }
@@ -317,10 +317,10 @@ func TestProcessPMCommit_withFullURLRootRef(t *testing.T) {
 	processPMCommit(gc, msg, repoURL, branch)
 
 	item := queryPMItem(t, hash)
-	if !item.RootHash.Valid || item.RootHash.String != "ddd444555666" {
+	if item.RootHash != "ddd444555666" {
 		t.Errorf("RootHash = %v, want ddd444555666", item.RootHash)
 	}
-	if !item.RootRepoURL.Valid || item.RootRepoURL.String != "https://github.com/other/repo" {
+	if item.RootRepoURL != "https://github.com/other/repo" {
 		t.Errorf("RootRepoURL = %v, want other/repo", item.RootRepoURL)
 	}
 }
@@ -376,20 +376,20 @@ func TestProcessPMCommit_branchlessRefs(t *testing.T) {
 
 	item := queryPMItem(t, hash)
 	// Branch should default to the commit's branch (pmSyncTestBranch)
-	if !item.MilestoneBranch.Valid || item.MilestoneBranch.String != pmSyncTestBranch {
+	if item.MilestoneBranch != pmSyncTestBranch {
 		t.Errorf("MilestoneBranch = %v, want %q", item.MilestoneBranch, pmSyncTestBranch)
 	}
-	if !item.SprintBranch.Valid || item.SprintBranch.String != pmSyncTestBranch {
+	if item.SprintBranch != pmSyncTestBranch {
 		t.Errorf("SprintBranch = %v, want %q", item.SprintBranch, pmSyncTestBranch)
 	}
-	if !item.ParentBranch.Valid || item.ParentBranch.String != pmSyncTestBranch {
+	if item.ParentBranch != pmSyncTestBranch {
 		t.Errorf("ParentBranch = %v, want %q", item.ParentBranch, pmSyncTestBranch)
 	}
-	if !item.RootBranch.Valid || item.RootBranch.String != pmSyncTestBranch {
+	if item.RootBranch != pmSyncTestBranch {
 		t.Errorf("RootBranch = %v, want %q", item.RootBranch, pmSyncTestBranch)
 	}
 	// RepoURL should default to the commit's repo
-	if !item.MilestoneRepoURL.Valid || item.MilestoneRepoURL.String != pmSyncTestRepoURL {
+	if item.MilestoneRepoURL != pmSyncTestRepoURL {
 		t.Errorf("MilestoneRepoURL = %v, want %q", item.MilestoneRepoURL, pmSyncTestRepoURL)
 	}
 }
@@ -404,7 +404,7 @@ func TestProcessPMCommit_withDueAndDates(t *testing.T) {
 	processPMCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, msg, pmSyncTestRepoURL, pmSyncTestBranch)
 
 	item := queryPMItem(t, hash)
-	if !item.Due.Valid || item.Due.String != "2025-12-31" {
+	if item.Due != "2025-12-31" {
 		t.Errorf("Due = %v, want 2025-12-31", item.Due)
 	}
 }
@@ -437,7 +437,7 @@ func TestProcessPMCommit_sprint(t *testing.T) {
 	if item.Type != "sprint" {
 		t.Errorf("Type = %q, want sprint", item.Type)
 	}
-	if !item.StartDate.Valid || item.StartDate.String != "2025-10-01" {
+	if item.StartDate != "2025-10-01" {
 		t.Errorf("StartDate = %v, want 2025-10-01", item.StartDate)
 	}
 }
@@ -461,11 +461,12 @@ func queryPMItem(t *testing.T, hash string) PMItem {
 	t.Helper()
 	item, err := cache.QueryLocked(func(db *sql.DB) (PMItem, error) {
 		var p PMItem
-		err := db.QueryRow(`SELECT p.repo_url, p.hash, p.branch, p.type, p.state, p.assignees, p.due, p.start_date, p.end_date,
-			p.milestone_repo_url, p.milestone_hash, p.milestone_branch,
-			p.sprint_repo_url, p.sprint_hash, p.sprint_branch,
-			p.parent_repo_url, p.parent_hash, p.parent_branch,
-			p.root_repo_url, p.root_hash, p.root_branch, c.labels
+		err := db.QueryRow(`SELECT p.repo_url, p.hash, p.branch, p.type, p.state,
+			COALESCE(p.assignees, ''), COALESCE(p.due, ''), COALESCE(p.start_date, ''), COALESCE(p.end_date, ''),
+			COALESCE(p.milestone_repo_url, ''), COALESCE(p.milestone_hash, ''), COALESCE(p.milestone_branch, ''),
+			COALESCE(p.sprint_repo_url, ''), COALESCE(p.sprint_hash, ''), COALESCE(p.sprint_branch, ''),
+			COALESCE(p.parent_repo_url, ''), COALESCE(p.parent_hash, ''), COALESCE(p.parent_branch, ''),
+			COALESCE(p.root_repo_url, ''), COALESCE(p.root_hash, ''), COALESCE(p.root_branch, ''), COALESCE(c.labels, '')
 			FROM pm_items p JOIN core_commits c ON c.repo_url = p.repo_url AND c.hash = p.hash AND c.branch = p.branch
 			WHERE p.repo_url = ? AND p.hash = ? AND p.branch = ?`,
 			pmSyncTestRepoURL, hash, pmSyncTestBranch).Scan(

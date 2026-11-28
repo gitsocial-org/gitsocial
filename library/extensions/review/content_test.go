@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -199,7 +198,7 @@ func TestBuildFeedbackContent_withPRRef(t *testing.T) {
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",
-		State:   cache.ToNullString("open"),
+		State:   "open",
 	})
 
 	opts := CreateFeedbackOptions{

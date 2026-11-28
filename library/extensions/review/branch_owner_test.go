@@ -423,7 +423,7 @@ func insertPRRow(t *testing.T, repoURL, hash, base string, n int) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(base), Head: cache.ToNullString("#branch:feature")}); err != nil {
+		State: "open", Base: base, Head: "#branch:feature"}); err != nil {
 		t.Fatalf("InsertReviewItem: %v", err)
 	}
 }
@@ -576,13 +576,13 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 	const forkRepo = "https://github.com/fork/repo"
 	content := "Fork PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="https://github.com/upstream/repo#branch:main"; head="#branch:feature"; v="0.1.0"`
 	item := MessageToReviewItem(protocol.ParseMessage(content), forkRepo, "aa0123456789", reviewTestBranch)
-	if got := cache.FromNullString(item.Head); got != "#branch:feature" {
+	if got := item.Head; got != "#branch:feature" {
 		t.Errorf("head = %q, want the text of the message", got)
 	}
 	insertReviewTestCommit(t, forkRepo, "aa0123456789")
 	insertReviewTestCommit(t, forkRepo, "bb0123456789")
 	old := item
-	old.Hash, old.Head = "bb0123456789", cache.ToNullString(forkRepo+"#branch:feature")
+	old.Hash, old.Head = "bb0123456789", forkRepo+"#branch:feature"
 	for _, it := range []ReviewItem{item, old} {
 		if err := InsertReviewItem(it); err != nil {
 			t.Fatalf("InsertReviewItem: %v", err)

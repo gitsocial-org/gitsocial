@@ -356,7 +356,7 @@ func TestGetSingleRelease_byID(t *testing.T) {
 	hash := "5e1f1d123456"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v1.0.0"), Version: cache.ToNullString("1.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0", Version: "1.0.0"})
 
 	id := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch)
 	res := GetSingleRelease(id)
@@ -374,7 +374,7 @@ func TestGetSingleRelease_byTag(t *testing.T) {
 	hash := "singletag123"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v3.0.0"), Version: cache.ToNullString("3.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v3.0.0", Version: "3.0.0"})
 
 	res := GetSingleRelease("v3.0.0")
 	if !res.Success {
@@ -391,7 +391,7 @@ func TestGetSingleRelease_byVersion(t *testing.T) {
 	hash := "singlever123"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v4.0.0"), Version: cache.ToNullString("4.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v4.0.0", Version: "4.0.0"})
 
 	res := GetSingleRelease("4.0.0")
 	if !res.Success {
@@ -408,7 +408,7 @@ func TestGetSingleRelease_byRefWithoutBranch(t *testing.T) {
 	hash := "5e1f9f123456"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v5.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v5.0.0"})
 
 	res := GetSingleRelease(protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, ""))
 	if !res.Success {
@@ -423,7 +423,7 @@ func TestGetSingleRelease_ambiguousPrefix(t *testing.T) {
 	hashes := []string{"a1b2c3d4e5f6", "a1f6e5d4c3b2"}
 	for _, hash := range hashes {
 		insertReleaseTestCommit(t, repoURL, hash)
-		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: cache.ToNullString("v-" + hash)}); err != nil {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v-" + hash}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
@@ -437,7 +437,7 @@ func TestGetSingleRelease_ambiguousPrefix(t *testing.T) {
 		}
 	}
 	insertReleaseTestCommit(t, repoURL, "c0c0c0c0c0c0")
-	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: "c0c0c0c0c0c0", Branch: releaseTestBranch, Tag: cache.ToNullString("a1")}); err != nil {
+	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: "c0c0c0c0c0c0", Branch: releaseTestBranch, Tag: "a1"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
 	if got := GetSingleRelease("a1"); !got.Success || got.Data.Tag != "a1" {

@@ -352,7 +352,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			if err := pm.InsertPMItem(pm.PMItem{
 				RepoURL: repoURL, Hash: hash, Branch: branch,
 				Type: "milestone", State: "open",
-				Due: cache.ToNullString(dueStr),
+				Due: dueStr,
 			}); err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "milestone", Message: "cache: " + err.Error()})
 				continue
@@ -398,7 +398,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 					if err := pm.InsertPMItem(pm.PMItem{
 						RepoURL: repoURL, Hash: closeHash, Branch: branch,
 						Type: "milestone", State: "closed",
-						Due: cache.ToNullString(dueStr),
+						Due: dueStr,
 					}); err != nil {
 						stats.Errors = append(stats.Errors, ImportError{Type: "milestone-close", Message: "cache: " + err.Error()})
 						continue
@@ -461,11 +461,11 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			if err := pm.InsertPMItem(pm.PMItem{
 				RepoURL: repoURL, Hash: hash, Branch: branch,
 				Type: "issue", State: "open",
-				Assignees:        cache.ToNullString(strings.Join(entry.item.Assignees, ",")),
-				Labels:           cache.ToNullString(entry.labels),
-				MilestoneRepoURL: cache.ToNullString(msRepoURL),
-				MilestoneHash:    cache.ToNullString(msHash),
-				MilestoneBranch:  cache.ToNullString(msBranch),
+				Assignees:        strings.Join(entry.item.Assignees, ","),
+				Labels:           entry.labels,
+				MilestoneRepoURL: msRepoURL,
+				MilestoneHash:    msHash,
+				MilestoneBranch:  msBranch,
 			}); err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "issue", Message: "cache: " + err.Error()})
 				continue
@@ -509,11 +509,11 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 					if err := pm.InsertPMItem(pm.PMItem{
 						RepoURL: repoURL, Hash: closeHash, Branch: branch,
 						Type: "issue", State: "closed",
-						Assignees:        cache.ToNullString(strings.Join(entry.item.Assignees, ",")),
-						Labels:           cache.ToNullString(entry.labels),
-						MilestoneRepoURL: cache.ToNullString(msRepoURL),
-						MilestoneHash:    cache.ToNullString(msHash),
-						MilestoneBranch:  cache.ToNullString(msBranch),
+						Assignees:        strings.Join(entry.item.Assignees, ","),
+						Labels:           entry.labels,
+						MilestoneRepoURL: msRepoURL,
+						MilestoneHash:    msHash,
+						MilestoneBranch:  msBranch,
 					}); err != nil {
 						stats.Errors = append(stats.Errors, ImportError{Type: "issue-close", Message: "cache: " + err.Error()})
 						continue
@@ -616,14 +616,14 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 			RepoURL:     repoURL,
 			Hash:        hash,
 			Branch:      branch,
-			Tag:         cache.ToNullString(entry.item.Tag),
-			Version:     cache.ToNullString(entry.item.Version),
+			Tag:         entry.item.Tag,
+			Version:     entry.item.Version,
 			Prerelease:  entry.item.Prerelease,
-			Artifacts:   cache.ToNullString(strings.Join(entry.item.Artifacts, ",")),
-			ArtifactURL: cache.ToNullString(entry.item.ArtifactURL),
-			Checksums:   cache.ToNullString(entry.item.Checksums),
-			SignedBy:    cache.ToNullString(entry.item.SignedBy),
-			SBOM:        cache.ToNullString(entry.item.SBOM),
+			Artifacts:   strings.Join(entry.item.Artifacts, ","),
+			ArtifactURL: entry.item.ArtifactURL,
+			Checksums:   entry.item.Checksums,
+			SignedBy:    entry.item.SignedBy,
+			SBOM:        entry.item.SBOM,
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "release", Message: "cache: " + err.Error()})
 			continue
@@ -779,14 +779,14 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			Hash:      hash,
 			Branch:    branch,
 			Type:      "pull-request",
-			State:     cache.ToNullString("open"),
+			State:     "open",
 			Draft:     draft,
-			Base:      cache.ToNullString(entry.base),
-			BaseTip:   cache.ToNullString(entry.baseTip),
-			Head:      cache.ToNullString(entry.head),
-			HeadTip:   cache.ToNullString(entry.headTip),
-			Reviewers: cache.ToNullString(strings.Join(entry.item.Reviewers, ",")),
-			Labels:    cache.ToNullString(strings.Join(entry.labels, ",")),
+			Base:      entry.base,
+			BaseTip:   entry.baseTip,
+			Head:      entry.head,
+			HeadTip:   entry.headTip,
+			Reviewers: strings.Join(entry.item.Reviewers, ","),
+			Labels:    strings.Join(entry.labels, ","),
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "pr", Message: "cache: " + err.Error()})
 			continue
@@ -855,13 +855,13 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 					Hash:      stateHash,
 					Branch:    branch,
 					Type:      "pull-request",
-					State:     cache.ToNullString(state),
-					Base:      cache.ToNullString(entry.base),
-					BaseTip:   cache.ToNullString(entry.baseTip),
-					Head:      cache.ToNullString(entry.head),
-					HeadTip:   cache.ToNullString(entry.headTip),
-					Reviewers: cache.ToNullString(strings.Join(entry.item.Reviewers, ",")),
-					Labels:    cache.ToNullString(strings.Join(entry.labels, ",")),
+					State:     state,
+					Base:      entry.base,
+					BaseTip:   entry.baseTip,
+					Head:      entry.head,
+					HeadTip:   entry.headTip,
+					Reviewers: strings.Join(entry.item.Reviewers, ","),
+					Labels:    strings.Join(entry.labels, ","),
 				}); err != nil {
 					stats.Errors = append(stats.Errors, ImportError{Type: "pr-state", Message: "cache: " + err.Error()})
 					continue
@@ -1220,11 +1220,11 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			RepoURL: repoURL, Hash: hash, Branch: branch,
 			Type:            "comment",
 			OriginalRepoURL: cache.ToNullString(repoURL),
-			OriginalHash:    cache.ToNullString(entry.postHash),
-			OriginalBranch:  cache.ToNullString(branch),
-			ReplyToRepoURL:  cache.ToNullString(replyToRepoURL),
-			ReplyToHash:     cache.ToNullString(entry.parentHash),
-			ReplyToBranch:   cache.ToNullString(replyToBranch),
+			OriginalHash:    entry.postHash,
+			OriginalBranch:  branch,
+			ReplyToRepoURL:  replyToRepoURL,
+			ReplyToHash:     entry.parentHash,
+			ReplyToBranch:   replyToBranch,
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "cache: " + err.Error()})
 			continue
@@ -1419,8 +1419,8 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 			RepoURL: repoURL, Hash: hash, Branch: branch,
 			Type:            "comment",
 			OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
-			OriginalHash:    sql.NullString{String: entry.parentHash, Valid: true},
-			OriginalBranch:  sql.NullString{String: parentBranch, Valid: true},
+			OriginalHash:    entry.parentHash,
+			OriginalBranch:  parentBranch,
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "cache: " + err.Error()})
 			continue
@@ -1486,7 +1486,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		// Compare against trimmed platform text: stored content has its outer
 		// whitespace stripped, so an untrimmed body would never match and every
 		// --update would re-emit an identical edit.
-		if curTitle == strings.TrimSpace(m.Title) && curBody == strings.TrimSpace(m.Body) && item.State == m.State && cache.FromNullString(item.Due) == dueStr {
+		if curTitle == strings.TrimSpace(m.Title) && curBody == strings.TrimSpace(m.Body) && item.State == m.State && item.Due == dueStr {
 			if !m.UpdatedAt.IsZero() {
 				mapping.SetUpdatedAt(key, m.UpdatedAt)
 			}
@@ -1527,7 +1527,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			}
 		}
 		curTitle, curBody := protocol.SplitSubjectBody(item.Content)
-		curMsHash := cache.FromNullString(item.MilestoneHash)
+		curMsHash := item.MilestoneHash
 		platMsHash := ""
 		if milestoneRef != "" {
 			_, platMsHash, _ = parseRefComponents(milestoneRef, repoURL, branch)
@@ -1535,8 +1535,8 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		if curTitle == strings.TrimSpace(issue.Title) &&
 			curBody == strings.TrimSpace(issue.Body) &&
 			item.State == issue.State &&
-			sortedCSV(cache.FromNullString(item.Labels)) == sortedCSV(labelStr) &&
-			sortedCSV(cache.FromNullString(item.Assignees)) == sortedCSV(strings.Join(issue.Assignees, ",")) &&
+			sortedCSV(item.Labels) == sortedCSV(labelStr) &&
+			sortedCSV(item.Assignees) == sortedCSV(strings.Join(issue.Assignees, ",")) &&
 			curMsHash == platMsHash {
 			if !issue.UpdatedAt.IsZero() {
 				mapping.SetUpdatedAt(key, issue.UpdatedAt)
@@ -1599,19 +1599,19 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		}
 		if msg != nil {
 			if due := msg.Header.Fields["due"]; due != "" {
-				pmItem.Due = cache.ToNullString(due)
+				pmItem.Due = due
 			}
 			if assignees := msg.Header.Fields["assignees"]; assignees != "" {
-				pmItem.Assignees = cache.ToNullString(assignees)
+				pmItem.Assignees = assignees
 			}
 			if labels := msg.Header.Fields["labels"]; labels != "" {
-				pmItem.Labels = cache.ToNullString(labels)
+				pmItem.Labels = labels
 			}
 			if ms := msg.Header.Fields["milestone"]; ms != "" {
 				msRepoURL, msHash, msBranch := parseRefComponents(ms, repoURL, branch)
-				pmItem.MilestoneRepoURL = cache.ToNullString(msRepoURL)
-				pmItem.MilestoneHash = cache.ToNullString(msHash)
-				pmItem.MilestoneBranch = cache.ToNullString(msBranch)
+				pmItem.MilestoneRepoURL = msRepoURL
+				pmItem.MilestoneHash = msHash
+				pmItem.MilestoneBranch = msBranch
 			}
 		}
 		if err := pm.InsertPMItem(pmItem); err != nil {
@@ -1671,11 +1671,11 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		if err != nil {
 			continue
 		}
-		currentState := cache.FromNullString(item.State)
+		currentState := item.State
 		labels := MapLabels(pr.Labels, opts.LabelMode)
 		curTitle, curBody := protocol.SplitSubjectBody(item.Content)
-		storedBaseTip := cache.FromNullString(item.BaseTip)
-		storedHeadTip := cache.FromNullString(item.HeadTip)
+		storedBaseTip := item.BaseTip
+		storedHeadTip := item.HeadTip
 		baseTip, headTip := shortSHA(pr.BaseSHA), shortSHA(pr.HeadSHA)
 		if baseTip == "" {
 			baseTip = storedBaseTip
@@ -1688,8 +1688,8 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			curTitle == strings.TrimSpace(pr.Title) &&
 			curBody == strings.TrimSpace(pr.Body) &&
 			baseTip == storedBaseTip && headTip == storedHeadTip &&
-			sortedCSV(cache.FromNullString(item.Labels)) == sortedCSV(strings.Join(labels, ",")) &&
-			sortedCSV(cache.FromNullString(item.Reviewers)) == sortedCSV(strings.Join(pr.Reviewers, ",")) {
+			sortedCSV(item.Labels) == sortedCSV(strings.Join(labels, ",")) &&
+			sortedCSV(item.Reviewers) == sortedCSV(strings.Join(pr.Reviewers, ",")) {
 			if !pr.UpdatedAt.IsZero() {
 				mapping.SetUpdatedAt(key, pr.UpdatedAt)
 			}
@@ -1772,13 +1772,13 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			Hash:      hash,
 			Branch:    branch,
 			Type:      "pull-request",
-			State:     cache.ToNullString(u.pr.State),
-			Base:      cache.ToNullString(u.base),
-			BaseTip:   cache.ToNullString(u.baseTip),
-			Head:      cache.ToNullString(u.head),
-			HeadTip:   cache.ToNullString(u.headTip),
-			Reviewers: cache.ToNullString(strings.Join(u.pr.Reviewers, ",")),
-			Labels:    cache.ToNullString(strings.Join(u.labels, ",")),
+			State:     u.pr.State,
+			Base:      u.base,
+			BaseTip:   u.baseTip,
+			Head:      u.head,
+			HeadTip:   u.headTip,
+			Reviewers: strings.Join(u.pr.Reviewers, ","),
+			Labels:    strings.Join(u.labels, ","),
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "review-update", Message: "cache: " + err.Error()})
 			continue
@@ -1832,8 +1832,8 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 		if curName == strings.TrimSpace(r.Name) &&
 			curBody == strings.TrimSpace(r.Body) &&
 			item.Prerelease == r.Prerelease &&
-			sortedCSV(cache.FromNullString(item.Artifacts)) == sortedCSV(platArtifacts) &&
-			cache.FromNullString(item.ArtifactURL) == r.ArtifactURL {
+			sortedCSV(item.Artifacts) == sortedCSV(platArtifacts) &&
+			item.ArtifactURL == r.ArtifactURL {
 			if !r.UpdatedAt.IsZero() {
 				mapping.SetUpdatedAt(key, r.UpdatedAt)
 			}
@@ -1877,14 +1877,14 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 			RepoURL:     repoURL,
 			Hash:        hash,
 			Branch:      branch,
-			Tag:         cache.ToNullString(u.rel.Tag),
-			Version:     cache.ToNullString(u.rel.Version),
+			Tag:         u.rel.Tag,
+			Version:     u.rel.Version,
 			Prerelease:  u.rel.Prerelease,
-			Artifacts:   cache.ToNullString(strings.Join(u.rel.Artifacts, ",")),
-			ArtifactURL: cache.ToNullString(u.rel.ArtifactURL),
-			Checksums:   cache.ToNullString(u.rel.Checksums),
-			SignedBy:    cache.ToNullString(u.rel.SignedBy),
-			SBOM:        cache.ToNullString(u.rel.SBOM),
+			Artifacts:   strings.Join(u.rel.Artifacts, ","),
+			ArtifactURL: u.rel.ArtifactURL,
+			Checksums:   u.rel.Checksums,
+			SignedBy:    u.rel.SignedBy,
+			SBOM:        u.rel.SBOM,
 		}); err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "release-update", Message: "cache: " + err.Error()})
 			continue
@@ -2160,9 +2160,9 @@ func applyIssueParents(opts Options, plan *PMPlan, mapping *MappingFile) []Impor
 		if err != nil {
 			continue
 		}
-		current := cache.FromNullString(existing.ParentHash)
+		current := existing.ParentHash
 		if current == "" {
-			current = cache.FromNullString(existing.RootHash)
+			current = existing.RootHash
 		}
 		if current == protocol.ParseRef(parentRef).Value {
 			continue

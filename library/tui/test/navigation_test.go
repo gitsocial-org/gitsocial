@@ -134,8 +134,8 @@ func seedMovedCommit(t *testing.T, repoURL, hash, commentHash, comment string) {
 	if err := social.InsertSocialItem(social.SocialItem{
 		RepoURL: repoURL, Hash: commentHash, Branch: "gitmsg/social", Type: "comment",
 		OriginalRepoURL: cache.ToNullString(repoURL),
-		OriginalHash:    cache.ToNullString(hash),
-		OriginalBranch:  cache.ToNullString("feature/x"),
+		OriginalHash:    hash,
+		OriginalBranch:  "feature/x",
 	}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}

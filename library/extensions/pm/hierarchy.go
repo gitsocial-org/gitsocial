@@ -41,8 +41,8 @@ func DeriveHierarchy(parentRef, defaultRepoURL, selfRef string) (parent, root st
 		}
 	}
 	parentRefStr := localizedCommitRef(parentItem.RepoURL, parentItem.Hash, parentItem.Branch, defaultRepoURL)
-	if parentItem.RootHash.Valid && parentItem.RootHash.String != "" {
-		rootRefStr := localizedCommitRef(parentItem.RootRepoURL.String, parentItem.RootHash.String, parentItem.RootBranch.String, defaultRepoURL)
+	if parentItem.RootHash != "" {
+		rootRefStr := localizedCommitRef(parentItem.RootRepoURL, parentItem.RootHash, parentItem.RootBranch, defaultRepoURL)
 		return parentRefStr, rootRefStr, nil
 	}
 	// Parent is top-level: the child is a direct child carrying only root.
@@ -91,10 +91,10 @@ func ensureNoCycle(start *PMItem, selfKey string) error {
 		}
 		visited[key] = true
 		var next *PMItem
-		if cur.ParentHash.Valid && cur.ParentHash.String != "" {
-			next, _ = GetPMItem(cur.ParentRepoURL.String, cur.ParentHash.String, cur.ParentBranch.String)
-		} else if cur.RootHash.Valid && cur.RootHash.String != "" {
-			next, _ = GetPMItem(cur.RootRepoURL.String, cur.RootHash.String, cur.RootBranch.String)
+		if cur.ParentHash != "" {
+			next, _ = GetPMItem(cur.ParentRepoURL, cur.ParentHash, cur.ParentBranch)
+		} else if cur.RootHash != "" {
+			next, _ = GetPMItem(cur.RootRepoURL, cur.RootHash, cur.RootBranch)
 		}
 		cur = next
 	}
@@ -160,19 +160,22 @@ func GetChildIssues(repoURL, hash, branch string) Result[[]Issue] {
 // scanChildRow scans a childSelectColumns row into a PMItem.
 func scanChildRow(rows *sql.Rows) (*PMItem, error) {
 	var item PMItem
-	var content, ts sql.NullString
+	var content, ts, assignees, due, labels sql.NullString
+	var milestone, sprint, parent, root [3]sql.NullString
 	if err := rows.Scan(
 		&item.RepoURL, &item.Hash, &item.Branch,
 		&item.AuthorName, &item.AuthorEmail, &content, &ts,
-		&item.State, &item.Assignees, &item.Due,
-		&item.MilestoneRepoURL, &item.MilestoneHash, &item.MilestoneBranch,
-		&item.SprintRepoURL, &item.SprintHash, &item.SprintBranch,
-		&item.ParentRepoURL, &item.ParentHash, &item.ParentBranch,
-		&item.RootRepoURL, &item.RootHash, &item.RootBranch,
-		&item.Labels,
+		&item.State, &assignees, &due,
+		&milestone[0], &milestone[1], &milestone[2],
+		&sprint[0], &sprint[1], &sprint[2],
+		&parent[0], &parent[1], &parent[2],
+		&root[0], &root[1], &root[2],
+		&labels,
 	); err != nil {
 		return nil, err
 	}
+	item.Assignees, item.Due, item.Labels = assignees.String, due.String, labels.String
+	setItemRefs(&item, milestone, sprint, parent, root)
 	item.Type = string(ItemTypeIssue)
 	if content.Valid {
 		item.Content = protocol.ExtractCleanContent(content.String)

@@ -234,7 +234,7 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	}
 	const staleRepo, prHash = "https://github.com/test/stale-feedback", "5fb0aa000001"
 	insertReviewTestCommit(t, staleRepo, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	ts := time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000002", "alice@t.com", "approved", ts)
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000003", "bob@t.com", "changes-requested", ts)
@@ -252,7 +252,7 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	}
 	trusted := TrustedRepositories(dir)
 	insertReviewTestCommit(t, homeURL, trustPR)
-	InsertReviewItem(ReviewItem{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, forkURL, trustPR, "5fb0bb000002", "alice@t.com", "approved", ts)
 	insertTestVerdict(t, followedURL, trustPR, "5fb0bb000003", "mallory@t.com", "changes-requested", ts)
 	detail = GetReviewSummary(homeURL, trustPR, reviewTestBranch, nil, trusted)
@@ -278,7 +278,7 @@ func TestBatchSummary_trustedForkCases(t *testing.T) {
 	copyRef := protocol.ParseRef(copied.Data.ID)
 	const forkPR = "5fb0cc000011"
 	insertReviewTestCommit(t, forkURL, forkPR)
-	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertKeyFeedback(t, homeURL, forkURL, forkPR, "5fb0cc000012", "alice@test.com", "approved")
 	for _, c := range []struct {
 		name string
@@ -308,7 +308,7 @@ func TestBatchSummary_twoOriginalsWithOneHash(t *testing.T) {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: copyHash, RepoURL: workspace, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: "a@t.com", Message: message, Timestamp: ts}}); err != nil {
 			t.Fatal(err)
 		}
-		InsertReviewItem(ReviewItem{RepoURL: workspace, Hash: copyHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: workspace, Hash: copyHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	}
 	insertTestVerdict(t, workspace, original, "fb0000000009", "bob@t.com", "approved", ts)
 	cache.ExecLocked(func(db *sql.DB) error {

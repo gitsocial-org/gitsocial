@@ -54,7 +54,7 @@ func TestPRsPaging_overRowsNotForTheWorkspace(t *testing.T) {
 			t.Fatalf("InsertCommits: %v", err)
 		}
 		if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
-			State: cache.ToNullString("open"), Base: cache.ToNullString(base), Head: cache.ToNullString("#branch:feature")}); err != nil {
+			State: "open", Base: base, Head: "#branch:feature"}); err != nil {
 			t.Fatalf("InsertReviewItem: %v", err)
 		}
 	}

@@ -2,9 +2,12 @@
 package importpkg
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -676,14 +679,14 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 		return got
 	}
 	rootHash, childHash := mapping.GetHash(MappingKey("github", "issue", "1")), mapping.GetHash(MappingKey("github", "issue", "2"))
-	if child := item("2"); cache.FromNullString(child.ParentHash) != "" || cache.FromNullString(child.RootHash) != rootHash {
-		t.Errorf("level 1 parent = %q, root = %q, want root %q alone", child.ParentHash.String, child.RootHash.String, rootHash)
+	if child := item("2"); child.ParentHash != "" || child.RootHash != rootHash {
+		t.Errorf("level 1 parent = %q, root = %q, want root %q alone", child.ParentHash, child.RootHash, rootHash)
 	}
-	if grandchild := item("3"); cache.FromNullString(grandchild.ParentHash) != childHash || cache.FromNullString(grandchild.RootHash) != rootHash {
-		t.Errorf("level 2 parent = %q, root = %q, want parent %q and root %q", grandchild.ParentHash.String, grandchild.RootHash.String, childHash, rootHash)
+	if grandchild := item("3"); grandchild.ParentHash != childHash || grandchild.RootHash != rootHash {
+		t.Errorf("level 2 parent = %q, root = %q, want parent %q and root %q", grandchild.ParentHash, grandchild.RootHash, childHash, rootHash)
 	}
-	if root := item("1"); root.ParentHash.String != "" || root.RootHash.String != "" {
-		t.Errorf("root issue parent = %q, root = %q, want none", root.ParentHash.String, root.RootHash.String)
+	if root := item("1"); root.ParentHash != "" || root.RootHash != "" {
+		t.Errorf("root issue parent = %q, root = %q, want none", root.ParentHash, root.RootHash)
 	}
 
 	before := len(branchCommits(t, opts.WorkDir, "gitmsg/pm"))
@@ -692,5 +695,117 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	}
 	if got := len(branchCommits(t, opts.WorkDir, "gitmsg/pm")); got != before {
 		t.Errorf("gitmsg/pm commits = %d after a second run, want %d", got, before)
+	}
+}
+
+// rawColumns reads the columns of one row of an extension table as the database holds them, "NULL" for a NULL.
+func rawColumns(t *testing.T, table, hash string, columns []string) []string {
+	t.Helper()
+	got, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		exprs := make([]string, len(columns))
+		for i, c := range columns {
+			exprs[i] = "CASE WHEN " + c + " IS NULL THEN 'NULL' ELSE CAST(" + c + " AS TEXT) END"
+		}
+		values := make([]string, len(columns))
+		dest := make([]any, len(columns))
+		for i := range values {
+			dest[i] = &values[i]
+		}
+		err := db.QueryRow("SELECT "+strings.Join(exprs, ", ")+" FROM "+table+" WHERE hash = ?", hash).Scan(dest...)
+		return values, err
+	})
+	if err != nil {
+		t.Fatalf("read %s: %v", table, err)
+	}
+	return got
+}
+
+// TestInsertItems_storedNullColumns: an absent field of a pm, review, release and social item is NULL in its table, and a present field is its value, for the single and the batch pm insert.
+func TestInsertItems_storedNullColumns(t *testing.T) {
+	const repoURL = "https://example.com/null/repo"
+	insertCommit := func(hash, branch string) {
+		t.Helper()
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: "A", AuthorEmail: "a@example.com", Message: "m", Timestamp: fakeCreatedAt}}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+	}
+	allNull := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "NULL"
+		}
+		return out
+	}
+	pmColumns := []string{"assignees", "due", "start_date", "end_date", "milestone_repo_url", "milestone_hash", "milestone_branch", "sprint_repo_url", "sprint_hash", "sprint_branch", "parent_repo_url", "parent_hash", "parent_branch", "root_repo_url", "root_hash", "root_branch"}
+	reviewColumns := []string{"state", "base", "base_tip", "head", "head_tip", "depends_on", "closes", "reviewers", "pull_request_repo_url", "pull_request_hash", "pull_request_branch", "commit_ref", "file", "old_line", "new_line", "old_line_end", "new_line_end", "review_state"}
+	releaseColumns := []string{"tag", "version", "artifacts", "artifact_url", "checksums", "signed_by", "sbom"}
+	socialColumns := []string{"original_repo_url", "original_hash", "original_branch", "reply_to_repo_url", "reply_to_hash", "reply_to_branch"}
+	insertCommit("a00000000001", "gitmsg/pm")
+	insertCommit("a00000000002", "gitmsg/review")
+	insertCommit("a00000000003", "gitmsg/release")
+	insertCommit("a00000000004", "gitmsg/social")
+	insertCommit("a00000000005", "gitmsg/pm")
+	for _, err := range []error{
+		pm.InsertPMItem(pm.PMItem{RepoURL: repoURL, Hash: "a00000000001", Branch: "gitmsg/pm", Type: "issue", State: "open"}),
+		pm.InsertPMItems([]pm.PMItem{{RepoURL: repoURL, Hash: "a00000000005", Branch: "gitmsg/pm", Type: "issue", State: "open"}}),
+		review.InsertReviewItem(review.ReviewItem{RepoURL: repoURL, Hash: "a00000000002", Branch: "gitmsg/review", Type: "pull-request"}),
+		releasepkg.InsertReleaseItem(releasepkg.ReleaseItem{RepoURL: repoURL, Hash: "a00000000003", Branch: "gitmsg/release"}),
+		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000004", Branch: "gitmsg/social", Type: "post"}),
+	} {
+		if err != nil {
+			t.Fatalf("insert an item with no optional field: %v", err)
+		}
+	}
+	for _, c := range []struct {
+		table, hash string
+		columns     []string
+	}{
+		{"pm_items", "a00000000001", pmColumns},
+		{"review_items", "a00000000002", reviewColumns},
+		{"release_items", "a00000000003", releaseColumns},
+		{"social_items", "a00000000004", socialColumns},
+		{"pm_items", "a00000000005", pmColumns},
+	} {
+		if got, want := rawColumns(t, c.table, c.hash, c.columns), allNull(len(c.columns)); !slices.Equal(got, want) {
+			t.Errorf("%s absent fields = %v, want %v", c.table, got, want)
+		}
+	}
+	const other = "https://example.com/other/repo"
+	pmMsg := protocol.ParseMessage("Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; assignees=\"b@example.com\"; due=\"2025-01-02\"; start=\"2025-01-01\"; end=\"2025-01-03\"; milestone=\"" + other + "#commit:b00000000001@gitmsg/pm\"; sprint=\"" + other + "#commit:b00000000002@gitmsg/pm\"; parent=\"" + other + "#commit:b00000000003@gitmsg/pm\"; root=\"" + other + "#commit:b00000000004@gitmsg/pm\"; v=\"0.1.0\"")
+	reviewMsg := protocol.ParseMessage("Feedback\n\nGitMsg: ext=\"review\"; type=\"feedback\"; state=\"open\"; base=\"#branch:main\"; base-tip=\"c00000000001\"; head=\"#branch:feature\"; head-tip=\"c00000000002\"; depends-on=\"#commit:c00000000003\"; closes=\"#commit:c00000000004\"; reviewers=\"r@example.com\"; pull-request=\"" + other + "#commit:c00000000005@gitmsg/review\"; commit=\"c00000000006\"; file=\"a.go\"; old-line=\"3\"; new-line=\"4\"; old-line-end=\"5\"; new-line-end=\"6\"; review-state=\"approved\"; v=\"0.1.0\"")
+	releaseMsg := protocol.ParseMessage("Release\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v1.0.0\"; version=\"1.0.0\"; artifacts=\"a.tar.gz\"; artifact-url=\"https://example.com/dl\"; checksums=\"SHA256SUMS\"; signed-by=\"KEY\"; sbom=\"sbom.json\"; v=\"0.1.0\"")
+	if pmMsg == nil || reviewMsg == nil || releaseMsg == nil {
+		t.Fatal("parse a message with every optional field")
+	}
+	insertCommit("a00000000011", "gitmsg/pm")
+	insertCommit("a00000000012", "gitmsg/review")
+	insertCommit("a00000000013", "gitmsg/release")
+	insertCommit("a00000000014", "gitmsg/social")
+	insertCommit("a00000000015", "gitmsg/pm")
+	for _, err := range []error{
+		pm.InsertPMItem(pm.MessageToPMItem(pmMsg, repoURL, "a00000000011", "gitmsg/pm")),
+		review.InsertReviewItem(review.MessageToReviewItem(reviewMsg, repoURL, "a00000000012", "gitmsg/review")),
+		releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(releaseMsg, repoURL, "a00000000013", "gitmsg/release")),
+		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.NullString{String: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyToRepoURL: other, ReplyToHash: "d00000000002", ReplyToBranch: "gitmsg/social"}),
+		pm.InsertPMItems([]pm.PMItem{pm.MessageToPMItem(pmMsg, repoURL, "a00000000015", "gitmsg/pm")}),
+	} {
+		if err != nil {
+			t.Fatalf("insert an item with each optional field: %v", err)
+		}
+	}
+	for _, c := range []struct {
+		table, hash string
+		columns     []string
+		want        []string
+	}{
+		{"pm_items", "a00000000011", pmColumns, []string{"b@example.com", "2025-01-02", "2025-01-01", "2025-01-03", other, "b00000000001", "gitmsg/pm", other, "b00000000002", "gitmsg/pm", other, "b00000000003", "gitmsg/pm", other, "b00000000004", "gitmsg/pm"}},
+		{"review_items", "a00000000012", reviewColumns, []string{"open", "#branch:main", "c00000000001", "#branch:feature", "c00000000002", "#commit:c00000000003", "#commit:c00000000004", "r@example.com", other, "c00000000005", "gitmsg/review", "c00000000006", "a.go", "3", "4", "5", "6", "approved"}},
+		{"release_items", "a00000000013", releaseColumns, []string{"v1.0.0", "1.0.0", "a.tar.gz", "https://example.com/dl", "SHA256SUMS", "KEY", "sbom.json"}},
+		{"social_items", "a00000000014", socialColumns, []string{other, "d00000000001", "gitmsg/social", other, "d00000000002", "gitmsg/social"}},
+		{"pm_items", "a00000000015", pmColumns, []string{"b@example.com", "2025-01-02", "2025-01-01", "2025-01-03", other, "b00000000001", "gitmsg/pm", other, "b00000000002", "gitmsg/pm", other, "b00000000003", "gitmsg/pm", other, "b00000000004", "gitmsg/pm"}},
+	} {
+		if got := rawColumns(t, c.table, c.hash, c.columns); !slices.Equal(got, c.want) {
+			t.Errorf("%s present fields = %v, want %v", c.table, got, c.want)
+		}
 	}
 }

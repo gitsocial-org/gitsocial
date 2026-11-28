@@ -19,21 +19,21 @@ type ReleaseItem struct {
 	RepoURL          string
 	Hash             string
 	Branch           string
-	Tag              sql.NullString
-	Version          sql.NullString
+	Tag              string
+	Version          string
 	Prerelease       bool
-	Artifacts        sql.NullString
-	ArtifactURL      sql.NullString
-	Checksums        sql.NullString
-	SignedBy         sql.NullString
-	SBOM             sql.NullString
-	Labels           sql.NullString
+	Artifacts        string
+	ArtifactURL      string
+	Checksums        string
+	SignedBy         string
+	SBOM             string
+	Labels           string
 	Origin           *protocol.Origin
 	Content          string
 	AuthorName       string
 	AuthorEmail      string
 	Timestamp        time.Time
-	EditOf           sql.NullString
+	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
 	HasProposedEdits bool
@@ -64,14 +64,14 @@ func InsertReleaseItem(item ReleaseItem) error {
 			item.RepoURL,
 			item.Hash,
 			item.Branch,
-			item.Tag,
-			item.Version,
+			cache.ToNullString(item.Tag),
+			cache.ToNullString(item.Version),
 			item.Prerelease,
-			item.Artifacts,
-			item.ArtifactURL,
-			item.Checksums,
-			item.SignedBy,
-			item.SBOM,
+			cache.ToNullString(item.Artifacts),
+			cache.ToNullString(item.ArtifactURL),
+			cache.ToNullString(item.Checksums),
+			cache.ToNullString(item.SignedBy),
+			cache.ToNullString(item.SBOM),
 		)
 		return err
 	})
@@ -208,14 +208,14 @@ func MessageToReleaseItem(msg *protocol.Message, repoURL, hash, branch string) R
 		RepoURL:     repoURL,
 		Hash:        hash,
 		Branch:      branch,
-		Tag:         cache.ToNullString(msg.Header.Fields["tag"]),
-		Version:     cache.ToNullString(msg.Header.Fields["version"]),
+		Tag:         msg.Header.Fields["tag"],
+		Version:     msg.Header.Fields["version"],
 		Prerelease:  msg.Header.Fields["prerelease"] == "true",
-		Artifacts:   cache.ToNullString(msg.Header.Fields["artifacts"]),
-		ArtifactURL: cache.ToNullString(msg.Header.Fields["artifact-url"]),
-		Checksums:   cache.ToNullString(msg.Header.Fields["checksums"]),
-		SignedBy:    cache.ToNullString(msg.Header.Fields["signed-by"]),
-		SBOM:        cache.ToNullString(msg.Header.Fields["sbom"]),
+		Artifacts:   msg.Header.Fields["artifacts"],
+		ArtifactURL: msg.Header.Fields["artifact-url"],
+		Checksums:   msg.Header.Fields["checksums"],
+		SignedBy:    msg.Header.Fields["signed-by"],
+		SBOM:        msg.Header.Fields["sbom"],
 	}
 }
 
@@ -224,8 +224,8 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 
-	artifacts := text.SplitCSV(item.Artifacts.String)
-	labels := text.SplitCSV(item.Labels.String)
+	artifacts := text.SplitCSV(item.Artifacts)
+	labels := text.SplitCSV(item.Labels)
 
 	return Release{
 		ID:               id,
@@ -235,14 +235,14 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
-		Version:          item.Version.String,
-		Tag:              item.Tag.String,
+		Version:          item.Version,
+		Tag:              item.Tag,
 		Prerelease:       item.Prerelease,
 		Artifacts:        artifacts,
-		ArtifactURL:      item.ArtifactURL.String,
-		Checksums:        item.Checksums.String,
-		SignedBy:         item.SignedBy.String,
-		SBOM:             item.SBOM.String,
+		ArtifactURL:      item.ArtifactURL,
+		Checksums:        item.Checksums,
+		SignedBy:         item.SignedBy,
+		SBOM:             item.SBOM,
 		Labels:           labels,
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
@@ -331,17 +331,20 @@ func GetReleaseItemByFullRef(fullRef string) (*ReleaseItem, error) {
 func scanResolvedRow(s cache.RowScanner) (*ReleaseItem, error) {
 	var item ReleaseItem
 	var prerelease int
+	var tag, version, artifacts, artifactURL, checksums, signedBy, sbom, labels sql.NullString
 	meta, err := cache.ScanResolved(s,
-		&item.Tag, &item.Version, &prerelease, &item.Artifacts, &item.ArtifactURL,
-		&item.Checksums, &item.SignedBy, &item.SBOM, &item.Labels,
+		&tag, &version, &prerelease, &artifacts, &artifactURL,
+		&checksums, &signedBy, &sbom, &labels,
 	)
 	if err != nil {
 		return nil, err
 	}
+	item.Tag, item.Version, item.Artifacts, item.ArtifactURL = tag.String, version.String, artifacts.String, artifactURL.String
+	item.Checksums, item.SignedBy, item.SBOM, item.Labels = checksums.String, signedBy.String, sbom.String, labels.String
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
 	item.AuthorName, item.AuthorEmail = meta.AuthorName, meta.AuthorEmail
 	item.Content, item.Origin, item.Timestamp = meta.Content, meta.Origin, meta.Timestamp
-	item.EditOf, item.Comments = meta.EditOf, meta.Comments
+	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.Prerelease = prerelease == 1
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
 	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed

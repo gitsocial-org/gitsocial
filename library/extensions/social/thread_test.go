@@ -141,7 +141,7 @@ func TestGetComments_withoutBranch(t *testing.T) {
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "0bb000000002", Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(origRepo),
-		OriginalHash:    cache.ToNullString(origHash),
+		OriginalHash:    origHash,
 	})
 
 	for _, rootRef := range []string{origRepo + "#commit:" + origHash, origRepo + "#commit:" + origHash + "@" + itemsTestBranch} {
@@ -186,8 +186,8 @@ func insertCommentOn(t *testing.T, hash, targetRepoURL, targetHash, originalBran
 	if err := InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: hash, Branch: itemsTestBranch, Type: "comment",
 		OriginalRepoURL: cache.ToNullString(targetRepoURL),
-		OriginalHash:    cache.ToNullString(targetHash),
-		OriginalBranch:  cache.ToNullString(originalBranch),
+		OriginalHash:    targetHash,
+		OriginalBranch:  originalBranch,
 	}); err != nil {
 		t.Fatalf("InsertSocialItem(%s) error = %v", hash, err)
 	}

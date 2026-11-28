@@ -21,7 +21,7 @@ func TestInsertReviewItem(t *testing.T) {
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",
-		State:   cache.ToNullString("open"),
+		State:   "open",
 	})
 	if err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
@@ -39,17 +39,17 @@ func TestInsertReviewItem_upsert(t *testing.T) {
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",
-		State:   cache.ToNullString("open"),
+		State:   "open",
 	}
 	if err := InsertReviewItem(item); err != nil {
 		t.Fatalf("first InsertReviewItem() error = %v", err)
 	}
-	item.State = cache.ToNullString("merged")
+	item.State = "merged"
 	if err := InsertReviewItem(item); err != nil {
 		t.Fatalf("second InsertReviewItem() error = %v", err)
 	}
 	got := queryReviewItem(t, repoURL, hash, reviewTestBranch)
-	if !got.State.Valid || got.State.String != "merged" {
+	if got.State != "merged" {
 		t.Errorf("State = %v after upsert, want merged", got.State)
 	}
 }
@@ -75,7 +75,7 @@ func TestGetReviewItemByRef_noRepoInRef(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "aabb11cc2233"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	item, err := GetReviewItemByRef("#commit:"+hash+"@gitmsg/review", repoURL)
 	if err != nil {
@@ -91,7 +91,7 @@ func TestGetReviewItemByRef(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "aabb11223344"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	refStr := repoURL + "#commit:" + hash + "@gitmsg/review"
 	item, err := GetReviewItemByRef(refStr, repoURL)
@@ -129,7 +129,7 @@ func TestGetReviewItems_filterByType(t *testing.T) {
 	for i, typ := range []string{"pull-request", "pull-request", "feedback"} {
 		hash := []string{"tp1_12345678", "tp2_12345678", "tp3_12345678"}[i]
 		insertReviewTestCommit(t, repoURL, hash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: typ, State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: typ, State: "open"})
 	}
 
 	items, err := getReviewItems(reviewQuery{Types: []string{"pull-request"}, RepoURL: repoURL, Branch: reviewTestBranch})
@@ -148,7 +148,7 @@ func TestGetReviewItems_filterByState(t *testing.T) {
 	states := []string{"open", "merged"}
 	for i := range hashes {
 		insertReviewTestCommit(t, repoURL, hashes[i])
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(states[i])})
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
 	}
 
 	items, err := getReviewItems(reviewQuery{States: []string{"open"}, RepoURL: repoURL, Branch: reviewTestBranch})
@@ -185,8 +185,8 @@ func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
 	head := repoURL + "#branch:feature"
 	for hash, state := range map[string]string{"ns1_12345678": "", "ns2_12345678": "closed"} {
 		insertReviewTestCommit(t, repoURL, hash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(state),
-			Reviewers: cache.ToNullString("alice@test.com"), Head: cache.ToNullString(head), Base: cache.ToNullString(repoURL + "#branch:main-" + hash[:3])})
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: state,
+			Reviewers: "alice@test.com", Head: head, Base: repoURL + "#branch:main-" + hash[:3]})
 	}
 	if got := FindPRByHead(repoURL, head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
 		t.Errorf("FindPRByHead = %+v, want the pull request with no state alone", got)
@@ -206,8 +206,8 @@ func TestReviewRequested_filterByReviewer(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	insertReviewTestCommit(t, repoURL, "rv1_12345678")
 	insertReviewTestCommit(t, repoURL, "rv2_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open"), Reviewers: cache.ToNullString("alice@test.com")})
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open"), Reviewers: cache.ToNullString("bob@test.com")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "alice@test.com"})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "bob@test.com"})
 
 	notifs, err := getReviewRequestedNotifications("alice@test.com", false)
 	if err != nil {
@@ -278,7 +278,7 @@ func TestGetPullRequests_result(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "prr_12345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	result := GetPullRequests(repoURL, reviewTestBranch, nil, "", 10)
 	if !result.Success {
@@ -296,7 +296,7 @@ func TestGetPullRequests_withStates(t *testing.T) {
 	states := []string{"open", "merged"}
 	for i := range hashes {
 		insertReviewTestCommit(t, repoURL, hashes[i])
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(states[i])})
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
 	}
 
 	result := GetPullRequests(repoURL, reviewTestBranch, []string{"open"}, "", 10)
@@ -322,7 +322,7 @@ func TestGetPullRequestsWithForks_noForks(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "nf0_12345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	result := GetPullRequestsWithForks(repoURL, reviewTestBranch, nil, nil, "", 10)
 	if !result.Success {
@@ -342,21 +342,21 @@ func TestGetPullRequestsWithForks_withFiltering(t *testing.T) {
 	insertReviewTestCommit(t, wsURL, "wf1_12345678")
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: "wf1_12345678", Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("#branch:main"),
+		State: "open", Base: "#branch:main",
 	})
 
 	// Fork PR targeting workspace (the base names the workspace by URL)
 	insertReviewTestCommit(t, forkURL, "wf2_12345678")
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: "wf2_12345678", Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"), Head: cache.ToNullString("#branch:feature"),
+		State: "open", Base: wsURL + "#branch:main", Head: "#branch:feature",
 	})
 
 	// Fork PR NOT targeting workspace (explicit base ref to different repo)
 	insertReviewTestCommit(t, forkURL, "wf3_12345678")
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: "wf3_12345678", Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString("https://github.com/other/repo#branch:main"),
+		State: "open", Base: "https://github.com/other/repo#branch:main",
 	})
 
 	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{forkURL}, nil, "", 10)
@@ -374,9 +374,9 @@ func TestGetPullRequestsWithForks_withStates(t *testing.T) {
 	wsURL := "https://github.com/upstream/stfork"
 	forkURL := "https://github.com/fork/stfork"
 	insertReviewTestCommit(t, wsURL, "sf1_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "sf1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "sf1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertReviewTestCommit(t, forkURL, "sf2_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: "sf2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("merged"), Base: cache.ToNullString("#branch:main")})
+	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: "sf2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "merged", Base: "#branch:main"})
 
 	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{forkURL}, []string{"open"}, "", 10)
 	if !result.Success {
@@ -403,11 +403,11 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 	fbHash := "fbfb_1234567"
 	insertReviewTestCommit(t, repoURL, prHash)
 	insertReviewTestCommit(t, repoURL, fbHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("approved"),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "approved",
 	})
 
 	result := GetFeedbackForPR(repoURL, prHash, reviewTestBranch, nil)
@@ -433,7 +433,7 @@ func TestGetStateChangeInfo(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: canonHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: canonHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	// Insert edit that changes state to merged (with merge-base/merge-head)
 	mergeContent := "Merged PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="merged"; merge-base="aaa111"; merge-head="bbb222"; edits="#commit:` + canonHash + `@gitmsg/review"; v="0.1.0"`
@@ -444,7 +444,7 @@ func TestGetStateChangeInfo(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("merged")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"})
 	cache.InsertVersion(repoURL, editHash, reviewTestBranch, repoURL, canonHash, reviewTestBranch, false)
 
 	info, err := GetStateChangeInfo(repoURL, canonHash, reviewTestBranch, PRStateMerged)
@@ -484,9 +484,9 @@ func TestForkPRTargetsWorkspace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			item := ReviewItem{RepoURL: "https://github.com/fork/repo", Base: cache.ToNullString(tt.base)}
+			item := ReviewItem{RepoURL: "https://github.com/fork/repo", Base: tt.base}
 			if tt.base == "" {
-				item.Base = sql.NullString{}
+				item.Base = ""
 			}
 			got := forkPRTargetsWorkspace(item, tt.workspaceURL)
 			if got != tt.want {
@@ -527,7 +527,7 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/upstream/nolimit"
 	insertReviewTestCommit(t, wsURL, "nl1_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "nl1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "nl1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{"https://github.com/fork/nolimit"}, nil, "", 0)
 	if !result.Success {
@@ -630,8 +630,8 @@ func TestGetPRVersions_movedCanonical(t *testing.T) {
 		}
 	}
 	for _, item := range []ReviewItem{
-		{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")},
-		{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("merged")},
+		{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
+		{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"},
 	} {
 		if err := InsertReviewItem(item); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
@@ -675,8 +675,8 @@ func TestGetStateChangeInfo_liveFirst(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	for _, item := range []ReviewItem{
-		{RepoURL: repoURL, Hash: staleEdit, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("merged")},
-		{RepoURL: repoURL, Hash: liveEdit, Branch: "main", Type: "pull-request", State: cache.ToNullString("merged")},
+		{RepoURL: repoURL, Hash: staleEdit, Branch: reviewTestBranch, Type: "pull-request", State: "merged"},
+		{RepoURL: repoURL, Hash: liveEdit, Branch: "main", Type: "pull-request", State: "merged"},
 	} {
 		if err := InsertReviewItem(item); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
@@ -722,7 +722,7 @@ func TestGetPullRequests_excludesStaleCommit(t *testing.T) {
 	repoURL := "https://github.com/test/stale-pr"
 	for _, hash := range []string{"5a1e00000001", "5a1e00000002"} {
 		insertReviewTestCommit(t, repoURL, hash)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
 		}
 	}
@@ -748,7 +748,7 @@ func TestFindByHash_liveFirst(t *testing.T) {
 	const moved, gone = "11fe00000001", "11fe00000002"
 	for _, row := range []struct{ hash, branch string }{{moved, "feature/x"}, {moved, reviewTestBranch}, {gone, "feature/x"}} {
 		insertReviewTestCommitOn(t, repoURL, row.hash, row.branch)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
 		}
 	}
@@ -775,18 +775,26 @@ func TestReviewState_nullScans(t *testing.T) {
 	const prHash, fbHash = "a0115e000001", "a0115e000002"
 	insertReviewTestCommit(t, repoURL, prHash)
 	insertReviewTestCommit(t, repoURL, fbHash)
-	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: string(ItemTypePullRequest), State: cache.ToNullString("open")}); err != nil {
+	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: string(ItemTypePullRequest), State: "open"}); err != nil {
 		t.Fatalf("InsertReviewItem(pull request) error = %v", err)
 	}
 	if err := InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: string(itemTypeFeedback),
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("approved"),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "approved",
 	}); err != nil {
 		t.Fatalf("InsertReviewItem(feedback) error = %v", err)
 	}
-	if item, err := GetReviewItem(repoURL, fbHash, reviewTestBranch); err != nil || item.State.Valid {
-		t.Errorf("GetReviewItem(feedback) = %+v, %v, want a row with a NULL state", item, err)
+	storedState, err := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
+		var state sql.NullString
+		err := db.QueryRow(`SELECT state FROM review_items WHERE repo_url = ? AND hash = ? AND branch = ?`, repoURL, fbHash, reviewTestBranch).Scan(&state)
+		return state, err
+	})
+	if err != nil || storedState.Valid {
+		t.Fatalf("stored feedback state = %+v, %v, want NULL", storedState, err)
+	}
+	if item, err := GetReviewItem(repoURL, fbHash, reviewTestBranch); err != nil || item.State != "" {
+		t.Errorf("GetReviewItem(feedback) = %+v, %v, want a row with an empty state", item, err)
 	}
 	if _, err := GetReviewItemByRef("#commit:"+fbHash, ""); err != nil {
 		t.Errorf("GetReviewItemByRef(feedback) error = %v", err)

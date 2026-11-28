@@ -114,7 +114,7 @@ func latestVersion(items []ReleaseItem, installable func(string) bool) string {
 
 // bucketVersion returns the version of a release under artifacts/: the first of its candidates that installable admits, or with installable nil the version field, else the tag.
 func bucketVersion(item ReleaseItem, installable func(string) bool) (string, bool) {
-	candidates := versionCandidates(item.Version.String, item.Tag.String)
+	candidates := versionCandidates(item.Version, item.Tag)
 	if installable == nil {
 		return cmp.Or(candidates...), true
 	}

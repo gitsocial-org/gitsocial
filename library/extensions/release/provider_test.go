@@ -25,7 +25,7 @@ func TestNewReleaseNotifications_excludesStaleCommit(t *testing.T) {
 		t.Fatalf("seed list: %v", err)
 	}
 	insertReleaseTestCommit(t, repoURL, hash)
-	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: cache.ToNullString("v1.0.0")}); err != nil {
+	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1.0.0"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
 	if got, err := getNewReleaseNotifications(workspaceURL, workdir, false, 0); err != nil || len(got) != 1 {
@@ -62,9 +62,9 @@ func TestNotificationText_fields(t *testing.T) {
 		item          ReleaseItem
 		want          [3]string
 	}{
-		{"7e1000000001", "Faster sync\n\nNotes", ReleaseItem{Tag: cache.ToNullString("v1.2.0"), Version: cache.ToNullString("1.2.0")}, [3]string{"Faster sync", "released v1.2.0", "⏏"}},
-		{"7e1000000002", "Try it", ReleaseItem{Version: cache.ToNullString("2.0.0-rc.1"), Prerelease: true}, [3]string{"Try it", "released v2.0.0-rc.1 (pre-release)", "⏏"}},
-		{"7e1000000003", "v3.0.0", ReleaseItem{Tag: cache.ToNullString("v3.0.0")}, [3]string{"", "released v3.0.0", "⏏"}},
+		{"7e1000000001", "Faster sync\n\nNotes", ReleaseItem{Tag: "v1.2.0", Version: "1.2.0"}, [3]string{"Faster sync", "released v1.2.0", "⏏"}},
+		{"7e1000000002", "Try it", ReleaseItem{Version: "2.0.0-rc.1", Prerelease: true}, [3]string{"Try it", "released v2.0.0-rc.1 (pre-release)", "⏏"}},
+		{"7e1000000003", "v3.0.0", ReleaseItem{Tag: "v3.0.0"}, [3]string{"", "released v3.0.0", "⏏"}},
 		{"7e1000000004", "No label", ReleaseItem{}, [3]string{"No label", "", "⏏"}},
 	}
 	for i, c := range cases {

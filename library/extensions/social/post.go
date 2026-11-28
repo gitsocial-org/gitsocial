@@ -75,11 +75,11 @@ func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 		Branch:          branch,
 		Type:            string(getPostType(msg)),
 		OriginalRepoURL: cache.ToNullString(originalRepoURL),
-		OriginalHash:    cache.ToNullString(originalHash),
-		OriginalBranch:  cache.ToNullString(originalBranch),
-		ReplyToRepoURL:  cache.ToNullString(replyToRepoURL),
-		ReplyToHash:     cache.ToNullString(replyToHash),
-		ReplyToBranch:   cache.ToNullString(replyToBranch),
+		OriginalHash:    originalHash,
+		OriginalBranch:  originalBranch,
+		ReplyToRepoURL:  replyToRepoURL,
+		ReplyToHash:     replyToHash,
+		ReplyToBranch:   replyToBranch,
 	}
 }
 

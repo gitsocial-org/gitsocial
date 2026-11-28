@@ -107,9 +107,9 @@ func queryReviewItem(t *testing.T, repoURL, hash, branch string) ReviewItem { //
 	item, err := cache.QueryLocked(func(db *sql.DB) (ReviewItem, error) {
 		var r ReviewItem
 		var suggestion int
-		err := db.QueryRow(`SELECT repo_url, hash, branch, type, state, base, head, closes, reviewers,
-			pull_request_repo_url, pull_request_hash, pull_request_branch,
-			commit_ref, file, old_line, new_line, old_line_end, new_line_end, review_state, suggestion
+		err := db.QueryRow(`SELECT repo_url, hash, branch, type, COALESCE(state, ''), COALESCE(base, ''), COALESCE(head, ''), COALESCE(closes, ''), COALESCE(reviewers, ''),
+			COALESCE(pull_request_repo_url, ''), COALESCE(pull_request_hash, ''), COALESCE(pull_request_branch, ''),
+			COALESCE(commit_ref, ''), COALESCE(file, ''), COALESCE(old_line, 0), COALESCE(new_line, 0), COALESCE(old_line_end, 0), COALESCE(new_line_end, 0), COALESCE(review_state, ''), suggestion
 			FROM review_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, hash, branch).Scan(
 			&r.RepoURL, &r.Hash, &r.Branch, &r.Type, &r.State, &r.Base, &r.Head, &r.Closes, &r.Reviewers,
@@ -174,19 +174,19 @@ func TestProcessReviewCommit_basicPR(t *testing.T) {
 	if item.Type != "pull-request" {
 		t.Errorf("Type = %q, want pull-request", item.Type)
 	}
-	if !item.State.Valid || item.State.String != "open" {
+	if item.State != "open" {
 		t.Errorf("State = %v, want open", item.State)
 	}
-	if !item.Base.Valid || item.Base.String != "#branch:main" {
+	if item.Base != "#branch:main" {
 		t.Errorf("Base = %v, want #branch:main", item.Base)
 	}
-	if !item.Head.Valid || item.Head.String != "#branch:feature" {
+	if item.Head != "#branch:feature" {
 		t.Errorf("Head = %v, want #branch:feature", item.Head)
 	}
-	if !item.Closes.Valid || item.Closes.String != "#commit:iss1,#commit:iss2" {
+	if item.Closes != "#commit:iss1,#commit:iss2" {
 		t.Errorf("Closes = %v", item.Closes)
 	}
-	if !item.Reviewers.Valid || item.Reviewers.String != "bob@test.com" {
+	if item.Reviewers != "bob@test.com" {
 		t.Errorf("Reviewers = %v", item.Reviewers)
 	}
 }
@@ -205,16 +205,16 @@ func TestProcessReviewCommit_feedback(t *testing.T) {
 	if item.Type != "feedback" {
 		t.Errorf("Type = %q, want feedback", item.Type)
 	}
-	if !item.ReviewStateField.Valid || item.ReviewStateField.String != "approved" {
+	if item.ReviewStateField != "approved" {
 		t.Errorf("ReviewState = %v, want approved", item.ReviewStateField)
 	}
-	if !item.PullRequestHash.Valid || item.PullRequestHash.String != "ab0c12345678" {
+	if item.PullRequestHash != "ab0c12345678" {
 		t.Errorf("PullRequestHash = %v, want ab0c12345678", item.PullRequestHash)
 	}
-	if !item.PullRequestRepoURL.Valid || item.PullRequestRepoURL.String != reviewTestRepoURL {
+	if item.PullRequestRepoURL != reviewTestRepoURL {
 		t.Errorf("PullRequestRepoURL = %v, want %s", item.PullRequestRepoURL, reviewTestRepoURL)
 	}
-	if !item.PullRequestBranch.Valid || item.PullRequestBranch.String != reviewTestBranch {
+	if item.PullRequestBranch != reviewTestBranch {
 		t.Errorf("PullRequestBranch = %v, want %s", item.PullRequestBranch, reviewTestBranch)
 	}
 }
@@ -271,7 +271,7 @@ func TestProcessReviewCommit_crossRepoHeadKeepsText(t *testing.T) {
 	processReviewCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if !item.Head.Valid || item.Head.String != "#branch:feature" {
+	if item.Head != "#branch:feature" {
 		t.Errorf("Head = %v, want the text of the message", item.Head)
 	}
 }
@@ -286,22 +286,22 @@ func TestProcessReviewCommit_lineFields(t *testing.T) {
 	processReviewCommit(git.Commit{Hash: hash, Timestamp: time.Now()}, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if !item.OldLine.Valid || item.OldLine.Int64 != 10 {
+	if item.OldLine != 10 {
 		t.Errorf("OldLine = %v, want 10", item.OldLine)
 	}
-	if !item.NewLine.Valid || item.NewLine.Int64 != 15 {
+	if item.NewLine != 15 {
 		t.Errorf("NewLine = %v, want 15", item.NewLine)
 	}
-	if !item.OldLineEnd.Valid || item.OldLineEnd.Int64 != 12 {
+	if item.OldLineEnd != 12 {
 		t.Errorf("OldLineEnd = %v, want 12", item.OldLineEnd)
 	}
-	if !item.NewLineEnd.Valid || item.NewLineEnd.Int64 != 17 {
+	if item.NewLineEnd != 17 {
 		t.Errorf("NewLineEnd = %v, want 17", item.NewLineEnd)
 	}
-	if !item.CommitRef.Valid || item.CommitRef.String != "abc123" {
+	if item.CommitRef != "abc123" {
 		t.Errorf("CommitRef = %v, want abc123", item.CommitRef)
 	}
-	if !item.File.Valid || item.File.String != "main.go" {
+	if item.File != "main.go" {
 		t.Errorf("File = %v, want main.go", item.File)
 	}
 }
@@ -407,7 +407,7 @@ func TestProcessReviewCommit_feedbackWithNoBranchInPRRef(t *testing.T) {
 	processReviewCommit(gc, msg, reviewTestRepoURL, reviewTestBranch)
 
 	item := queryReviewItem(t, reviewTestRepoURL, hash, reviewTestBranch)
-	if !item.PullRequestBranch.Valid || item.PullRequestBranch.String != reviewTestBranch {
+	if item.PullRequestBranch != reviewTestBranch {
 		t.Errorf("PullRequestBranch = %v, want %s (should default to commit branch)", item.PullRequestBranch, reviewTestBranch)
 	}
 }
@@ -526,7 +526,7 @@ func TestBoolToInt(t *testing.T) {
 func TestMessageToReviewItem_lineFields(t *testing.T) {
 	tests := []struct {
 		value string
-		want  int64
+		want  int
 		valid bool
 	}{
 		{"42", 42, true},
@@ -540,7 +540,7 @@ func TestMessageToReviewItem_lineFields(t *testing.T) {
 		content := "Inline\n\n" + `GitMsg: ext="review"; type="feedback"; new-line="` + tt.value + `"; v="0.1.0"`
 		msg := protocol.ParseMessage(content)
 		item := MessageToReviewItem(msg, reviewTestRepoURL, "ln1234567890", reviewTestBranch)
-		if item.NewLine.Valid != tt.valid || item.NewLine.Int64 != tt.want {
+		if (item.NewLine != 0) != tt.valid || item.NewLine != tt.want {
 			t.Errorf("new-line=%q gave %+v, want valid=%v value=%d", tt.value, item.NewLine, tt.valid, tt.want)
 		}
 	}

@@ -277,7 +277,7 @@ func TestResolveRefLocation(t *testing.T) {
 			t.Fatalf("InsertCommits: %v", err)
 		}
 		tag := map[string]string{"https://example.com/r": "v2.0.0", "https://example.com/other": "v3.0.0"}[repo]
-		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/release", Tag: cache.ToNullString(tag)}); err != nil {
+		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/release", Tag: tag}); err != nil {
 			t.Fatalf("InsertReleaseItem: %v", err)
 		}
 	}

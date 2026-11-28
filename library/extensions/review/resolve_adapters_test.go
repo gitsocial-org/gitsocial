@@ -19,8 +19,8 @@ func insertKeyFeedback(t *testing.T, repoURL, prRepo, prHash, hash, email, state
 		t.Fatal(err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(prRepo), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString(state)}); err != nil {
+		PullRequestRepoURL: prRepo, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: state}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -31,7 +31,7 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	const mirrorURL, prHash = "https://github.com/test/mirror", "0e0c00000001"
 	for _, repo := range []string{reviewTestRepoURL, mirrorURL} {
 		insertReviewTestCommit(t, repo, prHash)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatal(err)
 		}
 		insertKeyFeedback(t, repo, repo, prHash, "0e0c00000002", "alice@t.com", "approved")
@@ -51,7 +51,7 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	}
 	const forkURL, followedURL, forkPR = "https://github.com/test/fork", "https://github.com/test/followed", "0e0c00000011"
 	insertReviewTestCommit(t, reviewTestRepoURL, forkPR)
-	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: forkPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 		t.Fatal(err)
 	}
 	insertTestVerdict(t, forkURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
@@ -148,7 +148,7 @@ func TestGetFeedbackForPR_ownURLCounts(t *testing.T) {
 	setupTestDB(t)
 	const forkURL, prHash = "https://github.com/test/fork", "0e0e00000001"
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
-	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")}); err != nil {
+	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 		t.Fatal(err)
 	}
 	insertKeyFeedback(t, forkURL, reviewTestRepoURL, prHash, "0e0e00000002", "alice@t.com", "approved")
@@ -192,7 +192,7 @@ func TestProcessReviewCommit_typelessIsPullRequest(t *testing.T) {
 // TestReviewItemToPullRequest_draftOnlyWhenOpen checks that a closed or merged pull request that kept the draft field is no draft (resolve.IsDraft), and that a pull request with no state is open (resolve.ItemState), the state that the merge gate reads.
 func TestReviewItemToPullRequest_draftOnlyWhenOpen(t *testing.T) {
 	for state, want := range map[string]bool{"open": true, "": true, "closed": false, "merged": false} {
-		pr := ReviewItemToPullRequest(ReviewItem{Hash: "d1b2c3d4e5f6", Type: "pull-request", State: cache.ToNullString(state), Draft: 1})
+		pr := ReviewItemToPullRequest(ReviewItem{Hash: "d1b2c3d4e5f6", Type: "pull-request", State: state, Draft: 1})
 		if pr.IsDraft != want {
 			t.Errorf("state %q: IsDraft = %v, want %v", state, pr.IsDraft, want)
 		}

@@ -37,8 +37,8 @@ func TestInsertReleaseItem(t *testing.T) {
 		RepoURL:    repoURL,
 		Hash:       hash,
 		Branch:     branch,
-		Tag:        cache.ToNullString("v1.0.0"),
-		Version:    cache.ToNullString("1.0.0"),
+		Tag:        "v1.0.0",
+		Version:    "1.0.0",
 		Prerelease: false,
 	})
 	if err != nil {
@@ -57,13 +57,13 @@ func TestInsertReleaseItem_upsert(t *testing.T) {
 		RepoURL: repoURL,
 		Hash:    hash,
 		Branch:  branch,
-		Tag:     cache.ToNullString("v1.0.0"),
-		Version: cache.ToNullString("1.0.0"),
+		Tag:     "v1.0.0",
+		Version: "1.0.0",
 	}
 	if err := InsertReleaseItem(item); err != nil {
 		t.Fatalf("first InsertReleaseItem() error = %v", err)
 	}
-	item.Version = cache.ToNullString("1.0.1")
+	item.Version = "1.0.1"
 	if err := InsertReleaseItem(item); err != nil {
 		t.Fatalf("second InsertReleaseItem() error = %v", err)
 	}
@@ -84,8 +84,8 @@ func TestGetReleaseItems_filterByRepo(t *testing.T) {
 	repo2 := "https://github.com/user/repo2"
 	insertReleaseTestCommit(t, repo1, "r1hash123456")
 	insertReleaseTestCommit(t, repo2, "r2hash123456")
-	InsertReleaseItem(ReleaseItem{RepoURL: repo1, Hash: "r1hash123456", Branch: branch, Tag: cache.ToNullString("v1.0"), Version: cache.ToNullString("1.0")})
-	InsertReleaseItem(ReleaseItem{RepoURL: repo2, Hash: "r2hash123456", Branch: branch, Tag: cache.ToNullString("v2.0"), Version: cache.ToNullString("2.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repo1, Hash: "r1hash123456", Branch: branch, Tag: "v1.0", Version: "1.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: repo2, Hash: "r2hash123456", Branch: branch, Tag: "v2.0", Version: "2.0"})
 
 	items, err := GetReleaseItems(repo1, "", "", 0)
 	if err != nil {
@@ -125,8 +125,8 @@ func TestGetReleases_result(t *testing.T) {
 		RepoURL: repoURL,
 		Hash:    hash,
 		Branch:  branch,
-		Tag:     cache.ToNullString("v1.0.0"),
-		Version: cache.ToNullString("1.0.0"),
+		Tag:     "v1.0.0",
+		Version: "1.0.0",
 	})
 
 	result := GetReleases(repoURL, branch, "", 10)
@@ -147,7 +147,7 @@ func TestGetReleaseItemByRef(t *testing.T) {
 	hash := "aef0e1234567"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: cache.ToNullString("v1.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := "https://github.com/test/repo#commit:" + hash + "@gitmsg/release"
 	item, err := GetReleaseItemByRef(refStr, repoURL)
@@ -279,7 +279,7 @@ func TestGetReleases_excludesStaleCommit(t *testing.T) {
 	repoURL := "https://github.com/test/stale-release"
 	for i, hash := range []string{"5a1e00000001", "5a1e00000002"} {
 		insertReleaseTestCommit(t, repoURL, hash)
-		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: cache.ToNullString("v1." + string(rune('0'+i)))}); err != nil {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1." + string(rune('0'+i))}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
@@ -301,7 +301,7 @@ func TestGetReleaseItemByHashPrefix_liveFirst(t *testing.T) {
 	const moved, gone = "11fe00000001", "11fe00000002"
 	for _, row := range []struct{ hash, branch string }{{moved, "feature/x"}, {moved, releaseTestBranch}, {gone, "feature/x"}} {
 		insertReleaseTestCommitOn(t, repoURL, row.hash, row.branch)
-		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Tag: cache.ToNullString("v" + row.hash)}); err != nil {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Tag: "v" + row.hash}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
@@ -326,9 +326,9 @@ func TestReleaseTags(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/test/release-tags"
 	insertReleaseTestCommit(t, repo, "aa0012345678")
-	InsertReleaseItem(ReleaseItem{RepoURL: repo, Hash: "aa0012345678", Branch: "gitmsg/release", Tag: cache.ToNullString("v1.0.0"), Version: cache.ToNullString("1.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: repo, Hash: "aa0012345678", Branch: "gitmsg/release", Tag: "v1.0.0", Version: "1.0.0"})
 	insertReleaseTestCommit(t, "https://github.com/test/other", "bb0012345678")
-	InsertReleaseItem(ReleaseItem{RepoURL: "https://github.com/test/other", Hash: "bb0012345678", Branch: "gitmsg/release", Tag: cache.ToNullString("v2.0.0")})
+	InsertReleaseItem(ReleaseItem{RepoURL: "https://github.com/test/other", Hash: "bb0012345678", Branch: "gitmsg/release", Tag: "v2.0.0"})
 	tags, err := ReleaseTags(repo)
 	if err != nil {
 		t.Fatalf("ReleaseTags: %v", err)

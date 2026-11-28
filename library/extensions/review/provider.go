@@ -169,7 +169,7 @@ func getForkPRNotifications(workspaceURL, userEmail string, forkURLs []string, u
 				Timestamp: item.Timestamp,
 				IsRead:    isRead,
 				Subject:   subject,
-				Glyph:     protocol.TypeGlyph("pull-request", item.State.String),
+				Glyph:     protocol.TypeGlyph("pull-request", item.State),
 			})
 		}
 		return result, rows.Err()
@@ -213,7 +213,7 @@ func getFeedbackNotifications(workspaceURL, userEmail string, unreadOnly bool) (
 			}
 			isRead := readRepoURL.Valid
 			notifType := "feedback"
-			reviewState := cache.FromNullString(item.ReviewStateField)
+			reviewState := item.ReviewStateField
 			switch ReviewState(reviewState) {
 			case ReviewStateApproved:
 				notifType = "approved"
@@ -228,9 +228,9 @@ func getFeedbackNotifications(workspaceURL, userEmail string, unreadOnly bool) (
 				Hash:        item.Hash,
 				Branch:      item.Branch,
 				Content:     subject,
-				PRRepoURL:   cache.FromNullString(item.PullRequestRepoURL),
-				PRHash:      cache.FromNullString(item.PullRequestHash),
-				PRBranch:    cache.FromNullString(item.PullRequestBranch),
+				PRRepoURL:   item.PullRequestRepoURL,
+				PRHash:      item.PullRequestHash,
+				PRBranch:    item.PullRequestBranch,
 				ActorName:   item.AuthorName,
 				ActorEmail:  item.AuthorEmail,
 				Timestamp:   item.Timestamp,
@@ -287,7 +287,7 @@ func getReviewRequestedNotifications(userEmail string, unreadOnly bool) ([]notif
 			if err != nil {
 				return nil, err
 			}
-			if !text.InCSV(cache.FromNullString(item.Reviewers), userEmail) {
+			if !text.InCSV(item.Reviewers, userEmail) {
 				continue
 			}
 			subject, _ := protocol.SplitSubjectBody(item.Content)
@@ -315,7 +315,7 @@ func getReviewRequestedNotifications(userEmail string, unreadOnly bool) ([]notif
 				Timestamp: item.Timestamp,
 				IsRead:    isRead,
 				Subject:   subject,
-				Glyph:     protocol.TypeGlyph("pull-request", item.State.String),
+				Glyph:     protocol.TypeGlyph("pull-request", item.State),
 			})
 		}
 		return result, rows.Err()

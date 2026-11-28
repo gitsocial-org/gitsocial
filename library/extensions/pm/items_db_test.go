@@ -220,7 +220,7 @@ func TestGetSprints_result(t *testing.T) {
 	hash := "sprres123456"
 	insertPMTestCommit(t, repoURL, hash)
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "sprint", State: "planned",
-		StartDate: cache.ToNullString("2025-11-01"), EndDate: cache.ToNullString("2025-11-14")})
+		StartDate: "2025-11-01", EndDate: "2025-11-14"})
 
 	result := GetSprints(repoURL, branch, nil, "", 10)
 	if !result.Success {
@@ -326,10 +326,10 @@ func TestGetPMItems_assigneeFilter(t *testing.T) {
 	branch := pmTestBranch
 	insertPMTestCommit(t, repoURL, "asn1_1234567")
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "asn1_1234567", Branch: branch, Type: "issue", State: "open",
-		Assignees: cache.ToNullString("alice@test.com")})
+		Assignees: "alice@test.com"})
 	insertPMTestCommit(t, repoURL, "asn2_1234567")
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "asn2_1234567", Branch: branch, Type: "issue", State: "open",
-		Assignees: cache.ToNullString("bob@test.com")})
+		Assignees: "bob@test.com"})
 
 	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Assignee: "alice@test.com"})
 	if err != nil {

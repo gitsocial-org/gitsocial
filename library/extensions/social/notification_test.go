@@ -254,8 +254,8 @@ func TestUserThreads_movedOriginal(t *testing.T) {
 		if err := InsertSocialItem(SocialItem{
 			RepoURL: c.repo, Hash: c.hash, Branch: "gitmsg/social", Type: "comment",
 			OriginalRepoURL: cache.ToNullString(followed),
-			OriginalHash:    cache.ToNullString("d0d000000001"),
-			OriginalBranch:  cache.ToNullString(c.branch),
+			OriginalHash:    "d0d000000001",
+			OriginalBranch:  c.branch,
 		}); err != nil {
 			t.Fatalf("InsertSocialItem(%s) error = %v", c.hash, err)
 		}
@@ -286,7 +286,7 @@ func TestNotifications_excludesStaleComment(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: cache.ToNullString(post), OriginalBranch: cache.ToNullString("gitmsg/social")}); err != nil {
+		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	if notifs, err := getNotifications(workdir, notificationFilter{}); err != nil || len(notifs) != 1 {
@@ -332,7 +332,7 @@ func TestNotificationText_fields(t *testing.T) {
 			original = "7e00000000ff"
 		}
 		if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: fmt.Sprintf("7e000000001%d", i), Branch: "gitmsg/social", Type: typ,
-			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: cache.ToNullString(original), OriginalBranch: cache.ToNullString("gitmsg/social")}); err != nil {
+			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: original, OriginalBranch: "gitmsg/social"}); err != nil {
 			t.Fatalf("InsertSocialItem() error = %v", err)
 		}
 	}

@@ -93,7 +93,7 @@ func TestProcessSocialCommit_comment(t *testing.T) {
 	if item.Type != "comment" {
 		t.Errorf("Type = %q, want comment", item.Type)
 	}
-	if !item.OriginalHash.Valid {
+	if item.OriginalHash == "" {
 		t.Error("OriginalHash should be valid for comment")
 	}
 }
@@ -147,7 +147,7 @@ func TestProcessSocialCommit_withReplyTo(t *testing.T) {
 	processSocialCommit(gc, msg, repoURL, branch)
 
 	item := querySocialItem(t, hash)
-	if !item.ReplyToHash.Valid {
+	if item.ReplyToHash == "" {
 		t.Error("ReplyToHash should be valid")
 	}
 }
@@ -172,8 +172,8 @@ func querySocialItem(t *testing.T, hash string) SocialItem {
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT repo_url, hash, branch, type,
-			original_repo_url, original_hash, original_branch,
-			reply_to_repo_url, reply_to_hash, reply_to_branch
+			original_repo_url, COALESCE(original_hash, ''), COALESCE(original_branch, ''),
+			COALESCE(reply_to_repo_url, ''), COALESCE(reply_to_hash, ''), COALESCE(reply_to_branch, '')
 			FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			socialSyncTestRepoURL, hash, socialSyncTestBranch).Scan(
 			&s.RepoURL, &s.Hash, &s.Branch, &s.Type,

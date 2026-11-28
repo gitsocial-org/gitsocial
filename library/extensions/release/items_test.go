@@ -2,7 +2,6 @@
 package release
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 )
@@ -12,13 +11,13 @@ func TestReleaseItemToRelease(t *testing.T) {
 		RepoURL:     "https://github.com/user/repo",
 		Hash:        "abc123def456",
 		Branch:      "gitmsg/release",
-		Tag:         sql.NullString{String: "v1.0.0", Valid: true},
-		Version:     sql.NullString{String: "1.0.0", Valid: true},
+		Tag:         "v1.0.0",
+		Version:     "1.0.0",
 		Prerelease:  false,
-		Artifacts:   sql.NullString{String: "binary-linux,binary-darwin,binary-windows", Valid: true},
-		ArtifactURL: sql.NullString{String: "https://releases.example.com/v1.0.0", Valid: true},
-		Checksums:   sql.NullString{String: "sha256:abc123", Valid: true},
-		SignedBy:    sql.NullString{String: "alice@example.com", Valid: true},
+		Artifacts:   "binary-linux,binary-darwin,binary-windows",
+		ArtifactURL: "https://releases.example.com/v1.0.0",
+		Checksums:   "sha256:abc123",
+		SignedBy:    "alice@example.com",
 		Content:     "Release v1.0.0\n\nFirst stable release",
 		AuthorName:  "Alice",
 		AuthorEmail: "alice@example.com",

@@ -115,10 +115,10 @@ func TestProcessReleaseCommit_basicRelease(t *testing.T) {
 	processReleaseCommit(gc, msg, repoURL, branch)
 
 	item := queryReleaseItem(t, repoURL, hash, branch)
-	if !item.Tag.Valid || item.Tag.String != "v1.0.0" {
+	if item.Tag != "v1.0.0" {
 		t.Errorf("Tag = %v, want v1.0.0", item.Tag)
 	}
-	if !item.Version.Valid || item.Version.String != "1.0.0" {
+	if item.Version != "1.0.0" {
 		t.Errorf("Version = %v, want 1.0.0", item.Version)
 	}
 }
@@ -154,16 +154,16 @@ func TestProcessReleaseCommit_withArtifacts(t *testing.T) {
 	processReleaseCommit(gc, msg, repoURL, branch)
 
 	item := queryReleaseItem(t, repoURL, hash, branch)
-	if !item.Artifacts.Valid || item.Artifacts.String != "app-linux,app-darwin,app-windows" {
+	if item.Artifacts != "app-linux,app-darwin,app-windows" {
 		t.Errorf("Artifacts = %v", item.Artifacts)
 	}
-	if !item.ArtifactURL.Valid || item.ArtifactURL.String != "https://releases.example.com/v1.0.0" {
+	if item.ArtifactURL != "https://releases.example.com/v1.0.0" {
 		t.Errorf("ArtifactURL = %v", item.ArtifactURL)
 	}
-	if !item.Checksums.Valid || item.Checksums.String != "sha256:abc123" {
+	if item.Checksums != "sha256:abc123" {
 		t.Errorf("Checksums = %v", item.Checksums)
 	}
-	if !item.SignedBy.Valid || item.SignedBy.String != "release@example.com" {
+	if item.SignedBy != "release@example.com" {
 		t.Errorf("SignedBy = %v", item.SignedBy)
 	}
 }
@@ -275,8 +275,8 @@ func queryReleaseItem(t *testing.T, repoURL, hash, branch string) ReleaseItem {
 	item, err := cache.QueryLocked(func(db *sql.DB) (ReleaseItem, error) {
 		var r ReleaseItem
 		var prerelease int
-		err := db.QueryRow(`SELECT repo_url, hash, branch, tag, version, prerelease,
-			artifacts, artifact_url, checksums, signed_by
+		err := db.QueryRow(`SELECT repo_url, hash, branch, COALESCE(tag, ''), COALESCE(version, ''), prerelease,
+			COALESCE(artifacts, ''), COALESCE(artifact_url, ''), COALESCE(checksums, ''), COALESCE(signed_by, '')
 			FROM release_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, hash, branch).Scan(
 			&r.RepoURL, &r.Hash, &r.Branch, &r.Tag, &r.Version, &prerelease,
@@ -315,7 +315,7 @@ func TestSyncWorkspace_editSurvivesResync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup after resync: %v", err)
 	}
-	if resynced.ArtifactURL.String != url {
-		t.Fatalf("artifact-url after resync = %q, want %q (edit clobbered by resync)", resynced.ArtifactURL.String, url)
+	if resynced.ArtifactURL != url {
+		t.Fatalf("artifact-url after resync = %q, want %q (edit clobbered by resync)", resynced.ArtifactURL, url)
 	}
 }

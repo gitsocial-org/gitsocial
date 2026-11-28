@@ -41,7 +41,7 @@ func TestGetForkPRNotifications_withForks(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
+		State: "open", Base: wsURL + "#branch:main",
 	})
 
 	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
@@ -71,7 +71,7 @@ func TestGetForkPRNotifications_excludeOwnPRs(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
+		State: "open", Base: wsURL + "#branch:main",
 	})
 
 	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
@@ -98,7 +98,7 @@ func TestGetForkPRNotifications_unreadOnly(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
+		State: "open", Base: wsURL + "#branch:main",
 	})
 
 	if err := notifications.MarkAsRead(forkURL, hash); err != nil {
@@ -121,7 +121,7 @@ func TestGetFeedbackNotifications(t *testing.T) {
 	prHash := "fbn_012345678"
 	fbHash := "fbn_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -132,8 +132,8 @@ func TestGetFeedbackNotifications(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("approved"),
+		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "approved",
 	})
 
 	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
@@ -154,7 +154,7 @@ func TestGetFeedbackNotifications_changesRequested(t *testing.T) {
 	prHash := "fbc_012345678"
 	fbHash := "fbc_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -165,8 +165,8 @@ func TestGetFeedbackNotifications_changesRequested(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("changes-requested"),
+		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "changes-requested",
 	})
 
 	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
@@ -184,7 +184,7 @@ func TestGetFeedbackNotifications_plainFeedback(t *testing.T) {
 	prHash := "fbp_012345678"
 	fbHash := "fbp_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -195,7 +195,7 @@ func TestGetFeedbackNotifications_plainFeedback(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
 	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
@@ -213,7 +213,7 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 	prHash := "cuf_012345678"
 	fbHash := "cuf_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -224,7 +224,7 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
 	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", true)
@@ -295,7 +295,7 @@ func TestProviderNotifications(t *testing.T) {
 		wsURL := ownRepoURL(t, dir, "provider-limit")
 		prHash := "d0a012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		for i, hash := range []string{"d0b012345678", "d0c012345678", "d0d012345678"} {
 			if err := cache.InsertCommits([]cache.Commit{{
@@ -307,7 +307,7 @@ func TestProviderNotifications(t *testing.T) {
 			}
 			InsertReviewItem(ReviewItem{
 				RepoURL: wsURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-				PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+				PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 			})
 		}
 
@@ -328,7 +328,7 @@ func TestProviderNotifications(t *testing.T) {
 		prHash := "e0a012345678"
 		fbHash := "e0b012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		if err := cache.InsertCommits([]cache.Commit{{
 			Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -339,7 +339,7 @@ func TestProviderNotifications(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+			PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		})
 
 		p := &reviewNotificationProvider{}
@@ -359,7 +359,7 @@ func TestProviderNotifications(t *testing.T) {
 		prHash := "e1a012345678"
 		fbHash := "e1b012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		if err := cache.InsertCommits([]cache.Commit{{
 			Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -370,7 +370,7 @@ func TestProviderNotifications(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+			PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		})
 
 		p := &reviewNotificationProvider{}
@@ -488,7 +488,7 @@ func TestCountUnreadForkPRs_withForks(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main"),
+		State: "open", Base: wsURL + "#branch:main",
 	})
 
 	unread, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, true)
@@ -515,8 +515,8 @@ func TestGetForkPRNotifications_notTargetingWorkspace(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"),
-		Base:  cache.ToNullString("https://github.com/other/repo#branch:main"),
+		State: "open",
+		Base:  "https://github.com/other/repo#branch:main",
 	})
 
 	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
@@ -576,7 +576,7 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 	prHash := "e2a012345678"
 	fbHash := "e2b012345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
@@ -587,7 +587,7 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
 	if err := notifications.MarkAsRead(wsURL, fbHash); err != nil {
@@ -618,8 +618,8 @@ func TestPRStateChange_movedOnce(t *testing.T) {
 			t.Fatalf("InsertCommits(%s) error = %v", branch, err)
 		}
 		for _, item := range []ReviewItem{
-			{RepoURL: repoURL, Hash: prHash, Branch: branch, Type: "pull-request", State: cache.ToNullString("open")},
-			{RepoURL: repoURL, Hash: editHash, Branch: branch, Type: "pull-request", State: cache.ToNullString("merged")},
+			{RepoURL: repoURL, Hash: prHash, Branch: branch, Type: "pull-request", State: "open"},
+			{RepoURL: repoURL, Hash: editHash, Branch: branch, Type: "pull-request", State: "merged"},
 		} {
 			if err := InsertReviewItem(item); err != nil {
 				t.Fatalf("InsertReviewItem() error = %v", err)
@@ -652,7 +652,7 @@ func TestReviewRequestedNotifications_excludesStaleCommit(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: pr, Branch: reviewTestBranch, Type: "pull-request",
-		State: cache.ToNullString("open"), Reviewers: cache.ToNullString("me@x.com")}); err != nil {
+		State: "open", Reviewers: "me@x.com"}); err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
 	}
 	if got, err := getReviewRequestedNotifications("me@x.com", false); err != nil || len(got) != 1 {
@@ -683,7 +683,7 @@ func TestPRStateChange_actionOnly(t *testing.T) {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: v.hash, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: v.author, AuthorEmail: v.email, Message: message(v.subject, v.state, v.edits), Timestamp: ts.Add(time.Duration(i) * time.Hour)}}); err != nil {
 			t.Fatalf("InsertCommits(%s) error = %v", v.hash, err)
 		}
-		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: v.hash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString(v.state)}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: v.hash, Branch: reviewTestBranch, Type: "pull-request", State: v.state}); err != nil {
 			t.Fatalf("InsertReviewItem(%s) error = %v", v.hash, err)
 		}
 	}
@@ -715,13 +715,13 @@ func TestNotificationText_fields(t *testing.T) {
 		repo, hash, author, message string
 		item                        ReviewItem
 	}{
-		{wsURL, "900000000001", "me@test.com", "Add a dark theme\n\nThe body", ReviewItem{Type: "pull-request", State: cache.ToNullString("open")}},
-		{forkURL, "900000000002", "forker@test.com", "Fork the theme", ReviewItem{Type: "pull-request", State: cache.ToNullString("open"), Base: cache.ToNullString(wsURL + "#branch:main")}},
-		{wsURL, "900000000003", "rev@test.com", "Ship it\n\nMore", ReviewItem{Type: "feedback", ReviewStateField: cache.ToNullString("approved")}},
-		{wsURL, "900000000004", "rev@test.com", "Too dark", ReviewItem{Type: "feedback", ReviewStateField: cache.ToNullString("changes-requested")}},
+		{wsURL, "900000000001", "me@test.com", "Add a dark theme\n\nThe body", ReviewItem{Type: "pull-request", State: "open"}},
+		{forkURL, "900000000002", "forker@test.com", "Fork the theme", ReviewItem{Type: "pull-request", State: "open", Base: wsURL + "#branch:main"}},
+		{wsURL, "900000000003", "rev@test.com", "Ship it\n\nMore", ReviewItem{Type: "feedback", ReviewStateField: "approved"}},
+		{wsURL, "900000000004", "rev@test.com", "Too dark", ReviewItem{Type: "feedback", ReviewStateField: "changes-requested"}},
 		{wsURL, "900000000005", "rev@test.com", "A question", ReviewItem{Type: "feedback"}},
-		{wsURL, "900000000006", "rev@test.com", orphan, ReviewItem{Type: "feedback", PullRequestRepoURL: cache.ToNullString(wsURL), PullRequestHash: cache.ToNullString(gone), PullRequestBranch: cache.ToNullString(reviewTestBranch)}},
-		{wsURL, "900000000007", "other@test.com", "Review me", ReviewItem{Type: "pull-request", State: cache.ToNullString("open"), Reviewers: cache.ToNullString("me@test.com")}},
+		{wsURL, "900000000006", "rev@test.com", orphan, ReviewItem{Type: "feedback", PullRequestRepoURL: wsURL, PullRequestHash: gone, PullRequestBranch: reviewTestBranch}},
+		{wsURL, "900000000007", "other@test.com", "Review me", ReviewItem{Type: "pull-request", State: "open", Reviewers: "me@test.com"}},
 	}
 	for i, r := range rows {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: r.hash, RepoURL: r.repo, Branch: reviewTestBranch, AuthorName: r.author, AuthorEmail: r.author, Message: r.message, Timestamp: ts.Add(time.Duration(i) * time.Hour)}}); err != nil {
@@ -729,8 +729,8 @@ func TestNotificationText_fields(t *testing.T) {
 		}
 		item := r.item
 		item.RepoURL, item.Hash, item.Branch = r.repo, r.hash, reviewTestBranch
-		if item.Type == "feedback" && !item.PullRequestHash.Valid {
-			item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = cache.ToNullString(wsURL), cache.ToNullString("900000000001"), cache.ToNullString(reviewTestBranch)
+		if item.Type == "feedback" && item.PullRequestHash == "" {
+			item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = wsURL, "900000000001", reviewTestBranch
 		}
 		if err := InsertReviewItem(item); err != nil {
 			t.Fatalf("InsertReviewItem(%s) error = %v", r.hash, err)
@@ -764,7 +764,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err := cache.InsertCommits([]cache.Commit{{Hash: mergeHash, RepoURL: wsURL, Branch: reviewTestBranch, AuthorName: "Bob", AuthorEmail: "bob@test.com", Message: merged, Timestamp: ts.Add(24 * time.Hour)}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if err := InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: mergeHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("merged")}); err != nil {
+	if err := InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: mergeHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"}); err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
 	}
 	if items, err := getPRStateChangeNotifications("me@test.com", false); err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {

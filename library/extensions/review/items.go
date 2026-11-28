@@ -21,34 +21,34 @@ type ReviewItem struct {
 	Hash               string
 	Branch             string
 	Type               string
-	State              sql.NullString
+	State              string
 	Draft              int
-	Base               sql.NullString
-	BaseTip            sql.NullString
-	Head               sql.NullString
-	HeadTip            sql.NullString
-	DependsOn          sql.NullString
-	Closes             sql.NullString
-	Reviewers          sql.NullString
-	PullRequestRepoURL sql.NullString
-	PullRequestHash    sql.NullString
-	PullRequestBranch  sql.NullString
-	CommitRef          sql.NullString
-	File               sql.NullString
-	OldLine            sql.NullInt64
-	NewLine            sql.NullInt64
-	OldLineEnd         sql.NullInt64
-	NewLineEnd         sql.NullInt64
-	ReviewStateField   sql.NullString
+	Base               string
+	BaseTip            string
+	Head               string
+	HeadTip            string
+	DependsOn          string
+	Closes             string
+	Reviewers          string
+	PullRequestRepoURL string
+	PullRequestHash    string
+	PullRequestBranch  string
+	CommitRef          string
+	File               string
+	OldLine            int
+	NewLine            int
+	OldLineEnd         int
+	NewLineEnd         int
+	ReviewStateField   string
 	Suggestion         int
-	Labels             sql.NullString
+	Labels             string
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Content          string
 	AuthorName       string
 	AuthorEmail      string
 	Timestamp        time.Time
-	EditOf           sql.NullString
+	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
 	HasProposedEdits bool
@@ -121,15 +121,17 @@ func insertReviewItems(items []ReviewItem) error {
 		for _, item := range items {
 			if _, err := stmt.Exec(
 				item.RepoURL, item.Hash, item.Branch,
-				item.Type, item.State, item.Draft, item.Base, item.BaseTip, item.Head, item.HeadTip, item.DependsOn, item.Closes, item.Reviewers,
-				item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch,
-				item.CommitRef, item.File, item.OldLine, item.NewLine, item.OldLineEnd, item.NewLineEnd,
-				item.ReviewStateField, item.Suggestion,
+				item.Type, cache.ToNullString(item.State), item.Draft, cache.ToNullString(item.Base), cache.ToNullString(item.BaseTip),
+				cache.ToNullString(item.Head), cache.ToNullString(item.HeadTip), cache.ToNullString(item.DependsOn), cache.ToNullString(item.Closes), cache.ToNullString(item.Reviewers),
+				cache.ToNullString(item.PullRequestRepoURL), cache.ToNullString(item.PullRequestHash), cache.ToNullString(item.PullRequestBranch),
+				cache.ToNullString(item.CommitRef), cache.ToNullString(item.File),
+				cache.ToNullInt64(item.OldLine), cache.ToNullInt64(item.NewLine), cache.ToNullInt64(item.OldLineEnd), cache.ToNullInt64(item.NewLineEnd),
+				cache.ToNullString(item.ReviewStateField), item.Suggestion,
 			); err != nil {
 				return err
 			}
 			if err := cache.RebuildCSVLinkingTable(tx, "review_reviewers", "email",
-				item.RepoURL, item.Hash, item.Branch, cache.FromNullString(item.Reviewers)); err != nil {
+				item.RepoURL, item.Hash, item.Branch, item.Reviewers); err != nil {
 				return err
 			}
 		}
@@ -491,7 +493,7 @@ func adoptedOriginals(items []ReviewItem, workspaceURL string) map[string]bool {
 
 // forkPRTargetsWorkspace reports whether a fork pull request is for the workspace.
 func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
-	return TargetsRepository(cache.FromNullString(item.Base), item.RepoURL, workspaceURL)
+	return TargetsRepository(item.Base, item.RepoURL, workspaceURL)
 }
 
 // TargetsRepository reports whether a pull request of prRepo with this base is for repoURL: a pull request is for the repository of its base, read by resolve.BranchTarget in prRepo (GITREVIEW.md 1.2).
@@ -669,21 +671,30 @@ func scanResolvedRow(s cache.RowScanner) (*ReviewItem, error) {
 // scanReviewRow scans a resolved review row; extra takes each column that a query adds after the review columns.
 func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	var item ReviewItem
+	var state, base, baseTip, head, headTip, dependsOn, closes, reviewers sql.NullString
+	var prRepoURL, prHash, prBranch, commitRef, file, reviewState, labels sql.NullString
+	var oldLine, newLine, oldLineEnd, newLineEnd sql.NullInt64
 	dest := []any{
-		&item.Type, &item.State, &item.Draft, &item.Base, &item.BaseTip, &item.Head, &item.HeadTip, &item.DependsOn, &item.Closes, &item.Reviewers,
-		&item.PullRequestRepoURL, &item.PullRequestHash, &item.PullRequestBranch,
-		&item.CommitRef, &item.File, &item.OldLine, &item.NewLine, &item.OldLineEnd, &item.NewLineEnd,
-		&item.ReviewStateField, &item.Suggestion,
-		&item.Labels,
+		&item.Type, &state, &item.Draft, &base, &baseTip, &head, &headTip, &dependsOn, &closes, &reviewers,
+		&prRepoURL, &prHash, &prBranch,
+		&commitRef, &file, &oldLine, &newLine, &oldLineEnd, &newLineEnd,
+		&reviewState, &item.Suggestion,
+		&labels,
 	}
 	meta, err := cache.ScanResolved(s, append(dest, extra...)...)
 	if err != nil {
 		return nil, err
 	}
+	item.State, item.Base, item.BaseTip, item.Head, item.HeadTip = state.String, base.String, baseTip.String, head.String, headTip.String
+	item.DependsOn, item.Closes, item.Reviewers, item.Labels = dependsOn.String, closes.String, reviewers.String, labels.String
+	item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = prRepoURL.String, prHash.String, prBranch.String
+	item.CommitRef, item.File, item.ReviewStateField = commitRef.String, file.String, reviewState.String
+	item.OldLine, item.NewLine = int(oldLine.Int64), int(newLine.Int64)
+	item.OldLineEnd, item.NewLineEnd = int(oldLineEnd.Int64), int(newLineEnd.Int64)
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
 	item.AuthorName, item.AuthorEmail = meta.AuthorName, meta.AuthorEmail
 	item.Origin, item.Timestamp = meta.Origin, meta.Timestamp
-	item.EditOf, item.Comments = meta.EditOf, meta.Comments
+	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
 	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
 	if meta.Message.Valid {
@@ -718,18 +729,18 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 		Timestamp:        item.Timestamp,
 		Subject:          subject,
 		Body:             body,
-		State:            PRState(resolve.ItemState(cache.FromNullString(item.State))),
-		IsDraft:          resolve.IsDraft(cache.FromNullString(item.State), strconv.FormatBool(item.Draft == 1)),
+		State:            PRState(resolve.ItemState(item.State)),
+		IsDraft:          resolve.IsDraft(item.State, strconv.FormatBool(item.Draft == 1)),
 		MergeBase:        item.MergeBase,
 		MergeHead:        item.MergeHead,
-		Base:             cache.FromNullString(item.Base),
-		BaseTip:          cache.FromNullString(item.BaseTip),
-		Head:             cache.FromNullString(item.Head),
-		HeadTip:          cache.FromNullString(item.HeadTip),
-		DependsOn:        parseCSV(cache.FromNullString(item.DependsOn)),
-		Closes:           parseCSV(cache.FromNullString(item.Closes)),
-		Reviewers:        parseCSV(cache.FromNullString(item.Reviewers)),
-		Labels:           parseCSV(cache.FromNullString(item.Labels)),
+		Base:             item.Base,
+		BaseTip:          item.BaseTip,
+		Head:             item.Head,
+		HeadTip:          item.HeadTip,
+		DependsOn:        parseCSV(item.DependsOn),
+		Closes:           parseCSV(item.Closes),
+		Reviewers:        parseCSV(item.Reviewers),
+		Labels:           parseCSV(item.Labels),
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		IsRetracted:      item.IsRetracted,
@@ -755,19 +766,6 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 func reviewItemToFeedback(item ReviewItem) Feedback {
 	content := joinSubjectBody(protocol.SplitSubjectBody(item.Content))
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	var oldLine, newLine, oldLineEnd, newLineEnd int
-	if item.OldLine.Valid {
-		oldLine = int(item.OldLine.Int64)
-	}
-	if item.NewLine.Valid {
-		newLine = int(item.NewLine.Int64)
-	}
-	if item.OldLineEnd.Valid {
-		oldLineEnd = int(item.OldLineEnd.Int64)
-	}
-	if item.NewLineEnd.Valid {
-		newLineEnd = int(item.NewLineEnd.Int64)
-	}
 	return Feedback{
 		ID:         id,
 		Repository: item.RepoURL,
@@ -779,17 +777,17 @@ func reviewItemToFeedback(item ReviewItem) Feedback {
 		Timestamp: item.Timestamp,
 		Content:   content,
 		PullRequest: Ref{
-			RepoURL: cache.FromNullString(item.PullRequestRepoURL),
-			Hash:    cache.FromNullString(item.PullRequestHash),
-			Branch:  cache.FromNullString(item.PullRequestBranch),
+			RepoURL: item.PullRequestRepoURL,
+			Hash:    item.PullRequestHash,
+			Branch:  item.PullRequestBranch,
 		},
-		Commit:      cache.FromNullString(item.CommitRef),
-		File:        cache.FromNullString(item.File),
-		OldLine:     oldLine,
-		NewLine:     newLine,
-		OldLineEnd:  oldLineEnd,
-		NewLineEnd:  newLineEnd,
-		ReviewState: ReviewState(cache.FromNullString(item.ReviewStateField)),
+		Commit:      item.CommitRef,
+		File:        item.File,
+		OldLine:     item.OldLine,
+		NewLine:     item.NewLine,
+		OldLineEnd:  item.OldLineEnd,
+		NewLineEnd:  item.NewLineEnd,
+		ReviewState: ReviewState(item.ReviewStateField),
 		Suggestion:  item.Suggestion == 1,
 		IsEdited:    item.IsEdited,
 		IsRetracted: item.IsRetracted,

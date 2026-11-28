@@ -67,38 +67,38 @@ func MessageToReviewItem(msg *protocol.Message, repoURL, hash, branch string) Re
 		Hash:             hash,
 		Branch:           branch,
 		Type:             cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("review")),
-		State:            cache.ToNullString(msg.Header.Fields["state"]),
+		State:            msg.Header.Fields["state"],
 		Draft:            boolToInt(msg.Header.Fields["draft"] == "true"),
-		Base:             cache.ToNullString(msg.Header.Fields["base"]),
-		BaseTip:          cache.ToNullString(msg.Header.Fields["base-tip"]),
-		Head:             cache.ToNullString(msg.Header.Fields["head"]),
-		HeadTip:          cache.ToNullString(msg.Header.Fields["head-tip"]),
-		DependsOn:        cache.ToNullString(msg.Header.Fields["depends-on"]),
-		Closes:           cache.ToNullString(msg.Header.Fields["closes"]),
-		Reviewers:        cache.ToNullString(msg.Header.Fields["reviewers"]),
-		CommitRef:        cache.ToNullString(msg.Header.Fields["commit"]),
-		File:             cache.ToNullString(msg.Header.Fields["file"]),
-		ReviewStateField: cache.ToNullString(msg.Header.Fields["review-state"]),
+		Base:             msg.Header.Fields["base"],
+		BaseTip:          msg.Header.Fields["base-tip"],
+		Head:             msg.Header.Fields["head"],
+		HeadTip:          msg.Header.Fields["head-tip"],
+		DependsOn:        msg.Header.Fields["depends-on"],
+		Closes:           msg.Header.Fields["closes"],
+		Reviewers:        msg.Header.Fields["reviewers"],
+		CommitRef:        msg.Header.Fields["commit"],
+		File:             msg.Header.Fields["file"],
+		ReviewStateField: msg.Header.Fields["review-state"],
 		Suggestion:       boolToInt(msg.Header.Fields["suggestion"] == "true"),
 	}
 
 	if v, err := strconv.Atoi(msg.Header.Fields["old-line"]); err == nil && v > 0 {
-		item.OldLine = cache.ToNullInt64(v)
+		item.OldLine = v
 	}
 	if v, err := strconv.Atoi(msg.Header.Fields["new-line"]); err == nil && v > 0 {
-		item.NewLine = cache.ToNullInt64(v)
+		item.NewLine = v
 	}
 	if v, err := strconv.Atoi(msg.Header.Fields["old-line-end"]); err == nil && v > 0 {
-		item.OldLineEnd = cache.ToNullInt64(v)
+		item.OldLineEnd = v
 	}
 	if v, err := strconv.Atoi(msg.Header.Fields["new-line-end"]); err == nil && v > 0 {
-		item.NewLineEnd = cache.ToNullInt64(v)
+		item.NewLineEnd = v
 	}
 
 	if repo, hash, prBranch := pullRequestRef(msg.Header.Fields["pull-request"], repoURL, branch); hash != "" {
-		item.PullRequestRepoURL = cache.ToNullString(repo)
-		item.PullRequestHash = cache.ToNullString(hash)
-		item.PullRequestBranch = cache.ToNullString(prBranch)
+		item.PullRequestRepoURL = repo
+		item.PullRequestHash = hash
+		item.PullRequestBranch = prBranch
 	}
 
 	return item

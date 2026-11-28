@@ -117,14 +117,14 @@ func TestProcessSocialCommit_originalWithLocalRef(t *testing.T) {
 	processSocialCommit(gc, msg, repoURL, branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
-		err := db.QueryRow(`SELECT original_repo_url, original_hash, original_branch FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
+		err := db.QueryRow(`SELECT original_repo_url, COALESCE(original_hash, ''), COALESCE(original_branch, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, hash, branch).Scan(&s.OriginalRepoURL, &s.OriginalHash, &s.OriginalBranch)
 		return s, err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !item.OriginalHash.Valid {
+	if item.OriginalHash == "" {
 		t.Error("OriginalHash should be valid")
 	}
 }
@@ -155,14 +155,14 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 	processSocialCommit(gc, msg, repoURL, branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
-		err := db.QueryRow(`SELECT reply_to_repo_url, reply_to_hash FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
+		err := db.QueryRow(`SELECT COALESCE(reply_to_repo_url, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
 			repoURL, hash, branch).Scan(&s.ReplyToRepoURL, &s.ReplyToHash)
 		return s, err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !item.ReplyToHash.Valid {
+	if item.ReplyToHash == "" {
 		t.Error("ReplyToHash should be valid")
 	}
 }

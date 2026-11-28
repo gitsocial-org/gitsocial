@@ -22,7 +22,7 @@ func TestGetPR_ambiguousPrefix(t *testing.T) {
 		insertReviewTestCommit(t, repoURL, hash)
 		if err := InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-			State: cache.ToNullString("open"),
+			State: "open",
 		}); err != nil {
 			t.Fatalf("InsertReviewItem() failed: %v", err)
 		}
@@ -47,7 +47,7 @@ func TestGetPR_mirrorHashResolvesByRepository(t *testing.T) {
 		insertReviewTestCommit(t, repoURL, hash)
 		if err := InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
-			State: cache.ToNullString("open"),
+			State: "open",
 		}); err != nil {
 			t.Fatalf("InsertReviewItem() failed: %v", err)
 		}
@@ -694,9 +694,9 @@ func TestForkMerge(t *testing.T) {
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
-			Type: "pull-request", State: cache.ToNullString("open"),
-			Base: cache.ToNullString(repoURL + "#branch:main"),
-			Head: cache.ToNullString(repoURL + "#branch:feature3"),
+			Type: "pull-request", State: "open",
+			Base: repoURL + "#branch:main",
+			Head: repoURL + "#branch:feature3",
 		})
 
 		if err := gitmsg.AddFork(dir, forkURL); err != nil {
@@ -725,10 +725,10 @@ func TestForkMerge(t *testing.T) {
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
-			Type: "pull-request", State: cache.ToNullString("open"),
-			Base:   cache.ToNullString(repoURL + "#branch:main"),
-			Head:   cache.ToNullString(repoURL + "#branch:feature4"),
-			Closes: cache.ToNullString("#commit:aabb11223344@gitmsg/pm"),
+			Type: "pull-request", State: "open",
+			Base:   repoURL + "#branch:main",
+			Head:   repoURL + "#branch:feature4",
+			Closes: "#commit:aabb11223344@gitmsg/pm",
 		})
 
 		if err := gitmsg.AddFork(dir, forkURL); err != nil {
@@ -779,9 +779,9 @@ func TestForkMerge(t *testing.T) {
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
 			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
-			Type: "pull-request", State: cache.ToNullString("open"),
-			Base: cache.ToNullString(repoURL + "#branch:main"),
-			Head: cache.ToNullString(repoURL + "#branch:feature5"),
+			Type: "pull-request", State: "open",
+			Base: repoURL + "#branch:main",
+			Head: repoURL + "#branch:feature5",
 		})
 
 		if err := gitmsg.AddFork(dir, forkURL); err != nil {

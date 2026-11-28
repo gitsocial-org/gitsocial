@@ -108,11 +108,11 @@ func benchItem(n benchNode) SocialItem {
 	}
 	item.Type = "comment"
 	item.OriginalRepoURL = cache.ToNullString(n.rootRepoURL)
-	item.OriginalHash = cache.ToNullString(n.rootHash)
-	item.OriginalBranch = cache.ToNullString(benchBranch)
-	item.ReplyToRepoURL = cache.ToNullString(n.repoURL)
-	item.ReplyToHash = cache.ToNullString(n.parentHash)
-	item.ReplyToBranch = cache.ToNullString(benchBranch)
+	item.OriginalHash = n.rootHash
+	item.OriginalBranch = benchBranch
+	item.ReplyToRepoURL = n.repoURL
+	item.ReplyToHash = n.parentHash
+	item.ReplyToBranch = benchBranch
 	return item
 }
 

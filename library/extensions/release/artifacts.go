@@ -160,17 +160,17 @@ func externalArtifactURL(repoURL, version string) string {
 	if item == nil {
 		return ""
 	}
-	return item.ArtifactURL.String
+	return item.ArtifactURL
 }
 
 // externalArtifactNames returns the release record's artifact filenames for an
 // externally hosted version (nil when there is no record or no artifact-url).
 func externalArtifactNames(repoURL, version string) []string {
 	item := findReleaseRecord(repoURL, version)
-	if item == nil || item.ArtifactURL.String == "" {
+	if item == nil || item.ArtifactURL == "" {
 		return nil
 	}
-	return text.SplitCSV(item.Artifacts.String)
+	return text.SplitCSV(item.Artifacts)
 }
 
 // exportExternalArtifact downloads `<artifact-url>/<filename>` over HTTP and

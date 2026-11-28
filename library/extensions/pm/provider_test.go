@@ -125,8 +125,8 @@ func TestIssueStateChange_movedOnce(t *testing.T) {
 			t.Fatalf("InsertCommits(%s) error = %v", branch, err)
 		}
 		for _, item := range []PMItem{
-			{RepoURL: repoURL, Hash: issue, Branch: branch, Type: "issue", State: "open", Assignees: sql.NullString{String: "me@x.com", Valid: true}},
-			{RepoURL: repoURL, Hash: edit, Branch: branch, Type: "issue", State: "closed", Assignees: sql.NullString{String: "me@x.com", Valid: true}},
+			{RepoURL: repoURL, Hash: issue, Branch: branch, Type: "issue", State: "open", Assignees: "me@x.com"},
+			{RepoURL: repoURL, Hash: edit, Branch: branch, Type: "issue", State: "closed", Assignees: "me@x.com"},
 		} {
 			if err := InsertPMItem(item); err != nil {
 				t.Fatalf("InsertPMItem() error = %v", err)
@@ -159,7 +159,7 @@ func TestAssignedIssueNotifications_excludesStaleCommit(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: issue, Branch: pmTestBranch, Type: "issue", State: "open",
-		Assignees: sql.NullString{String: "me@x.com", Valid: true}}); err != nil {
+		Assignees: "me@x.com"}); err != nil {
 		t.Fatalf("InsertPMItem() error = %v", err)
 	}
 	if got, err := getAssignedIssueNotifications("me@x.com", false, 0); err != nil || len(got) != 1 {
@@ -196,7 +196,7 @@ func TestIssueStateChange_actionOnly(t *testing.T) {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: v.hash, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Bob", AuthorEmail: "bob@x.com", Message: message(v.subject, v.state, ref), Timestamp: ts.Add(time.Duration(i) * time.Hour)}}); err != nil {
 			t.Fatalf("InsertCommits(%s) error = %v", v.hash, err)
 		}
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: v.hash, Branch: "gitmsg/pm", Type: "issue", State: v.state, Assignees: sql.NullString{String: "me@x.com", Valid: true}}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: v.hash, Branch: "gitmsg/pm", Type: "issue", State: v.state, Assignees: "me@x.com"}); err != nil {
 			t.Fatalf("InsertPMItem(%s) error = %v", v.hash, err)
 		}
 	}

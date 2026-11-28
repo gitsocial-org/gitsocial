@@ -264,7 +264,7 @@ func TestGetReviewSummary(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	prHash := "summ_1234567"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	fb1Hash := "sfb1_1234567"
 	if err := cache.InsertCommits([]cache.Commit{{
@@ -276,8 +276,8 @@ func TestGetReviewSummary(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: fb1Hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("approved"),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "approved",
 	})
 
 	fb2Hash := "sfb2_1234567"
@@ -290,8 +290,8 @@ func TestGetReviewSummary(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: fb2Hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString("changes-requested"),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: "changes-requested",
 	})
 
 	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"}, nil)
@@ -337,7 +337,7 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 	repoURL := "https://github.com/test/allapp"
 	prHash := "appr_1234567"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	for i, email := range []string{"a@t.com", "b@t.com"} {
 		hash := []string{"ap1_12345678", "ap2_12345678"}[i]
@@ -350,8 +350,8 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-			ReviewStateField: cache.ToNullString("approved"),
+			PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			ReviewStateField: "approved",
 		})
 	}
 
@@ -381,7 +381,7 @@ func TestGetReviewSummary_feedbackWithNoReviewState(t *testing.T) {
 	repoURL := "https://github.com/test/nors"
 	prHash := "a0b012345678"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	fbHash := "a0c012345678"
 	if err := cache.InsertCommits([]cache.Commit{{
@@ -393,7 +393,7 @@ func TestGetReviewSummary_feedbackWithNoReviewState(t *testing.T) {
 	}
 	InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
 	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"}, nil)
@@ -413,7 +413,7 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 	repoURL := "https://github.com/test/latest"
 	prHash := "ltst_1234567"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	for i, state := range []string{"changes-requested", "approved"} {
 		hash := []string{"lt1_12345678", "lt2_12345678"}[i]
@@ -426,8 +426,8 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 		}
 		InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-			ReviewStateField: cache.ToNullString(state),
+			PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			ReviewStateField: state,
 		})
 	}
 
@@ -446,10 +446,10 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	repoURL := "https://github.com/test/edited"
 	prHash := "efpr12345678"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	feedbackRow := func(r ReviewItem) ReviewItem {
 		r.RepoURL, r.Branch, r.Type = repoURL, reviewTestBranch, "feedback"
-		r.PullRequestRepoURL, r.PullRequestHash, r.PullRequestBranch = cache.ToNullString(repoURL), cache.ToNullString(prHash), cache.ToNullString(reviewTestBranch)
+		r.PullRequestRepoURL, r.PullRequestHash, r.PullRequestBranch = repoURL, prHash, reviewTestBranch
 		return r
 	}
 	if err := cache.InsertCommits([]cache.Commit{{
@@ -459,7 +459,7 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(feedbackRow(ReviewItem{Hash: "effb12345678", ReviewStateField: cache.ToNullString("changes-requested")}))
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "effb12345678", ReviewStateField: "changes-requested"}))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: "efed12345678", RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Alice", AuthorEmail: "alice@t.com",
 		Message:   "Fixed\n\nGitMsg: ext=\"review\"; type=\"feedback\"; edits=\"#commit:effb12345678@gitmsg/review\"; pull-request=\"#commit:" + prHash + "@gitmsg/review\"; review-state=\"approved\"; file=\"main.go\"; new-line=\"7\"; v=\"0.1.0\"",
@@ -467,21 +467,21 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: cache.ToNullString("approved"), File: cache.ToNullString("main.go"), NewLine: cache.ToNullInt64(7)}))
+	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: "approved", File: "main.go", NewLine: 7}))
 	cache.SyncEditExtensionFields([]cache.EditKey{{RepoURL: repoURL, Hash: "efed12345678", Branch: reviewTestBranch}})
 
 	item, err := GetReviewItem(repoURL, "effb12345678", reviewTestBranch)
 	if err != nil {
 		t.Fatalf("GetReviewItem() error = %v", err)
 	}
-	if got := item.ReviewStateField.String; got != "approved" {
+	if got := item.ReviewStateField; got != "approved" {
 		t.Errorf("review_state = %q, want approved from the edit", got)
 	}
-	if item.File.String != "main.go" || item.NewLine.Int64 != 7 {
-		t.Errorf("file = %q, new_line = %d, want main.go and 7 from the edit", item.File.String, item.NewLine.Int64)
+	if item.File != "main.go" || item.NewLine != 7 {
+		t.Errorf("file = %q, new_line = %d, want main.go and 7 from the edit", item.File, item.NewLine)
 	}
-	if item.Type != "feedback" || item.PullRequestHash.String != prHash {
-		t.Errorf("type = %q, pull request = %q, want feedback on %s", item.Type, item.PullRequestHash.String, prHash)
+	if item.Type != "feedback" || item.PullRequestHash != prHash {
+		t.Errorf("type = %q, pull request = %q, want feedback on %s", item.Type, item.PullRequestHash, prHash)
 	}
 }
 
@@ -520,8 +520,8 @@ func insertTestVerdict(t *testing.T, repoURL, prHash, hash, email, state string,
 	}
 	if err := InsertReviewItem(ReviewItem{
 		RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: cache.ToNullString(repoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-		ReviewStateField: cache.ToNullString(state),
+		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		ReviewStateField: state,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -535,7 +535,7 @@ func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 	for i, order := range [][2]string{{"approved", "changes-requested"}, {"changes-requested", "approved"}} {
 		prHash := []string{"tiepr0000001", "tiepr0000002"}[i]
 		insertReviewTestCommit(t, repoURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 		hashes := map[string]string{"approved": "tiea0000000" + prHash[11:], "changes-requested": "tieb0000000" + prHash[11:]}
 		for _, state := range order {
 			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
@@ -556,7 +556,7 @@ func TestGetVersionAwareReviews_emailCase(t *testing.T) {
 	repoURL := "https://github.com/test/vacase"
 	prHash := "0dacace00001"
 	insertReviewTestCommit(t, repoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, repoURL, prHash, "0dacacef0001", "Alice@T.com", "changes-requested", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
 	insertTestVerdict(t, repoURL, prHash, "0dacacef0002", "alice@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
 	res := GetVersionAwareReviews(t.TempDir(), repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
@@ -605,13 +605,13 @@ func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
 	setupTestDB(t)
 	const mirrorURL, prHash, fbHash = "https://github.com/test/mirror", "0e0a00000001", "0e0a00000002"
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	for _, repoURL := range []string{reviewTestRepoURL, mirrorURL} {
 		insertReviewTestCommit(t, repoURL, fbHash)
 		InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: cache.ToNullString(reviewTestRepoURL), PullRequestHash: cache.ToNullString(prHash), PullRequestBranch: cache.ToNullString(reviewTestBranch),
-			ReviewStateField: cache.ToNullString("approved"),
+			PullRequestRepoURL: reviewTestRepoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			ReviewStateField: "approved",
 		})
 	}
 	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
@@ -624,7 +624,7 @@ func TestGetFeedbackForPR_matchesByHash(t *testing.T) {
 	setupTestDB(t)
 	const otherURL, prHash, fbHash = "https://github.com/test/other", "0e0b00000001", "0e0b00000002"
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: cache.ToNullString("open")})
+	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, otherURL, prHash, fbHash, "alice@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
 	res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Repository != otherURL {

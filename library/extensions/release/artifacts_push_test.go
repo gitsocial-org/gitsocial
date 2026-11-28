@@ -173,8 +173,8 @@ func TestPushArtifacts_integration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetReleaseItemByTagOrVersion: %v", err)
 	}
-	if item.ArtifactURL.String != "http://localhost:8080/artifacts/1.0.0" {
-		t.Errorf("record artifact-url = %q", item.ArtifactURL.String)
+	if item.ArtifactURL != "http://localhost:8080/artifacts/1.0.0" {
+		t.Errorf("record artifact-url = %q", item.ArtifactURL)
 	}
 
 	t.Run("re-push same version is a silent overwrite", func(t *testing.T) {
@@ -303,7 +303,7 @@ func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
 	if !res.Data.LatestAdvanced || res.Data.RecordUpdated {
 		t.Errorf("push = %+v, want latest.txt advanced and no record edited", res.Data)
 	}
-	if item, err := GetReleaseItem(followed, "f0220000000a", ReleaseBranch); err != nil || item.ArtifactURL.String != "" {
+	if item, err := GetReleaseItem(followed, "f0220000000a", ReleaseBranch); err != nil || item.ArtifactURL != "" {
 		t.Errorf("record of the followed repository = %+v, %v, want no artifact-url", item, err)
 	}
 }

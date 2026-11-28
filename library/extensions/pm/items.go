@@ -22,30 +22,30 @@ type PMItem struct {
 	Branch           string
 	Type             string
 	State            string
-	Assignees        sql.NullString
-	Due              sql.NullString
-	StartDate        sql.NullString
-	EndDate          sql.NullString
-	MilestoneRepoURL sql.NullString
-	MilestoneHash    sql.NullString
-	MilestoneBranch  sql.NullString
-	SprintRepoURL    sql.NullString
-	SprintHash       sql.NullString
-	SprintBranch     sql.NullString
-	ParentRepoURL    sql.NullString
-	ParentHash       sql.NullString
-	ParentBranch     sql.NullString
-	RootRepoURL      sql.NullString
-	RootHash         sql.NullString
-	RootBranch       sql.NullString
-	Labels           sql.NullString
+	Assignees        string
+	Due              string
+	StartDate        string
+	EndDate          string
+	MilestoneRepoURL string
+	MilestoneHash    string
+	MilestoneBranch  string
+	SprintRepoURL    string
+	SprintHash       string
+	SprintBranch     string
+	ParentRepoURL    string
+	ParentHash       string
+	ParentBranch     string
+	RootRepoURL      string
+	RootHash         string
+	RootBranch       string
+	Labels           string
 	// Derived from core_commits via JOIN
 	Origin           *protocol.Origin
 	Content          string
 	AuthorName       string
 	AuthorEmail      string
 	Timestamp        time.Time
-	EditOf           sql.NullString
+	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
 	HasProposedEdits bool
@@ -99,17 +99,17 @@ func InsertPMItem(item PMItem) error {
 				root_hash = excluded.root_hash,
 				root_branch = excluded.root_branch`,
 			item.RepoURL, item.Hash, item.Branch,
-			item.Type, item.State, item.Assignees,
-			item.Due, item.StartDate, item.EndDate,
-			item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch,
-			item.SprintRepoURL, item.SprintHash, item.SprintBranch,
-			item.ParentRepoURL, item.ParentHash, item.ParentBranch,
-			item.RootRepoURL, item.RootHash, item.RootBranch,
+			item.Type, item.State, cache.ToNullString(item.Assignees),
+			cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
+			cache.ToNullString(item.MilestoneRepoURL), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
+			cache.ToNullString(item.SprintRepoURL), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
+			cache.ToNullString(item.ParentRepoURL), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
+			cache.ToNullString(item.RootRepoURL), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
 		); err != nil {
 			return err
 		}
 		if err := cache.RebuildCSVLinkingTable(tx, "pm_assignees", "email",
-			item.RepoURL, item.Hash, item.Branch, cache.FromNullString(item.Assignees)); err != nil {
+			item.RepoURL, item.Hash, item.Branch, item.Assignees); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -158,16 +158,16 @@ func InsertPMItems(items []PMItem) error {
 			if _, err := stmt.Exec(
 				item.RepoURL, item.Hash, item.Branch,
 				item.Type, item.State,
-				item.Assignees, item.Due, item.StartDate, item.EndDate,
-				item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch,
-				item.SprintRepoURL, item.SprintHash, item.SprintBranch,
-				item.ParentRepoURL, item.ParentHash, item.ParentBranch,
-				item.RootRepoURL, item.RootHash, item.RootBranch,
+				cache.ToNullString(item.Assignees), cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
+				cache.ToNullString(item.MilestoneRepoURL), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
+				cache.ToNullString(item.SprintRepoURL), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
+				cache.ToNullString(item.ParentRepoURL), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
+				cache.ToNullString(item.RootRepoURL), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
 			); err != nil {
 				return err
 			}
 			if err := cache.RebuildCSVLinkingTable(tx, "pm_assignees", "email",
-				item.RepoURL, item.Hash, item.Branch, cache.FromNullString(item.Assignees)); err != nil {
+				item.RepoURL, item.Hash, item.Branch, item.Assignees); err != nil {
 				return err
 			}
 		}
@@ -681,7 +681,7 @@ func memberIssues(ref, field string, states []string) ([]Issue, error) {
 		if field == "sprint" {
 			repo, hash = item.SprintRepoURL, item.SprintHash
 		}
-		if hash.Valid && repo.String == item.RepoURL && progressKey(repo.String, hash.String) == progressKey(item.RepoURL, parsed.Value) {
+		if hash != "" && repo == item.RepoURL && progressKey(repo, hash) == progressKey(item.RepoURL, parsed.Value) {
 			issues = append(issues, PMItemToIssue(item))
 		}
 	}
@@ -691,22 +691,26 @@ func memberIssues(ref, field string, states []string) ([]Issue, error) {
 // scanResolvedRow scans a baseSelectFromView row (single- or multi-row query).
 func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 	var item PMItem
+	var assignees, due, startDate, endDate, labels sql.NullString
+	var milestone, sprint, parent, root [3]sql.NullString
 	meta, err := cache.ScanResolved(s,
 		&item.Type, &item.State,
-		&item.Assignees, &item.Due, &item.StartDate, &item.EndDate,
-		&item.MilestoneRepoURL, &item.MilestoneHash, &item.MilestoneBranch,
-		&item.SprintRepoURL, &item.SprintHash, &item.SprintBranch,
-		&item.ParentRepoURL, &item.ParentHash, &item.ParentBranch,
-		&item.RootRepoURL, &item.RootHash, &item.RootBranch,
-		&item.Labels,
+		&assignees, &due, &startDate, &endDate,
+		&milestone[0], &milestone[1], &milestone[2],
+		&sprint[0], &sprint[1], &sprint[2],
+		&parent[0], &parent[1], &parent[2],
+		&root[0], &root[1], &root[2],
+		&labels,
 	)
 	if err != nil {
 		return nil, err
 	}
+	item.Assignees, item.Due, item.StartDate, item.EndDate, item.Labels = assignees.String, due.String, startDate.String, endDate.String, labels.String
+	setItemRefs(&item, milestone, sprint, parent, root)
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
 	item.AuthorName, item.AuthorEmail = meta.AuthorName, meta.AuthorEmail
 	item.Content, item.Origin, item.Timestamp = meta.Content, meta.Origin, meta.Timestamp
-	item.EditOf, item.Comments = meta.EditOf, meta.Comments
+	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
 	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
 	if meta.RawMessage.Valid {
@@ -715,6 +719,14 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 		}
 	}
 	return &item, nil
+}
+
+// setItemRefs sets the repository, hash and branch of the milestone, sprint, parent and root of an item from their scanned columns, "" for NULL.
+func setItemRefs(item *PMItem, milestone, sprint, parent, root [3]sql.NullString) {
+	item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch = milestone[0].String, milestone[1].String, milestone[2].String
+	item.SprintRepoURL, item.SprintHash, item.SprintBranch = sprint[0].String, sprint[1].String, sprint[2].String
+	item.ParentRepoURL, item.ParentHash, item.ParentBranch = parent[0].String, parent[1].String, parent[2].String
+	item.RootRepoURL, item.RootHash, item.RootBranch = root[0].String, root[1].String, root[2].String
 }
 
 // ParseLabels parses a comma-separated scoped-label string into Label structs.
@@ -771,13 +783,13 @@ func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem
 		Branch:    branch,
 		Type:      itemType,
 		State:     state,
-		Assignees: cache.ToNullString(msg.Header.Fields["assignees"]),
-		Due:       cache.ToNullString(msg.Header.Fields["due"]),
-		StartDate: cache.ToNullString(msg.Header.Fields["start"]),
-		EndDate:   cache.ToNullString(msg.Header.Fields["end"]),
-		Labels:    cache.ToNullString(msg.Header.Fields["labels"]),
+		Assignees: msg.Header.Fields["assignees"],
+		Due:       msg.Header.Fields["due"],
+		StartDate: msg.Header.Fields["start"],
+		EndDate:   msg.Header.Fields["end"],
+		Labels:    msg.Header.Fields["labels"],
 	}
-	setRef := func(field string, repo, h, br *sql.NullString) {
+	setRef := func(field string, repo, h, br *string) {
 		parsed := protocol.ParseRef(msg.Header.Fields[field])
 		if parsed.Value == "" {
 			return
@@ -790,9 +802,9 @@ func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem
 		if refBranch == "" {
 			refBranch = branch
 		}
-		*repo = cache.ToNullString(refRepo)
-		*h = cache.ToNullString(parsed.Value)
-		*br = cache.ToNullString(refBranch)
+		*repo = refRepo
+		*h = parsed.Value
+		*br = refBranch
 	}
 	setRef("milestone", &item.MilestoneRepoURL, &item.MilestoneHash, &item.MilestoneBranch)
 	setRef("sprint", &item.SprintRepoURL, &item.SprintHash, &item.SprintBranch)
@@ -804,45 +816,45 @@ func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem
 // PMItemToIssue converts a PMItem to an Issue.
 func PMItemToIssue(item PMItem) Issue {
 	var due *time.Time
-	if item.Due.Valid {
-		if t, err := time.Parse("2006-01-02", item.Due.String); err == nil {
+	if item.Due != "" {
+		if t, err := time.Parse("2006-01-02", item.Due); err == nil {
 			due = &t
 		}
 	}
 
 	var milestone *IssueRef
-	if item.MilestoneRepoURL.Valid && item.MilestoneHash.Valid {
+	if item.MilestoneRepoURL != "" && item.MilestoneHash != "" {
 		milestone = &IssueRef{
-			RepoURL: item.MilestoneRepoURL.String,
-			Hash:    item.MilestoneHash.String,
-			Branch:  item.MilestoneBranch.String,
+			RepoURL: item.MilestoneRepoURL,
+			Hash:    item.MilestoneHash,
+			Branch:  item.MilestoneBranch,
 		}
 	}
 
 	var sprint *IssueRef
-	if item.SprintRepoURL.Valid && item.SprintHash.Valid {
+	if item.SprintRepoURL != "" && item.SprintHash != "" {
 		sprint = &IssueRef{
-			RepoURL: item.SprintRepoURL.String,
-			Hash:    item.SprintHash.String,
-			Branch:  item.SprintBranch.String,
+			RepoURL: item.SprintRepoURL,
+			Hash:    item.SprintHash,
+			Branch:  item.SprintBranch,
 		}
 	}
 
 	var parent *IssueRef
-	if item.ParentRepoURL.Valid && item.ParentHash.Valid {
+	if item.ParentRepoURL != "" && item.ParentHash != "" {
 		parent = &IssueRef{
-			RepoURL: item.ParentRepoURL.String,
-			Hash:    item.ParentHash.String,
-			Branch:  item.ParentBranch.String,
+			RepoURL: item.ParentRepoURL,
+			Hash:    item.ParentHash,
+			Branch:  item.ParentBranch,
 		}
 	}
 
 	var root *IssueRef
-	if item.RootRepoURL.Valid && item.RootHash.Valid {
+	if item.RootRepoURL != "" && item.RootHash != "" {
 		root = &IssueRef{
-			RepoURL: item.RootRepoURL.String,
-			Hash:    item.RootHash.String,
-			Branch:  item.RootBranch.String,
+			RepoURL: item.RootRepoURL,
+			Hash:    item.RootHash,
+			Branch:  item.RootBranch,
 		}
 	}
 
@@ -910,7 +922,7 @@ func PMItemToIssue(item PMItem) Issue {
 		Subject:          subject,
 		Body:             body,
 		State:            State(item.State),
-		Assignees:        parseAssignees(item.Assignees.String),
+		Assignees:        parseAssignees(item.Assignees),
 		Due:              due,
 		Milestone:        milestone,
 		Sprint:           sprint,
@@ -919,7 +931,7 @@ func PMItemToIssue(item PMItem) Issue {
 		Blocks:           blocks,
 		BlockedBy:        blockedBy,
 		Related:          related,
-		Labels:           ParseLabels(item.Labels.String),
+		Labels:           ParseLabels(item.Labels),
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		IsRetracted:      item.IsRetracted,
@@ -936,8 +948,8 @@ func PMItemToIssue(item PMItem) Issue {
 // PMItemToMilestone converts a PMItem to a Milestone.
 func PMItemToMilestone(item PMItem) Milestone {
 	var due *time.Time
-	if item.Due.Valid {
-		if t, err := time.Parse("2006-01-02", item.Due.String); err == nil {
+	if item.Due != "" {
+		if t, err := time.Parse("2006-01-02", item.Due); err == nil {
 			due = &t
 		}
 	}
@@ -958,7 +970,7 @@ func PMItemToMilestone(item PMItem) Milestone {
 		Body:             body,
 		State:            State(item.State),
 		Due:              due,
-		Labels:           text.SplitCSV(item.Labels.String),
+		Labels:           text.SplitCSV(item.Labels),
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		IsRetracted:      item.IsRetracted,
@@ -969,11 +981,11 @@ func PMItemToMilestone(item PMItem) Milestone {
 // PMItemToSprint converts a PMItem to a Sprint.
 func PMItemToSprint(item PMItem) Sprint {
 	var start, end time.Time
-	if item.StartDate.Valid {
-		start, _ = time.Parse("2006-01-02", item.StartDate.String)
+	if item.StartDate != "" {
+		start, _ = time.Parse("2006-01-02", item.StartDate)
 	}
-	if item.EndDate.Valid {
-		end, _ = time.Parse("2006-01-02", item.EndDate.String)
+	if item.EndDate != "" {
+		end, _ = time.Parse("2006-01-02", item.EndDate)
 	}
 
 	title, body := protocol.SplitSubjectBody(item.Content)
@@ -993,7 +1005,7 @@ func PMItemToSprint(item PMItem) Sprint {
 		State:            SprintState(item.State),
 		Start:            start,
 		End:              end,
-		Labels:           text.SplitCSV(item.Labels.String),
+		Labels:           text.SplitCSV(item.Labels),
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		IsRetracted:      item.IsRetracted,

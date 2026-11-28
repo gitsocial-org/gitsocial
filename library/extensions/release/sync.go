@@ -60,14 +60,14 @@ func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL, branch 
 		RepoURL:     repoURL,
 		Hash:        gc.Hash,
 		Branch:      branch,
-		Tag:         cache.ToNullString(msg.Header.Fields["tag"]),
-		Version:     cache.ToNullString(msg.Header.Fields["version"]),
+		Tag:         msg.Header.Fields["tag"],
+		Version:     msg.Header.Fields["version"],
 		Prerelease:  prerelease,
-		Artifacts:   cache.ToNullString(msg.Header.Fields["artifacts"]),
-		ArtifactURL: cache.ToNullString(msg.Header.Fields["artifact-url"]),
-		Checksums:   cache.ToNullString(msg.Header.Fields["checksums"]),
-		SignedBy:    cache.ToNullString(msg.Header.Fields["signed-by"]),
-		SBOM:        cache.ToNullString(msg.Header.Fields["sbom"]),
+		Artifacts:   msg.Header.Fields["artifacts"],
+		ArtifactURL: msg.Header.Fields["artifact-url"],
+		Checksums:   msg.Header.Fields["checksums"],
+		SignedBy:    msg.Header.Fields["signed-by"],
+		SBOM:        msg.Header.Fields["sbom"],
 	}
 
 	if err := InsertReleaseItem(item); err != nil {
