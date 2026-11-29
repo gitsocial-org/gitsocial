@@ -222,7 +222,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 
 	message := protocol.FormatMessage(content, header, gitRefs)
 
-	hash, author, isUnpushed, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -243,14 +243,14 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		ReplyToRepoURL:  replyTo.RepoURL,
 		ReplyToHash:     replyTo.Hash,
 		ReplyToBranch:   replyTo.Branch,
-	}, message, author, ws.Now)
+	}, message, author, authorTime)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 		Repository:      repoURL,
 		Branch:          branch,
 		Author:          author,
-		Timestamp:       ws.Now,
+		Timestamp:       authorTime,
 		Content:         content,
 		Type:            interactionType,
 		CleanContent:    content,
@@ -404,7 +404,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 
 	message := protocol.FormatMessage(newContent, header, nil)
 
-	hash, author, isUnpushed, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -420,14 +420,14 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, message, author, ws.Now)
+	}, message, author, authorTime)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 		Repository:      repoURL,
 		Branch:          branch,
 		Author:          author,
-		Timestamp:       ws.Now,
+		Timestamp:       authorTime,
 		Content:         newContent,
 		Type:            PostType(targetItem.Type),
 		CleanContent:    newContent,
@@ -486,7 +486,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	// A retraction carries no content.
 	message := protocol.FormatMessage("", header, nil)
 
-	hash, author, _, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, _, err := commitSocialMessage(ws, branch, message)
 	if err != nil {
 		return failureWithDetails[bool]("COMMIT_ERROR", "create commit", err)
 	}
@@ -502,7 +502,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, message, author, ws.Now)
+	}, message, author, authorTime)
 
 	return success(true)
 }

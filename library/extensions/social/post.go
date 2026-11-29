@@ -192,7 +192,7 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		message = protocol.FormatMessage(content, header, nil)
 	}
 
-	hash, author, isUnpushed, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -202,14 +202,14 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		Hash:    hash,
 		Branch:  branch,
 		Type:    "post",
-	}, message, author, ws.Now)
+	}, message, author, authorTime)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 		Repository:      repoURL,
 		Branch:          branch,
 		Author:          author,
-		Timestamp:       ws.Now,
+		Timestamp:       authorTime,
 		Content:         content,
 		Type:            PostTypePost,
 		CleanContent:    content,
@@ -222,23 +222,24 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 	})
 }
 
-// commitSocialMessage commits a message on the social branch and reads back its author and push state.
-func commitSocialMessage(ws gitmsg.Workspace, branch, message string) (string, resolve.Author, bool, error) {
+// commitSocialMessage commits a message on the social branch and reads back its author, its author time and its push state.
+func commitSocialMessage(ws gitmsg.Workspace, branch, message string) (string, resolve.Author, time.Time, bool, error) {
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, message)
 	if err != nil {
-		return "", resolve.Author{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
+		return "", resolve.Author{}, time.Time{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
 	}
 	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
-		return "", resolve.Author{}, false, fmt.Errorf("read commit %s: %w", hash, err)
+		return "", resolve.Author{}, time.Time{}, false, fmt.Errorf("read commit %s: %w", hash, err)
 	}
 	var author resolve.Author
+	var authorTime time.Time
 	if commit != nil {
-		author = resolve.Author{Name: commit.Author, Email: commit.Email}
+		author, authorTime = resolve.Author{Name: commit.Author, Email: commit.Email}, commit.Timestamp
 	}
 	unpushed, _ := git.GetUnpushedCommits(ws.Dir, branch)
 	_, isUnpushed := unpushed[hash[:12]]
-	return hash, author, isUnpushed, nil
+	return hash, author, authorTime, isUnpushed, nil
 }
 
 // recordSocialCommit caches a written commit and its social item.
