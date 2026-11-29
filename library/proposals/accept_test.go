@@ -27,7 +27,7 @@ func TestAccept_recordsAcceptanceAndClearsMarker(t *testing.T) {
 	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
-	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Data.HasProposedEdits {
 		t.Fatal("pre-accept: want HasProposedEdits=true")
 	}
 
@@ -36,7 +36,7 @@ func TestAccept_recordsAcceptanceAndClearsMarker(t *testing.T) {
 		t.Fatalf("Accept: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 
-	got := pm.GetIssue(issueRef)
+	got := pm.GetIssue(gitmsg.Workspace{}, issueRef)
 	if got.Data.State != pm.StateClosed {
 		t.Errorf("state = %q, want closed", got.Data.State)
 	}
@@ -101,7 +101,7 @@ func TestAccept_referenceWithAnotherBranch(t *testing.T) {
 		if n := markerRows(t, "core_edit_acceptances", proposalRef); n != 1 {
 			t.Errorf("acceptance rows after Accept(@%s) = %d, want 1", branch, n)
 		}
-		if got := pm.GetIssue(issueRef); got.Data.HasProposedEdits || got.Data.State != pm.StateClosed {
+		if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); got.Data.HasProposedEdits || got.Data.State != pm.StateClosed {
 			t.Errorf("after Accept(@%s): proposed=%v state=%q, want no marker and closed", branch, got.Data.HasProposedEdits, got.Data.State)
 		}
 	}
@@ -124,7 +124,7 @@ func TestDecline_referenceWithAnotherBranch(t *testing.T) {
 	if n := markerRows(t, "core_edit_declines", proposalRef); n != 1 {
 		t.Errorf("decline rows = %d, want 1", n)
 	}
-	if got := pm.GetIssue(issueRef); got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); got.Data.HasProposedEdits {
 		t.Error("after Decline(@main): the proposed-edit marker stays")
 	}
 	refs, err := git.ExecGit(bob, []string{"for-each-ref", "--format=%(contents:subject)", gitmsg.DeclinesRefPrefix})

@@ -9,7 +9,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -55,7 +54,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheMilestoneFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheMilestoneFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
@@ -68,13 +67,8 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 }
 
 // GetMilestone retrieves a single milestone by reference.
-func GetMilestone(milestoneRef string) Result[Milestone] {
-	parsed := protocol.ParseRef(milestoneRef)
-	hash := parsed.Value
-	if hash == "" {
-		hash = milestoneRef
-	}
-	item, err := GetPMItemByHashPrefix(hash, string(ItemTypeMilestone))
+func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
+	item, err := pmItemByRef(ws, milestoneRef, string(ItemTypeMilestone), false)
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
@@ -99,7 +93,7 @@ type UpdateMilestoneOptions struct {
 func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(milestoneRef, repoURL)
+	existing, err := pmItemByRef(ws, milestoneRef, "", true)
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
@@ -151,7 +145,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheMilestoneFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheMilestoneFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
@@ -185,7 +179,7 @@ func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone]
 func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(milestoneRef, repoURL)
+	existing, err := pmItemByRef(ws, milestoneRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
@@ -202,7 +196,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -256,8 +250,8 @@ func buildMilestoneContent(title, body string, state State, due *time.Time, labe
 }
 
 // cacheMilestoneFromCommit caches one milestone commit as a core commit and a PM item.
-func cacheMilestoneFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
-	workdir := ws.Dir
+func cacheMilestoneFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err
@@ -285,19 +279,8 @@ func cacheMilestoneFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string)
 		return nil
 	}
 
-	editsRef := msg.Header.Fields["edits"]
-	isRetracted := msg.Header.Fields["retracted"] == "true"
-	if editsRef != "" {
-		canonical := protocol.ResolveRefWithDefaults(editsRef, repoURL, branch)
-		if canonical.Hash != "" {
-			if err := cache.InsertVersion(repoURL, hash, branch, canonical.RepoURL, canonical.Hash, canonical.Branch, isRetracted); err != nil {
-				log.Warn("insert milestone version failed", "hash", hash, "error", err)
-			}
-		}
-	}
-
 	// Store pm_items with commit's own coordinates (view resolves to latest edit)
-	item := MessageToPMItem(msg, repoURL, hash, branch)
+	item := MessageToPMItem(msg, row)
 
 	if err := InsertPMItem(item); err != nil {
 		return err

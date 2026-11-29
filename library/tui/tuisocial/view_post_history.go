@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -42,9 +43,15 @@ func (p postVersionItem) AuthorDisplay(showEmail bool) string {
 	return name
 }
 
-// Ref returns the post's repo URL, commit hash, and branch.
-func (p postVersionItem) Ref() (string, string, string) {
-	return p.Post.Repository, protocol.ParseRef(p.Post.ID).Value, p.Post.Branch
+// Row returns the row of the post version that social.GetEditHistoryPosts read, or the live row of the cache for a version with no branch.
+func (p postVersionItem) Row() cache.RowKey {
+	key := protocol.CommitKey{RepoURL: p.Post.Repository, Hash: protocol.RefHash(p.Post.ID)}
+	if p.Post.Branch == "" {
+		if row, ok, err := cache.LiveRow(key); err == nil && ok {
+			return row
+		}
+	}
+	return cache.RowKey{CommitKey: key, Branch: p.Post.Branch}
 }
 
 // IsOpenProposal reports whether this version is an open cross-repo proposal.

@@ -17,9 +17,9 @@ type sprintVersionItem struct {
 
 // reconstruct rebuilds the sprint at this version from its header fields.
 func (s sprintVersionItem) reconstruct() *pm.Sprint {
-	repoURL, hash, branch := s.Ref()
+	row := s.Row()
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: s.Version.Fields}}
-	item := pm.MessageToPMItem(msg, repoURL, hash, branch)
+	item := pm.MessageToPMItem(msg, row)
 	item.Content = s.Version.Content
 	item.AuthorName = s.Version.AuthorName
 	item.AuthorEmail = s.Version.AuthorEmail

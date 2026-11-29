@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -165,4 +166,56 @@ func ScanResolved(s RowScanner, extensionDest ...any) (*ResolvedMeta, error) {
 	m.IsEdited = hasEdits == 1
 	m.HasProposed = hasProposed == 1
 	return &m, nil
+}
+
+// itemCandidateCap is the most rows of (repository, hash) that ItemCandidates reads; one more is an error.
+const itemCandidateCap = 500
+
+// ItemCandidates returns the keys of a resolved view aliased v whose hash starts with prefix, in repo or in each repository for "", each read by its item: the item of an edit is its canonical, cond applies to the item, and a retracted item gives none. live holds each key whose item has a live or a virtual row, stale each key whose item has only stale rows, both by repository and hash; more than itemCandidateCap keys is an error.
+func ItemCandidates(view, cond string, condArgs []any, repo, prefix string) (live, stale []protocol.CommitKey, err error) {
+	match, args := HashPrefixMatch("m.hash", prefix)
+	query := `SELECT m.repo_url, m.hash, MIN(v.stale_since IS NOT NULL AND v.is_virtual = 0) FROM ` + view + ` m
+		LEFT JOIN core_commits_version cv ON cv.edit_repo_url = m.repo_url AND cv.edit_hash = m.hash
+		JOIN ` + view + ` v ON v.repo_url = COALESCE(cv.canonical_repo_url, m.repo_url) AND v.hash = COALESCE(cv.canonical_hash, m.hash) AND NOT v.is_edit_commit
+		WHERE ` + match + ` AND NOT v.is_retracted`
+	if repo != "" {
+		query += ` AND m.repo_url = ?`
+		args = append(args, repo)
+	}
+	if cond != "" {
+		query += ` AND ` + cond
+		args = append(args, condArgs...)
+	}
+	query += fmt.Sprintf(` GROUP BY m.repo_url, m.hash ORDER BY m.repo_url, m.hash LIMIT %d`, itemCandidateCap+1)
+	found, err := QueryLocked(func(db *sql.DB) ([2][]protocol.CommitKey, error) {
+		var out [2][]protocol.CommitKey
+		rows, err := db.Query(query, args...)
+		if err != nil {
+			return out, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var key protocol.CommitKey
+			var onlyStale bool
+			if err := rows.Scan(&key.RepoURL, &key.Hash, &onlyStale); err != nil {
+				return out, err
+			}
+			if onlyStale {
+				out[1] = append(out[1], key)
+			} else {
+				out[0] = append(out[0], key)
+			}
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("item candidates: %w", err)
+	}
+	if len(found[0])+len(found[1]) > itemCandidateCap {
+		if len(prefix) < 12 {
+			return nil, nil, fmt.Errorf("hash %q matches more than %d items: use a longer prefix", prefix, itemCandidateCap)
+		}
+		return nil, nil, fmt.Errorf("hash %q is in more than %d repositories: give a reference with a repository", prefix, itemCandidateCap)
+	}
+	return found[0], found[1], nil
 }

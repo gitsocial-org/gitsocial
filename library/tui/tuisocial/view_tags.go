@@ -187,7 +187,7 @@ func (v *tagsView) openSelected() tea.Cmd {
 	}
 	loc := tuicore.LocCommitDiff("refs/tags/" + tag.Name)
 	if hash := v.releaseOf(tag.Name); hash != "" {
-		loc = tuicore.LocReleaseDetail(hash)
+		loc = tuicore.LocReleaseDetail(protocol.CreateRef(protocol.RefTypeCommit, hash, v.url, ""))
 	}
 	return func() tea.Msg { return tuicore.NavigateMsg{Location: loc, Action: tuicore.NavPush} }
 }

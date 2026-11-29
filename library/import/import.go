@@ -2,6 +2,7 @@
 package importpkg
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -13,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	releasepkg "github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -358,7 +360,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 				continue
 			}
 			key := MappingKey(platform, "milestone", entry.item.ExternalID)
-			mapping.Record(key, hash, pm.PMBranch, "milestone")
+			mapping.Record(key, MappedItem{Hash: hash, Branch: pm.PMBranch, Type: "milestone"})
 			stats.Milestones++
 		}
 		// Phase 4: prepare milestone close messages
@@ -457,21 +459,21 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 				stats.Errors = append(stats.Errors, ImportError{Type: "issue", Message: "cache: " + err.Error()})
 				continue
 			}
-			msRepoURL, msHash, msBranch := parseRefComponents(entry.milestone, repoURL, branch)
+			ms := parseRefComponents(entry.milestone, repoURL, branch)
 			if err := pm.InsertPMItem(pm.PMItem{
 				RepoURL: repoURL, Hash: hash, Branch: branch,
 				Type: "issue", State: "open",
 				Assignees:        strings.Join(entry.item.Assignees, ","),
 				Labels:           entry.labels,
-				MilestoneRepoURL: msRepoURL,
-				MilestoneHash:    msHash,
-				MilestoneBranch:  msBranch,
+				MilestoneRepoURL: ms.RepoURL,
+				MilestoneHash:    ms.Hash,
+				MilestoneBranch:  ms.Branch,
 			}); err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "issue", Message: "cache: " + err.Error()})
 				continue
 			}
 			key := MappingKey(platform, "issue", entry.item.ExternalID)
-			mapping.Record(key, hash, pm.PMBranch, "issue")
+			mapping.Record(key, MappedItem{Hash: hash, Branch: pm.PMBranch, Type: "issue"})
 			stats.Issues++
 		}
 		flushMapping(opts, mapping)
@@ -497,7 +499,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			} else {
 				for j, closeHash := range closeHashes {
 					entry := issueEntries[closeIndices[j]]
-					msRepoURL, msHash, msBranch := parseRefComponents(entry.milestone, repoURL, branch)
+					ms := parseRefComponents(entry.milestone, repoURL, branch)
 					if err := cache.InsertCommits([]cache.Commit{{
 						Hash: closeHash, RepoURL: repoURL, Branch: branch,
 						AuthorName: authorName, AuthorEmail: authorEmail,
@@ -511,9 +513,9 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 						Type: "issue", State: "closed",
 						Assignees:        strings.Join(entry.item.Assignees, ","),
 						Labels:           entry.labels,
-						MilestoneRepoURL: msRepoURL,
-						MilestoneHash:    msHash,
-						MilestoneBranch:  msBranch,
+						MilestoneRepoURL: ms.RepoURL,
+						MilestoneHash:    ms.Hash,
+						MilestoneBranch:  ms.Branch,
 					}); err != nil {
 						stats.Errors = append(stats.Errors, ImportError{Type: "issue-close", Message: "cache: " + err.Error()})
 						continue
@@ -629,7 +631,7 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 			continue
 		}
 		key := MappingKey(platform, "release", entry.item.ExternalID)
-		mapping.Record(key, hash, releasepkg.ReleaseBranch, "release")
+		mapping.Record(key, MappedItem{Hash: hash, Branch: releasepkg.ReleaseBranch, Type: "release"})
 		stats.Releases++
 	}
 	return stats
@@ -792,7 +794,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		key := MappingKey(platform, "pr", entry.item.ExternalID)
-		mapping.Record(key, hash, review.ReviewBranch, "pull-request")
+		mapping.Record(key, MappedItem{Hash: hash, Branch: review.ReviewBranch, Type: "pull-request"})
 		stats.PRs++
 	}
 	flushMapping(opts, mapping)
@@ -972,7 +974,7 @@ func applyStackRelationships(opts Options, plan *ReviewPlan, mapping *MappingFil
 		childRef := protocol.CreateRef(protocol.RefTypeCommit, childHash, "", branch)
 		parentRef := protocol.CreateRef(protocol.RefTypeCommit, parentHash, "", branch)
 		// Idempotency: skip if the child already has this depends-on and no other.
-		if existing := review.GetPR(childRef); existing.Success {
+		if existing := review.GetPR(opts.Workspace, childRef); existing.Success {
 			if len(existing.Data.DependsOn) == 1 && existing.Data.DependsOn[0] == parentRef {
 				continue
 			}
@@ -1068,7 +1070,7 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 				continue
 			}
 			key := MappingKey(platform, "post", entry.item.ExternalID)
-			mapping.Record(key, hash, branch, "post")
+			mapping.Record(key, MappedItem{Hash: hash, Branch: branch, Type: "post"})
 			stats.Posts++
 		}
 		flushMapping(opts, mapping)
@@ -1228,7 +1230,7 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			continue
 		}
 		key := MappingKey(platform, "comment", entry.item.ExternalID)
-		mapping.Record(key, hash, branch, "comment")
+		mapping.Record(key, MappedItem{Hash: hash, Branch: branch, Type: "comment"})
 		stats.Comments++
 	}
 	return stats
@@ -1423,7 +1425,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 			stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "cache: " + err.Error()})
 			continue
 		}
-		mapping.Record(MappingKey(platform, commentKeyType, entry.item.ExternalID), hash, branch, commentKeyType)
+		mapping.Record(MappingKey(platform, commentKeyType, entry.item.ExternalID), MappedItem{Hash: hash, Branch: branch, Type: commentKeyType})
 		stats.Comments++
 	}
 	return stats
@@ -1528,7 +1530,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		curMsHash := item.MilestoneHash
 		platMsHash := ""
 		if milestoneRef != "" {
-			_, platMsHash, _ = parseRefComponents(milestoneRef, repoURL, branch)
+			platMsHash = parseRefComponents(milestoneRef, repoURL, branch).Hash
 		}
 		if curTitle == strings.TrimSpace(issue.Title) &&
 			curBody == strings.TrimSpace(issue.Body) &&
@@ -1605,11 +1607,11 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			if labels := msg.Header.Fields["labels"]; labels != "" {
 				pmItem.Labels = labels
 			}
-			if ms := msg.Header.Fields["milestone"]; ms != "" {
-				msRepoURL, msHash, msBranch := parseRefComponents(ms, repoURL, branch)
-				pmItem.MilestoneRepoURL = msRepoURL
-				pmItem.MilestoneHash = msHash
-				pmItem.MilestoneBranch = msBranch
+			if msRef := msg.Header.Fields["milestone"]; msRef != "" {
+				ms := parseRefComponents(msRef, repoURL, branch)
+				pmItem.MilestoneRepoURL = ms.RepoURL
+				pmItem.MilestoneHash = ms.Hash
+				pmItem.MilestoneBranch = ms.Branch
 			}
 		}
 		if err := pm.InsertPMItem(pmItem); err != nil {
@@ -2000,25 +2002,14 @@ func skipByUpdatedAt(mapping *MappingFile, key string, platformUpdatedAt time.Ti
 	return stored == platformUpdatedAt.Format(time.RFC3339)
 }
 
-// parseRefComponents extracts repo_url, hash, branch from a commit ref string.
-func parseRefComponents(ref, defaultRepoURL, defaultBranch string) (repoURL, hash, branch string) {
-	if ref == "" {
-		return "", "", ""
+// parseRefComponents reads a commit reference that the import wrote, through resolve.RefKey in defaultRepoURL, with defaultBranch as the hint of a reference that has none.
+func parseRefComponents(ref, defaultRepoURL, defaultBranch string) protocol.ResolvedRef {
+	key, ok := resolve.RefKey(ref, defaultRepoURL)
+	if !ok {
+		return protocol.ResolvedRef{}
 	}
-	parsed := protocol.ParseRef(ref)
-	if parsed.Value == "" {
-		return "", "", ""
-	}
-	repoURL = parsed.Repository
-	if repoURL == "" {
-		repoURL = defaultRepoURL
-	}
-	hash = parsed.Value
-	branch = parsed.Branch
-	if branch == "" {
-		branch = defaultBranch
-	}
-	return repoURL, hash, branch
+	key.Branch = cmp.Or(key.Branch, defaultBranch)
+	return key
 }
 
 // platformPath returns the platform-specific URL path for an imported item.
@@ -2142,7 +2133,6 @@ func issueOrderTopDown(issues []ImportIssue) []ImportIssue {
 // applyIssueParents gives each imported sub-issue its parent, top-down so each level derives its root from the level above.
 func applyIssueParents(opts Options, plan *PMPlan, mapping *MappingFile) []ImportError {
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 	var errors []ImportError
 	var applied int
 	for _, issue := range issueOrderTopDown(plan.Issues) {
@@ -2154,7 +2144,7 @@ func applyIssueParents(opts Options, plan *PMPlan, mapping *MappingFile) []Impor
 		if childRef == "" || parentRef == "" {
 			continue
 		}
-		existing, err := pm.GetPMItemByRef(childRef, repoURL)
+		existing, err := pm.GetPMItemByRef(opts.Workspace, childRef)
 		if err != nil {
 			continue
 		}

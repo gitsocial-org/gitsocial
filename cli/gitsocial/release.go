@@ -285,15 +285,17 @@ func newReleaseShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := release.GetSingleRelease(args[0])
+			result := release.GetSingleRelease(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			hintSharedRef(cmd, cfg, ws, args[0])
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -689,11 +691,12 @@ func newReleaseSBOMCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			res := release.GetSingleRelease(args[0])
+			res := release.GetSingleRelease(ws, args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(ExitError)
@@ -710,7 +713,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 			}
 
 			if raw {
-				rawRes := release.GetSBOMRaw(gitmsg.ReadWorkspace(cfg.WorkDir), rel.Version, rel.SBOM)
+				rawRes := release.GetSBOMRaw(ws, rel.Version, rel.SBOM)
 				if !rawRes.Success {
 					PrintError(cmd, rawRes.Error.Text())
 					return exit(ExitError)
@@ -729,7 +732,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 			if repoURL == "" {
 				repoURL = "."
 			}
-			summary, err := release.GetSBOMSummary(gitmsg.ReadWorkspace(cfg.WorkDir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+			summary, err := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)

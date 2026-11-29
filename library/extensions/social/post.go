@@ -67,19 +67,19 @@ func syncListsToCache(ws gitmsg.Workspace) {
 
 // buildSocialItem constructs a SocialItem from a parsed commit and message.
 func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) SocialItem {
-	originalRepoURL, originalHash, originalBranch := parseSocialRefField(msg.Header.Fields["original"], repoURL, branch)
-	replyToRepoURL, replyToHash, replyToBranch := parseSocialRefField(msg.Header.Fields["reply-to"], repoURL, branch)
+	original := parseSocialRefField(msg.Header.Fields["original"], repoURL, branch)
+	replyTo := parseSocialRefField(msg.Header.Fields["reply-to"], repoURL, branch)
 	return SocialItem{
 		RepoURL:         repoURL,
 		Hash:            gc.Hash,
 		Branch:          branch,
 		Type:            string(getPostType(msg)),
-		OriginalRepoURL: cache.ToNullString(originalRepoURL),
-		OriginalHash:    originalHash,
-		OriginalBranch:  originalBranch,
-		ReplyToRepoURL:  replyToRepoURL,
-		ReplyToHash:     replyToHash,
-		ReplyToBranch:   replyToBranch,
+		OriginalRepoURL: cache.ToNullString(original.RepoURL),
+		OriginalHash:    original.Hash,
+		OriginalBranch:  original.Branch,
+		ReplyToRepoURL:  replyTo.RepoURL,
+		ReplyToHash:     replyTo.Hash,
+		ReplyToBranch:   replyTo.Branch,
 	}
 }
 
@@ -456,7 +456,7 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 
 	// The root is the live row of the hash, whatever branch the ref names.
 	branch := parsed.Branch
-	if root, err := cache.GetCommitOnAnyBranch(parsed.Repository, parsed.Value); err == nil {
+	if root, err := cache.GetCommit(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}); err == nil {
 		branch = root.Branch
 	}
 	rootID := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
@@ -527,21 +527,21 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 
 // annotateVerified stamps Display.IsVerified and IsEditorVerified in two batched passes.
 func annotateVerified(posts []Post) {
-	canonVerified := batchVerify(posts, func(p *Post) (string, string, string) {
+	canonVerified := batchVerify(posts, func(p *Post) (protocol.CommitKey, string) {
 		if p.Repository == "" || p.Author.Email == "" || p.Display.CommitHash == "" {
-			return "", "", ""
+			return protocol.CommitKey{}, ""
 		}
-		return p.Repository, p.Display.CommitHash, p.Author.Email
+		return protocol.CommitKey{RepoURL: p.Repository, Hash: p.Display.CommitHash}, p.Author.Email
 	})
-	editVerified := batchVerify(posts, func(p *Post) (string, string, string) {
+	editVerified := batchVerify(posts, func(p *Post) (protocol.CommitKey, string) {
 		if p.EditHash == "" || p.EditRepoURL == "" {
-			return "", "", ""
+			return protocol.CommitKey{}, ""
 		}
 		email := p.EditorEmail
 		if email == "" {
 			email = p.Author.Email
 		}
-		return p.EditRepoURL, p.EditHash, email
+		return protocol.CommitKey{RepoURL: p.EditRepoURL, Hash: p.EditHash}, email
 	})
 	for i := range posts {
 		if posts[i].EditHash == "" {
@@ -558,25 +558,25 @@ func annotateVerified(posts []Post) {
 }
 
 // batchVerify runs one IsVerifiedCommitBatch per repository and email group that key names.
-func batchVerify(posts []Post, key func(*Post) (repo, hash, email string)) []bool {
+func batchVerify(posts []Post, key func(*Post) (protocol.CommitKey, string)) []bool {
 	groups := make(map[string]map[string][]int)
 	hashes := make([]string, len(posts))
 	for i := range posts {
-		repo, hash, email := key(&posts[i])
-		if repo == "" || hash == "" || email == "" {
+		commit, email := key(&posts[i])
+		if commit.RepoURL == "" || commit.Hash == "" || email == "" {
 			continue
 		}
 		email = identity.NormalizeEmail(email)
 		if email == "" {
 			continue
 		}
-		byEmail := groups[repo]
+		byEmail := groups[commit.RepoURL]
 		if byEmail == nil {
 			byEmail = make(map[string][]int)
-			groups[repo] = byEmail
+			groups[commit.RepoURL] = byEmail
 		}
 		byEmail[email] = append(byEmail[email], i)
-		hashes[i] = hash
+		hashes[i] = commit.Hash
 	}
 	out := make([]bool, len(posts))
 	for repo, byEmail := range groups {

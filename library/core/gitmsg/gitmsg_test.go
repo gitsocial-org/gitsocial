@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -1250,8 +1251,7 @@ func TestGetHistory_withEditChain(t *testing.T) {
 			Timestamp: now,
 		},
 	})
-	cache.InsertVersion("https://github.com/user/repo", "eeff00112233", "main",
-		"https://github.com/user/repo", "aabbccdd1234", "main", false)
+	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "eeff00112233"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "aabbccdd1234", Branch: "main"}, false)
 
 	result, err := GetHistory("https://github.com/user/repo#commit:eeff00112233@main", "https://github.com/user/repo")
 	if err != nil {

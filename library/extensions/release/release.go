@@ -77,7 +77,7 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 	}
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -92,7 +92,7 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReleaseItemByRef(releaseRef, repoURL)
+	existing, err := releaseItemByRef(ws, releaseRef, true)
 	if err != nil {
 		return result.Err[Release]("NOT_FOUND", notFoundMessage(releaseRef, err))
 	}
@@ -166,7 +166,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -181,7 +181,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReleaseItemByRef(releaseRef, repoURL)
+	existing, err := releaseItemByRef(ws, releaseRef, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage(releaseRef, err))
 	}
@@ -207,36 +207,24 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
 }
 
 // GetSingleRelease retrieves a single release by reference (full ref, hash prefix, tag, or version).
-func GetSingleRelease(releaseRef string) Result[Release] {
-	parsed := protocol.ParseRef(releaseRef)
-	// Try hash prefix match (fast path for raw hashes)
-	hash := parsed.Value
-	if hash == "" {
-		hash = releaseRef
-	}
-	item, hashErr := GetReleaseItemByHashPrefix(hash)
-	if hashErr == nil {
+func GetSingleRelease(ws gitmsg.Workspace, releaseRef string) Result[Release] {
+	item, refErr := GetReleaseItemByRef(ws, releaseRef)
+	if refErr == nil {
 		return result.Ok(ReleaseItemToRelease(*item))
-	}
-	// Try full ref match (repo#commit:hash@branch)
-	if strings.Contains(releaseRef, "#") || strings.Contains(releaseRef, "://") {
-		if item, err := GetReleaseItemByFullRef(releaseRef); err == nil {
-			return result.Ok(ReleaseItemToRelease(*item))
-		}
 	}
 	// Fall back to tag or version match
 	if item, err := GetReleaseItemByTagOrVersion("", releaseRef); err == nil {
 		return result.Ok(ReleaseItemToRelease(*item))
 	}
-	if !errors.Is(hashErr, sql.ErrNoRows) {
-		return result.Err[Release]("NOT_FOUND", hashErr.Error())
+	if !errors.Is(refErr, sql.ErrNoRows) {
+		return result.Err[Release]("NOT_FOUND", refErr.Error())
 	}
 	return result.Err[Release]("NOT_FOUND", "release not found: "+releaseRef)
 }
@@ -296,8 +284,8 @@ func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsR
 }
 
 // cacheReleaseFromCommit caches one release commit as a core commit and a release item.
-func cacheReleaseFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
-	workdir := ws.Dir
+func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err
@@ -320,25 +308,7 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) e
 		return nil
 	}
 
-	editsRef := msg.Header.Fields["edits"]
-	isRetracted := msg.Header.Fields["retracted"] == "true"
-	if editsRef != "" {
-		parsed := protocol.ParseRef(editsRef)
-		if parsed.Value != "" {
-			canonicalRepoURL := repoURL
-			canonicalHash := parsed.Value
-			canonicalBranch := branch
-			if parsed.Repository != "" {
-				canonicalRepoURL = parsed.Repository
-			}
-			if parsed.Branch != "" {
-				canonicalBranch = parsed.Branch
-			}
-			_ = cache.InsertVersion(repoURL, hash, branch, canonicalRepoURL, canonicalHash, canonicalBranch, isRetracted)
-		}
-	}
-
-	item := MessageToReleaseItem(msg, repoURL, hash, branch)
+	item := MessageToReleaseItem(msg, row)
 
 	if err := InsertReleaseItem(item); err != nil {
 		return err

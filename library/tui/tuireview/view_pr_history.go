@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -50,9 +51,15 @@ func (v prVersionItem) AuthorDisplay(showEmail bool) string {
 	return name
 }
 
-// Ref returns the version's repo URL, commit hash, and branch.
-func (v prVersionItem) Ref() (string, string, string) {
-	return v.Version.RepoURL, v.Version.CommitHash, v.Version.Branch
+// Row returns the row of the version that review.GetPRVersions read, or the live row of the cache for a version with no branch.
+func (v prVersionItem) Row() cache.RowKey {
+	key := protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}
+	if v.Version.Branch == "" {
+		if row, ok, err := cache.LiveRow(key); err == nil && ok {
+			return row
+		}
+	}
+	return cache.RowKey{CommitKey: key, Branch: v.Version.Branch}
 }
 
 // IsOpenProposal reports whether this version is an open cross-repo proposal.
@@ -92,9 +99,8 @@ func (v prVersionItem) RenderListEntry(index, total int, label string, selected 
 
 // reconstruct rebuilds the pull request at this version from its header fields.
 func (v prVersionItem) reconstruct() *review.PullRequest {
-	repoURL, hash, branch := v.Ref()
 	msg := &protocol.Message{Header: protocol.Header{Ext: "review", Fields: v.Version.Fields}}
-	item := review.MessageToReviewItem(msg, repoURL, hash, branch)
+	item := review.MessageToReviewItem(msg, v.Row())
 	item.AuthorName = v.Version.AuthorName
 	item.AuthorEmail = v.Version.AuthorEmail
 	item.Timestamp = v.Version.Timestamp

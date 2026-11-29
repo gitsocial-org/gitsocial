@@ -329,11 +329,13 @@ func newPMIssueShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			result := pm.GetIssue(args[0])
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			result := pm.GetIssue(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			hintSharedRef(cmd, cfg, ws, args[0])
 
 			issue := result.Data
 
@@ -369,6 +371,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			subject := args[0]
 			body := ""
 
@@ -425,8 +428,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			}
 
 			if parentRef != "" {
-				repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-				parent, root, err := pm.DeriveHierarchy(strings.TrimSpace(parentRef), repoURL, "")
+				parent, root, err := pm.DeriveHierarchy(ws, strings.TrimSpace(parentRef), "")
 				if err != nil {
 					PrintError(cmd, err.Error())
 					return exit(ExitInvalidArgs)
@@ -439,7 +441,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			opts.BlockedBy = text.SplitCSV(blockedByStr)
 			opts.Related = text.SplitCSV(relatedStr)
 
-			result := pm.CreateIssue(gitmsg.ReadWorkspace(cfg.WorkDir), subject, body, opts)
+			result := pm.CreateIssue(ws, subject, body, opts)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -485,7 +487,8 @@ func newPMIssueEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -534,8 +537,7 @@ func newPMIssueEditCmd() *cobra.Command {
 					opts.Parent = &empty
 					opts.Root = &empty
 				} else {
-					repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-					parent, root, err := pm.DeriveHierarchy(strings.TrimSpace(parentRef), repoURL, args[0])
+					parent, root, err := pm.DeriveHierarchy(ws, strings.TrimSpace(parentRef), args[0])
 					if err != nil {
 						PrintError(cmd, err.Error())
 						return exit(ExitInvalidArgs)
@@ -557,7 +559,7 @@ func newPMIssueEditCmd() *cobra.Command {
 				opts.Related = &r
 			}
 
-			result := pm.UpdateIssue(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
+			result := pm.UpdateIssue(ws, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -890,11 +892,13 @@ func newPMMilestoneShowCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			result := pm.GetMilestone(milestoneRef)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			result := pm.GetMilestone(ws, milestoneRef)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			hintSharedRef(cmd, cfg, ws, milestoneRef)
 
 			milestone := result.Data
 
@@ -1301,11 +1305,13 @@ func newPMSprintShowCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			result := pm.GetSprint(sprintRef)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			result := pm.GetSprint(ws, sprintRef)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			hintSharedRef(cmd, cfg, ws, sprintRef)
 
 			sprint := result.Data
 

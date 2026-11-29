@@ -711,3 +711,34 @@ func TestGetAnalytics_milestoneCountsExcludeStale(t *testing.T) {
 		t.Errorf("Milestones = %+v, want one milestone with 1 open issue and no closed one", data.PM.Milestones)
 	}
 }
+
+// TestGetAnalytics_milestoneCountsByRepositoryAndHash checks that an issue whose milestone reference has a hint that is not the branch of the milestone row counts toward the milestone.
+func TestGetAnalytics_milestoneCountsByRepositoryAndHash(t *testing.T) {
+	setupTestDBWithAllSchemas(t)
+	now := time.Now().UTC()
+	repoURL := "https://github.com/user/repo"
+	insertTestCommit(t, repoURL, "milestone_h", now.Add(-3*time.Hour))
+	insertTestCommit(t, repoURL, "issue1_hash", now.Add(-1*time.Hour))
+	insertTestCommit(t, repoURL, "issue2_hash", now.Add(-2*time.Hour))
+	if err := ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state, due) VALUES (?, ?, 'main', 'milestone', 'open', '2026-03-01')`, repoURL, "milestone_h"); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state, milestone_repo_url, milestone_hash, milestone_branch)
+			VALUES (?, 'issue2_hash', 'main', 'issue', 'closed', ?, 'milestone_h', 'feature+x')`, repoURL, repoURL); err != nil {
+			return err
+		}
+		_, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state, milestone_repo_url, milestone_hash, milestone_branch)
+			VALUES (?, 'issue1_hash', 'main', 'issue', 'open', ?, 'milestone_h', 'feature+x')`, repoURL, repoURL)
+		return err
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	data, err := GetAnalytics(repoURL)
+	if err != nil {
+		t.Fatalf("GetAnalytics() error = %v", err)
+	}
+	if len(data.PM.Milestones) != 1 || data.PM.Milestones[0].Total != 2 || data.PM.Milestones[0].Closed != 1 {
+		t.Errorf("Milestones = %+v, want one milestone with its two issues, one closed", data.PM.Milestones)
+	}
+}

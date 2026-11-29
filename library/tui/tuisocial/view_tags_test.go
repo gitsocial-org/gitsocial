@@ -52,7 +52,7 @@ func TestTagsRender(t *testing.T) {
 	}
 }
 
-// TestTagsEnterOpensReleaseOrCommit checks that Enter opens the release of a tag, the diff of a tag without one, and c the code at the tag.
+// TestTagsEnterOpensReleaseOrCommit checks that Enter opens the release of a tag by its full reference, the diff of a tag without one, and c the code at the tag.
 func TestTagsEnterOpensReleaseOrCommit(t *testing.T) {
 	view := loadedTagsView()
 	press := func(cursor int, key tea.KeyPressMsg) tuicore.NavigateMsg {
@@ -69,8 +69,8 @@ func TestTagsEnterOpensReleaseOrCommit(t *testing.T) {
 		return nav
 	}
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	if loc := press(0, enter).Location; loc.Path != "/release/detail" || loc.Param("releaseID") != "cafe12345678" {
-		t.Errorf("v1.0.0 opens %+v, want its release", loc)
+	if loc := press(0, enter).Location; loc.Path != "/release/detail" || loc.Param("releaseID") != view.url+"#commit:cafe12345678" {
+		t.Errorf("v1.0.0 opens %+v, want its release by the full reference", loc)
 	}
 	if loc := press(1, enter).Location; loc.Path != "/diff" || loc.Param("commit") != "refs/tags/v0.9.0" {
 		t.Errorf("v0.9.0 opens %+v, want the diff of the tagged commit", loc)

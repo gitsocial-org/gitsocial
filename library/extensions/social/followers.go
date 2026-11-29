@@ -10,8 +10,9 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// insertFollower records a repository that follows the workspace.
-func insertFollower(ws gitmsg.Workspace, repoURL, listID, commitHash string, followedAt time.Time) error {
+// insertFollower records a repository that follows the workspace, with the commit of the list that names it.
+func insertFollower(ws gitmsg.Workspace, listCommit protocol.CommitKey, listID string, followedAt time.Time) error {
+	repoURL, commitHash := listCommit.RepoURL, listCommit.Hash
 	workspaceURL := ws.RepoURL
 	ts := followedAt.UTC().Format(time.RFC3339)
 	return cache.ExecLocked(func(db *sql.DB) error {

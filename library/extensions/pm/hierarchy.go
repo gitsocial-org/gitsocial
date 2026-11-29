@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -21,16 +22,17 @@ import (
 // CreateIssueOptions/UpdateIssueOptions. An empty parentRef yields empty refs
 // (clears hierarchy). selfRef, when non-empty, is the issue being edited; the
 // parent must not be it nor appear anywhere in its ancestry (cycle prevention).
-func DeriveHierarchy(parentRef, defaultRepoURL, selfRef string) (parent, root string, err error) {
+func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, root string, err error) {
+	defaultRepoURL := ws.RepoURL
 	if strings.TrimSpace(parentRef) == "" {
 		return "", "", nil
 	}
-	parentItem, err := GetPMItemByRef(parentRef, defaultRepoURL)
+	parentItem, err := pmItemByRef(ws, parentRef, "", true)
 	if err != nil {
 		return "", "", errors.New(notFoundMessage("parent issue", parentRef, err))
 	}
 	if selfRef != "" {
-		if selfItem, err := GetPMItemByRef(selfRef, defaultRepoURL); err == nil {
+		if selfItem, err := GetPMItemByRef(ws, selfRef); err == nil {
 			selfKey := itemKey(*selfItem)
 			if itemKey(*parentItem) == selfKey {
 				return "", "", fmt.Errorf("an issue cannot be its own parent")
@@ -40,9 +42,9 @@ func DeriveHierarchy(parentRef, defaultRepoURL, selfRef string) (parent, root st
 			}
 		}
 	}
-	parentRefStr := localizedCommitRef(parentItem.RepoURL, parentItem.Hash, parentItem.Branch, defaultRepoURL)
+	parentRefStr := localizedCommitRef(protocol.ResolvedRef{RepoURL: parentItem.RepoURL, Hash: parentItem.Hash, Branch: parentItem.Branch}, defaultRepoURL)
 	if parentItem.RootHash != "" {
-		rootRefStr := localizedCommitRef(parentItem.RootRepoURL, parentItem.RootHash, parentItem.RootBranch, defaultRepoURL)
+		rootRefStr := localizedCommitRef(protocol.ResolvedRef{RepoURL: parentItem.RootRepoURL, Hash: parentItem.RootHash, Branch: parentItem.RootBranch}, defaultRepoURL)
 		return parentRefStr, rootRefStr, nil
 	}
 	// Parent is top-level: the child is a direct child carrying only root.
@@ -54,8 +56,8 @@ func DeriveHierarchy(parentRef, defaultRepoURL, selfRef string) (parent, root st
 // are the same commit there) and both fields below it, and DeriveHierarchy
 // reads a missing root as "this parent is top-level", so a caller that skips
 // the derivation mis-roots every level beneath it.
-func resolveHierarchy(opts *CreateIssueOptions, repoURL, selfRef string) error {
-	parent, root, err := DeriveHierarchy(opts.Parent, repoURL, selfRef)
+func resolveHierarchy(ws gitmsg.Workspace, opts *CreateIssueOptions, selfRef string) error {
+	parent, root, err := DeriveHierarchy(ws, opts.Parent, selfRef)
 	if err != nil {
 		return err
 	}
@@ -63,10 +65,12 @@ func resolveHierarchy(opts *CreateIssueOptions, repoURL, selfRef string) error {
 	return nil
 }
 
-// localizedCommitRef builds a "#commit:" ref, stripping the repo prefix when it
-// matches the workspace so serialized headers stay workspace-relative.
-func localizedCommitRef(repoURL, hash, branch, defaultRepoURL string) string {
-	return protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch), defaultRepoURL)
+// localizedCommitRef builds the "#commit:" text of a stored reference, with no repository when it is the workspace, so a header stays workspace-relative.
+func localizedCommitRef(ref protocol.ResolvedRef, defaultRepoURL string) string {
+	if ref.RepoURL == defaultRepoURL {
+		ref.RepoURL = ""
+	}
+	return protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 }
 
 // itemKey returns the commit key of a PM item row.

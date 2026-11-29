@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -94,22 +95,21 @@ func GetReleaseItem(key protocol.CommitKey) (*ReleaseItem, error) {
 	})
 }
 
-// GetReleaseItemByRef looks up a release item by a full or workspace-relative ref, or by a bare hash prefix.
-func GetReleaseItemByRef(refStr string, defaultRepoURL string) (*ReleaseItem, error) {
-	if refStr == "" {
-		return nil, sql.ErrNoRows
+// GetReleaseItemByRef returns the release item that a reference from a user names, by gitmsg.UserRef in the standard groups of the workspace.
+func GetReleaseItemByRef(ws gitmsg.Workspace, refStr string) (*ReleaseItem, error) {
+	return releaseItemByRef(ws, refStr, false)
+}
+
+// releaseItemByRef returns the release item that a reference from a user names; a write stops when one hash is in two repositories of one group.
+func releaseItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReleaseItem, error) {
+	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+		return cache.ItemCandidates("release_items_resolved", "", nil, repo, prefix)
 	}
-	if !strings.Contains(refStr, "#") && !strings.Contains(refStr, "://") {
-		if item, err := GetReleaseItem(protocol.CommitKey{RepoURL: defaultRepoURL, Hash: refStr}); err == nil {
-			return item, nil
-		}
-		return GetReleaseItemByHashPrefix(refStr)
+	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
+	if err != nil {
+		return nil, err
 	}
-	ref := protocol.ResolveRefWithDefaults(refStr, defaultRepoURL, ReleaseBranch)
-	if ref.Hash == "" {
-		return nil, sql.ErrNoRows
-	}
-	return GetReleaseItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash})
+	return GetReleaseItem(key)
 }
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
@@ -207,13 +207,12 @@ func GetReleases(repoURL, branch, cursor string, limit int) Result[[]Release] {
 	return result.Ok(releases)
 }
 
-// MessageToReleaseItem builds a ReleaseItem from a parsed release message and its
-// coordinates (pure: reads header fields only, no cache access).
-func MessageToReleaseItem(msg *protocol.Message, repoURL, hash, branch string) ReleaseItem {
+// MessageToReleaseItem builds the ReleaseItem of a row from its parsed release message; it reads the header fields only.
+func MessageToReleaseItem(msg *protocol.Message, row cache.RowKey) ReleaseItem {
 	return ReleaseItem{
-		RepoURL:     repoURL,
-		Hash:        hash,
-		Branch:      branch,
+		RepoURL:     row.RepoURL,
+		Hash:        row.Hash,
+		Branch:      row.Branch,
 		Tag:         msg.Header.Fields["tag"],
 		Version:     msg.Header.Fields["version"],
 		Prerelease:  msg.Header.Fields["prerelease"] == "true",
@@ -263,44 +262,6 @@ func GetArtifactURL(rel Release, filename string) string {
 	return resolve.AssetURL(rel.ArtifactURL, filename)
 }
 
-// GetReleaseItemByHashPrefix retrieves a release item by hash prefix, its live row first, refusing a prefix that several items share.
-func GetReleaseItemByHashPrefix(hashPrefix string) (*ReleaseItem, error) {
-	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		cond, args := cache.HashPrefixMatch("hash", hashPrefix)
-		rows, err := db.Query(`SELECT DISTINCT hash FROM release_items_resolved
-			WHERE `+cond+` AND NOT is_edit_commit AND NOT is_retracted
-			LIMIT 2`, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var hash string
-			if err := rows.Scan(&hash); err != nil {
-				return nil, err
-			}
-			out = append(out, hash)
-		}
-		return out, rows.Err()
-	})
-	if err != nil {
-		return nil, fmt.Errorf("get release item by hash prefix: %w", err)
-	}
-	if len(hashes) == 0 {
-		return nil, sql.ErrNoRows
-	}
-	if len(hashes) > 1 {
-		return nil, fmt.Errorf("hash %q is ambiguous between %s and %s: use a longer prefix", hashPrefix, hashes[0], hashes[1])
-	}
-	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
-		query := baseSelectFromView + `
-			WHERE v.hash = ? AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		return scanResolvedRow(db.QueryRow(query, hashes[0]))
-	})
-}
-
 // GetReleaseItemByTagOrVersion retrieves the live release of a repository by its tag or version, the newest first; an empty repoURL reads each repository.
 func GetReleaseItemByTagOrVersion(repoURL, value string) (*ReleaseItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
@@ -309,27 +270,6 @@ func GetReleaseItemByTagOrVersion(repoURL, value string) (*ReleaseItem, error) {
 			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
 		row := db.QueryRow(query, value, value, repoURL, repoURL)
 		return scanResolvedRow(row)
-	})
-}
-
-// GetReleaseItemByFullRef retrieves the release item of a repo#commit:hash[@branch] ref, its live and newest row first.
-func GetReleaseItemByFullRef(fullRef string) (*ReleaseItem, error) {
-	parsed := protocol.ParseRef(fullRef)
-	if parsed.Type != protocol.RefTypeCommit || parsed.Repository == "" || parsed.Value == "" {
-		return nil, sql.ErrNoRows
-	}
-	cond, args := cache.HashPrefixMatch("v.hash", parsed.Value)
-	where := "v.repo_url = ? AND " + cond
-	args = append([]interface{}{parsed.Repository}, args...)
-	if parsed.Branch != "" {
-		where += " AND v.branch = ?"
-		args = append(args, parsed.Branch)
-	}
-	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
-		query := baseSelectFromView + `
-			WHERE ` + where + ` AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		return scanResolvedRow(db.QueryRow(query, args...))
 	})
 }
 

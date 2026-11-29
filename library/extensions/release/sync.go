@@ -53,7 +53,7 @@ func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL, branch 
 		return
 	}
 
-	cache.ProcessVersionFromHeader(msg, gc.Hash, repoURL, branch)
+	cache.ProcessVersionFromHeader(msg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash}, Branch: branch})
 
 	prerelease := msg.Header.Fields["prerelease"] == "true"
 

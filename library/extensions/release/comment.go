@@ -10,8 +10,7 @@ import (
 
 // GetReleaseComments retrieves all social comments on a release.
 func GetReleaseComments(ws gitmsg.Workspace, releaseRef string) Result[[]social.Post] {
-	workspaceURL := ws.RepoURL
-	item, err := GetReleaseItemByRef(releaseRef, workspaceURL)
+	item, err := GetReleaseItemByRef(ws, releaseRef)
 	if err != nil {
 		return result.Err[[]social.Post]("NOT_FOUND", notFoundMessage(releaseRef, err))
 	}

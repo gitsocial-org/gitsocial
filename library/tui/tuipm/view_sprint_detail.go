@@ -85,7 +85,7 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 	sprintID := v.sprintID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetSprint(sprintID)
+		result := pm.GetSprint(gitmsg.ReadWorkspace(workdir), sprintID)
 		if !result.Success {
 			return sprintDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

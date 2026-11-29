@@ -25,7 +25,7 @@ func TestDecline_clearsMarkerPublishesIdempotent(t *testing.T) {
 	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
-	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Data.HasProposedEdits {
 		t.Fatal("pre-decline: want HasProposedEdits=true")
 	}
 
@@ -35,7 +35,7 @@ func TestDecline_clearsMarkerPublishesIdempotent(t *testing.T) {
 	}
 
 	// Decline clears the proposed-edit marker without changing resolved state.
-	got := pm.GetIssue(issueRef)
+	got := pm.GetIssue(gitmsg.Workspace{}, issueRef)
 	if got.Data.HasProposedEdits {
 		t.Error("post-decline: HasProposedEdits should clear")
 	}
@@ -102,7 +102,7 @@ func TestDecline_acceptDominates(t *testing.T) {
 		t.Fatalf("Accept after decline should still succeed: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 
-	got := pm.GetIssue(issueRef)
+	got := pm.GetIssue(gitmsg.Workspace{}, issueRef)
 	if got.Data.State != pm.StateClosed {
 		t.Errorf("accept must win over a prior decline: state = %q, want closed", got.Data.State)
 	}

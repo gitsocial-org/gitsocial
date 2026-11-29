@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/url"
@@ -1147,7 +1148,7 @@ func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
 	}
 	// A textual ref resolves here, where the cache can say what it is.
 	if msg.Location.Path == "/ref" {
-		msg.Location = resolveRefLocation(msg.Location.Param("ref"), gitmsg.ResolveRepoURL(m.workdir))
+		msg.Location = resolveRefLocation(msg.Location.Param("ref"), gitmsg.ReadWorkspace(m.workdir))
 	}
 	// External URLs: open in browser instead of routing internally
 	if strings.HasPrefix(msg.Location.Path, "http") {
@@ -2056,7 +2057,8 @@ func buildImportConfirmPrompt(repoURL string, found, mapped importpkg.ItemCounts
 }
 
 // resolveRefLocation maps a commit or tag ref to its item's view through the cache, else to the raw commit diff; a branch ref opens the Repository view on that branch, a file ref the Code view at its path and lines, and a list ref that list. A ref of a repository the cache does not hold opens outside, at the ref when it is a URL, else at the repository.
-func resolveRefLocation(ref, workspaceURL string) tuicore.Location {
+func resolveRefLocation(ref string, ws gitmsg.Workspace) tuicore.Location {
+	workspaceURL := ws.RepoURL
 	parsed := protocol.ParseRef(ref)
 	foreign := parsed.Repository != "" && parsed.Repository != workspaceURL
 	if foreign && !repositoryCached(parsed.Repository) {
@@ -2081,7 +2083,7 @@ func resolveRefLocation(ref, workspaceURL string) tuicore.Location {
 	}
 	if parsed.Type == protocol.RefTypeTag && parsed.Value != "" {
 		if item, err := release.GetReleaseItemByTagOrVersion(parsed.Repository, parsed.Value); err == nil {
-			return tuicore.LocReleaseDetail(item.Hash)
+			return tuicore.LocReleaseDetail(protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch))
 		}
 		// The refs/tags/ prefix keeps a tag name from reading as a git option.
 		return tuicore.LocCommitDiff("refs/tags/" + parsed.Value)
@@ -2089,35 +2091,32 @@ func resolveRefLocation(ref, workspaceURL string) tuicore.Location {
 	if parsed.Type != protocol.RefTypeCommit || parsed.Value == "" {
 		return tuicore.LocTimeline
 	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = workspaceURL
-	}
-	hits, err := cache.DetectExtension(parsed.Value)
-	if err == nil {
-		for _, h := range hitsOfRepoFirst(hits, repoURL) {
+	if key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), ref, false, cache.AnyItemCandidates); err == nil {
+		if hits, err := cache.DetectExtension(key); err == nil && len(hits) > 0 {
+			h := hits[0]
+			id := protocol.CreateRef(protocol.RefTypeCommit, h.Hash, h.RepoURL, h.Branch)
 			switch h.Extension {
 			case "review":
-				return tuicore.LocReviewPRDetail(h.Hash)
+				return tuicore.LocReviewPRDetail(id)
 			case "pm":
 				switch h.Type {
 				case "milestone":
-					return tuicore.LocPMMilestoneDetail(h.Hash)
+					return tuicore.LocPMMilestoneDetail(id)
 				case "sprint":
-					return tuicore.LocPMSprintDetail(h.Hash)
+					return tuicore.LocPMSprintDetail(id)
 				}
-				return tuicore.LocPMIssueDetail(h.Hash)
+				return tuicore.LocPMIssueDetail(id)
 			case "release":
-				return tuicore.LocReleaseDetail(h.Hash)
+				return tuicore.LocReleaseDetail(id)
 			case "social":
-				return tuicore.LocDetail(protocol.CreateRef(protocol.RefTypeCommit, h.Hash, h.RepoURL, h.Branch))
+				return tuicore.LocDetail(id)
 			case "memo":
-				return tuicore.LocMemoDetail(h.Hash)
+				return tuicore.LocMemoDetail(id)
 			}
 		}
 	}
 	// A cached commit opens as a post under its live row, whatever branch the ref names; an unfetched one lands on the raw commit view.
-	if commit, err := cache.GetCommitOnAnyBranch(repoURL, parsed.Value); err == nil {
+	if commit, err := cache.GetCommit(protocol.CommitKey{RepoURL: cmp.Or(parsed.Repository, workspaceURL), Hash: parsed.Value}); err == nil {
 		return tuicore.LocDetail(protocol.CreateRef(protocol.RefTypeCommit, commit.Hash, commit.RepoURL, commit.Branch))
 	}
 	return tuicore.LocCommitDiff(parsed.Value)
@@ -2146,22 +2145,6 @@ func repositoryCached(repoURL string) bool {
 	}
 	branches, err := cache.GetRepositoryBranches(repoURL)
 	return err == nil && len(branches) > 0
-}
-
-// hitsOfRepoFirst puts the hits of one repository first, each group in the order DetectExtension gave.
-func hitsOfRepoFirst(hits []cache.ExtensionHit, repoURL string) []cache.ExtensionHit {
-	out := make([]cache.ExtensionHit, 0, len(hits))
-	for _, h := range hits {
-		if h.RepoURL == repoURL {
-			out = append(out, h)
-		}
-	}
-	for _, h := range hits {
-		if h.RepoURL != repoURL {
-			out = append(out, h)
-		}
-	}
-	return out
 }
 
 // buildPushConfirmPrompt builds the one-line confirm: every target with how the

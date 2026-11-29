@@ -28,24 +28,38 @@ type Item struct {
 
 // RefTarget returns the 12-character hash of the commit of repoURL that a commit reference names: a relative reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the hash has 12 or more lower-case hex characters, and the branch after @ is an address and is not read.
 func RefTarget(ref, repoURL string) string {
-	repo, rest, ok := strings.Cut(ref, "#")
+	key, ok := RefKey(ref, repoURL)
 	if !ok {
 		return ""
 	}
-	value, ok := strings.CutPrefix(rest, "commit:")
-	if !ok {
-		return ""
-	}
-	hash, _, _ := strings.Cut(value, "@")
-	if len(hash) < 12 || strings.Trim(hash, "0123456789abcdef") != "" {
-		return ""
-	}
-	if repo != "" {
-		if own := protocol.NormalizeURL(repoURL); own == "" || protocol.NormalizeURL(repo) != own {
+	if !strings.HasPrefix(ref, "#") {
+		if own := protocol.NormalizeURL(repoURL); own == "" || key.RepoURL != own {
 			return ""
 		}
 	}
-	return hash[:12]
+	return key.Hash
+}
+
+// RefKey returns the commit key that a commit reference of a message of messageRepo names, with the text after @ as its hint: a relative reference names messageRepo, a full reference the identity of its repository part, and the hash rule is that of RefTarget; ok is false for a repository part that normalizes to nothing and for each reference that RefTarget reads in no repository.
+func RefKey(ref, messageRepo string) (protocol.ResolvedRef, bool) {
+	repo, rest, ok := strings.Cut(ref, "#")
+	if !ok {
+		return protocol.ResolvedRef{}, false
+	}
+	value, ok := strings.CutPrefix(rest, "commit:")
+	if !ok {
+		return protocol.ResolvedRef{}, false
+	}
+	hash, hint, _ := strings.Cut(value, "@")
+	if len(hash) < 12 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return protocol.ResolvedRef{}, false
+	}
+	if repo == "" {
+		repo = messageRepo
+	} else if repo = protocol.NormalizeURL(repo); repo == "" {
+		return protocol.ResolvedRef{}, false
+	}
+	return protocol.ResolvedRef{RepoURL: repo, Hash: hash[:12], Branch: hint}, true
 }
 
 // Fields returns the resolved fields of a version: its own, with the fixed fields of the first version in place of its own.

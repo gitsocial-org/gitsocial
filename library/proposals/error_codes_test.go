@@ -225,7 +225,7 @@ func TestDecline_declineFailed(t *testing.T) {
 	if out.Success || out.Error.Code != "DECLINE_FAILED" {
 		t.Errorf("Decline() with the marker namespace blocked = %+v, want DECLINE_FAILED", out)
 	}
-	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Data.HasProposedEdits {
 		t.Error("the proposal stopped being pending after the failed decline")
 	}
 }

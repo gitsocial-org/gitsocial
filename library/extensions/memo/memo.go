@@ -74,9 +74,8 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 			return result.Err[Memo]("INVALID_LABELS", err.Error())
 		}
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	inheritedURLs := ListInherits(ws)
-	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
+	existing, err := memoItemByRef(ws, memoRef, inheritedURLs, true)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
@@ -143,9 +142,8 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 // Inherited and external memos are read-only.
 func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	inheritedURLs := ListInherits(ws)
-	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
+	existing, err := memoItemByRef(ws, memoRef, inheritedURLs, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
@@ -279,7 +277,7 @@ func cacheMemoFromCommit(workdir string, row cache.RowKey) error {
 	if !isMemoMessage(msg) {
 		return nil
 	}
-	cache.ProcessVersionFromHeader(msg, hash, repoURL, branch)
+	cache.ProcessVersionFromHeader(msg, row)
 	if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "memo"}); err != nil {
 		return fmt.Errorf("insert memo item: %w", err)
 	}

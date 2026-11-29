@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -117,7 +118,7 @@ func TestBuildFeedbackContent_minimal(t *testing.T) {
 		PullRequest: "#commit:pr123@gitmsg/review",
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent("Looks good", opts, "")
+	content := buildFeedbackContent(gitmsg.Workspace{}, "Looks good", opts, "")
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -145,7 +146,7 @@ func TestBuildFeedbackContent_allFields(t *testing.T) {
 		ReviewState: ReviewStateChangesRequested,
 		Suggestion:  true,
 	}
-	content := buildFeedbackContent("Fix this", opts, "")
+	content := buildFeedbackContent(gitmsg.Workspace{}, "Fix this", opts, "")
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -178,7 +179,7 @@ func TestBuildFeedbackContent_withEdits(t *testing.T) {
 		PullRequest: "#commit:pr123@gitmsg/review",
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent("Updated feedback", opts, "#commit:fb123@gitmsg/review")
+	content := buildFeedbackContent(gitmsg.Workspace{}, "Updated feedback", opts, "#commit:fb123@gitmsg/review")
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -205,7 +206,7 @@ func TestBuildFeedbackContent_withPRRef(t *testing.T) {
 		PullRequest: repoURL + "#commit:" + hash + "@" + reviewTestBranch,
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent("LGTM", opts, "")
+	content := buildFeedbackContent(gitmsg.Workspace{}, "LGTM", opts, "")
 	if !strings.Contains(content, "GitMsg-Ref") {
 		t.Error("should contain GitMsg-Ref section when PR exists")
 	}

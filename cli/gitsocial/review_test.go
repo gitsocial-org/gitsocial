@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
 
@@ -252,12 +253,12 @@ func TestPRCreate_targetLines(t *testing.T) {
 	if strings.Contains(stderr, hint) || strings.Contains(stdout, "For:") {
 		t.Errorf("pr create --json prints a text line:\n%s%s", stdout, stderr)
 	}
-	ownID := extractHash(createdPR(t, dir, cacheDir, "Own work last", "--base", "main", "--head", "feature-merge").ID)
+	ownID := protocol.RefHash(createdPR(t, dir, cacheDir, "Own work last", "--base", "main", "--head", "feature-merge").ID)
 	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "review", "pr", "create", "For upstream", "--base", "upstream:main", "--head", "feature-merge")
 	if !strings.Contains(stdout, "For: https://forge.invalid/team/cli-repo\n") || strings.Contains(stderr, hint) {
 		t.Errorf("pr create for the upstream:\n%s%s\nwant the For line of the upstream and no hint", stdout, stderr)
 	}
-	upstreamID := extractHash(createdPR(t, dir, cacheDir, "For upstream in JSON", "--base", "upstream:main", "--head", "feature-merge").ID)
+	upstreamID := protocol.RefHash(createdPR(t, dir, cacheDir, "For upstream in JSON", "--base", "upstream:main", "--head", "feature-merge").ID)
 	if out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", upstreamID); !strings.Contains(out, "For: https://forge.invalid/team/cli-repo\n") {
 		t.Errorf("pr show of a pull request for the upstream has no For line:\n%s", out)
 	}

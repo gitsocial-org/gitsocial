@@ -72,3 +72,26 @@ func TestSyncForkDeclines(t *testing.T) {
 		t.Error("expected the fork's published decline to be recorded locally")
 	}
 }
+
+// TestSyncForkDeclines_refKey checks that a decline subject whose hint ParseRef refuses names the proposal by resolve.RefKey.
+func TestSyncForkDeclines_refKey(t *testing.T) {
+	setupTestCache(t)
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init"}, {"config", "user.email", "t@test.com"}, {"config", "user.name", "T"}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	hash := URLHash("https://github.com/alice/repo")
+	commitHash, err := git.CreateCommitTree(dir, "https://github.com/bob/repo#commit:abc123def456@feature+x\n", "")
+	if err != nil {
+		t.Fatalf("commit-tree: %v", err)
+	}
+	if err := git.WriteRef(dir, ForkDataRefPrefix+hash+"/declines/x", commitHash); err != nil {
+		t.Fatalf("write ref: %v", err)
+	}
+	syncForkDeclines(dir, hash)
+	if declined, err := cache.HasDecline(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}); err != nil || !declined {
+		t.Errorf("HasDecline() = %v, %v, want the decline of the proposal", declined, err)
+	}
+}

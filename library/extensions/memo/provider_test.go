@@ -16,7 +16,7 @@ func TestNotificationText_fields(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 	const repoURL, memo, comment = "https://github.com/test/text-memo", "3e4000000001", "3e4000000002"
-	insertMemoTestCommit(t, repoURL, memo, MemoBranch, "me@x.com")
+	insertMemoTestCommit(t, repoURL, memo, MemoBranch)
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: comment, RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@x.com",
 		Message: "Looks good\n\nThe rest", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC),
@@ -53,5 +53,28 @@ func TestNotificationText_fields(t *testing.T) {
 	}
 	if n := policies[0]; n.Subject != "Encrypt at rest" || n.Excerpt != "" || n.Glyph != "☞" {
 		t.Errorf("inherited-policy = %q, %q, %q, want the memo as the subject and the memo glyph", n.Subject, n.Excerpt, n.Glyph)
+	}
+}
+
+// TestMemoCommentNotifications_originalByRepositoryAndHash checks that a comment whose original has a hint that is not the branch of the memo row gives one notification, also when the memo has a second, stale row.
+func TestMemoCommentNotifications_originalByRepositoryAndHash(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	const repoURL, memo, comment = "https://github.com/test/hint-memo", "3e5000000001", "3e5000000002"
+	insertMemoTestCommit(t, repoURL, memo, MemoBranch)
+	insertMemoTestCommit(t, repoURL, memo, "aaa")
+	markStale(t, repoURL, memo, "aaa")
+	if err := cache.InsertCommits([]cache.Commit{{
+		Hash: comment, RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@x.com",
+		Message: "Looks good", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC),
+	}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
+		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: "feature+x"}); err != nil {
+		t.Fatalf("InsertSocialItem() error = %v", err)
+	}
+	if got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{}); err != nil || len(got) != 1 {
+		t.Errorf("getMemoCommentNotifications() = %d, %v, want the comment", len(got), err)
 	}
 }

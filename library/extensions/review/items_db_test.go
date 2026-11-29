@@ -66,7 +66,7 @@ func TestGetReviewItem_notFound(t *testing.T) {
 
 func TestGetReviewItemByRef_emptyRef(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetReviewItemByRef("", reviewTestRepoURL)
+	_, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: reviewTestRepoURL}, "")
 	if err == nil {
 		t.Error("GetReviewItemByRef with empty ref should return error")
 	}
@@ -79,7 +79,7 @@ func TestGetReviewItemByRef_noRepoInRef(t *testing.T) {
 	insertReviewTestCommit(t, repoURL, hash)
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	item, err := GetReviewItemByRef("#commit:"+hash+"@gitmsg/review", repoURL)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, "#commit:"+hash+"@gitmsg/review")
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -96,7 +96,7 @@ func TestGetReviewItemByRef(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	refStr := repoURL + "#commit:" + hash + "@gitmsg/review"
-	item, err := GetReviewItemByRef(refStr, repoURL)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -116,7 +116,7 @@ func TestGetReviewItemByRef_noBranch(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
 
 	refStr := repoURL + "#commit:" + hash
-	item, err := GetReviewItemByRef(refStr, repoURL)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -447,7 +447,7 @@ func TestGetStateChangeInfo(t *testing.T) {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"})
-	cache.InsertVersion(repoURL, editHash, reviewTestBranch, repoURL, canonHash, reviewTestBranch, false)
+	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: editHash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: repoURL, Hash: canonHash, Branch: reviewTestBranch}, false)
 
 	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: canonHash}, PRStateMerged)
 	if err != nil {
@@ -461,6 +461,42 @@ func TestGetStateChangeInfo(t *testing.T) {
 	}
 	if info.MergeHead != "bbb222" {
 		t.Errorf("MergeHead = %q, want bbb222", info.MergeHead)
+	}
+}
+
+// TestGetStateChangeInfo_tieTakesTheHigherHash checks that of two edits to one state at the same time, the edit with the higher hash gives the state change.
+func TestGetStateChangeInfo_tieTakesTheHigherHash(t *testing.T) {
+	setupTestDB(t)
+	const canonHash = "5c0000000001"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	if err := cache.InsertCommits([]cache.Commit{{Hash: canonHash, RepoURL: reviewTestRepoURL, Branch: reviewTestBranch, AuthorName: "Author", AuthorEmail: "author@test.com", Message: "Original PR", Timestamp: at.Add(-time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: canonHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, edit := range []struct{ hash, author string }{{"5c1000000001", "Low"}, {"5c9000000001", "High"}} {
+		message := "Merged PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="merged"; edits="#commit:` + canonHash + `@gitmsg/review"; v="0.1.0"`
+		if err := cache.InsertCommits([]cache.Commit{{Hash: edit.hash, RepoURL: reviewTestRepoURL, Branch: reviewTestBranch, AuthorName: edit.author, AuthorEmail: "merger@test.com", Message: message, Timestamp: at}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: edit.hash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: edit.hash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: reviewTestRepoURL, Hash: canonHash, Branch: reviewTestBranch}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Both edits carry the merge action, so only the time and the hash can order them.
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`UPDATE core_commits SET action = 'merged' WHERE hash IN ('5c1000000001', '5c9000000001')`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: canonHash}, PRStateMerged)
+	if err != nil || info.AuthorName != "High" {
+		t.Errorf("GetStateChangeInfo() = %+v, %v, want the edit with the higher hash", info, err)
 	}
 }
 
@@ -743,8 +779,8 @@ func TestGetPullRequests_excludesStaleCommit(t *testing.T) {
 	}
 }
 
-// TestFindByHash_liveFirst pins invariant 2: a hash lookup opens the live row of a moved pull request, and still finds a stale-only one.
-func TestFindByHash_liveFirst(t *testing.T) {
+// TestGetReviewItemByRef_liveFirst pins invariant 2: a hash lookup opens the live row of a moved pull request, a prefix names it before a stale-only one, and the full hash still finds the stale-only one.
+func TestGetReviewItemByRef_liveFirst(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/prefix-pr"
 	const moved, gone = "11fe00000001", "11fe00000002"
@@ -757,14 +793,14 @@ func TestFindByHash_liveFirst(t *testing.T) {
 	markStale(t, repoURL, moved, "feature/x")
 	markStale(t, repoURL, gone, "feature/x")
 
-	if _, err := findByHash(repoURL, "11fe000000"); err == nil {
-		t.Fatal("findByHash() accepted a prefix two pull requests share")
+	if item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+"11fe000000", false); err != nil || item.Hash != moved || item.Branch != reviewTestBranch {
+		t.Errorf("a prefix of the two = %+v, %v, want the live item before the item with only stale rows", item, err)
 	}
-	item, err := findByHash(repoURL, moved)
+	item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+moved, false)
 	if err != nil || item.Branch != reviewTestBranch {
 		t.Errorf("findByHash(moved) = %+v, %v, want the live row under %s", item, err, reviewTestBranch)
 	}
-	item, err = findByHash("", gone)
+	item, err = GetReviewItemByRef(gitmsg.Workspace{}, gone)
 	if err != nil || item.Branch != "feature/x" {
 		t.Errorf("findByHash(gone) = %+v, %v, want the stale row", item, err)
 	}
@@ -798,7 +834,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	if item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: fbHash}); err != nil || item.State != "" {
 		t.Errorf("GetReviewItem(feedback) = %+v, %v, want a row with an empty state", item, err)
 	}
-	if _, err := GetReviewItemByRef("#commit:"+fbHash, ""); err != nil {
+	if _, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: ""}, "#commit:"+fbHash); err != nil {
 		t.Errorf("GetReviewItemByRef(feedback) error = %v", err)
 	}
 	if items, err := getReviewItems(reviewQuery{RepoURL: repoURL}); err != nil || len(items) != 2 {

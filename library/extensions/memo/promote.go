@@ -34,9 +34,8 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if target != TierPersonal && target != TierProject {
 		return result.Err[Memo]("INVALID_ARGS", "promote target must be personal or project")
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	inheritedURLs := ListInherits(ws)
-	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
+	existing, err := memoItemByRef(ws, memoRef, inheritedURLs, true)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}

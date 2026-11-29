@@ -18,7 +18,7 @@ import (
 func TestGetPR_ambiguousPrefix(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/ambiguous"
-	for _, hash := range []string{"amb012345678", "amb912345678"} {
+	for _, hash := range []string{"a3b012345678", "a3b912345678"} {
 		insertReviewTestCommit(t, repoURL, hash)
 		if err := InsertReviewItem(ReviewItem{
 			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
@@ -27,14 +27,14 @@ func TestGetPR_ambiguousPrefix(t *testing.T) {
 			t.Fatalf("InsertReviewItem() failed: %v", err)
 		}
 	}
-	res := GetPR("amb")
+	res := GetPR(gitmsg.Workspace{}, "a3b")
 	if res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Fatalf("GetPR() of an ambiguous prefix = %+v, want NOT_FOUND", res)
 	}
 	if !strings.Contains(res.Error.Message, "ambiguous") {
 		t.Errorf("the message should name the ambiguity, got %q", res.Error.Message)
 	}
-	if res := GetPR("amb0"); !res.Success {
+	if res := GetPR(gitmsg.Workspace{}, "a3b0"); !res.Success {
 		t.Errorf("GetPR() of a prefix matching one pull request failed: %s", res.Error.Message)
 	}
 }
@@ -53,12 +53,12 @@ func TestGetPR_mirrorHashResolvesByRepository(t *testing.T) {
 		}
 	}
 	for _, repoURL := range []string{"https://github.com/test/upstream", "https://github.com/test/fork"} {
-		res := GetPR(repoURL + "#commit:" + hash)
+		res := GetPR(gitmsg.Workspace{}, repoURL+"#commit:"+hash)
 		if !res.Success {
-			t.Fatalf("GetPR(%s) failed: %s", repoURL, res.Error.Message)
+			t.Fatalf("GetPR(gitmsg.Workspace{}, %s) failed: %s", repoURL, res.Error.Message)
 		}
 		if res.Data.Repository != repoURL {
-			t.Errorf("GetPR(%s) resolved to %q, want its own row", repoURL, res.Data.Repository)
+			t.Errorf("GetPR(gitmsg.Workspace{}, %s) resolved to %q, want its own row", repoURL, res.Data.Repository)
 		}
 	}
 }
@@ -87,7 +87,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 		t.Fatalf("RetractPR() failed: %s", res.Error.Message)
 	}
 
-	if single := GetPR(created.Data.ID); single.Success {
+	if single := GetPR(gitmsg.Workspace{}, created.Data.ID); single.Success {
 		t.Errorf("GetPR() serves the retracted pull request %s", created.Data.ID)
 	}
 	listed := GetPullRequests(reviewTestRepoURL, reviewTestBranch, nil, "", 10)
@@ -144,7 +144,7 @@ func TestPROperations(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := GetPR(created.Data.ID)
+		res := GetPR(gitmsg.Workspace{}, created.Data.ID)
 		if !res.Success {
 			t.Fatalf("GetPR() failed: %s", res.Error.Message)
 		}
@@ -167,10 +167,10 @@ func TestPROperations(t *testing.T) {
 			t.Errorf("Branch = %q, want %q", created.Data.Branch, ReviewBranch)
 		}
 		hash := protocol.ParseRef(created.Data.ID).Value
-		if res := GetPR(hash); !res.Success {
+		if res := GetPR(gitmsg.Workspace{}, hash); !res.Success {
 			t.Errorf("GetPR() of the full hash failed: %s", res.Error.Message)
 		}
-		if res := GetPR(hash[:8]); !res.Success {
+		if res := GetPR(gitmsg.Workspace{}, hash[:8]); !res.Success {
 			t.Errorf("GetPR() of an eight-character prefix failed: %s", res.Error.Message)
 		}
 		versions := GetPRVersions(gitmsg.ReadWorkspace(dir), hash)
@@ -189,7 +189,7 @@ func TestPROperations(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := GetPR(protocol.ParseRef(created.Data.ID).Value)
+		res := GetPR(gitmsg.Workspace{}, protocol.ParseRef(created.Data.ID).Value)
 		if !res.Success {
 			t.Fatalf("GetPR() with a bare hash failed: %s", res.Error.Message)
 		}
@@ -207,7 +207,7 @@ func TestPROperations(t *testing.T) {
 		}
 		parsed := protocol.ParseRef(created.Data.ID)
 		prefix := parsed.Value[:6]
-		res := GetPR(prefix)
+		res := GetPR(gitmsg.Workspace{}, prefix)
 		if !res.Success {
 			t.Fatalf("GetPR() by raw hash prefix failed: %s", res.Error.Message)
 		}
@@ -258,7 +258,7 @@ func TestPROperations(t *testing.T) {
 		state := PRStateMerged
 		base := "develop"
 		head := "hotfix"
-		closes := []string{"#commit:abcdef123456"}
+		closes := []string{"https://github.com/other/repo#commit:abcdef123456"}
 		reviewers := []string{"alice@test.com"}
 		subject := "New Subject"
 		body := "New Body"
@@ -355,7 +355,7 @@ func TestPROperations(t *testing.T) {
 		res := CreatePR(gitmsg.ReadWorkspace(dir), "Fix bugs", "", CreatePROptions{
 			Base:   "main",
 			Head:   "feature",
-			Closes: []string{"#commit:aabb11223344@gitmsg/pm"},
+			Closes: []string{"https://github.com/other/repo#commit:aabb11223344@gitmsg/pm"},
 		})
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
@@ -443,7 +443,7 @@ func TestCreatePR_cacheFailed(t *testing.T) {
 
 func TestGetPR_notFound(t *testing.T) {
 	setupTestDB(t)
-	res := GetPR("nonexistent")
+	res := GetPR(gitmsg.Workspace{}, "nonexistent")
 	if res.Success {
 		t.Error("GetPR() should fail for non-existent PR")
 	}
@@ -458,7 +458,7 @@ func TestGetPR_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	res := GetPR("anything")
+	res := GetPR(gitmsg.Workspace{}, "anything")
 	if res.Success {
 		t.Error("should fail when cache is not open")
 	}
@@ -647,7 +647,7 @@ func TestMergeOperations(t *testing.T) {
 		res := CreatePR(gitmsg.ReadWorkspace(dir), "Closes issue", "", CreatePROptions{
 			Base:   "main",
 			Head:   "feature2",
-			Closes: []string{"#commit:aabb11223344@gitmsg/pm"},
+			Closes: []string{"https://github.com/other/repo#commit:aabb11223344@gitmsg/pm"},
 		})
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)

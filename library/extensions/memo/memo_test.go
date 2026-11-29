@@ -764,7 +764,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if msg := protocol.ParseMessage(commitMsg); msg != nil {
-		cache.ProcessVersionFromHeader(msg, hash, inheritedURL, MemoBranch)
+		cache.ProcessVersionFromHeader(msg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: inheritedURL, Hash: hash}, Branch: MemoBranch})
 	}
 	if err := InsertMemoItem(MemoItem{
 		RepoURL: inheritedURL,
@@ -1058,7 +1058,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if msg := protocol.ParseMessage(commitMsg); msg != nil {
-		cache.ProcessVersionFromHeader(msg, hash, inheritedURL, MemoBranch)
+		cache.ProcessVersionFromHeader(msg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: inheritedURL, Hash: hash}, Branch: MemoBranch})
 	}
 	if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: hash, Branch: MemoBranch, Type: "memo"}); err != nil {
 		t.Fatalf("InsertMemoItem: %v", err)

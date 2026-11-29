@@ -2,6 +2,7 @@
 package tuireview
 
 import (
+	"database/sql"
 	"fmt"
 	"strings"
 	"time"
@@ -36,7 +37,7 @@ func init() {
 	tuicore.RegisterNavTarget(
 		tuicore.ItemType{Extension: "review", Type: "feedback"},
 		func(id string) tuicore.Location {
-			item, err := review.GetReviewItemByRef(id, "")
+			item, err := itemOfID(id)
 			if err != nil || item.PullRequestHash == "" {
 				return tuicore.LocDetail(id)
 			}
@@ -171,9 +172,18 @@ func reviewNotificationCardRenderer(data any, resolver tuicore.ItemResolver) tui
 	}
 }
 
+// itemOfID returns the review item that an item ID names by its repository and hash, through resolve.RefKey.
+func itemOfID(id string) (*review.ReviewItem, error) {
+	key, ok := resolve.RefKey(id, "")
+	if !ok {
+		return nil, sql.ErrNoRows
+	}
+	return review.GetReviewItem(protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash})
+}
+
 // feedbackNavTarget navigates a feedback notification to the parent PR detail.
 func feedbackNavTarget(id string) tuicore.Location {
-	item, err := review.GetReviewItemByRef(id, "")
+	item, err := itemOfID(id)
 	if err != nil || item.PullRequestHash == "" {
 		return tuicore.LocDetail(id)
 	}

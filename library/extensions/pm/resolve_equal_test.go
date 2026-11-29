@@ -112,10 +112,10 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 			count, closed := 0, 0
 			if item.Type == string(ItemTypeSprint) {
 				members = GetSprintIssues(ref, nil)
-				if got := GetSprint(ref); got.Success {
+				if got := GetSprint(gitmsg.Workspace{}, ref); got.Success {
 					count, closed = got.Data.IssueCount, got.Data.ClosedCount
 				}
-			} else if got := GetMilestone(ref); got.Success {
+			} else if got := GetMilestone(gitmsg.Workspace{}, ref); got.Success {
 				count, closed = got.Data.IssueCount, got.Data.ClosedCount
 			}
 			for _, m := range members.Data {

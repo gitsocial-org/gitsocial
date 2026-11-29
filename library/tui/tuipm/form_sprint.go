@@ -284,9 +284,9 @@ func (v *sprintEditFormView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadSprint fetches the sprint the form edits.
 func (v *sprintEditFormView) loadSprint() tea.Cmd {
-	sprintID := v.sprintID
+	sprintID, workdir := v.sprintID, v.workdir
 	return func() tea.Msg {
-		result := pm.GetSprint(sprintID)
+		result := pm.GetSprint(gitmsg.ReadWorkspace(workdir), sprintID)
 		if !result.Success {
 			return sprintEditFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

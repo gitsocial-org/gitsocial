@@ -312,9 +312,9 @@ func TestRun_CreatesItems(t *testing.T) {
 	}
 
 	prHash := mapping.GetHash(MappingKey("github", "pr", "7"))
-	pr := review.GetPR(protocol.CreateRef(protocol.RefTypeCommit, prHash, repoURL, ""))
+	pr := review.GetPR(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, prHash, repoURL, ""))
 	if !pr.Success {
-		t.Fatalf("GetPR(%s) failed: %s", prHash, pr.Error.Message)
+		t.Fatalf("GetPR(gitmsg.Workspace{}, %s) failed: %s", prHash, pr.Error.Message)
 	}
 	if pr.Data.Subject != "Add widget" || pr.Data.State != "open" {
 		t.Errorf("PR = %+v", pr.Data)
@@ -606,7 +606,7 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}
-	closedPR := review.GetPR(protocol.CreateRef(protocol.RefTypeCommit, mapping.GetHash(MappingKey("github", "pr", "7")), repoURL, ""))
+	closedPR := review.GetPR(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, mapping.GetHash(MappingKey("github", "pr", "7")), repoURL, ""))
 	if !closedPR.Success {
 		t.Fatalf("GetPR() failed: %s", closedPR.Error.Message)
 	}
@@ -625,7 +625,7 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 	if !sawMergeError {
 		t.Errorf("Errors = %+v, want a pr-state error for the unresolvable merge", stats.Errors)
 	}
-	mergedPR := review.GetPR(protocol.CreateRef(protocol.RefTypeCommit, mapping.GetHash(MappingKey("github", "pr", "8")), repoURL, ""))
+	mergedPR := review.GetPR(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, mapping.GetHash(MappingKey("github", "pr", "8")), repoURL, ""))
 	if !mergedPR.Success {
 		t.Fatalf("GetPR() failed: %s", mergedPR.Error.Message)
 	}
@@ -783,11 +783,11 @@ func TestInsertItems_storedNullColumns(t *testing.T) {
 	insertCommit("a00000000014", "gitmsg/social")
 	insertCommit("a00000000015", "gitmsg/pm")
 	for _, err := range []error{
-		pm.InsertPMItem(pm.MessageToPMItem(pmMsg, repoURL, "a00000000011", "gitmsg/pm")),
-		review.InsertReviewItem(review.MessageToReviewItem(reviewMsg, repoURL, "a00000000012", "gitmsg/review")),
-		releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(releaseMsg, repoURL, "a00000000013", "gitmsg/release")),
+		pm.InsertPMItem(pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000011"}, Branch: "gitmsg/pm"})),
+		review.InsertReviewItem(review.MessageToReviewItem(reviewMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000012"}, Branch: "gitmsg/review"})),
+		releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(releaseMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000013"}, Branch: "gitmsg/release"})),
 		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.NullString{String: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyToRepoURL: other, ReplyToHash: "d00000000002", ReplyToBranch: "gitmsg/social"}),
-		pm.InsertPMItems([]pm.PMItem{pm.MessageToPMItem(pmMsg, repoURL, "a00000000015", "gitmsg/pm")}),
+		pm.InsertPMItems([]pm.PMItem{pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000015"}, Branch: "gitmsg/pm"})}),
 	} {
 		if err != nil {
 			t.Fatalf("insert an item with each optional field: %v", err)

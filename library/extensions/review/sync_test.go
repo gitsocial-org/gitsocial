@@ -539,9 +539,27 @@ func TestMessageToReviewItem_lineFields(t *testing.T) {
 	for _, tt := range tests {
 		content := "Inline\n\n" + `GitMsg: ext="review"; type="feedback"; new-line="` + tt.value + `"; v="0.1.0"`
 		msg := protocol.ParseMessage(content)
-		item := MessageToReviewItem(msg, reviewTestRepoURL, "ln1234567890", reviewTestBranch)
+		item := MessageToReviewItem(msg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: "ln1234567890"}, Branch: reviewTestBranch})
 		if (item.NewLine != 0) != tt.valid || item.NewLine != tt.want {
 			t.Errorf("new-line=%q gave %+v, want valid=%v value=%d", tt.value, item.NewLine, tt.valid, tt.want)
+		}
+	}
+}
+
+// TestMessageToReviewItem_refKey checks that the pull-request field is stored by resolve.RefKey: a hint with +, a full reference to another repository, #unknown:<hash>, and the branch of the row for a reference with no hint.
+func TestMessageToReviewItem_refKey(t *testing.T) {
+	const fork = "https://example.com/team/fork"
+	row := cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: "fb0123456789"}, Branch: reviewTestBranch}
+	for ref, want := range map[string]string{
+		"#commit:aa0123456789@feature+x":        reviewTestRepoURL + " aa0123456789 feature+x",
+		fork + "#commit:aa0123456789@feature+x": fork + " aa0123456789 feature+x",
+		"#unknown:aa0123456789":                 reviewTestRepoURL + " aa0123456789 " + reviewTestBranch,
+		"not a reference":                       "  ",
+	} {
+		msg := protocol.ParseMessage("Ok\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"" + ref + "\"; v=\"0.1.0\"")
+		item := MessageToReviewItem(msg, row)
+		if got := item.PullRequestRepoURL + " " + item.PullRequestHash + " " + item.PullRequestBranch; got != want {
+			t.Errorf("pull-request %q is stored as %q, want %q", ref, got, want)
 		}
 	}
 }

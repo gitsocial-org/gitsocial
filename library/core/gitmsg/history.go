@@ -42,7 +42,6 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 	if repoURL == "" {
 		repoURL = workspaceURL
 	}
-	branch := parsed.Branch
 	canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: repoURL, Hash: parsed.Value})
 	if err != nil {
 		return nil, err
@@ -54,7 +53,7 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]MessageVersion, error) {
 		var versions []MessageVersion
 		for _, e := range edits {
-			v, err := readHistoryVersion(db, branch, historyColumns+`WHERE c.repo_url = ? AND c.hash = ? AND c.branch = ?`, e.EditRepoURL, e.EditHash, e.EditBranch)
+			v, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ? AND c.branch = ?`, e.EditRepoURL, e.EditHash, e.EditBranch)
 			if err == sql.ErrNoRows {
 				continue
 			}
@@ -63,7 +62,7 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 			}
 			versions = append(versions, v)
 		}
-		original, err := readHistoryVersion(db, branch, historyColumns+`WHERE c.repo_url = ? AND c.hash = ?
+		original, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ?
 			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch LIMIT 1`, canonical.RepoURL, canonical.Hash)
 		if err == sql.ErrNoRows {
 			return versions, nil
@@ -80,15 +79,12 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 	})
 }
 
-// readHistoryVersion reads one row of historyColumns into a version; a row with no branch takes the branch of the reference.
-func readHistoryVersion(db *sql.DB, branch, query string, args ...any) (MessageVersion, error) {
+// readHistoryVersion reads one row of historyColumns into a version, with the branch of the row.
+func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, error) {
 	var repoURL, hash, rowBranch, authorName, authorEmail, message, timestamp string
 	var edits sql.NullString
 	if err := db.QueryRow(query, args...).Scan(&repoURL, &hash, &rowBranch, &authorName, &authorEmail, &message, &timestamp, &edits); err != nil {
 		return MessageVersion{}, err
-	}
-	if rowBranch == "" {
-		rowBranch = branch
 	}
 	ts, _ := time.Parse(time.RFC3339, timestamp) // zero-time fallback acceptable for display
 	v := MessageVersion{

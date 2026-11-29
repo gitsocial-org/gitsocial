@@ -309,9 +309,9 @@ func (v *releaseEditFormView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadRelease fetches the release being edited and delivers it as a releaseEditFormLoadedMsg.
 func (v *releaseEditFormView) loadRelease() tea.Cmd {
-	releaseID := v.releaseID
+	releaseID, workdir := v.releaseID, v.workdir
 	return func() tea.Msg {
-		result := release.GetSingleRelease(releaseID)
+		result := release.GetSingleRelease(gitmsg.ReadWorkspace(workdir), releaseID)
 		if !result.Success {
 			return releaseEditFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

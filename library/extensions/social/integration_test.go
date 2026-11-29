@@ -2505,7 +2505,7 @@ func TestVersionAndResolve(t *testing.T) {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		item := resolveItem(gitmsg.ReadWorkspace(workdir), post.Data.ID)
+		item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), post.Data.ID) // a read error gives nil, which the test checks
 		if item == nil {
 			t.Fatal("resolveItem should find cached post")
 		}
@@ -2517,7 +2517,7 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("ResolveItem_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		item := resolveItem(gitmsg.ReadWorkspace(workdir), "nonexistent_ref")
+		item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), "nonexistent_ref") // a read error gives nil, which the test checks
 		if item != nil {
 			t.Error("should return nil for invalid ref")
 		}
@@ -2526,7 +2526,7 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("ResolveItem_emptyRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		item := resolveItem(gitmsg.ReadWorkspace(workdir), "")
+		item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), "") // a read error gives nil, which the test checks
 		if item != nil {
 			t.Error("should return nil for empty ref")
 		}
@@ -2544,7 +2544,7 @@ func TestVersionAndResolve(t *testing.T) {
 			Message: msg, Timestamp: time.Now(),
 		}})
 		// Ref for this commit - not in social_items, not in workspace git
-		item := resolveItem(gitmsg.ReadWorkspace(workdir), extRepo+"#commit:ccfb12345678@main")
+		item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), extRepo+"#commit:ccfb12345678@main") // a read error gives nil, which the test checks
 		if item == nil {
 			t.Fatal("should resolve from cached commit")
 		}
@@ -2766,7 +2766,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		followerRepo := "https://github.com/follower/repo"
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "following", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "following", time.Now())
 		_ = cache.InsertCommits([]cache.Commit{{
 			Hash: "fol_commit01", RepoURL: followerRepo, Branch: "main",
 			AuthorName: "Follower", AuthorEmail: "follower@test.com",
@@ -2830,7 +2830,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Notifications_followerUnreadCount", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/cnt/follower", "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: "https://github.com/cnt/follower", Hash: ""}, "list1", time.Now())
 		count, err := unreadOf(&notificationProvider{}, workdir)
 		if err != nil {
 			t.Fatal(err)
@@ -2867,7 +2867,7 @@ func TestNotificationIntegration(t *testing.T) {
 			OriginalHash:    parsed.Value,
 			OriginalBranch:  branch,
 		})
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/prov/follower", "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: "https://github.com/prov/follower", Hash: ""}, "list1", time.Now())
 		p := &notificationProvider{}
 		result, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 		if err != nil {
@@ -2933,7 +2933,7 @@ func TestNotificationIntegration(t *testing.T) {
 		setupExternalInteraction(t, workdir, "comment")
 		// Setup follower, named per run: the read marker below outlives one run of the test
 		followerRepo := fmt.Sprintf("https://github.com/fol/markall%06d", atomic.AddInt64(&extInteractionCounter, 1))
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "list1", time.Now())
 		// Verify both are unread
 		countBefore, _ := unreadOf(&notificationProvider{}, workdir)
 		if countBefore < 2 {
@@ -2953,7 +2953,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
 		followerRepo := "https://github.com/fol/markallun"
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "list1", time.Now())
 		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
 		// Now unread all
 		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
@@ -2994,7 +2994,7 @@ func TestNotificationIntegration(t *testing.T) {
 			})
 		}
 		// Also add a follower
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/trunc/follower", "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: "https://github.com/trunc/follower", Hash: ""}, "list1", time.Now())
 		// Limit=2 but we have 2 items + 1 follower = 3 total → should truncate to 2
 		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{Limit: 2})
 		if err != nil {
@@ -3037,7 +3037,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/fol/count", "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: "https://github.com/fol/count", Hash: ""}, "list1", time.Now())
 		count, err := unreadOf(&notificationProvider{}, workdir)
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -3109,7 +3109,7 @@ func TestNotificationIntegration(t *testing.T) {
 			OriginalBranch:  branch,
 		})
 		// Also add a follower
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), extRepo, "", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: extRepo, Hash: ""}, "", time.Now())
 
 		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("markAllAsRead error: %v", err)
@@ -3392,7 +3392,7 @@ func TestResolveItem_fromWorkspaceCommit(t *testing.T) {
 	}
 	t.Cleanup(func() { cache.Reset() })
 	parsed := protocol.ParseRef(post.Data.ID)
-	item := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value)
+	item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value) // a read error gives nil, which the test checks
 	if item == nil {
 		t.Fatal("resolveItem should find commit from workspace")
 	}
@@ -3618,7 +3618,7 @@ func TestResolveItem_fromWorkspaceCommitWithOriginal(t *testing.T) {
 	t.Cleanup(func() { cache.Reset() })
 
 	parsed := protocol.ParseRef(comment.Data.ID)
-	item := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value)
+	item, _ := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value) // a read error gives nil, which the test checks
 	if item == nil {
 		t.Fatal("should resolve comment from workspace")
 	}
@@ -4069,8 +4069,8 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 func TestGetFollowerSet_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/follset"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f1/r", "", "", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f2/r", "", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f1/r", Hash: ""}, "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f2/r", Hash: ""}, "", time.Now())
 	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: wsURL})
 	if err != nil {
 		t.Fatalf("error: %v", err)
@@ -4083,8 +4083,8 @@ func TestGetFollowerSet_withData(t *testing.T) {
 func TestGetFollowers_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/followers2"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f1/r2", "", "", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f2/r2", "", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f1/r2", Hash: ""}, "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f2/r2", Hash: ""}, "", time.Now())
 	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: wsURL})
 	if err != nil {
 		t.Fatalf("error: %v", err)

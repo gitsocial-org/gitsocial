@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestInsertFollower(t *testing.T) {
 	setupTestDB(t)
-	err := insertFollower(gitmsg.Workspace{RepoURL: "https://github.com/bob/repo"}, "https://github.com/alice/repo", "list1", "abc123456789", time.Now())
+	err := insertFollower(gitmsg.Workspace{RepoURL: "https://github.com/bob/repo"}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "abc123456789"}, "list1", time.Now())
 	if err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
@@ -19,8 +20,8 @@ func TestInsertFollower(t *testing.T) {
 func TestGetFollowers(t *testing.T) {
 	setupTestDB(t)
 	workspace := "https://github.com/bob/repo"
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, "https://github.com/alice/repo", "list1", "aaa111222333", time.Now().Add(-1*time.Hour))
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, "https://github.com/charlie/repo", "list1", "bbb111222333", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now().Add(-1*time.Hour))
+	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
 
 	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: workspace})
 	if err != nil {
@@ -34,8 +35,8 @@ func TestGetFollowers(t *testing.T) {
 func TestGetFollowerSet(t *testing.T) {
 	setupTestDB(t)
 	workspace := "https://github.com/bob/repo"
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, "https://github.com/alice/repo", "list1", "aaa111222333", time.Now())
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, "https://github.com/charlie/repo", "list1", "bbb111222333", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
 
 	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: workspace})
 	if err != nil {

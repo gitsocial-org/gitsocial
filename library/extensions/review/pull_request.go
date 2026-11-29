@@ -46,7 +46,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	opts.Head = protocol.EnsureBranchRef(opts.Head)
 	opts.Base = protocol.LocalizeRef(opts.Base, repoURL)
 	opts.Head = protocol.LocalizeRef(opts.Head, repoURL)
-	if err := resolvePRRefs(&opts, repoURL); err != nil {
+	if err := resolvePRRefs(ws, &opts); err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 
@@ -90,15 +90,16 @@ func branchTipForAuthor(ws gitmsg.Workspace, ref, repoURL string, addresses map[
 }
 
 // resolvePRRefs rewrites closes and depends-on to the workspace-relative refs a header stores.
-func resolvePRRefs(opts *CreatePROptions, repoURL string) error {
-	closes, err := pm.ResolveHeaderRefs(opts.Closes, repoURL)
+func resolvePRRefs(ws gitmsg.Workspace, opts *CreatePROptions) error {
+	repoURL := ws.RepoURL
+	closes, err := pm.ResolveHeaderRefs(ws, opts.Closes)
 	if err != nil {
 		return err
 	}
 	dependsOn := make([]string, 0, len(opts.DependsOn))
 	for _, ref := range opts.DependsOn {
 		resolved, err := protocol.HeaderRef(ref, repoURL, func(ref string) (string, error) {
-			item, err := GetReviewItemByRef(ref, repoURL)
+			item, err := reviewItemByRef(ws, ref, true)
 			if err != nil {
 				return "", errors.New(notFoundMessage("pull request", ref, err))
 			}
@@ -121,8 +122,8 @@ func resolvePRRefs(opts *CreatePROptions, repoURL string) error {
 }
 
 // GetPR retrieves a single pull request by reference, full ref or bare hash.
-func GetPR(prRef string) Result[PullRequest] {
-	item, err := pullRequestItem(prRef, "")
+func GetPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
+	item, err := pullRequestItem(ws, prRef, false)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -130,8 +131,8 @@ func GetPR(prRef string) Result[PullRequest] {
 }
 
 // pullRequestItem looks up the review item of a reference as GetReviewItemByRef does, and refuses an item whose resolved type is not pull-request, so a writer never edits a feedback as a pull request.
-func pullRequestItem(prRef, repoURL string) (*ReviewItem, error) {
-	item, err := GetReviewItemByRef(prRef, repoURL)
+func pullRequestItem(ws gitmsg.Workspace, prRef string, write bool) (*ReviewItem, error) {
+	item, err := reviewItemByRef(ws, prRef, write)
 	if err != nil {
 		return nil, errors.New(notFoundMessage("pull request", prRef, err))
 	}
@@ -143,7 +144,7 @@ func pullRequestItem(prRef, repoURL string) (*ReviewItem, error) {
 
 // GetPRDetail retrieves a pull request with its review summary for the trusted repositories and, for a merged or closed one, the author and time of the edit that changed its state, with the merge record of a merge.
 func GetPRDetail(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	res := GetPR(prRef)
+	res := GetPR(ws, prRef)
 	if !res.Success {
 		return res
 	}
@@ -198,7 +199,7 @@ type UpdatePROptions struct {
 func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -265,11 +266,22 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	if opts.HeadTip != nil {
 		createOpts.HeadTip = *opts.HeadTip
 	}
+	// A given depends-on or closes is a reference from a user; a carried one keeps the text of the message.
+	given := CreatePROptions{}
 	if opts.DependsOn != nil {
-		createOpts.DependsOn = *opts.DependsOn
+		given.DependsOn = *opts.DependsOn
 	}
 	if opts.Closes != nil {
-		createOpts.Closes = *opts.Closes
+		given.Closes = *opts.Closes
+	}
+	if err := resolvePRRefs(ws, &given); err != nil {
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
+	}
+	if opts.DependsOn != nil {
+		createOpts.DependsOn = given.DependsOn
+	}
+	if opts.Closes != nil {
+		createOpts.Closes = given.Closes
 	}
 	if opts.Reviewers != nil {
 		createOpts.Reviewers = *opts.Reviewers
@@ -307,9 +319,6 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	createOpts.Head = protocol.EnsureBranchRef(createOpts.Head)
 	createOpts.Base = protocol.LocalizeRef(createOpts.Base, repoURL)
 	createOpts.Head = protocol.LocalizeRef(createOpts.Head, repoURL)
-	if err := resolvePRRefs(&createOpts, repoURL); err != nil {
-		return result.Err[PullRequest]("NOT_FOUND", err.Error())
-	}
 	// A new base or head with no tip from the caller takes the tip of its new branch, as CreatePR does.
 	addresses := gitmsg.ForkAddresses(workdir)
 	if opts.Base != nil && opts.BaseTip == nil {
@@ -413,7 +422,7 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -454,7 +463,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 
 	// Enforce merge ordering: all depends-on targets must be merged first
 	for _, depRef := range pr.DependsOn {
-		depResult := GetPR(depRef)
+		depResult := GetPR(ws, depRef)
 		if !depResult.Success {
 			return result.Err[PullRequest]("UNMET_DEPENDENCY",
 				fmt.Sprintf("cannot merge: dependency %s not found", depRef))
@@ -586,7 +595,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -619,7 +628,7 @@ func notRegisteredMessage(verb, repoURL string) string {
 func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -641,7 +650,7 @@ func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -662,8 +671,7 @@ func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 // UpdatePRTips records the current branch tips as a new version, or the pull request unchanged.
 func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -710,7 +718,7 @@ func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
@@ -779,7 +787,7 @@ func remoteBaseTip(ws gitmsg.Workspace, repoURL, branch string) (string, string,
 func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := pullRequestItem(prRef, repoURL)
+	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", err.Error())
 	}

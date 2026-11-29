@@ -248,7 +248,7 @@ func TestRetargetDependents_reportsFailure(t *testing.T) {
 	}
 
 	// The dependent still names the merged head, which is what the warning says.
-	if pr := GetPR(prB.Data.ID); !pr.Success || pr.Data.Base != prA.Data.Head {
+	if pr := GetPR(gitmsg.Workspace{}, prB.Data.ID); !pr.Success || pr.Data.Base != prA.Data.Head {
 		t.Errorf("dependent base = %q, want the unchanged %q", pr.Data.Base, prA.Data.Head)
 	}
 }
@@ -326,11 +326,11 @@ func TestGetStack_dependentNamesTheRepository(t *testing.T) {
 	}
 	ingest(app, "a00000000000", 0, "")
 	ingest(lib, "b00000000000", 1, `depends-on="#commit:a00000000000@gitmsg/review"; `)
-	if res := GetStack(app + "#commit:a00000000000@gitmsg/review"); res.Success || res.Error.Code != "NOT_A_STACK" {
+	if res := GetStack(gitmsg.Workspace{}, app+"#commit:a00000000000@gitmsg/review"); res.Success || res.Error.Code != "NOT_A_STACK" {
 		t.Errorf("GetStack() = %+v, want NOT_A_STACK: the dependent names a pull request of its own repository", res.Data)
 	}
 	ingest(lib, "c00000000000", 2, `depends-on="`+app+`#commit:a00000000000@main"; `)
-	res := GetStack(app + "#commit:a00000000000@gitmsg/review")
+	res := GetStack(gitmsg.Workspace{}, app+"#commit:a00000000000@gitmsg/review")
 	if !res.Success || len(res.Data) != 2 || res.Data[1].PullRequest.Repository != lib || protocol.RefHash(res.Data[1].PullRequest.ID) != "c00000000000" {
 		t.Errorf("GetStack() = %+v, %+v; want the pull request that names the repository by URL", res.Data, res.Error)
 	}

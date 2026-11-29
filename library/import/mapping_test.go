@@ -37,7 +37,7 @@ func TestMappingFile_IsMapped(t *testing.T) {
 
 func TestMappingFile_Record(t *testing.T) {
 	m := &MappingFile{Items: make(map[string]MappedItem)}
-	m.Record("github:issue:1", "abc123", "gitmsg/pm", "issue")
+	m.Record("github:issue:1", MappedItem{Hash: "abc123", Branch: "gitmsg/pm", Type: "issue"})
 	if !m.IsMapped("github:issue:1") {
 		t.Error("Record did not add item")
 	}
@@ -71,7 +71,7 @@ func TestReadWriteMapping(t *testing.T) {
 	}
 	m.Source = "github"
 	m.RepoURL = repoURL
-	m.Record("github:issue:1", "abc123", "gitmsg/pm", "issue")
+	m.Record("github:issue:1", MappedItem{Hash: "abc123", Branch: "gitmsg/pm", Type: "issue"})
 	if err := WriteMapping(dir, repoURL, "", m); err != nil {
 		t.Fatalf("WriteMapping: %v", err)
 	}
@@ -168,6 +168,21 @@ func TestReverseMapOriginURL(t *testing.T) {
 		gotType, gotID := reverseMapOriginURL(c.url)
 		if gotType != c.wantType || gotID != c.wantID {
 			t.Errorf("reverseMapOriginURL(%q) = (%q, %q), want (%q, %q)", c.url, gotType, gotID, c.wantType, c.wantID)
+		}
+	}
+}
+
+// TestParseRefComponents_refKey checks that a reference of the import is read by resolve.RefKey, a hint that ParseRef refuses included, with the default branch for a reference with no hint.
+func TestParseRefComponents_refKey(t *testing.T) {
+	const repo, fork = "https://example.com/team/repo", "https://example.com/team/fork"
+	for ref, want := range map[string]string{
+		"#commit:aaaa00000001@feature+x": repo + " aaaa00000001 feature+x",
+		fork + "#commit:aaaa00000001":    fork + " aaaa00000001 gitmsg/pm",
+		"#commit:aaaa00000001@gitmsg/pm": repo + " aaaa00000001 gitmsg/pm",
+	} {
+		key := parseRefComponents(ref, repo, "gitmsg/pm")
+		if got := key.RepoURL + " " + key.Hash + " " + key.Branch; got != want {
+			t.Errorf("parseRefComponents(%q) = %q, want %q", ref, got, want)
 		}
 	}
 }

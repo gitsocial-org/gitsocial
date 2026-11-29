@@ -95,7 +95,8 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 	issueID := v.issueID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetIssue(issueID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := pm.GetIssue(ws, issueID)
 		if !result.Success {
 			return issueDetailLoadedMsg{Err: fmt.Errorf("issue not found: %s", issueID)}
 		}
@@ -115,13 +116,13 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		var sprint *pm.Sprint
 		if issue.Milestone != nil {
 			mRef := protocol.CreateRef(protocol.RefTypeCommit, issue.Milestone.Hash, issue.Milestone.RepoURL, issue.Milestone.Branch)
-			if res := pm.GetMilestone(mRef); res.Success {
+			if res := pm.GetMilestone(ws, mRef); res.Success {
 				milestone = &res.Data
 			}
 		}
 		if issue.Sprint != nil {
 			sRef := protocol.CreateRef(protocol.RefTypeCommit, issue.Sprint.Hash, issue.Sprint.RepoURL, issue.Sprint.Branch)
-			if res := pm.GetSprint(sRef); res.Success {
+			if res := pm.GetSprint(ws, sRef); res.Success {
 				sprint = &res.Data
 			}
 		}

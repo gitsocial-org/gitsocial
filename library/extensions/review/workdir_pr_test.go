@@ -200,7 +200,7 @@ func TestMergePR_RejectsMissingHead(t *testing.T) {
 		t.Errorf("Error.Code = %q, want HEAD_NOT_FOUND", res.Error.Code)
 	}
 	// And the PR must not have been flipped to merged.
-	pr := GetPR(created.Data.ID)
+	pr := GetPR(gitmsg.Workspace{}, created.Data.ID)
 	if !pr.Success {
 		t.Fatalf("GetPR after failed merge: %s", pr.Error.Message)
 	}

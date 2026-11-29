@@ -147,16 +147,17 @@ func (v *HistoryView) Update(msg tea.Msg, state *State) tea.Cmd {
 // action (accept or decline) and reports the result. Accept authors the owner's
 // authoritative same-repo mirror; decline publishes a durable decline marker.
 func (v *HistoryView) runProposal(action ProposalActionFn, declined bool, verb string) tea.Cmd {
-	repoURL, hash, branch, ok := v.selectedRef()
-	if !ok {
+	sel := v.picker.SelectedItem()
+	if sel == nil {
 		return nil
 	}
-	if repoURL == v.workspaceURL {
+	row := sel.Row()
+	if row.RepoURL == v.workspaceURL {
 		return func() tea.Msg {
 			return proposalAcceptedMsg{Err: fmt.Errorf("select a proposed edit from another repo to %s", verb)}
 		}
 	}
-	ref := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch)
+	ref := protocol.CreateRef(protocol.RefTypeCommit, row.Hash, row.RepoURL, row.Branch)
 	workdir, detail := v.workdir, v.cfg.Detail
 	return func() tea.Msg {
 		ok, errMsg, canonicalRef := action(workdir, ref)
@@ -165,16 +166,6 @@ func (v *HistoryView) runProposal(action ProposalActionFn, declined bool, verb s
 		}
 		return proposalAcceptedMsg{Declined: declined, Location: detail(canonicalRef)}
 	}
-}
-
-// selectedRef returns the repo/hash/branch of the selected version.
-func (v *HistoryView) selectedRef() (repoURL, hash, branch string, ok bool) {
-	sel := v.picker.SelectedItem()
-	if sel == nil {
-		return "", "", "", false
-	}
-	repoURL, hash, branch = sel.Ref()
-	return repoURL, hash, branch, true
 }
 
 // acceptInclude force-shows accept/decline in the footer only when the picker
@@ -215,8 +206,8 @@ func (v *HistoryView) Title() string {
 	canonical := items[len(items)-1]
 	title := v.cfg.TitleLabel + " · " + canonical.AuthorDisplay(v.showEmail)
 	title += " · " + FormatFullTime(canonical.GetTimestamp())
-	repoURL, hash, branch := canonical.Ref()
-	if ref := buildRef(repoURL, hash, branch, repoURL == v.workspaceURL); ref != "" {
+	row := canonical.Row()
+	if ref := buildRef(row.RepoURL, row.Hash, row.Branch, row.RepoURL == v.workspaceURL); ref != "" {
 		title += " · " + ref
 	}
 	return title

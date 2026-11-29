@@ -29,7 +29,7 @@ func TestDeriveHierarchy(t *testing.T) {
 	// Mirror the real callers (CLI, TUI): derive the parent/root header refs
 	// first, then create the issue carrying them.
 	parent := newIssue(t, workdir, "Parent", CreateIssueOptions{})
-	childParent, childRoot, err := DeriveHierarchy(parent.ID, repoURL, "")
+	childParent, childRoot, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, parent.ID, "")
 	if err != nil {
 		t.Fatalf("DeriveHierarchy(parent) error = %v", err)
 	}
@@ -41,7 +41,7 @@ func TestDeriveHierarchy(t *testing.T) {
 	}
 	child := newIssue(t, workdir, "Child", CreateIssueOptions{Parent: childParent, Root: childRoot})
 
-	grandParent, grandRoot, err := DeriveHierarchy(child.ID, repoURL, "")
+	grandParent, grandRoot, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, child.ID, "")
 	if err != nil {
 		t.Fatalf("DeriveHierarchy(child) error = %v", err)
 	}
@@ -54,20 +54,20 @@ func TestDeriveHierarchy(t *testing.T) {
 	grandchild := newIssue(t, workdir, "Grandchild", CreateIssueOptions{Parent: grandParent, Root: grandRoot})
 
 	t.Run("no parent", func(t *testing.T) {
-		gotParent, gotRoot, err := DeriveHierarchy("", repoURL, "")
+		gotParent, gotRoot, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, "", "")
 		if err != nil || gotParent != "" || gotRoot != "" {
 			t.Errorf("DeriveHierarchy(\"\") = %q, %q, %v, want empty", gotParent, gotRoot, err)
 		}
 	})
 
 	t.Run("unknown parent", func(t *testing.T) {
-		if _, _, err := DeriveHierarchy("#commit:ffffffffffff", repoURL, ""); err == nil {
+		if _, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, "#commit:ffffffffffff", ""); err == nil {
 			t.Error("DeriveHierarchy() with an unknown parent should error")
 		}
 	})
 
 	t.Run("self parent is refused", func(t *testing.T) {
-		_, _, err := DeriveHierarchy(parent.ID, repoURL, parent.ID)
+		_, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, parent.ID, parent.ID)
 		if err == nil || !strings.Contains(err.Error(), "own parent") {
 			t.Errorf("DeriveHierarchy() error = %v, want an own-parent refusal", err)
 		}
@@ -75,20 +75,20 @@ func TestDeriveHierarchy(t *testing.T) {
 
 	t.Run("cycle is refused", func(t *testing.T) {
 		// Making a descendant the parent of its own ancestor would close a loop.
-		if _, _, err := DeriveHierarchy(grandchild.ID, repoURL, parent.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
+		if _, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, grandchild.ID, parent.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
 			t.Errorf("DeriveHierarchy(grandchild) error = %v, want a cycle refusal", err)
 		}
-		if _, _, err := DeriveHierarchy(child.ID, repoURL, parent.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
+		if _, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, child.ID, parent.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
 			t.Errorf("DeriveHierarchy(child) error = %v, want a cycle refusal", err)
 		}
-		if _, _, err := DeriveHierarchy(grandchild.ID, repoURL, child.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
+		if _, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, grandchild.ID, child.ID); err == nil || !strings.Contains(err.Error(), "cycle") {
 			t.Errorf("DeriveHierarchy(grandchild, self=child) error = %v, want a cycle refusal", err)
 		}
 	})
 
 	t.Run("reparenting outside the ancestry is allowed", func(t *testing.T) {
 		other := newIssue(t, workdir, "Other top-level", CreateIssueOptions{})
-		if _, _, err := DeriveHierarchy(other.ID, repoURL, grandchild.ID); err != nil {
+		if _, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, other.ID, grandchild.ID); err != nil {
 			t.Errorf("DeriveHierarchy() error = %v, want it allowed", err)
 		}
 	})
@@ -181,7 +181,7 @@ func TestCreateIssueKeepsExplicitRoot(t *testing.T) {
 
 	top := newIssue(t, workdir, "Top", CreateIssueOptions{})
 	child := newIssue(t, workdir, "Child", CreateIssueOptions{Parent: top.ID})
-	parentRef, rootRef, err := DeriveHierarchy(child.ID, repoURL, "")
+	parentRef, rootRef, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repoURL}, child.ID, "")
 	if err != nil {
 		t.Fatalf("DeriveHierarchy: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestGetLinksTo_excludesStaleSource(t *testing.T) {
 
 	target := newIssue(t, workdir, "Target", CreateIssueOptions{})
 	newIssue(t, workdir, "Source", CreateIssueOptions{Blocks: []string{target.ID}, Related: []string{target.ID}})
-	before := GetIssue(target.ID)
+	before := GetIssue(gitmsg.Workspace{}, target.ID)
 	if !before.Success || len(before.Data.BlockedBy) != 1 || len(before.Data.Related) != 1 {
 		t.Fatalf("GetIssue() before the stale mark = %+v, want one blocker and one related issue", before)
 	}
@@ -260,7 +260,7 @@ func TestGetLinksTo_excludesStaleSource(t *testing.T) {
 	if _, err := cache.MarkCommitsStale(repoURL, PMBranch, map[string]bool{refHash(t, target.ID): true}); err != nil {
 		t.Fatalf("MarkCommitsStale() error = %v", err)
 	}
-	after := GetIssue(target.ID)
+	after := GetIssue(gitmsg.Workspace{}, target.ID)
 	if !after.Success || len(after.Data.BlockedBy) != 0 || len(after.Data.Related) != 0 {
 		t.Errorf("GetIssue() after the stale mark = %+v, want no blocker and no related issue", after.Data)
 	}
@@ -281,7 +281,7 @@ func TestRelated_editedSourceOnce(t *testing.T) {
 		}
 	}
 
-	got := GetIssue(target.ID)
+	got := GetIssue(gitmsg.Workspace{}, target.ID)
 	if !got.Success || len(got.Data.Related) != 1 || got.Data.Related[0].Hash != refHash(t, source.ID) {
 		t.Errorf("Related = %+v, want the canonical source once", got.Data.Related)
 	}
@@ -294,19 +294,19 @@ func TestGetLinks_editWithoutLinksClearsThem(t *testing.T) {
 
 	target := newIssue(t, workdir, "Target", CreateIssueOptions{})
 	source := newIssue(t, workdir, "Source", CreateIssueOptions{Related: []string{target.ID}, Blocks: []string{target.ID}})
-	if res := GetIssue(target.ID); !res.Success || len(res.Data.Related) != 1 || len(res.Data.BlockedBy) != 1 {
-		t.Fatalf("GetIssue(target) before the edit = %+v, want one related issue and one blocker", res.Data)
+	if res := GetIssue(gitmsg.Workspace{}, target.ID); !res.Success || len(res.Data.Related) != 1 || len(res.Data.BlockedBy) != 1 {
+		t.Fatalf("GetIssue(gitmsg.Workspace{}, target) before the edit = %+v, want one related issue and one blocker", res.Data)
 	}
 	none := []string{}
 	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, UpdateIssueOptions{Related: &none, Blocks: &none}); !res.Success {
 		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 	}
 
-	if res := GetIssue(source.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.Blocks) != 0 {
-		t.Errorf("GetIssue(source) after the edit = %+v, want no links", res.Data)
+	if res := GetIssue(gitmsg.Workspace{}, source.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.Blocks) != 0 {
+		t.Errorf("GetIssue(gitmsg.Workspace{}, source) after the edit = %+v, want no links", res.Data)
 	}
-	if res := GetIssue(target.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.BlockedBy) != 0 {
-		t.Errorf("GetIssue(target) after the edit = %+v, want no related issue and no blocker", res.Data)
+	if res := GetIssue(gitmsg.Workspace{}, target.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.BlockedBy) != 0 {
+		t.Errorf("GetIssue(gitmsg.Workspace{}, target) after the edit = %+v, want no related issue and no blocker", res.Data)
 	}
 }
 
@@ -338,7 +338,7 @@ func TestDeriveHierarchy_cycleThroughAnotherBranchText(t *testing.T) {
 	const top, child = "d1a2c3d4e5f6", "d2a2c3d4e5f6"
 	processPM(t, repo, top, 0, "Top\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
 	processPM(t, repo, child, 1, "Child\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; root="#commit:`+top+`@main"; v="0.1.0"`)
-	_, _, err := DeriveHierarchy("#commit:"+child+"@gitmsg/pm", repo, "#commit:"+top+"@gitmsg/pm")
+	_, _, err := DeriveHierarchy(gitmsg.Workspace{RepoURL: repo}, "#commit:"+child+"@gitmsg/pm", "#commit:"+top+"@gitmsg/pm")
 	if err == nil || !strings.Contains(err.Error(), "cycle") {
 		t.Errorf("DeriveHierarchy(child as the parent of its root) error = %v, want a hierarchy cycle", err)
 	}

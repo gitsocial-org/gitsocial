@@ -1,0 +1,309 @@
+// user_ref_test.go - Tests of the item that a reference from a user names when the workspace and a fork hold one hash
+package main
+
+import (
+	"encoding/json"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
+)
+
+// userRefFork is a registered fork whose identity sorts before the workspace.
+const userRefFork = "https://github.com/aaa/fork"
+
+// userRefWorkspace creates an issue, a milestone, a release and a pull request in the workspace, and gives the fork an item of the same type under each hash.
+func userRefWorkspace(t *testing.T) (dir, cacheDir string, hashes map[string]string) {
+	t.Helper()
+	dir, cacheDir = destructiveRepo(t), t.TempDir()
+	for _, ext := range []string{"pm", "release", "review"} {
+		mustRunCLI(t, dir, cacheDir, ext, "init")
+	}
+	hashes = map[string]string{
+		"issue":     protocol.RefHash(createdID(t, dir, cacheDir, "pm", "issue", "create", "Workspace issue")),
+		"milestone": protocol.RefHash(createdID(t, dir, cacheDir, "pm", "milestone", "create", "Workspace milestone")),
+		"sprint":    protocol.RefHash(createdID(t, dir, cacheDir, "pm", "sprint", "create", "Workspace sprint", "--start", "2025-01-01", "--end", "2025-01-14")),
+		"release":   protocol.RefHash(createdID(t, dir, cacheDir, "release", "create", "Release 1.0.0", "--version", "1.0.0", "--tag", "v1.0.0")),
+		"pr":        protocol.RefHash(createdID(t, dir, cacheDir, "review", "pr", "create", "Workspace PR", "--base", "main", "--head", "feature-merge")),
+	}
+	mustRunCLI(t, dir, cacheDir, "fork", "add", userRefFork)
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	insert := func(hash, branch, message string) {
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: userRefFork, Branch: branch, AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
+			t.Fatalf("InsertCommits: %v", err)
+		}
+	}
+	insert(hashes["issue"], "gitmsg/pm", "Fork issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; v=\"0.1.0\"")
+	insert(hashes["milestone"], "gitmsg/pm", "Fork milestone\n\nGitMsg: ext=\"pm\"; type=\"milestone\"; state=\"open\"; v=\"0.1.0\"")
+	insert(hashes["sprint"], "gitmsg/pm", "Fork sprint\n\nGitMsg: ext=\"pm\"; type=\"sprint\"; state=\"planned\"; v=\"0.1.0\"")
+	insert(hashes["release"], "gitmsg/release", "Fork release\n\nGitMsg: ext=\"release\"; tag=\"v9.0.0\"; v=\"0.1.0\"")
+	insert(hashes["pr"], "gitmsg/review", "Fork PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; v=\"0.1.0\"")
+	for _, err := range []error{
+		pm.InsertPMItem(pm.PMItem{RepoURL: userRefFork, Hash: hashes["issue"], Branch: "gitmsg/pm", Type: "issue", State: "open"}),
+		pm.InsertPMItem(pm.PMItem{RepoURL: userRefFork, Hash: hashes["milestone"], Branch: "gitmsg/pm", Type: "milestone", State: "open"}),
+		pm.InsertPMItem(pm.PMItem{RepoURL: userRefFork, Hash: hashes["sprint"], Branch: "gitmsg/pm", Type: "sprint", State: "planned"}),
+		release.InsertReleaseItem(release.ReleaseItem{RepoURL: userRefFork, Hash: hashes["release"], Branch: "gitmsg/release", Tag: "v9.0.0"}),
+		review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: hashes["pr"], Branch: "gitmsg/review", Type: "pull-request", State: "open"}),
+	} {
+		if err != nil {
+			t.Fatalf("insert a fork item: %v", err)
+		}
+	}
+	cache.Reset()
+	return dir, cacheDir, hashes
+}
+
+// TestCLI_userRefOrder checks what each command family shows for a hash that the workspace and a registered fork hold: the workspace item for a bare hash and for a short prefix, and the fork item for a reference with the URL of the fork.
+func TestCLI_userRefOrder(t *testing.T) {
+	dir, cacheDir, hashes := userRefWorkspace(t)
+	const workspace = "https://github.com/test/cli-repo"
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"show of a bare hash gives the workspace pull request", []string{"show", hashes["pr"]}, workspace},
+		{"show of the URL of the fork gives the fork pull request", []string{"show", userRefFork + "#commit:" + hashes["pr"]}, userRefFork},
+		{"pm issue show of a bare hash gives the workspace issue", []string{"pm", "issue", "show", hashes["issue"]}, workspace},
+		{"pm issue show of the URL of the fork gives the fork issue", []string{"pm", "issue", "show", userRefFork + "#commit:" + hashes["issue"]}, userRefFork},
+		{"pm issue show of a short prefix gives the workspace issue", []string{"pm", "issue", "show", hashes["issue"][:8]}, workspace},
+		{"show of a short prefix gives the workspace pull request", []string{"show", hashes["pr"][:8]}, workspace},
+		{"pm issue edit of a short prefix edits the workspace issue", []string{"pm", "issue", "edit", hashes["issue"][:8], "--labels", "kind/x"}, workspace},
+		{"pm milestone show of the URL of the fork gives the fork milestone", []string{"pm", "milestone", "show", userRefFork + "#commit:" + hashes["milestone"]}, userRefFork},
+		{"review pr show of a bare hash gives the workspace pull request", []string{"review", "pr", "show", hashes["pr"]}, workspace},
+		{"review pr show of #commit: gives the workspace pull request", []string{"review", "pr", "show", "#commit:" + hashes["pr"]}, workspace},
+		{"review pr show of the URL of the fork gives the fork pull request", []string{"review", "pr", "show", userRefFork + "#commit:" + hashes["pr"]}, userRefFork},
+		{"release show of a bare hash gives the workspace release", []string{"release", "show", hashes["release"]}, workspace},
+		{"release show of the URL of the fork gives the fork release", []string{"release", "show", userRefFork + "#commit:" + hashes["release"]}, userRefFork},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, tc.args...)...)
+			var got struct {
+				Repository  string
+				PullRequest struct{ Repository string } `json:"pull_request"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil || code != ExitSuccess {
+				t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			if repo := got.Repository + got.PullRequest.Repository; repo != tc.want {
+				t.Errorf("Repository = %q, want %q", repo, tc.want)
+			}
+		})
+	}
+}
+
+// TestItemReaders_fullReferenceNamesItsRepository checks that each reader of an item gives the item of the fork for a reference with the URL of the fork, not the item of the workspace with the same hash.
+func TestItemReaders_fullReferenceNamesItsRepository(t *testing.T) {
+	dir, cacheDir, hashes := userRefWorkspace(t)
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	t.Cleanup(cache.Reset)
+	ws := gitmsg.ReadWorkspace(dir)
+	ref := func(kind string) string { return userRefFork + "#commit:" + hashes[kind] }
+	got := map[string]string{
+		"issue":     pm.GetIssue(ws, ref("issue")).Data.Repository,
+		"milestone": pm.GetMilestone(ws, ref("milestone")).Data.Repository,
+		"sprint":    pm.GetSprint(ws, ref("sprint")).Data.Repository,
+		"release":   release.GetSingleRelease(ws, ref("release")).Data.Repository,
+		"pr":        review.GetPR(ws, ref("pr")).Data.Repository,
+	}
+	for kind, repo := range got {
+		if repo != userRefFork {
+			t.Errorf("the reader of a %s gives %q for the URL of the fork, want %q", kind, repo, userRefFork)
+		}
+	}
+}
+
+// TestCLI_showEachKind checks that show gives a feedback, a memo and a commit with no extension row as the base does, by the social reader, in plain and in --json output.
+func TestCLI_showEachKind(t *testing.T) {
+	dir, cacheDir := destructiveRepo(t), t.TempDir()
+	for _, ext := range []string{"social", "review"} {
+		mustRunCLI(t, dir, cacheDir, ext, "init")
+	}
+	mustRunCLI(t, dir, cacheDir, "memo", "project", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "A pull request", "--base", "main", "--head", "feature-merge")
+	commit, err := exec.Command("git", "-C", dir, "rev-parse", "main").Output()
+	if err != nil {
+		t.Fatalf("rev-parse: %v", err)
+	}
+	hashes := map[string]string{
+		"a feedback":                     protocol.RefHash(createdID(t, dir, cacheDir, "review", "feedback", "approve", prID, "-m", "LGTM")),
+		"a memo":                         protocol.RefHash(createdID(t, dir, cacheDir, "memo", "create", "A memo", "--scope", "project", "--body", "text")),
+		"a commit with no extension row": strings.TrimSpace(string(commit))[:12],
+	}
+	for kind, hash := range hashes {
+		t.Run(kind, func(t *testing.T) {
+			if stdout, stderr, code := runInProcess(t, dir, cacheDir, "show", hash); code != ExitSuccess || stdout == "" {
+				t.Errorf("show %s: exit %d, stdout %q, stderr %q", hash, code, stdout, stderr)
+			}
+			stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "show", hash)
+			var got struct{ ID, Repository string }
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil || code != ExitSuccess || protocol.RefHash(got.ID) != hash {
+				t.Errorf("show --json %s: exit %d, stdout %q, stderr %q", hash, code, stdout, stderr)
+			}
+		})
+	}
+}
+
+// twoForkWorkspace is userRefWorkspace with a second registered fork, and an issue, a milestone, a sprint, a pull request and a release under one hash each in both forks and not in the workspace.
+func twoForkWorkspace(t *testing.T) (dir, cacheDir string, hashes map[string]string) {
+	t.Helper()
+	dir, cacheDir, _ = userRefWorkspace(t)
+	mustRunCLI(t, dir, cacheDir, "fork", "add", userRefSecondFork)
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	hashes = map[string]string{"issue": "ab12cd34ef56", "milestone": "ab22cd34ef56", "sprint": "ab32cd34ef56", "pr": "ab42cd34ef56", "release": "ab52cd34ef56"}
+	for _, repo := range []string{userRefFork, userRefSecondFork} {
+		for kind, hash := range hashes {
+			ext, fields := "pm", "type=\""+kind+"\"; state=\"open\""
+			switch kind {
+			case "pr":
+				ext, fields = "review", "type=\"pull-request\"; state=\"open\""
+			case "release":
+				ext, fields = "release", "tag=\"v9.1.0\""
+			}
+			branch := "gitmsg/" + ext
+			message := "Fork " + kind + "\n\nGitMsg: ext=\"" + ext + "\"; " + fields + "; v=\"0.1.0\""
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: branch, AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
+				t.Fatalf("InsertCommits: %v", err)
+			}
+			var err error
+			switch kind {
+			case "pr":
+				err = review.InsertReviewItem(review.ReviewItem{RepoURL: repo, Hash: hash, Branch: branch, Type: "pull-request", State: "open"})
+			case "release":
+				err = release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: branch, Tag: "v9.1.0"})
+			default:
+				err = pm.InsertPMItem(pm.PMItem{RepoURL: repo, Hash: hash, Branch: branch, Type: kind, State: "open"})
+			}
+			if err != nil {
+				t.Fatalf("insert a fork item: %v", err)
+			}
+		}
+	}
+	cache.Reset()
+	return dir, cacheDir, hashes
+}
+
+// userRefSecondFork is the second registered fork of twoForkWorkspace.
+const userRefSecondFork = "https://github.com/bbb/fork"
+
+// TestCLI_userRefHint checks that a read of a hash that two forks hold and the workspace does not prints one gitsocial: hint on stderr with the other reference, and none with --json.
+func TestCLI_userRefHint(t *testing.T) {
+	dir, cacheDir, hashes := twoForkWorkspace(t)
+	hash := hashes["issue"]
+	want := "gitsocial: the hash is in more than one repository, the first is used: " + userRefFork + "#commit:" + hash + ". To read another, give one of: " + userRefSecondFork + "#commit:" + hash + "\n"
+	for _, args := range [][]string{{"show", hash}, {"pm", "issue", "show", hash}} {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, args...); code != ExitSuccess || stderr != want {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want the hint %q", args, code, stdout, stderr, want)
+		}
+		if _, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...); code != ExitSuccess || stderr != "" {
+			t.Errorf("%v --json: exit %d, stderr %q, want no hint", args, code, stderr)
+		}
+	}
+}
+
+// TestCLI_referenceFlagsInTwoForks checks that each write of an item and each reference flag of a write, as a bare hash and as #commit: with no repository, stops with the error that lists both references when two forks hold the hash, and writes no commit; a reference with a repository is written as given.
+func TestCLI_referenceFlagsInTwoForks(t *testing.T) {
+	dir, cacheDir, hashes := twoForkWorkspace(t)
+	issue := createdID(t, dir, cacheDir, "pm", "issue", "create", "An issue to edit")
+	commits := func() string {
+		out, err := exec.Command("git", "-C", dir, "rev-list", "--all", "--count").Output()
+		if err != nil {
+			t.Fatalf("rev-list: %v", err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	before := commits()
+	for _, args := range [][]string{
+		{"pm", "issue", "create", "A child", "--parent", hashes["issue"]},
+		{"pm", "issue", "create", "A child", "--parent", "#commit:" + hashes["issue"]},
+		{"pm", "issue", "create", "In a milestone", "--milestone", hashes["milestone"]},
+		{"pm", "issue", "create", "In a sprint", "--sprint", "#commit:" + hashes["sprint"]},
+		{"pm", "issue", "create", "A blocker", "--blocks", hashes["issue"]},
+		{"pm", "issue", "create", "A blocker", "--blocks", "#commit:" + hashes["issue"]},
+		{"pm", "issue", "create", "Blocked", "--blocked-by", hashes["issue"]},
+		{"pm", "issue", "create", "Related", "--related", "#commit:" + hashes["issue"]},
+		{"pm", "issue", "edit", issue, "--blocked-by", hashes["issue"]},
+		{"pm", "issue", "edit", issue, "--parent", "#commit:" + hashes["issue"]},
+		{"review", "pr", "create", "A dependent", "--base", "main", "--head", "feature-close", "--depends-on", hashes["pr"]},
+		{"review", "pr", "create", "A dependent", "--base", "main", "--head", "feature-close", "--depends-on", "#commit:" + hashes["pr"]},
+		{"review", "pr", "create", "A closer", "--base", "main", "--head", "feature-close", "--closes", hashes["issue"]},
+		{"pm", "issue", "edit", hashes["issue"], "--labels", "kind/x"},
+		{"pm", "issue", "close", hashes["issue"]},
+		{"pm", "milestone", "edit", "#commit:" + hashes["milestone"], "--title", "Renamed"},
+		{"review", "pr", "edit", hashes["pr"], "--title", "Renamed"},
+		{"review", "pr", "rebase-stack", hashes["pr"]},
+		{"release", "edit", hashes["release"], "--body", "Notes"},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+		if out := stdout + stderr; code == ExitSuccess || !strings.Contains(out, "names an item in more than one repository") || !strings.Contains(out, userRefFork+"#commit:ab") || !strings.Contains(out, userRefSecondFork+"#commit:ab") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want the error that lists both references", args, code, stdout, stderr)
+		}
+	}
+	if after := commits(); after != before {
+		t.Errorf("the refused writes made commits: %s before, %s after", before, after)
+	}
+	stdout := mustRunCLI(t, dir, cacheDir, "--json", "pm", "issue", "create", "A blocker of the second fork", "--blocks", userRefSecondFork+"#commit:"+hashes["issue"])
+	var created struct{ Blocks []protocol.CommitKey }
+	if err := json.Unmarshal([]byte(stdout), &created); err != nil || len(created.Blocks) != 1 || created.Blocks[0] != (protocol.CommitKey{RepoURL: userRefSecondFork, Hash: hashes["issue"]}) {
+		t.Errorf("--blocks with a repository: stdout %q, want the issue of the second fork", stdout)
+	}
+}
+
+// TestCLI_issueEditKeepsStoredHints checks that an edit of an issue carries each stored reference with its hint, also a hint that protocol.ParseRef refuses, and carries no value that is no commit reference.
+func TestCLI_issueEditKeepsStoredHints(t *testing.T) {
+	dir, cacheDir := destructiveRepo(t), t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "pm", "init")
+	milestone := protocol.RefHash(createdID(t, dir, cacheDir, "pm", "milestone", "create", "A milestone"))
+	parent := protocol.RefHash(createdID(t, dir, cacheDir, "pm", "issue", "create", "A parent"))
+	gitOut := func(args ...string) string {
+		out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	fields := `milestone="#commit:` + milestone + `@feature+x"; parent="#commit:` + parent + `@feature+x"; root="#commit:` + parent + `@feature+x"; blocks="#commit:` + parent + `@feature+x"`
+	message := "An issue with odd hints\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; " + fields + "; v=\"0.1.0\"\n"
+	cmd := exec.Command("git", "-C", dir, "commit-tree", gitOut("rev-parse", "gitmsg/pm^{tree}"), "-p", "gitmsg/pm")
+	cmd.Stdin = strings.NewReader(message)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("commit-tree: %v", err)
+	}
+	raw := strings.TrimSpace(string(out))
+	gitOut("update-ref", "refs/heads/gitmsg/pm", raw)
+	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", raw[:12], "--labels", "kind/x")
+	edit := gitOut("log", "-1", "--format=%B", "gitmsg/pm")
+	if !strings.Contains(edit, fields) {
+		t.Errorf("the edit is %q, want the fields %q", edit, fields)
+	}
+	odd := "An issue with values that are no reference\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; sprint=\"#branch:main\"; blocks=\"garbage\"; related=\"#tag:v1\"; v=\"0.1.0\"\n"
+	cmd = exec.Command("git", "-C", dir, "commit-tree", gitOut("rev-parse", "gitmsg/pm^{tree}"), "-p", "gitmsg/pm")
+	cmd.Stdin = strings.NewReader(odd)
+	if out, err = cmd.Output(); err != nil {
+		t.Fatalf("commit-tree: %v", err)
+	}
+	raw = strings.TrimSpace(string(out))
+	gitOut("update-ref", "refs/heads/gitmsg/pm", raw)
+	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", raw[:12], "--labels", "kind/y")
+	if edit := gitOut("log", "-1", "--format=%B", "gitmsg/pm"); strings.Contains(edit, "sprint=") || strings.Contains(edit, "blocks=") || strings.Contains(edit, "related=") {
+		t.Errorf("the edit is %q, want no field from a value that is no commit reference", edit)
+	}
+}

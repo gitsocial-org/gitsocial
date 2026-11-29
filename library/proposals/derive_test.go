@@ -34,7 +34,7 @@ func TestDerivedAcceptance_fromAcceptsHeader(t *testing.T) {
 	if !out.Success {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}
-	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Data.HasProposedEdits {
 		t.Fatal("pre-derivation: the mirror alone must not clear the marker (no acceptance recorded yet)")
 	}
 
@@ -44,9 +44,9 @@ func TestDerivedAcceptance_fromAcceptsHeader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get mirror: %v", err)
 	}
-	cache.ProcessVersionFromHeader(protocol.ParseMessage(mirror.Message), out.Data.MirrorHash, out.Data.MirrorRepoURL, out.Data.MirrorBranch)
+	cache.ProcessVersionFromHeader(protocol.ParseMessage(mirror.Message), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: out.Data.MirrorRepoURL, Hash: out.Data.MirrorHash}, Branch: out.Data.MirrorBranch})
 
-	if got := pm.GetIssue(issueRef); got.Data.HasProposedEdits {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); got.Data.HasProposedEdits {
 		t.Error("post-derivation: processing the mirror's accepts= should clear the marker")
 	}
 }

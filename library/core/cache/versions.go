@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -144,18 +143,14 @@ func messageEntry(authorName, authorEmail, message string) resolve.Entry {
 	return e
 }
 
-// editCanonical returns the canonical that the edits reference of a commit of repoURL on branch names: the hash of resolve.RefTarget in repoURL, else the repository, hash and branch of a proposal to another repository; ok is false for a reference that names neither.
-func editCanonical(ref, repoURL, branch string) (canonicalRepoURL, hash, canonicalBranch string, ok bool) {
-	if hash := resolve.RefTarget(ref, repoURL); hash != "" {
-		_, value, _ := strings.Cut(ref, "#commit:")
-		_, address, _ := strings.Cut(value, "@")
-		return repoURL, hash, cmp.Or(address, branch), true
+// editCanonical returns the canonical that the edits reference of an edit row names, through resolve.RefKey, with the branch of the edit as the hint of a reference that has none; ok is false for a reference that names no commit.
+func editCanonical(ref string, edit RowKey) (protocol.ResolvedRef, bool) {
+	canonical, ok := resolve.RefKey(ref, edit.RepoURL)
+	if !ok {
+		return protocol.ResolvedRef{}, false
 	}
-	parsed := protocol.ParseRef(ref)
-	if parsed.Value == "" || parsed.Repository == "" || parsed.Repository == protocol.NormalizeURL(repoURL) {
-		return "", "", "", false
-	}
-	return parsed.Repository, parsed.Value, cmp.Or(parsed.Branch, branch), true
+	canonical.Branch = cmp.Or(canonical.Branch, edit.Branch)
+	return canonical, true
 }
 
 // applyEditToCanonical writes the resolved state of a canonical to each row of its hash from the latest same-repo edit; a field that the edit does not carry has no value.
@@ -349,10 +344,9 @@ type LatestContentResult struct {
 	HasEdits bool
 }
 
-// ProcessVersionFromHeader extracts edits/retracted fields from a parsed message header,
-// resolves the canonical coordinates, and inserts a version record.
+// ProcessVersionFromHeader stores the version record of an edit row from the edits field of its message, and the acceptance that its accepts field names.
 // No-op if the message has no edits field.
-func ProcessVersionFromHeader(msg *protocol.Message, commitHash, repoURL, branch string) {
+func ProcessVersionFromHeader(msg *protocol.Message, edit RowKey) {
 	if msg == nil {
 		return
 	}
@@ -361,34 +355,31 @@ func ProcessVersionFromHeader(msg *protocol.Message, commitHash, repoURL, branch
 	if editsRef == "" {
 		return
 	}
-	canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(editsRef, repoURL, branch)
+	canonical, ok := editCanonical(editsRef, edit)
 	if !ok {
 		return
 	}
-	_ = InsertVersion(repoURL, commitHash, branch, canonicalRepoURL, canonicalHash, canonicalBranch, isRetracted)
+	_ = InsertVersion(edit, canonical, isRetracted)
 
 	// A same-repo mirror edit that accepts a cross-repo proposal derives the
 	// acceptance (proposal coords -> this mirror) into core_edit_acceptances on
 	// every fetch path (GITMSG.md §1.5). This clears the proposer's pending marker
 	// without a separate published marker and gives accept idempotency.
-	if acceptsRef := msg.Header.Fields["accepts"]; acceptsRef != "" {
-		if p := protocol.ParseRef(acceptsRef); p.Value != "" {
-			_ = RecordAcceptance(protocol.CommitKey{RepoURL: protocol.NormalizeURL(p.Repository), Hash: p.Value})
-		}
+	if proposal, ok := resolve.RefKey(msg.Header.Fields["accepts"], edit.RepoURL); ok {
+		_ = RecordAcceptance(protocol.CommitKey{RepoURL: proposal.RepoURL, Hash: proposal.Hash})
 	}
 }
 
-// InsertVersion stores an edit relationship between commits and applies the
-// edit's state to the canonical via the unified writer.
-func InsertVersion(editRepoURL, editHash, editBranch, canonicalRepoURL, canonicalHash, canonicalBranch string, isRetracted bool) error {
+// InsertVersion stores the version record of an edit row with the canonical that its edits reference names and the hint of that reference, and applies the edit's state to the canonical via the unified writer.
+func InsertVersion(edit RowKey, canonical protocol.ResolvedRef, isRetracted bool) error {
 	return ExecLocked(func(db *sql.DB) error {
 		var count int
 		if err := db.QueryRow(`SELECT COUNT(*) FROM core_commits WHERE repo_url = ? AND hash = ?`,
-			canonicalRepoURL, canonicalHash).Scan(&count); err != nil {
+			canonical.RepoURL, canonical.Hash).Scan(&count); err != nil {
 			return fmt.Errorf("version insert: check canonical: %w", err)
 		}
 		if count == 0 {
-			return fmt.Errorf("version insert: canonical commit not found: %s#%s", canonicalRepoURL, canonicalHash)
+			return fmt.Errorf("version insert: canonical commit not found: %s#%s", canonical.RepoURL, canonical.Hash)
 		}
 		retracted := 0
 		if isRetracted {
@@ -398,10 +389,10 @@ func InsertVersion(editRepoURL, editHash, editBranch, canonicalRepoURL, canonica
 			INSERT OR REPLACE INTO core_commits_version
 			(edit_repo_url, edit_hash, edit_branch, canonical_repo_url, canonical_hash, canonical_branch, is_retracted)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			editRepoURL, editHash, editBranch, canonicalRepoURL, canonicalHash, canonicalBranch, retracted); err != nil {
+			edit.RepoURL, edit.Hash, edit.Branch, canonical.RepoURL, canonical.Hash, canonical.Branch, retracted); err != nil {
 			return err
 		}
-		return applyEditToCanonical(db, protocol.CommitKey{RepoURL: canonicalRepoURL, Hash: canonicalHash})
+		return applyEditToCanonical(db, protocol.CommitKey{RepoURL: canonical.RepoURL, Hash: canonical.Hash})
 	})
 }
 
@@ -643,7 +634,7 @@ func ReconcileVersions() (int, error) {
 			if err := rows.Scan(&repoURL, &hash, &branch, &edits, &message); err != nil {
 				return nil, err
 			}
-			canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(edits, repoURL, branch)
+			canonical, ok := editCanonical(edits, RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch})
 			if !ok {
 				continue
 			}
@@ -655,9 +646,9 @@ func ReconcileVersions() (int, error) {
 				editRepoURL:      repoURL,
 				editHash:         hash,
 				editBranch:       branch,
-				canonicalRepoURL: canonicalRepoURL,
-				canonicalHash:    canonicalHash,
-				canonicalBranch:  canonicalBranch,
+				canonicalRepoURL: canonical.RepoURL,
+				canonicalHash:    canonical.Hash,
+				canonicalBranch:  canonical.Branch,
 				isRetracted:      isRetracted,
 			})
 		}

@@ -4,16 +4,17 @@ package memo
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
 
 // MemoItem is a memo as stored in / read from the cache.
@@ -95,62 +96,33 @@ func GetMemoItem(key protocol.CommitKey) (*MemoItem, error) {
 	})
 }
 
-// GetMemoItemByRef looks up a memo by ref string (full ref, workspace-relative,
-// or bare hash prefix). Tilde-form local URLs (`local:~/...`) are accepted —
-// they're expanded to the absolute form before the cache lookup so JSON-exported
-// IDs round-trip cleanly.
-func GetMemoItemByRef(refStr, defaultRepoURL string) (*MemoItem, error) {
-	parsed := protocol.ParseRef(refStr)
-	if strings.Contains(refStr, "#") || strings.Contains(refStr, "://") {
-		ref := protocol.ResolveRefWithDefaults(refStr, defaultRepoURL, MemoBranch)
-		if ref.Hash == "" {
-			return nil, sql.ErrNoRows
-		}
-		return GetMemoItem(protocol.CommitKey{RepoURL: ExpandLocalURL(ref.RepoURL), Hash: ref.Hash})
-	}
-	hash := parsed.Value
-	if hash == "" {
-		hash = refStr
-	}
-	return GetMemoItemByHashPrefix(hash)
+// GetMemoItemByRef returns the memo that a reference from a user names, by gitmsg.UserRef in the groups of memoRefGroups; a tilde-form local URL in the reference is expanded first.
+func GetMemoItemByRef(ws gitmsg.Workspace, refStr string) (*MemoItem, error) {
+	return memoItemByRef(ws, refStr, ListInherits(ws), false)
 }
 
-// GetMemoItemByHashPrefix retrieves a memo by hash prefix, its live row first, refusing a prefix that several memos share.
-func GetMemoItemByHashPrefix(hashPrefix string) (*MemoItem, error) {
-	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		cond, args := cache.HashPrefixMatch("hash", hashPrefix)
-		rows, err := db.Query(`SELECT DISTINCT hash FROM memo_items_resolved
-			WHERE `+cond+` AND NOT is_edit_commit AND NOT is_retracted
-			LIMIT 2`, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var hash string
-			if err := rows.Scan(&hash); err != nil {
-				return nil, err
-			}
-			out = append(out, hash)
-		}
-		return out, rows.Err()
-	})
+// memoItemByRef returns the memo that a reference from a user names; a write stops when one hash is in two repositories of one group.
+func memoItemByRef(ws gitmsg.Workspace, refStr string, inheritedURLs []string, write bool) (*MemoItem, error) {
+	if part, value, ok := strings.Cut(refStr, "#commit:"); ok && part != "" {
+		refStr = ExpandLocalURL(part) + "#commit:" + value
+	}
+	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+		return cache.ItemCandidates("memo_items_resolved", "", nil, repo, prefix)
+	}
+	key, _, err := gitmsg.UserRef(memoRefGroups(ws, inheritedURLs), refStr, write, candidates)
 	if err != nil {
-		return nil, fmt.Errorf("get memo by hash prefix: %w", err)
+		return nil, err
 	}
-	if len(hashes) == 0 {
-		return nil, sql.ErrNoRows
+	return GetMemoItem(key)
+}
+
+// memoRefGroups returns the order of the groups of a reference to a memo: the sessions, the personal repository, the project, then the inherited repositories.
+func memoRefGroups(ws gitmsg.Workspace, inheritedURLs []string) [][]string {
+	personalURL := ""
+	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
+		personalURL = LocalRepoURL(path)
 	}
-	if len(hashes) > 1 {
-		return nil, fmt.Errorf("hash %q is ambiguous between %s and %s: use a longer prefix", hashPrefix, hashes[0], hashes[1])
-	}
-	return cache.QueryLocked(func(db *sql.DB) (*MemoItem, error) {
-		query := baseSelectFromView + `
-			WHERE v.hash = ? AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		return scanResolvedRow(db.QueryRow(query, hashes[0]))
-	})
+	return [][]string{repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, "", true), {personalURL}, {ws.RepoURL}, inheritedURLs}
 }
 
 // GetMemoItems queries memo items with the given filters, ordered by tier
@@ -346,8 +318,7 @@ func GetMemos(ws gitmsg.Workspace, q MemoQuery) Result[[]Memo] {
 
 // GetSingleMemo retrieves a single memo by reference.
 func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []string) Result[Memo] {
-	workspaceURL := ws.RepoURL
-	item, err := GetMemoItemByRef(memoRef, workspaceURL)
+	item, err := memoItemByRef(ws, memoRef, inheritedURLs, false)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))
 	}

@@ -10,8 +10,7 @@ import (
 
 // GetMemoComments retrieves all social comments on a memo.
 func GetMemoComments(ws gitmsg.Workspace, memoRef string) Result[[]social.Post] {
-	workspaceURL := ws.RepoURL
-	item, err := GetMemoItemByRef(memoRef, workspaceURL)
+	item, err := GetMemoItemByRef(ws, memoRef)
 	if err != nil {
 		return result.Err[[]social.Post]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))
 	}

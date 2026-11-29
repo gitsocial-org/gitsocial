@@ -774,3 +774,23 @@ func TestNotificationText_fields(t *testing.T) {
 		t.Errorf("branch condition = %q, %q, want the subject of the pull request and the branch glyph", n.Subject, n.Glyph)
 	}
 }
+
+// TestGetFeedbackNotifications_pullRequestByRepositoryAndHash checks that a feedback on an own pull request of another repository, whose reference has a hint that is not the branch of the pull request row, gives its notification.
+func TestGetFeedbackNotifications_pullRequestByRepositoryAndHash(t *testing.T) {
+	setupTestDB(t)
+	const wsURL, forkURL = "https://github.com/ws/fbhint", "https://github.com/fork/fbhint"
+	const prHash, fbHash = "fb0a12345678", "fb1a12345678"
+	if err := cache.InsertCommits([]cache.Commit{
+		{Hash: prHash, RepoURL: forkURL, Branch: reviewTestBranch, AuthorName: "Me", AuthorEmail: "me@test.com", Message: "PR", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		{Hash: fbHash, RepoURL: forkURL, Branch: reviewTestBranch, AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback", Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: forkURL, PullRequestHash: prHash, PullRequestBranch: "feature+x", ReviewStateField: "approved"})
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	if err != nil || len(notifs) != 1 {
+		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback on the own pull request", len(notifs), err)
+	}
+}

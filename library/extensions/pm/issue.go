@@ -9,7 +9,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -40,12 +39,12 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	branch := gitmsg.GetExtBranch(workdir, "pm")
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	if err := resolveIssueRefs(&opts, repoURL); err != nil {
+	if err := resolveIssueRefs(ws, &opts); err != nil {
 		return result.Err[Issue]("NOT_FOUND", err.Error())
 	}
 
 	if opts.Parent != "" && opts.Root == "" {
-		if err := resolveHierarchy(&opts, repoURL, ""); err != nil {
+		if err := resolveHierarchy(ws, &opts, ""); err != nil {
 			return result.Err[Issue]("INVALID_PARENT", err.Error())
 		}
 	}
@@ -55,7 +54,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 
@@ -67,30 +66,56 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	return result.Ok(PMItemToIssue(*item))
 }
 
-// resolveIssueRefs rewrites the ref fields of an issue to the workspace-relative refs its header stores.
-func resolveIssueRefs(opts *CreateIssueOptions, repoURL string) error {
+// resolveIssueRefs rewrites the ref fields of an issue to the workspace-relative refs its header stores; a parent with no root is left to resolveHierarchy.
+func resolveIssueRefs(ws gitmsg.Workspace, opts *CreateIssueOptions) error {
 	var err error
-	for _, field := range []*string{&opts.Milestone, &opts.Sprint, &opts.Parent, &opts.Root} {
-		if *field, err = ResolveHeaderRef(*field, repoURL); err != nil {
+	fields := []*string{&opts.Milestone, &opts.Sprint, &opts.Root}
+	if opts.Root != "" {
+		fields = append(fields, &opts.Parent)
+	}
+	for _, field := range fields {
+		if *field, err = ResolveHeaderRef(ws, *field); err != nil {
 			return err
 		}
 	}
 	for _, field := range []*[]string{&opts.Blocks, &opts.BlockedBy, &opts.Related} {
-		if *field, err = ResolveHeaderRefs(*field, repoURL); err != nil {
+		if *field, err = ResolveHeaderRefs(ws, *field); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// GetIssue retrieves a single issue by reference (hash or partial hash).
-func GetIssue(issueRef string) Result[Issue] {
-	parsed := protocol.ParseRef(issueRef)
-	hash := parsed.Value
-	if hash == "" {
-		hash = issueRef
+// resolveGivenRefs rewrites each reference field that an edit gives to the workspace-relative ref its header stores, so a carried field keeps its stored text; a parent with no root is left to resolveHierarchy.
+func resolveGivenRefs(ws gitmsg.Workspace, opts UpdateIssueOptions) (UpdateIssueOptions, error) {
+	fields := []**string{&opts.Milestone, &opts.Sprint, &opts.Root}
+	if opts.Root != nil {
+		fields = append(fields, &opts.Parent)
 	}
-	item, err := GetPMItemByHashPrefix(hash, string(ItemTypeIssue))
+	for _, field := range fields {
+		if *field != nil {
+			resolved, err := ResolveHeaderRef(ws, **field)
+			if err != nil {
+				return opts, err
+			}
+			*field = &resolved
+		}
+	}
+	for _, field := range []**[]string{&opts.Blocks, &opts.BlockedBy, &opts.Related} {
+		if *field != nil {
+			resolved, err := ResolveHeaderRefs(ws, **field)
+			if err != nil {
+				return opts, err
+			}
+			*field = &resolved
+		}
+	}
+	return opts, nil
+}
+
+// GetIssue returns the issue that a reference from a user names, read by pmItemByRef.
+func GetIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
+	item, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), false)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
@@ -121,9 +146,12 @@ type UpdateIssueOptions struct {
 func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(issueRef, repoURL)
+	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
+	}
+	if opts, err = resolveGivenRefs(ws, opts); err != nil {
+		return result.Err[Issue]("NOT_FOUND", err.Error())
 	}
 	// A change to a fork original the workspace has adopted edits the copy instead (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
@@ -146,18 +174,15 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	} else {
 		createOpts.Origin = existing.Origin
 	}
-	if issue.Milestone != nil {
-		createOpts.Milestone = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, issue.Milestone.Hash, issue.Milestone.RepoURL, issue.Milestone.Branch), repoURL)
+	// A carried reference keeps its stored text; a stored value that is no commit reference is not carried.
+	carried := func(ref *protocol.ResolvedRef) string {
+		if ref == nil || !protocol.ValidateHash(ref.Hash) {
+			return ""
+		}
+		return localizedCommitRef(*ref, repoURL)
 	}
-	if issue.Sprint != nil {
-		createOpts.Sprint = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, issue.Sprint.Hash, issue.Sprint.RepoURL, issue.Sprint.Branch), repoURL)
-	}
-	if issue.Parent != nil {
-		createOpts.Parent = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, issue.Parent.Hash, issue.Parent.RepoURL, issue.Parent.Branch), repoURL)
-	}
-	if issue.Root != nil {
-		createOpts.Root = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, issue.Root.Hash, issue.Root.RepoURL, issue.Root.Branch), repoURL)
-	}
+	createOpts.Milestone, createOpts.Sprint = carried(issue.Milestone), carried(issue.Sprint)
+	createOpts.Parent, createOpts.Root = carried(issue.Parent), carried(issue.Root)
 	// Seed link refs from the issue's own forward header declarations only.
 	// issue.BlockedBy / issue.Related carry reverse-edge contributions for
 	// display/query union semantics (GITPM.md §links: blocks/blocked-by are
@@ -170,7 +195,10 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		return result.Err[Issue]("LINKS_FAILED", fmt.Sprintf("load issue links: %v", err))
 	}
 	for _, l := range links {
-		ref := protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, l.To.Hash, l.To.RepoURL, l.To.Branch), repoURL)
+		ref := carried(&l.To)
+		if ref == "" {
+			continue
+		}
 		switch l.Type {
 		case LinkTypeBlocks:
 			createOpts.Blocks = append(createOpts.Blocks, ref)
@@ -213,7 +241,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 				protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 				repoURL,
 			)
-			if err := resolveHierarchy(&createOpts, repoURL, selfRef); err != nil {
+			if err := resolveHierarchy(ws, &createOpts, selfRef); err != nil {
 				return result.Err[Issue]("INVALID_PARENT", err.Error())
 			}
 		}
@@ -239,10 +267,6 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	if opts.Body != nil {
 		body = *opts.Body
 	}
-	if err := resolveIssueRefs(&createOpts, repoURL); err != nil {
-		return result.Err[Issue]("NOT_FOUND", err.Error())
-	}
-
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
@@ -265,7 +289,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 	if adopt {
@@ -312,7 +336,7 @@ func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(issueRef, repoURL)
+	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
@@ -329,7 +353,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -411,8 +435,8 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 }
 
 // cacheIssueFromCommit caches one issue commit as a core commit and a PM item.
-func cacheIssueFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
-	workdir := ws.Dir
+func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err
@@ -436,29 +460,8 @@ func cacheIssueFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) err
 		return nil // Not a PM item, skip caching
 	}
 
-	// Ensure version table is populated for edits
-	editsRef := msg.Header.Fields["edits"]
-	isRetracted := msg.Header.Fields["retracted"] == "true"
-	if editsRef != "" {
-		parsed := protocol.ParseRef(editsRef)
-		if parsed.Value != "" {
-			canonicalRepoURL := repoURL
-			canonicalHash := parsed.Value
-			canonicalBranch := branch
-			if parsed.Repository != "" {
-				canonicalRepoURL = parsed.Repository
-			}
-			if parsed.Branch != "" {
-				canonicalBranch = parsed.Branch
-			}
-			if err := cache.InsertVersion(repoURL, hash, branch, canonicalRepoURL, canonicalHash, canonicalBranch, isRetracted); err != nil {
-				log.Warn("insert issue version failed", "hash", hash, "error", err)
-			}
-		}
-	}
-
 	// Store pm_items with commit's own coordinates (view resolves to latest edit)
-	item := MessageToPMItem(msg, repoURL, hash, branch)
+	item := MessageToPMItem(msg, row)
 
 	if err := InsertPMItem(item); err != nil {
 		return err

@@ -106,7 +106,7 @@ func TestFeedbackOperations(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 		}
-		res := GetFeedback(created.Data.ID)
+		res := GetFeedback(gitmsg.Workspace{}, created.Data.ID)
 		if !res.Success {
 			t.Fatalf("GetFeedback() failed: %s", res.Error.Message)
 		}
@@ -198,7 +198,7 @@ func TestCreateFeedback_commitFailed(t *testing.T) {
 
 func TestGetFeedback_notFound(t *testing.T) {
 	setupTestDB(t)
-	res := GetFeedback("nonexistent")
+	res := GetFeedback(gitmsg.Workspace{}, "nonexistent")
 	if res.Success {
 		t.Error("GetFeedback() should fail for non-existent feedback")
 	}
@@ -371,7 +371,7 @@ func TestGetFeedback_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	res := GetFeedback("anything")
+	res := GetFeedback(gitmsg.Workspace{}, "anything")
 	if res.Success {
 		t.Error("should fail when cache is not open")
 	}
@@ -534,10 +534,10 @@ func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 	repoURL := "https://github.com/test/tie"
 	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
 	for i, order := range [][2]string{{"approved", "changes-requested"}, {"changes-requested", "approved"}} {
-		prHash := []string{"tiepr0000001", "tiepr0000002"}[i]
+		prHash := []string{"7e0e00000001", "7e0e00000002"}[i]
 		insertReviewTestCommit(t, repoURL, prHash)
 		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
-		hashes := map[string]string{"approved": "tiea0000000" + prHash[11:], "changes-requested": "tieb0000000" + prHash[11:]}
+		hashes := map[string]string{"approved": "7e0a0000000" + prHash[11:], "changes-requested": "7e0b0000000" + prHash[11:]}
 		for _, state := range order {
 			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
 		}

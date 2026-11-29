@@ -3,7 +3,6 @@ package review
 
 import (
 	"database/sql"
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -156,66 +155,26 @@ func GetReviewItem(key protocol.CommitKey) (*ReviewItem, error) {
 	})
 }
 
-// GetReviewItemByRef looks up a review item by its ref string; a ref without a branch or a repository resolves by hash, not by a default.
-func GetReviewItemByRef(refStr string, defaultRepoURL string) (*ReviewItem, error) {
-	parsed := protocol.ParseRef(refStr)
-	if parsed.Value == "" {
-		return nil, sql.ErrNoRows
-	}
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = defaultRepoURL
-	}
-	if parsed.Branch == "" || repoURL == "" {
-		return findByHash(parsed.Repository, parsed.Value)
-	}
-	return GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: parsed.Value})
+// GetReviewItemByRef returns the review item that a reference from a user names, by gitmsg.UserRef in the standard groups of the workspace.
+func GetReviewItemByRef(ws gitmsg.Workspace, refStr string) (*ReviewItem, error) {
+	return reviewItemByRef(ws, refStr, false)
 }
 
-// findByHash resolves a full or short commit hash to one review item, its live row first, refusing an ambiguous prefix.
-func findByHash(repoURL, prefix string) (*ReviewItem, error) {
-	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		cond, args := cache.HashPrefixMatch("hash", prefix)
-		query := `SELECT DISTINCT hash FROM review_items_resolved
-			WHERE ` + cond + ` AND NOT is_edit_commit AND NOT is_retracted`
-		if repoURL != "" {
-			query += " AND repo_url = ?"
-			args = append(args, repoURL)
-		}
-		rows, err := db.Query(query+" LIMIT 2", args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var hash string
-			if err := rows.Scan(&hash); err != nil {
-				return nil, err
-			}
-			out = append(out, hash)
-		}
-		return out, rows.Err()
-	})
+// prKeyOf returns the commit key of a pull request: its repository and the hash of its ID.
+func prKeyOf(pr PullRequest) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}
+}
+
+// reviewItemByRef returns the review item that a reference from a user names; a write stops when one hash is in two repositories of one group.
+func reviewItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReviewItem, error) {
+	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+		return cache.ItemCandidates("review_items_resolved", "", nil, repo, prefix)
+	}
+	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
 	if err != nil {
 		return nil, err
 	}
-	if len(hashes) == 0 {
-		return nil, sql.ErrNoRows
-	}
-	if len(hashes) > 1 {
-		return nil, fmt.Errorf("hash %q is ambiguous between %s and %s: use a longer prefix", prefix, hashes[0], hashes[1])
-	}
-	return cache.QueryLocked(func(db *sql.DB) (*ReviewItem, error) {
-		query := baseSelectFromView + `
-			WHERE v.hash = ? AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		args := []interface{}{hashes[0]}
-		if repoURL != "" {
-			query += " AND v.repo_url = ?"
-			args = append(args, repoURL)
-		}
-		return scanResolvedRow(db.QueryRow(query+" ORDER BY "+cache.LiveFirstOrder("v")+", v.timestamp DESC LIMIT 1", args...))
-	})
+	return GetReviewItem(key)
 }
 
 type reviewQuery struct {

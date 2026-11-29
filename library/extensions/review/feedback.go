@@ -48,7 +48,7 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	opts.PullRequest = protocol.LocalizeRef(opts.PullRequest, repoURL)
 
-	commitContent := buildFeedbackContent(content, opts, "")
+	commitContent := buildFeedbackContent(ws, content, opts, "")
 	hash, err := git.CreateCommitOnBranch(workdir, branch, commitContent)
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
@@ -65,8 +65,8 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 }
 
 // GetFeedback retrieves a single feedback item by reference, full ref or bare hash.
-func GetFeedback(feedbackRef string) Result[Feedback] {
-	item, err := GetReviewItemByRef(feedbackRef, "")
+func GetFeedback(ws gitmsg.Workspace, feedbackRef string) Result[Feedback] {
+	item, err := GetReviewItemByRef(ws, feedbackRef)
 	if err != nil {
 		return result.Err[Feedback]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
@@ -85,7 +85,7 @@ type UpdateFeedbackOptions struct {
 func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(feedbackRef, repoURL)
+	existing, err := reviewItemByRef(ws, feedbackRef, true)
 	if err != nil {
 		return result.Err[Feedback]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
@@ -93,8 +93,13 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 	branch := gitmsg.GetExtBranch(workdir, "review")
 
 	rv := reviewItemToFeedback(*existing)
+	// The stored reference keeps its hint; the text is written with no second parse.
+	pullRequest := rv.PullRequest
+	if pullRequest.RepoURL == repoURL {
+		pullRequest.RepoURL = ""
+	}
 	createOpts := CreateFeedbackOptions{
-		PullRequest: protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, rv.PullRequest.Hash, rv.PullRequest.RepoURL, rv.PullRequest.Branch), repoURL),
+		PullRequest: protocol.CreateRef(protocol.RefTypeCommit, pullRequest.Hash, pullRequest.RepoURL, pullRequest.Branch),
 		Commit:      rv.Commit,
 		File:        rv.File,
 		OldLine:     rv.OldLine,
@@ -116,7 +121,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	commitContent := buildFeedbackContent(content, createOpts, canonicalRef)
+	commitContent := buildFeedbackContent(ws, content, createOpts, canonicalRef)
 
 	hash, err := git.CreateCommitOnBranch(workdir, branch, commitContent)
 	if err != nil {
@@ -138,7 +143,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(feedbackRef, repoURL)
+	existing, err := reviewItemByRef(ws, feedbackRef, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
@@ -179,7 +184,7 @@ func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []st
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
 func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Verdict {
 	trusted := append([]string{ws.RepoURL}, ws.Forks...)
-	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
+	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: protocol.RefHash(f.ID)}
 	if !resolve.CanReview(f.Repository, prRepo, trusted) {
 		v.State = ""
 	}
@@ -249,7 +254,7 @@ func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]Revie
 }
 
 // buildFeedbackContent builds a feedback commit's message from its options.
-func buildFeedbackContent(content string, opts CreateFeedbackOptions, editsRef string) string {
+func buildFeedbackContent(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions, editsRef string) string {
 	fields := map[string]string{
 		"type":         string(itemTypeFeedback),
 		"pull-request": opts.PullRequest,
@@ -287,9 +292,8 @@ func buildFeedbackContent(content string, opts CreateFeedbackOptions, editsRef s
 	if opts.PullRequest != "" {
 		parsed := protocol.ParseRef(opts.PullRequest)
 		if parsed.Value != "" {
-			prRepoURL := parsed.Repository
 			// Try to look up PR metadata for the ref section
-			if item, err := GetReviewItemByRef(opts.PullRequest, prRepoURL); err == nil {
+			if item, err := GetReviewItemByRef(ws, opts.PullRequest); err == nil {
 				refs = append(refs, protocol.Ref{
 					Ext:      "review",
 					Ref:      opts.PullRequest,

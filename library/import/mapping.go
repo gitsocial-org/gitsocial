@@ -132,8 +132,8 @@ func (m *MappingFile) IsMapped(key string) bool {
 }
 
 // Record adds a mapping entry.
-func (m *MappingFile) Record(key, hash, branch, itemType string) {
-	m.Items[key] = MappedItem{Hash: hash, Branch: branch, Type: itemType}
+func (m *MappingFile) Record(key string, item MappedItem) {
+	m.Items[key] = item
 }
 
 // GetHash returns the GitSocial commit hash for a mapped item.
@@ -211,7 +211,7 @@ func RebuildMapping(ws gitmsg.Workspace, mapping *MappingFile) int {
 			if mapping.IsMapped(key) {
 				continue
 			}
-			mapping.Record(key, c.Hash, branch, itemType)
+			mapping.Record(key, MappedItem{Hash: c.Hash, Branch: branch, Type: itemType})
 			recovered++
 		}
 	}

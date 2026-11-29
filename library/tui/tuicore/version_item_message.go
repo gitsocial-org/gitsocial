@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -43,9 +44,15 @@ func (v MessageVersionItem) AuthorDisplay(showEmail bool) string {
 	return name
 }
 
-// Ref returns the version's repo URL, commit hash, and branch.
-func (v MessageVersionItem) Ref() (string, string, string) {
-	return v.Version.RepoURL, v.Version.CommitHash, v.Version.Branch
+// Row returns the row of the version that gitmsg.GetHistory read, or the live row of the cache for a version with no branch.
+func (v MessageVersionItem) Row() cache.RowKey {
+	key := protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}
+	if v.Version.Branch == "" {
+		if row, ok, err := cache.LiveRow(key); err == nil && ok {
+			return row
+		}
+	}
+	return cache.RowKey{CommitKey: key, Branch: v.Version.Branch}
 }
 
 // IsOpenProposal reports whether this version is an open cross-repo proposal.

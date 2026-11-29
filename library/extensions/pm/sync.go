@@ -2,15 +2,12 @@
 package pm
 
 import (
-	"cmp"
-
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the pm branch.
@@ -69,64 +66,10 @@ type pmLinkEntry struct {
 // buildPMItem builds a PMItem from a commit and message without inserting.
 // Returns nil item if the commit is not a PM item.
 func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) (*PMItem, *pmLinkEntry) {
+	row := cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash}, Branch: branch}
+	cache.ProcessVersionFromHeader(msg, row)
 	// An edit with no type gets its own row; the canonical keeps the type of its first version, which applyEditToCanonical does not copy.
-	itemType := cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("pm"))
-
-	state := msg.Header.Fields["state"]
-	if state == "" {
-		state = string(StateOpen)
-	}
-
-	cache.ProcessVersionFromHeader(msg, gc.Hash, repoURL, branch)
-
-	item := PMItem{
-		RepoURL:   repoURL,
-		Hash:      gc.Hash,
-		Branch:    branch,
-		Type:      itemType,
-		State:     state,
-		Assignees: msg.Header.Fields["assignees"],
-		Due:       msg.Header.Fields["due"],
-		StartDate: msg.Header.Fields["start"],
-		EndDate:   msg.Header.Fields["end"],
-		Labels:    msg.Header.Fields["labels"],
-	}
-
-	if milestone := msg.Header.Fields["milestone"]; milestone != "" {
-		ref := protocol.ResolveRefWithDefaults(milestone, repoURL, branch)
-		if ref.Hash != "" {
-			item.MilestoneRepoURL = ref.RepoURL
-			item.MilestoneHash = ref.Hash
-			item.MilestoneBranch = ref.Branch
-		}
-	}
-
-	if sprint := msg.Header.Fields["sprint"]; sprint != "" {
-		ref := protocol.ResolveRefWithDefaults(sprint, repoURL, branch)
-		if ref.Hash != "" {
-			item.SprintRepoURL = ref.RepoURL
-			item.SprintHash = ref.Hash
-			item.SprintBranch = ref.Branch
-		}
-	}
-
-	if parent := msg.Header.Fields["parent"]; parent != "" {
-		ref := protocol.ResolveRefWithDefaults(parent, repoURL, branch)
-		if ref.Hash != "" {
-			item.ParentRepoURL = ref.RepoURL
-			item.ParentHash = ref.Hash
-			item.ParentBranch = ref.Branch
-		}
-	}
-
-	if root := msg.Header.Fields["root"]; root != "" {
-		ref := protocol.ResolveRefWithDefaults(root, repoURL, branch)
-		if ref.Hash != "" {
-			item.RootRepoURL = ref.RepoURL
-			item.RootHash = ref.Hash
-			item.RootBranch = ref.Branch
-		}
-	}
+	item := MessageToPMItem(msg, row)
 
 	blocks := ParseRefList(msg.Header.Fields["blocks"], repoURL, branch)
 	blockedBy := ParseRefList(msg.Header.Fields["blocked-by"], repoURL, branch)

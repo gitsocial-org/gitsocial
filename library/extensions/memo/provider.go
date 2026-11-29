@@ -80,7 +80,7 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 			JOIN memo_items m
 			  ON s.original_repo_url = m.repo_url
 			 AND s.original_hash = m.hash
-			 AND s.original_branch = m.branch
+			 AND m.branch = ` + cache.LiveItemBranch("memo_items", "m.repo_url", "m.hash") + `
 			JOIN core_commits mc
 			  ON m.repo_url = mc.repo_url
 			 AND m.hash = mc.hash

@@ -136,7 +136,7 @@ func TestMultiCloneCollab(t *testing.T) {
 	if merge.Error.Code != "HEAD_NOT_FOUND" {
 		t.Errorf("Error.Code = %q, want HEAD_NOT_FOUND", merge.Error.Code)
 	}
-	pr := GetPR(upd.Data.ID)
+	pr := GetPR(gitmsg.Workspace{}, upd.Data.ID)
 	if !pr.Success {
 		t.Fatalf("GetPR after failed merge: %s", pr.Error.Message)
 	}

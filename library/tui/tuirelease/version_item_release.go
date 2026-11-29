@@ -17,9 +17,8 @@ type releaseVersionItem struct {
 
 // reconstruct rebuilds the release at this version from its header fields.
 func (r releaseVersionItem) reconstruct() *release.Release {
-	repoURL, hash, branch := r.Ref()
 	msg := &protocol.Message{Header: protocol.Header{Ext: "release", Fields: r.Version.Fields}}
-	item := release.MessageToReleaseItem(msg, repoURL, hash, branch)
+	item := release.MessageToReleaseItem(msg, r.Row())
 	item.Content = r.Version.Content
 	item.AuthorName = r.Version.AuthorName
 	item.AuthorEmail = r.Version.AuthorEmail

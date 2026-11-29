@@ -184,7 +184,8 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	}
 
 	if post.HeaderExt == "review" && post.HeaderType == "pull-request" && cardOpts.Workdir != "" {
-		if prRes := review.GetPR(post.ID); prRes.Success && review.IsHeadUnpushed(gitmsg.ReadWorkspace(cardOpts.Workdir), prRes.Data) {
+		ws := gitmsg.ReadWorkspace(cardOpts.Workdir)
+		if prRes := review.GetPR(ws, post.ID); prRes.Success && review.IsHeadUnpushed(ws, prRes.Data) {
 			if card.Header.Badge != "" {
 				card.Header.Badge += " · ⚠ unpushed head"
 			} else {

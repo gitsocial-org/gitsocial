@@ -342,11 +342,13 @@ func newReviewPRShowCmd() *cobra.Command {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.GetPRDetail(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			result := review.GetPRDetail(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
+			hintSharedRef(cmd, cfg, ws, args[0])
 
 			pr := result.Data
 
@@ -377,7 +379,7 @@ func newReviewPRShowCmd() *cobra.Command {
 				}
 
 				// Show feedback
-				feedbackResult := review.GetFeedbackForPR(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CommitKey{RepoURL: pr.Repository, Hash: extractHash(pr.ID)})
+				feedbackResult := review.GetFeedbackForPR(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)})
 				if feedbackResult.Success && len(feedbackResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout())
 					fmt.Fprintln(cmd.OutOrStdout(), "Feedback:")
@@ -839,10 +841,11 @@ func newReviewPRStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.GetStack(args[0])
+			result := review.GetStack(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1141,15 +1144,16 @@ Examples:
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			feedback := review.GetFeedback(args[0])
+			feedback := review.GetFeedback(ws, args[0])
 			if !feedback.Success {
 				PrintError(cmd, feedback.Error.Text())
 				return exit(ExitError)
 			}
-			result := review.ApplySuggestion(gitmsg.ReadWorkspace(cfg.WorkDir), feedback.Data)
+			result := review.ApplySuggestion(ws, feedback.Data)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1289,7 +1293,7 @@ func printUpstreamHint(cmd *cobra.Command, workdir string, pr review.PullRequest
 	if baseName == "" || baseRepo != pr.Repository || git.RemoteURL(workdir, "upstream") == "" {
 		return
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the pull request is for this repository. To make it for upstream, run: gitsocial review pr edit %s --base upstream:%s\n", extractHash(pr.ID), baseName)
+	fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the pull request is for this repository. To make it for upstream, run: gitsocial review pr edit %s --base upstream:%s\n", protocol.RefHash(pr.ID), baseName)
 }
 
 // printElsewhereLine prints one line on stderr when registered forks other than the upstream have open pull requests for a different repository.
@@ -1514,17 +1518,4 @@ func shortenBranchRef(ref string) string {
 		return ref[idx+len("#branch:"):]
 	}
 	return ref
-}
-
-// extractHash returns the commit hash from a commit ref.
-func extractHash(id string) string {
-	// Extract hash from ref like "#commit:abc123@branch" or "url#commit:abc123@branch"
-	if idx := strings.Index(id, "#commit:"); idx >= 0 {
-		rest := id[idx+len("#commit:"):]
-		if atIdx := strings.Index(rest, "@"); atIdx > 0 {
-			return rest[:atIdx]
-		}
-		return rest
-	}
-	return id
 }

@@ -54,12 +54,13 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 	commit := state.Router.Location().Param("commit")
 	cacheDir := state.CacheDir
 	return func() tea.Msg {
-		res := review.GetPR(prID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		res := review.GetPR(ws, prID)
 		if !res.Success {
 			return diffLoadedMsg{}
 		}
 		pr := res.Data
-		diffCtx := review.ResolvePRDiff(gitmsg.ReadWorkspace(workdir), cacheDir, &pr, commit)
+		diffCtx := review.ResolvePRDiff(ws, cacheDir, &pr, commit)
 		forkFetched := diffCtx.Workdir != workdir
 		if diffCtx.Base == "" || diffCtx.Head == "" {
 			return diffLoadedMsg{pr: &pr, diffError: diffCtx.Error}
@@ -69,7 +70,7 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 		headCommit, _ := git.ReadRef(diffCtx.Workdir, diffCtx.Head)
 		hash := protocol.RefHash(pr.ID)
 		var feedbacks []review.Feedback
-		fbRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
+		fbRes := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if fbRes.Success {
 			feedbacks = fbRes.Data
 		}

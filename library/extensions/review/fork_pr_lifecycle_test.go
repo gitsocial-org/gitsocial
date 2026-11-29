@@ -137,7 +137,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	}
 
 	// The adopted copy links back to the fork original (author identity preserved).
-	item, err := GetReviewItemByRef(after.Data[0].ID, upstreamURL)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: upstreamURL}, after.Data[0].ID)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef adopted copy: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 
 	// Reciprocal: the fork's own canonical is untouched (still open). Gating keeps
 	// Alice's close self-contained; the fork reconciles via role/acceptance.
-	forkCanonical := GetPR(created.Data.ID)
+	forkCanonical := GetPR(gitmsg.Workspace{}, created.Data.ID)
 	if !forkCanonical.Success {
 		t.Fatalf("GetPR fork canonical: %s", forkCanonical.Error.Message)
 	}

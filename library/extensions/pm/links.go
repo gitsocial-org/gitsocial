@@ -2,12 +2,14 @@
 package pm
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // InsertLinks writes link rows for an issue, replacing any existing links.
@@ -147,19 +149,24 @@ func scanLinks(rows *sql.Rows) ([]Link, error) {
 	return links, rows.Err()
 }
 
-// ParseRefList parses a comma-separated ref string into forward refs.
+// ParseRefList reads a comma-separated reference field of a message of defaultRepoURL on defaultBranch through storedRef.
 func ParseRefList(refsStr, defaultRepoURL, defaultBranch string) []protocol.ResolvedRef {
-	if refsStr == "" {
-		return nil
-	}
 	var refs []protocol.ResolvedRef
 	for _, part := range splitComma(refsStr) {
-		resolved := protocol.ResolveRefWithDefaults(part, defaultRepoURL, defaultBranch)
-		if resolved.Hash != "" {
-			refs = append(refs, resolved)
+		if ref := storedRef(part, defaultRepoURL, defaultBranch); ref.Hash != "" {
+			refs = append(refs, ref)
 		}
 	}
 	return refs
+}
+
+// storedRef returns the stored form of a reference of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else, for a text that RefKey reads as no commit, the value of today, which the read rules keep as written.
+func storedRef(ref, repoURL, branch string) protocol.ResolvedRef {
+	if key, ok := resolve.RefKey(ref, repoURL); ok {
+		key.Branch = cmp.Or(key.Branch, branch)
+		return key
+	}
+	return protocol.ResolveRefWithDefaults(ref, repoURL, branch)
 }
 
 // splitComma splits a comma-separated string, trimming whitespace.

@@ -1238,7 +1238,7 @@ func TestGetSocialItems_forFollowerCheck(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "fc_112345678")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "fc_112345678", Branch: itemsTestBranch, Type: "post"})
 	// Insert follower
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, itemsTestRepoURL, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: ""}, "list1", time.Now())
 	items, err := getSocialItems(socialQuery{RepoURL: itemsTestRepoURL, ForFollowerCheck: wsURL})
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -1265,7 +1265,7 @@ func TestGetListPosts_followerMark(t *testing.T) {
 	})
 	insertItemsTestCommit(t, repoURL, "c11100000001")
 	InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: "c11100000001", Branch: itemsTestBranch, Type: "post"})
-	if err := insertFollower(gitmsg.Workspace{RepoURL: wsURL}, repoURL, "follow-list", "", time.Now()); err != nil {
+	if err := insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: repoURL, Hash: ""}, "follow-list", time.Now()); err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 
@@ -1397,11 +1397,29 @@ func TestInsertSocialItem_upgradeFromVirtual(t *testing.T) {
 	}
 }
 
-// TestRecount_movedTarget pins invariant 5: the counts of a moved target add up on its live row.
+// insertStaleCounts caches a stale row of a hash under branch with a counts row of the given comments, a branch that sorts after the live one.
+func insertStaleCounts(t *testing.T, repo, hash, branch string, comments int) {
+	t.Helper()
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: branch, AuthorName: "Old", AuthorEmail: "old@test.com", Message: "Old row", Timestamp: time.Date(2025, 10, 19, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits(%s) error = %v", branch, err)
+	}
+	if _, err := cache.MarkCommitsStale(repo, branch, map[string]bool{}); err != nil {
+		t.Fatalf("MarkCommitsStale() error = %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO social_interactions (repo_url, hash, branch, comments) VALUES (?, ?, ?, ?)`, repo, hash, branch, comments)
+		return err
+	}); err != nil {
+		t.Fatalf("insert the counts of %s: %v", branch, err)
+	}
+}
+
+// TestRecount_movedTarget pins invariant 5: the counts of a moved target add up on its live row, also when a stale row with counts sorts after it by branch.
 func TestRecount_movedTarget(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/moved/counts"
 	insertMovedCommit(t, repo, "c0c000000001")
+	insertStaleCounts(t, repo, "c0c000000001", "zzz/old", 9)
 	// The comment under the old branch comes last, so its recount decides the counts.
 	insertCommentOn(t, "c0c000000003", repo, "c0c000000001", itemsTestBranch)
 	insertCommentOn(t, "c0c000000002", repo, "c0c000000001", movedFromBranch)
@@ -1415,11 +1433,12 @@ func TestRecount_movedTarget(t *testing.T) {
 	}
 }
 
-// TestRecountAll_movedTarget pins invariant 5 on the full rebuild after a fetch.
+// TestRecountAll_movedTarget pins invariant 5 on the full rebuild after a fetch, also when a stale row with counts sorts after the live row by branch.
 func TestRecountAll_movedTarget(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/moved/recountall"
 	insertMovedCommit(t, repo, "c0a000000001")
+	insertStaleCounts(t, repo, "c0a000000001", "zzz/old", 9)
 	insertCommentOn(t, "c0a000000002", repo, "c0a000000001", movedFromBranch)
 	insertCommentOn(t, "c0a000000003", repo, "c0a000000001", itemsTestBranch)
 
@@ -1532,7 +1551,7 @@ func TestInsertSocialItem_dropsOtherVirtualRows(t *testing.T) {
 	}
 }
 
-// TestRefreshInteractionCounts_byCommitKey checks that the counts of a post are found by its repository and hash: the counts of its live row, whatever branch the caller knows.
+// TestRefreshInteractionCounts_byCommitKey checks that the counts of a post are found by its repository and hash: the counts of its live row, whatever branch the caller knows, also when a stale row with counts sorts after it by branch.
 func TestRefreshInteractionCounts_byCommitKey(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/counts/key"
@@ -1546,6 +1565,7 @@ func TestRefreshInteractionCounts_byCommitKey(t *testing.T) {
 	if _, err := cache.MarkCommitsStale(repo, "old", map[string]bool{}); err != nil {
 		t.Fatalf("MarkCommitsStale() error = %v", err)
 	}
+	insertStaleCounts(t, repo, "a22200000001", "zzz/old", 9)
 	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a22200000001"})
 	if err != nil || counts.Comments != 2 {
 		t.Errorf("counts of the post by its commit key = %+v, %v; want the 2 comments of its live row, not the stale row old", counts, err)

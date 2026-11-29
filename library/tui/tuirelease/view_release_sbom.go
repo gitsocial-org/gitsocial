@@ -47,7 +47,8 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 	releaseID := state.Router.Location().Param("releaseID")
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := release.GetSingleRelease(releaseID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		res := release.GetSingleRelease(ws, releaseID)
 		if !res.Success {
 			return releaseSBOMLoadedMsg{}
 		}
@@ -56,7 +57,7 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 			return releaseSBOMLoadedMsg{release: &rel}
 		}
 		repoURL := gitmsg.ResolveRepoURL(workdir)
-		summary, _ := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+		summary, _ := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 		return releaseSBOMLoadedMsg{release: &rel, summary: summary}
 	}
 }

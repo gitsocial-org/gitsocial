@@ -169,7 +169,7 @@ func TestForkPR_diffOfAPullRequestThatIsNotAdopted(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	pr := GetPR(created.Data.ID).Data
+	pr := GetPR(gitmsg.Workspace{}, created.Data.ID).Data
 	ctx := ResolvePRDiff(gitmsg.ReadWorkspace(alice), t.TempDir(), &pr, "")
 	if ctx.Error != "" || ctx.Head != forkTip[:12] {
 		t.Fatalf("diff = %+v, want the head tip %s", ctx, forkTip[:12])
@@ -352,7 +352,7 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	pr := GetPR(created.Data.ID).Data
+	pr := GetPR(gitmsg.Workspace{}, created.Data.ID).Data
 	if pr.Head != "#branch:feature" {
 		t.Errorf("head = %q, want the text of the message", pr.Head)
 	}
@@ -575,7 +575,7 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 	setupTestDB(t)
 	const forkRepo = "https://github.com/fork/repo"
 	content := "Fork PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; base="https://github.com/upstream/repo#branch:main"; head="#branch:feature"; v="0.1.0"`
-	item := MessageToReviewItem(protocol.ParseMessage(content), forkRepo, "aa0123456789", reviewTestBranch)
+	item := MessageToReviewItem(protocol.ParseMessage(content), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: forkRepo, Hash: "aa0123456789"}, Branch: reviewTestBranch})
 	if got := item.Head; got != "#branch:feature" {
 		t.Errorf("head = %q, want the text of the message", got)
 	}

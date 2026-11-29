@@ -44,8 +44,7 @@ func TestInsertVersion(t *testing.T) {
 		{Hash: "edit12345678", RepoURL: "https://github.com/user/repo", Branch: "main", Message: "Edit", Timestamp: time.Now().UTC()},
 	})
 
-	err := InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 	if err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
@@ -54,8 +53,7 @@ func TestInsertVersion(t *testing.T) {
 func TestInsertVersion_canonicalNotFound(t *testing.T) {
 	setupTestDB(t)
 
-	err := InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "nonexistent12", "main", false)
+	err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "nonexistent12", Branch: "main"}, false)
 	if err == nil {
 		t.Error("InsertVersion() should fail when canonical doesn't exist")
 	}
@@ -85,8 +83,7 @@ func TestGetLatestVersion_withEdit(t *testing.T) {
 	insertCanonicalAndEdit(t)
 
 	// Manually insert version since auto-insert depends on canonical existing at commit time
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"})
 	if err != nil {
@@ -104,8 +101,7 @@ func TestHasEdits(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	has, err := HasEdits(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"})
 	if err != nil {
@@ -125,8 +121,7 @@ func TestIsEdit(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	isEdit, err := IsEdit(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"})
 	if err != nil {
@@ -146,8 +141,7 @@ func TestGetCanonical(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	v, err := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"})
 	if err != nil {
@@ -180,8 +174,7 @@ func TestResolveToCanonical(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	canonical, err := ResolveToCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"})
 	if err != nil {
@@ -214,8 +207,7 @@ func TestGetVersionHistory(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	versions, err := GetVersionHistory(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"})
 	if err != nil {
@@ -233,8 +225,7 @@ func TestGetLatestContent(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	msg, hasEdits, err := GetLatestContent(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"})
 	if err != nil {
@@ -276,8 +267,7 @@ func TestResolveRefToCanonical(t *testing.T) {
 		{Hash: "eeff00112233", RepoURL: "https://github.com/user/repo", Branch: "main",
 			Message: "Edit", Timestamp: time.Now().UTC()},
 	})
-	InsertVersion("https://github.com/user/repo", "eeff00112233", "main",
-		"https://github.com/user/repo", "aabbccdd1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "eeff00112233"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "aabbccdd1234", Branch: "main"}, false)
 
 	// Test with edit ref → should resolve to canonical
 	editRef := protocol.CreateRef(protocol.RefTypeCommit, "eeff00112233", "https://github.com/user/repo", "main")
@@ -340,7 +330,7 @@ func TestReconcileVersions(t *testing.T) {
 func TestInsertVersion_queryError(t *testing.T) {
 	setupTestDB(t)
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_commits"); return err })
-	err := InsertVersion("url", "edit", "main", "url", "canonical", "main", false)
+	err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "url", Hash: "edit"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "url", Hash: "canonical", Branch: "main"}, false)
 	if err == nil {
 		t.Error("InsertVersion() should fail when core_commits is dropped")
 	}
@@ -394,8 +384,7 @@ func TestGetLatestContent_firstQueryError(t *testing.T) {
 func TestGetLatestContent_secondQueryError(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	// Drop core_commits so the JOIN in the second query fails
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_commits"); return err })
@@ -422,8 +411,7 @@ func TestInsertVersion_retracted(t *testing.T) {
 		{Hash: "edit12345678", RepoURL: "https://github.com/user/repo", Branch: "main", Message: "Retracted", Timestamp: time.Now().UTC()},
 	})
 
-	err := InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", true)
+	err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, true)
 	if err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
@@ -439,7 +427,7 @@ func TestInsertVersion_retracted(t *testing.T) {
 
 func TestInsertVersion_notOpen(t *testing.T) {
 	Reset()
-	err := InsertVersion("url", "edit", "main", "url", "canonical", "main", false)
+	err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "url", Hash: "edit"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "url", Hash: "canonical", Branch: "main"}, false)
 	if err != ErrNotOpen {
 		t.Errorf("InsertVersion() error = %v, want ErrNotOpen", err)
 	}
@@ -557,8 +545,7 @@ func TestGetLatestContent_fromEditRef(t *testing.T) {
 	setupTestDB(t)
 	insertCanonicalAndEdit(t)
 
-	InsertVersion("https://github.com/user/repo", "edit12345678", "main",
-		"https://github.com/user/repo", "canonical1234", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}, false)
 
 	// Call with edit ref — should resolve to canonical first, then return latest edit content
 	msg, hasEdits, err := GetLatestContent(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"})
@@ -678,7 +665,7 @@ func TestGetLatestVersion_crossRepoEditExcluded(t *testing.T) {
 		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
 	// Cross-repo proposal: authored on repoB, targets repoA's canonical.
-	if err := InsertVersion(repoB, "editb0000001", "main", repoA, "canon00000001", "main", false); err != nil {
+	if err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false); err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
 	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
@@ -702,9 +689,9 @@ func TestGetLatestVersion_sameRepoWinsOverNewerCrossRepo(t *testing.T) {
 		{Hash: "edita0000001", RepoURL: repoA, Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(repoA, "edita0000001", "main", repoA, "canon00000001", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoA, Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
 	// Newer cross-repo proposal must not win over the owner's same-repo edit.
-	InsertVersion(repoB, "editb0000001", "main", repoA, "canon00000001", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
 
 	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
 	if err != nil {
@@ -726,7 +713,7 @@ func TestGetLatestContent_crossRepoEditExcluded(t *testing.T) {
 		{Hash: "canon00000001", RepoURL: repoA, Branch: "main", Message: "Original content", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
 		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edited content", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(repoB, "editb0000001", "main", repoA, "canon00000001", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
 
 	msg, hasEdits, err := GetLatestContent(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
 	if err != nil {
@@ -749,7 +736,7 @@ func TestApplyEditToCanonical_gatingResolvedState(t *testing.T) {
 		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork retraction", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
 	// Cross-repo retraction proposal must not touch the canonical's resolved state.
-	InsertVersion(repoB, "editb0000001", "main", repoA, "canon00000001", "main", true)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, true)
 	hasEdits, retracted, resolved := readResolved(t, repoA, "canon00000001", "main")
 	if hasEdits != 0 || retracted != 0 || resolved.Valid {
 		t.Errorf("cross-repo edit changed resolved state: has_edits=%d is_retracted=%d resolved=%v", hasEdits, retracted, resolved)
@@ -759,7 +746,7 @@ func TestApplyEditToCanonical_gatingResolvedState(t *testing.T) {
 	InsertCommits([]Commit{
 		{Hash: "edita0000001", RepoURL: repoA, Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(repoA, "edita0000001", "main", repoA, "canon00000001", "main", false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoA, Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
 	hasEdits, _, resolved = readResolved(t, repoA, "canon00000001", "main")
 	if hasEdits != 1 || !resolved.Valid || resolved.String != "Owner edit" {
 		t.Errorf("same-repo edit did not apply: has_edits=%d resolved=%v", hasEdits, resolved)
@@ -1056,7 +1043,7 @@ func TestApplyEdit_marksEveryRowOfTheEdit(t *testing.T) {
 	insertAt(t, "aabb00112233", "main", "Original", 12)
 	insertAt(t, "ccdd44556677", "feature/x", "Edited text", 13)
 	insertAt(t, "ccdd44556677", "main", "Edited text", 13)
-	if err := InsertVersion(movedRepo, "ccdd44556677", "main", movedRepo, "aabb00112233", "main", false); err != nil {
+	if err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: movedRepo, Hash: "ccdd44556677"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: movedRepo, Hash: "aabb00112233", Branch: "main"}, false); err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
 	marked, err := QueryLocked(func(db *sql.DB) (int, error) {
@@ -1161,7 +1148,7 @@ func TestHasProposedColumn_matchesByHash(t *testing.T) {
 		Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if err := InsertVersion(fork, "ccdd44556677", "main", movedRepo, "aabb00112233", "feature/x", false); err != nil {
+	if err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: fork, Hash: "ccdd44556677"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: movedRepo, Hash: "aabb00112233", Branch: "feature/x"}, false); err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
 	proposed, err := QueryLocked(func(db *sql.DB) (bool, error) {

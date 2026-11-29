@@ -472,9 +472,9 @@ func (v *prEditFormView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadPR fetches the pull request the form edits.
 func (v *prEditFormView) loadPR() tea.Cmd {
-	prID := v.prID
+	prID, workdir := v.prID, v.workdir
 	return func() tea.Msg {
-		result := review.GetPR(prID)
+		result := review.GetPR(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prEditFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

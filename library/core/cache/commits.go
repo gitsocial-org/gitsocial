@@ -257,7 +257,8 @@ func insertCommitsTxn(commits []Commit) error {
 		// ReconcileVersions. Either way, the canonical's resolved-state is
 		// applied below via applyEditToCanonical, not inline.
 		if edits != nil && *edits != "" {
-			if canonicalRepoURL, canonicalHash, canonicalBranch, ok := editCanonical(*edits, repoURL, c.Branch); ok {
+			if canonical, ok := editCanonical(*edits, RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: c.Hash}, Branch: c.Branch}); ok {
+				canonicalRepoURL, canonicalHash, canonicalBranch := canonical.RepoURL, canonical.Hash, canonical.Branch
 				var exists int
 				if err := tx.QueryRow(`SELECT 1 FROM core_commits WHERE repo_url = ? AND hash = ? LIMIT 1`,
 					canonicalRepoURL, canonicalHash).Scan(&exists); err == nil {
@@ -703,13 +704,10 @@ func HashPrefixMatch(column, prefix string) (string, []interface{}) {
 	return column + " >= ? AND " + column + " < ?", []interface{}{prefix, prefix + "g"}
 }
 
-// DetectExtension returns the extension rows of a hash from the raw tables, the live and fetched row first.
-func DetectExtension(hash string) ([]ExtensionHit, error) {
-	if !isHexString(hash) {
-		return nil, fmt.Errorf("detect extension: invalid hash")
-	}
+// DetectExtension returns the extension rows of a commit from the raw tables, matched by repository and hash, the live and fetched row first.
+func DetectExtension(key protocol.CommitKey) ([]ExtensionHit, error) {
 	return QueryLocked(func(db *sql.DB) ([]ExtensionHit, error) {
-		cond, condArgs := HashPrefixMatch("hash", hash)
+		cond := "repo_url = ? AND hash = ?"
 		query := `SELECT h.ext, h.type, h.repo_url, h.hash, h.branch FROM (
 			SELECT 0 as rank, 'review' as ext, type, repo_url, hash, branch FROM review_items WHERE ` + cond + `
 			UNION ALL
@@ -722,10 +720,10 @@ func DetectExtension(hash string) ([]ExtensionHit, error) {
 			SELECT 4, 'memo', type, repo_url, hash, branch FROM memo_items WHERE ` + cond + `
 		) h
 		LEFT JOIN core_commits c ON c.repo_url = h.repo_url AND c.hash = h.hash AND c.branch = h.branch
-		ORDER BY c.repo_url IS NULL, ` + LiveFirstOrder("c") + `, h.rank, h.repo_url, h.branch`
-		args := make([]interface{}, 0, 5*len(condArgs))
+		ORDER BY c.repo_url IS NULL, ` + LiveFirstOrder("c") + `, h.rank, h.branch`
+		args := make([]interface{}, 0, 10)
 		for range 5 {
-			args = append(args, condArgs...)
+			args = append(args, key.RepoURL, key.Hash)
 		}
 		rows, err := db.Query(query, args...)
 		if err != nil {
@@ -743,6 +741,18 @@ func DetectExtension(hash string) ([]ExtensionHit, error) {
 	})
 }
 
+// AnyItemCandidates returns the items of each extension whose hash starts with prefix, in repo or in each repository for "", as ItemCandidates gives them, for a reader of an item of any extension.
+func AnyItemCandidates(repo, prefix string) (live, stale []protocol.CommitKey, err error) {
+	for _, view := range []string{"review_items_resolved", "pm_items_resolved", "release_items_resolved", "social_items_resolved", "memo_items_resolved"} {
+		l, s, err := ItemCandidates(view, "", nil, repo, prefix)
+		if err != nil {
+			return nil, nil, err
+		}
+		live, stale = append(live, l...), append(stale, s...)
+	}
+	return live, stale, nil
+}
+
 // GetCommit returns a cached commit by its repository and hash or hash prefix, the live row first, then a virtual row, then a stale row.
 func GetCommit(key protocol.CommitKey) (Commit, error) {
 	repoURL := protocol.NormalizeURL(key.RepoURL)
@@ -753,29 +763,6 @@ func GetCommit(key protocol.CommitKey) (Commit, error) {
 		var c Commit
 		var ts string
 		cond, condArgs := HashPrefixMatch("c.hash", key.Hash)
-		args := append([]interface{}{repoURL}, condArgs...)
-		err := db.QueryRow(`SELECT c.hash, c.repo_url, c.branch, c.author_name, c.author_email, c.message, c.timestamp FROM core_commits c WHERE c.repo_url = ? AND `+cond+` ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
-			args...).Scan(&c.Hash, &c.RepoURL, &c.Branch, &c.AuthorName, &c.AuthorEmail, &c.Message, &ts)
-		if err != nil {
-			return Commit{}, fmt.Errorf("get commit: %w", err)
-		}
-		if t, err := time.Parse(time.RFC3339, ts); err == nil {
-			c.Timestamp = t
-		}
-		return c, nil
-	})
-}
-
-// GetCommitOnAnyBranch returns a cached commit by repo URL and hash prefix, the live row before a stale one.
-func GetCommitOnAnyBranch(repoURL, hashPrefix string) (Commit, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
-	if !isHexString(hashPrefix) {
-		return Commit{}, fmt.Errorf("get commit: invalid hash prefix")
-	}
-	return QueryLocked(func(db *sql.DB) (Commit, error) {
-		var c Commit
-		var ts string
-		cond, condArgs := HashPrefixMatch("c.hash", hashPrefix)
 		args := append([]interface{}{repoURL}, condArgs...)
 		err := db.QueryRow(`SELECT c.hash, c.repo_url, c.branch, c.author_name, c.author_email, c.message, c.timestamp FROM core_commits c WHERE c.repo_url = ? AND `+cond+` ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
 			args...).Scan(&c.Hash, &c.RepoURL, &c.Branch, &c.AuthorName, &c.AuthorEmail, &c.Message, &ts)

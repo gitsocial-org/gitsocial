@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -343,7 +344,7 @@ func TestGetPMItems_assigneeFilter(t *testing.T) {
 
 func TestGetPMItemByRef_emptyRef(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetPMItemByRef("", "https://github.com/test/repo")
+	_, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: "https://github.com/test/repo"}, "")
 	if err == nil {
 		t.Error("GetPMItemByRef with empty ref should return error")
 	}
@@ -358,7 +359,7 @@ func TestGetPMItemByRef_noRepoInRef(t *testing.T) {
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
 	// Ref without repo URL should use defaultRepoURL
-	item, err := GetPMItemByRef("#commit:"+hash+"@gitmsg/pm", repoURL)
+	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: repoURL}, "#commit:"+hash+"@gitmsg/pm")
 	if err != nil {
 		t.Fatalf("GetPMItemByRef() error = %v", err)
 	}
@@ -376,7 +377,7 @@ func TestGetPMItemByRef(t *testing.T) {
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
 	refStr := "https://github.com/test/repo#commit:" + hash + "@gitmsg/pm"
-	item, err := GetPMItemByRef(refStr, repoURL)
+	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetPMItemByRef() error = %v", err)
 	}
@@ -399,7 +400,7 @@ func TestGetIssue_ambiguousPrefix(t *testing.T) {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
-	res := GetIssue("a1")
+	res := GetIssue(gitmsg.Workspace{}, "a1")
 	if res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Fatalf("GetIssue() of an ambiguous prefix = %+v, want NOT_FOUND", res)
 	}
@@ -408,10 +409,10 @@ func TestGetIssue_ambiguousPrefix(t *testing.T) {
 			t.Errorf("the message should name %s, got %q", hash, res.Error.Message)
 		}
 	}
-	if got := GetIssue("a1b"); !got.Success {
+	if got := GetIssue(gitmsg.Workspace{}, "a1b"); !got.Success {
 		t.Errorf("GetIssue() of a prefix matching one issue failed: %s", got.Error.Message)
 	}
-	if got := GetMilestone("a1"); !got.Success {
+	if got := GetMilestone(gitmsg.Workspace{}, "a1"); !got.Success {
 		t.Errorf("GetMilestone() of a prefix matching one milestone failed: %s", got.Error.Message)
 	}
 }
@@ -535,8 +536,8 @@ func TestGetPMItems_excludesOrphanEdit(t *testing.T) {
 	}
 }
 
-// TestGetPMItemByHashPrefix_liveFirst pins invariant 2: a prefix lookup opens the live row of a moved issue, and still finds a stale-only one.
-func TestGetPMItemByHashPrefix_liveFirst(t *testing.T) {
+// TestGetPMItemByRef_liveFirst pins invariant 2: a lookup of a reference from a user opens the live row of a moved issue, a prefix names it before a stale-only one, and the full hash still finds the stale-only one.
+func TestGetPMItemByRef_liveFirst(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/prefix"
 	const moved, gone = "11fe00000001", "11fe00000002"
@@ -549,15 +550,44 @@ func TestGetPMItemByHashPrefix_liveFirst(t *testing.T) {
 	markStale(t, repoURL, moved, "feature/x")
 	markStale(t, repoURL, gone, "feature/x")
 
-	if _, err := GetPMItemByHashPrefix("11fe000000", ""); err == nil {
-		t.Fatal("GetPMItemByHashPrefix() accepted a prefix two issues share")
+	if item, err := GetPMItemByRef(gitmsg.Workspace{}, "11fe000000"); err != nil || item.Hash != moved || item.Branch != pmTestBranch {
+		t.Errorf("a prefix of the two = %+v, %v, want the live item before the item with only stale rows", item, err)
 	}
-	item, err := GetPMItemByHashPrefix("11fe00000001", "")
+	item, err := GetPMItemByRef(gitmsg.Workspace{}, "11fe00000001")
 	if err != nil || item.Branch != pmTestBranch {
-		t.Errorf("GetPMItemByHashPrefix(moved) = %+v, %v, want the live row under %s", item, err, pmTestBranch)
+		t.Errorf("GetPMItemByRef(moved) = %+v, %v, want the live row under %s", item, err, pmTestBranch)
 	}
-	item, err = GetPMItemByHashPrefix("11fe00000002", "")
+	item, err = GetPMItemByRef(gitmsg.Workspace{}, "11fe00000002")
 	if err != nil || item.Branch != "feature/x" {
-		t.Errorf("GetPMItemByHashPrefix(gone) = %+v, %v, want the stale row", item, err)
+		t.Errorf("GetPMItemByRef(gone) = %+v, %v, want the stale row", item, err)
+	}
+}
+
+// TestGetIssue_prefixReadsTheItemType checks that the issue reader counts an edit by the type of its item, so the edit of a milestone is no match, and that the ambiguity error names the hash that matched beside its item.
+func TestGetIssue_prefixReadsTheItemType(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/prefix-type"
+	ws := gitmsg.Workspace{RepoURL: repoURL}
+	rows := []struct{ hash, itemType, edits string }{
+		{"d10000000001", "issue", ""}, {"565d00000001", "milestone", ""}, {"d20000000001", "milestone", "565d00000001"},
+		{"f10000000001", "issue", ""}, {"7a0000000001", "issue", ""}, {"f20000000001", "issue", "7a0000000001"},
+	}
+	for _, row := range rows {
+		insertPMTestCommitOn(t, repoURL, row.hash, pmTestBranch)
+		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: row.hash, Branch: pmTestBranch, Type: row.itemType, State: "open"}); err != nil {
+			t.Fatalf("InsertPMItem() error = %v", err)
+		}
+		if row.edits != "" {
+			if err := cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: row.hash}, Branch: pmTestBranch}, protocol.ResolvedRef{RepoURL: repoURL, Hash: row.edits, Branch: pmTestBranch}, false); err != nil {
+				t.Fatalf("InsertVersion() error = %v", err)
+			}
+		}
+	}
+	if res := GetIssue(ws, "d"); !res.Success || res.Data.ID != protocol.CreateRef(protocol.RefTypeCommit, "d10000000001", repoURL, pmTestBranch) {
+		t.Errorf("GetIssue(d) = %+v, want the issue d10000000001", res)
+	}
+	want := `hash "f" is ambiguous between f10000000001 and f20000000001 that edits 7a0000000001: use a longer prefix`
+	if res := GetIssue(ws, "f"); res.Success || res.Error.Message != want {
+		t.Errorf("GetIssue(f) = %+v, want the error %q", res, want)
 	}
 }

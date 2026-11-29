@@ -565,6 +565,18 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return RefTarget(in.Ref, in.Repo), err
 		},
+		"RefKey": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref  string `json:"ref"`
+				Repo string `json:"repo"`
+			}
+			err := json.Unmarshal(raw, &in)
+			key, ok := RefKey(in.Ref, in.Repo)
+			if !ok {
+				return nil, err
+			}
+			return map[string]string{"repo": key.RepoURL, "hash": key.Hash, "hint": key.Branch}, err
+		},
 		"Threads":           corpusThreads,
 		"InteractionCounts": corpusCounts,
 		"Timeline":          corpusTimeline,

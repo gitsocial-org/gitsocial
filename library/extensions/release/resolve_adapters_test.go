@@ -2,6 +2,7 @@
 package release
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -91,12 +92,42 @@ func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(workdir), repoURL, hash, ReleaseBranch); err != nil {
+		if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(workdir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
 			t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 		}
 	}
 	res := GetReleases(repoURL, "", "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Tag != "v1.0.0" {
 		t.Errorf("GetReleases() = %+v, want the release with no type alone", res)
+	}
+}
+
+// TestCacheReleaseFromCommit_refKey checks that the local write of a release edit stores its edits reference by resolve.RefKey: a proposal with a hint that ParseRef refuses has its version row with the hint.
+func TestCacheReleaseFromCommit_refKey(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	const fork, canonical = "https://example.com/team/fork", "c0ffee000001"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: canonical, RepoURL: fork, Branch: ReleaseBranch, Message: "v1\n\nGitMsg: ext=\"release\"; tag=\"v1.0.0\"; v=\"0.1.0\"", Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "v1\n\nGitMsg: ext=\"release\"; edits=\""+fork+"#commit:"+canonical+"@feature+x\"; tag=\"v1.0.1\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch: %v", err)
+	}
+	ws := gitmsg.ReadWorkspace(workdir)
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+		t.Fatalf("cacheReleaseFromCommit: %v", err)
+	}
+	v, err := cache.GetCanonical(protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash})
+	if err != nil || v == nil || v.CanonicalRepoURL != fork || v.CanonicalHash != canonical {
+		t.Fatalf("GetCanonical() = %+v, %v, want the canonical of the fork", v, err)
+	}
+	got, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var b string
+		err := db.QueryRow(`SELECT canonical_branch FROM core_commits_version WHERE edit_hash = ?`, hash).Scan(&b)
+		return b, err
+	})
+	if err != nil || got != "feature+x" {
+		t.Errorf("canonical_branch = %q, %v, want the hint feature+x", got, err)
 	}
 }

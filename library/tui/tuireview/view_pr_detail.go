@@ -106,6 +106,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 	workdir := v.workdir
 	v.cacheDir = state.CacheDir
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "review")
 		// Start GetUnpushedCommits in parallel with GetPR (only needs branch).
 		// Result arrives on a channel so the wait below can time out: the
@@ -119,7 +120,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			}
 			unpushedCh <- unpushed
 		}()
-		res := review.GetPRDetail(gitmsg.ReadWorkspace(workdir), prID)
+		res := review.GetPRDetail(ws, prID)
 		if !res.Success {
 			return prDetailLoadedMsg{}
 		}
@@ -131,7 +132,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			reviewComments map[int][]social.Post
 			prComments     []social.Post
 		)
-		reviewsRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
+		reviewsRes := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if reviewsRes.Success {
 			reviews = reviewsRes.Data
 		}
@@ -141,15 +142,15 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		for i, r := range reviews {
 			if r.Comments > 0 {
 				wgComments.Add(1)
-				go func(idx int, repo, h, id string) {
+				go func(idx int, key protocol.CommitKey, id string) {
 					defer wgComments.Done()
-					res := review.GetCommentsByKey(protocol.CommitKey{RepoURL: repo, Hash: h}, id)
+					res := review.GetCommentsByKey(key, id)
 					if res.Success {
 						mu.Lock()
 						reviewComments[idx] = res.Data
 						mu.Unlock()
 					}
-				}(i, r.Repository, protocol.RefHash(r.ID), r.ID)
+				}(i, protocol.CommitKey{RepoURL: r.Repository, Hash: protocol.RefHash(r.ID)}, r.ID)
 			}
 		}
 		wgComments.Add(1)
@@ -173,7 +174,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			pr.IsUnpushed = true
 		}
 		var stack []review.StackEntry
-		if stackRes := review.GetStack(prID); stackRes.Success {
+		if stackRes := review.GetStack(ws, prID); stackRes.Success {
 			stack = stackRes.Data
 		}
 		// Branch observation: cache-only here so this hot path stays cheap

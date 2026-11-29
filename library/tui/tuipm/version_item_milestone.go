@@ -17,9 +17,9 @@ type milestoneVersionItem struct {
 
 // reconstruct rebuilds the milestone at this version from its header fields.
 func (m milestoneVersionItem) reconstruct() *pm.Milestone {
-	repoURL, hash, branch := m.Ref()
+	row := m.Row()
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: m.Version.Fields}}
-	item := pm.MessageToPMItem(msg, repoURL, hash, branch)
+	item := pm.MessageToPMItem(msg, row)
 	item.Content = m.Version.Content
 	item.AuthorName = m.Version.AuthorName
 	item.AuthorEmail = m.Version.AuthorEmail

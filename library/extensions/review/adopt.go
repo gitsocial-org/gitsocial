@@ -79,7 +79,7 @@ func RegisteredRepository(ws gitmsg.Workspace, repoURL string) bool {
 func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetReviewItemByRef(prRef, repoURL)
+	existing, err := reviewItemByRef(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
 	}

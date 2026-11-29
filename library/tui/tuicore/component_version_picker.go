@@ -9,6 +9,8 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 )
 
 // VersionItem is implemented by extension-specific version types.
@@ -23,7 +25,7 @@ type VersionItem interface {
 	// including the email when showEmail is set.
 	AuthorDisplay(showEmail bool) string
 	// Ref returns the version's repo URL, commit hash, and branch.
-	Ref() (repoURL, hash, branch string)
+	Row() cache.RowKey
 	// IsOpenProposal reports whether this version is an open cross-repo proposal.
 	IsOpenProposal() bool
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -42,11 +43,10 @@ type Outcome struct {
 // to the proposing edit.
 func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	workdir := ws.Dir
-	parsed := protocol.ParseRef(proposalRef)
-	if !fullyQualified(parsed) {
+	edit, ok := proposalKey(proposalRef)
+	if !ok {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
 	}
-	edit := protocol.CommitKey{RepoURL: protocol.NormalizeURL(parsed.Repository), Hash: parsed.Value}
 
 	// 1. Resolve canonical + authorize: the proposal must be a cross-repo edit
 	// whose canonical this workspace owns.
@@ -131,9 +131,13 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	return res
 }
 
-// fullyQualified reports whether a proposal ref names a commit with a repository or a branch; a branch text is not needed when the repository is there.
-func fullyQualified(p protocol.ParsedRef) bool {
-	return p.Value != "" && (p.Repository != "" || p.Branch != "")
+// proposalKey returns the commit key of the edit that a proposal reference names through resolve.RefKey; ok is false for a reference with no repository and no branch text, which names no proposal.
+func proposalKey(proposalRef string) (protocol.CommitKey, bool) {
+	key, ok := resolve.RefKey(proposalRef, "")
+	if !ok || (key.RepoURL == "" && key.Branch == "") {
+		return protocol.CommitKey{}, false
+	}
+	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}, true
 }
 
 // parentMessage returns the message of the version the proposal edited (its

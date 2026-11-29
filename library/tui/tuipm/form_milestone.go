@@ -259,9 +259,9 @@ func (v *milestoneEditFormView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadMilestone fetches the milestone the form edits.
 func (v *milestoneEditFormView) loadMilestone() tea.Cmd {
-	milestoneID := v.milestoneID
+	milestoneID, workdir := v.milestoneID, v.workdir
 	return func() tea.Msg {
-		result := pm.GetMilestone(milestoneID)
+		result := pm.GetMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
 		if !result.Success {
 			return milestoneEditFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

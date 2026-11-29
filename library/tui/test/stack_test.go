@@ -72,9 +72,9 @@ func TestStackNavigationBackend(t *testing.T) {
 	f := SetupFixture(t)
 	childID := setupStack(t, f)
 
-	stackRes := review.GetStack(childID)
+	stackRes := review.GetStack(gitmsg.Workspace{}, childID)
 	if !stackRes.Success {
-		t.Fatalf("GetStack(child) failed: %s", stackRes.Error.Message)
+		t.Fatalf("GetStack(gitmsg.Workspace{}, child) failed: %s", stackRes.Error.Message)
 	}
 	if len(stackRes.Data) != 2 {
 		t.Errorf("expected stack of 2 PRs, got %d", len(stackRes.Data))

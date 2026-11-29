@@ -224,7 +224,7 @@ func buildMilestoneExpr(has map[string]bool) string {
 	}
 	return `COALESCE((SELECT mc.effective_message FROM core_commits mc
 		WHERE mc.repo_url = pi.milestone_repo_url AND mc.hash = pi.milestone_hash
-		AND mc.branch = pi.milestone_branch), '')`
+		ORDER BY ` + cache.LiveFirstOrder("mc") + `, mc.branch LIMIT 1), '')`
 }
 
 // buildResolvedStateExpr builds a state expression that resolves through the version chain.
@@ -466,13 +466,13 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 	if q.Milestone != "" {
 		where = append(where, `EXISTS (SELECT 1 FROM pm_items pir2 WHERE pir2.repo_url = r.repo_url AND pir2.hash = r.hash AND pir2.branch = r.branch
 			AND pir2.milestone_hash IS NOT NULL
-			AND EXISTS (SELECT 1 FROM core_commits mc WHERE mc.repo_url = pir2.milestone_repo_url AND mc.hash = pir2.milestone_hash AND mc.branch = pir2.milestone_branch AND mc.message LIKE ? || '%'))`)
+			AND EXISTS (SELECT 1 FROM core_commits mc WHERE mc.repo_url = pir2.milestone_repo_url AND mc.hash = pir2.milestone_hash AND mc.message LIKE ? || '%'))`)
 		args = append(args, q.Milestone)
 	}
 	if q.Sprint != "" {
 		where = append(where, `EXISTS (SELECT 1 FROM pm_items pir3 WHERE pir3.repo_url = r.repo_url AND pir3.hash = r.hash AND pir3.branch = r.branch
 			AND pir3.sprint_hash IS NOT NULL
-			AND EXISTS (SELECT 1 FROM core_commits sc WHERE sc.repo_url = pir3.sprint_repo_url AND sc.hash = pir3.sprint_hash AND sc.branch = pir3.sprint_branch AND sc.message LIKE ? || '%'))`)
+			AND EXISTS (SELECT 1 FROM core_commits sc WHERE sc.repo_url = pir3.sprint_repo_url AND sc.hash = pir3.sprint_hash AND sc.message LIKE ? || '%'))`)
 		args = append(args, q.Sprint)
 	}
 	if q.Labels != "" {

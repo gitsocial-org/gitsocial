@@ -189,7 +189,6 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			      SELECT 1 FROM review_items_resolved pr
 			      WHERE pr.repo_url = v.pull_request_repo_url
 			        AND pr.hash = v.pull_request_hash
-			        AND pr.branch = v.pull_request_branch
 			        AND pr.type = 'pull-request'
 			        AND pr.author_email = ?
 			    )

@@ -72,7 +72,7 @@ func TestUpdateIssue_clearsLabels(t *testing.T) {
 	if updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
 		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 	}
-	got := GetIssue(created.Data.ID)
+	got := GetIssue(gitmsg.Workspace{}, created.Data.ID)
 	if !got.Success {
 		t.Fatalf("GetIssue() failed: %s", got.Error.Message)
 	}
@@ -134,7 +134,7 @@ func TestIssueCRUD(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 		}
-		found := GetIssue(created.Data.ID)
+		found := GetIssue(gitmsg.Workspace{}, created.Data.ID)
 		if !found.Success {
 			t.Fatalf("GetIssue() failed: %s", found.Error.Message)
 		}
@@ -146,7 +146,7 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("GetIssue_notFound", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetIssue("nonexistent123456")
+		result := GetIssue(gitmsg.Workspace{}, "nonexistent123456")
 		if result.Success {
 			t.Error("GetIssue() should fail for non-existent issue")
 		}
@@ -528,7 +528,7 @@ func TestMilestoneCRUD(t *testing.T) {
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		found := GetMilestone(created.Data.ID)
+		found := GetMilestone(gitmsg.Workspace{}, created.Data.ID)
 		if !found.Success {
 			t.Fatalf("GetMilestone() failed: %s", found.Error.Message)
 		}
@@ -540,7 +540,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("GetMilestone_notFound", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetMilestone("nonexistent123456")
+		result := GetMilestone(gitmsg.Workspace{}, "nonexistent123456")
 		if result.Success {
 			t.Error("GetMilestone() should fail for non-existent milestone")
 		}
@@ -743,7 +743,7 @@ func TestSprintCRUD(t *testing.T) {
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		found := GetSprint(created.Data.ID)
+		found := GetSprint(gitmsg.Workspace{}, created.Data.ID)
 		if !found.Success {
 			t.Fatalf("GetSprint() failed: %s", found.Error.Message)
 		}
@@ -755,7 +755,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("GetSprint_notFound", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetSprint("nonexistent123456")
+		result := GetSprint(gitmsg.Workspace{}, "nonexistent123456")
 		if result.Success {
 			t.Error("GetSprint() should fail for non-existent sprint")
 		}

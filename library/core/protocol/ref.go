@@ -316,13 +316,13 @@ func LocalizeRef(ref, workspaceRepoURL string) string {
 	return ref
 }
 
-// HeaderRef rewrites a user ref to the workspace-relative form a header stores; a full commit ref passes through, and lookup names the full ref for anything else.
+// HeaderRef rewrites a user ref to the workspace-relative form a header stores; a commit ref with a repository passes through, and lookup names the full ref for anything else, a bare hash and #commit:<hash> included.
 func HeaderRef(ref, workspaceURL string, lookup func(string) (string, error)) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return "", nil
 	}
-	if parsed := ParseRef(ref); parsed.Type != RefTypeCommit || parsed.Value == "" {
+	if parsed := ParseRef(ref); parsed.Type != RefTypeCommit || parsed.Value == "" || parsed.Repository == "" {
 		full, err := lookup(ref)
 		if err != nil {
 			return "", err

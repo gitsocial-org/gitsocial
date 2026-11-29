@@ -85,7 +85,7 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 	milestoneID := v.milestoneID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetMilestone(milestoneID)
+		result := pm.GetMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
 		if !result.Success {
 			return milestoneDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

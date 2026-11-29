@@ -9,7 +9,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -38,7 +37,7 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 	}
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	if err := cacheSprintFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -51,13 +50,8 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 }
 
 // GetSprint retrieves a single sprint by reference.
-func GetSprint(sprintRef string) Result[Sprint] {
-	parsed := protocol.ParseRef(sprintRef)
-	hash := parsed.Value
-	if hash == "" {
-		hash = sprintRef
-	}
-	item, err := GetPMItemByHashPrefix(hash, string(ItemTypeSprint))
+func GetSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
+	item, err := pmItemByRef(ws, sprintRef, string(ItemTypeSprint), false)
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
@@ -83,7 +77,7 @@ type UpdateSprintOptions struct {
 func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(sprintRef, repoURL)
+	existing, err := pmItemByRef(ws, sprintRef, "", true)
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
@@ -138,7 +132,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheSprintFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -172,7 +166,7 @@ func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(sprintRef, repoURL)
+	existing, err := pmItemByRef(ws, sprintRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
@@ -189,7 +183,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -242,8 +236,8 @@ func buildSprintContent(title, body string, state SprintState, start, end time.T
 }
 
 // cacheSprintFromCommit caches one sprint commit as a core commit and a PM item.
-func cacheSprintFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
-	workdir := ws.Dir
+func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
+	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err
@@ -271,19 +265,8 @@ func cacheSprintFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) er
 		return nil
 	}
 
-	editsRef := msg.Header.Fields["edits"]
-	isRetracted := msg.Header.Fields["retracted"] == "true"
-	if editsRef != "" {
-		canonical := protocol.ResolveRefWithDefaults(editsRef, repoURL, branch)
-		if canonical.Hash != "" {
-			if err := cache.InsertVersion(repoURL, hash, branch, canonical.RepoURL, canonical.Hash, canonical.Branch, isRetracted); err != nil {
-				log.Warn("insert sprint version failed", "hash", hash, "error", err)
-			}
-		}
-	}
-
 	// Store pm_items with commit's own coordinates (view resolves to latest edit)
-	item := MessageToPMItem(msg, repoURL, hash, branch)
+	item := MessageToPMItem(msg, row)
 
 	if err := InsertPMItem(item); err != nil {
 		return err

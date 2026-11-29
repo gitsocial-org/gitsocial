@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
@@ -207,11 +208,9 @@ func syncForkDeclines(forkDir, hash string) {
 		return
 	}
 	for _, line := range strings.Fields(out.Stdout) {
-		p := protocol.ParseRef(line)
-		if p.Value == "" {
-			continue
+		if p, ok := resolve.RefKey(line, ""); ok {
+			_ = cache.RecordDecline(protocol.CommitKey{RepoURL: p.RepoURL, Hash: p.Hash})
 		}
-		_ = cache.RecordDecline(protocol.CommitKey{RepoURL: protocol.NormalizeURL(p.Repository), Hash: p.Value})
 	}
 }
 

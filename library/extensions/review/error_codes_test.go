@@ -41,7 +41,7 @@ func TestMergePR_draft(t *testing.T) {
 	if res.Success || res.Error.Code != "DRAFT_PR" {
 		t.Errorf("MergePR() on a draft = %+v, want DRAFT_PR", res)
 	}
-	if pr := GetPR(created.Data.ID); pr.Success && pr.Data.State == PRStateMerged {
+	if pr := GetPR(gitmsg.Workspace{}, created.Data.ID); pr.Success && pr.Data.State == PRStateMerged {
 		t.Error("draft PR was flipped to merged")
 	}
 }
@@ -253,7 +253,7 @@ func TestMergePR_foreignBase(t *testing.T) {
 	if res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Errorf("MergePR() from the fork = %+v, want INVALID_TARGET", res)
 	}
-	if pr := GetPR(created.Data.ID); pr.Success && pr.Data.State != PRStateOpen {
+	if pr := GetPR(gitmsg.Workspace{}, created.Data.ID); pr.Success && pr.Data.State != PRStateOpen {
 		t.Errorf("PR state = %q after the refused merge, want open", pr.Data.State)
 	}
 	closed := ClosePR(gitmsg.ReadWorkspace(fork), created.Data.ID)
@@ -271,7 +271,7 @@ func TestGetStack_standalonePR(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := GetStack(created.Data.ID)
+	res := GetStack(gitmsg.Workspace{}, created.Data.ID)
 	if res.Success || res.Error.Code != "NOT_A_STACK" {
 		t.Errorf("GetStack() on a standalone PR = %+v, want NOT_A_STACK", res)
 	}

@@ -502,24 +502,21 @@ func GetSocialItem(ws gitmsg.Workspace, key protocol.CommitKey) (*SocialItem, er
 	})
 }
 
-// GetSocialItemByRef looks up a social item by repository and hash on any branch, the live row first and then the branch of the ref.
+// GetSocialItemByRef returns the social item that a reference from a user names, by gitmsg.UserRef in the standard groups of the workspace.
 func GetSocialItemByRef(ws gitmsg.Workspace, refStr string) (*SocialItem, error) {
-	workspaceURL := ws.RepoURL
-	parsed := protocol.ParseRef(refStr)
-	if parsed.Type != protocol.RefTypeCommit {
-		return nil, sql.ErrNoRows
+	return socialItemByRef(ws, refStr, false)
+}
+
+// socialItemByRef returns the social item that a reference from a user names; a write stops when one hash is in two repositories of one group.
+func socialItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*SocialItem, error) {
+	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+		return cache.ItemCandidates("social_items_resolved", "", nil, repo, prefix)
 	}
-	ref := protocol.ResolveRefWithDefaults(refStr, workspaceURL, "")
-	if ref.Hash == "" {
-		return nil, sql.ErrNoRows
+	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
+	if err != nil {
+		return nil, err
 	}
-	return cache.QueryLocked(func(db *sql.DB) (*SocialItem, error) {
-		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch = ? DESC, v.branch LIMIT 1`
-		return scanResolvedRow(db.QueryRow(query, workspaceURL, ref.RepoURL, ref.Hash, ref.Branch))
-	})
+	return GetSocialItem(ws, key)
 }
 
 type socialQuery struct {
@@ -789,8 +786,8 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 	}
 	var items []SocialItem
 	for _, v := range versions {
-		originalRepoURL, originalHash, originalBranch := parseSocialRefField(v.Fields["original"], v.RepoURL, v.Branch)
-		replyToRepoURL, replyToHash, replyToBranch := parseSocialRefField(v.Fields["reply-to"], v.RepoURL, v.Branch)
+		original := parseSocialRefField(v.Fields["original"], v.RepoURL, v.Branch)
+		replyTo := parseSocialRefField(v.Fields["reply-to"], v.RepoURL, v.Branch)
 		items = append(items, SocialItem{
 			RepoURL:         v.RepoURL,
 			Hash:            v.CommitHash,
@@ -803,12 +800,12 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 			IsRetracted:     v.IsRetracted,
 			EditOf:          v.EditOf,
 			Labels:          v.Labels,
-			OriginalRepoURL: sql.NullString{String: originalRepoURL, Valid: originalRepoURL != ""},
-			OriginalHash:    originalHash,
-			OriginalBranch:  originalBranch,
-			ReplyToRepoURL:  replyToRepoURL,
-			ReplyToHash:     replyToHash,
-			ReplyToBranch:   replyToBranch,
+			OriginalRepoURL: sql.NullString{String: original.RepoURL, Valid: original.RepoURL != ""},
+			OriginalHash:    original.Hash,
+			OriginalBranch:  original.Branch,
+			ReplyToRepoURL:  replyTo.RepoURL,
+			ReplyToHash:     replyTo.Hash,
+			ReplyToBranch:   replyTo.Branch,
 		})
 	}
 	return items, nil

@@ -38,7 +38,7 @@ func TestApplyPM_crossRepoClose(t *testing.T) {
 	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
-	if got := pm.GetIssue(issueRef); !got.Success || got.Data.State != pm.StateOpen {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Success || got.Data.State != pm.StateOpen {
 		t.Fatalf("pre-accept: want open (proposal inert under gating), got success=%v state=%q", got.Success, got.Data.State)
 	}
 
@@ -53,7 +53,7 @@ func TestApplyPM_crossRepoClose(t *testing.T) {
 	}
 
 	// Bob's issue now resolves closed via his same-repo mirror.
-	if got := pm.GetIssue(issueRef); !got.Success || got.Data.State != pm.StateClosed {
+	if got := pm.GetIssue(gitmsg.Workspace{}, issueRef); !got.Success || got.Data.State != pm.StateClosed {
 		t.Fatalf("post-accept: want closed, got success=%v state=%q", got.Success, got.Data.State)
 	}
 }
@@ -112,7 +112,7 @@ func TestApplyPM_carryForward(t *testing.T) {
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}
-	got := pm.GetIssue(issueRef)
+	got := pm.GetIssue(gitmsg.Workspace{}, issueRef)
 	if !got.Success || got.Data.State != pm.StateClosed {
 		t.Fatalf("want closed, got success=%v state=%q", got.Success, got.Data.State)
 	}
@@ -137,7 +137,7 @@ func TestApplyRelease(t *testing.T) {
 	if res := release.EditRelease(gitmsg.ReadWorkspace(alice), relRef, release.EditReleaseOptions{Version: &newVersion}); !res.Success {
 		t.Fatalf("EditRelease: %s", res.Error.Message)
 	}
-	if got := release.GetSingleRelease(relRef); !got.Success || got.Data.Version != "1.0.0" {
+	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.0" {
 		t.Fatalf("pre-accept: want version 1.0.0 (proposal inert), got success=%v version=%q", got.Success, got.Data.Version)
 	}
 
@@ -145,7 +145,7 @@ func TestApplyRelease(t *testing.T) {
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success || out.Data.Ext != "release" {
 		t.Fatalf("applyProposal: success=%v ext=%q err=%s", out.Success, out.Data.Ext, out.Error.Message)
 	}
-	if got := release.GetSingleRelease(relRef); !got.Success || got.Data.Version != "1.0.1" {
+	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Version != "1.0.1" {
 		t.Fatalf("post-accept: want version 1.0.1, got success=%v version=%q", got.Success, got.Data.Version)
 	}
 }
@@ -166,7 +166,7 @@ func TestApplyReview_contentEdit(t *testing.T) {
 	if res := review.UpdatePR(gitmsg.ReadWorkspace(alice), prRef, review.UpdatePROptions{Subject: &newTitle}); !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
-	if got := review.GetPR(prRef); !got.Success || got.Data.Subject != "Old title" {
+	if got := review.GetPR(gitmsg.Workspace{}, prRef); !got.Success || got.Data.Subject != "Old title" {
 		t.Fatalf("pre-accept: want \"Old title\" (proposal inert), got success=%v subject=%q", got.Success, got.Data.Subject)
 	}
 
@@ -174,7 +174,7 @@ func TestApplyReview_contentEdit(t *testing.T) {
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success || out.Data.Ext != "review" {
 		t.Fatalf("applyProposal: success=%v ext=%q err=%s (%s)", out.Success, out.Data.Ext, out.Error.Message, out.Error.Code)
 	}
-	if got := review.GetPR(prRef); !got.Success || got.Data.Subject != "New title" {
+	if got := review.GetPR(gitmsg.Workspace{}, prRef); !got.Success || got.Data.Subject != "New title" {
 		t.Fatalf("post-accept: want \"New title\", got success=%v subject=%q", got.Success, got.Data.Subject)
 	}
 }
@@ -295,5 +295,42 @@ func mustGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	if _, err := git.ExecGit(dir, args); err != nil {
 		t.Fatalf("git %v: %v", args, err)
+	}
+}
+
+// TestApply_attributionBranchOfTheLiveRow checks that the reference of the proposal in the attribution of the mirror has the branch of the live row of the proposal, not the text of the user and not a stale row that sorts first.
+func TestApply_attributionBranchOfTheLiveRow(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	_, proposalRef := proposalOf(t, bob, alice, "Crash")
+	proposal := protocol.ParseRef(proposalRef)
+	key := protocol.CommitKey{RepoURL: protocol.NormalizeURL(proposal.Repository), Hash: proposal.Value}
+	live, err := cache.GetCommit(key)
+	if err != nil {
+		t.Fatalf("get proposal: %v", err)
+	}
+	if err := cache.InsertCommits([]cache.Commit{{Hash: live.Hash, RepoURL: live.RepoURL, Branch: "aaa", AuthorName: live.AuthorName, AuthorEmail: live.AuthorEmail, Message: live.Message, Timestamp: live.Timestamp}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if _, err := cache.MarkCommitsStale(live.RepoURL, "aaa", map[string]bool{}); err != nil {
+		t.Fatalf("MarkCommitsStale: %v", err)
+	}
+	out := applyProposal(gitmsg.ReadWorkspace(bob), withBranch(proposalRef, "other"))
+	if !out.Success {
+		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
+	}
+	mirror, err := cache.GetCommit(protocol.CommitKey{RepoURL: out.Data.MirrorRepoURL, Hash: out.Data.MirrorHash})
+	if err != nil {
+		t.Fatalf("get mirror commit: %v", err)
+	}
+	msg := protocol.ParseMessage(mirror.Message)
+	if msg == nil {
+		t.Fatal("mirror message is not a GitMsg")
+	}
+	for _, ref := range msg.References {
+		if r := protocol.ParseRef(ref.Ref); r.Value == proposal.Value && r.Branch != live.Branch {
+			t.Errorf("attribution reference = %q, want the branch %s of the live row", ref.Ref, live.Branch)
+		}
 	}
 }

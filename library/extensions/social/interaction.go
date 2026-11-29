@@ -3,6 +3,7 @@ package social
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -12,17 +13,20 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// resolveItem looks up a social item by ref from cache or workspace.
-func resolveItem(ws gitmsg.Workspace, itemID string) *SocialItem {
+// resolveItem looks up the social item that a write names, by socialItemByRef in the cache, else by the commit of the workspace or the cached commit when the cache has no item; nil when none is found.
+func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 	workdir := ws.Dir
 	parsed := protocol.ParseRef(itemID)
 	if parsed.Value == "" {
-		return nil
+		return nil, nil
 	}
-	// A bare hash and a workspace-relative ref name a commit of the workspace.
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, parsed.Branch)
-	if item, _ := GetSocialItemByRef(gitmsg.ReadWorkspace(workdir), ref); item != nil {
-		return item
+	item, err := socialItemByRef(ws, ref, true)
+	if err == nil {
+		return item, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
 	branch := gitmsg.GetExtBranch(workdir, "social")
 	commit, err := git.GetCommit(workdir, parsed.Value)
@@ -39,7 +43,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) *SocialItem {
 			header = &msg.Header
 		}
 		authorName, authorEmail := protocol.EffectiveAuthor(header, commit.Author, commit.Email)
-		item := &SocialItem{
+		item = &SocialItem{
 			RepoURL:     wsRepoURL,
 			Hash:        commit.Hash,
 			Branch:      branch,
@@ -62,10 +66,10 @@ func resolveItem(ws gitmsg.Workspace, itemID string) *SocialItem {
 				item.OriginalHash = origParsed.Value
 			}
 		}
-		return item
+		return item, nil
 	}
-	item, _ := getCachedCommit(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
-	return item
+	item, _ = getCachedCommit(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}) // a commit that is not in the cache gives nil
+	return item, nil
 }
 
 // CreateCommentOptions configures comment creation.
@@ -125,7 +129,10 @@ func CreateQuote(ws gitmsg.Workspace, targetPostID, content string, opts *Create
 // createInteraction creates a comment, repost, or quote interaction.
 func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPostID, content string, origin *protocol.Origin, labels []string) Result[Post] {
 	workdir := ws.Dir
-	targetItem := resolveItem(ws, targetPostID)
+	targetItem, err := resolveItem(ws, targetPostID)
+	if err != nil {
+		return failure[Post]("NOT_FOUND", err.Error())
+	}
 	if targetItem == nil {
 		return failure[Post]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
@@ -166,7 +173,10 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 			return failure[Post]("INVALID_TARGET", "the target comment has no root post reference")
 		}
 		originalID := protocol.CreateRef(protocol.RefTypeCommit, targetItem.OriginalHash, targetItem.OriginalRepoURL.String, targetItem.OriginalBranch)
-		originalItem := resolveItem(ws, originalID)
+		originalItem, err := resolveItem(ws, originalID)
+		if err != nil {
+			return failure[Post]("NOT_FOUND", err.Error())
+		}
 		if originalItem == nil {
 			return failure[Post]("NOT_FOUND", "root post of the comment thread not found")
 		}
@@ -223,20 +233,20 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 	originalID := fields["original"]
 	replyToID := fields["reply-to"]
 	now := time.Now()
-	originalRepoURL, originalHash, originalBranch := parseSocialRefField(originalID, "", branch)
-	replyToRepoURL, replyToHash, replyToBranch := parseSocialRefField(replyToID, "", branch)
+	original := parseSocialRefField(originalID, "", branch)
+	replyTo := parseSocialRefField(replyToID, "", branch)
 
 	recordSocialCommit(SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
 		Branch:          branch,
 		Type:            string(interactionType),
-		OriginalRepoURL: cache.ToNullString(originalRepoURL),
-		OriginalHash:    originalHash,
-		OriginalBranch:  originalBranch,
-		ReplyToRepoURL:  replyToRepoURL,
-		ReplyToHash:     replyToHash,
-		ReplyToBranch:   replyToBranch,
+		OriginalRepoURL: cache.ToNullString(original.RepoURL),
+		OriginalHash:    original.Hash,
+		OriginalBranch:  original.Branch,
+		ReplyToRepoURL:  replyTo.RepoURL,
+		ReplyToHash:     replyTo.Hash,
+		ReplyToBranch:   replyTo.Branch,
 	}, message, author, now)
 
 	return success(Post{
@@ -311,22 +321,23 @@ func generateRepostContentFromItem(ws gitmsg.Workspace, item *SocialItem) string
 
 // addThreadFields carries an item's original and reply-to onto the edit or retraction that replaces it.
 func addThreadFields(ws gitmsg.Workspace, fields map[string]string, item *SocialItem) {
-	if ref := localItemRef(ws, item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch); ref != "" {
+	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.String, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
 		fields["original"] = ref
 	}
-	if ref := localItemRef(ws, cache.ToNullString(item.ReplyToRepoURL), item.ReplyToHash, item.ReplyToBranch); ref != "" {
+	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.ReplyToRepoURL, Hash: item.ReplyToHash, Branch: item.ReplyToBranch}); ref != "" {
 		fields["reply-to"] = ref
 	}
 }
 
-// localItemRef builds a ref from an item's stored key, relative to the workspace.
-func localItemRef(ws gitmsg.Workspace, repoURL sql.NullString, hash, branch string) string {
-	workspaceURL := ws.RepoURL
-	if !repoURL.Valid || hash == "" {
+// localItemRef builds the text of a stored reference of an item, with no repository when it is the workspace; a reference with no repository or no hash gives "".
+func localItemRef(ws gitmsg.Workspace, ref protocol.ResolvedRef) string {
+	if ref.RepoURL == "" || ref.Hash == "" {
 		return ""
 	}
-	ref := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL.String, branch)
-	return protocol.LocalizeRef(ref, workspaceURL)
+	if ref.RepoURL == ws.RepoURL {
+		ref.RepoURL = ""
+	}
+	return protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 }
 
 // canonicalRef returns the reference of the canonical of a post under the branch of its live row, or under the given branch when it has no row.
@@ -350,7 +361,10 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		return failure[Post]("EMPTY_CONTENT", "post content is empty")
 	}
 
-	targetItem := resolveItem(ws, targetPostID)
+	targetItem, err := resolveItem(ws, targetPostID)
+	if err != nil {
+		return failure[Post]("NOT_FOUND", err.Error())
+	}
 	if targetItem == nil {
 		return failure[Post]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
@@ -437,7 +451,10 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 // RetractPost marks a post as retracted (soft delete).
 func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	workdir := ws.Dir
-	targetItem := resolveItem(ws, targetPostID)
+	targetItem, err := resolveItem(ws, targetPostID)
+	if err != nil {
+		return failure[bool]("NOT_FOUND", err.Error())
+	}
 	if targetItem == nil {
 		return failure[bool]("NOT_FOUND", "target post not found: "+targetPostID)
 	}

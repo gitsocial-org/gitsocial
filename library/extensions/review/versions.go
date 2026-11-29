@@ -37,9 +37,8 @@ type PRVersion struct {
 
 // GetPRVersions retrieves all versions of a PR ordered by timestamp ascending (oldest first).
 func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
-	workspaceURL := ws.RepoURL
 	// The item's own row answers where the pull request lives; no branch is guessed.
-	item, err := GetReviewItemByRef(prRef, workspaceURL)
+	item, err := GetReviewItemByRef(ws, prRef)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result.Err[[]PRVersion]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
 	}
@@ -173,7 +172,7 @@ func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion,
 	// A fork pull request's head commits live in the fork, so both sides resolve there.
 	rd := workdir
 	if !tipsPresent(workdir, from, to) {
-		if pr := GetPR(prRef); pr.Success {
+		if pr := GetPR(ws, prRef); pr.Success {
 			baseRef, headRef := qualifyPRRefs(ws, &pr.Data)
 			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.Workdir != "" {
 				rd = ctx.Workdir
@@ -223,13 +222,13 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	}
 
 	// Get the canonical PR to fetch feedback
-	prRes := GetPR(prRef)
+	prRes := GetPR(ws, prRef)
 	if !prRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](prRes.Error)
 	}
 	pr := prRes.Data
 	trusted := TrustedRepositories(ws)
-	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, protocol.CommitKey{RepoURL: pr.Repository, Hash: extractHashFromID(pr.ID)})
+	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, prKeyOf(pr))
 	if !feedbackRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}
@@ -277,13 +276,4 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 		})
 	}
 	return result.Ok(reviews)
-}
-
-// extractHashFromID extracts the hash portion from a PR ID ref.
-func extractHashFromID(id string) string {
-	parsed := protocol.ParseRef(id)
-	if parsed.Value != "" {
-		return parsed.Value
-	}
-	return id
 }

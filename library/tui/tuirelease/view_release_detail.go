@@ -82,7 +82,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.focusID = state.Router.Location().Param("focusID")
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := release.GetSingleRelease(releaseID)
+		res := release.GetSingleRelease(gitmsg.ReadWorkspace(workdir), releaseID)
 		if !res.Success {
 			return releaseDetailLoadedMsg{}
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // --- Pure function tests ---
@@ -116,7 +117,7 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 	wsURL := "https://github.com/ws/followers"
 	followerURL := "https://github.com/follower/repo"
 	// Insert follower
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "list1", "commit1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: "commit1"}, "list1", time.Now())
 	// Insert a commit so author name can be resolved
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "flw_commit01", RepoURL: followerURL, Branch: "main",
@@ -157,7 +158,7 @@ func TestGetFollowNotifications_unreadOnly(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-unread"
 	followerURL := "https://github.com/fol-unread/repo"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: ""}, "list1", time.Now())
 	// Mark as read
 	_ = notifications.MarkAsRead(followerURL, "follow")
 	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
@@ -174,8 +175,8 @@ func TestFollow_markByKey(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-key"
 	first, second := "https://github.com/fol-key/first", "https://github.com/fol-key/second"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, first, "list1", "", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, second, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: first, Hash: ""}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: second, Hash: ""}, "list1", time.Now())
 	unreadRepos := func() []string {
 		notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
 		if err != nil {
@@ -206,7 +207,7 @@ func TestGetFollowNotifications_noAuthor(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-noauth"
 	followerURL := "https://github.com/fol-noauth/repo"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: ""}, "", time.Now())
 	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +337,7 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertSocialItem() error = %v", err)
 		}
 	}
-	if err := insertFollower(gitmsg.ReadWorkspace(workdir), follower, "list1", "", at); err != nil {
+	if err := insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: follower, Hash: ""}, "list1", at); err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 	items, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -151,7 +152,7 @@ func TestGetReleaseItemByRef(t *testing.T) {
 	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := "https://github.com/test/repo#commit:" + hash + "@gitmsg/release"
-	item, err := GetReleaseItemByRef(refStr, repoURL)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -210,7 +211,7 @@ func TestGetReleaseItems_scanNullError(t *testing.T) {
 
 func TestGetReleaseItemByRef_emptyRef(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetReleaseItemByRef("", "https://github.com/test/repo")
+	_, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: "https://github.com/test/repo"}, "")
 	if err == nil {
 		t.Error("GetReleaseItemByRef() should return error for empty ref")
 	}
@@ -225,7 +226,7 @@ func TestGetReleaseItemByRef_workspaceRelative(t *testing.T) {
 	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
 
 	refStr := "#commit:" + hash + "@" + branch
-	item, err := GetReleaseItemByRef(refStr, repoURL)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -243,7 +244,7 @@ func TestGetReleaseItemByRef_noBranch(t *testing.T) {
 	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
 
 	refStr := repoURL + "#commit:" + hash
-	item, err := GetReleaseItemByRef(refStr, repoURL)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -295,8 +296,8 @@ func TestGetReleases_excludesStaleCommit(t *testing.T) {
 	}
 }
 
-// TestGetReleaseItemByHashPrefix_liveFirst pins invariant 2: a prefix lookup opens the live row of a moved release, and still finds a stale-only one.
-func TestGetReleaseItemByHashPrefix_liveFirst(t *testing.T) {
+// TestGetReleaseItemByRef_liveFirst pins invariant 2: a prefix lookup opens the live row of a moved release, a prefix names it before a stale-only one, and the full hash still finds the stale-only one.
+func TestGetReleaseItemByRef_liveFirst(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/test/prefix-release"
 	const moved, gone = "11fe00000001", "11fe00000002"
@@ -309,16 +310,16 @@ func TestGetReleaseItemByHashPrefix_liveFirst(t *testing.T) {
 	markStale(t, repoURL, moved, "feature/x")
 	markStale(t, repoURL, gone, "feature/x")
 
-	if _, err := GetReleaseItemByHashPrefix("11fe000000"); err == nil {
-		t.Fatal("GetReleaseItemByHashPrefix() accepted a prefix two releases share")
+	if item, err := GetReleaseItemByRef(gitmsg.Workspace{}, "11fe000000"); err != nil || item.Hash != moved || item.Branch != releaseTestBranch {
+		t.Errorf("a prefix of the two = %+v, %v, want the live item before the item with only stale rows", item, err)
 	}
-	item, err := GetReleaseItemByHashPrefix(moved)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{}, moved)
 	if err != nil || item.Branch != releaseTestBranch {
-		t.Errorf("GetReleaseItemByHashPrefix(moved) = %+v, %v, want the live row under %s", item, err, releaseTestBranch)
+		t.Errorf("GetReleaseItemByRef(gitmsg.Workspace{}, moved) = %+v, %v, want the live row under %s", item, err, releaseTestBranch)
 	}
-	item, err = GetReleaseItemByHashPrefix(gone)
+	item, err = GetReleaseItemByRef(gitmsg.Workspace{}, gone)
 	if err != nil || item.Branch != "feature/x" {
-		t.Errorf("GetReleaseItemByHashPrefix(gone) = %+v, %v, want the stale row", item, err)
+		t.Errorf("GetReleaseItemByRef(gitmsg.Workspace{}, gone) = %+v, %v, want the stale row", item, err)
 	}
 }
 

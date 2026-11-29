@@ -20,8 +20,8 @@ type StackEntry struct {
 }
 
 // GetStack reconstructs a stack from any member, root first.
-func GetStack(prRef string) Result[[]StackEntry] {
-	startResult := GetPR(prRef)
+func GetStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
+	startResult := GetPR(ws, prRef)
 	if !startResult.Success {
 		return result.ErrFrom[[]StackEntry](startResult.Error)
 	}
@@ -32,7 +32,7 @@ func GetStack(prRef string) Result[[]StackEntry] {
 	visited := map[string]bool{root.ID: true}
 	for len(root.DependsOn) > 0 {
 		depRef := qualifyRefWithRepo(root.DependsOn[0], root.Repository)
-		depResult := GetPR(depRef)
+		depResult := GetPR(ws, depRef)
 		if !depResult.Success {
 			break
 		}
@@ -113,11 +113,11 @@ func FindPRByHead(repoURL, headRef string) []PullRequest {
 
 // RebaseStack rebases every pull request above the given one, stopping at the first failure.
 func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
-	startResult := GetPR(prRef)
-	if !startResult.Success {
-		return result.ErrFrom[[]PullRequest](startResult.Error)
+	startItem, err := pullRequestItem(ws, prRef, true)
+	if err != nil {
+		return result.Err[[]PullRequest]("NOT_FOUND", err.Error())
 	}
-	start := startResult.Data
+	start := ReviewItemToPullRequest(*startItem)
 	if start.State != PRStateOpen {
 		return result.Err[[]PullRequest]("INVALID_STATE", "cannot rebase stack: pull request is "+string(start.State))
 	}
@@ -162,7 +162,7 @@ func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 
 // SyncStackTips updates base-tip/head-tip for all open PRs in the stack.
 func SyncStackTips(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
-	stackResult := GetStack(prRef)
+	stackResult := GetStack(ws, prRef)
 	if !stackResult.Success {
 		return result.ErrFrom[[]PullRequest](stackResult.Error)
 	}

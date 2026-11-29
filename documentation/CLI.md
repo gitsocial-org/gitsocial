@@ -312,7 +312,7 @@ gitsocial release artifacts latest --json | jq -e '.Current == .Latest' >/dev/nu
 
 References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 
-- `#commit:abc123456789@main` - a commit; a hash prefix (`abc123`) also works when it is not ambiguous
+- `#commit:abc123456789@main` - a commit; a bare hash and a hash prefix (`abc123`) also work. With no repository, a hash of 12 characters names the item of the workspace first, then of a registered fork, then of a followed repository; a shorter prefix must name one item in all repositories ([ARCHITECTURE.md](ARCHITECTURE.md#refs-and-keys))
 - `#branch:main`, `#tag:v1.0.0`
 - `#file:src/auth.go@main`, `#file:src/auth.go@main:L42`, `#file:src/auth.go@main:L42-50`, `#file:src/auth.go@main:v1.0.0`
 - `https://github.com/user/repo#commit:abc123456789@main` - a reference in another repository

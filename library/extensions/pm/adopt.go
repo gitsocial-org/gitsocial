@@ -17,7 +17,7 @@ import (
 func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	existing, err := GetPMItemByRef(issueRef, repoURL)
+	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}

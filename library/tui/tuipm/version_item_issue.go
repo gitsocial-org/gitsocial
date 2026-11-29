@@ -18,9 +18,9 @@ type issueVersionItem struct {
 
 // reconstruct rebuilds the issue (and resolves parent/milestone/sprint) at this version.
 func (i issueVersionItem) reconstruct() (*pm.Issue, *pm.Milestone, *pm.Sprint, *pm.Issue) {
-	repoURL, hash, branch := i.Ref()
+	row := i.Row()
 	msg := &protocol.Message{Header: protocol.Header{Ext: "pm", Fields: i.Version.Fields}}
-	item := pm.MessageToPMItem(msg, repoURL, hash, branch)
+	item := pm.MessageToPMItem(msg, row)
 	item.Content = i.Version.Content
 	item.AuthorName = i.Version.AuthorName
 	item.AuthorEmail = i.Version.AuthorEmail
@@ -29,9 +29,9 @@ func (i issueVersionItem) reconstruct() (*pm.Issue, *pm.Milestone, *pm.Sprint, *
 	issue := pm.PMItemToIssue(item)
 	// Links come from the versioned header fields, not the live pm_links table
 	// (which holds current state plus reverse edges the message never carried).
-	issue.Blocks = pm.ParseRefList(i.Version.Fields["blocks"], repoURL, branch)
-	issue.BlockedBy = pm.ParseRefList(i.Version.Fields["blocked-by"], repoURL, branch)
-	issue.Related = pm.ParseRefList(i.Version.Fields["related"], repoURL, branch)
+	issue.Blocks = pm.ParseRefList(i.Version.Fields["blocks"], row.RepoURL, row.Branch)
+	issue.BlockedBy = pm.ParseRefList(i.Version.Fields["blocked-by"], row.RepoURL, row.Branch)
+	issue.Related = pm.ParseRefList(i.Version.Fields["related"], row.RepoURL, row.Branch)
 	var milestone *pm.Milestone
 	if issue.Milestone != nil {
 		if it, err := pm.GetPMItem(protocol.CommitKey{RepoURL: issue.Milestone.RepoURL, Hash: issue.Milestone.Hash}); err == nil {

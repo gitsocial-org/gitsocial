@@ -276,3 +276,31 @@ func TestTrailerProvider_oneEntryPerTrailer(t *testing.T) {
 		t.Errorf("trailer refs = %d, want 1", len(refs))
 	}
 }
+
+// TestTrailerProcessor_refKey checks that a trailer reference whose hint ParseRef refuses is stored with the repository, the hash and the hint of resolve.RefKey, and one with no hint with the branch of the commit.
+func TestTrailerProcessor_refKey(t *testing.T) {
+	setupTestDB(t)
+	const repoURL, fork = "https://github.com/test/trailers", "https://github.com/test/fork"
+	message := "Fix\n\nCloses: #commit:abc123def456@feature+x\nRefs: " + fork + "#commit:bcd123def456@"
+	TrailerProcessor()(git.Commit{Hash: "fe0123456789", Message: message}, nil, repoURL, "main")
+	got, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT ref_repo_url || ' ' || ref_hash || ' ' || ref_branch FROM core_trailer_refs WHERE hash = ? ORDER BY ref_hash`, "fe0123456789")
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				return nil, err
+			}
+			out = append(out, s)
+		}
+		return out, rows.Err()
+	})
+	want := []string{repoURL + " abc123def456 feature+x", fork + " bcd123def456 main"}
+	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("trailer refs = %q, %v, want %q", got, err, want)
+	}
+}

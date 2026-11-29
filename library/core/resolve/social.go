@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // ThreadMaxDepth caps the depth at which the site shows a reply.
@@ -192,7 +194,9 @@ func Timeline(entries []Entry, items []Item, repoURL string) []TimelineEntry {
 			if k > 0 && action == "" {
 				continue
 			}
-			if action == "closed" && slices.ContainsFunc(merges, func(m Entry) bool { return mergeHidesClose(entries[v], m, hash, repoURL) }) {
+			if action == "closed" && slices.ContainsFunc(merges, func(m Entry) bool {
+				return mergeHidesClose(entries[v], m, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+			}) {
 				continue
 			}
 			out = append(out, TimelineEntry{Item: i, Version: k, Action: action})
@@ -201,8 +205,8 @@ func Timeline(entries []Entry, items []Item, repoURL string) []TimelineEntry {
 	return out
 }
 
-// mergeHidesClose reports whether a merge hides the close of the item of hash: the same display email, the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
-func mergeHidesClose(closed, merged Entry, hash, repoURL string) bool {
+// mergeHidesClose reports whether a merge hides the close of an item: the same display email, the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
+func mergeHidesClose(closed, merged Entry, item protocol.CommitKey) bool {
 	if DisplayAuthor(closed).Email != DisplayAuthor(merged).Email {
 		return false
 	}
@@ -210,6 +214,6 @@ func mergeHidesClose(closed, merged Entry, hash, repoURL string) bool {
 		return false
 	}
 	return slices.ContainsFunc(strings.Split(merged.Fields["closes"], ","), func(ref string) bool {
-		return RefTarget(strings.TrimSpace(ref), repoURL) == hash
+		return RefTarget(strings.TrimSpace(ref), item.RepoURL) == item.Hash
 	})
 }

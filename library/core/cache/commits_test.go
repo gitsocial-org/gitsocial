@@ -481,7 +481,8 @@ func TestReadState_branchFree(t *testing.T) {
 	}
 }
 
-func TestGetCommitOnAnyBranch_prefersLive(t *testing.T) {
+// TestGetCommit_prefersLive checks that a lookup of a commit by repository and hash takes the live row before a stale one.
+func TestGetCommit_prefersLive(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
@@ -494,9 +495,9 @@ func TestGetCommitOnAnyBranch_prefersLive(t *testing.T) {
 	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
-	got, err := GetCommitOnAnyBranch(repoURL, "aaa111111111")
+	got, err := GetCommit(protocol.CommitKey{RepoURL: repoURL, Hash: "aaa111111111"})
 	if err != nil {
-		t.Fatalf("GetCommitOnAnyBranch() error = %v", err)
+		t.Fatalf("GetCommit() error = %v", err)
 	}
 	if got.Branch != "main" {
 		t.Errorf("branch = %q, want the live row under main", got.Branch)
@@ -655,14 +656,12 @@ func TestDetectExtension_liveFirst(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed rows: %v", err)
 	}
-	for _, prefix := range []string{hash, "abcdef12", "ABCDEF12"} {
-		hits, err := DetectExtension(prefix)
-		if err != nil {
-			t.Fatalf("DetectExtension(%s) error = %v", prefix, err)
-		}
-		if len(hits) != 3 || hits[0].Branch != "main" {
-			t.Errorf("DetectExtension(%s) = %+v, want 3 hits with the live row under main first", prefix, hits)
-		}
+	hits, err := DetectExtension(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+	if err != nil {
+		t.Fatalf("DetectExtension() error = %v", err)
+	}
+	if len(hits) != 3 || hits[0].Branch != "main" {
+		t.Errorf("DetectExtension() = %+v, want 3 hits with the live row under main first", hits)
 	}
 }
 

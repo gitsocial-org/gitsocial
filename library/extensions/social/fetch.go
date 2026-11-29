@@ -127,26 +127,20 @@ func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL, branch s
 	}
 }
 
-// parseSocialRefField parses an original or reply-to field with its repo and branch context.
-func parseSocialRefField(fieldValue, repoURL, branch string) (refRepoURL, refHash, refBranch string) {
+// parseSocialRefField parses an original or reply-to field of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else, for a text that RefKey reads as no commit, the value of today.
+func parseSocialRefField(fieldValue, repoURL, branch string) protocol.ResolvedRef {
 	if fieldValue == "" {
-		return "", "", ""
+		return protocol.ResolvedRef{}
 	}
-	// A reference to this repository names its commit by hash, whatever text follows the @ (resolve.RefTarget).
-	if hash := resolve.RefTarget(fieldValue, repoURL); hash != "" {
-		_, value, _ := strings.Cut(fieldValue, "#commit:")
-		_, address, _ := strings.Cut(value, "@")
-		return protocol.NormalizeURL(repoURL), hash, cmp.Or(address, branch)
+	if key, ok := resolve.RefKey(fieldValue, protocol.NormalizeURL(repoURL)); ok {
+		key.Branch = cmp.Or(key.Branch, branch)
+		return key
 	}
 	parsed := protocol.ParseRef(protocol.NormalizeRefWithContext(fieldValue, repoURL, branch))
 	if parsed.Value == "" {
-		return "", "", ""
+		return protocol.ResolvedRef{}
 	}
-	refBranch = parsed.Branch
-	if refBranch == "" {
-		refBranch = branch
-	}
-	return parsed.Repository, parsed.Value, refBranch
+	return protocol.ResolvedRef{RepoURL: parsed.Repository, Hash: parsed.Value, Branch: cmp.Or(parsed.Branch, branch)}
 }
 
 // syncListToCache persists a list and its repositories to the cache database.
@@ -201,7 +195,7 @@ func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir, repoURL, _ str
 				if !found {
 					followedAt = time.Now()
 				}
-				if err := insertFollower(ws, repoURL, listName, commitHash, followedAt); err != nil {
+				if err := insertFollower(ws, protocol.CommitKey{RepoURL: repoURL, Hash: commitHash}, listName, followedAt); err != nil {
 					log.Debug("insert follower failed", "repo", repoURL, "workspace", workspaceURL, "error", err)
 				}
 				return

@@ -127,17 +127,28 @@
 
   // refTarget returns the 12-character hash of the commit of repoURL that a commit reference names: a relative reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the hash has 12 or more lower-case hex characters, and the branch after @ is an address and is not read.
   function refTarget(ref, repoURL) {
+    const key = refKey(ref, repoURL);
+    if (!key) return "";
+    if (!String(ref).startsWith("#")) {
+      const own = normalizeURL(repoURL);
+      if (!own || key.repo !== own) return "";
+    }
+    return key.hash;
+  }
+
+  // refKey returns the commit key that a commit reference of a message of messageRepo names, with the text after @ as its hint: a relative reference names messageRepo, a full reference the identity of its repository part, and the hash rule is that of refTarget; null for a repository part that normalizes to nothing and for each reference that refTarget reads in no repository.
+  function refKey(ref, messageRepo) {
     const s = ref || "";
     const cut = s.indexOf("#");
-    if (cut < 0 || !s.startsWith("commit:", cut + 1)) return "";
-    const hash = s.slice(cut + 8).split("@")[0];
-    if (!/^[0-9a-f]{12,}$/.test(hash)) return "";
-    const repo = s.slice(0, cut);
-    if (repo) {
-      const own = normalizeURL(repoURL);
-      if (!own || normalizeURL(repo) !== own) return "";
-    }
-    return hash.slice(0, 12);
+    if (cut < 0 || !s.startsWith("commit:", cut + 1)) return null;
+    const value = s.slice(cut + 8);
+    const at = value.indexOf("@");
+    const hash = at < 0 ? value : value.slice(0, at);
+    if (!/^[0-9a-f]{12,}$/.test(hash)) return null;
+    const part = s.slice(0, cut);
+    const repo = part ? normalizeURL(part) : (messageRepo || "");
+    if (part && !repo) return null;
+    return { repo, hash: hash.slice(0, 12), hint: at < 0 ? "" : value.slice(at + 1) };
   }
 
   // branchTarget returns the repository identity and the name of the branch that a base or head field of a message of messageRepo names (GITMSG.md 1.3, GITREVIEW.md 1.2): a relative #branch: reference and a bare name with no # name a branch of messageRepo, a full reference names the identity of its repository part; a repository part that normalizes to nothing, another reference type, and a name that is empty or holds a space or a # name none.
@@ -821,7 +832,7 @@
     return q;
   }
 
-  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

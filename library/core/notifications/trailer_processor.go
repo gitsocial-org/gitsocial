@@ -2,12 +2,14 @@
 package notifications
 
 import (
+	"cmp"
 	"database/sql"
 	"log/slog"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // TrailerProcessor returns a commit processor that inserts trailer refs into core_trailer_refs, unnamed to keep notifications below fetch.
@@ -23,13 +25,11 @@ func TrailerProcessor() func(commit git.Commit, msg *protocol.Message, repoURL, 
 		if err := cache.ExecLocked(func(db *sql.DB) error {
 			for _, t := range trailers {
 				// Only commit refs join core_commits, so other ref types would land as dead rows.
-				if protocol.ParseRef(t.Value).Type != protocol.RefTypeCommit {
+				ref, ok := resolve.RefKey(t.Value, repoURL)
+				if !ok {
 					continue
 				}
-				ref := protocol.ResolveRefWithDefaults(t.Value, repoURL, branch)
-				if ref.Hash == "" {
-					continue
-				}
+				ref.Branch = cmp.Or(ref.Branch, branch)
 				if _, err := db.Exec(`
 					INSERT INTO core_trailer_refs (repo_url, hash, branch, ref_repo_url, ref_hash, ref_branch, trailer_key, trailer_value)
 					VALUES (?, ?, ?, ?, ?, ?, ?, ?)

@@ -386,6 +386,7 @@ func (f *issueForm) createIssueFromForm() tea.Cmd {
 	workdir := f.workdir
 	repoURL := f.repoURL
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		opts := pm.CreateIssueOptions{}
 
 		opts.Labels = buildIssueLabelsFromForm(data)
@@ -398,7 +399,7 @@ func (f *issueForm) createIssueFromForm() tea.Cmd {
 		opts.Related = stripLocalRefs(data.Related, repoURL)
 
 		if data.Parent != "" {
-			parent, root, err := pm.DeriveHierarchy(data.Parent, repoURL, "")
+			parent, root, err := pm.DeriveHierarchy(ws, data.Parent, "")
 			if err != nil {
 				return issueCreatedMsg{Err: err}
 			}
@@ -406,7 +407,7 @@ func (f *issueForm) createIssueFromForm() tea.Cmd {
 			opts.Root = root
 		}
 
-		result := pm.CreateIssue(gitmsg.ReadWorkspace(workdir), data.Subject, data.Body, opts)
+		result := pm.CreateIssue(ws, data.Subject, data.Body, opts)
 		if !result.Success {
 			return issueCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -584,9 +585,9 @@ func (v *issueEditFormView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadIssue fetches the issue the form edits.
 func (v *issueEditFormView) loadIssue() tea.Cmd {
-	issueID := v.issueID
+	issueID, workdir := v.issueID, v.workdir
 	return func() tea.Msg {
-		result := pm.GetIssue(issueID)
+		result := pm.GetIssue(gitmsg.ReadWorkspace(workdir), issueID)
 		if !result.Success {
 			return editFormLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

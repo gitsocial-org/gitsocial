@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -39,7 +40,7 @@ func TestProposalAccept(t *testing.T) {
 	f := SetupFixture(t)
 	h := New(t, f.Workdir, f.CacheDir)
 
-	if got := pm.GetIssue(f.IssueID); got.Data.State != pm.StateOpen {
+	if got := pm.GetIssue(gitmsg.Workspace{}, f.IssueID); got.Data.State != pm.StateOpen {
 		t.Fatalf("pre-accept state = %q, want open (a cross-repo edit must stay inert)", got.Data.State)
 	}
 	h.NavigateTo(tuicore.LocPMIssueHistory(f.IssueID))
@@ -53,7 +54,7 @@ func TestProposalAccept(t *testing.T) {
 	if !strings.Contains(out, "Proposal accepted") {
 		t.Errorf("expected \"Proposal accepted\" status, got:\n%s", out)
 	}
-	got := pm.GetIssue(f.IssueID)
+	got := pm.GetIssue(gitmsg.Workspace{}, f.IssueID)
 	if got.Data.State != pm.StateClosed {
 		t.Errorf("post-accept state = %q, want closed", got.Data.State)
 	}
@@ -81,7 +82,7 @@ func TestProposalDecline(t *testing.T) {
 	if !strings.Contains(out, "Proposal declined") {
 		t.Errorf("expected \"Proposal declined\" status, got:\n%s", out)
 	}
-	got := pm.GetIssue(f.IssueID)
+	got := pm.GetIssue(gitmsg.Workspace{}, f.IssueID)
 	if got.Data.State != pm.StateOpen {
 		t.Errorf("post-decline state = %q, want open (a declined edit must not apply)", got.Data.State)
 	}

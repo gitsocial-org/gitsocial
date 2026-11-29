@@ -4,7 +4,6 @@ package pm
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -213,60 +212,28 @@ func GetPMItem(key protocol.CommitKey) (*PMItem, error) {
 	})
 }
 
-// GetPMItemByRef looks up a PM item by a full or workspace-relative ref, or by a bare hash prefix.
-func GetPMItemByRef(refStr string, defaultRepoURL string) (*PMItem, error) {
-	if refStr == "" {
-		return nil, sql.ErrNoRows
-	}
-	if !strings.Contains(refStr, "#") && !strings.Contains(refStr, "://") {
-		if item, err := GetPMItem(protocol.CommitKey{RepoURL: defaultRepoURL, Hash: refStr}); err == nil {
-			return item, nil
-		}
-		return GetPMItemByHashPrefix(refStr, "")
-	}
-	ref := protocol.ResolveRefWithDefaults(refStr, defaultRepoURL, PMBranch)
-	if ref.Hash == "" {
-		return nil, sql.ErrNoRows
-	}
-	return GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash})
+// GetPMItemByRef returns the PM item that a reference from a user names, by gitmsg.UserRef in the standard groups of the workspace.
+func GetPMItemByRef(ws gitmsg.Workspace, refStr string) (*PMItem, error) {
+	return pmItemByRef(ws, refStr, "", false)
 }
 
-// GetPMItemByHashPrefix finds a PM item by hash prefix and type (empty for any), its live row first, refusing a prefix that several items share.
-func GetPMItemByHashPrefix(hashPrefix, itemType string) (*PMItem, error) {
-	hashes, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		cond, args := cache.HashPrefixMatch("hash", hashPrefix)
-		rows, err := db.Query(`SELECT DISTINCT hash FROM pm_items_resolved
-			WHERE `+cond+` AND (? = '' OR type = ?) AND NOT is_edit_commit AND NOT is_retracted
-			LIMIT 2`, append(args, itemType, itemType)...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			var hash string
-			if err := rows.Scan(&hash); err != nil {
-				return nil, err
-			}
-			out = append(out, hash)
-		}
-		return out, rows.Err()
-	})
-	if err != nil {
-		return nil, fmt.Errorf("get pm item by hash prefix: %w", err)
+// pmItemByRef returns the PM item of a type, "" for each, that a reference from a user names; a write stops when one hash is in two repositories of one group.
+func pmItemByRef(ws gitmsg.Workspace, refStr, itemType string, write bool) (*PMItem, error) {
+	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+		return cache.ItemCandidates("pm_items_resolved", "(? = '' OR v.type = ?)", []any{itemType, itemType}, repo, prefix)
 	}
-	if len(hashes) == 0 {
+	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
+	if err != nil {
+		return nil, err
+	}
+	item, err := GetPMItem(key)
+	if err != nil {
+		return nil, err
+	}
+	if itemType != "" && item.Type != itemType {
 		return nil, sql.ErrNoRows
 	}
-	if len(hashes) > 1 {
-		return nil, fmt.Errorf("hash %q is ambiguous between %s and %s: use a longer prefix", hashPrefix, hashes[0], hashes[1])
-	}
-	return cache.QueryLocked(func(db *sql.DB) (*PMItem, error) {
-		query := baseSelectFromView + `
-			WHERE v.hash = ? AND (? = '' OR v.type = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		return scanResolvedRow(db.QueryRow(query, hashes[0], itemType, itemType))
-	})
+	return item, nil
 }
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
@@ -277,10 +244,10 @@ func notFoundMessage(kind, ref string, err error) string {
 	return err.Error()
 }
 
-// ResolveHeaderRef returns the workspace-relative ref a header field stores for a user ref that names a PM item.
-func ResolveHeaderRef(ref, repoURL string) (string, error) {
-	return protocol.HeaderRef(ref, repoURL, func(ref string) (string, error) {
-		item, err := GetPMItemByRef(ref, repoURL)
+// ResolveHeaderRef returns the workspace-relative ref a header field stores for a user ref that names a PM item, read as for a write.
+func ResolveHeaderRef(ws gitmsg.Workspace, ref string) (string, error) {
+	return protocol.HeaderRef(ref, ws.RepoURL, func(ref string) (string, error) {
+		item, err := pmItemByRef(ws, ref, "", true)
 		if err != nil {
 			return "", errors.New(notFoundMessage("item", ref, err))
 		}
@@ -289,10 +256,10 @@ func ResolveHeaderRef(ref, repoURL string) (string, error) {
 }
 
 // ResolveHeaderRefs applies ResolveHeaderRef to each ref of a list field.
-func ResolveHeaderRefs(refs []string, repoURL string) ([]string, error) {
+func ResolveHeaderRefs(ws gitmsg.Workspace, refs []string) ([]string, error) {
 	out := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		resolved, err := ResolveHeaderRef(ref, repoURL)
+		resolved, err := ResolveHeaderRef(ws, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -776,9 +743,8 @@ func parseAssignees(assigneesStr string) []string {
 	return assignees
 }
 
-// MessageToPMItem builds a PMItem from a parsed PM message and its coordinates
-// (pure: reads header fields only, no cache access).
-func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem {
+// MessageToPMItem builds the PMItem of a row from its parsed PM message: each reference field through storedRef.
+func MessageToPMItem(msg *protocol.Message, row cache.RowKey) PMItem {
 	itemType := msg.Header.Fields["type"]
 	if itemType == "" {
 		itemType = string(ItemTypeIssue)
@@ -788,9 +754,9 @@ func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem
 		state = string(StateOpen)
 	}
 	item := PMItem{
-		RepoURL:   repoURL,
-		Hash:      hash,
-		Branch:    branch,
+		RepoURL:   row.RepoURL,
+		Hash:      row.Hash,
+		Branch:    row.Branch,
 		Type:      itemType,
 		State:     state,
 		Assignees: msg.Header.Fields["assignees"],
@@ -800,21 +766,9 @@ func MessageToPMItem(msg *protocol.Message, repoURL, hash, branch string) PMItem
 		Labels:    msg.Header.Fields["labels"],
 	}
 	setRef := func(field string, repo, h, br *string) {
-		parsed := protocol.ParseRef(msg.Header.Fields[field])
-		if parsed.Value == "" {
-			return
+		if ref := storedRef(msg.Header.Fields[field], row.RepoURL, row.Branch); ref.Hash != "" {
+			*repo, *h, *br = ref.RepoURL, ref.Hash, ref.Branch
 		}
-		refRepo := parsed.Repository
-		if refRepo == "" {
-			refRepo = repoURL
-		}
-		refBranch := parsed.Branch
-		if refBranch == "" {
-			refBranch = branch
-		}
-		*repo = refRepo
-		*h = parsed.Value
-		*br = refBranch
 	}
 	setRef("milestone", &item.MilestoneRepoURL, &item.MilestoneHash, &item.MilestoneBranch)
 	setRef("sprint", &item.SprintRepoURL, &item.SprintHash, &item.SprintBranch)

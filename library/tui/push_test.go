@@ -169,12 +169,12 @@ func TestResolveRefLocation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert pm item: %v", err)
 	}
-	got := resolveRefLocation("#commit:"+hash+"@gitmsg/pm", "https://example.com/r")
-	want := tuicore.LocPMIssueDetail(hash)
+	got := resolveRefLocation("#commit:"+hash+"@gitmsg/pm", gitmsg.Workspace{RepoURL: "https://example.com/r"})
+	want := tuicore.LocPMIssueDetail("https://example.com/r#commit:" + hash + "@gitmsg/pm")
 	if got.Path != want.Path || got.Param("issueID") != want.Param("issueID") {
 		t.Errorf("resolveRefLocation = %+v, want %+v", got, want)
 	}
-	branch := resolveRefLocation("#branch:feature/x", "https://example.com/r")
+	branch := resolveRefLocation("#branch:feature/x", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	wantBranch := tuicore.LocRepository("", "feature/x")
 	if branch.Path != wantBranch.Path || branch.Param("url") != "" || branch.Param("branch") != "feature/x" {
 		t.Errorf("branch ref = %+v, want the workspace Repository view on the branch %+v", branch, wantBranch)
@@ -182,31 +182,31 @@ func TestResolveRefLocation(t *testing.T) {
 	if err := cache.InsertRepository(cache.Repository{URL: "https://example.com/other", Branch: "main"}); err != nil {
 		t.Fatalf("InsertRepository: %v", err)
 	}
-	remote := resolveRefLocation("https://example.com/other#branch:main", "https://example.com/r")
+	remote := resolveRefLocation("https://example.com/other#branch:main", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if remote.Param("url") != "https://example.com/other" || remote.Param("branch") != "main" {
 		t.Errorf("remote branch ref = %+v, want the Repository view of that repository on main", remote)
 	}
-	uncached := resolveRefLocation("https://example.com/nowhere#branch:main", "https://example.com/r")
+	uncached := resolveRefLocation("https://example.com/nowhere#branch:main", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if uncached.Path != "https://example.com/nowhere#branch:main" {
 		t.Errorf("ref of an uncached repository = %+v, want the url as an external link", uncached)
 	}
-	forge := resolveRefLocation("https://github.com/nobody/repo#commit:0123456789ab", "https://example.com/r")
+	forge := resolveRefLocation("https://github.com/nobody/repo#commit:0123456789ab", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if forge.Path != "https://github.com/nobody/repo/commit/0123456789ab" {
 		t.Errorf("commit ref of an uncached forge repository = %+v, want the forge commit page", forge)
 	}
-	list := resolveRefLocation("#list:reading", "https://example.com/r")
+	list := resolveRefLocation("#list:reading", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if list.Path != "/social/list" || list.Param("listID") != "reading" || list.Param("owner") != "" {
 		t.Errorf("list ref = %+v, want the workspace list", list)
 	}
-	ownedList := resolveRefLocation("https://example.com/other#list:reading", "https://example.com/r")
+	ownedList := resolveRefLocation("https://example.com/other#list:reading", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if ownedList.Path != "/social/list" || ownedList.Param("listID") != "reading" || ownedList.Param("owner") != "https://example.com/other" {
 		t.Errorf("list ref of another repository = %+v, want that repository's list", ownedList)
 	}
-	file := resolveRefLocation("#file:src/auth.go@main:L42-50", "https://example.com/r")
+	file := resolveRefLocation("#file:src/auth.go@main:L42-50", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if file.Path != "/social/repository/code" || file.Param("url") != "" || file.Param("branch") != "main" || file.Param("path") != "src/auth.go" || file.Param("line") != "42" || file.Param("lineEnd") != "50" {
 		t.Errorf("file ref = %+v, want the Code view on main at src/auth.go lines 42-50", file)
 	}
-	atTag := resolveRefLocation("https://example.com/other#file:README.md@main:v1.0.0", "https://example.com/r")
+	atTag := resolveRefLocation("https://example.com/other#file:README.md@main:v1.0.0", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if atTag.Param("url") != "https://example.com/other" || atTag.Param("branch") != "v1.0.0" || atTag.Param("path") != "README.md" || atTag.Param("line") != "" {
 		t.Errorf("file ref at a tag = %+v, want the Code view of that repository at v1.0.0", atTag)
 	}
@@ -217,7 +217,7 @@ func TestResolveRefLocation(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
-	post := resolveRefLocation("#commit:"+code, "https://example.com/r")
+	post := resolveRefLocation("#commit:"+code, gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	wantPost := tuicore.LocDetail("https://example.com/r#commit:" + code + "@feature/x")
 	if post.Path != wantPost.Path || post.Param("postID") != wantPost.Param("postID") {
 		t.Errorf("cached commit = %+v, want %+v", post, wantPost)
@@ -237,7 +237,7 @@ func TestResolveRefLocation(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark the old row stale: %v", err)
 	}
-	live := resolveRefLocation("#commit:"+moved+"@feature/y", "https://example.com/r")
+	live := resolveRefLocation("#commit:"+moved+"@feature/y", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	wantLive := tuicore.LocDetail("https://example.com/r#commit:" + moved + "@main")
 	if live.Path != wantLive.Path || live.Param("postID") != wantLive.Param("postID") {
 		t.Errorf("ref with the old branch = %+v, want the live row %+v", live, wantLive)
@@ -262,13 +262,13 @@ func TestResolveRefLocation(t *testing.T) {
 		"https://example.com/fork#commit:" + shared:     "https://example.com/fork",
 		"https://example.com/r#commit:" + shared + "@x": "https://example.com/r",
 	} {
-		got := resolveRefLocation(ref, "https://example.com/r")
+		got := resolveRefLocation(ref, gitmsg.Workspace{RepoURL: "https://example.com/r"})
 		want := tuicore.LocDetail(repo + "#commit:" + shared + "@gitmsg/social")
 		if got.Path != want.Path || got.Param("postID") != want.Param("postID") {
 			t.Errorf("resolveRefLocation(%s) = %+v, want the item of %s", ref, got, repo)
 		}
 	}
-	miss := resolveRefLocation("#commit:0123456789ab", "https://example.com/r")
+	miss := resolveRefLocation("#commit:0123456789ab", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if miss.Path != tuicore.LocCommitDiff("0123456789ab").Path {
 		t.Errorf("unknown hash = %+v, want the commit diff view", miss)
 	}
@@ -281,10 +281,10 @@ func TestResolveRefLocation(t *testing.T) {
 			t.Fatalf("InsertReleaseItem: %v", err)
 		}
 	}
-	if own := resolveRefLocation("https://example.com/other#tag:v3.0.0", "https://example.com/r"); own.Path != tuicore.LocReleaseDetail("7a9212345678").Path || own.Param("releaseID") != tuicore.LocReleaseDetail("7a9212345678").Param("releaseID") {
+	if own := resolveRefLocation("https://example.com/other#tag:v3.0.0", gitmsg.Workspace{RepoURL: "https://example.com/r"}); own.Path != tuicore.LocReleaseDetail("").Path || own.Param("releaseID") != "https://example.com/other#commit:7a9212345678@gitmsg/release" {
 		t.Errorf("tag ref of a release of that repository = %+v, want its release", own)
 	}
-	if other := resolveRefLocation("https://example.com/other#tag:v2.0.0", "https://example.com/r"); other.Path != tuicore.LocCommitDiff("refs/tags/v2.0.0").Path {
+	if other := resolveRefLocation("https://example.com/other#tag:v2.0.0", gitmsg.Workspace{RepoURL: "https://example.com/r"}); other.Path != tuicore.LocCommitDiff("refs/tags/v2.0.0").Path {
 		t.Errorf("tag ref of another repository = %+v, want the tag, not the release of the workspace", other)
 	}
 }
