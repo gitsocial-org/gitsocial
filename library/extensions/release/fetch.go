@@ -7,11 +7,11 @@ import (
 )
 
 // FetchRepository fetches release data from a remote repository.
-func FetchRepository(cacheDir, repoURL, branch string) fetch.Result {
+func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string) fetch.Result {
 	if branch == "" {
 		branch = ReleaseBranch
 	}
-	return fetch.FetchRepository(gitmsg.Workspace{}, cacheDir, repoURL, branch, Processors(), nil)
+	return fetch.FetchRepository(ws, cacheDir, repoURL, branch, Processors(), nil)
 }
 
 // Processors returns the commit processors for the release extension.

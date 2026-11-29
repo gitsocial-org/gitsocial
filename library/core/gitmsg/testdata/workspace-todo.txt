@@ -114,9 +114,6 @@
 6 library/import.WriteMapping time.Now
 8 library/core/search.Search gitmsg.Workspace{}
 8 library/extensions/memo.GCSessionsOlderThan gitmsg.Workspace{}
-8 library/extensions/pm.FetchRepository gitmsg.Workspace{}
-8 library/extensions/release.FetchRepository gitmsg.Workspace{}
-8 library/extensions/review.FetchRepository gitmsg.Workspace{}
 8 library/tui/tuimemo.memoDetailView.Activate gitmsg.Workspace{} x2
 8 library/tui/tuireview.interdiffView.Activate gitmsg.Workspace{}
 8 library/tui/tuireview.loadPRHistory gitmsg.Workspace{}

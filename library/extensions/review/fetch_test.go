@@ -32,7 +32,7 @@ func TestFetchRepository_error(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	res := FetchRepository(cacheDir, "file:///nonexistent/path/repo", "gitmsg/review")
+	res := FetchRepository(gitmsg.Workspace{}, cacheDir, "file:///nonexistent/path/repo", "gitmsg/review")
 	if res.Success {
 		t.Error("FetchRepository() should fail for non-existent repo")
 	}
@@ -49,7 +49,7 @@ func TestFetchRepository_defaultBranch(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	res := FetchRepository(cacheDir, "file:///nonexistent/path/repo", "")
+	res := FetchRepository(gitmsg.Workspace{}, cacheDir, "file:///nonexistent/path/repo", "")
 	if res.Success {
 		t.Error("FetchRepository() should fail for non-existent repo")
 	}
@@ -73,7 +73,7 @@ func TestFetchRepository_success(t *testing.T) {
 	git.ExecGit(bareDir, []string{"init", "--bare"})
 	git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/review"})
 
-	res := FetchRepository(cacheDir, bareDir, "gitmsg/review")
+	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, bareDir, "gitmsg/review")
 	if !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}

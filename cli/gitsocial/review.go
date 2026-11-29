@@ -273,7 +273,7 @@ func newReviewPRListCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if repoURL != "" {
-				fetchResult := review.FetchRepository(cfg.CacheDir, repoURL, branch)
+				fetchResult := review.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)

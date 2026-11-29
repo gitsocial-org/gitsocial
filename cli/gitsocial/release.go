@@ -230,8 +230,9 @@ func newReleaseListCmd() *cobra.Command {
 		Short: "List releases",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if repoURL != "" {
-				fetchResult := release.FetchRepository(cfg.CacheDir, repoURL, branch)
+				fetchResult := release.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -240,7 +241,7 @@ func newReleaseListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
 			}

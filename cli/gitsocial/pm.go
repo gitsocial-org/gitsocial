@@ -229,7 +229,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 			cfg := GetConfig(cmd)
 			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -826,9 +826,10 @@ func newPMMilestoneListCmd() *cobra.Command {
 		Short: "List milestones",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			listRepo := repoURL
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -837,7 +838,6 @@ func newPMMilestoneListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
@@ -1236,9 +1236,10 @@ func newPMSprintListCmd() *cobra.Command {
 		Short: "List sprints",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			listRepo := repoURL
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -1247,7 +1248,6 @@ func newPMSprintListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
