@@ -126,7 +126,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, rel)
 		}
-		printReleaseDetails(cmd.OutOrStdout(), rel)
+		printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, rel)
 		return true, nil
 	case "social":
 		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: workspaceURL}, hit.RepoURL, hit.Hash, hit.Branch)
@@ -180,7 +180,7 @@ func showRelease(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
 	if cfg.JSONOutput {
 		return true, PrintJSON(cmd, relResult.Data)
 	}
-	printReleaseDetails(cmd.OutOrStdout(), relResult.Data)
+	printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, relResult.Data)
 	return true, nil
 }
 

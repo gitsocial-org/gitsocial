@@ -717,7 +717,6 @@
 6 library/import.updateSocial time.Now
 8 cli/gitsocial.newMemoSessionCmd gitmsg.Workspace{} x2
 8 cli/gitsocial.newSocialFollowersCmd gitmsg.Workspace{}
-8 cli/gitsocial.printReleaseDetails gitmsg.Workspace{}
 8 cli/gitsocial.showByExtension gitmsg.Workspace{}
 8 cli/gitsocial.showSocial gitmsg.Workspace{}
 8 cli/gitsocial.tierRepoURLs gitmsg.Workspace{} x2

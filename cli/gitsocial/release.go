@@ -199,7 +199,7 @@ func newReleaseCreateCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Release created")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printReleaseDetails(cmd.OutOrStdout(), result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
 			}
 			return nil
 		},
@@ -298,7 +298,7 @@ func newReleaseShowCmd() *cobra.Command {
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
 			} else {
-				printReleaseDetails(cmd.OutOrStdout(), result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
 			}
 			return nil
 		},
@@ -380,7 +380,7 @@ func newReleaseEditCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Release updated")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printReleaseDetails(cmd.OutOrStdout(), result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
 			}
 			return nil
 		},
@@ -604,8 +604,8 @@ func printReleaseLine(out io.Writer, rel release.Release) {
 	fmt.Fprintf(out, "%s %s  %s  %s\n", icon, versionStr, rel.Subject, dateStr)
 }
 
-// printReleaseDetails prints a release's fields and body.
-func printReleaseDetails(out io.Writer, rel release.Release) {
+// printReleaseDetails prints a release's fields and body, with the SBOM summary read in workdir.
+func printReleaseDetails(out io.Writer, workdir string, rel release.Release) {
 	fmt.Fprintf(out, "Release: %s\n", rel.ID)
 
 	if rel.Version != "" {
@@ -642,7 +642,7 @@ func printReleaseDetails(out io.Writer, rel release.Release) {
 			if repoURL == "" {
 				repoURL = "."
 			}
-			if summary, err := release.GetSBOMSummary(gitmsg.Workspace{Dir: "."}, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL); err == nil {
+			if summary, err := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL); err == nil {
 				sbomLine += fmt.Sprintf(" (%s) · %d packages", summary.Format, summary.Packages)
 				fmt.Fprintf(out, "SBOM: %s\n", sbomLine)
 				if summary.Generator != "" {

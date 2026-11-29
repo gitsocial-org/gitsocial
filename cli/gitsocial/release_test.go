@@ -147,3 +147,23 @@ func TestReleaseArtifactsLatest_command(t *testing.T) {
 	}
 	wantFile("3.0.0\n")
 }
+
+// TestReleaseShow_sbomOfTheWorkdir: release show and show read the SBOM summary in the workdir of -C, with the process directory outside it, on a cache with no summary.
+func TestReleaseShow_sbomOfTheWorkdir(t *testing.T) {
+	dir := initCLITestRepo(t)
+	mustRunCLI(t, dir, t.TempDir(), "release", "init")
+	sbom := filepath.Join(t.TempDir(), "sbom.spdx.json")
+	if err := os.WriteFile(sbom, []byte(`{"spdxVersion": "SPDX-2.3", "packages": [{"name": "libfoo", "licenseConcluded": "MIT"}, {"name": "libbar", "licenseConcluded": "MIT"}]}`), 0o644); err != nil {
+		t.Fatalf("write sbom: %v", err)
+	}
+	mustRunCLI(t, dir, t.TempDir(), "release", "artifacts", "record", "9.8.7", sbom)
+	id := createdID(t, dir, t.TempDir(), "release", "create", "Release 9.8.7", "--version", "9.8.7", "--sbom", "sbom.spdx.json")
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"release", "show", id}, {"show", id}} {
+		cacheDir := t.TempDir()
+		mustRunCLI(t, dir, cacheDir, "release", "list")
+		if out := mustRunCLI(t, dir, cacheDir, args...); !strings.Contains(out, "SBOM: sbom.spdx.json (SPDX-2.3) · 2 packages") {
+			t.Errorf("%v: stdout = %q, want the SBOM summary of the workdir", args, out)
+		}
+	}
+}
