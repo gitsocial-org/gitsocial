@@ -288,16 +288,21 @@ type PMQuery struct {
 	SortOrder string // Sort order (asc, desc)
 }
 
-// GetPMItems queries PM items with filtering and pagination.
-func GetPMItems(q PMQuery) ([]PMItem, error) {
+// GetPMItems queries PM items with filtering and pagination; the filter string is read with the date of the workspace value.
+func GetPMItems(ws gitmsg.Workspace, q PMQuery) ([]PMItem, error) {
+	var parsed Query
+	if q.FilterStr != "" {
+		parsed = ParseQuery(ws, q.FilterStr)
+	}
+	return pmItems(q, parsed)
+}
+
+// pmItems queries PM items with filtering and pagination, with the filter string of q already parsed.
+func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		var args []interface{}
 		var where []string
-
-		// Parse filter string if provided
-		var parsed Query
 		if q.FilterStr != "" {
-			parsed = ParseQuery(q.FilterStr)
 			filterWhere, filterArgs := parsed.BuildWhereClause()
 			if filterWhere != "" {
 				where = append(where, filterWhere)
@@ -427,7 +432,7 @@ func stateCondition(states []string) (string, []interface{}) {
 }
 
 // GetPMItemsCount returns the total count of items matching the query (ignoring Limit/Cursor/Offset).
-func GetPMItemsCount(q PMQuery) (int, error) {
+func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
 	q.Limit = 0
 	q.Cursor = ""
 	q.Offset = 0
@@ -435,7 +440,7 @@ func GetPMItemsCount(q PMQuery) (int, error) {
 		var args []interface{}
 		var where []string
 		if q.FilterStr != "" {
-			parsed := ParseQuery(q.FilterStr)
+			parsed := ParseQuery(ws, q.FilterStr)
 			filterWhere, filterArgs := parsed.BuildWhereClause()
 			if filterWhere != "" {
 				where = append(where, filterWhere)
@@ -491,7 +496,7 @@ func GetIssues(repoURL, branch string, states []string, cursor string, limit int
 		Cursor:  cursor,
 		Limit:   limit,
 	}
-	items, err := GetPMItems(q)
+	items, err := pmItems(q, Query{})
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
@@ -509,7 +514,7 @@ func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 	q.Types = []string{string(ItemTypeIssue)}
 	q.RepoURL = ""
 	q.RepoURLs = append([]string{workspaceURL}, forkURLs...)
-	items, err := GetPMItems(q)
+	items, err := GetPMItems(ws, q)
 	if err != nil {
 		return nil, err
 	}
@@ -564,7 +569,7 @@ func GetMilestones(repoURL, branch string, states []string, cursor string, limit
 		Cursor:  cursor,
 		Limit:   limit,
 	}
-	items, err := GetPMItems(q)
+	items, err := pmItems(q, Query{})
 	if err != nil {
 		return result.Err[[]Milestone]("QUERY_FAILED", err.Error())
 	}
@@ -589,7 +594,7 @@ func GetSprints(repoURL, branch string, states []string, cursor string, limit in
 		SortField: "start",
 		SortOrder: "desc",
 	}
-	items, err := GetPMItems(q)
+	items, err := pmItems(q, Query{})
 	if err != nil {
 		return result.Err[[]Sprint]("QUERY_FAILED", err.Error())
 	}
@@ -648,7 +653,7 @@ func memberProgress(field string) progressCounts {
 func memberIssues(ref, field string, states []string) ([]Issue, error) {
 	parsed := protocol.ParseRef(ref)
 	q := PMQuery{Types: []string{string(ItemTypeIssue)}, States: states, RepoURL: parsed.Repository, Limit: 1000}
-	items, err := GetPMItems(q)
+	items, err := pmItems(q, Query{})
 	if err != nil {
 		return nil, err
 	}

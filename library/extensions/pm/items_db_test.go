@@ -107,7 +107,7 @@ func TestGetPMItems_filterByType(t *testing.T) {
 		}
 	}
 
-	items, err := GetPMItems(PMQuery{Types: []string{"issue"}, RepoURL: repoURL, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, RepoURL: repoURL, Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -134,7 +134,7 @@ func TestGetPMItems_filterByState(t *testing.T) {
 		}
 	}
 
-	items, err := GetPMItems(PMQuery{Types: []string{"issue"}, States: []string{"open"}, RepoURL: repoURL, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, States: []string{"open"}, RepoURL: repoURL, Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -153,7 +153,7 @@ func TestGetPMItems_filterByRepo(t *testing.T) {
 	InsertPMItem(PMItem{RepoURL: repo1, Hash: "r1hash123456", Branch: branch, Type: "issue", State: "open"})
 	InsertPMItem(PMItem{RepoURL: repo2, Hash: "r2hash123456", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(PMQuery{RepoURL: repo1, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo1, Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -172,7 +172,7 @@ func TestGetPMItems_limit(t *testing.T) {
 		InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
 	}
 
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -242,7 +242,7 @@ func TestGetPMItems_filterStr(t *testing.T) {
 	insertPMTestCommitWithLabels(t, "filt_2345678", "priority/low")
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "filt_2345678", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, FilterStr: "priority:high"})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, FilterStr: "priority:high"})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -268,7 +268,7 @@ func TestGetPMItems_sinceUntil(t *testing.T) {
 
 	since := time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)
 	until := time.Date(2025, 10, 20, 0, 0, 0, 0, time.UTC)
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Since: &since, Until: &until})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Since: &since, Until: &until})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -277,7 +277,7 @@ func TestGetPMItems_sinceUntil(t *testing.T) {
 	}
 
 	before := time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC)
-	items2, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Until: &before})
+	items2, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Until: &before})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -295,7 +295,7 @@ func TestGetPMItems_offset(t *testing.T) {
 		insertPMTestCommit(t, repoURL, hash)
 		InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
 	}
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2, Offset: 1})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2, Offset: 1})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -313,7 +313,7 @@ func TestGetPMItems_labelsFilter(t *testing.T) {
 	insertPMTestCommitWithLabels(t, "lbl2_1234567", "priority/low")
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "lbl2_1234567", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Labels: []string{"kind/bug"}})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Labels: []string{"kind/bug"}})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -333,7 +333,7 @@ func TestGetPMItems_assigneeFilter(t *testing.T) {
 	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "asn2_1234567", Branch: branch, Type: "issue", State: "open",
 		Assignees: "bob@test.com"})
 
-	items, err := GetPMItems(PMQuery{RepoURL: repoURL, Branch: branch, Assignee: "alice@test.com"})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Assignee: "alice@test.com"})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -452,14 +452,14 @@ func TestGetPMItems_excludesStaleCommit(t *testing.T) {
 	markStale(t, repoURL, "5a1e00000002", pmTestBranch)
 
 	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
-	items, err := GetPMItems(q)
+	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
 	if len(items) != 1 || items[0].Hash != "5a1e00000001" {
 		t.Errorf("GetPMItems() = %d items, want the one live issue", len(items))
 	}
-	if count, err := GetPMItemsCount(q); err != nil || count != 1 {
+	if count, err := GetPMItemsCount(gitmsg.Workspace{}, q); err != nil || count != 1 {
 		t.Errorf("GetPMItemsCount() = %d, %v, want 1", count, err)
 	}
 }
@@ -489,14 +489,14 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: "ac7100000002", Branch: pmTestBranch}})
 
 	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
-	items, err := GetPMItems(q)
+	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
 	if len(items) != 1 || items[0].Hash != "ac7100000001" || items[0].State != "closed" {
 		t.Errorf("GetPMItems() = %+v, want the one issue, closed, and no row for the edit", items)
 	}
-	if count, err := GetPMItemsCount(q); err != nil || count != 1 {
+	if count, err := GetPMItemsCount(gitmsg.Workspace{}, q); err != nil || count != 1 {
 		t.Errorf("GetPMItemsCount() = %d, %v, want 1", count, err)
 	}
 }
@@ -524,14 +524,14 @@ func TestGetPMItems_excludesOrphanEdit(t *testing.T) {
 		}
 	}
 	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
-	items, err := GetPMItems(q)
+	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
 	if len(items) != 1 || items[0].Hash != "0a7100000001" {
 		t.Errorf("GetPMItems() = %+v, want only the issue with no edits field", items)
 	}
-	if count, err := GetPMItemsCount(q); err != nil || count != 1 {
+	if count, err := GetPMItemsCount(gitmsg.Workspace{}, q); err != nil || count != 1 {
 		t.Errorf("GetPMItemsCount() = %d, %v, want 1", count, err)
 	}
 }

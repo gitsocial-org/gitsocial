@@ -109,7 +109,6 @@
 6 library/extensions/memo.FormatAge time.Since
 6 library/extensions/memo.GCSessionsOlderThan time.Now
 6 library/extensions/memo.generateSessionID time.Now
-6 library/extensions/pm.parseDateValue time.Now
 6 library/extensions/social.CacheExternalRepoLists time.Now
 6 library/extensions/social.CurrentYearMonth time.Now
 6 library/extensions/social.InitialFetchMonths time.Now

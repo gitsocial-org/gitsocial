@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
@@ -37,8 +38,8 @@ var knownFields = map[string]bool{
 	"root":      true,
 }
 
-// ParseQuery parses a filter string into a Query struct.
-func ParseQuery(input string) Query {
+// ParseQuery parses a filter string into a Query struct; a relative due word takes the UTC date of the workspace value.
+func ParseQuery(ws gitmsg.Workspace, input string) Query {
 	q := Query{
 		SortField: "created",
 		SortOrder: "desc",
@@ -62,7 +63,7 @@ func ParseQuery(input string) Query {
 			continue
 		}
 
-		filter := parseFilterToken(token)
+		filter := parseFilterToken(ws, token)
 		if filter != nil {
 			q.Filters = append(q.Filters, *filter)
 		}
@@ -72,7 +73,7 @@ func ParseQuery(input string) Query {
 }
 
 // parseFilterToken parses a single filter token like "state:open" or "-kind:chore".
-func parseFilterToken(token string) *Filter {
+func parseFilterToken(ws gitmsg.Workspace, token string) *Filter {
 	negate := false
 	if strings.HasPrefix(token, "-") {
 		negate = true
@@ -103,35 +104,28 @@ func parseFilterToken(token string) *Filter {
 
 	// Parse date operators for due field
 	if field == "due" {
-		filter.Operator, filter.Value = parseDateValue(value)
+		filter.Operator, filter.Value = parseDateValue(ws, value)
 	}
 
 	return filter
 }
 
-// parseDateValue handles special date values like "today", "overdue", "week", "7d".
-func parseDateValue(value string) (operator, resolved string) {
-	today := time.Now().Format("2006-01-02")
-
+// parseDateValue handles special date values like "today", "overdue", "week", "7d", with the UTC date of the workspace value.
+func parseDateValue(ws gitmsg.Workspace, value string) (operator, resolved string) {
+	day, _ := time.Parse(time.DateOnly, ws.Today) // a value with no date gives the zero day
 	switch value {
 	case "today":
-		return "eq", today
+		return "eq", ws.Today
 	case "overdue":
-		return "lt", today
+		return "lt", ws.Today
 	case "week":
-		// Due within this week (next 7 days)
-		weekEnd := time.Now().AddDate(0, 0, 7).Format("2006-01-02")
-		return "lte", weekEnd
+		return "lte", day.AddDate(0, 0, 7).Format(time.DateOnly)
 	default:
-		// Check for relative format like "7d"
 		if strings.HasSuffix(value, "d") {
-			daysStr := strings.TrimSuffix(value, "d")
-			if days := parseInt(daysStr); days > 0 {
-				target := time.Now().AddDate(0, 0, days).Format("2006-01-02")
-				return "lte", target
+			if days := parseInt(strings.TrimSuffix(value, "d")); days > 0 {
+				return "lte", day.AddDate(0, 0, days).Format(time.DateOnly)
 			}
 		}
-		// Exact date
 		return "eq", value
 	}
 }

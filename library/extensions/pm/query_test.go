@@ -4,10 +4,13 @@ package pm
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestParseQuery_empty(t *testing.T) {
-	q := ParseQuery("")
+	q := ParseQuery(gitmsg.Workspace{}, "")
 	if len(q.Filters) != 0 {
 		t.Errorf("ParseQuery('') filters = %d, want 0", len(q.Filters))
 	}
@@ -20,7 +23,7 @@ func TestParseQuery_empty(t *testing.T) {
 }
 
 func TestParseQuery_singleFilter(t *testing.T) {
-	q := ParseQuery("state:open")
+	q := ParseQuery(gitmsg.Workspace{}, "state:open")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -36,7 +39,7 @@ func TestParseQuery_singleFilter(t *testing.T) {
 }
 
 func TestParseQuery_multipleFilters(t *testing.T) {
-	q := ParseQuery("state:open priority:high")
+	q := ParseQuery(gitmsg.Workspace{}, "state:open priority:high")
 	if len(q.Filters) != 2 {
 		t.Fatalf("len(filters) = %d, want 2", len(q.Filters))
 	}
@@ -49,7 +52,7 @@ func TestParseQuery_multipleFilters(t *testing.T) {
 }
 
 func TestParseQuery_negatedFilter(t *testing.T) {
-	q := ParseQuery("-kind:chore")
+	q := ParseQuery(gitmsg.Workspace{}, "-kind:chore")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -62,7 +65,7 @@ func TestParseQuery_negatedFilter(t *testing.T) {
 }
 
 func TestParseQuery_textSearch(t *testing.T) {
-	q := ParseQuery(`state:open "fix login"`)
+	q := ParseQuery(gitmsg.Workspace{}, `state:open "fix login"`)
 	if q.TextSearch != "fix login" {
 		t.Errorf("TextSearch = %q, want %q", q.TextSearch, "fix login")
 	}
@@ -72,7 +75,7 @@ func TestParseQuery_textSearch(t *testing.T) {
 }
 
 func TestParseQuery_dueToday(t *testing.T) {
-	q := ParseQuery("due:today")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:today")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -85,8 +88,55 @@ func TestParseQuery_dueToday(t *testing.T) {
 	}
 }
 
+// dueWorkspace returns a workspace value whose time is now.
+func dueWorkspace(now time.Time) gitmsg.Workspace {
+	return gitmsg.Workspace{Now: now, Today: now.UTC().Format(time.DateOnly)}
+}
+
+// TestParseQuery_dueUsesTheDateOfTheWorkspace: today, overdue, week and Nd take the UTC date of the value, not the local date of the process.
+func TestParseQuery_dueUsesTheDateOfTheWorkspace(t *testing.T) {
+	local := time.Local
+	t.Cleanup(func() { time.Local = local })
+	check := func(t *testing.T, ws gitmsg.Workspace) {
+		t.Helper()
+		day, err := time.Parse(time.DateOnly, ws.Today)
+		if err != nil {
+			t.Fatalf("parse %q: %v", ws.Today, err)
+		}
+		after := func(days int) string { return day.AddDate(0, 0, days).Format(time.DateOnly) }
+		for word, want := range map[string][2]string{
+			"today":   {"eq", ws.Today},
+			"overdue": {"lt", ws.Today},
+			"week":    {"lte", after(7)},
+			"3d":      {"lte", after(3)},
+		} {
+			q := ParseQuery(ws, "due:"+word)
+			if len(q.Filters) != 1 || q.Filters[0].Operator != want[0] || q.Filters[0].Value != want[1] {
+				t.Errorf("ParseQuery(due:%s) = %+v, want %s %s (local date %s)", word, q.Filters, want[0], want[1], time.Now().Format(time.DateOnly))
+			}
+		}
+	}
+	t.Run("the clock of the process in a zone with another date", func(t *testing.T) {
+		now := time.Now()
+		offset := 14 * 3600
+		if now.UTC().Hour() < 10 {
+			offset = -12 * 3600
+		}
+		time.Local = time.FixedZone("other date", offset)
+		ws := dueWorkspace(now)
+		if now.In(time.Local).Format(time.DateOnly) == ws.Today {
+			t.Fatalf("the local date %s is the UTC date", ws.Today)
+		}
+		check(t, ws)
+	})
+	t.Run("an instant near midnight UTC", func(t *testing.T) {
+		time.Local = time.FixedZone("ahead", 3*3600)
+		check(t, dueWorkspace(time.Date(2026, 3, 10, 23, 30, 0, 0, time.UTC)))
+	})
+}
+
 func TestParseQuery_dueOverdue(t *testing.T) {
-	q := ParseQuery("due:overdue")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:overdue")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -96,7 +146,7 @@ func TestParseQuery_dueOverdue(t *testing.T) {
 }
 
 func TestParseQuery_dueWeek(t *testing.T) {
-	q := ParseQuery("due:week")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:week")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -106,7 +156,7 @@ func TestParseQuery_dueWeek(t *testing.T) {
 }
 
 func TestParseQuery_dueRelativeDays(t *testing.T) {
-	q := ParseQuery("due:7d")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:7d")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -116,7 +166,7 @@ func TestParseQuery_dueRelativeDays(t *testing.T) {
 }
 
 func TestParseQuery_dueExactDate(t *testing.T) {
-	q := ParseQuery("due:2025-12-31")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:2025-12-31")
 	if len(q.Filters) != 1 {
 		t.Fatalf("len(filters) = %d, want 1", len(q.Filters))
 	}
@@ -129,21 +179,21 @@ func TestParseQuery_dueExactDate(t *testing.T) {
 }
 
 func TestParseQuery_orIgnored(t *testing.T) {
-	q := ParseQuery("state:open OR state:closed")
+	q := ParseQuery(gitmsg.Workspace{}, "state:open OR state:closed")
 	if len(q.Filters) != 2 {
 		t.Errorf("len(filters) = %d, want 2 (OR token ignored)", len(q.Filters))
 	}
 }
 
 func TestParseQuery_noColonNotFilter(t *testing.T) {
-	q := ParseQuery("freetext")
+	q := ParseQuery(gitmsg.Workspace{}, "freetext")
 	if len(q.Filters) != 0 {
 		t.Errorf("len(filters) = %d, want 0 (no colon = not a filter)", len(q.Filters))
 	}
 }
 
 func TestBuildWhereClause_empty(t *testing.T) {
-	q := ParseQuery("")
+	q := ParseQuery(gitmsg.Workspace{}, "")
 	where, args := q.BuildWhereClause()
 	if where != "" {
 		t.Errorf("where = %q, want empty", where)
@@ -154,7 +204,7 @@ func TestBuildWhereClause_empty(t *testing.T) {
 }
 
 func TestBuildWhereClause_stateFilter(t *testing.T) {
-	q := ParseQuery("state:open")
+	q := ParseQuery(gitmsg.Workspace{}, "state:open")
 	where, args := q.BuildWhereClause()
 	if !strings.Contains(where, "v.state = ?") {
 		t.Errorf("where = %q, want state condition", where)
@@ -165,7 +215,7 @@ func TestBuildWhereClause_stateFilter(t *testing.T) {
 }
 
 func TestBuildWhereClause_negatedState(t *testing.T) {
-	q := ParseQuery("-state:closed")
+	q := ParseQuery(gitmsg.Workspace{}, "-state:closed")
 	where, args := q.BuildWhereClause()
 	if !strings.Contains(where, "v.state != ?") {
 		t.Errorf("where = %q, want negated state condition", where)
@@ -176,7 +226,7 @@ func TestBuildWhereClause_negatedState(t *testing.T) {
 }
 
 func TestBuildWhereClause_labelFilter(t *testing.T) {
-	q := ParseQuery("priority:high")
+	q := ParseQuery(gitmsg.Workspace{}, "priority:high")
 	where, args := q.BuildWhereClause()
 	if !strings.Contains(where, "v.labels LIKE ?") {
 		t.Errorf("where = %q, want labels LIKE", where)
@@ -187,7 +237,7 @@ func TestBuildWhereClause_labelFilter(t *testing.T) {
 }
 
 func TestBuildWhereClause_negatedLabel(t *testing.T) {
-	q := ParseQuery("-kind:chore")
+	q := ParseQuery(gitmsg.Workspace{}, "-kind:chore")
 	where, _ := q.BuildWhereClause()
 	if !strings.Contains(where, "NOT LIKE") {
 		t.Errorf("where = %q, want NOT LIKE for negated label", where)
@@ -195,7 +245,7 @@ func TestBuildWhereClause_negatedLabel(t *testing.T) {
 }
 
 func TestBuildWhereClause_textSearch(t *testing.T) {
-	q := ParseQuery(`"login bug"`)
+	q := ParseQuery(gitmsg.Workspace{}, `"login bug"`)
 	where, args := q.BuildWhereClause()
 	if !strings.Contains(where, "v.resolved_message LIKE ?") {
 		t.Errorf("where = %q, want message LIKE", where)
@@ -206,7 +256,7 @@ func TestBuildWhereClause_textSearch(t *testing.T) {
 }
 
 func TestBuildWhereClause_dueDate(t *testing.T) {
-	q := ParseQuery("due:overdue")
+	q := ParseQuery(dueWorkspace(time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)), "due:overdue")
 	where, args := q.BuildWhereClause()
 	if !strings.Contains(where, "v.due < ?") {
 		t.Errorf("where = %q, want due < ?", where)
@@ -217,7 +267,7 @@ func TestBuildWhereClause_dueDate(t *testing.T) {
 }
 
 func TestBuildOrderClause_default(t *testing.T) {
-	q := ParseQuery("")
+	q := ParseQuery(gitmsg.Workspace{}, "")
 	got := q.BuildOrderClause()
 	if got != "v.timestamp DESC" {
 		t.Errorf("BuildOrderClause() = %q, want %q", got, "v.timestamp DESC")
@@ -311,13 +361,13 @@ func TestBuildOrderClause_updated(t *testing.T) {
 }
 
 func TestParseFilterToken_emptyFieldOrValue(t *testing.T) {
-	if parseFilterToken(":value") != nil {
+	if parseFilterToken(gitmsg.Workspace{}, ":value") != nil {
 		t.Error("empty field should return nil")
 	}
-	if parseFilterToken("field:") != nil {
+	if parseFilterToken(gitmsg.Workspace{}, "field:") != nil {
 		t.Error("empty value should return nil")
 	}
-	if parseFilterToken("nocolon") != nil {
+	if parseFilterToken(gitmsg.Workspace{}, "nocolon") != nil {
 		t.Error("no colon should return nil")
 	}
 }

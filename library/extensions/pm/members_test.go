@@ -62,12 +62,12 @@ func TestCanceledState_pmReaders(t *testing.T) {
 		processPM(t, repo, "e"+hash[1:], 10+i, "Issue "+state+"\n\n"+`GitMsg: ext="pm"; type="issue"; state="`+state+`"; assignees="me@x.com"; edits="#commit:`+hash+`@gitmsg/pm"; v="0.1.0"`)
 	}
 	for _, filter := range []string{"state:canceled", "state:cancel" + "led"} {
-		items, err := GetPMItems(PMQuery{RepoURL: repo, FilterStr: filter})
+		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: filter})
 		if err != nil || len(items) != 2 {
 			t.Errorf("GetPMItems(%s) = %d items (error %v), want the two canceled issues", filter, len(items), err)
 		}
 	}
-	if items, err := GetPMItems(PMQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
+	if items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
 		t.Errorf("GetPMItems(-state:canceled) = %d items (error %v), want the open issue", len(items), err)
 	}
 	got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0)

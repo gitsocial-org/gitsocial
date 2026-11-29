@@ -1198,7 +1198,7 @@ func TestSyncWorkspace(t *testing.T) {
 		t.Fatalf("syncWorkspace() error = %v", err)
 	}
 
-	items, err := GetPMItems(PMQuery{Types: []string{string(ItemTypeIssue)}, Limit: 100})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{string(ItemTypeIssue)}, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}

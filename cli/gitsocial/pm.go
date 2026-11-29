@@ -227,6 +227,7 @@ Filter syntax:
 Sort by created, due or priority, each with :asc or :desc.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if repoURL != "" {
 				fetchResult := pm.FetchRepository(cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
@@ -237,7 +238,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
 			}
@@ -271,7 +272,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 				}
 			}
 
-			issues, err := listIssues(cfg.WorkDir, q)
+			issues, err := listIssues(ws, q)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
@@ -304,11 +305,11 @@ Sort by created, due or priority, each with :asc or :desc.`,
 }
 
 // listIssues runs an issue query on the --repo repository, or on the workspace and its registered forks.
-func listIssues(workdir string, q pm.PMQuery) ([]pm.Issue, error) {
+func listIssues(ws gitmsg.Workspace, q pm.PMQuery) ([]pm.Issue, error) {
 	if q.RepoURL == "" {
-		return pm.GetWorkspaceIssues(gitmsg.ReadWorkspace(workdir), q)
+		return pm.GetWorkspaceIssues(ws, q)
 	}
-	items, err := pm.GetPMItems(q)
+	items, err := pm.GetPMItems(ws, q)
 	if err != nil {
 		return nil, err
 	}

@@ -87,7 +87,7 @@ func linkHashes(keys []string) []string {
 func readEqualState(t *testing.T, workdir, repo string) equalState {
 	t.Helper()
 	s := equalState{Items: map[string]string{}, Children: map[string][]string{}, Links: map[string][3][]string{}, Members: map[string][]string{}, Progress: map[string][2]int{}, Board: map[string]int{}}
-	items, err := GetPMItems(PMQuery{RepoURL: repo})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
