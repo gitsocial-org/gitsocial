@@ -279,7 +279,6 @@
 2 library/extensions/review.UpdatePR gitmsg.ReadWorkspace x2 in one function
 2 library/extensions/review.UpdatePRTips gitmsg.ReadWorkspace
 2 library/extensions/review.openForkPulls gitmsg.ReadWorkspace
-2 library/extensions/review.refreshBranchObservationsHook gitmsg.ReadWorkspace
 2 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ReadWorkspace
 2 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ReadWorkspace x6 in one function
 2 library/extensions/social.CountTimeline gitmsg.ReadWorkspace
@@ -599,7 +598,6 @@
 5 library/extensions/review.qualifyPRRefs gitmsg.ResolveRepoURL workdir
 5 library/extensions/review.refResolves git.ExecGit dir
 5 library/extensions/review.refResolves git.ReadRef dir
-5 library/extensions/review.refreshBranchObservationsHook gitmsg.ReadWorkspace workdir
 5 library/extensions/review.refreshOpenPRBranches gitmsg.ForkAddresses workdir
 5 library/extensions/review.refreshOpenPRBranches gitmsg.GetExtBranch workdir
 5 library/extensions/review.refreshOpenPRBranches gitmsg.ResolveRepoURL workdir
@@ -724,7 +722,6 @@
 8 cli/gitsocial.showSocial gitmsg.Workspace{}
 8 cli/gitsocial.tierRepoURLs gitmsg.Workspace{} x2
 8 library/client.messages gitmsg.Workspace{}
-8 library/core/fetch.FetchAll gitmsg.Workspace{}
 8 library/core/search.Search gitmsg.Workspace{}
 8 library/extensions/memo.GCSessionsOlderThan gitmsg.Workspace{}
 8 library/extensions/memo.ListMemos gitmsg.Workspace{}

@@ -116,7 +116,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (string, fetc
 		withSyncs = *opts
 	}
 	withSyncs.WorkspaceSyncs = workspaceSyncs()
-	originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
+	_, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	recountSocialInteractions()
 	return originURL, stats
 }

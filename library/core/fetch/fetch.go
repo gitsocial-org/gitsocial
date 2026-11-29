@@ -51,8 +51,8 @@ type Result = result.Result[Stats]
 // Extensions use this for post-fetch operations (e.g., follower detection, list caching).
 type PostFetchHook func(ws gitmsg.Workspace, storageDir, repoURL, branch string)
 
-// SyncWorkspaceOrigin fetches the workspace's origin (code branches, gitmsg refs and their tracking mirrors) and runs the workspace sync; it returns the origin URL, "" with no origin, and the stats.
-func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (string, Stats) {
+// SyncWorkspaceOrigin fetches the workspace's origin (code branches, gitmsg refs and their tracking mirrors) and runs the workspace sync; it returns the workspace after the state refs, the origin URL, "" with no origin, and the stats.
+func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (gitmsg.Workspace, string, Stats) {
 	workdir := ws.Dir
 	if opts == nil {
 		opts = &Options{}
@@ -65,6 +65,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 		if err := gitmsg.FetchStateRefs(workdir, "origin"); err != nil {
 			log.Debug("fetch gitmsg refs", "error", err)
 		}
+		ws = gitmsg.ReadWorkspace(workdir)
 		// No leading "+": git creates missing gitmsg branches, fast-forwards the
 		// rest, and leaves a diverged local branch alone.
 		if err := git.FetchRefspec(workdir, "origin", "refs/heads/gitmsg/*:refs/heads/gitmsg/*"); err != nil {
@@ -96,12 +97,12 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 			if err := cache.UpdateRepositoryLastFetch(originURL); err != nil {
 				log.Debug("update last fetch failed", "url", originURL, "error", err)
 			}
-			runHooks(gitmsg.ReadWorkspace(workdir), hooks, workdir, originURL, "*")
+			runHooks(ws, hooks, workdir, originURL, "*")
 			stats.Repositories++
 		}
 	}
 
-	return originURL, stats
+	return ws, originURL, stats
 }
 
 // FetchAll fetches multiple repositories in parallel with commit processing and post-fetch hooks.
@@ -120,7 +121,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	stats := Stats{}
 
 	// Sync workspace origin — workspace always uses all-branch logic
-	originURL, wsStats := SyncWorkspaceOrigin(ws, opts, hooks)
+	ws, originURL, wsStats := SyncWorkspaceOrigin(ws, opts, hooks)
 	stats.Items += wsStats.Items
 	stats.Repositories += wsStats.Repositories
 
@@ -135,8 +136,6 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, opts.Parallel)
 
-	workspaceURL := originURL
-
 	for _, repo := range repos {
 		if originURL != "" && repo.URL == originURL {
 			continue
@@ -149,7 +148,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 			defer func() { <-sem }()
 
 			// Every repo here comes from a list, so it takes the followed path.
-			count, err := fetchRepository(gitmsg.Workspace{Dir: ws.Dir, RepoURL: workspaceURL}, cacheDir, r.URL, r.Address, r.Branch, true, "", "", processors, hooks)
+			count, err := fetchRepository(ws, cacheDir, r.URL, r.Address, r.Branch, true, "", "", processors, hooks)
 
 			mu.Lock()
 			if err != nil {

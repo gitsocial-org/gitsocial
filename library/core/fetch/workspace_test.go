@@ -835,7 +835,7 @@ func TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs(t *testing.T) {
 	dir := initWorkspace(t)
 	second := datedCommit(t, dir, "second", time.Now())
 	pushToBare(t, dir, false)
-	if _, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), nil, nil); stats.Items != 0 {
+	if _, _, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), nil, nil); stats.Items != 0 {
 		t.Errorf("items with no workspace sync = %d, want 0", stats.Items)
 	}
 	seen := make(map[string]string)
@@ -844,7 +844,7 @@ func TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs(t *testing.T) {
 			seen[c.Hash] = CleanRefname(c.Refname)
 		}
 	}}
-	_, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), &Options{WorkspaceSyncs: syncs}, nil)
+	_, _, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), &Options{WorkspaceSyncs: syncs}, nil)
 	if stats.Items != 2 {
 		t.Errorf("items = %d, want 2", stats.Items)
 	}
