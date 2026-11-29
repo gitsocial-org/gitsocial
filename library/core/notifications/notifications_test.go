@@ -2,11 +2,14 @@
 package notifications
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -956,4 +959,37 @@ func stateCounts(t *testing.T) (rows, read int) {
 func unreadOf(p Provider, ws gitmsg.Workspace) (int, error) {
 	items, err := p.GetNotifications(ws, Filter{UnreadOnly: true})
 	return len(items), err
+}
+
+// TestGetAll_opensNoWorkspace reads the notifications of a workspace with a fork and a mention: the gather and the core providers read the user and the forks from the value, and start no git process for them.
+func TestGetAll_opensNoWorkspace(t *testing.T) {
+	setupTestDB(t)
+	workdir := divergedRepo(t)
+	if err := gitmsg.AddFork(workdir, "https://forge.example/fork/app"); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	seedMentionData(t, "abc123456789", "Bob", "bob@example.com", time.Now())
+	ws := gitmsg.ReadWorkspace(workdir)
+	var mu sync.Mutex
+	var reads [][]string
+	restore := git.SetExecutor(func(ctx context.Context, dir string, args []string) (*git.ExecResult, error) {
+		joined := strings.Join(args, " ")
+		if joined == "config user.email" || strings.Contains(joined, "refs/gitmsg/core/forks/") {
+			mu.Lock()
+			reads = append(reads, args)
+			mu.Unlock()
+		}
+		return git.DefaultExec(ctx, dir, args)
+	})
+	defer restore()
+	all, err := GetAll(ws, Filter{})
+	if err != nil {
+		t.Fatalf("GetAll: %v", err)
+	}
+	if len(all) == 0 {
+		t.Fatal("GetAll found no notification, want the mention and the diverged branch")
+	}
+	if len(reads) != 0 {
+		t.Errorf("workspace reads in one notifications call = %v, want none", reads)
+	}
 }

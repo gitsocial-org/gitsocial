@@ -188,31 +188,31 @@ func FetchPersonal() Result[bool] {
 // pushBareRepoMemos pushes gitmsg/memo from a bare tier repo with auto-merge.
 // notFoundCode/notFoundMsg parameterize the missing-repo error for the
 // personal-vs-session caller.
-func pushBareRepoMemos(path, notFoundCode, notFoundMsg string) Result[bool] {
-	if !git.BareRepoExists(path) {
+func pushBareRepoMemos(repoDir, notFoundCode, notFoundMsg string) Result[bool] {
+	if !git.BareRepoExists(repoDir) {
 		return result.Err[bool](notFoundCode, notFoundMsg)
 	}
-	if !hasRemote(path) {
+	if !hasRemote(repoDir) {
 		return result.Err[bool]("NO_REMOTE", "no remote configured")
 	}
-	if err := gitmsg.PushBranchWithMerge(path, MemoBranch); err != nil {
+	if err := gitmsg.PushBranchWithMerge(repoDir, MemoBranch); err != nil {
 		return result.Err[bool]("PUSH_FAILED", err.Error())
 	}
 	return result.Ok(true)
 }
 
 // fetchBareRepoMemos fetches gitmsg/memo with auto-merge and resyncs the cache.
-func fetchBareRepoMemos(path, notFoundCode, notFoundMsg string) Result[bool] {
-	if !git.BareRepoExists(path) {
+func fetchBareRepoMemos(repoDir, notFoundCode, notFoundMsg string) Result[bool] {
+	if !git.BareRepoExists(repoDir) {
 		return result.Err[bool](notFoundCode, notFoundMsg)
 	}
-	if !hasRemote(path) {
+	if !hasRemote(repoDir) {
 		return result.Err[bool]("NO_REMOTE", "no remote configured")
 	}
-	if err := gitmsg.FetchAndMergeBranch(path, MemoBranch); err != nil {
+	if err := gitmsg.FetchAndMergeBranch(repoDir, MemoBranch); err != nil {
 		return result.Err[bool]("FETCH_FAILED", err.Error())
 	}
-	if err := SyncTierRepoToCache(path); err != nil {
+	if err := SyncTierRepoToCache(repoDir); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -223,12 +223,11 @@ func fetchBareRepoMemos(path, notFoundCode, notFoundMsg string) Result[bool] {
 // cache first so the stats reflect what `memo list` would show.
 // Best-effort: errors result in a zero count and empty summaries.
 func sessionStats(ws gitmsg.Workspace, path string) (int, []SessionMemoSummary) {
-	today := ws.Today
 	if err := SyncTierRepoToCache(path); err != nil {
 		return 0, nil
 	}
 	repoURL := LocalRepoURL(path)
-	items, err := GetMemoItems(gitmsg.Workspace{Today: today}, MemoQuery{
+	items, err := GetMemoItems(ws, MemoQuery{
 		RepoURL: repoURL,
 		Branch:  MemoBranch,
 	})
@@ -296,8 +295,8 @@ func splitLines(s string) []string {
 // filesystem migrations, and cache-dir restores all bump the mtime without
 // reflecting any memo activity. Commit timestamps are authoritative — they
 // track actual writes to the session.
-func sessionLastUsed(path string) time.Time {
-	out, err := git.ExecGit(path, []string{
+func sessionLastUsed(repoDir string) time.Time {
+	out, err := git.ExecGit(repoDir, []string{
 		"log", "-1", "--format=%cI", "refs/heads/" + MemoBranch,
 	})
 	if err == nil {
@@ -308,15 +307,15 @@ func sessionLastUsed(path string) time.Time {
 			}
 		}
 	}
-	if info, err := os.Stat(path); err == nil {
+	if info, err := os.Stat(repoDir); err == nil {
 		return info.ModTime()
 	}
 	return time.Time{}
 }
 
 // hasRemote checks whether the bare repo at path has an origin remote configured.
-func hasRemote(path string) bool {
-	out, err := git.ExecGit(path, []string{"config", "--get", "remote.origin.url"})
+func hasRemote(repoDir string) bool {
+	out, err := git.ExecGit(repoDir, []string{"config", "--get", "remote.origin.url"})
 	if err != nil {
 		return false
 	}

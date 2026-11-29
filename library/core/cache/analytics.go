@@ -115,15 +115,15 @@ func repoFilter(alias, repoURL string) (string, []any) {
 	return " AND " + col + " = ?", []any{repoURL}
 }
 
-// GetAnalytics collects analytics data from core_commits and extension tables.
+// GetAnalytics collects analytics data from core_commits and extension tables, with date windows that end at now.
 // When repoURL is non-empty, results are scoped to that single repository.
-func GetAnalytics(repoURL string) (*AnalyticsData, error) {
+func GetAnalytics(repoURL string, now time.Time) (*AnalyticsData, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return &AnalyticsData{}, nil
 	}
 
-	now := time.Now().UTC()
+	now = now.UTC()
 	thirtyDaysAgo := now.AddDate(0, 0, -30).Format(time.RFC3339)
 	sixtyDaysAgo := now.AddDate(0, 0, -60).Format(time.RFC3339)
 

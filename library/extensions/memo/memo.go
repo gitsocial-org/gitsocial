@@ -34,7 +34,6 @@ type EditMemoOptions struct {
 
 // CreateMemo creates a new memo on the requested tier (default: session).
 func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOptions) Result[Memo] {
-	workdir := ws.Dir
 	if strings.TrimSpace(subject) == "" {
 		return result.Err[Memo]("INVALID_ARGS", "memo subject cannot be empty")
 	}
@@ -45,30 +44,29 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if tier == "" {
 		tier = TierSession
 	}
-	repoPath, repoURL, branch, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), tier)
+	repoDir, repoURL, branch, err := ResolveTierTarget(ws, tier)
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
 
 	content := buildMemoContent(subject, body, opts, "")
-	hash, err := git.CreateCommitOnBranch(repoPath, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, ListInherits(ws)))
+	return result.Ok(MemoItemToMemo(ws, *item, ListInherits(ws)))
 }
 
 // EditMemo updates an existing memo on its source tier via the core edit chain.
 // Inherited and external memos (memos in repos owned by other parties) are read-only.
 func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[Memo] {
-	workdir := ws.Dir
 	if opts.Labels != nil {
 		if err := validateLabels(*opts.Labels); err != nil {
 			return result.Err[Memo]("INVALID_LABELS", err.Error())
@@ -80,11 +78,11 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
 
-	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
+	sourceTier := TierForRepoURL(ws, existing.RepoURL, inheritedURLs)
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[Memo]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoPath, repoURL, _, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), sourceTier)
+	repoDir, repoURL, _, err := ResolveTierTarget(ws, sourceTier)
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
@@ -93,7 +91,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		branch = MemoBranch
 	}
 
-	memo := MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *existing, inheritedURLs)
+	memo := MemoItemToMemo(ws, *existing, inheritedURLs)
 	subject := memo.Subject
 	body := memo.Body
 	if opts.Subject != nil {
@@ -124,34 +122,33 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		repoURL,
 	)
 	content := buildMemoContent(subject, body, createOpts, canonicalRef)
-	hash, err := git.CreateCommitOnBranch(repoPath, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, inheritedURLs))
+	return result.Ok(MemoItemToMemo(ws, *item, inheritedURLs))
 }
 
 // RetractMemo marks a memo as retracted via the core edit chain.
 // Inherited and external memos are read-only.
 func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
-	workdir := ws.Dir
 	inheritedURLs := ListInherits(ws)
 	existing, err := memoItemByRef(ws, memoRef, inheritedURLs, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
-	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
+	sourceTier := TierForRepoURL(ws, existing.RepoURL, inheritedURLs)
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[bool]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoPath, repoURL, _, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), sourceTier)
+	repoDir, repoURL, _, err := ResolveTierTarget(ws, sourceTier)
 	if err != nil {
 		return result.Err[bool]("TIER_INIT_FAILED", err.Error())
 	}
@@ -173,11 +170,11 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		},
 	}
 	content := protocol.FormatMessage("", header, nil)
-	hash, err := git.CreateCommitOnBranch(repoPath, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -255,9 +252,9 @@ func joinLabels(labels []string) string {
 }
 
 // cacheMemoFromCommit reads a freshly-written commit and inserts it into cache.
-func cacheMemoFromCommit(workdir string, row cache.RowKey) error {
+func cacheMemoFromCommit(repoDir string, row cache.RowKey) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
-	commit, err := git.GetCommit(workdir, hash)
+	commit, err := git.GetCommit(repoDir, hash)
 	if err != nil {
 		return fmt.Errorf("get commit: %w", err)
 	}

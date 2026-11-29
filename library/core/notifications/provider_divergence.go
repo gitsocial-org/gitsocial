@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -31,30 +30,28 @@ type DivergenceNotification struct {
 
 // GetNotifications returns one entry per diverged gitmsg branch.
 func (p *divergenceProvider) GetNotifications(ws gitmsg.Workspace, _ Filter) ([]Notification, error) {
-	workdir := ws.Dir
-	if workdir == "" {
+	if ws.Dir == "" {
 		return nil, nil
 	}
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	if repoURL == "" {
 		return nil, nil
 	}
-	local, remotes, err := git.ReadBranchTips(workdir, gitmsgBranchPrefix)
+	local, remotes, err := git.ReadBranchTips(ws.Dir, gitmsgBranchPrefix)
 	if err != nil {
 		return nil, fmt.Errorf("read gitmsg branch tips: %w", err)
 	}
 	if !anyRemoteTipDiffers(local, remotes) {
 		return nil, nil
 	}
-	remote := git.PushRemote(workdir)
-	now := time.Now()
+	remote := git.PushRemote(ws.Dir)
 	var out []Notification
 	for _, branch := range slices.Sorted(maps.Keys(local)) {
 		tip, ok := remotes[remote][branch]
 		if !ok || tip == local[branch] {
 			continue
 		}
-		diverged, err := git.BranchDiverged(workdir, remote, branch)
+		diverged, err := git.BranchDiverged(ws.Dir, remote, branch)
 		if err != nil {
 			slog.Debug("divergence check", "error", err, "branch", branch, "remote", remote)
 			continue
@@ -69,7 +66,7 @@ func (p *divergenceProvider) GetNotifications(ws gitmsg.Workspace, _ Filter) ([]
 			Type:      "branch-diverged",
 			Source:    "gitmsg-divergence",
 			Item:      DivergenceNotification{Branch: branch},
-			Timestamp: now,
+			Timestamp: ws.Now,
 			Condition: true,
 			Phrase:    "The branch " + branch + " diverged from its remote",
 			Glyph:     protocol.TypeGlyph("branch", ""),

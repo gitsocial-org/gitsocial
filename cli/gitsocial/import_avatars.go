@@ -48,7 +48,8 @@ Examples:
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			rawURL := git.GetOriginURL(cfg.WorkDir)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			rawURL := ws.Address
 			if len(args) > 0 {
 				rawURL = args[0]
 			}
@@ -67,7 +68,7 @@ Examples:
 			if remote != "" {
 				remoteArgs = []string{remote}
 			}
-			remotes, resolution := client.ResolveRemotes(gitmsg.ReadWorkspace(cfg.WorkDir), remoteArgs)
+			remotes, resolution := client.ResolveRemotes(ws, remoteArgs)
 			remoteURL := ""
 			if len(remotes) > 0 {
 				remoteURL = git.RemoteURL(cfg.WorkDir, remotes[0])
@@ -111,7 +112,7 @@ Examples:
 					fmt.Fprintln(cmd.ErrOrStderr(), msg)
 				}
 			}
-			stats, err := importpkg.RunAvatars(gitmsg.ReadWorkspace(cfg.WorkDir), opts, progress)
+			stats, err := importpkg.RunAvatars(ws, opts, progress)
 			if err != nil {
 				return err
 			}

@@ -1611,12 +1611,14 @@ func (m Model) refreshTimeline() tea.Cmd {
 	workdir := m.workdir
 	gitRoot := m.host.State().GitRoot
 	pageCmd := func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, GitRoot: gitRoot})
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, GitRoot: gitRoot})
 		if !result.Success {
 			return tuisocial.TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, tuicore.PageSize)
-		return tuisocial.TimelineLoadedMsg{Posts: posts, HasMore: hasMore}
+		tuisocial.MarkUnpushedHeads(ws, posts)
+		return tuisocial.TimelineLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
 		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(gitmsg.ReadWorkspace(workdir), gitRoot)}

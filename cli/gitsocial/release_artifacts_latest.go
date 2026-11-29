@@ -40,7 +40,8 @@ Examples:
 			}
 			cfg := GetConfig(cmd)
 			// The records come from the cache, so a failed sync stops the command before it reads the bucket.
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				PrintError(cmd, "sync workspace: "+err.Error())
 				return exit(ExitError)
 			}
@@ -48,7 +49,7 @@ Examples:
 			if update {
 				check = release.UpdateLatest
 			}
-			res := check(gitmsg.ReadWorkspace(cfg.WorkDir), remote)
+			res := check(ws, remote)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(ExitError)

@@ -384,18 +384,18 @@ func TestListMemos_filtersExpired(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	today := time.Now().UTC().Format(time.DateOnly)
 	pastLabel := "expires/" + time.Now().Add(-48*time.Hour).Format("2006-01-02")
 	futureLabel := "expires/" + time.Now().Add(48*time.Hour).Format("2006-01-02")
 
-	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Past memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{pastLabel}}); !r.Success {
+	ws := gitmsg.ReadWorkspace(dir)
+	if r := CreateMemo(ws, "Past memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{pastLabel}}); !r.Success {
 		t.Fatalf("Create past: %s", r.Error.Message)
 	}
-	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Future memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{futureLabel}}); !r.Success {
+	if r := CreateMemo(ws, "Future memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{futureLabel}}); !r.Success {
 		t.Fatalf("Create future: %s", r.Error.Message)
 	}
 
-	def := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all"})
+	def := ListMemos(ws, ListOptions{IncludeSessions: "all"})
 	if !def.Success {
 		t.Fatalf("List: %s", def.Error.Message)
 	}
@@ -415,7 +415,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Error("default list should include not-yet-expired memo")
 	}
 
-	expired := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all", OnlyExpired: true})
+	expired := ListMemos(ws, ListOptions{IncludeSessions: "all", OnlyExpired: true})
 	if !expired.Success {
 		t.Fatalf("List expired: %s", expired.Error.Message)
 	}
@@ -423,7 +423,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Errorf("--expired result = %v", expired.Data)
 	}
 
-	includeExpired := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all", IncludeExpired: true})
+	includeExpired := ListMemos(ws, ListOptions{IncludeSessions: "all", IncludeExpired: true})
 	if !includeExpired.Success {
 		t.Fatalf("List include-expired: %s", includeExpired.Error.Message)
 	}
@@ -481,6 +481,25 @@ func TestListMemos_tierOrdering(t *testing.T) {
 		if i >= len(got) || got[i] != want {
 			t.Errorf("order[%d] = %q, want %q (full: %v)", i, safeIdx(got, i), want, got)
 		}
+	}
+}
+
+// TestListMemos_projectTierWithNoRemote: with no remote, a project memo is under the local identity of the workspace and the list shows it on the project tier.
+func TestListMemos_projectTierWithNoRemote(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	git.ExecGit(dir, []string{"remote", "remove", "origin"})
+	ws := gitmsg.ReadWorkspace(dir)
+	if r := CreateMemo(ws, "Local project memo", "", CreateMemoOptions{Tier: TierProject}); !r.Success {
+		t.Fatalf("CreateMemo: %s", r.Error.Message)
+	}
+	listed := ListMemos(ws, ListOptions{Tier: TierProject})
+	if !listed.Success || len(listed.Data) != 1 {
+		t.Fatalf("ListMemos = %+v, want one memo", listed)
+	}
+	if got := listed.Data[0]; got.Repository != "local:"+dir || got.Tier != TierProject {
+		t.Errorf("memo = %s on tier %s, want local:%s on the project tier", got.Repository, got.Tier, dir)
 	}
 }
 

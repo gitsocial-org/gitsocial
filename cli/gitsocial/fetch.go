@@ -51,7 +51,9 @@ For extension-specific options, use the extension's fetch command directly:
 
 			if len(args) == 1 {
 				repoURL := args[0]
-				result := client.FetchRepository(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, repoURL, "")
+				// A fetch of one repository changes no field of the value, so the delivery reads the same one.
+				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+				result := client.FetchRepository(ws, cfg.CacheDir, repoURL, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -62,7 +64,7 @@ For extension-specific options, use the extension's fetch command directly:
 					}
 				} else {
 					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", repoURL, result.Data.Items)
-					printUnread(cmd.OutOrStdout(), client.Deliver(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, "", true))
+					printUnread(cmd.OutOrStdout(), client.Deliver(ws, cfg.CacheDir, "", true))
 				}
 				return nil
 			}
@@ -102,6 +104,7 @@ For extension-specific options, use the extension's fetch command directly:
 				if len(stats.Errors) > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed: %d repositories\n", len(stats.Errors))
 				}
+				// The fetch can change the forks, so the delivery reads the workspace again.
 				printUnread(cmd.OutOrStdout(), client.Deliver(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, "", true))
 			}
 			return nil
@@ -118,8 +121,8 @@ For extension-specific options, use the extension's fetch command directly:
 // resolveWorkspaceMode checks the saved workspace fetch mode and prompts on first use.
 // A saved mode always wins. On first use, allBranches selects all-branch mode explicitly;
 // assumeYes, JSON output, or a non-interactive stdin selects the default without prompting.
-func resolveWorkspaceMode(cmd *cobra.Command, workdir string, jsonOutput, assumeYes, allBranches bool) bool {
-	originURL := protocol.NormalizeURL(git.GetOriginURL(workdir))
+func resolveWorkspaceMode(cmd *cobra.Command, ws gitmsg.Workspace, jsonOutput, assumeYes, allBranches bool) bool {
+	originURL := protocol.NormalizeURL(ws.Address)
 	if originURL == "" {
 		return false
 	}
@@ -139,7 +142,7 @@ func resolveWorkspaceMode(cmd *cobra.Command, workdir string, jsonOutput, assume
 		}
 		return false
 	}
-	branches, _ := git.ListRemoteBranches(workdir, "origin")
+	branches, _ := git.ListRemoteBranches(ws.Dir, "origin")
 	branchCount := len(branches)
 	fmt.Fprintln(cmd.OutOrStdout(), "\nWorkspace fetch mode (first time setup):")
 	fmt.Fprintln(cmd.OutOrStdout(), "  [1] Default branch + gitmsg refs only")
@@ -166,8 +169,9 @@ func resolveWorkspaceMode(cmd *cobra.Command, workdir string, jsonOutput, assume
 
 // runFullFetch fetches the subscribed repos, the registered forks and the workspace.
 func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, assumeYes, allBranches bool) (fetch.Result, fetch.Stats) {
-	opts.FetchAllBranches = resolveWorkspaceMode(cmd, cfg.WorkDir, cfg.JSONOutput, assumeYes, allBranches)
-	return client.Fetch(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, opts)
+	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	opts.FetchAllBranches = resolveWorkspaceMode(cmd, ws, cfg.JSONOutput, assumeYes, allBranches)
+	return client.Fetch(ws, cfg.CacheDir, opts)
 }
 
 // printUnread writes the unread notification count to out when it is not zero.

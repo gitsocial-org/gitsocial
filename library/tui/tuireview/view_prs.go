@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -20,6 +19,7 @@ import (
 type prsView struct {
 	workdir        string
 	workspaceURL   string
+	unpushedHeads  map[string]bool // the pull requests of the loaded pages whose head is not pushed
 	width          int
 	height         int
 	loaded         bool
@@ -45,7 +45,6 @@ func newPRsView(workdir string) *prsView {
 	tuicore.StyleTextInput(&searchInput, tuicore.Title, tuicore.Title, tuicore.Dim)
 	return &prsView{
 		workdir:     workdir,
-		userEmail:   git.GetUserEmail(workdir),
 		cardList:    tuicore.NewCardList(nil),
 		searchInput: searchInput,
 	}
@@ -138,6 +137,12 @@ func (v *prsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.pag.SetTotal(msg.total)
 		if msg.append {
 			v.allPRs = append(v.allPRs, msg.prs...)
+			if v.unpushedHeads == nil {
+				v.unpushedHeads = map[string]bool{}
+			}
+			for id := range msg.unpushedHeads {
+				v.unpushedHeads[id] = true
+			}
 			newItems := make([]tuicore.DisplayItem, len(msg.prs))
 			for i, pr := range msg.prs {
 				newItems[i] = tuicore.NewItem(pr.ID, "review", "pull-request", pr.Timestamp, prItemData{
@@ -145,12 +150,15 @@ func (v *prsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					ShowEmail:    v.showEmail,
 					UserEmail:    v.userEmail,
 					WorkspaceURL: v.workspaceURL,
-					Workdir:      v.workdir,
+					HeadUnpushed: v.unpushedHeads[pr.ID],
 				})
 			}
 			v.cardList.AppendItems(newItems)
 		} else {
 			v.allPRs = msg.prs
+			v.workspaceURL = msg.ws.RepoURL
+			v.userEmail = msg.ws.Email
+			v.unpushedHeads = msg.unpushedHeads
 			v.applyFilter()
 			if v.restoreID != "" {
 				v.cardList.SelectByID(v.restoreID)
@@ -302,7 +310,7 @@ func (v *prsView) applyFilter() {
 			ShowEmail:    v.showEmail,
 			UserEmail:    v.userEmail,
 			WorkspaceURL: v.workspaceURL,
-			Workdir:      v.workdir,
+			HeadUnpushed: v.unpushedHeads[pr.ID],
 		})
 	}
 	v.cardList.SetItems(items)
@@ -386,11 +394,24 @@ func (v *prsView) Bindings() []tuicore.Binding {
 }
 
 type prsLoadedMsg struct {
-	prs     []review.PullRequest
-	hasMore bool
-	append  bool
-	total   int
-	err     error
+	prs           []review.PullRequest
+	ws            gitmsg.Workspace
+	unpushedHeads map[string]bool
+	hasMore       bool
+	append        bool
+	total         int
+	err           error
+}
+
+// unpushedHeads gives the ID of each pull request whose head is not pushed, so that a card render runs no git.
+func unpushedHeads(ws gitmsg.Workspace, prs []review.PullRequest) map[string]bool {
+	out := map[string]bool{}
+	for _, pr := range prs {
+		if review.IsHeadUnpushed(ws, pr) {
+			out[pr.ID] = true
+		}
+	}
+	return out
 }
 
 // loadPRs fetches the first page of pull requests with their review summaries.
@@ -400,11 +421,10 @@ func (v *prsView) loadPRs() tea.Cmd {
 	limit := v.pag.Limit()
 	states := v.stateFilter()
 	return func() tea.Msg {
-		repoURL := gitmsg.ResolveRepoURL(workdir)
-		v.workspaceURL = repoURL
-		branch := gitmsg.GetExtBranch(workdir, "review")
+		ws := gitmsg.ReadWorkspace(workdir)
+		branch := gitmsg.GetExtBranch(ws.Dir, "review")
 
-		res := review.GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), branch, states, "", limit+1)
+		res := review.GetPullRequestsWithForks(ws, branch, states, "", limit+1)
 		if !res.Success {
 			return prsLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -419,7 +439,7 @@ func (v *prsView) loadPRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
+		summaries := review.GetBatchReviewSummaries(ws, keys)
 		for i := range prs {
 			hash := protocol.RefHash(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
@@ -427,8 +447,8 @@ func (v *prsView) loadPRs() tea.Cmd {
 			}
 		}
 
-		total := review.CountPRsWithForks(gitmsg.ReadWorkspace(workdir), branch, states)
-		return prsLoadedMsg{prs: prs, hasMore: hasMore, total: total}
+		total := review.CountPRsWithForks(ws, branch, states)
+		return prsLoadedMsg{prs: prs, ws: ws, unpushedHeads: unpushedHeads(ws, prs), hasMore: hasMore, total: total}
 	}
 }
 
@@ -439,9 +459,10 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 	cursor := v.pag.Cursor
 	states := v.stateFilter()
 	return func() tea.Msg {
-		branch := gitmsg.GetExtBranch(workdir, "review")
+		ws := gitmsg.ReadWorkspace(workdir)
+		branch := gitmsg.GetExtBranch(ws.Dir, "review")
 
-		res := review.GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), branch, states, cursor, tuicore.PageSize+1)
+		res := review.GetPullRequestsWithForks(ws, branch, states, cursor, tuicore.PageSize+1)
 		if !res.Success {
 			return prsLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -456,7 +477,7 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
+		summaries := review.GetBatchReviewSummaries(ws, keys)
 		for i := range prs {
 			hash := protocol.RefHash(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
@@ -464,7 +485,7 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 			}
 		}
 
-		return prsLoadedMsg{prs: prs, hasMore: hasMore, append: true}
+		return prsLoadedMsg{prs: prs, ws: ws, unpushedHeads: unpushedHeads(ws, prs), hasMore: hasMore, append: true}
 	}
 }
 

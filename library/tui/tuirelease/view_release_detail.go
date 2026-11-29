@@ -82,7 +82,8 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.focusID = state.Router.Location().Param("focusID")
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := release.GetSingleRelease(gitmsg.ReadWorkspace(workdir), releaseID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		res := release.GetSingleRelease(ws, releaseID)
 		if !res.Success {
 			return releaseDetailLoadedMsg{}
 		}
@@ -94,7 +95,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 			rel.IsUnpushed = true
 		}
 		var comments []social.Post
-		commentsRes := release.GetReleaseComments(gitmsg.Workspace{}, rel.ID)
+		commentsRes := release.GetReleaseComments(ws, rel.ID)
 		if commentsRes.Success {
 			comments = commentsRes.Data
 		}

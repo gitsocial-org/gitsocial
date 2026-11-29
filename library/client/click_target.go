@@ -37,8 +37,7 @@ func ServeURLEntry(pid int, url string) string {
 
 // clickBase returns the base URL a click opens: the URL of a serve that answers, else the site URL of the workspace, else "".
 func clickBase(ws gitmsg.Workspace, cacheDir string) string {
-	workdir := ws.Dir
-	if root, err := git.GetRootDir(workdir); err == nil {
+	if root, err := git.GetRootDir(ws.Dir); err == nil {
 		if data, err := os.ReadFile(ServeURLPath(cacheDir, root)); err == nil {
 			if _, url, ok := strings.Cut(strings.TrimSpace(string(data)), " "); ok && serveAnswers(url) {
 				return url
@@ -65,7 +64,7 @@ func serveAnswers(url string) bool {
 
 // itemClickURL returns the route of a workspace item under base, base for an item of another repository, and "" with no base.
 func itemClickURL(ws gitmsg.Workspace, base string, n notifications.Notification) string {
-	workspaceURL := ws.RepoURL
+	workspaceURL := protocol.NormalizeURL(ws.RepoURL)
 	route := site.ItemRoute(n.Hash)
 	if base == "" || route == "" || workspaceURL == "" || protocol.NormalizeURL(n.RepoURL) != workspaceURL {
 		return base
@@ -75,11 +74,9 @@ func itemClickURL(ws gitmsg.Workspace, base string, n notifications.Notification
 
 // messages returns the messages of new items, each with its click target.
 func messages(ws gitmsg.Workspace, cacheDir string, items []notifications.Notification) []notifications.DesktopMessage {
-	workdir := ws.Dir
 	base := clickBase(ws, cacheDir)
-	workspaceURL := protocol.NormalizeURL(gitmsg.ResolveRepoURL(workdir))
 	itemURL := func(n notifications.Notification) string {
-		return itemClickURL(gitmsg.Workspace{RepoURL: workspaceURL}, base, n)
+		return itemClickURL(ws, base, n)
 	}
 	return notifications.DesktopMessages(items, itemURL, base)
 }

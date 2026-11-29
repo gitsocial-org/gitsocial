@@ -517,12 +517,13 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("RetractPR_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		ws := gitmsg.ReadWorkspace(dir)
+		created := CreatePR(ws, "PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := RetractPR(gitmsg.ReadWorkspace(dir), created.Data.ID)
+		res := RetractPR(ws, created.Data.ID)
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}

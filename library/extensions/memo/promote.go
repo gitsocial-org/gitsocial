@@ -30,7 +30,6 @@ func promoteRank(t Tier) int {
 // therefore appear at multiple tiers; this is intentional so that `memo list`
 // reflects where each version lives.
 func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] {
-	workdir := ws.Dir
 	if target != TierPersonal && target != TierProject {
 		return result.Err[Memo]("INVALID_ARGS", "promote target must be personal or project")
 	}
@@ -39,7 +38,7 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
-	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
+	sourceTier := TierForRepoURL(ws, existing.RepoURL, inheritedURLs)
 	srcRank := promoteRank(sourceTier)
 	if srcRank < 0 {
 		return result.Err[Memo]("INVALID_ARGS", string(sourceTier)+"-tier memos cannot be promoted")
@@ -47,8 +46,8 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if srcRank >= promoteRank(target) {
 		return result.Err[Memo]("INVALID_ARGS", "promotion must move to a more durable tier")
 	}
-	memo := MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *existing, inheritedURLs)
-	repoPath, repoURL, branch, terr := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), target)
+	memo := MemoItemToMemo(ws, *existing, inheritedURLs)
+	repoDir, repoURL, branch, terr := ResolveTierTarget(ws, target)
 	if terr != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
 	}
@@ -57,16 +56,16 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 		Labels: memo.Labels,
 		Origin: existing.Origin,
 	}, "")
-	hash, err := git.CreateCommitOnBranch(repoPath, branch, content)
+	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, inheritedURLs))
+	return result.Ok(MemoItemToMemo(ws, *item, inheritedURLs))
 }

@@ -41,10 +41,8 @@ type milestoneDetailView struct {
 // newMilestoneDetailView creates a new milestone detail view.
 func newMilestoneDetailView(workdir string) *milestoneDetailView {
 	return &milestoneDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -85,7 +83,8 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 	milestoneID := v.milestoneID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := pm.GetMilestone(ws, milestoneID)
 		if !result.Success {
 			return milestoneDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -100,17 +99,18 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 		if issueResult.Success {
 			issues = issueResult.Data
 		}
-		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, result.Data.ID)
+		commentsResult := pm.GetItemComments(ws, result.Data.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
 		}
-		return milestoneDetailLoadedMsg{Milestone: result.Data, Issues: issues, Comments: comments}
+		return milestoneDetailLoadedMsg{Workspace: ws, Milestone: result.Data, Issues: issues, Comments: comments}
 	}
 }
 
 // milestoneDetailLoadedMsg signals milestone details loaded.
 type milestoneDetailLoadedMsg struct {
+	Workspace gitmsg.Workspace
 	Milestone pm.Milestone
 	Issues    []pm.Issue
 	Comments  []social.Post
@@ -123,6 +123,7 @@ func (v *milestoneDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd 
 	case milestoneDetailLoadedMsg:
 		v.loaded = true
 		if msg.Err == nil {
+			v.userEmail, v.workspaceURL = msg.Workspace.Email, msg.Workspace.RepoURL
 			v.milestone = &msg.Milestone
 			v.issues = msg.Issues
 			for i := range msg.Comments {

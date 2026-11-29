@@ -39,9 +39,8 @@ type CreatePROptions struct {
 
 // CreatePR creates a new pull request on the review branch.
 func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) Result[PullRequest] {
-	workdir := ws.Dir
-	branch := gitmsg.GetExtBranch(workdir, "review")
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	repoURL := ws.RepoURL
 	opts.Base = protocol.EnsureBranchRef(opts.Base)
 	opts.Head = protocol.EnsureBranchRef(opts.Head)
 	opts.Base = protocol.LocalizeRef(opts.Base, repoURL)
@@ -51,12 +50,11 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	}
 
 	// Auto-resolve branch tips if not already set
-	addresses := gitmsg.ForkAddresses(workdir)
 	if opts.BaseTip == "" {
-		opts.BaseTip = branchTipForAuthor(ws, opts.Base, repoURL, addresses)
+		opts.BaseTip = branchTipForAuthor(ws, opts.Base, repoURL)
 	}
 	if opts.HeadTip == "" {
-		opts.HeadTip = branchTipForAuthor(ws, opts.Head, repoURL, addresses)
+		opts.HeadTip = branchTipForAuthor(ws, opts.Head, repoURL)
 	}
 
 	if opts.Head != "" && opts.HeadTip == "" && !opts.AllowUnpublishedHead {
@@ -65,7 +63,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	}
 
 	content := buildPRContentWithState(subject, body, opts, "", PRStateOpen, nil)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -81,9 +79,9 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 }
 
 // branchTipForAuthor returns the 12-character tip of the branch that a base or head field of a message of repoURL names, read by resolveTipForAuthor, "" when it does not resolve.
-func branchTipForAuthor(ws gitmsg.Workspace, ref, repoURL string, addresses map[string]string) string {
+func branchTipForAuthor(ws gitmsg.Workspace, ref, repoURL string) string {
 	repo, branch := resolve.BranchTarget(ref, repoURL)
-	if tip, err := resolveTipForAuthor(ws, repo, branch, addresses); err == nil && len(tip) >= 12 {
+	if tip, err := resolveTipForAuthor(ws, repo, branch); err == nil && len(tip) >= 12 {
 		return tip[:12]
 	}
 	return ""
@@ -197,20 +195,19 @@ type UpdatePROptions struct {
 
 // UpdatePR edits an existing pull request using core versioning.
 func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	// A change to a registered fork's pull request lands on the workspace copy, adopting it first (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
-		if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
+		if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
-		} else if adoptablePR(gitmsg.ReadWorkspace(workdir), existing) {
-			hash, err := homeForkPR(ws, repoURL, prRef, existing, ReviewItemToPullRequest(*existing))
+		} else if adoptablePR(ws, existing) {
+			hash, err := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
 			if err != nil {
 				return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 			}
@@ -320,12 +317,11 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	createOpts.Base = protocol.LocalizeRef(createOpts.Base, repoURL)
 	createOpts.Head = protocol.LocalizeRef(createOpts.Head, repoURL)
 	// A new base or head with no tip from the caller takes the tip of its new branch, as CreatePR does.
-	addresses := gitmsg.ForkAddresses(workdir)
 	if opts.Base != nil && opts.BaseTip == nil {
-		createOpts.BaseTip = branchTipForAuthor(ws, createOpts.Base, repoURL, addresses)
+		createOpts.BaseTip = branchTipForAuthor(ws, createOpts.Base, repoURL)
 	}
 	if opts.Head != nil && opts.HeadTip == nil {
-		createOpts.HeadTip = branchTipForAuthor(ws, createOpts.Head, repoURL, addresses)
+		createOpts.HeadTip = branchTipForAuthor(ws, createOpts.Head, repoURL)
 	}
 
 	canonicalRef := protocol.LocalizeRef(
@@ -339,7 +335,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	}
 	content := buildPRContentWithState(subject, body, createOpts, canonicalRef, state, refs)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -365,20 +361,19 @@ func qualifiedBranchRef(ref, repoURL string) string {
 }
 
 // homeForkPR copies a fork-authored pull request onto the workspace review branch and returns its ref.
-func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem, pr PullRequest) (string, error) {
-	workdir := ws.Dir
-	if existing.RepoURL == repoURL {
+func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr PullRequest) (string, error) {
+	if existing.RepoURL == ws.RepoURL {
 		return prRef, nil
 	}
 	// A repository adopts an original once (GITMSG.md 1.5); a later merge or close reuses the copy.
-	if copied := adoptedPRCopy(gitmsg.Workspace{RepoURL: repoURL}, rowKeyOf(*existing).CommitKey); copied != nil {
+	if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 		return copied.Hash, nil
 	}
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	copyOpts := CreatePROptions{
-		Base: protocol.LocalizeRef(qualifiedBranchRef(pr.Base, existing.RepoURL), repoURL),
+		Base: protocol.LocalizeRef(qualifiedBranchRef(pr.Base, existing.RepoURL), ws.RepoURL),
 		// The copy outlives the fork, so its head names the fork by URL.
-		Head: protocol.LocalizeRef(qualifiedBranchRef(pr.Head, existing.RepoURL), repoURL),
+		Head: protocol.LocalizeRef(qualifiedBranchRef(pr.Head, existing.RepoURL), ws.RepoURL),
 		// The copy carries the source tips, so its diff pins to the same commits.
 		BaseTip:   pr.BaseTip,
 		HeadTip:   pr.HeadTip,
@@ -393,7 +388,7 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 		MergeHead: pr.MergeHead,
 	}
 	for i, ref := range copyOpts.Closes {
-		copyOpts.Closes[i] = protocol.LocalizeRef(ref, repoURL)
+		copyOpts.Closes[i] = protocol.LocalizeRef(ref, ws.RepoURL)
 	}
 	forkRef := protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch)
 	copyOpts.Adopts = forkRef
@@ -408,11 +403,11 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 		Metadata: protocol.QuoteContent(joinSubjectBody(pr.Subject, pr.Body)),
 	}}
 	content := buildPRContentWithState(pr.Subject, pr.Body, copyOpts, "", pr.State, refs)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return "", fmt.Errorf("copy fork PR: %w", err)
 	}
-	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
 		return "", fmt.Errorf("cache copied PR: %w", err)
 	}
 	return hash, nil
@@ -420,13 +415,12 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 
 // MergePR merges the head branch into the base branch, then updates PR state to merged.
 func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
-	existing, prRef = throughAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing, prRef)
+	existing, prRef = throughAdoptedCopy(ws, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot merge: pull request is %s", pr.State))
@@ -444,18 +438,17 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	if baseRepo != repoURL {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot merge: pull request targets a different repository")
 	}
-	if !RegisteredRepository(gitmsg.ReadWorkspace(workdir), existing.RepoURL) {
+	if !RegisteredRepository(ws, existing.RepoURL) {
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("merge", existing.RepoURL))
 	}
 
 	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
 	if GetReviewConfig(ws).RequireReview {
-		trusted := TrustedRepositories(ws)
-		feedback := feedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, rowKeyOf(*existing).CommitKey, repoURL)
+		feedback := feedbackForPR(ws, rowKeyOf(*existing).CommitKey, repoURL)
 		if !feedback.Success {
 			return result.ErrFrom[PullRequest](feedback.Error)
 		}
-		if !ComputeReviewSummary(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, feedback.Data, repoURL, pr.Reviewers).IsApproved {
+		if !ComputeReviewSummary(ws, feedback.Data, repoURL, pr.Reviewers).IsApproved {
 			return result.Err[PullRequest]("REVIEW_REQUIRED",
 				"cannot merge: require-review is on and the pull request is not approved")
 		}
@@ -475,7 +468,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	}
 
 	// The merge record is same-repo, so a fork pull request is adopted first.
-	homedRef, err := homeForkPR(ws, repoURL, prRef, existing, pr)
+	homedRef, err := homeForkPR(ws, prRef, existing, pr)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -494,15 +487,15 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return result.Err[PullRequest]("HEAD_NOT_FOUND",
 			fmt.Sprintf("cannot fetch head branch %q from %s: %s", headBranch, headSourceURL, err))
 	}
-	defer func() { _, _ = git.ExecGit(workdir, []string{"branch", "-D", tempHeadBranch}) }()
+	defer func() { _, _ = git.ExecGit(ws.Dir, []string{"branch", "-D", tempHeadBranch}) }()
 	headName := tempHeadBranch
-	if _, err := git.ReadRef(workdir, baseName); err != nil {
+	if _, err := git.ReadRef(ws.Dir, baseName); err != nil {
 		return result.Err[PullRequest]("BASE_NOT_FOUND",
 			fmt.Sprintf("base branch %q not found locally", baseName))
 	}
 
 	// Both fields are computed before the merge, so a failure here leaves nothing half merged.
-	mergeBaseFull, err := git.GetMergeBase(workdir, baseName, headName)
+	mergeBaseFull, err := git.GetMergeBase(ws.Dir, baseName, headName)
 	if err != nil || mergeBaseFull == "" {
 		errMsg := "no common ancestor"
 		if err != nil {
@@ -511,7 +504,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return result.Err[PullRequest]("MERGE_INCOMPLETE",
 			fmt.Sprintf("cannot compute merge-base for %s..%s: %s", baseName, headBranch, errMsg))
 	}
-	mergeHeadFull, err := git.ReadRef(workdir, headName)
+	mergeHeadFull, err := git.ReadRef(ws.Dir, headName)
 	if err != nil || mergeHeadFull == "" {
 		errMsg := "ref not found"
 		if err != nil {
@@ -533,13 +526,13 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	var mergeErr error
 	switch strategy {
 	case MergeStrategySquash:
-		_, mergeErr = git.SquashMerge(workdir, baseName, headName, pr.Subject)
+		_, mergeErr = git.SquashMerge(ws.Dir, baseName, headName, pr.Subject)
 	case MergeStrategyRebase:
-		_, mergeErr = git.RebaseMerge(workdir, baseName, headName)
+		_, mergeErr = git.RebaseMerge(ws.Dir, baseName, headName)
 	case MergeStrategyMerge:
-		_, mergeErr = git.ForceMerge(workdir, baseName, headName)
+		_, mergeErr = git.ForceMerge(ws.Dir, baseName, headName)
 	default:
-		_, mergeErr = git.MergeBranches(workdir, baseName, headName)
+		_, mergeErr = git.MergeBranches(ws.Dir, baseName, headName)
 	}
 	if mergeErr != nil {
 		return result.Err[PullRequest]("MERGE_FAILED", mergeErr.Error())
@@ -552,11 +545,11 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		MergeHead: &mergeHead,
 	}
 	// Capture branch tips at merge time
-	if tip, err := git.ReadRef(workdir, baseName); err == nil && len(tip) >= 12 {
+	if tip, err := git.ReadRef(ws.Dir, baseName); err == nil && len(tip) >= 12 {
 		baseTip := tip[:12]
 		opts.BaseTip = &baseTip
 	}
-	if tip, err := git.ReadRef(workdir, headName); err == nil && len(tip) >= 12 {
+	if tip, err := git.ReadRef(ws.Dir, headName); err == nil && len(tip) >= 12 {
 		headTip := tip[:12]
 		opts.HeadTip = &headTip
 	}
@@ -565,7 +558,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return res
 	}
 	// The ref outlives the temporary branch, so the merged range stays reconstructable (GITREVIEW.md 1.5).
-	if err := git.WriteRef(workdir, MergedHeadRefPrefix+protocol.RefHash(res.Data.ID), mergeHeadFull); err != nil {
+	if err := git.WriteRef(ws.Dir, MergedHeadRefPrefix+protocol.RefHash(res.Data.ID), mergeHeadFull); err != nil {
 		log.Warn("write merged head ref failed", "pr", res.Data.ID, "error", err)
 	}
 
@@ -593,13 +586,12 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 
 // ClosePR sets a pull request's state to closed, adopting a fork pull request first.
 func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
-	existing, prRef = throughAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing, prRef)
+	existing, prRef = throughAdoptedCopy(ws, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot close: pull request is %s", pr.State))
@@ -608,10 +600,10 @@ func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if existing.RepoURL != repoURL && !TargetsRepository(pr.Base, existing.RepoURL, repoURL) {
 		return result.Err[PullRequest]("INVALID_TARGET", "cannot close: pull request targets a different repository")
 	}
-	if !RegisteredRepository(gitmsg.ReadWorkspace(workdir), existing.RepoURL) {
+	if !RegisteredRepository(ws, existing.RepoURL) {
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("close", existing.RepoURL))
 	}
-	homedRef, err := homeForkPR(ws, repoURL, prRef, existing, pr)
+	homedRef, err := homeForkPR(ws, prRef, existing, pr)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
@@ -626,8 +618,7 @@ func notRegisteredMessage(verb, repoURL string) string {
 
 // MarkReady removes the draft flag from a pull request.
 func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -648,8 +639,7 @@ func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 
 // ConvertToDraft sets the draft flag on a pull request.
 func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -670,20 +660,18 @@ func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 
 // UpdatePRTips records the current branch tips as a new version, or the pull request unchanged.
 func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
-	workdir := ws.Dir
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
-	existing, prRef = throughAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing, prRef)
+	existing, prRef = throughAdoptedCopy(ws, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot update: pull request is %s", pr.State))
 	}
 	opts := UpdatePROptions{}
-	addresses := gitmsg.ForkAddresses(workdir)
 	if baseRepo, baseBranch := resolve.BranchTarget(pr.Base, existing.RepoURL); baseBranch != "" {
-		tip, err := resolveTipForWrite(ws, baseRepo, baseBranch, addresses)
+		tip, err := resolveTipForWrite(ws, baseRepo, baseBranch)
 		if err != nil {
 			return result.Err[PullRequest]("BASE_UNRESOLVED",
 				fmt.Sprintf("cannot resolve base %q: %s", pr.Base, err))
@@ -696,7 +684,7 @@ func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		}
 	}
 	if headRepo, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL); headBranch != "" {
-		tip, err := resolveTipForWrite(ws, headRepo, headBranch, addresses)
+		tip, err := resolveTipForWrite(ws, headRepo, headBranch)
 		if err != nil {
 			return result.Err[PullRequest]("HEAD_UNRESOLVED",
 				fmt.Sprintf("cannot resolve head %q: %s", pr.Head, err))
@@ -716,8 +704,7 @@ func UpdatePRTips(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 
 // SyncPRBranch updates the head branch with changes from the base branch.
 func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullRequest] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -743,23 +730,23 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 			return result.Err[PullRequest]("BASE_UNRESOLVED", "cannot sync: "+err.Error())
 		}
 		// The temporary branch is written and deleted only when no branch of the user has its name.
-		if _, err := git.ReadRef(workdir, "refs/heads/"+syncBaseBranch); err == nil {
+		if _, err := git.ReadRef(ws.Dir, "refs/heads/"+syncBaseBranch); err == nil {
 			return result.Err[PullRequest]("SYNC_FAILED",
 				fmt.Sprintf("cannot sync: the branch %s exists: rename or delete it, then run pr sync again", syncBaseBranch))
 		}
-		if err := git.WriteRef(workdir, "refs/heads/"+syncBaseBranch, tip); err != nil {
+		if err := git.WriteRef(ws.Dir, "refs/heads/"+syncBaseBranch, tip); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", err.Error())
 		}
-		defer func() { _, _ = git.ExecGit(workdir, []string{"branch", "-D", syncBaseBranch}) }()
+		defer func() { _, _ = git.ExecGit(ws.Dir, []string{"branch", "-D", syncBaseBranch}) }()
 		baseName, baseLabel = syncBaseBranch, label
 	}
 	switch strategy {
 	case "merge":
-		if _, err := git.MergeBranchesNamed(workdir, headName, baseName, baseLabel); err != nil {
+		if _, err := git.MergeBranchesNamed(ws.Dir, headName, baseName, baseLabel); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot merge %s into %s: %s", baseLabel, headName, err))
 		}
 	default:
-		if _, err := git.RebaseBranch(workdir, baseName, headName); err != nil {
+		if _, err := git.RebaseBranch(ws.Dir, baseName, headName); err != nil {
 			return result.Err[PullRequest]("SYNC_FAILED", fmt.Sprintf("cannot rebase %s on %s: %s", headName, baseLabel, err))
 		}
 	}
@@ -771,12 +758,11 @@ const syncBaseBranch = "_gitmsg-sync-base"
 
 // remoteBaseTip returns the tip of branch in the tracking ref of the git remote whose identity is repoURL, with the name <remote>/<branch> of that ref.
 func remoteBaseTip(ws gitmsg.Workspace, repoURL, branch string) (string, string, error) {
-	workdir := ws.Dir
 	remote := findRemoteForURL(ws, repoURL)
 	if remote == "" {
 		return "", "", fmt.Errorf("no git remote has the base repository %s: run git remote add upstream %s", repoURL, repoURL)
 	}
-	tip, err := git.ReadRef(workdir, "refs/remotes/"+remote+"/"+branch)
+	tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remote+"/"+branch)
 	if err != nil || tip == "" {
 		return "", "", fmt.Errorf("base branch %q is not in refs/remotes/%s: run git fetch %s", branch, remote, remote)
 	}
@@ -785,8 +771,7 @@ func remoteBaseTip(ws gitmsg.Workspace, repoURL, branch string) (string, string,
 
 // RetractPR marks a pull request as retracted.
 func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", err.Error())
@@ -795,7 +780,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their pull request")
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -803,7 +788,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
@@ -824,7 +809,6 @@ type ReviewConfig struct {
 
 // SaveReviewConfig saves the review extension configuration.
 func SaveReviewConfig(ws gitmsg.Workspace, config ReviewConfig) error {
-	workdir := ws.Dir
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -832,13 +816,12 @@ func SaveReviewConfig(ws gitmsg.Workspace, config ReviewConfig) error {
 	if config.RequireReview {
 		raw["require-review"] = true
 	}
-	return gitmsg.WriteExtConfig(workdir, "review", raw)
+	return gitmsg.WriteExtConfig(ws.Dir, "review", raw)
 }
 
 // GetReviewConfig reads the review extension configuration.
 func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
-	workdir := ws.Dir
-	configMap, err := gitmsg.ReadExtConfig(workdir, "review")
+	configMap, err := gitmsg.ReadExtConfig(ws.Dir, "review")
 	if err != nil || configMap == nil {
 		return ReviewConfig{}
 	}
@@ -853,20 +836,19 @@ func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
 
 // fetchHeadIntoTemp points refs/heads/<tempBranch> at branch's tip on sourceURL.
 func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string) error {
-	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(sourceURL)
 	if remoteName := findRemoteForURL(ws, normalized); remoteName != "" {
 		// The data is already local, so the tracking ref is copied, or the local branch.
-		if tip, err := git.ReadRef(workdir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
-			return git.WriteRef(workdir, "refs/heads/"+tempBranch, tip)
+		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
+			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
 		}
-		if tip, err := git.ReadRef(workdir, branch); err == nil && tip != "" {
-			return git.WriteRef(workdir, "refs/heads/"+tempBranch, tip)
+		if tip, err := git.ReadRef(ws.Dir, branch); err == nil && tip != "" {
+			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
 		}
 		return fmt.Errorf("branch %q not found locally", branch)
 	}
 	refspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, tempBranch)
-	_, err := git.ExecGit(workdir, []string{"fetch", sourceURL, refspec, "--no-tags"})
+	_, err := git.ExecGit(ws.Dir, []string{"fetch", sourceURL, refspec, "--no-tags"})
 	return err
 }
 
@@ -967,9 +949,8 @@ func buildRetractContent(editsRef string) string {
 
 // cacheReviewFromCommit inserts the review item a freshly written commit carries.
 func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
-	workdir := ws.Dir
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
-	commit, err := git.GetCommit(workdir, hash)
+	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
 		return err
 	}

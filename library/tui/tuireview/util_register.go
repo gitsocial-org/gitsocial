@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -90,14 +89,14 @@ type prItemData struct {
 	ShowEmail    bool
 	UserEmail    string
 	WorkspaceURL string
-	Workdir      string
+	HeadUnpushed bool
 }
 
 // prCardRenderer renders a pull request to a Card.
 func prCardRenderer(data any, resolver tuicore.ItemResolver) tuicore.Card {
 	switch d := data.(type) {
 	case prItemData:
-		return prToCardWithOptions(d.PR, prToCardOptions{ShowEmail: d.ShowEmail, UserEmail: d.UserEmail, WorkspaceURL: d.WorkspaceURL, Workdir: d.Workdir})
+		return prToCardWithOptions(d.PR, prToCardOptions{ShowEmail: d.ShowEmail, UserEmail: d.UserEmail, WorkspaceURL: d.WorkspaceURL, HeadUnpushed: d.HeadUnpushed})
 	case review.PullRequest:
 		return prToCardWithOptions(d, prToCardOptions{})
 	}
@@ -212,7 +211,7 @@ type prToCardOptions struct {
 	ShowEmail    bool
 	UserEmail    string
 	WorkspaceURL string
-	Workdir      string // for IsHeadUnpushed lookup; empty skips the glyph
+	HeadUnpushed bool // the load found the head not pushed
 }
 
 // prToCardWithOptions converts a PullRequest to a Card with configuration options.
@@ -266,7 +265,7 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 			tuicore.HeaderPart{Text: baseShort + " ←", Link: branchRefLocation(pr.Base, pr.Repository)},
 			tuicore.HeaderPart{Text: headShort, Link: branchRefLocation(pr.Head, pr.Repository)})
 	}
-	if opts.Workdir != "" && review.IsHeadUnpushed(gitmsg.ReadWorkspace(opts.Workdir), pr) {
+	if opts.HeadUnpushed {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "⚠ unpushed head"})
 	}
 

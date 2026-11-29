@@ -1,129 +1,6 @@
-1 cli/gitsocial.memoWorkspaceURL gitmsg.ResolveRepoURL
-1 cli/gitsocial.newForkListCmd gitmsg.GetForks
-1 cli/gitsocial.newHistoryCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newIDVerifyCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newImportAvatarsCmd git.GetOriginURL
-1 cli/gitsocial.newMemoSessionCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newPMMilestoneListCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newPMSprintListCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newReleaseArtifactsExportCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newReleaseEditCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newReleaseRetractCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newReviewForkListCmd gitmsg.GetForks
-1 cli/gitsocial.newReviewPRCreateCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newReviewStatusCmd gitmsg.GetForks
-1 cli/gitsocial.newReviewStatusCmd gitmsg.ResolveRepoURL
-1 cli/gitsocial.newSocialFollowersCmd git.GetOriginURL
-1 cli/gitsocial.newSocialListRepoCmd git.GetOriginURL
-1 cli/gitsocial.printPRDetails gitmsg.ResolveRepoURL
-1 cli/gitsocial.resolveMirrorWorkspace git.GetOriginURL
-1 cli/gitsocial.resolveMirroredWorkspace git.GetOriginURL
-1 cli/gitsocial.resolveWorkspaceMode git.GetOriginURL
-1 cli/gitsocial.runImport git.GetOriginURL
-1 cli/gitsocial.runNotificationsLevel gitmsg.GetForks
-1 cli/gitsocial.runNotificationsLevel gitmsg.ResolveRepoURL
-1 cli/gitsocial.serveFetch git.GetOriginURL
 1 library/client.backfillRepos gitmsg.GetForks
-1 library/client.backfillRepos gitmsg.ResolveRepoURL
-1 library/client.messages gitmsg.ResolveRepoURL
-1 library/client.withoutOffRepos gitmsg.GetForks
-1 library/client.withoutOffRepos gitmsg.ResolveRepoURL
-1 library/core/fetch.BackfillWorkspaceIdentity gitmsg.ResolveRepoURL
 1 library/core/fetch.FetchForks gitmsg.ForkAddresses
-1 library/core/fetch.FetchForks gitmsg.ResolveRepoURL
-1 library/core/fetch.SyncWorkspaceOrigin git.GetOriginURL
-1 library/core/fetch.resolveWorkspaceSyncContext gitmsg.ResolveRepoURL
-1 library/core/notifications.divergenceProvider.GetNotifications gitmsg.ResolveRepoURL
-1 library/core/notifications.editProvider.GetNotifications git.GetUserEmail
-1 library/core/notifications.mentionProvider.GetNotifications git.GetUserEmail
-1 library/core/notifications.trailerProvider.GetNotifications git.GetUserEmail
-1 library/core/search.Search gitmsg.GetForks
 1 library/core/search.Search gitmsg.ResolveRepoURL
-1 library/core/site.workspaceAvatarStore git.GetOriginURL
-1 library/extensions/memo.ListMemos gitmsg.ResolveRepoURL
-1 library/extensions/memo.SyncAllTierReposToCache gitmsg.ResolveRepoURL
-1 library/extensions/memo.memoNotificationProvider.GetNotifications git.GetUserEmail
-1 library/extensions/pm.AdoptIssue gitmsg.ResolveRepoURL
-1 library/extensions/pm.CloseIssue gitmsg.ResolveRepoURL
-1 library/extensions/pm.CreateIssue gitmsg.ResolveRepoURL
-1 library/extensions/pm.CreateMilestone gitmsg.ResolveRepoURL
-1 library/extensions/pm.CreateSprint gitmsg.ResolveRepoURL
-1 library/extensions/pm.IsRegisteredFork gitmsg.GetForks
-1 library/extensions/pm.RetractIssue gitmsg.ResolveRepoURL
-1 library/extensions/pm.RetractMilestone gitmsg.ResolveRepoURL
-1 library/extensions/pm.RetractSprint gitmsg.ResolveRepoURL
-1 library/extensions/pm.UpdateIssue gitmsg.ResolveRepoURL
-1 library/extensions/pm.UpdateMilestone gitmsg.ResolveRepoURL
-1 library/extensions/pm.UpdateSprint gitmsg.ResolveRepoURL
-1 library/extensions/pm.pmNotificationProvider.GetNotifications git.GetUserEmail
-1 library/extensions/pm.pmNotificationProvider.GetNotifications gitmsg.ResolveRepoURL
-1 library/extensions/release.CreateRelease gitmsg.ResolveRepoURL
-1 library/extensions/release.EditRelease gitmsg.ResolveRepoURL
-1 library/extensions/release.ListArtifacts gitmsg.ResolveRepoURL
-1 library/extensions/release.PushArtifacts gitmsg.ResolveRepoURL
-1 library/extensions/release.RetractRelease gitmsg.ResolveRepoURL
-1 library/extensions/release.checkLatest gitmsg.ResolveRepoURL
-1 library/extensions/release.releaseNotificationProvider.GetNotifications gitmsg.ResolveRepoURL
-1 library/extensions/release.setRecordArtifactURL gitmsg.ResolveRepoURL
-1 library/extensions/review.AdoptPR gitmsg.ResolveRepoURL
-1 library/extensions/review.ClosePR gitmsg.ResolveRepoURL
-1 library/extensions/review.CodeBranchesToPush git.GetOriginURL
-1 library/extensions/review.ConvertToDraft gitmsg.ResolveRepoURL
-1 library/extensions/review.CountForkPRsForOtherRepositories gitmsg.GetForks
-1 library/extensions/review.CountForkPRsForOtherRepositories gitmsg.ResolveRepoURL
-1 library/extensions/review.CreateFeedback gitmsg.ResolveRepoURL
-1 library/extensions/review.CreatePR gitmsg.ForkAddresses
-1 library/extensions/review.CreatePR gitmsg.ResolveRepoURL
-1 library/extensions/review.FetchMissingForkHeads gitmsg.ForkAddresses
-1 library/extensions/review.FetchMissingForkHeads gitmsg.ResolveRepoURL
-1 library/extensions/review.IsHeadUnpushed gitmsg.ResolveRepoURL
-1 library/extensions/review.MarkReady gitmsg.ResolveRepoURL
-1 library/extensions/review.MergePR gitmsg.ResolveRepoURL
-1 library/extensions/review.ObserveLivePR gitmsg.ForkAddresses
-1 library/extensions/review.OpenForkPulls gitmsg.ResolveRepoURL
-1 library/extensions/review.PushMergedBase git.GetOriginURL
-1 library/extensions/review.RemoteBranchRef gitmsg.ResolveRepoURL
-1 library/extensions/review.ResolveDiffContext gitmsg.ForkAddresses
-1 library/extensions/review.ResolveDiffContext gitmsg.ResolveRepoURL
-1 library/extensions/review.RetractFeedback gitmsg.ResolveRepoURL
-1 library/extensions/review.RetractPR gitmsg.ResolveRepoURL
-1 library/extensions/review.SyncPRBranch gitmsg.ResolveRepoURL
-1 library/extensions/review.TrustedRepositories gitmsg.GetForks
-1 library/extensions/review.TrustedRepositories gitmsg.ResolveRepoURL
-1 library/extensions/review.UnpushedHeadBranches gitmsg.ResolveRepoURL
-1 library/extensions/review.UpdateFeedback gitmsg.ResolveRepoURL
-1 library/extensions/review.UpdatePR gitmsg.ForkAddresses
-1 library/extensions/review.UpdatePR gitmsg.ResolveRepoURL
-1 library/extensions/review.UpdatePRTips gitmsg.ForkAddresses
-1 library/extensions/review.isWorkspaceURL gitmsg.ResolveRepoURL
-1 library/extensions/review.openForkPulls gitmsg.GetForks
-1 library/extensions/review.openForkPulls gitmsg.ResolveRepoURL
-1 library/extensions/review.qualifyPRRefs gitmsg.ResolveRepoURL
-1 library/extensions/review.refreshOpenPRBranches gitmsg.ForkAddresses
-1 library/extensions/review.refreshOpenPRBranches gitmsg.ResolveRepoURL
-1 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ResolveRepoURL
-1 library/extensions/social.CountRepository gitmsg.ResolveRepoURL
-1 library/extensions/social.CreatePost gitmsg.ResolveRepoURL
-1 library/extensions/social.EditPost gitmsg.ResolveRepoURL
-1 library/extensions/social.RetractPost gitmsg.ResolveRepoURL
-1 library/extensions/social.createInteraction gitmsg.ResolveRepoURL
-1 library/extensions/social.getActivityNotifications gitmsg.GetForks
-1 library/extensions/social.getNotifications git.GetUserEmail
-1 library/extensions/social.getNotifications gitmsg.ResolveRepoURL
-1 library/extensions/social.getThreadPosts gitmsg.GetForks
-1 library/extensions/social.resolveItem gitmsg.ResolveRepoURL
-1 library/import.commitDiscussionComments gitmsg.ResolveRepoURL
-1 library/import.executeItemComments gitmsg.ResolveRepoURL
-1 library/import.executePM gitmsg.ResolveRepoURL
-1 library/import.executeRelease gitmsg.ResolveRepoURL
-1 library/import.executeReview gitmsg.ResolveRepoURL
-1 library/import.executeSocial gitmsg.ResolveRepoURL
-1 library/import.updatePM gitmsg.ResolveRepoURL
-1 library/import.updateRelease gitmsg.ResolveRepoURL
-1 library/import.updateReview gitmsg.ResolveRepoURL
-1 library/import.updateSocial gitmsg.ResolveRepoURL
-1 library/proposals.Decline gitmsg.ResolveRepoURL
-1 library/proposals.applyProposal gitmsg.ResolveRepoURL
 1 library/tui.Model.autoFetchCmd git.GetOriginURL
 1 library/tui.Model.beginImport git.GetOriginURL
 1 library/tui.Model.buildHandlerContext git.GetOriginURL
@@ -139,23 +16,13 @@
 1 library/tui/tuimemo.newMemoDetailView git.GetUserEmail
 1 library/tui/tuimemo.newMemoDetailView gitmsg.ResolveRepoURL
 1 library/tui/tuimemo.newMemosViewVariant git.GetUserEmail
-1 library/tui/tuipm.buildContributorNameMap gitmsg.ResolveRepoURL
-1 library/tui/tuipm.issuesView.Activate gitmsg.ResolveRepoURL
-1 library/tui/tuipm.issuesView.loadIssues gitmsg.GetForks
-1 library/tui/tuipm.issuesView.loadMoreIssues gitmsg.GetForks
 1 library/tui/tuipm.loadPMHistoryVersionsKey gitmsg.ResolveRepoURL
 1 library/tui/tuipm.milestonesView.Activate gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newBoardView git.GetUserEmail
-1 library/tui/tuipm.newIssueDetailView git.GetUserEmail
-1 library/tui/tuipm.newIssueDetailView gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newIssueEditForm gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newIssueForm gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newIssuesView git.GetUserEmail
-1 library/tui/tuipm.newMilestoneDetailView git.GetUserEmail
-1 library/tui/tuipm.newMilestoneDetailView gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newMilestonesView git.GetUserEmail
-1 library/tui/tuipm.newSprintDetailView git.GetUserEmail
-1 library/tui/tuipm.newSprintDetailView gitmsg.ResolveRepoURL
 1 library/tui/tuipm.newSprintsView git.GetUserEmail
 1 library/tui/tuipm.sprintsView.Activate gitmsg.ResolveRepoURL
 1 library/tui/tuirelease.latestStable gitmsg.ResolveRepoURL
@@ -173,15 +40,11 @@
 1 library/tui/tuireview.newInterdiffView gitmsg.ResolveRepoURL
 1 library/tui/tuireview.newPRDetailView git.GetUserEmail
 1 library/tui/tuireview.newPRDetailView gitmsg.ResolveRepoURL
-1 library/tui/tuireview.newPRsView git.GetUserEmail
-1 library/tui/tuireview.prsView.loadPRs gitmsg.ResolveRepoURL
 1 library/tui/tuisocial.branchesView.Activate git.GetOriginURL
 1 library/tui/tuisocial.branchesView.Activate gitmsg.ResolveRepoURL
 1 library/tui/tuisocial.localRepo git.GetOriginURL
-1 library/tui/tuisocial.makeSearchFunc gitmsg.ResolveRepoURL
 1 library/tui/tuisocial.repositoryView.Activate git.GetOriginURL
 1 library/tui/tuisocial.tagsView.Activate gitmsg.ResolveRepoURL
-1 library/tui/tuiviews.AnalyticsView.Activate gitmsg.ResolveRepoURL
 1 library/tui/tuiviews.CacheView.Activate gitmsg.ResolveRepoURL
 1 library/tui/tuiviews.ForksView.Activate gitmsg.GetForks
 1 library/tui/tuiviews.ForksView.addFork gitmsg.GetForks
@@ -190,93 +53,11 @@
 1 library/tui/tuiviews.SettingsView.editOrCycleSetting git.GetOriginURL
 1 library/tui/tuiviews.SettingsView.resolveNotificationLevel git.GetOriginURL
 1 library/tui/tuiviews.SettingsView.resolveWorkspaceMode git.GetOriginURL
-2 cli/gitsocial.mirrorFetch gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newFeedbackApproveCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newFeedbackCommentCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newFeedbackRequestChangesCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newFetchCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newImportAvatarsCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newMemoListCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newMemoShowCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newMemoStatusCmd gitmsg.ReadWorkspace x5 in one function
-2 cli/gitsocial.newPMBoardCmd gitmsg.ReadWorkspace x2 in one function
+2 cli/gitsocial.newFetchCmd gitmsg.ReadWorkspace x2 in one function
 2 cli/gitsocial.newPMInitCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newPMMilestoneEditCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newPMSprintEditCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newPMStatusCmd gitmsg.ReadWorkspace x4 in one function
-2 cli/gitsocial.newPushCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newReleaseArtifactsExportCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReleaseArtifactsLatestCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReleaseArtifactsListCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReleaseArtifactsPushCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReleaseEditCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReleaseRetractCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRAdoptCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRCloseCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRCreateCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRDiffCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newReviewPRDraftCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPREditCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newReviewPRListCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newReviewPRMergeCmd gitmsg.ReadWorkspace x3 in one function
-2 cli/gitsocial.newReviewPRReadyCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRRebaseStackCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRRetractCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRShowCmd gitmsg.ReadWorkspace x7 in one function
-2 cli/gitsocial.newReviewPRSyncCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRSyncStackCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newReviewPRUpdateCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newSearchCmd gitmsg.ReadWorkspace x3 in one function
 2 cli/gitsocial.newSocialFetchCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newSocialListShowCmd gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.newSocialTimelineCmd gitmsg.ReadWorkspace x2 in one function
 2 cli/gitsocial.runImport gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.runMirrorImport gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.tierRepoURLs gitmsg.ReadWorkspace x2 in one function
-2 cli/gitsocial.warnIfFeatureHidden gitmsg.ReadWorkspace x2 in one function
 2 library/core/fetch.SyncWorkspaceOrigin gitmsg.ReadWorkspace
-2 library/core/notifications.gather gitmsg.ReadWorkspace
-2 library/extensions/memo.CreateMemo gitmsg.ReadWorkspace
-2 library/extensions/memo.CreateMemo gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/memo.EditMemo gitmsg.ReadWorkspace
-2 library/extensions/memo.EditMemo gitmsg.ReadWorkspace x4 in one function
-2 library/extensions/memo.ListMemos gitmsg.ReadWorkspace
-2 library/extensions/memo.ListMemos gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/memo.PromoteMemo gitmsg.ReadWorkspace
-2 library/extensions/memo.PromoteMemo gitmsg.ReadWorkspace x4 in one function
-2 library/extensions/memo.RetractMemo gitmsg.ReadWorkspace
-2 library/extensions/memo.RetractMemo gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/memo.memoNotificationProvider.GetNotifications gitmsg.ReadWorkspace
-2 library/extensions/memo.memoNotificationProvider.GetNotifications gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/pm.AdoptIssue gitmsg.ReadWorkspace
-2 library/extensions/pm.GetBoardViewByID gitmsg.ReadWorkspace
-2 library/extensions/pm.UpdateIssue gitmsg.ReadWorkspace
-2 library/extensions/pm.pmNotificationProvider.GetNotifications gitmsg.ReadWorkspace
-2 library/extensions/pm.pmNotificationProvider.GetNotifications gitmsg.ReadWorkspace x3 in one function
-2 library/extensions/release.releaseNotificationProvider.GetNotifications gitmsg.ReadWorkspace
-2 library/extensions/review.AdoptPR gitmsg.ReadWorkspace
-2 library/extensions/review.AdoptPR gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/review.ClosePR gitmsg.ReadWorkspace
-2 library/extensions/review.ClosePR gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/review.ComparePRVersions gitmsg.ReadWorkspace
-2 library/extensions/review.GetVersionAwareReviews gitmsg.ReadWorkspace
-2 library/extensions/review.MergePR gitmsg.ReadWorkspace
-2 library/extensions/review.MergePR gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/review.UpdatePR gitmsg.ReadWorkspace
-2 library/extensions/review.UpdatePR gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/review.UpdatePRTips gitmsg.ReadWorkspace
-2 library/extensions/review.openForkPulls gitmsg.ReadWorkspace
-2 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ReadWorkspace
-2 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ReadWorkspace x6 in one function
-2 library/extensions/social.CountTimeline gitmsg.ReadWorkspace
-2 library/extensions/social.EditPost gitmsg.ReadWorkspace
-2 library/extensions/social.GetPosts gitmsg.ReadWorkspace
-2 library/extensions/social.GetPosts gitmsg.ReadWorkspace x6 in one function
-2 library/extensions/social.RetractPost gitmsg.ReadWorkspace
-2 library/extensions/social.createInteraction gitmsg.ReadWorkspace
-2 library/extensions/social.getNotifications gitmsg.ReadWorkspace
-2 library/extensions/social.getNotifications gitmsg.ReadWorkspace x2 in one function
-2 library/extensions/social.getTimelinePosts gitmsg.ReadWorkspace
 2 library/tui.Model.initWorkspace gitmsg.ReadWorkspace x2 in one function
 2 library/tui.Model.startFetchWithMode gitmsg.ReadWorkspace x2 in one function
 2 library/tui.Model.startImport gitmsg.ReadWorkspace x2 in one function
@@ -291,17 +72,12 @@
 2 library/tui/tuimemo.memoFormView.Activate gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuimemo.memosView.loadMemos gitmsg.ReadWorkspace x3 in one function
 2 library/tui/tuipm.configView.selectFramework gitmsg.ReadWorkspace x2 in one function
-2 library/tui/tuipm.issueDetailView.Update gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuipm.newIssueEditForm gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuipm.newIssueForm gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuireview.prDetailView.doMerge gitmsg.ReadWorkspace x2 in one function
-2 library/tui/tuireview.prsView.loadMorePRs gitmsg.ReadWorkspace x2 in one function
-2 library/tui/tuireview.prsView.loadPRs gitmsg.ReadWorkspace x3 in one function
 2 library/tui/tuisocial.exploreView.Activate gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuisocial.exploreView.load gitmsg.ReadWorkspace x3 in one function
-2 library/tui/tuisocial.listPostsView.loadListPosts gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuisocial.listReposView.Activate gitmsg.ReadWorkspace x3 in one function
-2 library/tui/tuisocial.makeSearchFunc gitmsg.ReadWorkspace x2 in one function
 2 library/tui/tuisocial.postForm.Submit gitmsg.ReadWorkspace x5 in one function
 2 library/tui/tuisocial.repositoryView.Activate gitmsg.ReadWorkspace x2 in one function
 3 library/core/notifications/click.removeDeadSockets dir
@@ -310,355 +86,23 @@
 3 library/core/site.siteFileWalk dir
 3 library/core/site.siteMDJoinPath dir
 3 library/core/site.syncAvatarStore dir
-3 library/extensions/memo.cacheMemoFromCommit workdir
 3 library/extensions/review.DiffContext Workdir
-3 library/extensions/review.ResolveDiffContext dir
-3 library/extensions/review.observeBranch now
-3 library/extensions/review.refResolves dir
 3 library/extensions/social.Display UserEmail
 3 library/extensions/social.Display Workdir
-5 library/client.AllRemotes git.ListRemotes workdir
-5 library/client.Preview gitmsg.GetPushPreview workdir
-5 library/client.Push gitmsg.PushWithProgress workdir
-5 library/client.Push gitmsg.RemoteIsEmpty workdir
-5 library/client.Push objstore.PushFull workdir
-5 library/client.ResolveRemotes git.ResolvePushRemotes workdir
-5 library/client.ResolveSiteOverride git.ExecGit workdir
-5 library/client.applyTrackingReconcile git.DeleteRef workdir
-5 library/client.applyTrackingReconcile git.WriteRef workdir
-5 library/client.backfillRepos gitmsg.GetForks workdir
-5 library/client.backfillRepos gitmsg.ResolveRepoURL workdir
-5 library/client.clearThinRelationship git.ExecGit workdir
-5 library/client.clickBase git.GetRootDir workdir
-5 library/client.defaultBranchStats git.ExecGit workdir
-5 library/client.defaultBranchStats git.GetDefaultBranch workdir
-5 library/client.messages gitmsg.ResolveRepoURL workdir
-5 library/client.rebuildSite git.PushSiteEnabled workdir
-5 library/client.rebuildSiteOnly git.RemoteURL workdir
-5 library/client.reconcileTrackingRefs git.RemoteURL workdir
-5 library/client.trackingRefsIn git.ExecGit workdir
-5 library/client.withoutOffRepos gitmsg.GetForks workdir
-5 library/client.withoutOffRepos gitmsg.ResolveRepoURL workdir
-5 library/core/fetch.BackfillWorkspaceIdentity gitmsg.ResolveRepoURL workdir
-5 library/core/fetch.FetchForks gitmsg.ForkAddresses workdir
-5 library/core/fetch.FetchForks gitmsg.ResolveRepoURL workdir
-5 library/core/fetch.SyncWorkspaceOrigin git.FetchRefspec workdir x2
-5 library/core/fetch.SyncWorkspaceOrigin git.FetchRemote workdir
-5 library/core/fetch.SyncWorkspaceOrigin git.GetOriginURL workdir
-5 library/core/fetch.SyncWorkspaceOrigin gitmsg.FetchStateRefs workdir
-5 library/core/fetch.SyncWorkspaceOrigin gitmsg.ReadWorkspace workdir
-5 library/core/fetch.codeHomes git.GetCommitGraph workdir
-5 library/core/fetch.fetchForksInto storage.SetAlternate workdir
-5 library/core/fetch.listHomeRefs git.ExecGit workdir
-5 library/core/fetch.resolveWorkspaceSyncContext gitmsg.ResolveRepoURL workdir
-5 library/core/fetch.stableHashes git.GetCommitHashes workdir
-5 library/core/fetch.stableSince git.ExecGit workdir
-5 library/core/notifications.divergenceProvider.GetNotifications git.BranchDiverged workdir
-5 library/core/notifications.divergenceProvider.GetNotifications git.PushRemote workdir
-5 library/core/notifications.divergenceProvider.GetNotifications git.ReadBranchTips workdir
-5 library/core/notifications.divergenceProvider.GetNotifications gitmsg.ResolveRepoURL workdir
-5 library/core/notifications.editProvider.GetNotifications git.GetUserEmail workdir
-5 library/core/notifications.gather gitmsg.ReadWorkspace workdir
-5 library/core/notifications.mentionProvider.GetNotifications git.GetUserEmail workdir
-5 library/core/notifications.trailerProvider.GetNotifications git.GetUserEmail workdir
-5 library/core/search.Search git.GetRootDir workdir
-5 library/core/search.Search gitmsg.GetForks gitRoot
 5 library/core/search.Search gitmsg.ResolveRepoURL gitRoot
 5 library/core/site.PostPushMaintenance objstore.NewLocalCommitSource ""
 5 library/core/site.PostPushMaintenance objstore.NewLocalCommitSource out.GitDir
-5 library/core/site.ReadWorkspaceSiteCustomization gitmsg.ReadExtConfig workdir
 5 library/core/site.Rebuild objstore.NewLocalCommitSource env.GitDir
-5 library/core/site.Rebuild objstore.NewLocalCommitSource workdir
-5 library/core/site.WriteWorkspaceSiteCustomization gitmsg.ReadExtConfig workdir
-5 library/core/site.WriteWorkspaceSiteCustomization gitmsg.WriteExtConfig workdir
-5 library/core/site.workspaceAvatarStore git.GetOriginURL workdir
 5 library/core/site.writeSiteForks objstore.NewLocalCommitSource ""
-5 library/extensions/memo.AddInherit gitmsg.AddStateRef workdir
-5 library/extensions/memo.CreateMemo git.CreateCommitOnBranch repoPath
-5 library/extensions/memo.CreateMemo gitmsg.ReadWorkspace workdir x2
-5 library/extensions/memo.EditMemo git.CreateCommitOnBranch repoPath
-5 library/extensions/memo.EditMemo gitmsg.ReadWorkspace workdir x4
-5 library/extensions/memo.EnsureSessionRepo git.ExecGit path
-5 library/extensions/memo.GetConfig gitmsg.ReadExtConfig workdir
-5 library/extensions/memo.InitProject gitmsg.IsExtInitialized workdir
-5 library/extensions/memo.IsInherited gitmsg.ReadStateRef workdir
-5 library/extensions/memo.ListInherits gitmsg.ReadStateTips workdir
-5 library/extensions/memo.ListMemos gitmsg.ReadWorkspace workdir x2
-5 library/extensions/memo.ListMemos gitmsg.ResolveRepoURL workdir
-5 library/extensions/memo.PromoteMemo git.CreateCommitOnBranch repoPath
-5 library/extensions/memo.PromoteMemo gitmsg.ReadWorkspace workdir x4
-5 library/extensions/memo.RemoveInherit gitmsg.RemoveStateRef workdir
-5 library/extensions/memo.RetractMemo git.CreateCommitOnBranch repoPath
-5 library/extensions/memo.RetractMemo gitmsg.ReadWorkspace workdir x2
-5 library/extensions/memo.SaveConfig gitmsg.WriteExtConfig workdir
-5 library/extensions/memo.SessionWorkspaceURL git.ExecGit path
-5 library/extensions/memo.SyncAllTierReposToCache gitmsg.ResolveRepoURL workdir
-5 library/extensions/memo.SyncTierRepoToCache git.GetCommits repoPath
-5 library/extensions/memo.cacheMemoFromCommit git.GetCommit workdir
-5 library/extensions/memo.fetchBareRepoMemos gitmsg.FetchAndMergeBranch path
-5 library/extensions/memo.hasRemote git.ExecGit path
-5 library/extensions/memo.memoNotificationProvider.GetNotifications git.GetUserEmail workdir
-5 library/extensions/memo.memoNotificationProvider.GetNotifications gitmsg.ReadWorkspace workdir x2
-5 library/extensions/memo.pushBareRepoMemos gitmsg.PushBranchWithMerge path
-5 library/extensions/memo.sessionLastUsed git.ExecGit path
-5 library/extensions/pm.AdoptIssue gitmsg.ReadWorkspace workdir
-5 library/extensions/pm.AdoptIssue gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.CloseIssue gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.CreateIssue git.CreateCommitOnBranch workdir
-5 library/extensions/pm.CreateIssue gitmsg.GetExtBranch workdir
-5 library/extensions/pm.CreateIssue gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.CreateMilestone git.CreateCommitOnBranch workdir
-5 library/extensions/pm.CreateMilestone gitmsg.GetExtBranch workdir
-5 library/extensions/pm.CreateMilestone gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.CreateSprint git.CreateCommitOnBranch workdir
-5 library/extensions/pm.CreateSprint gitmsg.GetExtBranch workdir
-5 library/extensions/pm.CreateSprint gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.GetBoardViewByID gitmsg.ReadWorkspace workdir
-5 library/extensions/pm.GetPMConfig gitmsg.ReadExtConfig workdir
-5 library/extensions/pm.IsRegisteredFork gitmsg.GetForks workdir
-5 library/extensions/pm.RetractIssue git.CreateCommitOnBranch workdir
-5 library/extensions/pm.RetractIssue gitmsg.GetExtBranch workdir
-5 library/extensions/pm.RetractIssue gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.RetractMilestone git.CreateCommitOnBranch workdir
-5 library/extensions/pm.RetractMilestone gitmsg.GetExtBranch workdir
-5 library/extensions/pm.RetractMilestone gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.RetractSprint git.CreateCommitOnBranch workdir
-5 library/extensions/pm.RetractSprint gitmsg.GetExtBranch workdir
-5 library/extensions/pm.RetractSprint gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.SavePMConfig gitmsg.WriteExtConfig workdir
-5 library/extensions/pm.SyncWorkspaceBatch gitmsg.GetExtBranch workdir
-5 library/extensions/pm.UpdateIssue git.CreateCommitOnBranch workdir
-5 library/extensions/pm.UpdateIssue gitmsg.GetExtBranch workdir
-5 library/extensions/pm.UpdateIssue gitmsg.ReadWorkspace workdir
-5 library/extensions/pm.UpdateIssue gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.UpdateMilestone git.CreateCommitOnBranch workdir
-5 library/extensions/pm.UpdateMilestone gitmsg.GetExtBranch workdir
-5 library/extensions/pm.UpdateMilestone gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.UpdateSprint git.CreateCommitOnBranch workdir
-5 library/extensions/pm.UpdateSprint gitmsg.GetExtBranch workdir
-5 library/extensions/pm.UpdateSprint gitmsg.ResolveRepoURL workdir
-5 library/extensions/pm.cacheIssueFromCommit git.GetCommit workdir
-5 library/extensions/pm.cacheMilestoneFromCommit git.GetCommit workdir
-5 library/extensions/pm.cacheSprintFromCommit git.GetCommit workdir
-5 library/extensions/pm.pmNotificationProvider.GetNotifications git.GetUserEmail workdir
-5 library/extensions/pm.pmNotificationProvider.GetNotifications gitmsg.ReadWorkspace workdir x3
-5 library/extensions/pm.pmNotificationProvider.GetNotifications gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.AddArtifacts git.CommitFiles workdir
-5 library/extensions/release.AddArtifacts git.StoreLFSObject workdir
-5 library/extensions/release.CreateRelease git.CreateCommitOnBranch workdir
-5 library/extensions/release.CreateRelease gitmsg.GetExtBranch workdir
-5 library/extensions/release.CreateRelease gitmsg.ResolveRepoURL workdir x2
-5 library/extensions/release.EditRelease git.CreateCommitOnBranch workdir
-5 library/extensions/release.EditRelease gitmsg.GetExtBranch workdir
-5 library/extensions/release.EditRelease gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.GetReleaseConfig gitmsg.ReadExtConfig workdir
-5 library/extensions/release.GetSBOMRaw git.GetFileContent workdir
-5 library/extensions/release.GetSBOMRaw git.ReadLFSObject workdir
-5 library/extensions/release.GetSBOMSummary git.GetFileContent workdir
-5 library/extensions/release.GetSBOMSummary git.ReadLFSObject workdir
-5 library/extensions/release.ListArtifacts git.ExecGit workdir
-5 library/extensions/release.ListArtifacts gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.PushArtifacts gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.RetractRelease git.CreateCommitOnBranch workdir
-5 library/extensions/release.RetractRelease gitmsg.GetExtBranch workdir
-5 library/extensions/release.RetractRelease gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.SaveReleaseConfig gitmsg.WriteExtConfig workdir
-5 library/extensions/release.SyncWorkspaceBatch gitmsg.GetExtBranch workdir
-5 library/extensions/release.artifactSize git.GetFileContent workdir
-5 library/extensions/release.cacheReleaseFromCommit git.GetCommit workdir
-5 library/extensions/release.checkLatest gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.effectiveSiteURL git.ExecGit workdir
-5 library/extensions/release.readChecksums git.ExecGit workdir
-5 library/extensions/release.releaseNotificationProvider.GetNotifications gitmsg.ReadWorkspace workdir
-5 library/extensions/release.releaseNotificationProvider.GetNotifications gitmsg.ResolveRepoURL workdir
-5 library/extensions/release.s3Remote git.PushRemote workdir
-5 library/extensions/release.s3Remote git.RemoteURL workdir
-5 library/extensions/release.setRecordArtifactURL gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.AdoptPR gitmsg.ReadWorkspace workdir x2
-5 library/extensions/review.AdoptPR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.ClosePR gitmsg.ReadWorkspace workdir x2
-5 library/extensions/review.ClosePR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.CodeBranchesToPush git.GetDefaultBranch workdir
-5 library/extensions/review.CodeBranchesToPush git.GetOriginURL workdir
-5 library/extensions/review.CodeBranchesToPush git.UnpushedOnBranch workdir
 5 library/extensions/review.ComparePRVersions git.RangeDiff rd
-5 library/extensions/review.ComparePRVersions gitmsg.ReadWorkspace workdir
-5 library/extensions/review.ConvertToDraft gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.CountForkPRsForOtherRepositories git.RemoteURL workdir
-5 library/extensions/review.CountForkPRsForOtherRepositories gitmsg.GetForks workdir
-5 library/extensions/review.CountForkPRsForOtherRepositories gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.CreateFeedback git.CreateCommitOnBranch workdir
-5 library/extensions/review.CreateFeedback gitmsg.GetExtBranch workdir
-5 library/extensions/review.CreateFeedback gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.CreatePR git.CreateCommitOnBranch workdir
-5 library/extensions/review.CreatePR gitmsg.ForkAddresses workdir
-5 library/extensions/review.CreatePR gitmsg.GetExtBranch workdir
-5 library/extensions/review.CreatePR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.FetchMissingForkHeads gitmsg.ForkAddresses workdir
-5 library/extensions/review.FetchMissingForkHeads gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.FetchMissingForkHeads storage.SetAlternate workdir
-5 library/extensions/review.GetReviewConfig gitmsg.ReadExtConfig workdir
-5 library/extensions/review.GetVersionAwareReviews git.PatchesEqual workdir
-5 library/extensions/review.GetVersionAwareReviews gitmsg.ReadWorkspace workdir
-5 library/extensions/review.IsHeadUnpushed git.GetUnpushedCommits workdir
-5 library/extensions/review.IsHeadUnpushed gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.MarkReady gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.MergePR git.ExecGit workdir
-5 library/extensions/review.MergePR git.ForceMerge workdir
-5 library/extensions/review.MergePR git.GetMergeBase workdir
-5 library/extensions/review.MergePR git.MergeBranches workdir
-5 library/extensions/review.MergePR git.ReadRef workdir x4
-5 library/extensions/review.MergePR git.RebaseMerge workdir
-5 library/extensions/review.MergePR git.SquashMerge workdir
-5 library/extensions/review.MergePR git.WriteRef workdir
-5 library/extensions/review.MergePR gitmsg.ReadWorkspace workdir x2
-5 library/extensions/review.MergePR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.ObserveLivePR gitmsg.ForkAddresses workdir
-5 library/extensions/review.OpenForkPulls gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.PushMergedBase git.ExecGit workdir
-5 library/extensions/review.PushMergedBase git.GetOriginURL workdir
-5 library/extensions/review.PushMergedBase git.PushRemote workdir
-5 library/extensions/review.RemoteBranchRef git.RemoteURL workdir
-5 library/extensions/review.RemoteBranchRef gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.ResolveDiffContext git.ReadRef dir
-5 library/extensions/review.ResolveDiffContext gitmsg.ForkAddresses workdir
-5 library/extensions/review.ResolveDiffContext gitmsg.ResolveRepoURL workdir
 5 library/extensions/review.ResolvePRDiff git.GetMergeBase ctx.Workdir
 5 library/extensions/review.ResolvePRDiff git.ReadRef dir
-5 library/extensions/review.RetractFeedback git.CreateCommitOnBranch workdir
-5 library/extensions/review.RetractFeedback gitmsg.GetExtBranch workdir
-5 library/extensions/review.RetractFeedback gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.RetractPR git.CreateCommitOnBranch workdir
-5 library/extensions/review.RetractPR gitmsg.GetExtBranch workdir
-5 library/extensions/review.RetractPR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.SaveReviewConfig gitmsg.WriteExtConfig workdir
-5 library/extensions/review.SyncPRBranch git.ExecGit workdir
-5 library/extensions/review.SyncPRBranch git.MergeBranchesNamed workdir
-5 library/extensions/review.SyncPRBranch git.ReadRef workdir
-5 library/extensions/review.SyncPRBranch git.RebaseBranch workdir
-5 library/extensions/review.SyncPRBranch git.WriteRef workdir
-5 library/extensions/review.SyncPRBranch gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.SyncWorkspaceBatch gitmsg.GetExtBranch workdir
-5 library/extensions/review.TrustedRepositories gitmsg.GetForks workdir
-5 library/extensions/review.TrustedRepositories gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.UnpushedHeadBranches git.UnpushedOnBranch workdir
-5 library/extensions/review.UnpushedHeadBranches gitmsg.GetExtBranch workdir
-5 library/extensions/review.UnpushedHeadBranches gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.UpdateFeedback git.CreateCommitOnBranch workdir
-5 library/extensions/review.UpdateFeedback gitmsg.GetExtBranch workdir
-5 library/extensions/review.UpdateFeedback gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.UpdatePR git.CreateCommitOnBranch workdir
-5 library/extensions/review.UpdatePR gitmsg.ForkAddresses workdir
-5 library/extensions/review.UpdatePR gitmsg.GetExtBranch workdir
-5 library/extensions/review.UpdatePR gitmsg.ReadWorkspace workdir x2
-5 library/extensions/review.UpdatePR gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.UpdatePRTips gitmsg.ForkAddresses workdir
-5 library/extensions/review.UpdatePRTips gitmsg.ReadWorkspace workdir
 5 library/extensions/review.applyPinPolicy git.ReadRef dir x3
-5 library/extensions/review.cacheReviewFromCommit git.GetCommit workdir
-5 library/extensions/review.fetchHeadIntoTemp git.ExecGit workdir
-5 library/extensions/review.fetchHeadIntoTemp git.ReadRef workdir x2
-5 library/extensions/review.fetchHeadIntoTemp git.WriteRef workdir x2
-5 library/extensions/review.findRemoteForURL git.ListRemotes workdir
-5 library/extensions/review.getBranchStateNotifications gitmsg.GetExtBranch workdir
-5 library/extensions/review.getDraftReadyNotifications gitmsg.GetExtBranch workdir
-5 library/extensions/review.homeForkPR git.CreateCommitOnBranch workdir
-5 library/extensions/review.homeForkPR gitmsg.GetExtBranch workdir
-5 library/extensions/review.isWorkspaceURL gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.lendWorkspaceBranch storage.IsPartialClone workdir
-5 library/extensions/review.lendWorkspaceBranch storage.SetAlternate workdir
 5 library/extensions/review.missingTipError git.ReadRef dir
-5 library/extensions/review.openForkPulls gitmsg.GetExtBranch workdir
-5 library/extensions/review.openForkPulls gitmsg.GetForks workdir
-5 library/extensions/review.openForkPulls gitmsg.ReadWorkspace workdir
-5 library/extensions/review.openForkPulls gitmsg.ResolveRepoURL workdir
 5 library/extensions/review.pinImportedTips git.ReadRef dir x2
-5 library/extensions/review.qualifyPRRefs gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.refResolves git.ExecGit dir
-5 library/extensions/review.refResolves git.ReadRef dir
-5 library/extensions/review.refreshOpenPRBranches gitmsg.ForkAddresses workdir
-5 library/extensions/review.refreshOpenPRBranches gitmsg.GetExtBranch workdir
-5 library/extensions/review.refreshOpenPRBranches gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.remoteBaseTip git.ReadRef workdir
-5 library/extensions/review.resolveBranchTip git.ReadRef workdir x2
-5 library/extensions/review.resolveBranchTip git.ReadRemoteRef workdir
-5 library/extensions/review.resolveLocalRef git.ExecGit workdir x2
 5 library/extensions/review.resolveMergedDiff git.ReadRef dir x2
-5 library/extensions/review.resolveTipForAuthor git.ReadRef workdir
-5 library/extensions/review.resolveTipForWrite git.ReadRef workdir
-5 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ReadWorkspace workdir x6
-5 library/extensions/review.reviewNotificationProvider.GetNotifications gitmsg.ResolveRepoURL workdir
 5 library/extensions/review.tipsPresent git.CommitExists repo x4
-5 library/extensions/review.workspaceTip git.ExecGit workdir
-5 library/extensions/social.AddRepositoryToList git.GetRemoteDefaultBranch workdir
-5 library/extensions/social.AddRepositoryToList gitmsg.AddListMember workdir
-5 library/extensions/social.AddRepositoryToList gitmsg.ReadList workdir
-5 library/extensions/social.CountRepository gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.CountTimeline git.GetRootDir workdir
-5 library/extensions/social.CountTimeline gitmsg.ReadWorkspace workdir
-5 library/extensions/social.CreateList gitmsg.ListMetaLive workdir
-5 library/extensions/social.CreateList gitmsg.ReadList workdir
-5 library/extensions/social.CreateList gitmsg.WriteList workdir
-5 library/extensions/social.CreatePost gitmsg.GetExtBranch workdir
-5 library/extensions/social.CreatePost gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.DeleteList gitmsg.DeleteList workdir
-5 library/extensions/social.DeleteList gitmsg.ReadList workdir
-5 library/extensions/social.EditPost gitmsg.GetExtBranch workdir
-5 library/extensions/social.EditPost gitmsg.ReadWorkspace workdir
-5 library/extensions/social.EditPost gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.Fetch git.GetRootDir workdir
-5 library/extensions/social.GetList gitmsg.ReadList workdir
-5 library/extensions/social.GetLists gitmsg.EnumerateLists workdir
-5 library/extensions/social.GetLists gitmsg.ReadList workdir
-5 library/extensions/social.GetLogs git.GetCommits workdir
-5 library/extensions/social.GetLogs git.ListRefs workdir
-5 library/extensions/social.GetLogs git.ReadRef workdir
-5 library/extensions/social.GetLogs gitmsg.GetExtBranch workdir
-5 library/extensions/social.GetPosts gitmsg.ReadWorkspace workdir x6
-5 library/extensions/social.RemoveRepositoryFromList gitmsg.ReadList workdir
-5 library/extensions/social.RemoveRepositoryFromList gitmsg.RemoveListMember workdir
-5 library/extensions/social.RetractPost gitmsg.GetExtBranch workdir
-5 library/extensions/social.RetractPost gitmsg.ReadWorkspace workdir
-5 library/extensions/social.RetractPost gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.Status gitmsg.EnumerateLists workdir
-5 library/extensions/social.Status gitmsg.GetExtBranch workdir
-5 library/extensions/social.Status gitmsg.GetUnpushedCounts workdir
-5 library/extensions/social.Status gitmsg.IsExtInitialized workdir
-5 library/extensions/social.Status gitmsg.ReadList workdir
-5 library/extensions/social.commitSocialMessage git.CreateCommitOnBranch workdir
-5 library/extensions/social.commitSocialMessage git.GetCommit workdir
-5 library/extensions/social.commitSocialMessage git.GetUnpushedCommits workdir
-5 library/extensions/social.createInteraction gitmsg.GetExtBranch workdir
-5 library/extensions/social.createInteraction gitmsg.ReadWorkspace workdir
-5 library/extensions/social.createInteraction gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.getActivityNotifications gitmsg.GetForks workdir
-5 library/extensions/social.getNotifications git.GetUserEmail workdir
-5 library/extensions/social.getNotifications gitmsg.ReadWorkspace workdir x2
-5 library/extensions/social.getNotifications gitmsg.ResolveRepoURL workdir
-5 library/extensions/social.getRepositoriesByList gitmsg.ReadList workdir
-5 library/extensions/social.getThreadPosts git.GetAllUnpushedCommits workdir
-5 library/extensions/social.getThreadPosts gitmsg.GetForks workdir
-5 library/extensions/social.getTimelinePosts git.GetAllUnpushedCommits workdir
-5 library/extensions/social.getTimelinePosts git.GetRootDir workdir
-5 library/extensions/social.getTimelinePosts gitmsg.ReadWorkspace workdir
-5 library/extensions/social.getWorkspacePosts git.GetAllUnpushedCommits workdir
-5 library/extensions/social.resolveItem git.GetCommit workdir
-5 library/extensions/social.resolveItem gitmsg.GetExtBranch workdir
-5 library/extensions/social.resolveItem gitmsg.ResolveRepoURL workdir
-5 library/import.RebuildMapping git.GetCommits workdir
-5 library/import.RebuildMapping gitmsg.GetExtBranch workdir
-5 library/import.collectAvatarAuthors git.ExecGit workdir x3
-5 library/import.ensureCommitPresent git.FetchRefspec workdir
-5 library/import.ensureCommitPresent git.ReadRef workdir
-5 library/import.ensureCommitPresent git.WriteRef workdir
-5 library/import.localBranchTip git.ReadRef workdir
-5 library/proposals.Decline gitmsg.AddDecline workdir
-5 library/proposals.Decline gitmsg.ResolveRepoURL workdir
-5 library/proposals.applyProposal gitmsg.ResolveRepoURL workdir
-6 library/core/fetch.fetch30DayWindow time.Now
-6 library/core/fetch.fetchAllBranches time.Now
 6 library/core/notifications.Claim time.Now
-6 library/core/notifications.divergenceProvider.GetNotifications time.Now
 6 library/core/notifications.markRead time.Now
 6 library/core/search.formatDate time.Now
 6 library/core/site.siteItemChips time.Now
@@ -666,66 +110,19 @@
 6 library/extensions/memo.GCSessionsOlderThan time.Now
 6 library/extensions/memo.generateSessionID time.Now
 6 library/extensions/pm.parseDateValue time.Now
-6 library/extensions/release.cacheSBOMSummary time.Now
-6 library/extensions/review.refreshOpenPRBranches time.Now
-6 library/extensions/social.CreatePost time.Now
+6 library/extensions/social.CacheExternalRepoLists time.Now
 6 library/extensions/social.CurrentYearMonth time.Now
-6 library/extensions/social.EditPost time.Now
 6 library/extensions/social.InitialFetchMonths time.Now
 6 library/extensions/social.NextMonthRange time.Now
 6 library/extensions/social.PreviousMonthRange time.Now
-6 library/extensions/social.RetractPost time.Now
-6 library/extensions/social.cacheExternalRepoLists time.Now
-6 library/extensions/social.checkIfRepoFollowsWorkspace time.Now
-6 library/extensions/social.createInteraction time.Now
 6 library/extensions/social.relativeTime time.Since
-6 library/extensions/social.syncListToCache time.Now
-6 library/import.RunAvatars time.Now
 6 library/import.WriteMapping time.Now
-6 library/import.commitDiscussionComments time.Now
-6 library/import.executeItemComments time.Now
-6 library/import.executePM time.Now
-6 library/import.executeRelease time.Now
-6 library/import.executeReview time.Now
-6 library/import.executeSocial time.Now
-6 library/import.updatePM time.Now
-6 library/import.updateRelease time.Now
-6 library/import.updateReview time.Now
-6 library/import.updateSocial time.Now
-8 cli/gitsocial.newMemoSessionCmd gitmsg.Workspace{} x2
-8 cli/gitsocial.newSocialFollowersCmd gitmsg.Workspace{}
-8 cli/gitsocial.tierRepoURLs gitmsg.Workspace{} x2
-8 library/client.messages gitmsg.Workspace{}
 8 library/core/search.Search gitmsg.Workspace{}
 8 library/extensions/memo.GCSessionsOlderThan gitmsg.Workspace{}
-8 library/extensions/memo.ListMemos gitmsg.Workspace{}
-8 library/extensions/memo.SyncAllTierReposToCache gitmsg.Workspace{}
-8 library/extensions/memo.sessionStats gitmsg.Workspace{}
 8 library/extensions/pm.FetchRepository gitmsg.Workspace{}
 8 library/extensions/release.FetchRepository gitmsg.Workspace{}
-8 library/extensions/review.CountForkPRsForOtherRepositories gitmsg.Workspace{}
 8 library/extensions/review.FetchRepository gitmsg.Workspace{}
-8 library/extensions/review.GetVersionAwareReviews gitmsg.Workspace{} x2
-8 library/extensions/review.MergePR gitmsg.Workspace{} x2
-8 library/extensions/review.OpenForkPulls gitmsg.Workspace{}
-8 library/extensions/review.homeForkPR gitmsg.Workspace{}
-8 library/extensions/review.refreshOpenPRBranches gitmsg.Workspace{}
-8 library/extensions/social.CacheExternalRepoLists gitmsg.Workspace{}
-8 library/extensions/social.CountListPosts gitmsg.Workspace{}
-8 library/extensions/social.Fetch gitmsg.Workspace{}
-8 library/extensions/social.activityEvents gitmsg.Workspace{} x2
-8 library/extensions/social.getListPosts gitmsg.Workspace{}
-8 library/extensions/social.getThreadPosts gitmsg.Workspace{}
-8 library/import.updateSocial gitmsg.Workspace{}
 8 library/tui/tuimemo.memoDetailView.Activate gitmsg.Workspace{} x2
-8 library/tui/tuipm.issueDetailView.loadIssue gitmsg.Workspace{}
-8 library/tui/tuipm.issuesView.loadIssues gitmsg.Workspace{} x2
-8 library/tui/tuipm.issuesView.loadMoreIssues gitmsg.Workspace{}
-8 library/tui/tuipm.milestoneDetailView.loadMilestone gitmsg.Workspace{}
-8 library/tui/tuipm.sprintDetailView.loadSprint gitmsg.Workspace{}
-8 library/tui/tuirelease.releaseDetailView.Activate gitmsg.Workspace{}
 8 library/tui/tuireview.interdiffView.Activate gitmsg.Workspace{}
 8 library/tui/tuireview.loadPRHistory gitmsg.Workspace{}
-8 library/tui/tuireview.prDetailView.isLocalPR gitmsg.Workspace{}
 8 library/tui/tuisocial.loadPostHistory gitmsg.Workspace{}
-8 library/tui/tuisocial.searchItemToMemoDisplayItem gitmsg.Workspace{}

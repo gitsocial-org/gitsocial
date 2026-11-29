@@ -49,7 +49,8 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 		return exit(ExitNotRepo)
 	}
 	cfg := GetConfig(cmd)
-	workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	workspaceURL := ws.RepoURL
 	levels := settings.NotificationLevels()
 	if len(args) == 0 {
 		shown := make(map[string]string, len(levels))
@@ -70,7 +71,7 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 		return exit(ExitInvalidArgs)
 	}
 	if level == "" {
-		current := levelText(settings.NotificationLevel(levels, identity, workspaceURL, gitmsg.GetForks(cfg.WorkDir)))
+		current := levelText(settings.NotificationLevel(levels, identity, workspaceURL, ws.Forks))
 		return printNotificationLevels(cmd, cfg.JSONOutput, map[string]string{identity: current})
 	}
 	if !isLevel(level) {

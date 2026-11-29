@@ -53,22 +53,23 @@ func newMemoStatusCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			if err := memo.SyncAllTierReposToCache(ws); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
 			projectInit := gitmsg.IsExtInitialized(cfg.WorkDir, memoExt)
 			personalPath, _ := settings.PersonalRepoPath()
 			sessionDir, _ := memo.SessionDir()
-			sessions := memo.ListSessions(gitmsg.ReadWorkspace(cfg.WorkDir))
-			inherits := memo.InheritsStatus(gitmsg.ReadWorkspace(cfg.WorkDir))
+			sessions := memo.ListSessions(ws)
+			inherits := memo.InheritsStatus(ws)
 
 			counts := map[string]int{}
 			tiers := []memo.Tier{memo.TierSession, memo.TierPersonal, memo.TierProject}
 			for _, t := range tiers {
-				res := memo.ListMemos(gitmsg.ReadWorkspace(cfg.WorkDir), memo.ListOptions{Tier: t})
+				res := memo.ListMemos(ws, memo.ListOptions{Tier: t})
 				if res.Success {
 					counts[string(t)] = len(res.Data)
 				}
@@ -175,6 +176,15 @@ again changes nothing.`,
 	return cmd
 }
 
+// sessionWorkspace reads the workspace of a session command; a command with no config has the zero value.
+func sessionWorkspace(cfg *Config) gitmsg.Workspace {
+	var ws gitmsg.Workspace
+	if cfg != nil {
+		ws = gitmsg.ReadWorkspace(cfg.WorkDir)
+	}
+	return ws
+}
+
 // newMemoSessionCmd creates the parent command for session-tier subcommands.
 func newMemoSessionCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -193,11 +203,7 @@ printed.`,
 				id = args[0]
 			}
 			cfg := GetConfig(cmd)
-			workspaceURL := ""
-			if cfg != nil {
-				workspaceURL = gitmsg.ResolveRepoURL(cfg.WorkDir)
-			}
-			res := memo.InitSession(gitmsg.Workspace{RepoURL: workspaceURL}, id)
+			res := memo.InitSession(sessionWorkspace(cfg), id)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -215,11 +221,7 @@ printed.`,
 		Short: "List active sessions with ages",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			workspaceURL := ""
-			if cfg != nil {
-				workspaceURL = gitmsg.ResolveRepoURL(cfg.WorkDir)
-			}
-			res := memo.ListSessions(gitmsg.Workspace{RepoURL: workspaceURL, Today: time.Now().UTC().Format(time.DateOnly)})
+			res := memo.ListSessions(sessionWorkspace(cfg))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -578,13 +580,14 @@ show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			if err := memo.SyncAllTierReposToCache(ws); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
-			res := memo.ListMemos(gitmsg.ReadWorkspace(cfg.WorkDir), memo.ListOptions{
+			res := memo.ListMemos(ws, memo.ListOptions{
 				Tier:            memo.Tier(tier),
 				IncludeSessions: includeSessions,
 				IncludeExpired:  includeExpired,
@@ -632,7 +635,8 @@ func newMemoShowCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			res := memo.GetSingleMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], memo.ListInherits(gitmsg.ReadWorkspace(cfg.WorkDir)))
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			res := memo.GetSingleMemo(ws, args[0], memo.ListInherits(ws))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)

@@ -78,7 +78,7 @@ Examples:
 func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit cache.ExtensionHit) (bool, error) {
 	switch hit.Extension {
 	case "review":
-		res := review.GetPRDetail(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
+		res := review.GetPRDetail(ws, protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
 		if !res.Success {
 			return false, nil
 		}
@@ -86,7 +86,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit c
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, pr)
 		}
-		printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr, false)
+		printPRDetails(cmd.OutOrStdout(), ws, pr, false)
 		return true, nil
 	case "pm":
 		item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})

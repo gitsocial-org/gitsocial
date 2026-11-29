@@ -75,7 +75,7 @@ func (v *issuesView) Activate(state *tuicore.State) tea.Cmd {
 		v.branch = branch
 		v.isRemote = true
 	} else {
-		v.repoURL = gitmsg.ResolveRepoURL(v.workdir)
+		v.repoURL = ""
 		v.branch = gitmsg.GetExtBranch(v.workdir, "pm")
 		v.isRemote = false
 	}
@@ -106,6 +106,14 @@ func (v *issuesView) Refresh(_ *tuicore.State) tea.Cmd {
 	return v.loadIssues()
 }
 
+// issuesScope is the workspace with its forks, for the repository of the route when it names one.
+func issuesScope(ws gitmsg.Workspace, repoURL string) gitmsg.Workspace {
+	if repoURL != "" {
+		ws.RepoURL = repoURL
+	}
+	return ws
+}
+
 // loadIssues fetches the first page of issues from the repository and its forks.
 func (v *issuesView) loadIssues() tea.Cmd {
 	v.pag.StartLoading()
@@ -121,8 +129,8 @@ func (v *issuesView) loadIssues() tea.Cmd {
 		} else {
 			states = []string{"open"}
 		}
-		forks := gitmsg.GetForks(workdir)
-		result := pm.GetIssuesWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: forks}, states, "", limit+1)
+		scope := issuesScope(gitmsg.ReadWorkspace(workdir), repoURL)
+		result := pm.GetIssuesWithForks(scope, states, "", limit+1)
 		if !result.Success {
 			return issuesLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -134,8 +142,8 @@ func (v *issuesView) loadIssues() tea.Cmd {
 				issues[i].IsUnpushed = true
 			}
 		}
-		contributorNames := buildContributorNameMap(workdir)
-		total := pm.CountIssuesWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: forks}, states)
+		contributorNames := buildContributorNameMap(scope.RepoURL)
+		total := pm.CountIssuesWithForks(scope, states)
 		return issuesLoadedMsg{Issues: issues, ContributorNames: contributorNames, HasMore: hasMore, Total: total}
 	}
 }
@@ -155,8 +163,7 @@ func (v *issuesView) loadMoreIssues() tea.Cmd {
 		} else {
 			states = []string{"open"}
 		}
-		forks := gitmsg.GetForks(workdir)
-		result := pm.GetIssuesWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: forks}, states, cursor, tuicore.PageSize+1)
+		result := pm.GetIssuesWithForks(issuesScope(gitmsg.ReadWorkspace(workdir), repoURL), states, cursor, tuicore.PageSize+1)
 		if !result.Success {
 			return issuesLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

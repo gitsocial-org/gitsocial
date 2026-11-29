@@ -58,41 +58,39 @@ type ReviewNotification struct {
 
 // GetNotifications returns review notifications (fork PRs + feedback on workspace PRs).
 func (p *reviewNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	if workspaceURL == "" {
+	if ws.RepoURL == "" {
 		return nil, nil
 	}
 
 	var result []notifications.Notification
 
 	// A fork pull request that asks the user for a review stays as review-requested: the first entry of a commit wins.
-	rrNotifs, err := getReviewRequestedNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	rrNotifs, err := getReviewRequestedNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, rrNotifs...)
 	}
 
-	forkNotifs, err := getForkPRNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	forkNotifs, err := getForkPRNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, forkNotifs...)
 	}
 
-	fbNotifs, err := getFeedbackNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	fbNotifs, err := getFeedbackNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, fbNotifs...)
 	}
 
-	scNotifs, err := getPRStateChangeNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	scNotifs, err := getPRStateChangeNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, scNotifs...)
 	}
 
-	drNotifs, err := getDraftReadyNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	drNotifs, err := getDraftReadyNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, drNotifs...)
 	}
 
-	result = append(result, getBranchStateNotifications(gitmsg.ReadWorkspace(workdir))...)
+	result = append(result, getBranchStateNotifications(ws)...)
 
 	if filter.Limit > 0 && len(result) > filter.Limit {
 		result = result[:filter.Limit]
@@ -428,13 +426,12 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 
 // getDraftReadyNotifications returns one notification per draft-to-ready edit on a fork pull request.
 func getDraftReadyNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
-	workdir := ws.Dir
 	workspaceURL := ws.RepoURL
 	forkURLs := ws.Forks
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	prRes := GetPullRequestsWithForks(ws, branch, nil, "", 0)
 	if !prRes.Success {
 		return nil, errors.New(prRes.Error.Message)

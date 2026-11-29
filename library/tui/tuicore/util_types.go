@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // ItemType identifies the extension and type of a DisplayItem for navigation routing.
@@ -126,6 +128,7 @@ func NewItem(id, ext, itemType string, timestamp time.Time, data any) Item {
 
 // SearchResult holds search results for the search view.
 type SearchResult struct {
+	Workspace     gitmsg.Workspace // the value of the search, for the nested items of its cards
 	Items         []DisplayItem
 	Total         int
 	TotalSearched int
@@ -148,8 +151,9 @@ type NotificationMeta struct {
 
 // NotificationsResult holds notifications for the notifications view.
 type NotificationsResult struct {
-	Items []DisplayItem
-	Meta  []NotificationMeta // parallel to Items
+	Workspace gitmsg.Workspace // the value of the load, for the nested items of its cards
+	Items     []DisplayItem
+	Meta      []NotificationMeta // parallel to Items
 }
 
 // GetNotificationsFunc loads notifications.
@@ -167,8 +171,8 @@ type MarkAllReadFunc func(workdir string) error
 // MarkAllUnreadFunc marks all notifications as unread in bulk.
 type MarkAllUnreadFunc func(workdir string) error
 
-// ResolveItemFunc resolves an item ID to a DisplayItem.
-type ResolveItemFunc func(workdir, itemID string) (DisplayItem, bool)
+// ResolveItemFunc resolves an item ID to a DisplayItem with the workspace value of the last load.
+type ResolveItemFunc func(ws gitmsg.Workspace, itemID string) (DisplayItem, bool)
 
 // SourceNavigateMsg is sent when navigating to prev/next item in detail view.
 type SourceNavigateMsg struct {

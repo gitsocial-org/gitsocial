@@ -13,8 +13,7 @@ import (
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the release branch.
 func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
-	workdir := ws.Dir
-	ProcessWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(workdir, "release"))
+	ProcessWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(ws.Dir, "release"))
 }
 
 // isReleaseEdit reports whether a parsed message is a release edit commit.

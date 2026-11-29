@@ -3,10 +3,13 @@ package release
 
 import (
 	"database/sql"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
@@ -90,5 +93,35 @@ func TestNotificationText_fields(t *testing.T) {
 		if got[c.hash] != c.want {
 			t.Errorf("%s = %q, want %q", c.hash, got[c.hash], c.want)
 		}
+	}
+}
+
+// TestNewReleaseNotifications_subdirectoryReadsListsOfRoot: a workspace value whose Dir is a subdirectory finds the lists that the writers store under the git root.
+func TestNewReleaseNotifications_subdirectoryReadsListsOfRoot(t *testing.T) {
+	setupTestDB(t)
+	root, err := git.GetRootDir(initTestRepo(t))
+	if err != nil {
+		t.Fatalf("GetRootDir() error = %v", err)
+	}
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	const workspaceURL, repoURL, hash = "https://github.com/ws/subdir", "https://github.com/test/subdir-release", "5ab000000001"
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`, "subdir-follow", "Follow", "local", "0.1.0", root); err != nil {
+			return err
+		}
+		_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`, "subdir-follow", repoURL, "main")
+		return err
+	}); err != nil {
+		t.Fatalf("seed list: %v", err)
+	}
+	insertReleaseTestCommit(t, repoURL, hash)
+	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1.0.0"}); err != nil {
+		t.Fatalf("InsertReleaseItem() error = %v", err)
+	}
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: sub, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
+		t.Errorf("getNewReleaseNotifications() from a subdirectory = %d, %v, want 1", len(got), err)
 	}
 }

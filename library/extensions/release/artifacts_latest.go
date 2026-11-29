@@ -35,7 +35,6 @@ func UpdateLatest(ws gitmsg.Workspace, remote string) Result[LatestResult] {
 
 // checkLatest reads artifacts/latest.txt and the release records; with update set it writes the file when the two differ, and refuses when the file names a version with objects and no record.
 func checkLatest(ws gitmsg.Workspace, remote string, update bool) Result[LatestResult] {
-	workdir := ws.Dir
 	name, remoteURL, rerr := s3Remote(ws, remote)
 	if rerr != nil {
 		return result.ErrFrom[LatestResult](rerr)
@@ -45,7 +44,7 @@ func checkLatest(ws gitmsg.Workspace, remote string, update bool) Result[LatestR
 	if err != nil {
 		return result.Err[LatestResult]("READ_FAILED", err.Error())
 	}
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	items, err := GetReleaseItems(repoURL, "", "", 0)
 	if err != nil {
 		return result.Err[LatestResult]("QUERY_FAILED", err.Error())
@@ -142,11 +141,10 @@ func BareVersion(version string) string {
 
 // s3Remote resolves a remote name, "" for the push remote, to its name and its s3 URL.
 func s3Remote(ws gitmsg.Workspace, remote string) (string, string, *result.Error) {
-	workdir := ws.Dir
 	if remote == "" {
-		remote = git.PushRemote(workdir)
+		remote = git.PushRemote(ws.Dir)
 	}
-	remoteURL := git.RemoteURL(workdir, remote)
+	remoteURL := git.RemoteURL(ws.Dir, remote)
 	if remoteURL == "" {
 		return "", "", &result.Error{Code: "NOT_FOUND", Message: fmt.Sprintf("remote %q is not configured", remote)}
 	}

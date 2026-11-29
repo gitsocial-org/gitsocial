@@ -1,16 +1,24 @@
-// util_adapters_test.go - Tests for social item type routing
+// util_adapters_test.go - Tests for social item type routing and the card render with no git
 package tuisocial
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuiviews"
 )
@@ -202,11 +210,55 @@ func TestActivityRow_timelineTarget(t *testing.T) {
 		t.Fatalf("notifications = %+v, %v, want the one activity row", result.Items, err)
 	}
 	got := tuiviews.NotificationTarget(result.Meta[0], result.Items[0])
-	want := tuicore.GetNavTarget(postsToItems([]social.Post{activityAssignPost()}, "", false, "")[0])
+	want := tuicore.GetNavTarget(postsToItems([]social.Post{activityAssignPost()}, "", false)[0])
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("activity row target = %+v, want the target of the timeline row %+v", got, want)
 	}
 	if issue := "https://github.com/a/b#commit:a55000000001@gitmsg/pm"; !strings.Contains(fmt.Sprint(got.Params), issue) {
 		t.Errorf("activity row target = %+v, want the issue %s", got, issue)
+	}
+}
+
+// TestPostCards_renderRunsNoGit marks a pull request post of a load whose head moved: its card shows the unpushed head, a nested card of it does not, and the render starts no git process.
+func TestPostCards_renderRunsNoGit(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const fork, hash = "https://forge.example/fork/app", "c0ffee123456"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: fork, Branch: "gitmsg/review", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "pull request", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
+		State: "open", Base: "https://forge.example/team/app#branch:main", Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, 'feature', 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, fork)
+		return err
+	}); err != nil {
+		t.Fatalf("insert observation: %v", err)
+	}
+	prID := protocol.CreateRef(protocol.RefTypeCommit, hash, fork, "gitmsg/review")
+	posts := []social.Post{
+		{ID: prID, Repository: fork, Branch: "gitmsg/review", Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"},
+		{ID: "#commit:dddddddddddd", Type: social.PostTypeComment, OriginalPostID: prID},
+	}
+	MarkUnpushedHeads(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: "https://forge.example/team/app"}, posts)
+	items := postsToItems(posts, "", false)
+	resolver := func(id string) (tuicore.DisplayItem, bool) { return items[0], id == prID }
+	var calls atomic.Int32
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		calls.Add(1)
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	defer restore()
+	pr := socialItemToCard(items[0].(tuicore.Item).Data, resolver)
+	comment := socialItemToCard(items[1].(tuicore.Item).Data, resolver)
+	if n := calls.Load(); n != 0 {
+		t.Errorf("git processes of a render = %d, want 0", n)
+	}
+	if pr.Header.Badge != "⚠ unpushed head" {
+		t.Errorf("badge of the pull request = %q, want the unpushed head", pr.Header.Badge)
+	}
+	if len(comment.Nested) != 1 || comment.Nested[0].Card.Header.Badge != "" {
+		t.Errorf("nested cards = %+v, want the pull request with no badge", comment.Nested)
 	}
 }

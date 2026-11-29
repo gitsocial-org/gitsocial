@@ -37,8 +37,7 @@ func DefaultPMConfig() PMConfig {
 
 // GetPMConfig reads the full PM configuration from refs/gitmsg/pm/config.
 func GetPMConfig(ws gitmsg.Workspace) PMConfig {
-	workdir := ws.Dir
-	raw, err := gitmsg.ReadExtConfig(workdir, "pm")
+	raw, err := gitmsg.ReadExtConfig(ws.Dir, "pm")
 	if err != nil || raw == nil {
 		return DefaultPMConfig()
 	}
@@ -68,11 +67,10 @@ func GetBoardView(ws gitmsg.Workspace) Result[BoardView] {
 
 // GetBoardViewByID builds the board view for a specific board ID.
 func GetBoardViewByID(ws gitmsg.Workspace, boardID string) Result[BoardView] {
-	workdir := ws.Dir
 	pmConfig := GetPMConfig(ws)
 	boardConfig := ResolveBoardConfig(pmConfig, boardID)
 
-	issueResult := GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), nil, "", 1000)
+	issueResult := GetIssuesWithForks(ws, nil, "", 1000)
 	if !issueResult.Success {
 		return result.Err[BoardView]("QUERY_FAILED", issueResult.Error.Message)
 	}
@@ -116,7 +114,6 @@ func IssueFields(issue Issue) map[string]string {
 
 // SavePMConfig saves the PM configuration to refs/gitmsg/pm/config.
 func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
-	workdir := ws.Dir
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -128,7 +125,7 @@ func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	return gitmsg.WriteExtConfig(workdir, "pm", raw)
+	return gitmsg.WriteExtConfig(ws.Dir, "pm", raw)
 }
 
 // SetBoardConfig saves or updates a board configuration.

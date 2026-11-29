@@ -35,10 +35,9 @@ type CreateIssueOptions struct {
 
 // CreateIssue creates a new issue on the PM branch.
 func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOptions) Result[Issue] {
-	workdir := ws.Dir
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	if err := resolveIssueRefs(ws, &opts); err != nil {
 		return result.Err[Issue]("NOT_FOUND", err.Error())
 	}
@@ -50,7 +49,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	}
 
 	content := buildIssueContentWithEdits(subject, body, opts, "", nil)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
@@ -144,8 +143,7 @@ type UpdateIssueOptions struct {
 
 // UpdateIssue edits an existing issue using core versioning.
 func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
@@ -155,12 +153,12 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	}
 	// A change to a fork original the workspace has adopted edits the copy instead (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
-		if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
+		if copied := findAdoptedCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
 		}
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	issue := PMItemToIssue(*existing)
 	createOpts := CreateIssueOptions{
@@ -284,7 +282,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		content = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
 	}
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
@@ -313,8 +311,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 // canonical issue has been retracted (a teammate may have retracted it
 // concurrently between when the close was requested and when it ran).
 func CloseIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	ref := protocol.ResolveRefWithDefaults(issueRef, repoURL, PMBranch)
 	if ref.Hash != "" {
 		if retracted, _ := IsItemRetracted(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); retracted {
@@ -334,14 +331,13 @@ func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 
 // RetractIssue marks an issue as retracted (deleted).
 func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -349,7 +345,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
@@ -436,8 +432,8 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 
 // cacheIssueFromCommit caches one issue commit as a core commit and a PM item.
 func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
-	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
-	commit, err := git.GetCommit(workdir, hash)
+	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
+	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
 		return err
 	}

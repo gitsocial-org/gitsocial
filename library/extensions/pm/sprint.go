@@ -23,20 +23,19 @@ type CreateSprintOptions struct {
 
 // CreateSprint creates a new sprint on the PM branch.
 func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOptions) Result[Sprint] {
-	workdir := ws.Dir
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	state := opts.State
 	if state == "" {
 		state = SprintStatePlanned
 	}
 	content := buildSprintContent(title, body, state, opts.Start, opts.End, opts.Labels, "", "", opts.Origin, nil)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	if err := cacheSprintFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
@@ -75,14 +74,13 @@ type UpdateSprintOptions struct {
 
 // UpdateSprint edits an existing sprint using core versioning.
 func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, sprintRef, "", true)
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	sprint := PMItemToSprint(*existing)
 	state := sprint.State
@@ -127,7 +125,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		accepts = opts.Attribution.Ref
 	}
 	content := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
@@ -164,14 +162,13 @@ func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 
 // RetractSprint marks a sprint as retracted (deleted).
 func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, sprintRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -179,7 +176,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
@@ -237,8 +234,8 @@ func buildSprintContent(title, body string, state SprintState, start, end time.T
 
 // cacheSprintFromCommit caches one sprint commit as a core commit and a PM item.
 func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
-	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
-	commit, err := git.GetCommit(workdir, hash)
+	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
+	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
 		return err
 	}

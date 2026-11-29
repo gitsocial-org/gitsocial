@@ -28,9 +28,8 @@ type CreateMilestoneOptions struct {
 // `DUPLICATE` when a non-retracted milestone with the same title exists,
 // unless opts.AllowDuplicate is set.
 func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilestoneOptions) Result[Milestone] {
-	workdir := ws.Dir
-	branch := gitmsg.GetExtBranch(workdir, "pm")
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	repoURL := ws.RepoURL
 
 	if !opts.AllowDuplicate {
 		existing := GetMilestones(repoURL, branch, nil, "", 0)
@@ -49,7 +48,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		state = StateOpen
 	}
 	content := buildMilestoneContent(title, body, state, opts.Due, opts.Labels, "", "", opts.Origin, nil)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
@@ -91,14 +90,13 @@ type UpdateMilestoneOptions struct {
 
 // UpdateMilestone edits an existing milestone using core versioning.
 func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, milestoneRef, "", true)
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	milestone := PMItemToMilestone(*existing)
 	state := milestone.State
@@ -140,7 +138,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		accepts = opts.Attribution.Ref
 	}
 	content := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
@@ -177,14 +175,13 @@ func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone]
 
 // RetractMilestone marks a milestone as retracted (deleted).
 func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, milestoneRef, "", true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -192,7 +189,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
@@ -251,8 +248,8 @@ func buildMilestoneContent(title, body string, state State, due *time.Time, labe
 
 // cacheMilestoneFromCommit caches one milestone commit as a core commit and a PM item.
 func cacheMilestoneFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
-	workdir, repoURL, hash, branch := ws.Dir, row.RepoURL, row.Hash, row.Branch
-	commit, err := git.GetCommit(workdir, hash)
+	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
+	commit, err := git.GetCommit(ws.Dir, hash)
 	if err != nil {
 		return err
 	}

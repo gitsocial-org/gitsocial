@@ -38,8 +38,7 @@ type workspaceSyncContext struct {
 
 // resolveWorkspaceSyncContext gathers the per-sync state, or returns nil when the walked refs match the last full sync.
 func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (*workspaceSyncContext, error) {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	// A failed listing stops the sync: with no branches, the finalize would mark each row stale.
 	combinedTip, err := listHomeRefs(ws)
 	if err != nil {
@@ -51,7 +50,7 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 		return nil, nil
 	}
 
-	_ = cache.InsertRepository(cache.Repository{URL: repoURL, Branch: "*", StoragePath: workdir})
+	_ = cache.InsertRepository(cache.Repository{URL: repoURL, Branch: "*", StoragePath: ws.Dir})
 
 	stable, code := parseHomeRefs(combinedTip)
 	ctx := &workspaceSyncContext{
@@ -135,8 +134,7 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (bool, e
 
 // BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.
 func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
-	workdir := ws.Dir
-	backfillRepoSignerKeys(workdir, gitmsg.ResolveRepoURL(workdir))
+	backfillRepoSignerKeys(ws.Dir, ws.RepoURL)
 }
 
 // SyncWorkspaceQuick processes the most recent quickPassLimit missing commits of each branch and returns, for callers that need a view to render.

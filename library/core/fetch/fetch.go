@@ -53,27 +53,27 @@ type PostFetchHook func(ws gitmsg.Workspace, storageDir, repoURL, branch string)
 
 // SyncWorkspaceOrigin fetches the workspace's origin (code branches, gitmsg refs and their tracking mirrors) and runs the workspace sync; it returns the workspace after the state refs, the origin URL, "" with no origin, and the stats.
 func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (gitmsg.Workspace, string, Stats) {
-	workdir := ws.Dir
 	if opts == nil {
 		opts = &Options{}
 	}
 	stats := Stats{}
-	originURL := protocol.NormalizeURL(git.GetOriginURL(workdir))
+	originURL := protocol.NormalizeURL(ws.Address)
 	if originURL != "" {
 		// Always fetch default refspec (configured tracking branches)
-		fetchErr := git.FetchRemote(workdir, "origin", nil)
-		if err := gitmsg.FetchStateRefs(workdir, "origin"); err != nil {
+		fetchErr := git.FetchRemote(ws.Dir, "origin", nil)
+		if err := gitmsg.FetchStateRefs(ws.Dir, "origin"); err != nil {
 			log.Debug("fetch gitmsg refs", "error", err)
 		}
-		ws = gitmsg.ReadWorkspace(workdir)
+		// The state refs can change the forks, so the value is read again; FetchStateRefs gives no new value yet.
+		ws = gitmsg.ReadWorkspace(ws.Dir)
 		// No leading "+": git creates missing gitmsg branches, fast-forwards the
 		// rest, and leaves a diverged local branch alone.
-		if err := git.FetchRefspec(workdir, "origin", "refs/heads/gitmsg/*:refs/heads/gitmsg/*"); err != nil {
+		if err := git.FetchRefspec(ws.Dir, "origin", "refs/heads/gitmsg/*:refs/heads/gitmsg/*"); err != nil {
 			log.Debug("fast-forward gitmsg branches", "error", err)
 		}
 		// Optionally fetch all upstream branches
 		if opts.FetchAllBranches {
-			if err := git.FetchRefspec(workdir, "origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+			if err := git.FetchRefspec(ws.Dir, "origin", "+refs/heads/*:refs/remotes/origin/*"); err != nil {
 				log.Debug("fetch all branches", "error", err)
 			}
 		}
@@ -81,7 +81,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 			if err := cache.InsertRepository(cache.Repository{
 				URL:         originURL,
 				Branch:      "*",
-				StoragePath: workdir,
+				StoragePath: ws.Dir,
 			}); err != nil {
 				log.Warn("insert workspace repository failed", "url", originURL, "error", err)
 			}
@@ -97,7 +97,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 			if err := cache.UpdateRepositoryLastFetch(originURL); err != nil {
 				log.Debug("update last fetch failed", "url", originURL, "error", err)
 			}
-			runHooks(ws, hooks, workdir, originURL, "*")
+			runHooks(ws, hooks, ws.Dir, originURL, "*")
 			stats.Repositories++
 		}
 	}
@@ -252,7 +252,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, address, branch str
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
 				return 0, fmt.Errorf("fetch full: %w", err)
 			}
-			count, err = fetchAllBranches(storageDir, repoURL, branch, nil, processors)
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, processors)
 		} else {
 			since := sinceWithOverlap(meta.NewestCommitTime)
 			// A full timestamp for --shallow-since too: a bare date leaves out what landed earlier today.
@@ -260,14 +260,14 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, address, branch str
 			if err := storage.FetchRepository(storageDir, branch, fetchOpts); err != nil {
 				log.Debug("incremental fetch failed, continuing with cached data", "url", repoURL, "error", err)
 			}
-			count, err = fetchAllBranches(storageDir, repoURL, branch, since, processors)
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, since, processors)
 		}
 	} else {
 		fetchOpts := &storage.FetchOptions{Since: defaultSince}
 		if err := storage.FetchRepository(storageDir, branch, fetchOpts); err != nil {
 			return 0, fmt.Errorf("fetch window: %w", err)
 		}
-		count, err = fetch30DayWindow(storageDir, repoURL, branch, defaultSince, defaultBefore, processors)
+		count, err = fetch30DayWindow(ws, storageDir, repoURL, branch, defaultSince, defaultBefore, processors)
 	}
 	if err != nil {
 		return 0, err
@@ -287,8 +287,8 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 	return &start
 }
 
-// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set.
-func fetchAllBranches(storageDir, repoURL, fallbackBranch string, since *time.Time, processors []CommitProcessor) (int, error) {
+// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set; a range with no commit starts at the date of the command.
+func fetchAllBranches(ws gitmsg.Workspace, storageDir, repoURL, fallbackBranch string, since *time.Time, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
 		return 0, fmt.Errorf("get commits: %w", err)
@@ -304,13 +304,13 @@ func fetchAllBranches(storageDir, repoURL, fallbackBranch string, since *time.Ti
 	} else if staled > 0 {
 		log.Debug("marked stale commits", "repo", repoURL, "count", staled)
 	}
-	startDate := time.Now().Format("2006-01-02")
+	startDate := ws.Now.Format("2006-01-02")
 	if since != nil {
 		startDate = since.Format("2006-01-02")
 	} else if len(gitCommits) > 0 {
 		startDate = gitCommits[len(gitCommits)-1].Timestamp.Format("2006-01-02")
 	}
-	endDate := time.Now().Format("2006-01-02")
+	endDate := ws.Now.Format("2006-01-02")
 	if rangeID, err := cache.InsertFetchRange(repoURL, startDate, endDate); err == nil {
 		if err := cache.UpdateFetchRangeStatus(rangeID, "complete", count, ""); err != nil {
 			log.Debug("update fetch range status", "error", err, "rangeID", rangeID)
@@ -319,8 +319,8 @@ func fetchAllBranches(storageDir, repoURL, fallbackBranch string, since *time.Ti
 	return count, nil
 }
 
-// fetch30DayWindow retrieves commits within a specified date range.
-func fetch30DayWindow(storageDir, repoURL, branch, since, before string, processors []CommitProcessor) (int, error) {
+// fetch30DayWindow retrieves commits within a specified date range; a range with no end ends at the date of the command.
+func fetch30DayWindow(ws gitmsg.Workspace, storageDir, repoURL, branch, since, before string, processors []CommitProcessor) (int, error) {
 	sinceTime, _ := time.Parse("2006-01-02", since)
 	opts := &git.GetCommitsOptions{
 		All:   true,
@@ -340,7 +340,7 @@ func fetch30DayWindow(storageDir, repoURL, branch, since, before string, process
 	}
 	endDate := before
 	if endDate == "" {
-		endDate = time.Now().Format("2006-01-02")
+		endDate = ws.Now.Format("2006-01-02")
 	}
 	if rangeID, err := cache.InsertFetchRange(repoURL, since, endDate); err == nil {
 		if err := cache.UpdateFetchRangeStatus(rangeID, "complete", count, ""); err != nil {

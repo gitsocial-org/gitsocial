@@ -42,7 +42,6 @@ type Outcome struct {
 // canonical this workspace owns. proposalRef must be a fully-qualified commit ref
 // to the proposing edit.
 func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
-	workdir := ws.Dir
 	edit, ok := proposalKey(proposalRef)
 	if !ok {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
@@ -60,7 +59,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver.EditRepoURL == ver.CanonicalRepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "edit is already same-repo, nothing to accept")
 	}
-	workspaceURL := protocol.NormalizeURL(gitmsg.ResolveRepoURL(workdir))
+	workspaceURL := protocol.NormalizeURL(ws.RepoURL)
 	if ver.CanonicalRepoURL != workspaceURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}

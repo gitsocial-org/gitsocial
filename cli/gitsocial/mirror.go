@@ -332,7 +332,7 @@ func resolveMirrorWorkspace(baseDir, dirFlag, forgeURL string) (wsDir, action st
 	if !info.IsDir() || !git.IsRepository(dir) {
 		return "", "", fmt.Errorf("%s is not a git repository: choose another --dir", dir)
 	}
-	origin := git.GetOriginURL(dir)
+	origin := gitmsg.ReadWorkspace(dir).Address
 	if !normalizedRepoURLEqual(origin, forgeURL) {
 		return "", "", fmt.Errorf("%s has origin %q, not %q: choose another --dir", dir, origin, forgeURL)
 	}
@@ -346,7 +346,7 @@ func resolveMirroredWorkspace(workdir string) (wsDir, forgeURL string, err error
 	if !git.IsRepository(workdir) {
 		return "", "", fmt.Errorf("not a git repository: run inside a mirrored workspace or pass the forge URL")
 	}
-	origin := git.GetOriginURL(workdir)
+	origin := gitmsg.ReadWorkspace(workdir).Address
 	if origin == "" {
 		return "", "", fmt.Errorf("no origin remote: add one for the forge repository")
 	}
@@ -519,11 +519,12 @@ func mirrorFetch(cmd *cobra.Command, cfg *Config, f *mirrorFlags, fetchOrigin bo
 		runFullFetch(cmd, cfg, client.FetchOptions{}, true, !f.defaultBranchOnly)
 		return
 	}
+	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 	if fetchOrigin {
 		opts := &fetch.Options{FetchAllBranches: !f.defaultBranchOnly}
-		client.SyncWorkspaceOrigin(gitmsg.ReadWorkspace(cfg.WorkDir), opts)
+		client.SyncWorkspaceOrigin(ws, opts)
 	}
-	if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+	if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: workspace sync: %v\n", err)
 	}
 }
@@ -601,8 +602,9 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 	if err != nil {
 		return importpkg.Stats{}, err
 	}
+	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 	if len(mapping.Items) == 0 {
-		importpkg.RebuildMapping(gitmsg.ReadWorkspace(cfg.WorkDir), mapping)
+		importpkg.RebuildMapping(ws, mapping)
 	}
 	mapped := importpkg.CountMapped(mapping, counts)
 	if !cfg.JSONOutput {
@@ -615,7 +617,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		spinner.Start()
 	}
 	stats, err := importpkg.Run(adapter, importpkg.Options{
-		Workspace:  gitmsg.ReadWorkspace(cfg.WorkDir),
+		Workspace:  ws,
 		RepoURL:    repoURL,
 		CacheDir:   cfg.CacheDir,
 		Extensions: []string{"pm", "release", "review", "social"},

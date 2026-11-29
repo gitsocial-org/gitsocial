@@ -28,8 +28,7 @@ func GetRepositories(ws gitmsg.Workspace, scope string, limit int) Result[[]Repo
 
 // getRepositoriesByList retrieves repositories belonging to a specific list.
 func getRepositoriesByList(ws gitmsg.Workspace, listID string) Result[[]Repository] {
-	workdir := ws.Dir
-	data, err := gitmsg.ReadList(workdir, socialExtension, listID)
+	data, err := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if err != nil {
 		return failureWithDetails[[]Repository]("GIT_ERROR", "read list", err)
 	}

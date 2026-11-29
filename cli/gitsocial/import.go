@@ -14,7 +14,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
@@ -156,11 +155,12 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		return exit(ExitNotRepo)
 	}
 	cfg := GetConfig(cmd)
+	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 	var rawURL string
 	if len(args) > 0 {
 		rawURL = args[0]
 	} else {
-		rawURL = git.GetOriginURL(cfg.WorkDir)
+		rawURL = ws.Address
 		if rawURL == "" {
 			return fmt.Errorf("no URL given and no origin remote: pass the repository URL")
 		}
@@ -241,7 +241,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		return err
 	}
 	if len(mapping.Items) == 0 {
-		importpkg.RebuildMapping(gitmsg.ReadWorkspace(cfg.WorkDir), mapping)
+		importpkg.RebuildMapping(ws, mapping)
 	}
 	mapped := importpkg.CountMapped(mapping, counts)
 	if !cfg.JSONOutput {
@@ -266,6 +266,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		spinner = newImportSpinner(cmd.OutOrStdout(), cmd.ErrOrStderr())
 		spinner.Start()
 	}
+	// The import stamps its commits with the time after the prompt, so the workspace is read again here.
 	opts := importpkg.Options{
 		Workspace:  gitmsg.ReadWorkspace(cfg.WorkDir),
 		RepoURL:    repoURL,

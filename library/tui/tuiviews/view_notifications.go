@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -47,6 +48,7 @@ type NotificationsView struct {
 	loading         bool
 	unreadOnly      bool
 	workdir         string
+	ws              gitmsg.Workspace // the value of the last load, for nested items
 	getFunc         tuicore.GetNotificationsFunc
 	markReadFn      tuicore.MarkReadFunc
 	markUnreadFn    tuicore.MarkUnreadFunc
@@ -128,7 +130,7 @@ func NewNotificationsView(workdir string, getFn tuicore.GetNotificationsFunc, ma
 	v.cardlist = tuicore.NewCardList(nil)
 	if resolveFn != nil {
 		v.cardlist.SetItemResolver(func(itemID string) (tuicore.DisplayItem, bool) {
-			return resolveFn(workdir, itemID)
+			return resolveFn(v.ws, itemID)
 		})
 	}
 	return v
@@ -290,6 +292,7 @@ func (v *NotificationsView) handleLoaded(msg NotificationsLoadedMsg, state *tuic
 		state.SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 		return
 	}
+	v.ws = msg.Result.Workspace
 	v.meta = msg.Result.Meta
 	v.cardlist.SetItems(msg.Result.Items)
 	v.loadedFetchTime = state.LastFetchTime

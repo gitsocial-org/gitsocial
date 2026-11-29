@@ -15,8 +15,7 @@ import (
 // a bucket-listing error is a no-op, leaving the existing tracking refs (the
 // stale-tracking-ref failure then self-heals on the next successful listing).
 func reconcileTrackingRefs(ws gitmsg.Workspace, remote string) {
-	workdir := ws.Dir
-	remoteURL := git.RemoteURL(workdir, remote)
+	remoteURL := git.RemoteURL(ws.Dir, remote)
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return
 	}
@@ -34,7 +33,6 @@ func reconcileTrackingRefs(ws gitmsg.Workspace, remote string) {
 // out so it is testable without a bucket. Overwriting a tracking ref is
 // definitionally safe: the bucket is the truth, the tracking refs are its cache.
 func applyTrackingReconcile(ws gitmsg.Workspace, remote string, bucketRefs map[string]string) {
-	workdir := ws.Dir
 	// Desired tracking state: map each bucket ref into the namespace the offline
 	// counting reads. Branches (refs/heads/*, including gitmsg/* ext branches) →
 	// refs/remotes/<remote>/*; gitmsg state refs (refs/gitmsg/*) → the tracking
@@ -53,7 +51,7 @@ func applyTrackingReconcile(ws gitmsg.Workspace, remote string, bucketRefs map[s
 		if existing[ref] == sha {
 			continue
 		}
-		if err := git.WriteRef(workdir, ref, sha); err != nil {
+		if err := git.WriteRef(ws.Dir, ref, sha); err != nil {
 			// The object may not be present locally (bucket is ahead of us); the
 			// push's fast-forward check handles that, so leave the tracking ref.
 			slog.Debug("reconcile tracking refs: write", "ref", ref, "error", err)
@@ -63,7 +61,7 @@ func applyTrackingReconcile(ws gitmsg.Workspace, remote string, bucketRefs map[s
 		if _, keep := desired[ref]; keep {
 			continue
 		}
-		if err := git.DeleteRef(workdir, ref); err != nil {
+		if err := git.DeleteRef(ws.Dir, ref); err != nil {
 			slog.Debug("reconcile tracking refs: delete", "ref", ref, "error", err)
 		}
 	}
@@ -76,10 +74,9 @@ func DeleteTrackingRefs(ws gitmsg.Workspace, remote string) {
 
 // trackingRefsIn returns refname → sha for every ref under the given prefixes.
 func trackingRefsIn(ws gitmsg.Workspace, prefixes ...string) map[string]string {
-	workdir := ws.Dir
 	out := map[string]string{}
 	for _, prefix := range prefixes {
-		res, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname) %(objectname)", prefix})
+		res, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname) %(objectname)", prefix})
 		if err != nil {
 			continue
 		}

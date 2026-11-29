@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -30,6 +31,7 @@ type SearchView struct {
 	totalItems   int
 	inputMode    bool
 	workdir      string
+	ws           gitmsg.Workspace // the value of the last search, for nested items
 	searchFunc   tuicore.SearchFunc
 	resolveFunc  tuicore.ResolveItemFunc
 	restoreID    string // item ID to reselect after reload ("" = none)
@@ -55,7 +57,7 @@ func NewSearchView(workdir string, searchFn tuicore.SearchFunc, resolveFn tuicor
 	v.results = tuicore.NewCardList(nil)
 	if resolveFn != nil {
 		v.results.SetItemResolver(func(itemID string) (tuicore.DisplayItem, bool) {
-			return resolveFn(workdir, itemID)
+			return resolveFn(v.ws, itemID)
 		})
 	}
 	return v
@@ -338,6 +340,7 @@ func (v *SearchView) handleSearchResults(msg SearchResultsMsg, state *tuicore.St
 		return nil
 	}
 
+	v.ws = msg.Result.Workspace
 	items, trimmedMore := tuicore.TrimPage(msg.Result.Items, tuicore.PageSize)
 	v.pag.HasMore = trimmedMore || msg.Result.HasMore
 	v.total = msg.Result.Total

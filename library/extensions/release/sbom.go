@@ -255,8 +255,8 @@ type LicenseEntry struct {
 	Count int
 }
 
-// cacheSBOMSummary stores a parsed SBOM summary in the cache.
-func cacheSBOMSummary(repoURL, version string, s *SBOMSummary) {
+// cacheSBOMSummary stores a parsed SBOM summary in the cache with the time of the command.
+func cacheSBOMSummary(repoURL, version string, s *SBOMSummary, cachedAt time.Time) {
 	licensesJSON, err := json.Marshal(s.Licenses)
 	if err != nil {
 		log.Warn("marshal sbom licenses failed", "error", err)
@@ -272,7 +272,7 @@ func cacheSBOMSummary(repoURL, version string, s *SBOMSummary) {
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			repoURL, version, s.Format, s.Packages, s.Generator,
 			string(licensesJSON), s.Generated, string(itemsJSON),
-			time.Now().UTC().Format(time.RFC3339),
+			cachedAt.UTC().Format(time.RFC3339),
 		)
 		return err
 	}); err != nil {
@@ -308,16 +308,15 @@ func getCachedSBOMSummary(repoURL, version string) (*SBOMSummary, error) {
 // GetSBOMSummary returns a parsed SBOM summary, using cache when available.
 // Falls back to HTTP fetch from artifactURL if the artifact ref doesn't exist.
 func GetSBOMSummary(ws gitmsg.Workspace, repoURL, version, sbomFilename, artifactURL string) (*SBOMSummary, error) {
-	workdir := ws.Dir
 	if cached, err := getCachedSBOMSummary(repoURL, version); err == nil {
 		return cached, nil
 	}
 	var data []byte
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
-	if content, err := git.GetFileContent(workdir, ref, sbomFilename); err == nil {
+	if content, err := git.GetFileContent(ws.Dir, ref, sbomFilename); err == nil {
 		data = []byte(content)
 		if oid, _, ok := git.ParseLFSPointer(data); ok {
-			if lfsData, lfsErr := git.ReadLFSObject(workdir, oid); lfsErr == nil {
+			if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
 				data = lfsData
 			}
 		}
@@ -334,7 +333,7 @@ func GetSBOMSummary(ws gitmsg.Workspace, repoURL, version, sbomFilename, artifac
 	if err != nil {
 		return nil, fmt.Errorf("parse sbom: %w", err)
 	}
-	cacheSBOMSummary(repoURL, version, summary)
+	cacheSBOMSummary(repoURL, version, summary, ws.Now)
 	return summary, nil
 }
 
@@ -362,14 +361,13 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 
 // GetSBOMRaw returns the raw SBOM file content from the artifact ref.
 func GetSBOMRaw(ws gitmsg.Workspace, version, sbomFilename string) Result[string] {
-	workdir := ws.Dir
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
-	content, err := git.GetFileContent(workdir, ref, sbomFilename)
+	content, err := git.GetFileContent(ws.Dir, ref, sbomFilename)
 	if err != nil {
 		return result.Err[string]("READ_FAILED", err.Error())
 	}
 	if oid, _, ok := git.ParseLFSPointer([]byte(content)); ok {
-		if lfsData, lfsErr := git.ReadLFSObject(workdir, oid); lfsErr == nil {
+		if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
 			return result.Ok(string(lfsData))
 		}
 	}

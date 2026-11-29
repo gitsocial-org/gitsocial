@@ -28,8 +28,7 @@ type CreateFeedbackOptions struct {
 
 // CreateFeedback creates a new feedback item on the review branch.
 func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions) Result[Feedback] {
-	workdir := ws.Dir
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	// Validate: must have code-location fields OR review-state
 	hasLocation := opts.File != "" || opts.Commit != "" || opts.OldLine > 0 || opts.NewLine > 0
 	hasState := opts.ReviewState != ""
@@ -45,11 +44,11 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 		return result.Err[Feedback]("VALIDATION_ERROR", "a suggestion must include a suggestion fenced code block")
 	}
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	opts.PullRequest = protocol.LocalizeRef(opts.PullRequest, repoURL)
 
 	commitContent := buildFeedbackContent(ws, content, opts, "")
-	hash, err := git.CreateCommitOnBranch(workdir, branch, commitContent)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
@@ -83,14 +82,13 @@ type UpdateFeedbackOptions struct {
 
 // UpdateFeedback edits an existing feedback item using core versioning.
 func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := reviewItemByRef(ws, feedbackRef, true)
 	if err != nil {
 		return result.Err[Feedback]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 
 	rv := reviewItemToFeedback(*existing)
 	// The stored reference keeps its hint; the text is written with no second parse.
@@ -123,7 +121,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 	)
 	commitContent := buildFeedbackContent(ws, content, createOpts, canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, commitContent)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
@@ -141,14 +139,13 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 
 // RetractFeedback marks a feedback item as retracted.
 func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := reviewItemByRef(ws, feedbackRef, true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
@@ -156,7 +153,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
-	hash, err := git.CreateCommitOnBranch(workdir, branch, content)
+	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
@@ -168,8 +165,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 
 // TrustedRepositories returns the repositories that resolve.CanReview trusts for the workspace: its own repository and each registered fork (GITMSG.md 3.1).
 func TrustedRepositories(ws gitmsg.Workspace) []string {
-	workdir := ws.Dir
-	return append([]string{gitmsg.ResolveRepoURL(workdir)}, gitmsg.GetForks(workdir)...)
+	return append([]string{ws.RepoURL}, ws.Forks...)
 }
 
 // GetReviewSummary computes the aggregate review state for a pull request, with the verdicts of the feedback that resolve.CanReview admits for the trusted repositories.
@@ -183,9 +179,8 @@ func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []st
 
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
 func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Verdict {
-	trusted := append([]string{ws.RepoURL}, ws.Forks...)
 	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: protocol.RefHash(f.ID)}
-	if !resolve.CanReview(f.Repository, prRepo, trusted) {
+	if !resolve.CanReview(f.Repository, prRepo, TrustedRepositories(ws)) {
 		v.State = ""
 	}
 	return v

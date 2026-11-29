@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -39,18 +38,16 @@ type MemoNotification struct {
 // GetNotifications returns memo notifications: comments on memos the user
 // authored, plus new priority/critical memos on inherited sources.
 func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	userEmail := git.GetUserEmail(workdir)
-	if userEmail == "" {
+	if ws.Email == "" {
 		return nil, nil
 	}
 	var all []notifications.Notification
 
-	comments, err := getMemoCommentNotifications(gitmsg.ReadWorkspace(workdir), filter)
+	comments, err := getMemoCommentNotifications(ws, filter)
 	if err == nil {
 		all = append(all, comments...)
 	}
-	policies, err := getInheritedPolicyNotifications(gitmsg.ReadWorkspace(workdir), filter)
+	policies, err := getInheritedPolicyNotifications(ws, filter)
 	if err == nil {
 		all = append(all, policies...)
 	}

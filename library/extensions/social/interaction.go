@@ -15,7 +15,6 @@ import (
 
 // resolveItem looks up the social item that a write names, by socialItemByRef in the cache, else by the commit of the workspace or the cached commit when the cache has no item; nil when none is found.
 func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
-	workdir := ws.Dir
 	parsed := protocol.ParseRef(itemID)
 	if parsed.Value == "" {
 		return nil, nil
@@ -28,15 +27,14 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	branch := gitmsg.GetExtBranch(workdir, "social")
-	commit, err := git.GetCommit(workdir, parsed.Value)
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	commit, err := git.GetCommit(ws.Dir, parsed.Value)
 	if err == nil && commit != nil {
 		msg := protocol.ParseMessage(commit.Message)
 		postType := "post"
 		if msg != nil {
 			postType = string(getPostType(msg))
 		}
-		wsRepoURL := gitmsg.ResolveRepoURL(workdir)
 		// The item is attributed to its origin author and time, not to the importer git recorded.
 		var header *protocol.Header
 		if msg != nil {
@@ -44,7 +42,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 		}
 		authorName, authorEmail := protocol.EffectiveAuthor(header, commit.Author, commit.Email)
 		item = &SocialItem{
-			RepoURL:     wsRepoURL,
+			RepoURL:     ws.RepoURL,
 			Hash:        commit.Hash,
 			Branch:      branch,
 			AuthorName:  authorName,
@@ -59,7 +57,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 			item.HeaderState = msg.Header.Fields["state"]
 		}
 		if msg != nil && msg.Header.Fields["original"] != "" {
-			normalizedRef := protocol.NormalizeRefWithContext(msg.Header.Fields["original"], wsRepoURL, branch)
+			normalizedRef := protocol.NormalizeRefWithContext(msg.Header.Fields["original"], ws.RepoURL, branch)
 			origParsed := protocol.ParseRef(normalizedRef)
 			if origParsed.Value != "" {
 				item.OriginalRepoURL = sql.NullString{String: origParsed.Repository, Valid: true}
@@ -128,7 +126,6 @@ func CreateQuote(ws gitmsg.Workspace, targetPostID, content string, opts *Create
 
 // createInteraction creates a comment, repost, or quote interaction.
 func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPostID, content string, origin *protocol.Origin, labels []string) Result[Post] {
-	workdir := ws.Dir
 	targetItem, err := resolveItem(ws, targetPostID)
 	if err != nil {
 		return failure[Post]("NOT_FOUND", err.Error())
@@ -146,8 +143,8 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		return failure[Post]("INVALID_TARGET", "cannot quote a repost: quote the original post")
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "social")
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	repoURL := ws.RepoURL
 
 	// A ref keeps the item's own branch when it is remote or on another branch.
 	getRefBranch := func(item *SocialItem) string {
@@ -193,7 +190,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 	}
 
 	if interactionType == PostTypeRepost && content == "" {
-		content = generateRepostContentFromItem(gitmsg.ReadWorkspace(workdir), targetItem)
+		content = generateRepostContentFromItem(ws, targetItem)
 	}
 
 	if labelStr := joinSocialLabels(labels); labelStr != "" {
@@ -232,7 +229,6 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 
 	originalID := fields["original"]
 	replyToID := fields["reply-to"]
-	now := time.Now()
 	original := parseSocialRefField(originalID, "", branch)
 	replyTo := parseSocialRefField(replyToID, "", branch)
 
@@ -247,14 +243,14 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		ReplyToRepoURL:  replyTo.RepoURL,
 		ReplyToHash:     replyTo.Hash,
 		ReplyToBranch:   replyTo.Branch,
-	}, message, author, now)
+	}, message, author, ws.Now)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 		Repository:      repoURL,
 		Branch:          branch,
 		Author:          author,
-		Timestamp:       now,
+		Timestamp:       ws.Now,
 		Content:         content,
 		Type:            interactionType,
 		CleanContent:    content,
@@ -301,7 +297,6 @@ func buildRefFromItem(item *SocialItem) protocol.Ref {
 
 // generateRepostContentFromItem writes the repost subject of GITSOCIAL.md 1.2, local or remote form.
 func generateRepostContentFromItem(ws gitmsg.Workspace, item *SocialItem) string {
-	workspaceURL := ws.RepoURL
 	author := item.AuthorName
 	if author == "" {
 		author = "Unknown"
@@ -313,7 +308,7 @@ func generateRepostContentFromItem(ws gitmsg.Workspace, item *SocialItem) string
 		firstLine = string(runes[:47]) + "..."
 	}
 
-	if item.RepoURL == "" || item.RepoURL == workspaceURL {
+	if item.RepoURL == "" || item.RepoURL == ws.RepoURL {
 		return "# " + author + ": " + firstLine
 	}
 	return "# " + author + " @ " + protocol.GetFullDisplayName(item.RepoURL) + ": " + firstLine
@@ -356,7 +351,6 @@ type EditPostOptions struct {
 
 // EditPost creates a new version of an existing post with updated content.
 func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPostOptions) Result[Post] {
-	workdir := ws.Dir
 	if strings.TrimSpace(newContent) == "" {
 		return failure[Post]("EMPTY_CONTENT", "post content is empty")
 	}
@@ -368,8 +362,8 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if targetItem == nil {
 		return failure[Post]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
-	branch := gitmsg.GetExtBranch(workdir, "social")
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	repoURL := ws.RepoURL
 
 	// GITMSG.md 1.5: the edit is stored on the branch of the message it edits.
 	if targetItem.Branch != "" && targetItem.Branch != branch {
@@ -392,7 +386,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		"type":  targetItem.Type,
 		"edits": editsRef,
 	}
-	addThreadFields(gitmsg.ReadWorkspace(workdir), fields, targetItem)
+	addThreadFields(ws, fields, targetItem)
 	labels := targetItem.Labels
 	if opts != nil && opts.Labels != nil {
 		labels = *opts.Labels
@@ -415,7 +409,6 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
 
-	now := time.Now()
 	recordSocialCommit(SocialItem{
 		RepoURL:         repoURL,
 		Hash:            hash,
@@ -427,14 +420,14 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, message, author, now)
+	}, message, author, ws.Now)
 
 	return success(Post{
 		ID:              protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch),
 		Repository:      repoURL,
 		Branch:          branch,
 		Author:          author,
-		Timestamp:       now,
+		Timestamp:       ws.Now,
 		Content:         newContent,
 		Type:            PostType(targetItem.Type),
 		CleanContent:    newContent,
@@ -450,7 +443,6 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 
 // RetractPost marks a post as retracted (soft delete).
 func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
-	workdir := ws.Dir
 	targetItem, err := resolveItem(ws, targetPostID)
 	if err != nil {
 		return failure[bool]("NOT_FOUND", err.Error())
@@ -458,8 +450,8 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	if targetItem == nil {
 		return failure[bool]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
-	branch := gitmsg.GetExtBranch(workdir, "social")
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	repoURL := ws.RepoURL
 
 	// GITMSG.md 1.5: the retraction is stored on the branch of the message it retracts.
 	if targetItem.Branch != "" && targetItem.Branch != branch {
@@ -482,7 +474,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 		"edits":     editsRef,
 		"retracted": "true",
 	}
-	addThreadFields(gitmsg.ReadWorkspace(workdir), fields, targetItem)
+	addThreadFields(ws, fields, targetItem)
 
 	header := protocol.Header{
 		Ext:        "social",
@@ -510,7 +502,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 		ReplyToRepoURL:  targetItem.ReplyToRepoURL,
 		ReplyToHash:     targetItem.ReplyToHash,
 		ReplyToBranch:   targetItem.ReplyToBranch,
-	}, message, author, time.Now())
+	}, message, author, ws.Now)
 
 	return success(true)
 }

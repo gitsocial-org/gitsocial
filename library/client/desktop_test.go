@@ -53,8 +53,7 @@ func init() {
 
 // GetNotifications fails when the workspace has the marker file.
 func (failingProvider) GetNotifications(ws gitmsg.Workspace, _ notifications.Filter) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	if _, err := os.Stat(filepath.Join(workdir, ".git", failingProviderMarker)); err == nil {
+	if _, err := os.Stat(filepath.Join(ws.Dir, ".git", failingProviderMarker)); err == nil {
 		return nil, errors.New("provider unavailable")
 	}
 	return nil, nil

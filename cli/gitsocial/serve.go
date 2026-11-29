@@ -204,10 +204,11 @@ func fetchLoop(ctx context.Context, interval time.Duration, fetch func()) {
 // serveFetch runs the fetch sequence in the workspace mode of the origin and reports a failure; the new items reach the site through the ref watch, and no desktop message is sent.
 func serveFetch(root, cacheDir string, errOut io.Writer) {
 	allBranches := false
-	if originURL := protocol.NormalizeURL(git.GetOriginURL(root)); originURL != "" {
+	ws := gitmsg.ReadWorkspace(root)
+	if originURL := protocol.NormalizeURL(ws.Address); originURL != "" {
 		allBranches = settings.GetWorkspaceMode(originURL) == "*"
 	}
-	res, _ := client.Fetch(gitmsg.ReadWorkspace(root), cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+	res, _ := client.Fetch(ws, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 	if !res.Success && res.Error != nil {
 		fmt.Fprintf(errOut, "gitsocial: fetch: %s\n", res.Error.Message)
 	}

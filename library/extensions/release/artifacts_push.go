@@ -41,7 +41,6 @@ type ArtifactPushResult struct {
 // and sets artifact-url on the version's release record when the record exists
 // without one. Re-pushing a version overwrites its objects.
 func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remote string) Result[ArtifactPushResult] {
-	workdir := ws.Dir
 	if len(filePaths) == 0 {
 		return result.Err[ArtifactPushResult]("INVALID_ARGS", "no artifact files given")
 	}
@@ -69,7 +68,7 @@ func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remo
 	}
 	baseURL := siteURL + objstore.ArtifactsPrefix + version
 	// A release that its record marks as a prerelease does not become the latest.
-	record := findReleaseRecord(gitmsg.ResolveRepoURL(workdir), version)
+	record := findReleaseRecord(ws.RepoURL, version)
 	prerelease := record != nil && record.Prerelease
 	advanced, err := objstore.PushArtifactObjects(remoteURL, objstore.HelperEnvFromOS(), version, files, func(current string) bool {
 		return advancesLatest(current, version, prerelease)
@@ -95,10 +94,9 @@ func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remo
 // per-remote override (remote.<name>.gitsocial-site-url) when valid, else the
 // workspace site config's url — the same precedence the site push applies.
 func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
-	workdir := ws.Dir
 	cfg, _ := site.ReadWorkspaceSiteCustomization(ws)
 	siteURL := cfg.URL
-	if out, err := git.ExecGit(workdir, []string{"config", "--get", "remote." + remote + "." + objstore.SiteOverrideURLKey}); err == nil {
+	if out, err := git.ExecGit(ws.Dir, []string{"config", "--get", "remote." + remote + "." + objstore.SiteOverrideURLKey}); err == nil {
 		if norm, ok := site.NormalizeSiteURL(strings.TrimSpace(out.Stdout)); ok {
 			siteURL = norm
 		}
@@ -111,8 +109,7 @@ func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
 // missing record, a foreign-repo record, or an already-set URL is a silent
 // no-op. Returns whether the record was edited.
 func setRecordArtifactURL(ws gitmsg.Workspace, version, baseURL string) (bool, error) {
-	workdir := ws.Dir
-	item := findReleaseRecord(gitmsg.ResolveRepoURL(workdir), version)
+	item := findReleaseRecord(ws.RepoURL, version)
 	if item == nil {
 		return false, nil
 	}

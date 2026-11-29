@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -37,18 +38,18 @@ type ReleaseNotification struct {
 
 // GetNotifications returns release notifications (new releases from followed repos).
 func (p *releaseNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	if workspaceURL == "" {
+	if ws.RepoURL == "" {
 		return nil, nil
 	}
-	return getNewReleaseNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
+	return getNewReleaseNotifications(ws, filter.UnreadOnly, filter.Limit)
 }
 
-// getNewReleaseNotifications returns notifications for releases from repos in user's lists.
+// getNewReleaseNotifications returns notifications for releases from repos in user's lists, read under the git root of the workspace as the list writers store them.
 func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	workspaceURL := ws.RepoURL
+	root, err := git.GetRootDir(ws.Dir)
+	if err != nil || root == "" {
+		root = ws.Dir
+	}
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
@@ -61,7 +62,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 			  AND v.repo_url IN (SELECT lr.repo_url FROM core_list_repositories lr
 			                     JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?)
 			  AND ` + cache.LiveItemFilter
-		args := []interface{}{workspaceURL, workdir}
+		args := []interface{}{ws.RepoURL, root}
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

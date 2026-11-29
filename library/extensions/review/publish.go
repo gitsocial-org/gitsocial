@@ -11,17 +11,16 @@ import (
 
 // CodeBranchesToPush lists the code branches a push publishes: open pull request heads and the default branch.
 func CodeBranchesToPush(ws gitmsg.Workspace, remote string) (map[string]int, error) {
-	workdir := ws.Dir
-	if git.GetOriginURL(workdir) == "" {
+	if ws.Address == "" {
 		return nil, nil
 	}
 	branches, err := UnpushedHeadBranches(ws, remote)
 	if branches == nil {
 		branches = make(map[string]int)
 	}
-	if def, derr := git.GetDefaultBranch(workdir); derr == nil && def != "" {
+	if def, derr := git.GetDefaultBranch(ws.Dir); derr == nil && def != "" {
 		if _, ok := branches[def]; !ok {
-			if unpushed, uerr := git.UnpushedOnBranch(workdir, def, remote); uerr == nil && len(unpushed) > 0 {
+			if unpushed, uerr := git.UnpushedOnBranch(ws.Dir, def, remote); uerr == nil && len(unpushed) > 0 {
 				branches[def] = len(unpushed)
 			}
 		}
@@ -34,15 +33,14 @@ func CodeBranchesToPush(ws gitmsg.Workspace, remote string) (map[string]int, err
 
 // PushMergedBase pushes a merged pull request's base branch, so the remote code catches up.
 func PushMergedBase(ws gitmsg.Workspace, pr PullRequest) error {
-	workdir := ws.Dir
-	if git.GetOriginURL(workdir) == "" {
+	if ws.Address == "" {
 		return nil
 	}
 	parsed := protocol.ParseRef(pr.Base)
 	if parsed.Type != protocol.RefTypeBranch || parsed.Value == "" {
 		return fmt.Errorf("base ref %q is not a branch", pr.Base)
 	}
-	if _, err := git.ExecGit(workdir, []string{"push", git.PushRemote(workdir), parsed.Value}); err != nil {
+	if _, err := git.ExecGit(ws.Dir, []string{"push", git.PushRemote(ws.Dir), parsed.Value}); err != nil {
 		return fmt.Errorf("push %s: %w", parsed.Value, err)
 	}
 	return nil

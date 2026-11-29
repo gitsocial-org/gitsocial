@@ -64,18 +64,17 @@ type ListInfo struct {
 
 // Status returns the current social extension status for a workspace.
 func Status(ws gitmsg.Workspace, cacheDir string) Result[StatusData] {
-	workdir := ws.Dir
-	if !gitmsg.IsExtInitialized(workdir, "social") {
+	if !gitmsg.IsExtInitialized(ws.Dir, "social") {
 		return failure[StatusData]("NOT_INITIALIZED", "social extension not initialized: run gitsocial social init")
 	}
-	branch := gitmsg.GetExtBranch(workdir, "social")
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
 
 	data := StatusData{
 		Branch: branch,
 		Lists:  []ListInfo{},
 	}
 
-	if unpushed, err := gitmsg.GetUnpushedCounts(workdir, branch, ""); err != nil {
+	if unpushed, err := gitmsg.GetUnpushedCounts(ws.Dir, branch, ""); err != nil {
 		log.Debug("get unpushed counts failed", "error", err)
 	} else if unpushed != nil && (unpushed.Posts > 0 || unpushed.Lists > 0) {
 		data.Unpushed = &UnpushedCounts{
@@ -90,10 +89,10 @@ func Status(ws gitmsg.Workspace, cacheDir string) Result[StatusData] {
 		data.LastFetch = lastFetch
 	}
 
-	names, err := gitmsg.EnumerateLists(workdir, "social")
+	names, err := gitmsg.EnumerateLists(ws.Dir, "social")
 	if err == nil {
 		for _, name := range names {
-			listData, err := gitmsg.ReadList(workdir, "social", name)
+			listData, err := gitmsg.ReadList(ws.Dir, "social", name)
 			if err != nil || listData == nil {
 				continue
 			}

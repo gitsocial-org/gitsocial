@@ -54,16 +54,17 @@ func newReviewStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
 			branch := review.ReviewBranch
-			repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+			repoURL := ws.RepoURL
 			count, _ := review.CountPullRequests(repoURL, nil)
 			openCount, _ := review.CountPullRequests(repoURL, []string{"open"})
 
-			forks := gitmsg.GetForks(cfg.WorkDir)
+			forks := ws.Forks
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]interface{}{
 					"branch":        branch,
@@ -179,11 +180,12 @@ func newReviewPRCreateCmd() *cobra.Command {
 			}
 
 			// Auto-detect stack relationship from base branch matching
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if stack && dependsOnStr == "" && base != "" {
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+				workspaceURL := ws.RepoURL
 				normalizedBase := protocol.LocalizeRef(protocol.EnsureBranchRef(base), workspaceURL)
 				matches := review.FindPRByHead(workspaceURL, normalizedBase)
 				switch len(matches) {
@@ -199,7 +201,7 @@ func newReviewPRCreateCmd() *cobra.Command {
 
 			// Warn when local head has unpushed commits — those won't be in the PR.
 			if head != "" && !cfg.JSONOutput {
-				headParsed := protocol.ParseRef(protocol.LocalizeRef(protocol.EnsureBranchRef(head), gitmsg.ResolveRepoURL(cfg.WorkDir)))
+				headParsed := protocol.ParseRef(protocol.LocalizeRef(protocol.EnsureBranchRef(head), ws.RepoURL))
 				if headParsed.Repository == "" && headParsed.Value != "" {
 					if unpushed, err := git.GetUnpushedCommits(cfg.WorkDir, headParsed.Value); err == nil && len(unpushed) > 0 {
 						fmt.Fprintf(cmd.OutOrStdout(), "warning: local %s is %d commit(s) ahead of origin — those commits won't be in the PR until you push.\n",
@@ -227,7 +229,7 @@ func newReviewPRCreateCmd() *cobra.Command {
 				opts.Labels = text.SplitCSV(labelsStr)
 			}
 
-			result := review.CreatePR(gitmsg.ReadWorkspace(cfg.WorkDir), subject, body, opts)
+			result := review.CreatePR(ws, subject, body, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -238,7 +240,7 @@ func newReviewPRCreateCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Pull request created")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data, true)
+				printPRDetails(cmd.OutOrStdout(), ws, result.Data, true)
 				printUpstreamHint(cmd, cfg.WorkDir, result.Data)
 			}
 			return nil
@@ -269,6 +271,7 @@ func newReviewPRListCmd() *cobra.Command {
 		Short: "List pull requests",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if repoURL != "" {
 				fetchResult := review.FetchRepository(cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
@@ -279,7 +282,7 @@ func newReviewPRListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
 			}
@@ -291,7 +294,7 @@ func newReviewPRListCmd() *cobra.Command {
 			var result review.Result[[]review.PullRequest]
 			if repoURL == "" {
 				workspaceBranch := gitmsg.GetExtBranch(cfg.WorkDir, "review")
-				result = review.GetPullRequestsWithForks(gitmsg.ReadWorkspace(cfg.WorkDir), workspaceBranch, states, "", limit)
+				result = review.GetPullRequestsWithForks(ws, workspaceBranch, states, "", limit)
 			} else {
 				result = review.GetPullRequests(repoURL, branch, states, "", limit)
 			}
@@ -310,7 +313,7 @@ func newReviewPRListCmd() *cobra.Command {
 				printPRLine(cmd.OutOrStdout(), pr)
 			}
 			if repoURL == "" {
-				printElsewhereLine(cmd, review.CountForkPRsForOtherRepositories(gitmsg.ReadWorkspace(cfg.WorkDir)).Data)
+				printElsewhereLine(cmd, review.CountForkPRsForOtherRepositories(ws).Data)
 			}
 			return nil
 		},
@@ -338,11 +341,11 @@ func newReviewPRShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			result := review.GetPRDetail(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -355,21 +358,21 @@ func newReviewPRShowCmd() *cobra.Command {
 			if cfg.JSONOutput {
 				data := map[string]interface{}{"pull_request": pr}
 				if showVersions {
-					vRes := review.GetPRVersions(gitmsg.ReadWorkspace(cfg.WorkDir), pr.ID)
+					vRes := review.GetPRVersions(ws, pr.ID)
 					if vRes.Success {
 						data["versions"] = vRes.Data
 					}
 				}
-				vaRes := review.GetVersionAwareReviews(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+				vaRes := review.GetVersionAwareReviews(ws, args[0])
 				if vaRes.Success && len(vaRes.Data) > 0 {
 					data["version_aware_reviews"] = vaRes.Data
 				}
 				return PrintJSON(cmd, data)
 			} else {
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, pr, false)
+				printPRDetails(cmd.OutOrStdout(), ws, pr, false)
 
 				// Version-aware reviews
-				vaRes := review.GetVersionAwareReviews(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+				vaRes := review.GetVersionAwareReviews(ws, args[0])
 				if vaRes.Success && len(vaRes.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout())
 					fmt.Fprintln(cmd.OutOrStdout(), "Reviews:")
@@ -379,7 +382,7 @@ func newReviewPRShowCmd() *cobra.Command {
 				}
 
 				// Show feedback
-				feedbackResult := review.GetFeedbackForPR(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)})
+				feedbackResult := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)})
 				if feedbackResult.Success && len(feedbackResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout())
 					fmt.Fprintln(cmd.OutOrStdout(), "Feedback:")
@@ -390,7 +393,7 @@ func newReviewPRShowCmd() *cobra.Command {
 
 				// Show versions
 				if showVersions {
-					vRes := review.GetPRVersions(gitmsg.ReadWorkspace(cfg.WorkDir), pr.ID)
+					vRes := review.GetPRVersions(ws, pr.ID)
 					if vRes.Success && len(vRes.Data) > 0 {
 						fmt.Fprintln(cmd.OutOrStdout())
 						fmt.Fprintln(cmd.OutOrStdout(), "Versions:")
@@ -437,7 +440,8 @@ func newReviewPREditCmd() *cobra.Command {
 			if !expandRemoteBranches(cmd, cfg.WorkDir, &base, &head) {
 				return exit(ExitInvalidArgs)
 			}
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -471,13 +475,13 @@ func newReviewPREditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := review.UpdatePR(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
+			result := review.UpdatePR(ws, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
 			}
 			// Only the detail reader fills the summary and the merge or close author.
-			if detail := review.GetPRDetail(gitmsg.ReadWorkspace(cfg.WorkDir), result.Data.ID); detail.Success {
+			if detail := review.GetPRDetail(ws, result.Data.ID); detail.Success {
 				result = detail
 			}
 
@@ -486,7 +490,7 @@ func newReviewPREditCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Pull request updated")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printPRDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data, false)
+				printPRDetails(cmd.OutOrStdout(), ws, result.Data, false)
 			}
 			return nil
 		},
@@ -517,10 +521,11 @@ branches, which signals that new code is ready for review.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.UpdatePRTips(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.UpdatePRTips(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -549,11 +554,12 @@ func newReviewPRMergeCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.MergePR(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], review.MergeStrategy(strategy))
+			result := review.MergePR(ws, args[0], review.MergeStrategy(strategy))
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -561,7 +567,7 @@ func newReviewPRMergeCmd() *cobra.Command {
 
 			// Publish the merged base so origin's code agrees with the merged
 			// state on gitmsg/review. Failure is a warning: the merge succeeded.
-			pushErr := review.PushMergedBase(gitmsg.ReadWorkspace(cfg.WorkDir), result.Data)
+			pushErr := review.PushMergedBase(ws, result.Data)
 
 			if cfg.JSONOutput {
 				if err := PrintJSON(cmd, result.Data); err != nil {
@@ -593,11 +599,12 @@ func newReviewPRCloseCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.ClosePR(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.ClosePR(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -624,10 +631,11 @@ func newReviewPRAdoptCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.AdoptPR(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.AdoptPR(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -653,11 +661,12 @@ func newReviewPRRetractCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.RetractPR(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.RetractPR(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -687,13 +696,14 @@ func newReviewPRDiffCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
 			// Resolve default from/to if not set
 			if !cmd.Flags().Changed("from") || !cmd.Flags().Changed("to") {
-				vRes := review.GetPRVersions(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+				vRes := review.GetPRVersions(ws, args[0])
 				if !vRes.Success {
 					PrintError(cmd, vRes.Error.Text())
 					return exit(ExitError)
@@ -711,7 +721,7 @@ func newReviewPRDiffCmd() *cobra.Command {
 				}
 			}
 
-			result := review.ComparePRVersions(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, args[0], from, to)
+			result := review.ComparePRVersions(ws, cfg.CacheDir, args[0], from, to)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -749,11 +759,12 @@ func newReviewPRSyncCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := review.SyncPRBranch(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], strategy)
+			result := review.SyncPRBranch(ws, args[0], strategy)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -783,10 +794,11 @@ func newReviewPRReadyCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.MarkReady(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.MarkReady(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -812,10 +824,11 @@ func newReviewPRDraftCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.ConvertToDraft(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.ConvertToDraft(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -891,10 +904,11 @@ func newReviewPRRebaseStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.RebaseStack(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.RebaseStack(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -923,10 +937,11 @@ func newReviewPRSyncStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			result := review.SyncStackTips(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := review.SyncStackTips(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -970,7 +985,8 @@ func newFeedbackApproveCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -981,7 +997,7 @@ func newFeedbackApproveCmd() *cobra.Command {
 				PullRequest: args[0],
 				ReviewState: review.ReviewStateApproved,
 			}
-			result := review.CreateFeedback(gitmsg.ReadWorkspace(cfg.WorkDir), message, opts)
+			result := review.CreateFeedback(ws, message, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1014,7 +1030,8 @@ func newFeedbackRequestChangesCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -1026,7 +1043,7 @@ func newFeedbackRequestChangesCmd() *cobra.Command {
 				PullRequest: args[0],
 				ReviewState: review.ReviewStateChangesRequested,
 			}
-			result := review.CreateFeedback(gitmsg.ReadWorkspace(cfg.WorkDir), message, opts)
+			result := review.CreateFeedback(ws, message, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1061,7 +1078,8 @@ func newFeedbackCommentCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -1085,7 +1103,7 @@ func newFeedbackCommentCmd() *cobra.Command {
 				Suggestion:  suggest,
 			}
 
-			result := review.CreateFeedback(gitmsg.ReadWorkspace(cfg.WorkDir), content, opts)
+			result := review.CreateFeedback(ws, content, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1243,7 +1261,7 @@ func newReviewForkListCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			forks := gitmsg.GetForks(cfg.WorkDir)
+			forks := gitmsg.ReadWorkspace(cfg.WorkDir).Forks
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, forks)
 			} else {
@@ -1309,7 +1327,7 @@ func printElsewhereLine(cmd *cobra.Command, count int) {
 }
 
 // printPRDetails prints the fields, the review summary, the state change and the body of a pull request from review.GetPRDetail; the For line names the repository of its base when that is a different repository, or always with forAlways.
-func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlways bool) {
+func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, forAlways bool) {
 	fmt.Fprintf(out, "Pull Request: %s\n", pr.ID)
 	if pr.IsDraft {
 		fmt.Fprintf(out, "State: %s (draft)\n", pr.State)
@@ -1333,7 +1351,7 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlw
 	}
 	var observation *review.PRObservation
 	if pr.State == review.PRStateOpen {
-		observation = review.ObserveLivePR(gitmsg.ReadWorkspace(workdir), pr)
+		observation = review.ObserveLivePR(ws, pr)
 	}
 	if pr.Base != "" {
 		fmt.Fprintf(out, "Base: %s%s\n", pr.Base, formatTipStaleMarker("base", pr.BaseTip, observation))
@@ -1343,7 +1361,7 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlw
 	}
 	headRepo, headName := resolve.BranchTarget(pr.Head, pr.Repository)
 	baseRepo, baseName := resolve.BranchTarget(pr.Base, pr.Repository)
-	wsURL := gitmsg.ResolveRepoURL(workdir)
+	wsURL := ws.RepoURL
 	if baseRepo != "" && (forAlways || baseRepo != pr.Repository) {
 		fmt.Fprintf(out, "For: %s\n", baseRepo)
 	}
@@ -1353,7 +1371,7 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlw
 	// The behind count reads two branches of this clone.
 	if pr.State == review.PRStateOpen {
 		if baseName != "" && headName != "" && headRepo == wsURL && baseRepo == wsURL {
-			if behind, err := git.GetBehindCount(workdir, baseName, headName); err == nil && behind > 0 {
+			if behind, err := git.GetBehindCount(ws.Dir, baseName, headName); err == nil && behind > 0 {
 				fmt.Fprintf(out, "Behind: %d commits behind %s\n", behind, baseName)
 			}
 		}

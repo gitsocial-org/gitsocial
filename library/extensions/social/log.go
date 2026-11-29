@@ -23,7 +23,6 @@ type GetLogsOptions struct {
 
 // GetLogs retrieves activity log entries with optional filtering.
 func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]LogEntry] {
-	workdir := ws.Dir
 	if opts == nil {
 		opts = &GetLogsOptions{Limit: 20}
 	}
@@ -31,7 +30,7 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 		opts.Limit = 20
 	}
 
-	branch := gitmsg.GetExtBranch(workdir, "social")
+	branch := gitmsg.GetExtBranch(ws.Dir, "social")
 
 	gitOpts := &git.GetCommitsOptions{
 		Branch: branch,
@@ -51,18 +50,18 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 		return failure[[]LogEntry]("INVALID_SCOPE", "unknown scope: "+scope)
 	}
 
-	commits, err := git.GetCommits(workdir, gitOpts)
+	commits, err := git.GetCommits(ws.Dir, gitOpts)
 	if err != nil {
 		return failureWithDetails[[]LogEntry]("GIT_ERROR", "read commits", err)
 	}
 
-	refs, err := git.ListRefs(workdir, "social/")
+	refs, err := git.ListRefs(ws.Dir, "social/")
 	if err != nil {
 		log.Debug("list social refs failed", "error", err)
 	}
 	refMap := make(map[string]string)
 	for _, ref := range refs {
-		hash, err := git.ReadRef(workdir, "refs/gitmsg/"+ref)
+		hash, err := git.ReadRef(ws.Dir, "refs/gitmsg/"+ref)
 		if err != nil {
 			log.Debug("read social ref failed", "ref", ref, "error", err)
 			continue

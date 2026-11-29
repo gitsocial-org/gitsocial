@@ -100,7 +100,6 @@ func socialItemToCard(data any, resolver tuicore.ItemResolver) tuicore.Card {
 	return PostToCardWithOptions(post, postResolver, PostToCardOptions{
 		UserEmail: post.Display.UserEmail,
 		ShowEmail: post.Display.ShowEmail,
-		Workdir:   post.Display.Workdir,
 	})
 }
 
@@ -490,7 +489,7 @@ func handleTimelineLoaded(msg TimelineLoadedMsg, ctx tuicore.AppContext) (bool, 
 	if msg.Err == nil && !msg.Append {
 		if sh, ok := ctx.Host().(socialHost); ok {
 			state := ctx.Host().State()
-			items := postsToItems(msg.Posts, state.UserEmail, state.ShowEmailOnCards, state.Workdir)
+			items := postsToItems(msg.Posts, state.UserEmail, state.ShowEmailOnCards)
 			sh.SetDisplayItems(items)
 		}
 	}

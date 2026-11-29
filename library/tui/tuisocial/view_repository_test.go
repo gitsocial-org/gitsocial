@@ -4,6 +4,7 @@ package tuisocial
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +153,22 @@ func TestRepositoryTitleBranch(t *testing.T) {
 	view.branch = "gitmsg/pm"
 	if title := view.Title(); !strings.Contains(title, "#branch:gitmsg/pm") || strings.Contains(title, "all branches") {
 		t.Errorf("title on a branch = %q, want the branch ref", title)
+	}
+}
+
+// TestRepositoryFollowed_listUnderTheGitRoot opens a followed repository from a subdirectory of the workspace: the list row is under the git root, so the view loads the posts and fetches no month.
+func TestRepositoryFollowed_listUnderTheGitRoot(t *testing.T) {
+	const remote = "https://github.com/user/followed"
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seedBranches(t, root, remote)
+	view := newRepositoryView(sub)
+	state := &tuicore.State{Workdir: sub, GitRoot: root, Router: tuicore.NewRouter(tuicore.LocRepository(remote, ""))}
+	view.Activate(state)
+	if view.isFetching {
+		t.Errorf("the view fetches months of %s, want the posts of a followed repository", remote)
 	}
 }

@@ -81,7 +81,6 @@ func GetAllStrict(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
 
 // gather reads each provider with no limit, applies the type filter, keeps one event per commit, sorts by time and cuts to the limit; it joins the provider errors.
 func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	workdir := ws.Dir
 	mu.RLock()
 	snapshot := make([]namedProvider, len(providers))
 	copy(snapshot, providers)
@@ -111,7 +110,7 @@ func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
 		}
 		all = filtered
 	}
-	all = onePerKey(gitmsg.ReadWorkspace(workdir), all)
+	all = onePerKey(ws, all)
 
 	sort.SliceStable(all, func(i, j int) bool {
 		return all[i].Timestamp.After(all[j].Timestamp)

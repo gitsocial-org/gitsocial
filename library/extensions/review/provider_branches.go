@@ -10,12 +10,11 @@ import (
 
 // getBranchStateNotifications reports every open pull request whose branch moved or vanished.
 func getBranchStateNotifications(ws gitmsg.Workspace) []notifications.Notification {
-	workdir := ws.Dir
 	workspaceURL := ws.RepoURL
 	if workspaceURL == "" {
 		return nil
 	}
-	branch := gitmsg.GetExtBranch(workdir, "review")
+	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	prRes := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !prRes.Success {
 		return nil

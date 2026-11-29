@@ -135,18 +135,19 @@ Examples:
 
 			// Tier scoping is memo-specific; resolve to a `repos:<csv>` scope
 			// so core/search stays generic. Only meaningful for --type memo.
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if tier != "" {
 				if !strings.EqualFold(typeFilter, "memo") {
 					PrintError(cmd, "--tier is only valid with --type memo")
 					return exit(ExitInvalidArgs)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				if err := memo.SyncAllTierReposToCache(ws); err != nil {
 					slog.Debug("memo sync", "error", err)
 				}
-				urls := tierRepoURLs(memo.Tier(tier), cfg.WorkDir)
+				urls := tierRepoURLs(memo.Tier(tier), ws)
 				if len(urls) == 0 {
 					PrintError(cmd, "no repos for tier "+tier)
 					return exit(ExitError)
@@ -154,7 +155,7 @@ Examples:
 				scope = "repos:" + strings.Join(urls, ",")
 			}
 
-			result, err := search.Search(gitmsg.ReadWorkspace(cfg.WorkDir), search.Params{
+			result, err := search.Search(ws, search.Params{
 				Query:      query,
 				Author:     author,
 				Repo:       repo,
@@ -222,14 +223,14 @@ Examples:
 
 // tierRepoURLs resolves a memo tier to the list of repo URLs that hold that
 // tier's memos, used to express `--tier` via the core search `repos:` scope.
-func tierRepoURLs(t memo.Tier, workdir string) []string {
+func tierRepoURLs(t memo.Tier, ws gitmsg.Workspace) []string {
 	personalURL := ""
 	if path, err := settings.PersonalRepoPath(); err == nil {
 		personalURL = memo.LocalRepoURL(path)
 	}
 	switch t {
 	case memo.TierProject:
-		if u := memoWorkspaceURL(workdir); u != "" {
+		if u := ws.RepoURL; u != "" {
 			return []string{u}
 		}
 	case memo.TierPersonal:
@@ -237,26 +238,20 @@ func tierRepoURLs(t memo.Tier, workdir string) []string {
 			return []string{personalURL}
 		}
 	case memo.TierSession:
-		ws := memoWorkspaceURL(workdir)
-		all := memo.AllTierRepoURLs(gitmsg.Workspace{RepoURL: ws})
-		inherited := memo.ListInherits(gitmsg.ReadWorkspace(workdir))
+		all := memo.AllTierRepoURLs(ws)
+		inherited := memo.ListInherits(ws)
 		var out []string
 		for _, u := range all {
-			if memo.TierForRepoURL(gitmsg.Workspace{RepoURL: ws}, u, inherited) == memo.TierSession {
+			if memo.TierForRepoURL(ws, u, inherited) == memo.TierSession {
 				out = append(out, u)
 			}
 		}
 		return out
 	case memo.TierInherited:
-		return memo.ListInherits(gitmsg.ReadWorkspace(workdir))
+		return memo.ListInherits(ws)
 	case memo.TierExternal:
 		// External tier not enumerable from search; the caller should rely on
 		// the default merged view minus the local tier URLs.
 	}
 	return nil
-}
-
-// memoWorkspaceURL returns the workspace repository URL.
-func memoWorkspaceURL(workdir string) string {
-	return gitmsg.ResolveRepoURL(workdir)
 }

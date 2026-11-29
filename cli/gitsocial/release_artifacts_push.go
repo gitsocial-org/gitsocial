@@ -33,11 +33,12 @@ overridable per remote).`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 			version := release.BareVersion(args[0])
-			result := release.PushArtifacts(gitmsg.ReadWorkspace(cfg.WorkDir), version, args[1:], remote)
+			result := release.PushArtifacts(ws, version, args[1:], remote)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)

@@ -21,8 +21,7 @@ func DefaultConfig() Config {
 
 // GetConfig reads the project-tier memo extension configuration.
 func GetConfig(ws gitmsg.Workspace) Config {
-	workdir := ws.Dir
-	configMap, err := gitmsg.ReadExtConfig(workdir, "memo")
+	configMap, err := gitmsg.ReadExtConfig(ws.Dir, "memo")
 	if err != nil || configMap == nil {
 		return DefaultConfig()
 	}
@@ -35,18 +34,16 @@ func GetConfig(ws gitmsg.Workspace) Config {
 
 // SaveConfig writes the project-tier memo extension configuration.
 func SaveConfig(ws gitmsg.Workspace, cfg Config) error {
-	workdir := ws.Dir
 	if cfg.Version == "" {
 		cfg.Version = "0.1.0"
 	}
-	return gitmsg.WriteExtConfig(workdir, "memo", map[string]interface{}{"version": cfg.Version})
+	return gitmsg.WriteExtConfig(ws.Dir, "memo", map[string]interface{}{"version": cfg.Version})
 }
 
 // InitProject sets up the project-tier memo branch on the workspace.
 // Idempotent: re-running on an already-initialized workspace is a no-op.
 func InitProject(ws gitmsg.Workspace) Result[bool] {
-	workdir := ws.Dir
-	if gitmsg.IsExtInitialized(workdir, "memo") {
+	if gitmsg.IsExtInitialized(ws.Dir, "memo") {
 		return result.Ok(true)
 	}
 	if err := SaveConfig(ws, DefaultConfig()); err != nil {

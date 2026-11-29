@@ -138,7 +138,7 @@ func TestListFilter(t *testing.T) {
 
 func TestGetAnalytics_dbNotOpen(t *testing.T) {
 	Reset()
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -150,7 +150,7 @@ func TestGetAnalytics_dbNotOpen(t *testing.T) {
 func TestGetAnalytics_empty(t *testing.T) {
 	setupTestDBWithAllSchemas(t)
 
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -171,7 +171,7 @@ func TestGetAnalytics_withCommits(t *testing.T) {
 	// Insert a repo to cover TrackedRepos
 	InsertRepository(Repository{URL: repoURL, Branch: "main", StoragePath: "/tmp/test"})
 
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -202,7 +202,7 @@ func TestGetAnalytics_scopedToRepo(t *testing.T) {
 	insertTestCommit(t, "https://github.com/user/repo1", "commit1_hash", now.Add(-1*time.Hour))
 	insertTestCommit(t, "https://github.com/user/repo2", "commit2_hash", now.Add(-2*time.Hour))
 
-	data, err := GetAnalytics("https://github.com/user/repo1")
+	data, err := GetAnalytics("https://github.com/user/repo1", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -230,7 +230,7 @@ func TestGetAnalytics_withSocialData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -261,7 +261,7 @@ func TestGetAnalytics_withPMData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -288,7 +288,7 @@ func TestGetAnalytics_withReleaseData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -461,7 +461,7 @@ func TestGetAnalytics_releasePerMonth(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -517,7 +517,7 @@ func TestGetAnalytics_excludesStale(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -547,7 +547,7 @@ func TestGetAnalytics_excludesEditCommits(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -578,7 +578,7 @@ func TestGetAnalytics_excludesRetracted(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics("")
+	data, err := GetAnalytics("", time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -602,7 +602,7 @@ func TestGetAnalytics_originAuthor(t *testing.T) {
 		Message: msg, Timestamp: now.Add(-1 * time.Hour),
 	}})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -635,7 +635,7 @@ func TestGetAnalytics_withReviewData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -665,7 +665,7 @@ func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
 		db.Exec(`INSERT INTO review_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'pull-request', 'closed')`, repoURL, "pr_clsd_hsh")
 		return nil
 	})
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -703,7 +703,7 @@ func TestGetAnalytics_milestoneCountsExcludeStale(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -734,7 +734,7 @@ func TestGetAnalytics_milestoneCountsByRepositoryAndHash(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	data, err := GetAnalytics(repoURL)
+	data, err := GetAnalytics(repoURL, time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}

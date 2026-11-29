@@ -100,30 +100,29 @@ func SessionRepoPath(sessionID string) (string, error) {
 // sessions to the workspace that created them. Resumed repos keep their
 // originally-recorded URL.
 func EnsureSessionRepo(ws gitmsg.Workspace, sessionID string) (string, string, error) {
-	workspaceURL := ws.RepoURL
 	if sessionID == "" {
 		sessionID = ResolveSessionID()
 	}
-	path, err := SessionRepoPath(sessionID)
+	repoDir, err := SessionRepoPath(sessionID)
 	if err != nil {
 		return "", "", err
 	}
-	fresh := !git.BareRepoExists(path)
-	if err := git.EnsureBareRepo(path); err != nil {
+	fresh := !git.BareRepoExists(repoDir)
+	if err := git.EnsureBareRepo(repoDir); err != nil {
 		return "", "", err
 	}
-	if fresh && workspaceURL != "" {
-		_, _ = git.ExecGit(path, []string{"config", "memo.workspace-url", workspaceURL})
+	if fresh && ws.RepoURL != "" {
+		_, _ = git.ExecGit(repoDir, []string{"config", "memo.workspace-url", ws.RepoURL})
 	}
-	return path, sessionID, nil
+	return repoDir, sessionID, nil
 }
 
 // SessionWorkspaceURL returns the workspace URL recorded on the session bare repo at creation time, or "" when none is read.
-func SessionWorkspaceURL(path string) string {
-	if path == "" {
+func SessionWorkspaceURL(repoDir string) string {
+	if repoDir == "" {
 		return ""
 	}
-	out, err := git.ExecGit(path, []string{"config", "--get", "memo.workspace-url"})
+	out, err := git.ExecGit(repoDir, []string{"config", "--get", "memo.workspace-url"})
 	if err != nil {
 		return ""
 	}
@@ -140,12 +139,10 @@ func ResolveSessionID() string {
 }
 
 // ResolveTierTarget returns the repository path, the cache identity and the branch of a write at tier: those of ws for the project tier, else the bare repository of the personal or session tier, made when it is missing.
-func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoPath, repoURL, branch string, err error) {
-	workdir := ws.Dir
-	workspaceURL := ws.RepoURL
+func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoDir, repoURL, branch string, err error) {
 	switch tier {
 	case TierProject, "":
-		return workdir, workspaceURL, MemoBranch, nil
+		return ws.Dir, ws.RepoURL, MemoBranch, nil
 	case TierPersonal:
 		path, perr := settings.EnsurePersonalRepo()
 		if perr != nil {
@@ -172,11 +169,10 @@ func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoPath, repoURL, branc
 // the workspace URL; inherited by membership in the supplied URL set;
 // everything else is external.
 func TierForRepoURL(ws gitmsg.Workspace, repoURL string, inheritedURLs []string) Tier {
-	workspaceURL := ws.RepoURL
 	if repoURL == "" {
 		return TierProject
 	}
-	if workspaceURL != "" && repoURL == workspaceURL {
+	if ws.RepoURL != "" && repoURL == ws.RepoURL {
 		return TierProject
 	}
 	if strings.HasPrefix(repoURL, "local:") {
@@ -199,10 +195,9 @@ func TierForRepoURL(ws gitmsg.Workspace, repoURL string, inheritedURLs []string)
 
 // AllTierRepoURLs returns the repo_url of each initialized tier in priority order: workspace, personal, then each session of the workspace.
 func AllTierRepoURLs(ws gitmsg.Workspace) []string {
-	workspaceURL := ws.RepoURL
 	urls := make([]string, 0, 4)
-	if workspaceURL != "" {
-		urls = append(urls, workspaceURL)
+	if ws.RepoURL != "" {
+		urls = append(urls, ws.RepoURL)
 	}
 	if p, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(p) {
 		urls = append(urls, LocalRepoURL(p))
@@ -238,14 +233,13 @@ func listSessionRepos() []string {
 
 // listSessionReposForWorkspace returns the session repos whose memo.workspace-url is the identity of the workspace, or every session when it is empty.
 func listSessionReposForWorkspace(ws gitmsg.Workspace) []string {
-	workspaceURL := ws.RepoURL
 	all := listSessionRepos()
-	if workspaceURL == "" {
+	if ws.RepoURL == "" {
 		return all
 	}
 	out := make([]string, 0, len(all))
 	for _, p := range all {
-		if SessionWorkspaceURL(p) == workspaceURL {
+		if SessionWorkspaceURL(p) == ws.RepoURL {
 			out = append(out, p)
 		}
 	}

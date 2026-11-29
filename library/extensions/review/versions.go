@@ -145,8 +145,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 
 // ComparePRVersions returns a git range-diff between two PR versions.
 func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion, toVersion int) Result[string] {
-	workdir := ws.Dir
-	res := GetPRVersions(gitmsg.ReadWorkspace(workdir), prRef)
+	res := GetPRVersions(ws, prRef)
 	if !res.Success {
 		return result.ErrFrom[string](res.Error)
 	}
@@ -170,8 +169,8 @@ func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion,
 		return result.Ok("")
 	}
 	// A fork pull request's head commits live in the fork, so both sides resolve there.
-	rd := workdir
-	if !tipsPresent(workdir, from, to) {
+	rd := ws.Dir
+	if !tipsPresent(ws.Dir, from, to) {
 		if pr := GetPR(ws, prRef); pr.Success {
 			baseRef, headRef := qualifyPRRefs(ws, &pr.Data)
 			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.Workdir != "" {
@@ -211,8 +210,7 @@ type VersionAwareReview struct {
 
 // GetVersionAwareReviews computes per-reviewer review staleness against PR versions, with the verdicts that resolve.CanReview admits for the trusted repositories of the workspace.
 func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionAwareReview] {
-	workdir := ws.Dir
-	vRes := GetPRVersions(gitmsg.ReadWorkspace(workdir), prRef)
+	vRes := GetPRVersions(ws, prRef)
 	if !vRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](vRes.Error)
 	}
@@ -227,8 +225,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 		return result.ErrFrom[[]VersionAwareReview](prRes.Error)
 	}
 	pr := prRes.Data
-	trusted := TrustedRepositories(ws)
-	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, prKeyOf(pr))
+	feedbackRes := GetFeedbackForPR(ws, prKeyOf(pr))
 	if !feedbackRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}
@@ -238,7 +235,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 
 	var reviews []VersionAwareReview
 	verdict := func(f Feedback) resolve.Verdict {
-		return feedbackVerdict(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, f, pr.Repository)
+		return feedbackVerdict(ws, f, pr.Repository)
 	}
 	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, verdict) {
 		// Find which version was current when feedback was given
@@ -252,7 +249,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 		headChanged := rv.HeadTip != latestHeadTip
 		codeChanged := headChanged
 		if headChanged && rv.BaseTip != "" && rv.HeadTip != "" && versions[currentVersion].BaseTip != "" && latestHeadTip != "" {
-			if equal, err := git.PatchesEqual(workdir, rv.BaseTip, rv.HeadTip, versions[currentVersion].BaseTip, latestHeadTip); err == nil {
+			if equal, err := git.PatchesEqual(ws.Dir, rv.BaseTip, rv.HeadTip, versions[currentVersion].BaseTip, latestHeadTip); err == nil {
 				codeChanged = !equal
 			} else {
 				// Without the patch comparison a rebase reads as a code change, the safe direction.

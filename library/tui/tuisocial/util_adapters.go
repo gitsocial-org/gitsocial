@@ -29,7 +29,27 @@ type PostToCardOptions struct {
 	SkipNested bool   // Don't include nested cards (for nested cards themselves)
 	ShowEmail  bool   // Show <email> after name in header
 	UserEmail  string // Current user's email for own post detection
-	Workdir    string // for cross-extension PR unpushed-head lookup; empty skips
+}
+
+// unpushedHeadBadge is the badge of a pull request post whose head is not pushed.
+const unpushedHeadBadge = "⚠ unpushed head"
+
+// MarkUnpushedHeads gives each pull request post of a load whose head is not pushed its badge, so that a card render runs no git.
+func MarkUnpushedHeads(ws gitmsg.Workspace, posts []social.Post) {
+	for i, post := range posts {
+		if post.HeaderExt != "review" || post.HeaderType != "pull-request" {
+			continue
+		}
+		if prRes := review.GetPR(ws, post.ID); prRes.Success && review.IsHeadUnpushed(ws, prRes.Data) {
+			posts[i].Display.Badge = unpushedHeadBadge
+		}
+	}
+}
+
+// nestedPostCard renders the original or the parent inside a card; it shows no badge of its own, as a nested card got no unpushed head check.
+func nestedPostCard(post social.Post, cardOpts PostToCardOptions) tuicore.Card {
+	post.Display.Badge = ""
+	return PostToCardWithOptions(post, nil, PostToCardOptions{UserEmail: cardOpts.UserEmail, ShowEmail: cardOpts.ShowEmail})
 }
 
 // PostToCardWithOptions converts a social.Post to a Card with configuration options.
@@ -144,7 +164,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		card.Content.Text = "" // Reposts have no content of their own
 		if !cardOpts.SkipNested && resolver != nil && post.OriginalPostID != "" {
 			if original, ok := resolver(post.OriginalPostID); ok {
-				originalCard := PostToCardWithOptions(original, nil, PostToCardOptions{UserEmail: cardOpts.UserEmail, ShowEmail: cardOpts.ShowEmail})
+				originalCard := nestedPostCard(original, cardOpts)
 				card.Nested = append(card.Nested, tuicore.NestedCard{
 					Card:     originalCard,
 					Position: "after",
@@ -155,7 +175,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	case social.PostTypeQuote:
 		if !cardOpts.SkipNested && resolver != nil && post.OriginalPostID != "" {
 			if original, ok := resolver(post.OriginalPostID); ok {
-				originalCard := PostToCardWithOptions(original, nil, PostToCardOptions{UserEmail: cardOpts.UserEmail, ShowEmail: cardOpts.ShowEmail})
+				originalCard := nestedPostCard(original, cardOpts)
 				card.Nested = append(card.Nested, tuicore.NestedCard{
 					Card:     originalCard,
 					Position: "after",
@@ -172,7 +192,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 			}
 			if parentID != "" {
 				if parent, ok := resolver(parentID); ok {
-					parentCard := PostToCardWithOptions(parent, nil, PostToCardOptions{UserEmail: cardOpts.UserEmail, ShowEmail: cardOpts.ShowEmail})
+					parentCard := nestedPostCard(parent, cardOpts)
 					card.Nested = append(card.Nested, tuicore.NestedCard{
 						Card:     parentCard,
 						Position: "after",
@@ -183,16 +203,6 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		}
 	}
 
-	if post.HeaderExt == "review" && post.HeaderType == "pull-request" && cardOpts.Workdir != "" {
-		ws := gitmsg.ReadWorkspace(cardOpts.Workdir)
-		if prRes := review.GetPR(ws, post.ID); prRes.Success && review.IsHeadUnpushed(ws, prRes.Data) {
-			if card.Header.Badge != "" {
-				card.Header.Badge += " · ⚠ unpushed head"
-			} else {
-				card.Header.Badge = "⚠ unpushed head"
-			}
-		}
-	}
 	switch post.Action {
 	case "approved":
 		card.Header.Icon = "✓"
@@ -200,7 +210,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 		card.Header.Icon = "✗"
 	}
 
-	// Custom badge from Display (e.g., email for follow notifications)
+	// Custom badge from Display (e.g., the unpushed head of a pull request)
 	if post.Display.Badge != "" && card.Header.Badge == "" {
 		card.Header.Badge = post.Display.Badge
 	}
@@ -284,13 +294,12 @@ func RenderCommentCard(comment social.Post, width int, selected bool, searchQuer
 }
 
 // postsToItems converts []social.Post to []tuicore.DisplayItem using universal Item
-func postsToItems(posts []social.Post, userEmail string, showEmail bool, workdir string) []tuicore.DisplayItem {
+func postsToItems(posts []social.Post, userEmail string, showEmail bool) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(posts))
 	for i, p := range posts {
 		// Store rendering options in the post's Display field
 		p.Display.UserEmail = userEmail
 		p.Display.ShowEmail = showEmail
-		p.Display.Workdir = workdir
 		items[i] = timelineItem(p)
 	}
 	return items
@@ -334,7 +343,8 @@ func itemToPost(item tuicore.DisplayItem) (social.Post, bool) {
 // makeSearchFunc creates a SearchFunc that wraps core/search.Search.
 func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFunc {
 	return func(workdir, query, scope string, limit, offset int) (tuicore.SearchResult, error) {
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
+		ws := gitmsg.ReadWorkspace(workdir)
+		result, err := search.Search(ws, search.Params{
 			Query:  query,
 			Scope:  scope,
 			Limit:  limit,
@@ -344,13 +354,13 @@ func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFun
 			return tuicore.SearchResult{}, err
 		}
 		showEmail := showEmailFn()
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
-		memoInherits := memo.ListInherits(gitmsg.ReadWorkspace(workdir))
+		memoInherits := memo.ListInherits(ws)
 		items := make([]tuicore.DisplayItem, len(result.Results))
 		for i, si := range result.Results {
-			items[i] = searchItemToDisplayItem(si.Item, userEmail, showEmail, workspaceURL, memoInherits)
+			items[i] = searchItemToDisplayItem(ws, si.Item, userEmail, showEmail, memoInherits)
 		}
 		return tuicore.SearchResult{
+			Workspace:     ws,
 			Items:         items,
 			Total:         result.Total,
 			TotalSearched: result.TotalSearched,
@@ -360,8 +370,8 @@ func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFun
 }
 
 // searchItemToDisplayItem converts a search.Item to the appropriate extension-specific DisplayItem.
-// workspaceURL and memoInherits are used only by the memo case for tier resolution.
-func searchItemToDisplayItem(item search.Item, userEmail string, showEmail bool, workspaceURL string, memoInherits []string) tuicore.DisplayItem {
+// ws and memoInherits are used only by the memo case for tier resolution.
+func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, userEmail string, showEmail bool, memoInherits []string) tuicore.DisplayItem {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	subject, body := protocol.SplitSubjectBody(item.Content)
 
@@ -375,7 +385,7 @@ func searchItemToDisplayItem(item search.Item, userEmail string, showEmail bool,
 	case "release":
 		return searchItemToReleaseDisplayItem(item, id, subject, body)
 	case "memo":
-		return searchItemToMemoDisplayItem(item, id, subject, body, workspaceURL, memoInherits)
+		return searchItemToMemoDisplayItem(ws, item, id, subject, body, memoInherits)
 	}
 
 	// Default: social post
@@ -467,14 +477,14 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 
 // searchItemToMemoDisplayItem creates a memo DisplayItem from a search result so
 // memo cards in cross-extension search use the registered memo card renderer
-// (and therefore the ☞ icon, tier badge, etc.). workspaceURL and memoInherits
+// (and therefore the ☞ icon, tier badge, etc.). ws and memoInherits
 // are required for accurate tier classification.
-func searchItemToMemoDisplayItem(item search.Item, id, subject, body, workspaceURL string, memoInherits []string) tuicore.DisplayItem {
+func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subject, body string, memoInherits []string) tuicore.DisplayItem {
 	m := memo.Memo{
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Tier:       memo.TierForRepoURL(gitmsg.Workspace{RepoURL: workspaceURL}, item.RepoURL, memoInherits),
+		Tier:       memo.TierForRepoURL(ws, item.RepoURL, memoInherits),
 		Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:  item.Timestamp,
 		Subject:    subject,
@@ -547,7 +557,8 @@ func parseSearchLabels(labelsStr string) []pm.Label {
 func makeGetNotificationsFunc(userEmail string, showEmailFn func() bool) tuicore.GetNotificationsFunc {
 	return func(workdir string, unreadOnly bool) (tuicore.NotificationsResult, error) {
 		filter := notifications.Filter{UnreadOnly: unreadOnly}
-		all, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), filter)
+		ws := gitmsg.ReadWorkspace(workdir)
+		all, err := notifications.GetAll(ws, filter)
 		if err != nil {
 			return tuicore.NotificationsResult{}, err
 		}
@@ -657,7 +668,7 @@ func makeGetNotificationsFunc(userEmail string, showEmailFn func() bool) tuicore
 			row := &meta[len(meta)-1]
 			row.RepoURL, row.Hash, row.Condition = n.RepoURL, n.Hash, n.Condition
 		}
-		return tuicore.NotificationsResult{Items: items, Meta: meta}, nil
+		return tuicore.NotificationsResult{Workspace: ws, Items: items, Meta: meta}, nil
 	}
 }
 
@@ -683,8 +694,8 @@ func makeMarkAllUnreadFunc() tuicore.MarkAllUnreadFunc {
 
 // makeResolveItemFunc creates a ResolveItemFunc that wraps social.GetPosts.
 func makeResolveItemFunc(userEmail string) tuicore.ResolveItemFunc {
-	return func(workdir, itemID string) (tuicore.DisplayItem, bool) {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+itemID, nil)
+	return func(ws gitmsg.Workspace, itemID string) (tuicore.DisplayItem, bool) {
+		result := social.GetPosts(ws, "post:"+itemID, nil)
 		if result.Success && len(result.Data) > 0 {
 			post := result.Data[0]
 			post.Display.UserEmail = userEmail

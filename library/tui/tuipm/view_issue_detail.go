@@ -21,6 +21,7 @@ import (
 // issueDetailView displays a single issue with metadata and comments.
 type issueDetailView struct {
 	workdir          string
+	ws               gitmsg.Workspace // the value of the last load
 	width            int
 	height           int
 	issueID          string
@@ -48,10 +49,8 @@ type issueDetailView struct {
 // newIssueDetailView creates a new issue detail view.
 func newIssueDetailView(workdir string) *issueDetailView {
 	return &issueDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -107,7 +106,7 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		if _, ok := unpushed[ref.Value]; ok {
 			issue.IsUnpushed = true
 		}
-		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, issue.ID)
+		commentsResult := pm.GetItemComments(ws, issue.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
@@ -132,14 +131,15 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		if res := pm.GetChildIssues(protocol.CommitKey{RepoURL: issue.Repository, Hash: iref.Value}); res.Success {
 			children = res.Data
 		}
-		contributorNames := buildContributorNameMap(workdir)
+		contributorNames := buildContributorNameMap(ws.RepoURL)
 		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: iref.Repository, Hash: iref.Value}) // no rows on a read error, as before the links
-		return issueDetailLoadedMsg{Issue: &issue, Comments: comments, Milestone: milestone, Sprint: sprint, Parent: parent, Children: children, ContributorNames: contributorNames, TrailerRefs: trailerRefs}
+		return issueDetailLoadedMsg{Workspace: ws, Issue: &issue, Comments: comments, Milestone: milestone, Sprint: sprint, Parent: parent, Children: children, ContributorNames: contributorNames, TrailerRefs: trailerRefs}
 	}
 }
 
 // issueDetailLoadedMsg signals that the issue has been loaded.
 type issueDetailLoadedMsg struct {
+	Workspace        gitmsg.Workspace
 	Issue            *pm.Issue
 	Milestone        *pm.Milestone
 	Sprint           *pm.Sprint
@@ -183,8 +183,9 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case issueDetailLoadedMsg:
 		v.loaded = true
 		if msg.Err == nil {
+			v.ws, v.userEmail, v.workspaceURL = msg.Workspace, msg.Workspace.Email, msg.Workspace.RepoURL
 			v.issue = msg.Issue
-			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && pm.IsRegisteredFork(gitmsg.ReadWorkspace(v.workdir), v.issue.Repository)
+			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && pm.IsRegisteredFork(v.ws, v.issue.Repository)
 			v.milestone = msg.Milestone
 			v.sprint = msg.Sprint
 			v.parent = msg.Parent
@@ -281,7 +282,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				if v.issue != nil && v.issue.State == pm.StateOpen {
 					// A registered fork's issue is adopted by the close; any other repository's gets a proposal.
 					foreign := v.issue.Repository != v.workspaceURL
-					proposed := foreign && !pm.IsRegisteredFork(gitmsg.ReadWorkspace(v.workdir), v.issue.Repository)
+					proposed := foreign && !pm.IsRegisteredFork(v.ws, v.issue.Repository)
 					prompt := "Close this issue?"
 					if proposed {
 						prompt = "Propose closing this issue on " + protocol.GetDisplayName(v.issue.Repository) + "?"
@@ -811,7 +812,7 @@ func (v *issueDetailView) Bindings() []tuicore.Binding {
 }
 
 // buildContributorNameMap builds an email-to-name map from all cached commits.
-func buildContributorNameMap(workdir string) map[string]string {
+func buildContributorNameMap(repoURL string) map[string]string {
 	all, err := cache.GetAllContributors()
 	if err != nil {
 		return nil
@@ -822,7 +823,6 @@ func buildContributorNameMap(workdir string) map[string]string {
 			m[c.Email] = c.Name
 		}
 	}
-	repoURL := gitmsg.ResolveRepoURL(workdir)
 	if repo, err := cache.GetContributors(repoURL); err == nil {
 		for _, c := range repo {
 			if c.Name != "" {

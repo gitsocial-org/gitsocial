@@ -491,13 +491,12 @@ func nullKey(repoURL, hash, branch sql.NullString) protocol.ResolvedRef {
 
 // GetSocialItem returns a social item by its repository and hash, the live row first, then a virtual row, then a stale row.
 func GetSocialItem(ws gitmsg.Workspace, key protocol.CommitKey) (*SocialItem, error) {
-	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) (*SocialItem, error) {
 		query := baseSelectFromView + `
 			WHERE v.repo_url = ? AND v.hash = ?
 			  AND NOT v.is_edit_commit AND NOT v.is_retracted
 			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
-		row := db.QueryRow(query, workspaceURL, key.RepoURL, key.Hash)
+		row := db.QueryRow(query, ws.RepoURL, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -607,56 +606,82 @@ const mergeCloseFilter = ` AND NOT (v.action = 'closed' AND EXISTS (
 	 AND instr(mc.message, 'closes="') > 0 AND instr(mc.message, cv.canonical_hash) > 0
 	WHERE cv.edit_repo_url = v.repo_url AND cv.edit_hash = v.hash))`
 
-// timelineWheres returns one WHERE clause per timeline source, with its args.
-func timelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]string, [][]interface{}) {
-	workspaceURL := ws.RepoURL
-	forkURLs := ws.Forks
-	gitmsgFilter := " AND v.branch NOT LIKE 'refs/gitmsg/%'"
-	editFilter := " AND " + cache.TimelineItemFilter + mergeCloseFilter
-	if cursor != "" {
-		editFilter += " AND v.timestamp < ?"
+// timelineBranchFilter leaves the state refs out of each timeline source.
+const timelineBranchFilter = " AND v.branch NOT LIKE 'refs/gitmsg/%'"
+
+// listTimelineWhere selects the rows of the repositories of the lists.
+func listTimelineWhere(listIDs []string) (string, []interface{}) {
+	args := make([]interface{}, 0, len(listIDs))
+	for _, id := range listIDs {
+		args = append(args, id)
 	}
-	var wheres []string
-	var args [][]interface{}
+	return " WHERE v.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE list_id IN (" +
+		placeholders(len(listIDs)) + "))" + timelineBranchFilter, args
+}
+
+// repoTimelineWhere selects the rows of one repository.
+func repoTimelineWhere(repoURL string) (string, []interface{}) {
+	return " WHERE v.repo_url = ?" + timelineBranchFilter, []interface{}{repoURL}
+}
+
+// forkTimelineWhere selects the rows of the forks whose hash is not in the workspace.
+func forkTimelineWhere(ws gitmsg.Workspace, forks []string) (string, []interface{}) {
+	// A fork fetches the workspace's gitmsg/* branches verbatim, so only a fork commit whose hash is not in the workspace is new.
+	dedup := " AND NOT EXISTS (SELECT 1 FROM core_commits c2 WHERE c2.hash = v.hash AND c2.repo_url = ?)"
+	args := make([]interface{}, 0, len(forks)+2)
+	for _, u := range forks {
+		args = append(args, u)
+	}
+	args = append(args, ws.RepoURL)
+	return " WHERE v.repo_url IN (" + placeholders(len(forks)) + ")" + timelineBranchFilter + dedup, args
+}
+
+// timelineSource adds the item filter of the timeline and the cursor to the WHERE clause of one source.
+func timelineSource(where string, args []interface{}, cursor string) (string, []interface{}) {
+	where += " AND " + cache.TimelineItemFilter + mergeCloseFilter
+	if cursor != "" {
+		where += " AND v.timestamp < ?"
+		args = append(args, cursor)
+	}
+	return where, args
+}
+
+// listTimelineWheres returns the WHERE clause of the lists source alone, with its args.
+func listTimelineWheres(listIDs []string, cursor string) ([]string, [][]interface{}) {
+	if len(listIDs) == 0 {
+		return nil, nil
+	}
+	where, args := listTimelineWhere(listIDs)
+	where, args = timelineSource(where, args, cursor)
+	return []string{where}, [][]interface{}{args}
+}
+
+// timelineWheres returns one WHERE clause per timeline source, with its args: the lists, the workspace and its forks.
+func timelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]string, [][]interface{}) {
+	wheres, args := listTimelineWheres(listIDs, cursor)
 	appendSource := func(where string, sourceArgs []interface{}) {
-		if cursor != "" {
-			sourceArgs = append(sourceArgs, cursor)
-		}
+		where, sourceArgs = timelineSource(where, sourceArgs, cursor)
 		wheres = append(wheres, where)
 		args = append(args, sourceArgs)
 	}
-
-	if len(listIDs) > 0 {
-		listArgs := make([]interface{}, 0, len(listIDs)+1)
-		for _, id := range listIDs {
-			listArgs = append(listArgs, id)
-		}
-		appendSource(" WHERE v.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE list_id IN ("+
-			placeholders(len(listIDs))+"))"+gitmsgFilter+editFilter, listArgs)
+	if ws.RepoURL != "" {
+		appendSource(repoTimelineWhere(ws.RepoURL))
 	}
-
-	if workspaceURL != "" {
-		appendSource(" WHERE v.repo_url = ?"+gitmsgFilter+editFilter, []interface{}{workspaceURL})
+	if len(ws.Forks) > 0 {
+		appendSource(forkTimelineWhere(ws, ws.Forks))
 	}
-
-	if len(forkURLs) > 0 {
-		// A fork fetches the workspace's gitmsg/* branches verbatim, so only a fork commit whose hash is not in the workspace is new.
-		dedup := " AND NOT EXISTS (SELECT 1 FROM core_commits c2 WHERE c2.hash = v.hash AND c2.repo_url = ?)"
-		forkArgs := make([]interface{}, 0, len(forkURLs)+2)
-		for _, u := range forkURLs {
-			forkArgs = append(forkArgs, u)
-		}
-		forkArgs = append(forkArgs, workspaceURL)
-		appendSource(" WHERE v.repo_url IN ("+placeholders(len(forkURLs))+")"+gitmsgFilter+dedup+editFilter, forkArgs)
-	}
-
 	return wheres, args
 }
 
 // getTimeline reads the lists, the workspace and the forks; followerURL carries the FollowsYou mark.
 func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL string, limit int, cursor string) ([]SocialItem, error) {
+	wheres, whereArgs := timelineWheres(ws, listIDs, cursor)
+	return queryTimeline(wheres, whereArgs, followerURL, limit)
+}
+
+// queryTimeline reads the union of the timeline sources, newest first; followerURL carries the FollowsYou mark.
+func queryTimeline(wheres []string, whereArgs [][]interface{}, followerURL string, limit int) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
-		wheres, whereArgs := timelineWheres(ws, listIDs, cursor)
 		if len(wheres) == 0 {
 			return nil, nil
 		}
@@ -686,8 +711,12 @@ func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL string, limi
 
 // getTimelineCount returns the total number of timeline items (without pagination).
 func getTimelineCount(ws gitmsg.Workspace, listIDs []string) (int, error) {
+	return countTimeline(timelineWheres(ws, listIDs, ""))
+}
+
+// countTimeline returns the number of rows in the union of the timeline sources.
+func countTimeline(wheres []string, whereArgs [][]interface{}) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
-		wheres, whereArgs := timelineWheres(ws, listIDs, "")
 		if len(wheres) == 0 {
 			return 0, nil
 		}
@@ -752,12 +781,14 @@ func threadQuery(matchCount int) string {
 		ORDER BY COALESCE(c.origin_time, c.timestamp)`
 }
 
-// getThread returns the replies to a root post from its repository and from each fork of ws.
+// getThread returns the replies to a root post from its repository, and from the workspace and each of its forks when the root is one of them.
 func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, error) {
-	workspaceURL := ws.RepoURL
-	forkURLs := ws.Forks
+	matchURLs := []string{root.RepoURL}
+	// A thread on the workspace or one of its forks is one conversation; a followed repo's is not.
+	if isInFamily(ws, root.RepoURL) {
+		matchURLs = uniqueURLs(root.RepoURL, familyURLs(ws))
+	}
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
-		matchURLs := uniqueURLs(root.RepoURL, forkURLs)
 		query := threadQuery(len(matchURLs))
 
 		args := make([]interface{}, 0, 5+len(matchURLs)+1)
@@ -765,7 +796,7 @@ func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, erro
 		for _, u := range matchURLs {
 			args = append(args, u)
 		}
-		args = append(args, workspaceURL)
+		args = append(args, ws.RepoURL)
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -778,9 +809,8 @@ func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, erro
 
 // getEditHistory returns every version of a post, matched by repository and hash, latest first.
 func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, error) {
-	workspaceURL := ws.RepoURL
 	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, key.Hash, key.RepoURL, "")
-	versions, err := gitmsg.GetHistory(canonicalID, workspaceURL)
+	versions, err := gitmsg.GetHistory(canonicalID, ws.RepoURL)
 	if err != nil {
 		return nil, err
 	}
@@ -1011,7 +1041,6 @@ func SocialItemToPost(item SocialItem) Post {
 
 // getParentChain retrieves ancestor posts in a reply chain from a commit, each step to the live row of the reply-to or the original that it names by repository and hash.
 func getParentChain(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, error) {
-	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		// The CTE walks the reply-to chain up, then joins core_commits rather than the view.
 		query := `
@@ -1031,7 +1060,7 @@ func getParentChain(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 			WHERE (c.repo_url, c.hash, c.branch) IN (SELECT repo_url, hash, branch FROM ancestors WHERE depth > 0)
 			ORDER BY (SELECT depth FROM ancestors a2 WHERE a2.repo_url = c.repo_url AND a2.hash = c.hash AND a2.branch = c.branch) DESC`
 
-		rows, err := db.Query(query, key.RepoURL, key.Hash, key.RepoURL, key.Hash, workspaceURL)
+		rows, err := db.Query(query, key.RepoURL, key.Hash, key.RepoURL, key.Hash, ws.RepoURL)
 		if err != nil {
 			return nil, err
 		}

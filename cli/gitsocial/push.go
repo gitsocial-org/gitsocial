@@ -62,13 +62,14 @@ Examples:
 
 			var remotes []string
 			resolution := git.PushConfigured
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if allRemotes {
 				if len(args) > 0 {
 					PrintError(cmd, "--all-remotes takes no remote arguments")
 					return exit(ExitError)
 				}
 				var err error
-				remotes, err = client.AllRemotes(gitmsg.ReadWorkspace(cfg.WorkDir))
+				remotes, err = client.AllRemotes(ws)
 				if err != nil {
 					PrintError(cmd, err.Error())
 					return exit(ExitError)
@@ -78,7 +79,7 @@ Examples:
 					return exit(ExitError)
 				}
 			} else {
-				remotes, resolution = client.ResolveRemotes(gitmsg.ReadWorkspace(cfg.WorkDir), args)
+				remotes, resolution = client.ResolveRemotes(ws, args)
 			}
 			printRemoteHint(cmd.ErrOrStderr(), cfg.WorkDir, remotes, resolution)
 
@@ -116,7 +117,7 @@ Examples:
 				Full:        full,
 				CacheDir:    cfg.CacheDir,
 			}
-			results, err := client.PushAll(gitmsg.ReadWorkspace(cfg.WorkDir), remotes, opts, onRemote, onBranch, siteProgress)
+			results, err := client.PushAll(ws, remotes, opts, onRemote, onBranch, siteProgress)
 			siteDone()
 
 			if cfg.JSONOutput {

@@ -29,10 +29,14 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 		{"the own pull request for the fork", ws, fork + "#branch:main", false, true, false},
 		{"the own pull request for the workspace", ws, "#branch:main", true, true, false},
 	}
+	loaded := gitmsg.ReadWorkspace(dir)
 	press := func(pr review.PullRequest, key rune) *prDetailView {
 		v := newPRDetailView(dir)
 		state := &tuicore.State{}
-		v.Update(prDetailLoadedMsg{pr: &pr}, state)
+		v.Update(prDetailLoadedMsg{ws: loaded, pr: &pr}, state)
+		if len(v.ws.Forks) != 1 || v.ws.Forks[0] != fork {
+			t.Fatalf("forks of the detail = %v, want the fork of the load", v.ws.Forks)
+		}
 		v.Update(tea.KeyPressMsg{Code: key, Text: string(key)}, state)
 		return v
 	}

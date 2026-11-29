@@ -32,12 +32,12 @@ func BackfillSpec() fetch.ExtBackfillSpec {
 
 // SyncTierRepoToCache reads gitmsg/memo from a bare tier repo (personal or
 // session) and indexes its commits under repo_url = `local:<path>`.
-func SyncTierRepoToCache(repoPath string) error {
-	if repoPath == "" || !git.BareRepoExists(repoPath) {
+func SyncTierRepoToCache(repoDir string) error {
+	if repoDir == "" || !git.BareRepoExists(repoDir) {
 		return nil
 	}
-	repoURL := LocalRepoURL(repoPath)
-	commits, err := git.GetCommits(repoPath, &git.GetCommitsOptions{Branch: MemoBranch})
+	repoURL := LocalRepoURL(repoDir)
+	commits, err := git.GetCommits(repoDir, &git.GetCommitsOptions{Branch: MemoBranch})
 	if err != nil {
 		// Branch may not exist yet on a freshly-init'd repo.
 		return nil
@@ -47,14 +47,12 @@ func SyncTierRepoToCache(repoPath string) error {
 
 // SyncAllTierReposToCache syncs the personal repo and each session repo of the workspace; the workspace tier arrives through the workspace sync.
 func SyncAllTierReposToCache(ws gitmsg.Workspace) error {
-	workdir := ws.Dir
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		if err := SyncTierRepoToCache(path); err != nil {
 			log.Debug("memo personal sync failed", "path", path, "error", err)
 		}
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	for _, p := range listSessionReposForWorkspace(gitmsg.Workspace{RepoURL: workspaceURL}) {
+	for _, p := range listSessionReposForWorkspace(ws) {
 		if err := SyncTierRepoToCache(p); err != nil {
 			log.Debug("memo session sync failed", "path", p, "error", err)
 		}

@@ -355,7 +355,6 @@ func WriteSiteStats(remoteURL string, env objstore.HelperEnv, stats map[string]a
 
 // Rebuild syncs the avatar store, uploads the shell, seeds the refs manifest, runs the item-artifact state machine over every data branch and maintains the fork pull request area. It sends no refs, and the workspace's site.publish guard is the only enabler.
 func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource) (published, complete bool, area *ForkPullArea, err error) {
-	workdir := ws.Dir
 	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
 	if err != nil {
 		return false, false, nil, err
@@ -373,7 +372,7 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 		}
 		return false, false, nil, nil
 	}
-	src := objstore.NewLocalCommitSource(env.GitDir, workdir)
+	src := objstore.NewLocalCommitSource(env.GitDir, ws.Dir)
 	defer src.Close()
 	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(ws, cacheDir)); err != nil {
 		return true, complete, nil, err

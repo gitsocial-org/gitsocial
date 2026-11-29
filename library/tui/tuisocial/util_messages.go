@@ -6,6 +6,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -17,11 +18,12 @@ type threadLoadedMsg struct {
 
 // repositoryLoadedMsg is sent when repository posts are loaded
 type repositoryLoadedMsg struct {
-	Posts   []social.Post
-	HasMore bool
-	Append  bool
-	Total   int
-	Err     error
+	Workspace gitmsg.Workspace // the value of the load, for the nested items of its cards
+	Posts     []social.Post
+	HasMore   bool
+	Append    bool
+	Total     int
+	Err       error
 }
 
 // repositoryCountLoadedMsg is sent when the repository total count finishes
@@ -39,13 +41,14 @@ type ListsLoadedMsg struct {
 
 // listPostsLoadedMsg is sent when posts from a list are loaded
 type listPostsLoadedMsg struct {
-	ListID  string
-	List    *social.List
-	Posts   []social.Post
-	HasMore bool
-	Append  bool
-	Total   int
-	Err     error
+	Workspace gitmsg.Workspace // the value of the load, for the nested items of its cards
+	ListID    string
+	List      *social.List
+	Posts     []social.Post
+	HasMore   bool
+	Append    bool
+	Total     int
+	Err       error
 }
 
 // listCreatedMsg is sent when a list is created
@@ -91,11 +94,12 @@ type postRetractedMsg struct {
 
 // TimelineLoadedMsg is sent when timeline posts are loaded (initial or paginated)
 type TimelineLoadedMsg struct {
-	Posts   []social.Post
-	HasMore bool
-	Append  bool
-	Total   int // total timeline items (only set on initial load)
-	Err     error
+	Workspace gitmsg.Workspace // the value of the load, for the nested items of its cards
+	Posts     []social.Post
+	HasMore   bool
+	Append    bool
+	Total     int // total timeline items (only set on initial load)
+	Err       error
 }
 
 // TimelineCountLoadedMsg is sent when the timeline total count finishes

@@ -24,8 +24,9 @@ const pmExt = "pm"
 
 // warnIfFeatureHidden prints a warning if the feature is hidden by the current framework.
 func warnIfFeatureHidden(out io.Writer, workdir string, feature string) {
-	hasMilestones, hasSprints := pm.FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
-	config := pm.GetPMConfig(gitmsg.ReadWorkspace(workdir))
+	ws := gitmsg.ReadWorkspace(workdir)
+	hasMilestones, hasSprints := pm.FrameworkFeatures(ws)
+	config := pm.GetPMConfig(ws)
 	switch feature {
 	case "milestone":
 		if !hasMilestones {
@@ -84,10 +85,11 @@ func newPMStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			pmConfig := pm.GetPMConfig(gitmsg.ReadWorkspace(cfg.WorkDir))
+			pmConfig := pm.GetPMConfig(ws)
 
 			branch := pm.PMBranch
 			framework := pmConfig.Framework
@@ -96,8 +98,8 @@ func newPMStatusCmd() *cobra.Command {
 			}
 
 			// Get issue counts
-			openCount := pm.CountIssuesWithForks(gitmsg.ReadWorkspace(cfg.WorkDir), []string{"open"})
-			closedCount := pm.CountIssuesWithForks(gitmsg.ReadWorkspace(cfg.WorkDir), []string{"closed"})
+			openCount := pm.CountIssuesWithForks(ws, []string{"open"})
+			closedCount := pm.CountIssuesWithForks(ws, []string{"closed"})
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]interface{}{
@@ -834,10 +836,11 @@ func newPMMilestoneListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				listRepo = gitmsg.ResolveRepoURL(cfg.WorkDir)
+				listRepo = ws.RepoURL
 			}
 
 			var states []string
@@ -1013,7 +1016,8 @@ func newPMMilestoneEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -1045,7 +1049,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := pm.UpdateMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
+			result := pm.UpdateMilestone(ws, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1242,10 +1246,11 @@ func newPMSprintListCmd() *cobra.Command {
 				if !EnsureGitRepo(cmd) {
 					return exit(ExitNotRepo)
 				}
-				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				listRepo = gitmsg.ResolveRepoURL(cfg.WorkDir)
+				listRepo = ws.RepoURL
 			}
 
 			var states []string
@@ -1438,7 +1443,8 @@ func newPMSprintEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -1474,7 +1480,7 @@ func newPMSprintEditCmd() *cobra.Command {
 				opts.Labels = &l
 			}
 
-			result := pm.UpdateSprint(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
+			result := pm.UpdateSprint(ws, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -1865,11 +1871,12 @@ func newPMBoardCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			result := pm.GetBoardView(gitmsg.ReadWorkspace(cfg.WorkDir))
+			result := pm.GetBoardView(ws)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)

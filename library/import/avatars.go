@@ -108,7 +108,7 @@ func RunAvatars(ws gitmsg.Workspace, opts AvatarOptions, progress func(string)) 
 	for _, k := range append(stored, listed...) {
 		done[k] = true
 	}
-	now := time.Now()
+	now := ws.Now
 	var todo []avatarAuthor
 	for _, a := range authors {
 		if done[site.AvatarKey(a.email)] {
@@ -241,7 +241,6 @@ func storeAvatar(client *objstore.Client, prefix, storeDir, key string, data []b
 
 // collectAvatarAuthors lists the distinct author emails of the code branches and the gitmsg branches, sorted by email.
 func collectAvatarAuthors(ws gitmsg.Workspace) ([]avatarAuthor, error) {
-	workdir := ws.Dir
 	byEmail := map[string]*avatarAuthor{}
 	add := func(email, originURL, sha string) {
 		email = strings.ToLower(strings.TrimSpace(email))
@@ -261,7 +260,7 @@ func collectAvatarAuthors(ws gitmsg.Workspace) ([]avatarAuthor, error) {
 			a.sha = sha
 		}
 	}
-	code, err := git.ExecGit(workdir, []string{"log", "--format=%ae%x00%H", "--exclude=gitmsg/*", "--branches"})
+	code, err := git.ExecGit(ws.Dir, []string{"log", "--format=%ae%x00%H", "--exclude=gitmsg/*", "--branches"})
 	if err != nil {
 		return nil, fmt.Errorf("list code authors: %w", err)
 	}
@@ -270,12 +269,12 @@ func collectAvatarAuthors(ws gitmsg.Workspace) ([]avatarAuthor, error) {
 			add(email, "", sha)
 		}
 	}
-	refs, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname)", "refs/heads/gitmsg/"})
+	refs, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname)", "refs/heads/gitmsg/"})
 	if err != nil {
 		return nil, fmt.Errorf("list gitmsg branches: %w", err)
 	}
 	for _, ref := range strings.Fields(refs.Stdout) {
-		out, err := git.ExecGit(workdir, []string{"log", "--format=%ae%x00%B%x00", ref})
+		out, err := git.ExecGit(ws.Dir, []string{"log", "--format=%ae%x00%B%x00", ref})
 		if err != nil {
 			return nil, fmt.Errorf("list authors of %s: %w", ref, err)
 		}

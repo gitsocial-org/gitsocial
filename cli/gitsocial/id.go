@@ -54,7 +54,7 @@ documentation/IDENTITY.md.`,
 				return nil
 			}
 			email, _ := getCommitEmail(cfg.WorkDir, hash)
-			repoURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
+			repoURL := gitmsg.ReadWorkspace(cfg.WorkDir).RepoURL
 			signerKey = identity.NormalizeSignerKey(signerKey)
 
 			binding, vErr := identity.VerifyBinding(signerKey, email, repoURL, hash)

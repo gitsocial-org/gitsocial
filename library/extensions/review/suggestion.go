@@ -14,7 +14,6 @@ import (
 
 // ApplySuggestion applies a suggestion to the working tree without committing.
 func ApplySuggestion(ws gitmsg.Workspace, feedback Feedback) Result[string] {
-	workdir := ws.Dir
 	if !feedback.Suggestion {
 		return result.Err[string]("NOT_SUGGESTION", "feedback is not a suggestion")
 	}
@@ -40,7 +39,7 @@ func ApplySuggestion(ws gitmsg.Workspace, feedback Feedback) Result[string] {
 	if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
 		return result.Err[string]("INVALID_PATH", "file path must be relative and within the repository")
 	}
-	filePath := filepath.Join(workdir, clean)
+	filePath := filepath.Join(ws.Dir, clean)
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return result.Err[string]("FILE_ERROR", fmt.Sprintf("read file: %s", err))

@@ -12,7 +12,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -161,7 +160,8 @@ func newSocialTimelineCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 			scope := "timeline"
@@ -175,7 +175,7 @@ func newSocialTimelineCmd() *cobra.Command {
 				scope = "list:" + listName
 			}
 
-			result := social.GetPosts(gitmsg.ReadWorkspace(cfg.WorkDir), scope, &social.GetPostsOptions{
+			result := social.GetPosts(ws, scope, &social.GetPostsOptions{
 				Limit: limit,
 			})
 
@@ -528,8 +528,9 @@ func newSocialListShowCmd() *cobra.Command {
 
 			cfg := GetConfig(cmd)
 
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 			if len(args) == 0 {
-				result := social.GetLists(gitmsg.ReadWorkspace(cfg.WorkDir))
+				result := social.GetLists(ws)
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -546,7 +547,7 @@ func newSocialListShowCmd() *cobra.Command {
 			}
 
 			listID := args[0]
-			result := social.GetList(gitmsg.ReadWorkspace(cfg.WorkDir), listID)
+			result := social.GetList(ws, listID)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -853,14 +854,15 @@ This is detected during fetch when parsing remote repository lists.`,
 			}
 
 			cfg := GetConfig(cmd)
-			workspaceURL := protocol.NormalizeURL(git.GetOriginURL(cfg.WorkDir))
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			workspaceURL := protocol.NormalizeURL(ws.Address)
 
 			if workspaceURL == "" {
 				PrintError(cmd, "no origin remote: add one with git remote add origin <url>")
 				return exit(ExitError)
 			}
 
-			followers, err := social.GetFollowers(gitmsg.Workspace{RepoURL: workspaceURL})
+			followers, err := social.GetFollowers(ws)
 			if err != nil {
 				PrintError(cmd, "read followers: "+err.Error())
 				return exit(ExitError)
@@ -910,7 +912,7 @@ Examples:
 			cfg := GetConfig(cmd)
 			repoURL := protocol.NormalizeURL(args[0])
 
-			originURL := git.GetOriginURL(cfg.WorkDir)
+			originURL := gitmsg.ReadWorkspace(cfg.WorkDir).Address
 			isWorkspace := originURL != "" && protocol.NormalizeURL(originURL) == repoURL
 
 			type listView struct {

@@ -170,10 +170,10 @@ func backfillSpecs() []fetch.ExtBackfillSpec {
 // backfillRepos returns the workspace URL plus every registered fork URL, the
 // set whose cached commits may carry an orphaned extension row.
 func backfillRepos(ws gitmsg.Workspace) []string {
-	workdir := ws.Dir
 	repos := make([]string, 0, 8)
-	if repoURL := gitmsg.ResolveRepoURL(workdir); repoURL != "" {
-		repos = append(repos, repoURL)
+	if ws.RepoURL != "" {
+		repos = append(repos, ws.RepoURL)
 	}
-	return append(repos, gitmsg.GetForks(workdir)...)
+	// The forks are read again for the reason of fetch.FetchForks.
+	return append(repos, gitmsg.GetForks(ws.Dir)...)
 }

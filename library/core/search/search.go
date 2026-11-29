@@ -16,7 +16,6 @@ import (
 
 // Search performs full-text search across all extensions with filters and scoring.
 func Search(ws gitmsg.Workspace, params Params) (Result, error) {
-	workdir := ws.Dir
 	startTime := time.Now()
 
 	parsed := parseSearchQuery(params.Query)
@@ -56,14 +55,14 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		params.Labels = parsed.Labels
 	}
 
-	gitRoot, err := git.GetRootDir(workdir)
+	gitRoot, err := git.GetRootDir(ws.Dir)
 	if err != nil {
-		gitRoot = workdir
+		gitRoot = ws.Dir
 	}
 
 	listIDs, _ := cache.GetListIDs(gitRoot)
+	// With no remote the identity names its directory, and the search names the root, not the directory of the command.
 	workspaceURL := gitmsg.ResolveRepoURL(gitRoot)
-	forkURLs := gitmsg.GetForks(gitRoot)
 
 	q := searchQuery{
 		ws: gitmsg.Workspace{RepoURL: workspaceURL},
@@ -73,7 +72,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	switch {
 	case params.Scope == "" || params.Scope == "timeline":
 		q.ListIDs = listIDs
-		q.ws.Forks = forkURLs
+		q.ws.Forks = ws.Forks
 	case strings.HasPrefix(params.Scope, "list:"):
 		q.ListID = strings.TrimPrefix(params.Scope, "list:")
 		q.ws.RepoURL = ""

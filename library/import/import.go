@@ -301,14 +301,14 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	}
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "pm")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "pm", Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	// Phase 1: prepare milestone create messages
 	type msEntry struct {
 		item    ImportMilestone
@@ -569,14 +569,14 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "release")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "release", Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type relEntry struct {
 		item    ImportRelease
 		message string
@@ -671,14 +671,14 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		stats.Skipped += cs.Skipped
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "review", Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type prEntry struct {
 		item                         ImportPR
 		message                      string
@@ -887,9 +887,8 @@ func shortSHA(sha string) string {
 
 // localBranchTip reads a branch tip from the clone, falling back to its origin tracking ref.
 func localBranchTip(ws gitmsg.Workspace, branch string) string {
-	workdir := ws.Dir
 	for _, ref := range []string{branch, "origin/" + branch} {
-		if tip, err := git.ReadRef(workdir, ref); err == nil && len(tip) >= 12 {
+		if tip, err := git.ReadRef(ws.Dir, ref); err == nil && len(tip) >= 12 {
 			return tip[:12]
 		}
 	}
@@ -898,17 +897,16 @@ func localBranchTip(ws gitmsg.Workspace, branch string) string {
 
 // ensureCommitPresent fetches the commit sha and its missing ancestors from repoURL into the directory of ws under a local ref; a failed fetch changes nothing.
 func ensureCommitPresent(ws gitmsg.Workspace, repoURL, sha string) {
-	workdir := ws.Dir
-	if workdir == "" || repoURL == "" || sha == "" {
+	if ws.Dir == "" || repoURL == "" || sha == "" {
 		return
 	}
-	if _, err := git.ReadRef(workdir, sha); err == nil {
+	if _, err := git.ReadRef(ws.Dir, sha); err == nil {
 		return
 	}
-	if err := git.FetchRefspec(workdir, repoURL, sha); err != nil {
+	if err := git.FetchRefspec(ws.Dir, repoURL, sha); err != nil {
 		return
 	}
-	_ = git.WriteRef(workdir, "refs/gitsocial/import/merge/"+sha, sha)
+	_ = git.WriteRef(ws.Dir, "refs/gitsocial/import/merge/"+sha, sha)
 }
 
 // stackEdge represents a detected parent/child stack relationship between two PRs.
@@ -1016,14 +1014,14 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "social", Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	// Phase 1: prepare post messages
 	type postEntry struct {
 		item    ImportPost
@@ -1139,14 +1137,14 @@ func flattenOrphanReplies(comments []ImportComment) []ImportComment {
 func commitDiscussionComments(opts Options, comments []ImportComment, mapping *MappingFile, postLookup, commentLookup map[string]refSource) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type commentEntry struct {
 		item       ImportComment
 		message    string
@@ -1356,7 +1354,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	parentBranch := gitmsg.GetExtBranch(opts.Workspace.Dir, parentExt)
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
@@ -1364,7 +1362,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "get author: " + err.Error()})
 		return stats
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type commentEntry struct {
 		item       ImportComment
 		message    string
@@ -1445,7 +1443,7 @@ func sortedCSV(s string) string {
 func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "pm")
 	var authorName, authorEmail string
 	if !opts.DryRun {
@@ -1456,7 +1454,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			return stats
 		}
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type updateEntry struct {
 		message    string
 		timestamp  time.Time
@@ -1635,7 +1633,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
 	var authorName, authorEmail string
 	if !opts.DryRun {
@@ -1646,7 +1644,7 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			return stats
 		}
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type updateEntry struct {
 		pr         ImportPR
 		message    string
@@ -1796,7 +1794,7 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "release")
 	var authorName, authorEmail string
 	if !opts.DryRun {
@@ -1807,7 +1805,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 			return stats
 		}
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type updateEntry struct {
 		rel        ImportRelease
 		message    string
@@ -1902,7 +1900,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	var authorName, authorEmail string
 	if !opts.DryRun {
@@ -1913,7 +1911,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			return stats
 		}
 	}
-	now := time.Now()
+	now := opts.Workspace.Now
 	type updateEntry struct {
 		post       ImportPost
 		message    string
@@ -1929,7 +1927,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: repoURL}, protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
+		item, err := social.GetSocialItem(opts.Workspace, protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}

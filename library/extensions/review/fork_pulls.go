@@ -16,19 +16,16 @@ import (
 
 // openForkPulls returns the open pull requests of the registered forks whose base is this repository, the set pr list shows.
 func openForkPulls(ws gitmsg.Workspace) ([]PullRequest, error) {
-	workdir := ws.Dir
-	wsURL := gitmsg.ResolveRepoURL(workdir)
-	forks := gitmsg.GetForks(workdir)
-	if wsURL == "" || len(forks) == 0 {
+	if ws.RepoURL == "" || len(ws.Forks) == 0 {
 		return nil, nil
 	}
-	res := GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), gitmsg.GetExtBranch(workdir, "review"), []string{string(PRStateOpen)}, "", 0)
+	res := GetPullRequestsWithForks(ws, gitmsg.GetExtBranch(ws.Dir, "review"), []string{string(PRStateOpen)}, "", 0)
 	if !res.Success {
 		return nil, fmt.Errorf("list fork pull requests: %s", res.Error.Message)
 	}
 	pulls := make([]PullRequest, 0, len(res.Data))
 	for _, pr := range res.Data {
-		if pr.Repository != wsURL {
+		if pr.Repository != ws.RepoURL {
 			pulls = append(pulls, pr)
 		}
 	}
@@ -75,21 +72,19 @@ func OpenForkHeads(ws gitmsg.Workspace) map[string][]string {
 
 // FetchMissingForkHeads fetches the head of each open fork pull request that the fork repository does not have yet, one fetch per fork.
 func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
-	workdir := ws.Dir
 	pulls, err := openForkPulls(ws)
 	if err != nil || len(pulls) == 0 {
 		return
 	}
-	forkDir, err := storage.EnsureForkRepository(cacheDir, gitmsg.ResolveRepoURL(workdir))
+	forkDir, err := storage.EnsureForkRepository(cacheDir, ws.RepoURL)
 	if err != nil {
 		log.Debug("fork repository", "error", err)
 		return
 	}
 	// The fork repository borrows the workspace objects, so the fetch brings only the commits the workspace lacks.
-	if err := storage.SetAlternate(forkDir, workdir); err != nil {
+	if err := storage.SetAlternate(forkDir, ws.Dir); err != nil {
 		log.Debug("fork repo alternate failed", "dir", forkDir, "error", err)
 	}
-	addresses := gitmsg.ForkAddresses(workdir)
 	missing := map[string][]string{}
 	for _, pr := range pulls {
 		branch := forkHeadBranch(pr)
@@ -99,7 +94,7 @@ func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
 		missing[pr.Repository] = append(missing[pr.Repository], branch)
 	}
 	for forkURL, branches := range missing {
-		if err := fetch.FetchForkBranches(forkDir, forkURL, fetch.ForkAddress(addresses, forkURL), branches); err != nil {
+		if err := fetch.FetchForkBranches(forkDir, forkURL, fetch.ForkAddress(ws.ForkAddresses, forkURL), branches); err != nil {
 			log.Debug("fetch fork heads", "fork", forkURL, "error", err)
 		}
 	}
@@ -107,19 +102,17 @@ func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
 
 // OpenForkPulls returns the open fork pull requests for the site: the fork, the fork repository, the fetched head and the review commits in version order.
 func OpenForkPulls(ws gitmsg.Workspace, cacheDir string) ([]site.ForkPull, error) {
-	workdir := ws.Dir
 	pulls, err := openForkPulls(ws)
 	if err != nil || len(pulls) == 0 {
 		return nil, err
 	}
-	wsURL := gitmsg.ResolveRepoURL(workdir)
-	forkDir, err := storage.EnsureForkRepository(cacheDir, wsURL)
+	forkDir, err := storage.EnsureForkRepository(cacheDir, ws.RepoURL)
 	if err != nil {
 		return nil, fmt.Errorf("fork repository: %w", err)
 	}
 	out := make([]site.ForkPull, 0, len(pulls))
 	for _, pr := range pulls {
-		versions := GetPRVersions(gitmsg.Workspace{RepoURL: wsURL}, pr.ID)
+		versions := GetPRVersions(ws, pr.ID)
 		if !versions.Success {
 			return nil, fmt.Errorf("versions of %s: %s", pr.ID, versions.Error.Message)
 		}

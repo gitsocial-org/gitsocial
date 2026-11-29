@@ -23,8 +23,6 @@ type ListOptions struct {
 // defaults: current session + personal + project + inherited (external hidden),
 // ordered by tier retrieval rank then priority label then recency.
 func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
-	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	personalURL := ""
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		personalURL = LocalRepoURL(path)
@@ -53,7 +51,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 	switch {
 	case opts.Tier != "":
 		q.Tier = opts.Tier
-		q.TierRepoURLs = repoURLsForTier(gitmsg.ReadWorkspace(workdir), opts.Tier, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
+		q.TierRepoURLs = repoURLsForTier(ws, opts.Tier, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
 		if opts.Tier != TierExternal && len(q.TierRepoURLs) == 0 {
 			return result.Ok([]Memo{})
 		}
@@ -61,7 +59,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 		// Default merge: include session/personal/project/inherited and exclude
 		// the external long-tail. Sessions surface via repo_url LIKE the session
 		// dir prefix; the rest are explicit URLs.
-		q.TierRepoURLs = defaultVisibleTierURLs(gitmsg.ReadWorkspace(workdir), personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
+		q.TierRepoURLs = defaultVisibleTierURLs(ws, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
 		if len(q.TierRepoURLs) == 0 {
 			return result.Ok([]Memo{})
 		}
@@ -69,16 +67,15 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 	// IncludeExternal && Tier == "": leave TierRepoURLs unset so every cached
 	// gitmsg/memo row surfaces alongside the local tiers.
 
-	return GetMemos(gitmsg.Workspace{RepoURL: workspaceURL, Today: ws.Today}, q)
+	return GetMemos(ws, q)
 }
 
 // defaultVisibleTierURLs returns the repo_url set for the default merge:
 // current session(s) + personal + project + every inherited URL.
 func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
-	workspaceURL := ws.RepoURL
 	urls := repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, sessionID, allSessions)
-	if workspaceURL != "" {
-		urls = append(urls, workspaceURL)
+	if ws.RepoURL != "" {
+		urls = append(urls, ws.RepoURL)
 	}
 	if personalURL != "" {
 		urls = append(urls, personalURL)
@@ -89,13 +86,12 @@ func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL string, inheritedUR
 
 // repoURLsForTier returns the repo_url set for a single requested tier.
 func repoURLsForTier(ws gitmsg.Workspace, t Tier, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
-	workspaceURL := ws.RepoURL
 	switch t {
 	case TierProject:
-		if workspaceURL == "" {
+		if ws.RepoURL == "" {
 			return nil
 		}
-		return []string{workspaceURL}
+		return []string{ws.RepoURL}
 	case TierPersonal:
 		if personalURL == "" {
 			return nil

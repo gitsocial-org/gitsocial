@@ -3,6 +3,9 @@ package social
 
 import (
 	"database/sql"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,7 +51,7 @@ func TestSyncListToCache(t *testing.T) {
 		Repositories: []string{"https://github.com/a/b#branch:main"},
 	}
 	// syncListToCache logs warnings but doesn't fail
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), list)
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), "/tmp/test", list)
 }
 
 func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
@@ -184,10 +187,78 @@ func TestSyncListToCache_multipleRepos(t *testing.T) {
 			"https://github.com/c/d#branch:dev",
 		},
 	}
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), list)
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), "/tmp/multi", list)
 }
 
 func TestCacheExternalRepoLists_noLists(t *testing.T) {
 	// Non-existent storage dir - should not panic
 	cacheExternalRepoLists(gitmsg.Workspace{}, "/nonexistent/path", "https://github.com/a/b", "")
+}
+
+// listsFromSubdirectory makes a workspace with one list of one repository, and gives the value of the workspace in a subdirectory of it.
+func listsFromSubdirectory(t *testing.T) (root string, sub gitmsg.Workspace, list List) {
+	t.Helper()
+	root = initWorkspace(t)
+	dir := filepath.Join(root, "sub")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.ExecGit(root, []string{"config", "user.email", "me@test.com"}); err != nil {
+		t.Fatal(err)
+	}
+	list = List{ID: "sub-list", Name: "Sub", Version: "0.1.0", Repositories: []string{"https://github.com/sub/repo#branch:main"}}
+	return root, gitmsg.ReadWorkspace(dir), list
+}
+
+// TestSyncListsToCache_subdirectoryKeysTheRoot: a workspace sync from a subdirectory stores the lists under the git root, where the timeline reads them.
+func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
+	root, sub, list := listsFromSubdirectory(t)
+	if err := gitmsg.WriteList(root, socialExtension, list.ID, gitmsg.ListData{ID: list.ID, Name: list.Name, Version: list.Version, Repositories: list.Repositories}); err != nil {
+		t.Fatal(err)
+	}
+	syncListsToCache(sub)
+	ids, err := cache.GetListIDs(root)
+	if err != nil || !slices.Contains(ids, list.ID) {
+		t.Errorf("GetListIDs(root) = %v, %v, want %s", ids, err, list.ID)
+	}
+}
+
+// TestListReaders_subdirectoryReadsTheRoot: after a fetch stored the lists under the git root, the activity and the thread notifications in a subdirectory read them.
+func TestListReaders_subdirectoryReadsTheRoot(t *testing.T) {
+	root, sub, list := listsFromSubdirectory(t)
+	syncListToCache(sub, root, list)
+	repos, err := listRepositories(sub)
+	if err != nil || !slices.Equal(repos, []string{"https://github.com/sub/repo"}) {
+		t.Errorf("listRepositories(sub) = %v, %v, want the list repository", repos, err)
+	}
+	post := protocol.CommitKey{RepoURL: "https://github.com/sub/repo", Hash: "b0b000000001"}
+	insertListThreadCommit(t, post, "a@test.com", nil)
+	insertListThreadCommit(t, protocol.CommitKey{RepoURL: sub.RepoURL, Hash: "b0b000000002"}, sub.Email, &post)
+	insertListThreadCommit(t, protocol.CommitKey{RepoURL: "https://github.com/other/repo", Hash: "b0b000000003"}, "b@test.com", &post)
+	notifs, err := getNotifications(sub, notificationFilter{})
+	if err != nil {
+		t.Fatalf("getNotifications(sub) error = %v", err)
+	}
+	if !slices.ContainsFunc(notifs, func(n Notification) bool { return n.Item != nil && n.Item.Display.CommitHash == "b0b000000003" }) {
+		t.Errorf("getNotifications(sub) = %+v, want the comment of b in the thread of the user", notifs)
+	}
+}
+
+// insertListThreadCommit caches a commit of key by email, as a comment on original when it is not nil, else as a post.
+func insertListThreadCommit(t *testing.T, key protocol.CommitKey, email string, original *protocol.CommitKey) {
+	t.Helper()
+	if err := cache.InsertCommits([]cache.Commit{{
+		Hash: key.Hash, RepoURL: key.RepoURL, Branch: itemsTestBranch,
+		AuthorName: email, AuthorEmail: email, Message: "text " + key.Hash,
+		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	item := SocialItem{RepoURL: key.RepoURL, Hash: key.Hash, Branch: itemsTestBranch, Type: "post"}
+	if original != nil {
+		item.Type, item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch = "comment", cache.ToNullString(original.RepoURL), original.Hash, itemsTestBranch
+	}
+	if err := InsertSocialItem(item); err != nil {
+		t.Fatal(err)
+	}
 }

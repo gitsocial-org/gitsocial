@@ -270,16 +270,15 @@ func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 // session dir); personal/project use exact URL matches; inherited matches
 // the supplied URL set.
 func buildTierPriorityCase(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, args *[]interface{}) string {
-	workspaceURL := ws.RepoURL
 	parts := []string{"WHEN v.repo_url LIKE ? THEN 0"}
 	*args = append(*args, "local:"+sessionDirPrefix())
 	if personalURL != "" {
 		parts = append(parts, "WHEN v.repo_url = ? THEN 1")
 		*args = append(*args, personalURL)
 	}
-	if workspaceURL != "" {
+	if ws.RepoURL != "" {
 		parts = append(parts, "WHEN v.repo_url = ? THEN 2")
-		*args = append(*args, workspaceURL)
+		*args = append(*args, ws.RepoURL)
 	}
 	if len(inheritedURLs) > 0 {
 		placeholders := strings.Repeat("?,", len(inheritedURLs))

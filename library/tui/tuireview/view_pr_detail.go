@@ -26,6 +26,7 @@ import (
 // prDetailView displays a single pull request with reviews and discussion.
 type prDetailView struct {
 	workdir        string
+	ws             gitmsg.Workspace // the value of the last load, for the fork registry
 	cacheDir       string
 	width          int
 	height         int
@@ -184,7 +185,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		// state on their next `gitsocial fetch`.
 		observation := review.PRObservationFromCache(pr)
 		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}) // no rows on a read error, as before the links
-		return prDetailLoadedMsg{pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, trailerRefs: trailerRefs}
+		return prDetailLoadedMsg{ws: ws, pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, trailerRefs: trailerRefs}
 	}
 }
 
@@ -195,6 +196,9 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		preserveCursor := v.pr != nil && msg.pr != nil && v.pr.ID == msg.pr.ID && v.focusID == ""
 		v.loaded = true
 		v.pr = msg.pr
+		if msg.pr != nil {
+			v.ws = msg.ws
+		}
 		v.adoptable = v.pr != nil && v.pr.Repository != v.workspaceURL && v.canMerge()
 		v.reviews = msg.reviews
 		for idx, comments := range msg.reviewComments {
@@ -1650,7 +1654,7 @@ func (v *prDetailView) canClose() bool {
 
 // isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks, as review.RegisteredRepository reads it.
 func (v *prDetailView) isLocalPR() bool {
-	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(gitmsg.Workspace{Dir: v.workdir, RepoURL: v.workspaceURL}, v.pr.Repository))
+	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(v.ws, v.pr.Repository))
 }
 
 // ShowRawView toggles between rendered body and full commit message.
@@ -1725,6 +1729,7 @@ func (v *prDetailView) Bindings() []tuicore.Binding {
 }
 
 type prDetailLoadedMsg struct {
+	ws             gitmsg.Workspace
 	pr             *review.PullRequest
 	reviews        []review.Feedback
 	reviewComments map[int][]social.Post

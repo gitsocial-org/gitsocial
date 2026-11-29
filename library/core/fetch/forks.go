@@ -26,13 +26,13 @@ const ForkCodeRefPrefix = "refs/fork/"
 // FetchForks fetches all gitmsg branches from registered forks concurrently, and the code branches that heads names per fork,
 // processing commits through all registered extension processors.
 func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcessor, heads map[string][]string) Stats {
-	workdir := ws.Dir
-	addresses := gitmsg.ForkAddresses(workdir)
+	// A fetch of the state refs before this call can add a fork, so the forks are read again.
+	addresses := gitmsg.ForkAddresses(ws.Dir)
 	if len(addresses) == 0 {
 		return Stats{}
 	}
 	forks := slices.Sorted(maps.Keys(addresses))
-	wsURL := gitmsg.ResolveRepoURL(workdir)
+	wsURL := ws.RepoURL
 	forkDir, err := storage.EnsureForkRepository(cacheDir, wsURL)
 	if err != nil {
 		return Stats{Repositories: len(forks), Errors: []Error{{Repository: wsURL, Error: err.Error()}}}
@@ -56,12 +56,11 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcess
 // fetchForksInto fetches every fork into one bare repo, reporting whether any
 // failure named a missing or bad object.
 func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, addresses map[string]string, processors []CommitProcessor, heads map[string][]string) (Stats, bool) {
-	workdir := ws.Dir
 	stats := Stats{Repositories: len(forks)}
 	missingObject := false
 	// A head fetch negotiates against the borrowed workspace objects, so it brings only the commits the workspace lacks.
 	if len(heads) > 0 {
-		if err := storage.SetAlternate(forkDir, workdir); err != nil {
+		if err := storage.SetAlternate(forkDir, ws.Dir); err != nil {
 			log.Debug("fork repo alternate failed", "dir", forkDir, "error", err)
 		}
 	}

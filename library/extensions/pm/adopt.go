@@ -15,8 +15,7 @@ import (
 
 // AdoptIssue adopts a registered fork's issue as a workspace copy without changing it; an issue adopted before returns its copy.
 func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
-	workdir := ws.Dir
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, issueRef, "", true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
@@ -24,7 +23,7 @@ func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	if existing.RepoURL == repoURL {
 		return result.Err[Issue]("NOT_FOREIGN", "the issue is already in this repository")
 	}
-	if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
+	if copied := findAdoptedCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 		return result.Ok(PMItemToIssue(*copied))
 	}
 	if !IsRegisteredFork(ws, existing.RepoURL) {
@@ -97,8 +96,7 @@ func findAdoptedCopy(ws gitmsg.Workspace, original protocol.CommitKey) *PMItem {
 
 // IsRegisteredFork reports whether the workspace registers the repository as a fork, whose issues a change adopts.
 func IsRegisteredFork(ws gitmsg.Workspace, repoURL string) bool {
-	workdir := ws.Dir
-	return slices.Contains(gitmsg.GetForks(workdir), protocol.NormalizeURL(repoURL))
+	return slices.Contains(ws.Forks, protocol.NormalizeURL(repoURL))
 }
 
 // adoptedRefSection snapshots the adopted original's author and content for the copy's GitMsg-Ref trailer.

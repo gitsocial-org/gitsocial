@@ -215,7 +215,6 @@ func looseHashAllowed() map[string]string {
 		"library/tui/tuicore.MarkReadFunc":                      "the event key of the read state",
 		"library/tui/tuicore.MarkUnreadFunc":                    "the event key of the read state",
 		"library/tui/tuicore.buildRef":                          "a text format: the short reference of a card",
-		"library/tui/tuisocial.searchItemToMemoDisplayItem":     "the ID text of a card and the workspace URL for the tier of a memo",
 		"library/tui/tuiviews.NotificationsView.MarkReadByHash": "the event key of the read state",
 	}
 }

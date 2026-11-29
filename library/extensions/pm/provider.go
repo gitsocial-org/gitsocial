@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -39,26 +38,20 @@ type PMNotification struct {
 
 // GetNotifications returns PM notifications (issues assigned to current user).
 func (p *pmNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	if workspaceURL == "" {
-		return nil, nil
-	}
-	userEmail := git.GetUserEmail(workdir)
-	if userEmail == "" {
+	if ws.RepoURL == "" || ws.Email == "" {
 		return nil, nil
 	}
 	var result []notifications.Notification
 	// An issue from a fork that is assigned to the user stays as issue-assigned: the first entry of a commit wins.
-	assigned, err := getAssignedIssueNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
+	assigned, err := getAssignedIssueNotifications(ws, filter.UnreadOnly, filter.Limit)
 	if err == nil {
 		result = append(result, assigned...)
 	}
-	forkIssues, err := getForkIssueNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
+	forkIssues, err := getForkIssueNotifications(ws, filter.UnreadOnly)
 	if err == nil {
 		result = append(result, forkIssues...)
 	}
-	stateChanges, err := getIssueStateChangeNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
+	stateChanges, err := getIssueStateChangeNotifications(ws, filter.UnreadOnly, filter.Limit)
 	if err == nil {
 		result = append(result, stateChanges...)
 	}

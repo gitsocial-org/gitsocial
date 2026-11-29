@@ -1,16 +1,21 @@
-// view_prs_test.go - The pull request list reports a failed load and pages over fork rows that are not for the workspace
+// view_prs_test.go - The pull request list reports a failed load, pages over fork rows that are not for the workspace and renders with no git
 package tuireview
 
 import (
+	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -73,5 +78,53 @@ func TestPRsPaging_overRowsNotForTheWorkspace(t *testing.T) {
 	next, ok := view.loadMorePRs()().(prsLoadedMsg)
 	if !ok || next.err != nil || len(next.prs) != 1 || next.hasMore {
 		t.Errorf("next page: %d pull requests, more %v, error %v; want 1 and no more", len(next.prs), next.hasMore, next.err)
+	}
+}
+
+// TestPRsCards_renderRunsNoGit loads a fork pull request whose head moved and renders its card: the load finds the unpushed head, and the render starts no git process.
+func TestPRsCards_renderRunsNoGit(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	workspace := formTestRepo(t, "https://forge.example/team/app.git")
+	const fork = "https://forge.example/fork/app"
+	if err := gitmsg.AddFork(workspace, fork); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	const hash = "c0ffee123456"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: fork, Branch: "gitmsg/review", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "pull request", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
+		State: "open", Base: gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main", Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, 'feature', 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, fork)
+		return err
+	}); err != nil {
+		t.Fatalf("insert observation: %v", err)
+	}
+	view := newPRsView(workspace)
+	view.Update(view.loadPRs()(), &tuicore.State{})
+	var calls atomic.Int32
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		calls.Add(1)
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	defer restore()
+	items := view.cardList.Items()
+	if len(items) != 1 {
+		t.Fatalf("cards = %d, want 1", len(items))
+	}
+	parts := prCardRenderer(items[0].(tuicore.Item).Data, nil).Header.Subtitle
+	subtitle := make([]string, 0, len(parts))
+	for _, p := range parts {
+		subtitle = append(subtitle, p.Text)
+	}
+	view.cardList.View()
+	if n := calls.Load(); n != 0 {
+		t.Errorf("git processes of a render = %d, want 0", n)
+	}
+	if !strings.Contains(strings.Join(subtitle, " "), "⚠ unpushed head") {
+		t.Errorf("subtitle = %q, want the unpushed head", subtitle)
 	}
 }

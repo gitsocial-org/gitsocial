@@ -75,15 +75,13 @@ func sendClaimed(ws gitmsg.Workspace, cacheDir, socket string, onDesktop bool, c
 
 // withoutOffRepos returns the events whose repository is not at the notification level off.
 func withoutOffRepos(ws gitmsg.Workspace, events []notifications.Notification) []notifications.Notification {
-	workdir := ws.Dir
 	levels := settings.NotificationLevels()
 	if len(levels) == 0 {
 		return events
 	}
-	workspaceURL, forks := gitmsg.ResolveRepoURL(workdir), gitmsg.GetForks(workdir)
 	out := make([]notifications.Notification, 0, len(events))
 	for _, n := range events {
-		if level, _ := settings.NotificationLevel(levels, n.RepoURL, workspaceURL, forks); level != settings.LevelOff {
+		if level, _ := settings.NotificationLevel(levels, n.RepoURL, ws.RepoURL, ws.Forks); level != settings.LevelOff {
 			out = append(out, n)
 		}
 	}

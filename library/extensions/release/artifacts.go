@@ -24,7 +24,6 @@ const lfsThreshold = 1 << 20 // 1MB
 
 // AddArtifacts commits files to refs/gitmsg/release/<version>/artifacts.
 func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Result[ArtifactResult] {
-	workdir := ws.Dir
 	files := make(map[string][]byte, len(filePaths)+1)
 	infos := make([]ArtifactInfo, 0, len(filePaths))
 	var checksumLines strings.Builder
@@ -37,7 +36,7 @@ func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Resul
 		hash := sha256.Sum256(data)
 		hexHash := fmt.Sprintf("%x", hash)
 		if len(data) > lfsThreshold {
-			if err := git.StoreLFSObject(workdir, hexHash, data); err != nil {
+			if err := git.StoreLFSObject(ws.Dir, hexHash, data); err != nil {
 				log.Warn("lfs store failed, using raw blob", "file", name, "error", err)
 				files[name] = data
 			} else {
@@ -56,7 +55,7 @@ func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Resul
 	files["SHA256SUMS"] = []byte(checksumLines.String())
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	msg := fmt.Sprintf("Add artifacts for %s", version)
-	_, err := git.CommitFiles(workdir, ref, msg, files)
+	_, err := git.CommitFiles(ws.Dir, ref, msg, files)
 	if err != nil {
 		return result.Err[ArtifactResult]("COMMIT_FAILED", err.Error())
 	}
@@ -67,11 +66,10 @@ func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Resul
 // the release record's artifacts field for externally hosted releases
 // (artifact-url set, GITRELEASE.md §3.2).
 func ListArtifacts(ws gitmsg.Workspace, version string) Result[[]ArtifactInfo] {
-	workdir := ws.Dir
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
-	res, err := git.ExecGit(workdir, []string{"ls-tree", "-l", ref})
+	res, err := git.ExecGit(ws.Dir, []string{"ls-tree", "-l", ref})
 	if err != nil {
-		if names := externalArtifactNames(gitmsg.ResolveRepoURL(workdir), version); len(names) > 0 {
+		if names := externalArtifactNames(ws.RepoURL, version); len(names) > 0 {
 			infos := make([]ArtifactInfo, 0, len(names))
 			for _, name := range names {
 				infos = append(infos, ArtifactInfo{Filename: name})
@@ -102,14 +100,13 @@ func ListArtifacts(ws gitmsg.Workspace, version string) Result[[]ArtifactInfo] {
 
 // artifactSize returns the size of an artifact from its ls-tree -l entry; a blob small enough to be an LFS pointer gives the size that the pointer names.
 func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
-	workdir := ws.Dir
 	fields := strings.Fields(entry)
 	if len(fields) < 4 {
 		return 0
 	}
 	size, _ := strconv.ParseInt(fields[3], 10, 64)
 	if size < 1024 {
-		if content, err := git.GetFileContent(workdir, ref, name); err == nil {
+		if content, err := git.GetFileContent(ws.Dir, ref, name); err == nil {
 			if _, lfsSize, ok := git.ParseLFSPointer([]byte(content)); ok {
 				return lfsSize
 			}
@@ -233,8 +230,7 @@ func FormatSize(bytes int64) string {
 
 // readChecksums reads the SHA256SUMS blob of the artifact ref into a map from filename to hash; each line is "<hash>  <name>".
 func readChecksums(ws gitmsg.Workspace, ref string) map[string]string {
-	workdir := ws.Dir
-	out, err := git.ExecGit(workdir, []string{"show", ref + ":SHA256SUMS"})
+	out, err := git.ExecGit(ws.Dir, []string{"show", ref + ":SHA256SUMS"})
 	if err != nil {
 		return nil
 	}

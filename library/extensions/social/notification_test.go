@@ -360,3 +360,28 @@ func TestNotificationText_fields(t *testing.T) {
 		}
 	}
 }
+
+// TestGetNotifications_workspaceWithNoOrigin: with no remote the identity is local:<dir>, as the old read gave, and a comment on a post of it is a notification.
+func TestGetNotifications_workspaceWithNoOrigin(t *testing.T) {
+	setupTestDB(t)
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.ExecGit(dir, []string{"config", "user.email", "me@test.com"}); err != nil {
+		t.Fatal(err)
+	}
+	ws := gitmsg.ReadWorkspace(dir)
+	if want := gitmsg.ResolveRepoURL(dir); ws.RepoURL != want || ws.RepoURL != "local:"+dir {
+		t.Fatalf("RepoURL = %q, want %q", ws.RepoURL, want)
+	}
+	insertItemsTestCommit(t, ws.RepoURL, "a0a000000001")
+	insertCommentOn(t, "a0a000000002", ws.RepoURL, "a0a000000001", itemsTestBranch)
+	notifs, err := getNotifications(ws, notificationFilter{})
+	if err != nil {
+		t.Fatalf("getNotifications() error = %v", err)
+	}
+	if len(notifs) != 1 || notifs[0].Item == nil || notifs[0].Item.Display.CommitHash != "a0a000000002" {
+		t.Errorf("getNotifications() = %+v, want the one comment", notifs)
+	}
+}

@@ -14,7 +14,6 @@ import (
 // Decline publishes a decline marker for a cross-repo proposal whose canonical
 // this workspace owns. Refuses if the proposal was already accepted.
 func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
-	workdir := ws.Dir
 	edit, ok := proposalKey(proposalRef)
 	if !ok {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
@@ -26,7 +25,7 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver == nil || ver.EditRepoURL == ver.CanonicalRepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "ref is not a cross-repo proposal")
 	}
-	if ver.CanonicalRepoURL != protocol.NormalizeURL(gitmsg.ResolveRepoURL(workdir)) {
+	if ver.CanonicalRepoURL != protocol.NormalizeURL(ws.RepoURL) {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
 	if accepted, derr := cache.HasAcceptance(edit); derr == nil && accepted {
@@ -36,7 +35,7 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 		return result.Err[Outcome]("ALREADY_DECLINED", "this proposal has already been declined")
 	}
 	pubRef := protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, ver.EditBranch)
-	if derr := gitmsg.AddDecline(workdir, pubRef); derr != nil {
+	if derr := gitmsg.AddDecline(ws.Dir, pubRef); derr != nil {
 		return result.Err[Outcome]("DECLINE_FAILED", derr.Error())
 	}
 	_ = cache.RecordDecline(edit)

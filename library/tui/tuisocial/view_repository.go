@@ -2,6 +2,7 @@
 package tuisocial
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -31,6 +32,8 @@ type repositoryView struct {
 	lastFetch   time.Time
 	cardlist    *tuicore.CardList
 	workdir     string
+	gitRoot     string           // the root of the workspace, where the list rows are
+	ws          gitmsg.Workspace // the value of the last load, for nested items
 	userEmail   string
 	showEmail   bool
 	cacheDir    string
@@ -145,11 +148,10 @@ func newRepositoryView(workdir string) *repositoryView {
 
 // resolveItem fetches a post by ID via API.
 func (v *repositoryView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+itemID, nil)
+	result := social.GetPosts(v.ws, "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
 		post.Display.UserEmail = v.userEmail
-		post.Display.Workdir = v.workdir
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
 	return nil, false
@@ -173,6 +175,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	branch := loc.Param("branch")
 	v.cacheDir = state.CacheDir
 	v.workdir = state.Workdir
+	v.gitRoot = cmp.Or(state.GitRoot, state.Workdir)
 
 	// Restore cursor position when returning from detail view (by ID, so it
 	// survives reordering and newly-fetched posts).
@@ -227,7 +230,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if unfollowed and has no cached data - auto-fetch
-	isFollowed := cache.IsRepositoryInAnyList(url, state.Workdir)
+	isFollowed := cache.IsRepositoryInAnyList(url, v.gitRoot)
 	hasRanges := cache.HasFetchRanges(url)
 	if !isFollowed && !hasRanges {
 		return v.fetchInitialMonths(state)
@@ -278,12 +281,14 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 	repoURL := v.url
 	repoBranch := v.scopeBranch()
 	pageCmd := func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), scope, &social.GetPostsOptions{Limit: limit + 1})
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, scope, &social.GetPostsOptions{Limit: limit + 1})
 		if !result.Success {
 			return repositoryLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, limit)
-		return repositoryLoadedMsg{Posts: posts, HasMore: hasMore}
+		MarkUnpushedHeads(ws, posts)
+		return repositoryLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
 		return repositoryCountLoadedMsg{Total: social.CountRepository(gitmsg.ReadWorkspace(workdir), repoURL, repoBranch, isWs)}
@@ -298,12 +303,14 @@ func (v *repositoryView) loadMorePosts() tea.Cmd {
 	cursor := v.pag.Cursor
 	scope := v.scope()
 	return func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), scope, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, scope, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return repositoryLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, tuicore.PageSize)
-		return repositoryLoadedMsg{Posts: posts, HasMore: hasMore, Append: true}
+		MarkUnpushedHeads(ws, posts)
+		return repositoryLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore, Append: true}
 	}
 }
 
@@ -528,7 +535,8 @@ func (v *repositoryView) handleLoaded(msg repositoryLoadedMsg, state *tuicore.St
 	}
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
-	items := postsToItems(msg.Posts, v.userEmail, v.showEmail, v.workdir)
+	v.ws = msg.Workspace
+	items := postsToItems(msg.Posts, v.userEmail, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
 	} else {
@@ -548,7 +556,7 @@ func (v *repositoryView) Render(state *tuicore.State) string {
 	if v.isFetching {
 		content = tuicore.Dim.Render(v.fetchingLabel)
 	} else if len(v.cardlist.Items()) == 0 {
-		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.workdir) {
+		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.gitRoot) {
 			content = tuicore.Dim.Render("No posts in " + social.FormatMonthRangeDisplay(v.fetchedMonths))
 		} else {
 			content = tuicore.Dim.Render("No posts")
@@ -640,7 +648,7 @@ func (v *repositoryView) Title() string {
 	if !v.lastFetch.IsZero() {
 		dimParts = append(dimParts, tuicore.FormatTime(v.lastFetch))
 	}
-	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.workdir) {
+	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.gitRoot) {
 		dimParts = append(dimParts, social.FormatMonthRangeDisplay(v.fetchedMonths))
 	}
 	indicator := formatListIndicator(listNames, 2)

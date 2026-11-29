@@ -506,7 +506,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			_, err := db.Exec(`CREATE TRIGGER block_commit_insert BEFORE INSERT ON core_commits BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 			return err
 		})
-		_, err := fetchAllBranches(dir, "https://example.com/proc-err", "main", nil, nil)
+		_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, "https://example.com/proc-err", "main", nil, nil)
 		if err == nil {
 			t.Error("expected error from processCommits")
 		}
@@ -522,7 +522,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		sinceTime := time.Now().AddDate(0, 0, -1)
-		_, err := fetchAllBranches(dir, "https://example.com/incr-err", "main", &sinceTime, nil)
+		_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, "https://example.com/incr-err", "main", &sinceTime, nil)
 		if err == nil {
 			t.Error("expected error from processCommits")
 		}
@@ -538,7 +538,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-		_, err := fetch30DayWindow(dir, "https://example.com/win-err", "main", since, "", nil)
+		_, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, "https://example.com/win-err", "main", since, "", nil)
 		if err == nil {
 			t.Error("expected error from processCommits")
 		}
@@ -732,7 +732,7 @@ func TestFetchFullHistory(t *testing.T) {
 	dir, commits := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count, err := fetchAllBranches(dir, repoURL, "main", nil, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -778,7 +778,7 @@ func TestFetchFullHistory_withProcessor(t *testing.T) {
 	var processed int
 	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) { processed++ }
 
-	count, err := fetchAllBranches(dir, repoURL, "main", nil, []CommitProcessor{proc})
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -798,12 +798,12 @@ func TestFetchFullHistory_idempotent(t *testing.T) {
 	dir, _ := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count1, err := fetchAllBranches(dir, repoURL, "main", nil, nil)
+	count1, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
 
-	count2, err := fetchAllBranches(dir, repoURL, "main", nil, nil)
+	count2, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -827,7 +827,7 @@ func TestFetchIncremental(t *testing.T) {
 
 	// Use yesterday to ensure all today's commits are included (git --since uses date granularity)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	count, err := fetchAllBranches(dir, repoURL, "main", &sinceTime, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -846,7 +846,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 
 	// Fetch all first (use yesterday to avoid date boundary issues)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	_, err := fetchAllBranches(dir, repoURL, "main", &sinceTime, nil)
+	_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
@@ -857,7 +857,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 	}
 
 	// Fetch again — only the new commit should be counted
-	count, err := fetchAllBranches(dir, repoURL, "main", &sinceTime, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -877,7 +877,7 @@ func TestFetch30DayWindow(t *testing.T) {
 	repoURL := testRepoURL(t)
 
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	count, err := fetch30DayWindow(dir, repoURL, "main", since, "", nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, "", nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
@@ -897,7 +897,7 @@ func TestFetch30DayWindow_withBefore(t *testing.T) {
 	// Use a "before" date in the past so no commits match
 	since := "2020-01-01"
 	before := "2020-01-02"
-	count, err := fetch30DayWindow(dir, repoURL, "main", since, before, nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, before, nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
@@ -915,7 +915,7 @@ func TestFetch30DayWindow_futureRange(t *testing.T) {
 	repoURL := "https://example.com/window-future"
 
 	since := "2099-01-01"
-	count, err := fetch30DayWindow(dir, repoURL, "main", since, "", nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, "", nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}

@@ -34,8 +34,7 @@ func inheritRefPath(normalizedURL string) string {
 
 // ListInherits returns the URLs of every memo source the workspace inherits from: the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
 func ListInherits(ws gitmsg.Workspace) []string {
-	workdir := ws.Dir
-	tips, err := gitmsg.ReadStateTips(workdir, inheritsRefPrefix)
+	tips, err := gitmsg.ReadStateTips(ws.Dir, inheritsRefPrefix)
 	if err != nil {
 		log.Warn("read memo inherits", "error", err)
 		return nil
@@ -51,12 +50,11 @@ func ListInherits(ws gitmsg.Workspace) []string {
 
 // AddInherit registers a memo source URL, true when it was not live, and adds it to the managed `memo-inherits` list; a list error is only logged.
 func AddInherit(ws gitmsg.Workspace, url string) Result[bool] {
-	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+url)
 	}
-	added, err := gitmsg.AddStateRef(workdir, inheritRefPath(normalized), normalized+"\n")
+	added, err := gitmsg.AddStateRef(ws.Dir, inheritRefPath(normalized), normalized+"\n")
 	if err != nil {
 		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("add inherit: %s", err))
 	}
@@ -66,12 +64,11 @@ func AddInherit(ws gitmsg.Workspace, url string) Result[bool] {
 
 // RemoveInherit tombstones a memo source URL in the inherits ref set and removes it from the managed `memo-inherits` list. Idempotent.
 func RemoveInherit(ws gitmsg.Workspace, url string) Result[bool] {
-	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Ok(false)
 	}
-	removed, err := gitmsg.RemoveStateRef(workdir, inheritRefPath(normalized))
+	removed, err := gitmsg.RemoveStateRef(ws.Dir, inheritRefPath(normalized))
 	if err != nil {
 		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("remove inherit: %s", err))
 	}
@@ -111,12 +108,11 @@ func removeFromInheritsList(ws gitmsg.Workspace, normalizedURL string) {
 
 // IsInherited reports whether the given URL has a live inherits ref in the workspace.
 func IsInherited(ws gitmsg.Workspace, url string) bool {
-	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return false
 	}
-	_, live := gitmsg.ReadStateRef(workdir, inheritRefPath(normalized))
+	_, live := gitmsg.ReadStateRef(ws.Dir, inheritRefPath(normalized))
 	return live
 }
 

@@ -13,7 +13,7 @@ import (
 // reconstructs the issue at that version to render the real hero card in detail.
 type issueVersionItem struct {
 	tuicore.MessageVersionItem
-	workdir string
+	workspaceURL string
 }
 
 // reconstruct rebuilds the issue (and resolves parent/milestone/sprint) at this version.
@@ -55,7 +55,7 @@ func (i issueVersionItem) reconstruct() (*pm.Issue, *pm.Milestone, *pm.Sprint, *
 // RenderDetail renders this version through the real issue hero card in version mode.
 func (i issueVersionItem) RenderDetail(width int) string {
 	issue, milestone, sprint, parent := i.reconstruct()
-	lines := renderIssueCard(issue, milestone, sprint, parent, buildContributorNameMap(i.workdir), width, false, "", nil, issueCardOptions{
+	lines := renderIssueCard(issue, milestone, sprint, parent, buildContributorNameMap(i.workspaceURL), width, false, "", nil, issueCardOptions{
 		version:       true,
 		versionAuthor: i.AuthorDisplay(i.ShowEmail),
 		versionTime:   i.Version.Timestamp,
@@ -67,6 +67,6 @@ func (i issueVersionItem) RenderDetail(width int) string {
 // detail render reconstructs the real issue hero card (list entries stay generic).
 func loadIssueHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error) {
 	return tuicore.LoadMessageHistory(ctx, "pm", func(base tuicore.MessageVersionItem) tuicore.VersionItem {
-		return issueVersionItem{MessageVersionItem: base, workdir: ctx.Workdir}
+		return issueVersionItem{MessageVersionItem: base, workspaceURL: ctx.WorkspaceURL}
 	})
 }

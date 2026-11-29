@@ -15,29 +15,26 @@ import (
 
 // getActivityNotifications returns one activity event for each timeline row of the workspace, a registered fork or a list repository at the level all, newer than the set time and not by the user.
 func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notification, error) {
-	workdir := ws.Dir
-	workspaceURL := ws.RepoURL
 	levels := settings.NotificationLevels()
 	if len(levels) == 0 {
 		return nil, nil
 	}
-	forks := gitmsg.GetForks(workdir)
 	listRepos, err := listRepositories(ws)
 	if err != nil {
 		return nil, err
 	}
 	var out []Notification
 	seen := make(map[string]bool)
-	for _, repoURL := range slices.Concat([]string{workspaceURL}, forks, listRepos) {
+	for _, repoURL := range slices.Concat(familyURLs(ws), listRepos) {
 		if seen[repoURL] {
 			continue
 		}
 		seen[repoURL] = true
-		level, setAt := settings.NotificationLevel(levels, repoURL, workspaceURL, forks)
+		level, setAt := settings.NotificationLevel(levels, repoURL, ws.RepoURL, ws.Forks)
 		if level != settings.LevelAll {
 			continue
 		}
-		events, err := activityEvents(ws, repoURL, slices.Contains(forks, repoURL), setAt, unreadOnly)
+		events, err := activityEvents(ws, repoURL, slices.Contains(ws.Forks, repoURL), setAt, unreadOnly)
 		if err != nil {
 			return nil, err
 		}
@@ -46,12 +43,12 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 	return out, nil
 }
 
-// listRepositories returns the repositories of the lists of the workspace.
+// listRepositories returns the repositories of the lists of the workspace, which the cache keeps under its git root.
 func listRepositories(ws gitmsg.Workspace) ([]string, error) {
-	workdir := ws.Dir
+	gitRoot := workspaceRoot(ws)
 	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
 		rows, err := db.Query(`SELECT DISTINCT lr.repo_url FROM core_list_repositories lr
-			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, workdir)
+			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, gitRoot)
 		if err != nil {
 			return nil, err
 		}
@@ -70,19 +67,17 @@ func listRepositories(ws gitmsg.Workspace) ([]string, error) {
 
 // activityEvents reads the timeline rows of one repository with their read state: the source of a fork drops a copy of a workspace commit.
 func activityEvents(ws gitmsg.Workspace, repoURL string, isFork bool, setAt time.Time, unreadOnly bool) ([]Notification, error) {
-	workspaceURL := ws.RepoURL
-	userEmail := ws.Email
-	wheres, whereArgs := timelineWheres(gitmsg.Workspace{RepoURL: repoURL}, nil, "")
+	where, sourceArgs := repoTimelineWhere(repoURL)
 	if isFork {
-		wheres, whereArgs = timelineWheres(gitmsg.Workspace{RepoURL: workspaceURL, Forks: []string{repoURL}}, nil, "")
+		where, sourceArgs = forkTimelineWhere(ws, []string{repoURL})
 	}
-	where, sourceArgs := wheres[len(wheres)-1], whereArgs[len(whereArgs)-1]
+	where, sourceArgs = timelineSource(where, sourceArgs, "")
 	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + baseSelectFromView + where +
 		` AND v.timestamp > ? AND v.author_email != ?) t ` + cache.ReadStateJoin("r", "t.repo_url", "t.hash")
 	if unreadOnly {
 		query += " WHERE r.hash IS NULL"
 	}
-	args := slices.Concat([]interface{}{workspaceURL}, sourceArgs, []interface{}{setAt.UTC().Format(time.RFC3339), userEmail})
+	args := slices.Concat([]interface{}{ws.RepoURL}, sourceArgs, []interface{}{setAt.UTC().Format(time.RFC3339), ws.Email})
 	return cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
 		rows, err := db.Query(query, args...)
 		if err != nil {
@@ -97,7 +92,7 @@ func activityEvents(ws gitmsg.Workspace, repoURL string, isFork bool, setAt time
 				return nil, err
 			}
 			post := timelinePost(*item)
-			post.Display.IsWorkspacePost = item.RepoURL == workspaceURL
+			post.Display.IsWorkspacePost = item.RepoURL == ws.RepoURL
 			events = append(events, Notification{
 				ID:        post.ID,
 				Type:      NotificationTypeActivity,

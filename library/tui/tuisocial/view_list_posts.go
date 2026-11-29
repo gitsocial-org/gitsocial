@@ -19,6 +19,7 @@ type listPostsView struct {
 	cardlist          *tuicore.CardList
 	externalListOwner string
 	workdir           string
+	ws                gitmsg.Workspace // the value of the last load, for nested items
 	userEmail         string
 	showEmail         bool
 	restoreID         string // item ID to reselect after reload ("" = none)
@@ -64,12 +65,11 @@ func newListPostsView(workdir string) *listPostsView {
 
 // resolveItem fetches a post by ID via API.
 func (v *listPostsView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+itemID, nil)
+	result := social.GetPosts(v.ws, "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
 		post.Display.UserEmail = v.userEmail
 		post.Display.ShowEmail = v.showEmail
-		post.Display.Workdir = v.workdir
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
 	return nil, false
@@ -123,16 +123,18 @@ func (v *listPostsView) loadListPosts(listID string) tea.Cmd {
 	limit := v.pag.Limit()
 	pageCmd := func() tea.Msg {
 		var list *social.List
-		listResult := social.GetList(gitmsg.ReadWorkspace(workdir), listID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		listResult := social.GetList(ws, listID)
 		if listResult.Success {
 			list = listResult.Data
 		}
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
+		result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, limit)
-		return listPostsLoadedMsg{ListID: listID, List: list, Posts: posts, HasMore: hasMore}
+		MarkUnpushedHeads(ws, posts)
+		return listPostsLoadedMsg{Workspace: ws, ListID: listID, List: list, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
 		return listPostsCountLoadedMsg{ListID: listID, Total: social.CountListPosts(listID)}
@@ -147,12 +149,14 @@ func (v *listPostsView) loadMoreListPosts() tea.Cmd {
 	listID := v.list.ID
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, tuicore.PageSize)
-		return listPostsLoadedMsg{ListID: listID, Posts: posts, HasMore: hasMore, Append: true}
+		MarkUnpushedHeads(ws, posts)
+		return listPostsLoadedMsg{Workspace: ws, ListID: listID, Posts: posts, HasMore: hasMore, Append: true}
 	}
 }
 
@@ -165,11 +169,13 @@ func (v *listPostsView) LoadMorePosts() tea.Cmd {
 func (v *listPostsView) loadExternalListPosts(owner, listID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+owner+"#list:"+listID, nil)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, "list:"+owner+"#list:"+listID, nil)
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return listPostsLoadedMsg{ListID: listID, Posts: result.Data}
+		MarkUnpushedHeads(ws, result.Data)
+		return listPostsLoadedMsg{Workspace: ws, ListID: listID, Posts: result.Data}
 	}
 }
 
@@ -281,7 +287,8 @@ func (v *listPostsView) handleLoaded(msg listPostsLoadedMsg, state *tuicore.Stat
 	}
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
-	items := postsToItems(msg.Posts, v.userEmail, v.showEmail, v.workdir)
+	v.ws = msg.Workspace
+	items := postsToItems(msg.Posts, v.userEmail, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
 	} else {

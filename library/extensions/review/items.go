@@ -402,12 +402,10 @@ func forkListRows(ws gitmsg.Workspace, states []string, cursor string, limit, of
 
 // CountForkPRsForOtherRepositories counts the open pull requests of the registered forks that are for no repository of the workspace, by hash; the repository of the git remote upstream is left out, because its own pull requests are for itself.
 func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
-	workdir := ws.Dir
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	upstream := git.RemoteURL(workdir, "upstream")
+	upstream := git.RemoteURL(ws.Dir, "upstream")
 	var forks []string
-	for _, fork := range gitmsg.GetForks(workdir) {
-		if fork == workspaceURL || upstream != "" && (fork == protocol.NormalizeURL(upstream) || fork == remoteIdentity(upstream)) {
+	for _, fork := range ws.Forks {
+		if fork == ws.RepoURL || upstream != "" && (fork == protocol.NormalizeURL(upstream) || fork == remoteIdentity(upstream)) {
 			continue
 		}
 		forks = append(forks, fork)
@@ -442,7 +440,7 @@ func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
 	}
 	elsewhere := map[string]bool{}
 	for _, item := range items {
-		if !forkPRTargetsWorkspace(gitmsg.Workspace{RepoURL: workspaceURL}, item) {
+		if !forkPRTargetsWorkspace(ws, item) {
 			elsewhere[item.Hash] = true
 		}
 	}
@@ -483,7 +481,7 @@ func GetFeedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey) Result[[]Feedb
 
 // feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
 func feedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey, reviewRepo string) Result[[]Feedback] {
-	trusted := append([]string{ws.RepoURL}, ws.Forks...)
+	trusted := TrustedRepositories(ws)
 	targets, err := pullRequestTargets([]PRKey{{CommitKey: pr}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())

@@ -24,12 +24,12 @@ func newHistoryCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ref := args[0]
 
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
-			workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-			versions, err := gitmsg.GetHistory(ref, workspaceURL)
+			versions, err := gitmsg.GetHistory(ref, ws.RepoURL)
 			if err != nil {
 				PrintError(cmd, "read history: "+err.Error())
 				return exit(ExitError)

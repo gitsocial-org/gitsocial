@@ -41,10 +41,8 @@ type sprintDetailView struct {
 // newSprintDetailView creates a new sprint detail view.
 func newSprintDetailView(workdir string) *sprintDetailView {
 	return &sprintDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -85,7 +83,8 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 	sprintID := v.sprintID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetSprint(gitmsg.ReadWorkspace(workdir), sprintID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := pm.GetSprint(ws, sprintID)
 		if !result.Success {
 			return sprintDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -100,21 +99,22 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 		if issueResult.Success {
 			issues = issueResult.Data
 		}
-		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, result.Data.ID)
+		commentsResult := pm.GetItemComments(ws, result.Data.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
 		}
-		return sprintDetailLoadedMsg{Sprint: result.Data, Issues: issues, Comments: comments}
+		return sprintDetailLoadedMsg{Workspace: ws, Sprint: result.Data, Issues: issues, Comments: comments}
 	}
 }
 
 // sprintDetailLoadedMsg signals sprint details loaded.
 type sprintDetailLoadedMsg struct {
-	Sprint   pm.Sprint
-	Issues   []pm.Issue
-	Comments []social.Post
-	Err      error
+	Workspace gitmsg.Workspace
+	Sprint    pm.Sprint
+	Issues    []pm.Issue
+	Comments  []social.Post
+	Err       error
 }
 
 // Update handles messages.
@@ -123,6 +123,7 @@ func (v *sprintDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case sprintDetailLoadedMsg:
 		v.loaded = true
 		if msg.Err == nil {
+			v.userEmail, v.workspaceURL = msg.Workspace.Email, msg.Workspace.RepoURL
 			v.sprint = &msg.Sprint
 			v.issues = msg.Issues
 			for i := range msg.Comments {
