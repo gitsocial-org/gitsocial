@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -14,12 +13,7 @@ import (
 
 // TestPRDetailKeys_targetOfTheWorkspace: merge and adopt act on a pull request of the workspace or a registered fork that is for the workspace, as the list reads it; close also acts on the own pull request for another repository.
 func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
-	dir := t.TempDir()
-	for _, args := range [][]string{{"init", "-b", "main"}, {"remote", "add", "origin", "https://forge.example/team/app.git"}} {
-		if _, err := git.ExecGit(dir, args); err != nil {
-			t.Fatalf("git %v: %v", args, err)
-		}
-	}
+	dir := formTestRepo(t, "https://forge.example/team/app.git")
 	const fork, stranger = "https://forge.example/fork/app", "https://forge.example/other/app"
 	if err := gitmsg.AddFork(dir, fork); err != nil {
 		t.Fatalf("AddFork: %v", err)
