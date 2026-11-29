@@ -129,7 +129,8 @@ func (v *issuesView) loadIssues() tea.Cmd {
 		} else {
 			states = []string{"open"}
 		}
-		scope := issuesScope(gitmsg.ReadWorkspace(workdir), repoURL)
+		ws := gitmsg.ReadWorkspace(workdir)
+		scope := issuesScope(ws, repoURL)
 		result := pm.GetIssuesWithForks(scope, states, "", limit+1)
 		if !result.Success {
 			return issuesLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
@@ -142,7 +143,7 @@ func (v *issuesView) loadIssues() tea.Cmd {
 				issues[i].IsUnpushed = true
 			}
 		}
-		contributorNames := buildContributorNameMap(scope.RepoURL)
+		contributorNames := buildContributorNameMap(ws.RepoURL)
 		total := pm.CountIssuesWithForks(scope, states)
 		return issuesLoadedMsg{Issues: issues, ContributorNames: contributorNames, HasMore: hasMore, Total: total}
 	}
