@@ -335,9 +335,10 @@ func (v *milestoneDetailView) buildSections() {
 // closeMilestone closes the milestone and reloads it, carrying whether the close was only a proposal.
 func (v *milestoneDetailView) closeMilestone(proposed bool) tea.Cmd {
 	milestoneID := v.milestone.ID
+	workdir := v.workdir
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.CloseMilestone(gitmsg.Workspace{}, milestoneID)
+			result := pm.CloseMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
 			if !result.Success {
 				return milestoneClosedMsg{ID: milestoneID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 			}

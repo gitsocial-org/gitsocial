@@ -335,9 +335,10 @@ func (v *sprintDetailView) buildSections() {
 // completeSprint marks the sprint complete and reloads it, carrying whether it was only a proposal.
 func (v *sprintDetailView) completeSprint(proposed bool) tea.Cmd {
 	sprintID := v.sprint.ID
+	workdir := v.workdir
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.CompleteSprint(gitmsg.Workspace{}, sprintID)
+			result := pm.CompleteSprint(gitmsg.ReadWorkspace(workdir), sprintID)
 			if !result.Success {
 				return sprintCompletedMsg{ID: sprintID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 			}

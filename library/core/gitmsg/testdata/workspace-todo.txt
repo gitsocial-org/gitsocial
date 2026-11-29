@@ -747,9 +747,7 @@
 8 library/tui/tuipm.issueDetailView.loadIssue gitmsg.Workspace{}
 8 library/tui/tuipm.issuesView.loadIssues gitmsg.Workspace{} x2
 8 library/tui/tuipm.issuesView.loadMoreIssues gitmsg.Workspace{}
-8 library/tui/tuipm.milestoneDetailView.closeMilestone gitmsg.Workspace{}
 8 library/tui/tuipm.milestoneDetailView.loadMilestone gitmsg.Workspace{}
-8 library/tui/tuipm.sprintDetailView.completeSprint gitmsg.Workspace{}
 8 library/tui/tuipm.sprintDetailView.loadSprint gitmsg.Workspace{}
 8 library/tui/tuirelease.releaseDetailView.Activate gitmsg.Workspace{}
 8 library/tui/tuireview.interdiffView.Activate gitmsg.Workspace{}
