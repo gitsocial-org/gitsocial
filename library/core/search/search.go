@@ -61,11 +61,9 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	}
 
 	listIDs, _ := cache.GetListIDs(gitRoot)
-	// With no remote the identity names its directory, and the search names the root, not the directory of the command.
-	workspaceURL := gitmsg.ResolveRepoURL(gitRoot)
 
 	q := searchQuery{
-		ws: gitmsg.Workspace{RepoURL: workspaceURL},
+		ws: gitmsg.Workspace{RepoURL: ws.RepoURL},
 	}
 
 	// Apply scope
@@ -79,7 +77,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	case strings.HasPrefix(params.Scope, "repository:"):
 		repoURL := strings.TrimPrefix(params.Scope, "repository:")
 		if repoURL == "my" || repoURL == "workspace" {
-			q.RepoURL = workspaceURL
+			q.RepoURL = ws.RepoURL
 		} else {
 			q.RepoURL = repoURL
 		}
@@ -101,7 +99,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	// Apply repo filter (from param or parsed) — overrides timeline scope
 	if params.Repo != "" {
 		if params.Repo == "my" || params.Repo == "workspace" {
-			q.RepoURL = workspaceURL
+			q.RepoURL = ws.RepoURL
 		} else {
 			q.RepoURL = params.Repo
 		}

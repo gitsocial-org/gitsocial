@@ -2,13 +2,10 @@
 package search
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -281,34 +278,5 @@ func TestParseSearchQuery_resolveGrammar(t *testing.T) {
 	}
 	if q.Hash != "abc1234" || q.Labels != "a,b" || q.Type != "" {
 		t.Errorf("Hash = %q, Labels = %q, Type = %q", q.Hash, q.Labels, q.Type)
-	}
-}
-
-// TestSearch_noRemoteNamesTheRoot searches a workspace with no remote from a subdirectory: the workspace is the repository of its root, not of the subdirectory.
-func TestSearch_noRemoteNamesTheRoot(t *testing.T) {
-	testutil.OpenTempCache(t, "")
-	root := t.TempDir()
-	if _, err := git.ExecGit(root, []string{"init", "-b", "main"}); err != nil {
-		t.Fatalf("git init: %v", err)
-	}
-	sub := filepath.Join(root, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	gitRoot, err := git.GetRootDir(sub)
-	if err != nil {
-		t.Fatalf("GetRootDir: %v", err)
-	}
-	seedTextCommit(t, "local:"+gitRoot, "cccccccccccc3333", "A needle in the root")
-	ws := gitmsg.ReadWorkspace(sub)
-	if ws.RepoURL == "local:"+gitRoot {
-		t.Fatalf("the identity of the subdirectory is %q, want a different one for this test", ws.RepoURL)
-	}
-	result, err := Search(ws, Params{Query: "needle", Scope: "repository:workspace"})
-	if err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	if len(result.Results) != 1 {
-		t.Errorf("Search from the subdirectory returned %d items, want the one item of the root", len(result.Results))
 	}
 }

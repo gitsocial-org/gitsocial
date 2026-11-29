@@ -1708,6 +1708,28 @@ func TestListDataToList(t *testing.T) {
 
 // --- Search ---
 
+// TestSearch_noRemoteNamesTheRoot: a post that a subdirectory of a workspace with no remote writes is found by a search from the subdirectory and from the root.
+func TestSearch_noRemoteNamesTheRoot(t *testing.T) {
+	root := testutil.CopyRepo(t, baseRepoDir)
+	setupTestDB(t)
+	sub := filepath.Join(root, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if res := CreatePost(gitmsg.ReadWorkspace(sub), "A needle from the subdirectory", nil); !res.Success {
+		t.Fatalf("CreatePost() failed: %v", res.Error)
+	}
+	for _, dir := range []string{sub, root} {
+		result, err := search.Search(gitmsg.ReadWorkspace(dir), search.Params{Query: "needle", Scope: "repository:workspace"})
+		if err != nil {
+			t.Fatalf("Search() from %s: %v", dir, err)
+		}
+		if len(result.Results) != 1 {
+			t.Errorf("Search() from %s returned %d items, want the one post", dir, len(result.Results))
+		}
+	}
+}
+
 func TestSearchIntegration(t *testing.T) {
 	t.Parallel()
 

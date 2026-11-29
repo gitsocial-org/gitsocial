@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -47,6 +49,37 @@ func TestReadWorkspace_noOriginIsLocal(t *testing.T) {
 	dir := initTestRepo(t)
 	if got := ReadWorkspace(dir).RepoURL; got != "local:"+dir {
 		t.Errorf("RepoURL = %q, want %q", got, "local:"+dir)
+	}
+}
+
+func TestReadWorkspace_noRemoteNamesTheRoot(t *testing.T) {
+	t.Parallel()
+	root := initTestRepo(t)
+	sub := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadWorkspace(sub).RepoURL; got != "local:"+root {
+		t.Errorf("RepoURL of a subdirectory = %q, want %q", got, "local:"+root)
+	}
+	if got := ReadWorkspace(root).RepoURL; got != "local:"+root {
+		t.Errorf("RepoURL of the root = %q, want %q", got, "local:"+root)
+	}
+	if got := ResolveRepoURL(sub); got != "local:"+root {
+		t.Errorf("ResolveRepoURL of a subdirectory = %q, want %q", got, "local:"+root)
+	}
+}
+
+func TestReadWorkspace_bareRepositoryKeepsItsDir(t *testing.T) {
+	t.Parallel()
+	bare := t.TempDir()
+	mustGit(t, bare, "init", "--bare", "-q")
+	if got := ReadWorkspace(bare).RepoURL; got != "local:"+bare {
+		t.Errorf("RepoURL = %q, want %q", got, "local:"+bare)
+	}
+	outside := t.TempDir()
+	if got := ReadWorkspace(outside).RepoURL; got != "local:"+outside {
+		t.Errorf("RepoURL of a directory that is no repository = %q, want %q", got, "local:"+outside)
 	}
 }
 

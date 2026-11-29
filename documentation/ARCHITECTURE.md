@@ -385,7 +385,7 @@ Known limits: a hash is compared by its first 12 characters, so a longer text wi
 
 A repository has two names:
 
-- The identity is `protocol.NormalizeURL` of an address: the key of each cache row, ref path and comparison.
+- The identity is `protocol.NormalizeURL` of an address: the key of each cache row, ref path and comparison. A workspace with no remote has the identity `local:<git root>`, from each of its directories.
 - The address is the URL as the user typed it, stored in the list member or fork ref and given to git.
 
 A repository has an identity, and a person has a verified binding; do not use the word "identity" for a third concept.

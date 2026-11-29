@@ -1,4 +1,3 @@
-1 library/core/search.Search gitmsg.ResolveRepoURL
 1 library/tui.Model.autoFetchCmd git.GetOriginURL
 1 library/tui.Model.beginImport git.GetOriginURL
 1 library/tui.Model.buildHandlerContext git.GetOriginURL
@@ -85,7 +84,6 @@
 3 library/extensions/review.DiffContext Workdir
 3 library/extensions/social.Display UserEmail
 3 library/extensions/social.Display Workdir
-5 library/core/search.Search gitmsg.ResolveRepoURL gitRoot
 5 library/core/site.PostPushMaintenance objstore.NewLocalCommitSource ""
 5 library/core/site.PostPushMaintenance objstore.NewLocalCommitSource out.GitDir
 5 library/core/site.Rebuild objstore.NewLocalCommitSource env.GitDir
