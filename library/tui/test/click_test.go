@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -15,7 +16,7 @@ import (
 // clickFixture opens the feed on a harness and returns it with the one notification of the fixture, unread.
 func clickFixture(t *testing.T, f *Fixture) (*Harness, notifications.Notification) {
 	t.Helper()
-	all, err := notifications.GetAll(f.Workdir, notifications.Filter{})
+	all, err := notifications.GetAll(gitmsg.ReadWorkspace(f.Workdir), notifications.Filter{})
 	if err != nil || len(all) != 1 || all[0].IsRead {
 		t.Fatalf("fixture notifications = %+v, %v, want one unread", all, err)
 	}
@@ -33,7 +34,7 @@ func click(h *Harness, ref string, at time.Time) {
 // isRead reports whether the cache has the notification of a repository and a hash read.
 func isRead(t *testing.T, workdir string, n notifications.Notification) bool {
 	t.Helper()
-	all, err := notifications.GetAll(workdir, notifications.Filter{})
+	all, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("get notifications: %v", err)
 	}
@@ -86,7 +87,7 @@ func assertClickMatchesFeed(t *testing.T, f *Fixture, ref string) {
 
 func TestClick_sameTargetAsFeed(t *testing.T) {
 	f := SetupFixture(t)
-	n, _ := notifications.GetAll(f.Workdir, notifications.Filter{})
+	n, _ := notifications.GetAll(gitmsg.ReadWorkspace(f.Workdir), notifications.Filter{})
 	if len(n) != 1 {
 		t.Fatalf("fixture notifications = %+v, want one", n)
 	}
@@ -95,7 +96,7 @@ func TestClick_sameTargetAsFeed(t *testing.T) {
 
 func TestClick_movedBranch(t *testing.T) {
 	f := SetupFixture(t)
-	n, _ := notifications.GetAll(f.Workdir, notifications.Filter{})
+	n, _ := notifications.GetAll(gitmsg.ReadWorkspace(f.Workdir), notifications.Filter{})
 	if len(n) != 1 || n[0].Branch == "main" {
 		t.Fatalf("fixture notifications = %+v, want one off main", n)
 	}

@@ -15,7 +15,8 @@ import (
 )
 
 // Search performs full-text search across all extensions with filters and scoring.
-func Search(workdir string, params Params) (Result, error) {
+func Search(ws gitmsg.Workspace, params Params) (Result, error) {
+	workdir := ws.Dir
 	startTime := time.Now()
 
 	parsed := parseSearchQuery(params.Query)
@@ -65,17 +66,17 @@ func Search(workdir string, params Params) (Result, error) {
 	forkURLs := gitmsg.GetForks(gitRoot)
 
 	q := searchQuery{
-		WorkspaceURL: workspaceURL,
+		ws: gitmsg.Workspace{RepoURL: workspaceURL},
 	}
 
 	// Apply scope
 	switch {
 	case params.Scope == "" || params.Scope == "timeline":
 		q.ListIDs = listIDs
-		q.ForkURLs = forkURLs
+		q.ws.Forks = forkURLs
 	case strings.HasPrefix(params.Scope, "list:"):
 		q.ListID = strings.TrimPrefix(params.Scope, "list:")
-		q.WorkspaceURL = ""
+		q.ws.RepoURL = ""
 	case strings.HasPrefix(params.Scope, "repository:"):
 		repoURL := strings.TrimPrefix(params.Scope, "repository:")
 		if repoURL == "my" || repoURL == "workspace" {
@@ -83,11 +84,11 @@ func Search(workdir string, params Params) (Result, error) {
 		} else {
 			q.RepoURL = repoURL
 		}
-		q.WorkspaceURL = ""
+		q.ws.RepoURL = ""
 	case strings.HasPrefix(params.Scope, "repos:"):
 		urls := strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",")
 		q.RepoURLs = urls
-		q.WorkspaceURL = ""
+		q.ws.RepoURL = ""
 		q.ListIDs = nil
 	}
 
@@ -95,7 +96,7 @@ func Search(workdir string, params Params) (Result, error) {
 	if parsed.List != "" && len(q.RepoURLs) == 0 {
 		q.ListID = resolveListID(parsed.List)
 		q.ListIDs = nil
-		q.WorkspaceURL = ""
+		q.ws.RepoURL = ""
 	}
 
 	// Apply repo filter (from param or parsed) — overrides timeline scope
@@ -106,7 +107,7 @@ func Search(workdir string, params Params) (Result, error) {
 			q.RepoURL = params.Repo
 		}
 		q.ListIDs = nil
-		q.WorkspaceURL = ""
+		q.ws.RepoURL = ""
 	}
 	// Type inference: extension-specific filters imply their type
 	if params.Type == "" {

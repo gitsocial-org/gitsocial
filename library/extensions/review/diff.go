@@ -27,7 +27,8 @@ type DiffContext struct {
 var fetchedRefs sync.Map // "forkDir\x00remote\x00branch" → true
 
 // ResolveDiffContext returns the workspace for a local pull request, or the fork bare repo it fetched both sides into.
-func ResolveDiffContext(workdir, cacheDir, baseRef, headRef string) DiffContext {
+func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) DiffContext {
+	workdir := ws.Dir
 	baseParsed := protocol.ParseRef(baseRef)
 	headParsed := protocol.ParseRef(headRef)
 	baseLocal := baseParsed.Repository == ""
@@ -43,7 +44,7 @@ func ResolveDiffContext(workdir, cacheDir, baseRef, headRef string) DiffContext 
 	baseBranch := branchValue(baseParsed, baseRef)
 	headBranch := branchValue(headParsed, headRef)
 	if baseLocal && headLocal {
-		return DiffContext{Workdir: workdir, Base: resolveLocalRef(workdir, baseBranch), Head: resolveLocalRef(workdir, headBranch)}
+		return DiffContext{Workdir: workdir, Base: resolveLocalRef(ws, baseBranch), Head: resolveLocalRef(ws, headBranch)}
 	}
 	// One side is remote, so a fork bare repo keyed by the base repository holds both.
 	forkKey := wsURL
@@ -64,7 +65,7 @@ func ResolveDiffContext(workdir, cacheDir, baseRef, headRef string) DiffContext 
 		go func() {
 			defer wg.Done()
 			if baseLocal {
-				errs[0] = lendWorkspaceBranch(dir, workdir, baseBranch)
+				errs[0] = lendWorkspaceBranch(ws, dir, baseBranch)
 				if !headLocal {
 					// An unreachable upstream leaves the base on the borrowed workspace branch.
 					errs[0] = errors.Join(errs[0], fetchFromUpstream(dir, wsURL, fetch.ForkAddress(addresses, wsURL), baseBranch))
@@ -76,7 +77,7 @@ func ResolveDiffContext(workdir, cacheDir, baseRef, headRef string) DiffContext 
 		go func() {
 			defer wg.Done()
 			if headLocal {
-				errs[1] = lendWorkspaceBranch(dir, workdir, headBranch)
+				errs[1] = lendWorkspaceBranch(ws, dir, headBranch)
 			} else {
 				errs[1] = fetchFromUpstream(dir, headParsed.Repository, fetch.ForkAddress(addresses, headParsed.Repository), headBranch)
 			}
@@ -155,7 +156,8 @@ func forgetFetchedRefs(forkDir string) {
 }
 
 // resolveLocalRef resolves a branch name locally, falling back to its tracking ref.
-func resolveLocalRef(workdir, branch string) string {
+func resolveLocalRef(ws gitmsg.Workspace, branch string) string {
+	workdir := ws.Dir
 	if _, err := git.ExecGit(workdir, []string{"rev-parse", "--verify", "--quiet", branch}); err == nil {
 		return branch
 	}
@@ -195,17 +197,18 @@ func fetchFromUpstream(forkDir, repoURL, address, branch string) error {
 }
 
 // lendWorkspaceBranch makes a workspace branch resolvable in the fork repo.
-func lendWorkspaceBranch(forkDir, workdir, branch string) error {
+func lendWorkspaceBranch(ws gitmsg.Workspace, forkDir, branch string) error {
+	workdir := ws.Dir
 	if storage.IsPartialClone(workdir) {
-		return fetchFromWorkspace(forkDir, workdir, branch)
+		return fetchFromWorkspace(ws, forkDir, branch)
 	}
 	if err := storage.SetAlternate(forkDir, workdir); err != nil {
 		log.Debug("borrowing workspace objects failed, fetching instead", "workdir", workdir, "error", err)
-		return fetchFromWorkspace(forkDir, workdir, branch)
+		return fetchFromWorkspace(ws, forkDir, branch)
 	}
-	tip := workspaceTip(workdir, branch)
+	tip := workspaceTip(ws, branch)
 	if tip == "" {
-		return fetchFromWorkspace(forkDir, workdir, branch)
+		return fetchFromWorkspace(ws, forkDir, branch)
 	}
 	if _, err := git.ExecGit(forkDir, []string{"update-ref", "refs/workspace/" + branch, tip}); err != nil {
 		return fmt.Errorf("write workspace ref %s: %w", branch, err)
@@ -214,7 +217,8 @@ func lendWorkspaceBranch(forkDir, workdir, branch string) error {
 }
 
 // workspaceTip resolves a workspace branch to a full sha, or its tracking ref.
-func workspaceTip(workdir, branch string) string {
+func workspaceTip(ws gitmsg.Workspace, branch string) string {
+	workdir := ws.Dir
 	for _, ref := range []string{"refs/heads/" + branch, "refs/remotes/origin/" + branch} {
 		result, err := git.ExecGit(workdir, []string{"rev-parse", "--verify", "--quiet", ref})
 		if err == nil && strings.TrimSpace(result.Stdout) != "" {
@@ -225,7 +229,8 @@ func workspaceTip(workdir, branch string) string {
 }
 
 // fetchFromWorkspace fetches a workspace branch into refs/workspace/, or its tracking ref.
-func fetchFromWorkspace(forkDir, workdir, branch string) error {
+func fetchFromWorkspace(ws gitmsg.Workspace, forkDir, branch string) error {
+	workdir := ws.Dir
 	key := forkDir + "\x00" + workdir + "\x00" + branch
 	if _, ok := fetchedRefs.Load(key); ok {
 		return nil
@@ -244,9 +249,10 @@ func fetchFromWorkspace(forkDir, workdir, branch string) error {
 }
 
 // ResolvePRDiff resolves the diff range for a pull request, in the repository that holds it.
-func ResolvePRDiff(workdir, cacheDir string, pr *PullRequest, commit string) DiffContext {
-	baseRef, headRef := qualifyPRRefs(workdir, pr)
-	ctx := ResolveDiffContext(workdir, cacheDir, baseRef, headRef)
+func ResolvePRDiff(ws gitmsg.Workspace, cacheDir string, pr *PullRequest, commit string) DiffContext {
+	workdir := ws.Dir
+	baseRef, headRef := qualifyPRRefs(ws, pr)
+	ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef)
 	ctx.LiveBase = ctx.Base
 	if commit != "" {
 		dir := ctx.Workdir
@@ -256,10 +262,10 @@ func ResolvePRDiff(workdir, cacheDir string, pr *PullRequest, commit string) Dif
 		return DiffContext{Workdir: dir, Base: commit + "^", Head: commit}
 	}
 	if pr.State == PRStateMerged {
-		resolveMergedDiff(&ctx, workdir, pr)
+		resolveMergedDiff(ws, &ctx, pr)
 	} else {
 		isForkPR := ctx.Workdir != workdir
-		applyPinPolicy(&ctx, workdir, pr, isForkPR)
+		applyPinPolicy(ws, &ctx, pr, isForkPR)
 	}
 	if ctx.Base == "" || ctx.Head == "" {
 		return ctx
@@ -271,7 +277,8 @@ func ResolvePRDiff(workdir, cacheDir string, pr *PullRequest, commit string) Dif
 }
 
 // applyPinPolicy pins the diff to the pull request's stored tips, so it reads the same everywhere.
-func applyPinPolicy(ctx *DiffContext, workdir string, pr *PullRequest, isForkPR bool) {
+func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isForkPR bool) {
+	workdir := ws.Dir
 	if pr.HeadTip == "" {
 		return
 	}
@@ -341,7 +348,8 @@ func missingTipError(dirs []string, pr *PullRequest) string {
 }
 
 // resolveMergedDiff resolves diff refs for merged PRs using stored merge-base/merge-head.
-func resolveMergedDiff(ctx *DiffContext, workdir string, pr *PullRequest) {
+func resolveMergedDiff(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest) {
+	workdir := ws.Dir
 	hash := protocol.ParseRef(pr.ID).Value
 	info, err := GetStateChangeInfo(pr.Repository, hash, pr.Branch, PRStateMerged)
 	if err != nil {
@@ -375,7 +383,8 @@ func resolveMergedDiff(ctx *DiffContext, workdir string, pr *PullRequest) {
 }
 
 // qualifyPRRefs qualifies a pull request's relative refs with the repository that holds it.
-func qualifyPRRefs(workdir string, pr *PullRequest) (baseRef, headRef string) {
+func qualifyPRRefs(ws gitmsg.Workspace, pr *PullRequest) (baseRef, headRef string) {
+	workdir := ws.Dir
 	prURL := protocol.NormalizeURL(pr.Repository)
 	if prURL == "" || prURL == gitmsg.ResolveRepoURL(workdir) {
 		return pr.Base, pr.Head

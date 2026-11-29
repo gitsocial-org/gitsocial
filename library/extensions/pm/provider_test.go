@@ -50,12 +50,12 @@ func TestGetNotifications_everySource(t *testing.T) {
 	}
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
 	closed := StateClosed
-	if res := UpdateIssue(other, assigned.ID, UpdateIssueOptions{State: &closed}); !res.Success {
+	if res := UpdateIssue(gitmsg.ReadWorkspace(other), assigned.ID, UpdateIssueOptions{State: &closed}); !res.Success {
 		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 	}
 
 	provider := &pmNotificationProvider{}
-	notifs, err := provider.GetNotifications(workdir, notifications.Filter{})
+	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -83,7 +83,7 @@ func TestGetNotifications_unreadOnly(t *testing.T) {
 
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
 	provider := &pmNotificationProvider{}
-	notifs, err := provider.GetNotifications(workdir, notifications.Filter{UnreadOnly: true})
+	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -94,7 +94,7 @@ func TestGetNotifications_unreadOnly(t *testing.T) {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
-	unread, err := provider.GetNotifications(workdir, notifications.Filter{UnreadOnly: true})
+	unread, err := provider.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -139,7 +139,7 @@ func TestIssueStateChange_movedOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	got, err := getIssueStateChangeNotifications("me@x.com", false, 0)
+	got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0)
 	if err != nil {
 		t.Fatalf("getIssueStateChangeNotifications() error = %v", err)
 	}
@@ -162,11 +162,11 @@ func TestAssignedIssueNotifications_excludesStaleCommit(t *testing.T) {
 		Assignees: "me@x.com"}); err != nil {
 		t.Fatalf("InsertPMItem() error = %v", err)
 	}
-	if got, err := getAssignedIssueNotifications("me@x.com", false, 0); err != nil || len(got) != 1 {
+	if got, err := getAssignedIssueNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0); err != nil || len(got) != 1 {
 		t.Fatalf("getAssignedIssueNotifications() before the stale mark = %d, %v, want 1", len(got), err)
 	}
 	markStale(t, repoURL, issue, pmTestBranch)
-	if got, err := getAssignedIssueNotifications("me@x.com", false, 0); err != nil || len(got) != 0 {
+	if got, err := getAssignedIssueNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0); err != nil || len(got) != 0 {
 		t.Errorf("getAssignedIssueNotifications() after the stale mark = %d, %v, want 0", len(got), err)
 	}
 }
@@ -200,7 +200,7 @@ func TestIssueStateChange_actionOnly(t *testing.T) {
 			t.Fatalf("InsertPMItem(%s) error = %v", v.hash, err)
 		}
 	}
-	got, err := getIssueStateChangeNotifications("me@x.com", false, 0)
+	got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0)
 	if err != nil {
 		t.Fatalf("getIssueStateChangeNotifications() error = %v", err)
 	}
@@ -223,14 +223,14 @@ func TestGetNotifications_assignedForkIssueIsOneEvent(t *testing.T) {
 	if err := gitmsg.AddFork(workdir, gitmsg.ResolveRepoURL(fork)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	raw, err := (&pmNotificationProvider{}).GetNotifications(workdir, notifications.Filter{})
+	raw, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
 	if counts := notifTypeCounts(raw); counts["fork-issue"] != 1 || counts["issue-assigned"] != 1 {
 		t.Fatalf("the provider gave %v, want one fork-issue and one issue-assigned for the one issue", counts)
 	}
-	feed, err := notifications.GetAll(workdir, notifications.Filter{})
+	feed, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -246,7 +246,7 @@ func TestGetNotifications_assignActionAddsNothing(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	issue := newIssue(t, other, "Assigned later", CreateIssueOptions{})
 	assignees := []string{me}
-	if res := UpdateIssue(other, issue.ID, UpdateIssueOptions{Assignees: &assignees}); !res.Success {
+	if res := UpdateIssue(gitmsg.ReadWorkspace(other), issue.ID, UpdateIssueOptions{Assignees: &assignees}); !res.Success {
 		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 	}
 	actions, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -257,7 +257,7 @@ func TestGetNotifications_assignActionAddsNothing(t *testing.T) {
 	if err != nil || actions != 1 {
 		t.Fatalf("assigned actions = %d, %v, want 1", actions, err)
 	}
-	feed, err := notifications.GetAll(workdir, notifications.Filter{})
+	feed, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -268,7 +268,7 @@ func TestGetNotifications_assignActionAddsNothing(t *testing.T) {
 
 // unreadOf returns the number of unread notifications of one provider.
 func unreadOf(p notifications.Provider, workdir string) (int, error) {
-	items, err := p.GetNotifications(workdir, notifications.Filter{UnreadOnly: true})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	return len(items), err
 }
 
@@ -284,11 +284,11 @@ func TestNotificationText_fields(t *testing.T) {
 	newIssue(t, other, "Still open", CreateIssueOptions{Assignees: []string{me}})
 	for subject, state := range map[string]State{"Closed for me": StateClosed, "Canceled for me": StateCancelled} {
 		issue := newIssue(t, other, subject, CreateIssueOptions{Assignees: []string{me}})
-		if res := UpdateIssue(other, issue.ID, UpdateIssueOptions{State: &state}); !res.Success {
+		if res := UpdateIssue(gitmsg.ReadWorkspace(other), issue.ID, UpdateIssueOptions{State: &state}); !res.Success {
 			t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 		}
 	}
-	notifs, err := (&pmNotificationProvider{}).GetNotifications(workdir, notifications.Filter{})
+	notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -440,9 +439,10 @@ func (v *memosView) loadMemos() tea.Cmd {
 	workdir := v.workdir
 	variant := v.variant
 	return func() tea.Msg {
-		_, _ = client.SyncWorkspaceLocal(workdir)
-		_ = memo.SyncAllTierReposToCache(workdir)
-		opts := memo.ListOptions{IncludeSessions: "all", Today: time.Now().UTC().Format(time.DateOnly)}
+		_, _ = client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir))
+		_ = memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(workdir))
+		ws := gitmsg.ReadWorkspace(workdir)
+		opts := memo.ListOptions{IncludeSessions: "all"}
 		switch variant {
 		case variantProject:
 			opts.Tier = memo.TierProject
@@ -454,14 +454,14 @@ func (v *memosView) loadMemos() tea.Cmd {
 			opts.Tier = memo.TierSession
 			opts.IncludeSessions = v.sessionID
 		}
-		res := memo.ListMemos(workdir, opts)
+		res := memo.ListMemos(ws, opts)
 		if !res.Success {
 			return memosLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
 		return memosLoadedMsg{
 			memos:        res.Data,
 			workspaceURL: gitmsg.ResolveRepoURL(workdir),
-			today:        opts.Today,
+			today:        ws.Today,
 		}
 	}
 }

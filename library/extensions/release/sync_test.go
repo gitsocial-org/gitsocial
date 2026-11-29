@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -43,7 +44,7 @@ func setupTestDB(t *testing.T) {
 
 // syncWorkspace runs the batch workspace sync with this extension's sync func.
 func syncWorkspace(workdir string) error {
-	_, err := fetch.SyncWorkspaceLocal(workdir, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
 	return err
 }
 
@@ -294,7 +295,7 @@ func queryReleaseItem(t *testing.T, repoURL, hash, branch string) ReleaseItem {
 func TestSyncWorkspace_editSurvivesResync(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
-	if res := CreateRelease(workdir, "v3.0.0", "", CreateReleaseOptions{Tag: "v3.0.0", Version: "3.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v3.0.0", "", CreateReleaseOptions{Tag: "v3.0.0", Version: "3.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
 	item, err := GetReleaseItemByTagOrVersion("", "3.0.0")
@@ -303,7 +304,7 @@ func TestSyncWorkspace_editSurvivesResync(t *testing.T) {
 	}
 	url := "https://cdn.example.com/3.0.0"
 	ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	if res := EditRelease(workdir, ref, EditReleaseOptions{ArtifactURL: &url}); !res.Success {
+	if res := EditRelease(gitmsg.ReadWorkspace(workdir), ref, EditReleaseOptions{ArtifactURL: &url}); !res.Success {
 		t.Fatalf("EditRelease: %s", res.Error.Message)
 	}
 	// A fresh sync re-processes the branch newest-first (edit before its

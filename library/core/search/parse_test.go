@@ -238,7 +238,7 @@ func TestSearch_unknownKeySearchesAsText(t *testing.T) {
 	seedTextCommit(t, repoURL, "bbbbbbbbbbbb2222", "Nothing to filter here")
 
 	for _, query := range []string{"state:open", "priority:high"} {
-		result, err := Search(workdir, Params{Query: query})
+		result, err := Search(gitmsg.ReadWorkspace(workdir), Params{Query: query})
 		if err != nil {
 			t.Fatalf("Search(%q): %v", query, err)
 		}

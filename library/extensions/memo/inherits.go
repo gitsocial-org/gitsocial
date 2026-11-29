@@ -33,7 +33,8 @@ func inheritRefPath(normalizedURL string) string {
 }
 
 // ListInherits returns the URLs of every memo source the workspace inherits from: the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
-func ListInherits(workdir string) []string {
+func ListInherits(ws gitmsg.Workspace) []string {
+	workdir := ws.Dir
 	tips, err := gitmsg.ReadStateTips(workdir, inheritsRefPrefix)
 	if err != nil {
 		log.Warn("read memo inherits", "error", err)
@@ -49,7 +50,8 @@ func ListInherits(workdir string) []string {
 }
 
 // AddInherit registers a memo source URL, true when it was not live, and adds it to the managed `memo-inherits` list; a list error is only logged.
-func AddInherit(workdir, url string) Result[bool] {
+func AddInherit(ws gitmsg.Workspace, url string) Result[bool] {
+	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+url)
@@ -58,12 +60,13 @@ func AddInherit(workdir, url string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("add inherit: %s", err))
 	}
-	ensureInheritsListMember(workdir, normalized)
+	ensureInheritsListMember(ws, normalized)
 	return result.Ok(added)
 }
 
 // RemoveInherit tombstones a memo source URL in the inherits ref set and removes it from the managed `memo-inherits` list. Idempotent.
-func RemoveInherit(workdir, url string) Result[bool] {
+func RemoveInherit(ws gitmsg.Workspace, url string) Result[bool] {
+	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return result.Ok(false)
@@ -73,21 +76,21 @@ func RemoveInherit(workdir, url string) Result[bool] {
 		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("remove inherit: %s", err))
 	}
 	// The list is cleaned up also when the inherit is not live, in case of partial state.
-	removeFromInheritsList(workdir, normalized)
+	removeFromInheritsList(ws, normalized)
 	return result.Ok(removed)
 }
 
 // ensureInheritsListMember adds the URL to the memo-inherits social list with
 // --all-branches, creating the list on first use. Best-effort: failures are
 // logged but don't abort the caller.
-func ensureInheritsListMember(workdir, normalizedURL string) {
-	if existing := social.GetList(workdir, InheritsListID); !existing.Success || existing.Data == nil {
-		if res := social.CreateList(workdir, InheritsListID, inheritsListName); !res.Success {
+func ensureInheritsListMember(ws gitmsg.Workspace, normalizedURL string) {
+	if existing := social.GetList(ws, InheritsListID); !existing.Success || existing.Data == nil {
+		if res := social.CreateList(ws, InheritsListID, inheritsListName); !res.Success {
 			log.Debug("memo inherits list create failed", "error", res.Error.Message)
 			return
 		}
 	}
-	res := social.AddRepositoryToList(workdir, InheritsListID, normalizedURL, "", true)
+	res := social.AddRepositoryToList(ws, InheritsListID, normalizedURL, "", true)
 	if !res.Success && res.Error.Code != "REPOSITORY_EXISTS" {
 		log.Debug("memo inherits list add failed", "url", normalizedURL, "error", res.Error.Message)
 	}
@@ -95,19 +98,20 @@ func ensureInheritsListMember(workdir, normalizedURL string) {
 
 // removeFromInheritsList strips the URL from the memo-inherits list.
 // Best-effort: missing list / missing entry are silent.
-func removeFromInheritsList(workdir, normalizedURL string) {
-	existing := social.GetList(workdir, InheritsListID)
+func removeFromInheritsList(ws gitmsg.Workspace, normalizedURL string) {
+	existing := social.GetList(ws, InheritsListID)
 	if !existing.Success || existing.Data == nil {
 		return
 	}
-	res := social.RemoveRepositoryFromList(workdir, InheritsListID, normalizedURL)
+	res := social.RemoveRepositoryFromList(ws, InheritsListID, normalizedURL)
 	if !res.Success && res.Error.Code != "REPOSITORY_NOT_FOUND" {
 		log.Debug("memo inherits list remove failed", "url", normalizedURL, "error", res.Error.Message)
 	}
 }
 
 // IsInherited reports whether the given URL has a live inherits ref in the workspace.
-func IsInherited(workdir, url string) bool {
+func IsInherited(ws gitmsg.Workspace, url string) bool {
+	workdir := ws.Dir
 	normalized := protocol.NormalizeURL(url)
 	if normalized == "" {
 		return false
@@ -123,8 +127,8 @@ type InheritStatus struct {
 }
 
 // InheritsStatus reports the last fetch of each inherited memo source, read from core_repositories.
-func InheritsStatus(workdir string) []InheritStatus {
-	urls := ListInherits(workdir)
+func InheritsStatus(ws gitmsg.Workspace) []InheritStatus {
+	urls := ListInherits(ws)
 	if len(urls) == 0 {
 		return nil
 	}

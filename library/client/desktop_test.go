@@ -52,7 +52,8 @@ func init() {
 }
 
 // GetNotifications fails when the workspace has the marker file.
-func (failingProvider) GetNotifications(workdir string, _ notifications.Filter) ([]notifications.Notification, error) {
+func (failingProvider) GetNotifications(ws gitmsg.Workspace, _ notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	if _, err := os.Stat(filepath.Join(workdir, ".git", failingProviderMarker)); err == nil {
 		return nil, errors.New("provider unavailable")
 	}
@@ -87,7 +88,7 @@ func mentionWorkspace(t *testing.T) string {
 	if err := gitmsg.AddFork(workdir, forkDir); err != nil {
 		t.Fatalf("add fork: %v", err)
 	}
-	if before, _ := notifications.GetAll(workdir, notifications.Filter{UnreadOnly: true}); len(before) != 0 {
+	if before, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(before) != 0 {
 		t.Fatalf("unread before the fetch = %d, want 0", len(before))
 	}
 	return workdir
@@ -97,10 +98,10 @@ func mentionWorkspace(t *testing.T) string {
 func fetchedMention(t *testing.T) string {
 	t.Helper()
 	workdir := mentionWorkspace(t)
-	if result, _ := Fetch(workdir, t.TempDir(), FetchOptions{}); !result.Success {
+	if result, _ := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), FetchOptions{}); !result.Success {
 		t.Fatalf("Fetch() error = %v", result.Error)
 	}
-	if unread, _ := notifications.GetAll(workdir, notifications.Filter{UnreadOnly: true}); len(unread) != 1 || unread[0].Type != "mention" {
+	if unread, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(unread) != 1 || unread[0].Type != "mention" {
 		t.Fatalf("unread after the fetch = %+v, want the one mention", unread)
 	}
 	return workdir
@@ -134,10 +135,10 @@ func TestDeliver_afterServeFetch(t *testing.T) {
 	isolateDesktopSetting(t)
 	workdir := fetchedMention(t)
 	send, sent := recordSends()
-	if count := deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 1 {
+	if count := deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 1 {
 		t.Errorf("deliver() = %d unread with %q sent, want 1 and one message", count, *sent)
 	}
-	if count := deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 1 {
+	if count := deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 1 {
 		t.Errorf("second deliver() = %d unread with %q sent, want 1 and no second message", count, *sent)
 	}
 }
@@ -158,7 +159,7 @@ func TestDeliver_twoProcessesSendOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient)
+			deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient)
 		}()
 	}
 	wg.Wait()
@@ -175,11 +176,11 @@ func TestDeliver_manualClaimsNoDesktop(t *testing.T) {
 		t.Fatalf("write webhook: %v", err)
 	}
 	send, sent := recordSends()
-	deliver(workdir, t.TempDir(), "", false, send, server.Client())
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", false, send, server.Client())
 	if len(*sent) != 0 || len(docs()) != 1 {
 		t.Errorf("a manual delivery sent %d desktop messages and %d webhook posts, want 0 and 1", len(*sent), len(docs()))
 	}
-	deliver(workdir, t.TempDir(), "", true, send, server.Client())
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, server.Client())
 	if len(*sent) != 0 || len(docs()) != 1 {
 		t.Errorf("the next delivery sent %d desktop messages and %d webhook posts, want the event to stay claimed", len(*sent), len(docs()))
 	}
@@ -188,14 +189,14 @@ func TestDeliver_manualClaimsNoDesktop(t *testing.T) {
 func TestDeliver_readThenUnread(t *testing.T) {
 	isolateDesktopSetting(t)
 	workdir := fetchedMention(t)
-	if err := notifications.MarkAllAsRead(workdir); err != nil {
+	if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 		t.Fatalf("MarkAllAsRead() error = %v", err)
 	}
-	if err := notifications.MarkAllAsUnread(workdir); err != nil {
+	if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
 		t.Fatalf("MarkAllAsUnread() error = %v", err)
 	}
 	send, sent := recordSends()
-	if count := deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 0 {
+	if count := deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 0 {
 		t.Errorf("deliver() = %d unread with %q sent, want 1 unread and no message for an event that was read", count, *sent)
 	}
 }
@@ -207,13 +208,13 @@ func TestDeliver_channelsOffClaimsNothing(t *testing.T) {
 		t.Fatalf("write key: %v", err)
 	}
 	send, sent := recordSends()
-	if count := deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 0 {
+	if count := deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient); count != 1 || len(*sent) != 0 {
 		t.Errorf("deliver() = %d unread with %q sent with both channels off, want 1 and no message", count, *sent)
 	}
 	if err := settings.NewManager().Write("notifications.desktop", "true"); err != nil {
 		t.Fatalf("write key: %v", err)
 	}
-	deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient)
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient)
 	if len(*sent) != 1 {
 		t.Errorf("sent %q after the setting went on, want the one event that no process claimed", *sent)
 	}
@@ -226,7 +227,7 @@ func TestDeliver_providerFailureSendsTheRest(t *testing.T) {
 		t.Fatalf("write marker: %v", err)
 	}
 	send, sent := recordSends()
-	deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient)
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient)
 	if len(*sent) != 1 {
 		t.Errorf("sent %q after one provider failed, want the mention of the other provider", *sent)
 	}
@@ -240,7 +241,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(template) })
 	workdir := testutil.CopyRepo(t, template)
-	if err := site.WriteWorkspaceSiteCustomization(workdir, site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	server, docs := webhookRecorder(t, func(map[string]any, int) int { return http.StatusOK })
@@ -255,7 +256,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 		return nil
 	}
 	socket := "/tmp/gitsocial/click/1-2.sock"
-	sendClaimed(workdir, t.TempDir(), socket, true, []notifications.Notification{item, follow}, server.URL, send, server.Client())
+	sendClaimed(gitmsg.ReadWorkspace(workdir), t.TempDir(), socket, true, []notifications.Notification{item, follow}, server.URL, send, server.Client())
 	wantRefs := []string{protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch), ""}
 	if len(sent) != 2 {
 		t.Fatalf("desktop messages = %+v, want two", sent)
@@ -275,7 +276,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 		}
 	}
 	sent = nil
-	sendClaimed(workdir, t.TempDir(), "", true, []notifications.Notification{item}, server.URL, send, server.Client())
+	sendClaimed(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, []notifications.Notification{item}, server.URL, send, server.Client())
 	if len(sent) != 1 || sent[0].Socket != "" || sent[0].URL != "https://site.example/index.html#commit:0123456789ab" {
 		t.Errorf("desktop messages with no socket = %+v, want the item URL", sent)
 	}
@@ -295,15 +296,15 @@ func TestDeliver_activityClaimedOnce(t *testing.T) {
 		t.Fatalf("WriteNotificationLevel() error = %v", err)
 	}
 	send, sent := recordSends()
-	deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient)
-	deliver(workdir, t.TempDir(), "", true, send, http.DefaultClient)
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient)
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, http.DefaultClient)
 	if want := "• Bea posted"; len(*sent) != 1 || (*sent)[0] != want {
 		t.Errorf("sent %q after two deliveries, want one %q", *sent, want)
 	}
 	if err := notifications.MarkAsRead(workspaceURL, hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
-	if unread, _ := notifications.GetAll(workdir, notifications.Filter{UnreadOnly: true}); len(unread) != 0 {
+	if unread, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(unread) != 0 {
 		t.Errorf("unread after the read = %+v, want none", unread)
 	}
 }
@@ -321,12 +322,12 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 		t.Fatalf("WriteNotificationLevel() error = %v", err)
 	}
 	send, sent := recordSends()
-	deliver(workdir, t.TempDir(), "", true, send, server.Client())
-	deliver(workdir, t.TempDir(), "", true, send, server.Client())
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, server.Client())
+	deliver(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, send, server.Client())
 	if len(*sent) != 0 || len(docs()) != 1 {
 		t.Errorf("the mention of a fork of an off workspace gave %d desktop messages and %d webhook posts, want 0 and 1", len(*sent), len(docs()))
 	}
-	if unread, _ := notifications.GetAll(workdir, notifications.Filter{UnreadOnly: true}); len(unread) != 1 {
+	if unread, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(unread) != 1 {
 		t.Errorf("unread = %+v, want the claimed mention in the list", unread)
 	}
 	event := func(repoURL, hash string) notifications.Notification {
@@ -338,7 +339,7 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 		event(other, "b1"), event(other, "b2"), event(other, "b3"), event(other, "b4"),
 	}
 	*sent = nil
-	sendClaimed(workdir, t.TempDir(), "", true, claimed, server.URL, send, server.Client())
+	sendClaimed(gitmsg.ReadWorkspace(workdir), t.TempDir(), "", true, claimed, server.URL, send, server.Client())
 	posted := docs()
 	if len(*sent) != 1 || (*sent)[0] != "4 new notifications" || posted[len(posted)-1]["title"] != "6 new notifications" {
 		t.Errorf("desktop %q and last webhook post %v, want a desktop summary of the 4 events that are not off and a webhook summary of 6", *sent, posted[len(posted)-1]["title"])

@@ -138,7 +138,7 @@ func (m *Model) maybeLocalSync() tea.Cmd {
 	m.lastLocalSync = now
 	workdir := m.workdir
 	return func() tea.Msg {
-		changed, err := client.SyncWorkspaceLocal(workdir)
+		changed, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir))
 		if err != nil {
 			log.Debug("local workspace sync failed", "error", err)
 		}
@@ -219,7 +219,7 @@ func NewModel(workdir, cacheDir string) Model {
 	navRegistry := tuinav.NewNavRegistry()
 	tuinav.RegisterCoreNavItems(navRegistry)
 	social.RegisterNavItems(navRegistry)
-	pm.RegisterNavItems(navRegistry, workdir)
+	pm.RegisterNavItems(gitmsg.ReadWorkspace(workdir), navRegistry)
 	release.RegisterNavItems(navRegistry)
 	review.RegisterNavItems(navRegistry)
 	memo.RegisterNavItems(navRegistry)
@@ -374,7 +374,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) loadInitialLists() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		result := social.GetLists(workdir)
+		result := social.GetLists(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			return nil
 		}
@@ -386,7 +386,7 @@ func (m Model) loadInitialLists() tea.Cmd {
 func (m Model) loadInitialUnreadCount() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		count, _ := notifications.GetUnreadCount(workdir)
+		count, _ := notifications.GetUnreadCount(gitmsg.ReadWorkspace(workdir))
 		return tuicore.UnreadCountMsg{Count: count}
 	}
 }
@@ -407,7 +407,7 @@ func countUnpushed(workdir string) int {
 			total += counts.Posts
 		}
 	}
-	codeBranches, _ := review.CodeBranchesToPush(workdir, git.PushRemote(workdir))
+	codeBranches, _ := review.CodeBranchesToPush(gitmsg.ReadWorkspace(workdir), git.PushRemote(workdir))
 	for _, n := range codeBranches {
 		total += n
 	}
@@ -430,7 +430,7 @@ func (m Model) loadInitialStatus() tea.Cmd {
 	workdir := m.workdir
 	cacheDir := m.cacheDir
 	return func() tea.Msg {
-		if status := social.Status(workdir, cacheDir); status.Success {
+		if status := social.Status(gitmsg.ReadWorkspace(workdir), cacheDir); status.Success {
 			return fetchStatusMsg{lastFetch: status.Data.LastFetch}
 		}
 		return nil
@@ -470,17 +470,17 @@ func (m Model) initWorkspace() tea.Cmd {
 	workdir := m.workdir
 	ch := m.bgSyncCh
 	return func() tea.Msg {
-		quickErr := client.SyncWorkspaceQuick(workdir)
+		quickErr := client.SyncWorkspaceQuick(gitmsg.ReadWorkspace(workdir))
 		go func() {
 			defer close(ch)
-			err := client.SyncWorkspaceContinue(workdir, func(p fetch.SyncProgress) {
+			err := client.SyncWorkspaceContinue(gitmsg.ReadWorkspace(workdir), func(p fetch.SyncProgress) {
 				select {
 				case ch <- bgSyncProgressMsg{Processed: p.Processed, Total: p.Total}:
 				default:
 					// Channel full — drop progress update; final completion still arrives.
 				}
 			})
-			client.BackfillWorkspaceIdentity(workdir)
+			client.BackfillWorkspaceIdentity(gitmsg.ReadWorkspace(workdir))
 			ch <- bgSyncCompletedMsg{Err: err}
 		}()
 		return tuicore.WorkspaceInitializedMsg{Err: quickErr}
@@ -829,7 +829,7 @@ func (m *Model) startFetch(msg startFetchMsg) tea.Cmd {
 	if git.GetOriginURL(m.workdir) != "" {
 		repos = 1
 	}
-	if result := social.GetLists(m.workdir); result.Success {
+	if result := social.GetLists(gitmsg.ReadWorkspace(m.workdir)); result.Success {
 		lists = len(result.Data)
 		for _, l := range result.Data {
 			repos += len(l.Repositories)
@@ -1105,7 +1105,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 				return nil
 			}
 			// The picker only shows when the resolution is ambiguous.
-			remotes, resolution := client.ResolveRemotes(m.workdir, nil)
+			remotes, resolution := client.ResolveRemotes(gitmsg.ReadWorkspace(m.workdir), nil)
 			if resolution == git.PushAmbiguous {
 				return m.showPushRemotePicker(git.S3Remotes(m.workdir), remotes[0], false)
 			}
@@ -1238,7 +1238,7 @@ func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 		// this fetch brought in across all sources (followed repos, forks, and
 		// the workspace re-sync) rather than just the social total.
 		before, _ := cache.CountCommitsByBranch()
-		result, forkStats := client.Fetch(m.workdir, m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+		result, forkStats := client.Fetch(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 		if !result.Success {
 			return tuisocial.FetchCompletedMsg{Err: fmt.Errorf("%s", result.Error.Text()), Auto: auto}
 		}
@@ -1248,7 +1248,7 @@ func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 		stats.Items = breakdownTotal(breakdown)
 		stats.Errors = append(stats.Errors, forkStats.Errors...)
 		// A manual fetch has the footer toast, so it claims its events and shows no desktop message.
-		unread := client.Deliver(m.workdir, m.cacheDir, m.host.State().ClickSocket, auto)
+		unread := client.Deliver(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, m.host.State().ClickSocket, auto)
 		return tuisocial.FetchCompletedMsg{Stats: stats, Breakdown: breakdown, Auto: auto, Unread: unread}
 	}
 }
@@ -1321,7 +1321,7 @@ func (m *Model) showPushConfirm(remotes []string, source string, all bool) tea.C
 	if len(remotes) == 0 {
 		return nil
 	}
-	preview, err := client.Preview(m.workdir, remotes[0], client.Options{})
+	preview, err := client.Preview(gitmsg.ReadWorkspace(m.workdir), remotes[0], client.Options{})
 	if err != nil {
 		return m.host.SetMessageWithTimeout("Push: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
 	}
@@ -1364,7 +1364,7 @@ type pushAllRemotesMsg struct{}
 // through the seam the CLI's --all-remotes uses; nothing pushes before the
 // re-rendered confirm's own yes.
 func (m *Model) showPushAllRemotesConfirm() tea.Cmd {
-	remotes, err := client.AllRemotes(m.workdir)
+	remotes, err := client.AllRemotes(gitmsg.ReadWorkspace(m.workdir))
 	if err != nil {
 		return m.host.SetMessageWithTimeout("Push: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
 	}
@@ -1393,7 +1393,7 @@ func (m *Model) startPush(remotes []string) tea.Cmd {
 		siteProgress := func(phase string, done, total int) {
 			send(pushProgressMsg{branch: "site: " + phase, done: done, total: total})
 		}
-		results, err := client.PushAll(workdir, remotes, client.Options{CacheDir: m.cacheDir}, onRemote, onBranch, siteProgress)
+		results, err := client.PushAll(gitmsg.ReadWorkspace(workdir), remotes, client.Options{CacheDir: m.cacheDir}, onRemote, onBranch, siteProgress)
 		ch <- tuisocial.PushCompletedMsg{Results: results, Err: err}
 		close(ch)
 	}()
@@ -1610,7 +1610,7 @@ func (m Model) refreshTimeline() tea.Cmd {
 	workdir := m.workdir
 	gitRoot := m.host.State().GitRoot
 	pageCmd := func() tea.Msg {
-		result := social.GetPosts(workdir, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, GitRoot: gitRoot})
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, GitRoot: gitRoot})
 		if !result.Success {
 			return tuisocial.TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1618,7 +1618,7 @@ func (m Model) refreshTimeline() tea.Cmd {
 		return tuisocial.TimelineLoadedMsg{Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
-		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(workdir, gitRoot)}
+		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(gitmsg.ReadWorkspace(workdir), gitRoot)}
 	}
 	return tea.Batch(pageCmd, countCmd)
 }
@@ -1626,7 +1626,6 @@ func (m Model) refreshTimeline() tea.Cmd {
 // fetchAddedRepo fetches a repository that was just added to a list (full history).
 func (m Model) fetchAddedRepo(repoRef string) tea.Cmd {
 	cacheDir := m.cacheDir
-	workspaceURL := gitmsg.ResolveRepoURL(m.workdir)
 	return func() tea.Msg {
 		if err := cache.Open(cacheDir); err != nil {
 			log.Warn("failed to open cache before repo fetch", "error", err)
@@ -1635,7 +1634,7 @@ func (m Model) fetchAddedRepo(repoRef string) tea.Cmd {
 		// Parse repo URL to extract base URL and branch
 		id := protocol.ParseRepositoryID(repoRef)
 		// Fetch complete history (regardless of what's already cached)
-		result := client.FetchRepository(cacheDir, id.Repository, id.Branch, workspaceURL)
+		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, id.Repository, id.Branch)
 		if !result.Success {
 			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: repoRef, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1847,7 +1846,7 @@ func (m *Model) beginImport() tea.Cmd {
 				countErr = mapErr
 			} else {
 				if len(mapping.Items) == 0 {
-					importpkg.RebuildMapping(workdir, mapping)
+					importpkg.RebuildMapping(gitmsg.ReadWorkspace(workdir), mapping)
 				}
 				mapped = importpkg.CountMapped(mapping, counts)
 			}
@@ -1950,7 +1949,7 @@ func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL string, cou
 			State:    "all",
 		}
 		opts := importpkg.Options{
-			WorkDir:    workdir,
+			Workspace:  gitmsg.ReadWorkspace(workdir),
 			RepoURL:    repoURL,
 			CacheDir:   cacheDir,
 			Extensions: []string{"pm", "release", "review", "social"},
@@ -1972,7 +1971,7 @@ func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL string, cou
 		// up in the cache-backed views without waiting for a manual fetch.
 		var syncErr error
 		if err == nil {
-			syncErr = client.SyncWorkspace(workdir)
+			syncErr = client.SyncWorkspace(gitmsg.ReadWorkspace(workdir))
 		}
 		// Stop the spinner ticker and wait for it to exit before closing
 		// the channel — prevents the ticker from sending on a closed chan.

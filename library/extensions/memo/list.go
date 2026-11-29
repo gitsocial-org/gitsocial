@@ -17,22 +17,21 @@ type ListOptions struct {
 	IncludeExternal bool // include external (incidentally-followed) repos in the default merge
 	Labels          []string
 	Limit           int
-	Today           string // the UTC date YYYY-MM-DD the expiry is read on
 }
 
 // ListMemos returns memos visible from the workspace using the documented
 // defaults: current session + personal + project + inherited (external hidden),
 // ordered by tier retrieval rank then priority label then recency.
-func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
+func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	personalURL := ""
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		personalURL = LocalRepoURL(path)
 	}
-	inheritedURLs := ListInherits(workdir)
+	inheritedURLs := ListInherits(ws)
 
 	q := MemoQuery{
-		WorkspaceURL:   workspaceURL,
 		PersonalURL:    personalURL,
 		InheritedURLs:  inheritedURLs,
 		Branch:         MemoBranch,
@@ -40,7 +39,6 @@ func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
 		Limit:          opts.Limit,
 		IncludeExpired: opts.IncludeExpired,
 		OnlyExpired:    opts.OnlyExpired,
-		Today:          opts.Today,
 	}
 
 	switch opts.IncludeSessions {
@@ -55,7 +53,7 @@ func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
 	switch {
 	case opts.Tier != "":
 		q.Tier = opts.Tier
-		q.TierRepoURLs = repoURLsForTier(opts.Tier, workspaceURL, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
+		q.TierRepoURLs = repoURLsForTier(gitmsg.ReadWorkspace(workdir), opts.Tier, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
 		if opts.Tier != TierExternal && len(q.TierRepoURLs) == 0 {
 			return result.Ok([]Memo{})
 		}
@@ -63,7 +61,7 @@ func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
 		// Default merge: include session/personal/project/inherited and exclude
 		// the external long-tail. Sessions surface via repo_url LIKE the session
 		// dir prefix; the rest are explicit URLs.
-		q.TierRepoURLs = defaultVisibleTierURLs(workspaceURL, personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
+		q.TierRepoURLs = defaultVisibleTierURLs(gitmsg.ReadWorkspace(workdir), personalURL, inheritedURLs, q.SessionID, q.IncludeAllSessions)
 		if len(q.TierRepoURLs) == 0 {
 			return result.Ok([]Memo{})
 		}
@@ -71,13 +69,14 @@ func ListMemos(workdir string, opts ListOptions) Result[[]Memo] {
 	// IncludeExternal && Tier == "": leave TierRepoURLs unset so every cached
 	// gitmsg/memo row surfaces alongside the local tiers.
 
-	return GetMemos(q)
+	return GetMemos(gitmsg.Workspace{RepoURL: workspaceURL, Today: ws.Today}, q)
 }
 
 // defaultVisibleTierURLs returns the repo_url set for the default merge:
 // current session(s) + personal + project + every inherited URL.
-func defaultVisibleTierURLs(workspaceURL, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
-	urls := repoURLsForTier(TierSession, workspaceURL, personalURL, inheritedURLs, sessionID, allSessions)
+func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
+	workspaceURL := ws.RepoURL
+	urls := repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, sessionID, allSessions)
 	if workspaceURL != "" {
 		urls = append(urls, workspaceURL)
 	}
@@ -89,7 +88,8 @@ func defaultVisibleTierURLs(workspaceURL, personalURL string, inheritedURLs []st
 }
 
 // repoURLsForTier returns the repo_url set for a single requested tier.
-func repoURLsForTier(t Tier, workspaceURL, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
+func repoURLsForTier(ws gitmsg.Workspace, t Tier, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
+	workspaceURL := ws.RepoURL
 	switch t {
 	case TierProject:
 		if workspaceURL == "" {
@@ -111,7 +111,7 @@ func repoURLsForTier(t Tier, workspaceURL, personalURL string, inheritedURLs []s
 	case TierSession:
 		var urls []string
 		if allSessions {
-			for _, p := range listSessionReposForWorkspace(workspaceURL) {
+			for _, p := range listSessionReposForWorkspace(ws) {
 				urls = append(urls, LocalRepoURL(p))
 			}
 			return urls

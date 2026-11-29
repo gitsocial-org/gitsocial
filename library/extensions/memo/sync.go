@@ -13,7 +13,7 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the memo branch.
-func SyncWorkspaceBatch(commits []git.Commit, _, repoURL, _ string) {
+func SyncWorkspaceBatch(_ gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
 	ProcessWorkspaceBatch(commits, repoURL, MemoBranch)
 }
 
@@ -46,14 +46,15 @@ func SyncTierRepoToCache(repoPath string) error {
 }
 
 // SyncAllTierReposToCache syncs the personal repo and each session repo of the workspace; the workspace tier arrives through the workspace sync.
-func SyncAllTierReposToCache(workdir string) error {
+func SyncAllTierReposToCache(ws gitmsg.Workspace) error {
+	workdir := ws.Dir
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		if err := SyncTierRepoToCache(path); err != nil {
 			log.Debug("memo personal sync failed", "path", path, "error", err)
 		}
 	}
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	for _, p := range listSessionReposForWorkspace(workspaceURL) {
+	for _, p := range listSessionReposForWorkspace(gitmsg.Workspace{RepoURL: workspaceURL}) {
 		if err := SyncTierRepoToCache(p); err != nil {
 			log.Debug("memo session sync failed", "path", p, "error", err)
 		}

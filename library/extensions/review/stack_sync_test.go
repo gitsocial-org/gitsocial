@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // commitFile writes a file on the current branch and commits it.
@@ -62,12 +63,12 @@ func TestSyncPRBranch_rebase(t *testing.T) {
 	setupTestDB(t)
 	dir, mainTip, featureTip := initDivergedPRRepo(t)
 
-	pr := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
 
-	synced := SyncPRBranch(dir, pr.Data.ID, "rebase")
+	synced := SyncPRBranch(gitmsg.ReadWorkspace(dir), pr.Data.ID, "rebase")
 	if !synced.Success {
 		t.Fatalf("SyncPRBranch() failed: %s", synced.Error.Message)
 	}
@@ -102,12 +103,12 @@ func TestSyncPRBranch_merge(t *testing.T) {
 	setupTestDB(t)
 	dir, mainTip, featureTip := initDivergedPRRepo(t)
 
-	pr := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
 
-	synced := SyncPRBranch(dir, pr.Data.ID, "merge")
+	synced := SyncPRBranch(gitmsg.ReadWorkspace(dir), pr.Data.ID, "merge")
 	if !synced.Success {
 		t.Fatalf("SyncPRBranch() failed: %s", synced.Error.Message)
 	}
@@ -130,18 +131,18 @@ func TestSyncPRBranch_errors(t *testing.T) {
 	setupTestDB(t)
 	dir, _, _ := initDivergedPRRepo(t)
 
-	if res := SyncPRBranch(dir, "#commit:aaaaaaaaaaaa", "rebase"); res.Success || res.Error.Code != "NOT_FOUND" {
+	if res := SyncPRBranch(gitmsg.ReadWorkspace(dir), "#commit:aaaaaaaaaaaa", "rebase"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("SyncPRBranch() on an unknown PR = %+v, want NOT_FOUND", res)
 	}
 
-	pr := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
-	if closed := ClosePR(dir, pr.Data.ID); !closed.Success {
+	if closed := ClosePR(gitmsg.ReadWorkspace(dir), pr.Data.ID); !closed.Success {
 		t.Fatalf("ClosePR() failed: %s", closed.Error.Message)
 	}
-	res := SyncPRBranch(dir, pr.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(dir), pr.Data.ID, "rebase")
 	if res.Success || res.Error.Code != "INVALID_STATE" {
 		t.Errorf("SyncPRBranch() on a closed PR = %+v, want INVALID_STATE", res)
 	}
@@ -163,11 +164,11 @@ func TestRebaseStack(t *testing.T) {
 	commitFile(t, dir, "main.txt", "main\n", "main moves on")
 	publish(t, dir, "main")
 
-	prA := CreatePR(dir, "Feature A", "", CreatePROptions{Base: "main", Head: "feature"})
+	prA := CreatePR(gitmsg.ReadWorkspace(dir), "Feature A", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !prA.Success {
 		t.Fatalf("CreatePR(A) failed: %s", prA.Error.Message)
 	}
-	prB := CreatePR(dir, "Feature B", "", CreatePROptions{
+	prB := CreatePR(gitmsg.ReadWorkspace(dir), "Feature B", "", CreatePROptions{
 		Base: "feature", Head: "feature2", DependsOn: []string{prA.Data.ID},
 	})
 	if !prB.Success {
@@ -175,10 +176,10 @@ func TestRebaseStack(t *testing.T) {
 	}
 
 	// Rebase A onto the advanced main, then carry the stack above it.
-	if synced := SyncPRBranch(dir, prA.Data.ID, "rebase"); !synced.Success {
+	if synced := SyncPRBranch(gitmsg.ReadWorkspace(dir), prA.Data.ID, "rebase"); !synced.Success {
 		t.Fatalf("SyncPRBranch(A) failed: %s", synced.Error.Message)
 	}
-	rebased := RebaseStack(dir, prA.Data.ID)
+	rebased := RebaseStack(gitmsg.ReadWorkspace(dir), prA.Data.ID)
 	if !rebased.Success {
 		t.Fatalf("RebaseStack() failed: %s", rebased.Error.Message)
 	}
@@ -211,11 +212,11 @@ func TestRetargetDependents_reportsFailure(t *testing.T) {
 	publish(t, dir, "feature2")
 	git.ExecGit(dir, []string{"checkout", "main"})
 
-	prA := CreatePR(dir, "Feature A", "", CreatePROptions{Base: "main", Head: "feature"})
+	prA := CreatePR(gitmsg.ReadWorkspace(dir), "Feature A", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !prA.Success {
 		t.Fatalf("CreatePR(A) failed: %s", prA.Error.Message)
 	}
-	prB := CreatePR(dir, "Feature B", "", CreatePROptions{
+	prB := CreatePR(gitmsg.ReadWorkspace(dir), "Feature B", "", CreatePROptions{
 		Base: "feature", Head: "feature2", DependsOn: []string{prA.Data.ID},
 	})
 	if !prB.Success {
@@ -232,7 +233,7 @@ func TestRetargetDependents_reportsFailure(t *testing.T) {
 	}
 	defer os.Remove(lock)
 
-	failures := retargetDependents(dir, prA.Data)
+	failures := retargetDependents(gitmsg.ReadWorkspace(dir), prA.Data)
 	if len(failures) != 1 {
 		t.Fatalf("retargetDependents returned %d failures, want 1", len(failures))
 	}
@@ -253,11 +254,11 @@ func TestRebaseStack_noDependents(t *testing.T) {
 	setupTestDB(t)
 	dir, _, _ := initDivergedPRRepo(t)
 
-	pr := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
-	res := RebaseStack(dir, pr.Data.ID)
+	res := RebaseStack(gitmsg.ReadWorkspace(dir), pr.Data.ID)
 	if res.Success || res.Error.Code != "NO_DEPENDENTS" {
 		t.Errorf("RebaseStack() = %+v, want NO_DEPENDENTS", res)
 	}
@@ -267,44 +268,44 @@ func TestComparePRVersions(t *testing.T) {
 	setupTestDB(t)
 	dir, _, _ := initDivergedPRRepo(t)
 
-	pr := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
 
-	single := GetPRVersions(pr.Data.ID, "")
+	single := GetPRVersions(gitmsg.Workspace{}, pr.Data.ID)
 	if !single.Success || len(single.Data) != 1 {
 		t.Fatalf("GetPRVersions() = %+v, want one version", single)
 	}
-	if res := ComparePRVersions(dir, t.TempDir(), pr.Data.ID, 0, 1); res.Success || res.Error.Code != "INVALID_VERSION" {
+	if res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, 0, 1); res.Success || res.Error.Code != "INVALID_VERSION" {
 		t.Errorf("ComparePRVersions() out of range = %+v, want INVALID_VERSION", res)
 	}
 
 	// A second version with new head commits, so the comparison has code to show.
-	if synced := SyncPRBranch(dir, pr.Data.ID, "rebase"); !synced.Success {
+	if synced := SyncPRBranch(gitmsg.ReadWorkspace(dir), pr.Data.ID, "rebase"); !synced.Success {
 		t.Fatalf("SyncPRBranch() failed: %s", synced.Error.Message)
 	}
 	git.ExecGit(dir, []string{"checkout", "feature"})
 	commitFile(t, dir, "feature.txt", "one\ntwo\n", "feature two")
 	publish(t, dir, "feature")
 	git.ExecGit(dir, []string{"checkout", "main"})
-	if updated := UpdatePRTips(dir, pr.Data.ID); !updated.Success {
+	if updated := UpdatePRTips(gitmsg.ReadWorkspace(dir), pr.Data.ID); !updated.Success {
 		t.Fatalf("UpdatePRTips() failed: %s", updated.Error.Message)
 	}
 
-	versions := GetPRVersions(pr.Data.ID, "")
+	versions := GetPRVersions(gitmsg.Workspace{}, pr.Data.ID)
 	if !versions.Success || len(versions.Data) < 2 {
 		t.Fatalf("GetPRVersions() = %d versions, want at least 2", len(versions.Data))
 	}
 	last := len(versions.Data) - 1
-	diff := ComparePRVersions(dir, t.TempDir(), pr.Data.ID, 0, last)
+	diff := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, 0, last)
 	if !diff.Success {
 		t.Fatalf("ComparePRVersions() failed: %s", diff.Error.Message)
 	}
 	if !strings.Contains(diff.Data, "feature two") {
 		t.Errorf("range-diff omitted the new commit:\n%s", diff.Data)
 	}
-	if same := ComparePRVersions(dir, t.TempDir(), pr.Data.ID, last, last); !same.Success || same.Data != "" {
+	if same := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, last, last); !same.Success || same.Data != "" {
 		t.Errorf("ComparePRVersions() of a version with itself = %+v, want an empty diff", same)
 	}
 }

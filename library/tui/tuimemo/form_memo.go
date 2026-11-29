@@ -155,7 +155,7 @@ func (f *memoForm) submitEdit() tea.Cmd {
 			Body:    &body,
 			Labels:  &labels,
 		}
-		res := memo.EditMemo(workdir, memoID, opts)
+		res := memo.EditMemo(gitmsg.ReadWorkspace(workdir), memoID, opts)
 		if !res.Success {
 			return memoEditedMsg{Err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -176,7 +176,7 @@ func (f *memoForm) submitCreate() tea.Cmd {
 		if tier == "" {
 			tier = memo.TierSession
 		}
-		res := memo.CreateMemo(workdir, subject, data.Body, memo.CreateMemoOptions{
+		res := memo.CreateMemo(gitmsg.ReadWorkspace(workdir), subject, data.Body, memo.CreateMemoOptions{
 			Tier:   tier,
 			Labels: data.Labels,
 		})
@@ -202,8 +202,7 @@ func (v *memoFormView) Activate(state *tuicore.State) tea.Cmd {
 	if memoID == "" {
 		return nil
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(v.workdir)
-	res := memo.GetSingleMemo(memoID, workspaceURL, memo.ListInherits(v.workdir))
+	res := memo.GetSingleMemo(gitmsg.ReadWorkspace(v.workdir), memoID, memo.ListInherits(gitmsg.ReadWorkspace(v.workdir)))
 	if !res.Success {
 		v.DetachForm()
 		return nil

@@ -6,21 +6,22 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // TestCloseIssue_retracted asserts RETRACTED when the issue was retracted before the close ran.
 func TestCloseIssue_retracted(t *testing.T) {
 	workdir := initWorkspace(t)
 
-	created := CreateIssue(workdir, "Crash on startup", "", CreateIssueOptions{})
+	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Crash on startup", "", CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
-	if res := RetractIssue(workdir, created.Data.ID); !res.Success {
+	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID); !res.Success {
 		t.Fatalf("RetractIssue: %s", res.Error.Message)
 	}
 
-	res := CloseIssue(workdir, created.Data.ID)
+	res := CloseIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 	if res.Success || res.Error.Code != "RETRACTED" {
 		t.Errorf("CloseIssue() on a retracted issue = %+v, want RETRACTED", res)
 	}
@@ -30,15 +31,15 @@ func TestCloseIssue_retracted(t *testing.T) {
 func TestCreateMilestone_duplicate(t *testing.T) {
 	workdir := initWorkspace(t)
 
-	if res := CreateMilestone(workdir, "v1.0", "", CreateMilestoneOptions{}); !res.Success {
+	if res := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v1.0", "", CreateMilestoneOptions{}); !res.Success {
 		t.Fatalf("CreateMilestone: %s", res.Error.Message)
 	}
-	res := CreateMilestone(workdir, "v1.0", "again", CreateMilestoneOptions{})
+	res := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v1.0", "again", CreateMilestoneOptions{})
 	if res.Success || res.Error.Code != "DUPLICATE" {
 		t.Errorf("CreateMilestone() with a taken title = %+v, want DUPLICATE", res)
 	}
 
-	allowed := CreateMilestone(workdir, "v1.0", "again", CreateMilestoneOptions{AllowDuplicate: true})
+	allowed := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v1.0", "again", CreateMilestoneOptions{AllowDuplicate: true})
 	if !allowed.Success {
 		t.Errorf("CreateMilestone() with AllowDuplicate = %+v, want success", allowed)
 	}
@@ -48,11 +49,11 @@ func TestCreateMilestone_duplicate(t *testing.T) {
 func TestUpdateIssue_linksFailed(t *testing.T) {
 	workdir := initWorkspace(t)
 
-	blocked := CreateIssue(workdir, "Ship the parser", "", CreateIssueOptions{})
+	blocked := CreateIssue(gitmsg.ReadWorkspace(workdir), "Ship the parser", "", CreateIssueOptions{})
 	if !blocked.Success {
 		t.Fatalf("CreateIssue: %s", blocked.Error.Message)
 	}
-	created := CreateIssue(workdir, "Crash on startup", "", CreateIssueOptions{Blocks: []string{blocked.Data.ID}})
+	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Crash on startup", "", CreateIssueOptions{Blocks: []string{blocked.Data.ID}})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
@@ -66,7 +67,7 @@ func TestUpdateIssue_linksFailed(t *testing.T) {
 	}
 
 	subject := "Crash on empty config"
-	res := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Subject: &subject})
+	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Subject: &subject})
 	if res.Success || res.Error.Code != "LINKS_FAILED" {
 		t.Errorf("UpdateIssue() without the link table = %+v, want LINKS_FAILED", res)
 	}

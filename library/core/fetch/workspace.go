@@ -21,11 +21,11 @@ const noWalkLimit = 500
 const homeMarker = "home\x00"
 
 // WorkspaceSyncFunc processes pre-fetched workspace commits for one extension, which resolves its own branch.
-type WorkspaceSyncFunc func(commits []git.Commit, workdir, repoURL, defaultBranch string)
+type WorkspaceSyncFunc func(ws gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string)
 
 // workspaceSyncContext bundles the resolved state of one sync: the gate string, the branches, and the last tips of the stable branches on the fast path.
 type workspaceSyncContext struct {
-	workdir       string
+	ws            gitmsg.Workspace
 	repoURL       string
 	defaultBranch string
 	procs         []WorkspaceSyncFunc
@@ -37,10 +37,11 @@ type workspaceSyncContext struct {
 }
 
 // resolveWorkspaceSyncContext gathers the per-sync state, or returns nil when the walked refs match the last full sync.
-func resolveWorkspaceSyncContext(workdir string, procs []WorkspaceSyncFunc) (*workspaceSyncContext, error) {
+func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (*workspaceSyncContext, error) {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	// A failed listing stops the sync: with no branches, the finalize would mark each row stale.
-	combinedTip, err := listHomeRefs(workdir)
+	combinedTip, err := listHomeRefs(ws)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +55,7 @@ func resolveWorkspaceSyncContext(workdir string, procs []WorkspaceSyncFunc) (*wo
 
 	stable, code := parseHomeRefs(combinedTip)
 	ctx := &workspaceSyncContext{
-		workdir:       workdir,
+		ws:            ws,
 		repoURL:       repoURL,
 		defaultBranch: "main",
 		procs:         procs,
@@ -69,7 +70,7 @@ func resolveWorkspaceSyncContext(workdir string, procs []WorkspaceSyncFunc) (*wo
 	// The fast path needs a tip that this sync wrote and a cache that still has its rows.
 	if lastGate, ok := strings.CutPrefix(persisted, homeMarker); ok {
 		if meta, merr := cache.GetRepositoryFetchMeta(repoURL); merr == nil && meta.HasCommits {
-			ctx.since = stableSince(workdir, lastGate, stable)
+			ctx.since = stableSince(ws, lastGate, stable)
 		}
 	}
 	return ctx, nil
@@ -111,35 +112,36 @@ func processCommitBatch(ctx *workspaceSyncContext, commits []git.Commit) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			proc(commits, ctx.workdir, ctx.repoURL, ctx.defaultBranch)
+			proc(ctx.ws, commits, ctx.repoURL, ctx.defaultBranch)
 		}()
 	}
 	wg.Wait()
 }
 
 // SyncWorkspace brings the cache to the state of the workspace refs, then runs the identity backfill.
-func SyncWorkspace(workdir string, procs []WorkspaceSyncFunc) error {
-	if err := SyncWorkspaceContinue(workdir, procs, nil); err != nil {
+func SyncWorkspace(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) error {
+	if err := SyncWorkspaceContinue(ws, procs, nil); err != nil {
 		return err
 	}
-	BackfillWorkspaceIdentity(workdir)
+	BackfillWorkspaceIdentity(ws)
 	return nil
 }
 
 // SyncWorkspaceLocal runs the sync without the network identity backfill and reports whether the refs had changed.
-func SyncWorkspaceLocal(workdir string, procs []WorkspaceSyncFunc) (bool, error) {
-	ran, _, err := syncWorkspaceHomes(workdir, procs, 0, nil)
+func SyncWorkspaceLocal(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) (bool, error) {
+	ran, _, err := syncWorkspaceHomes(ws, procs, 0, nil)
 	return ran, err
 }
 
 // BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.
-func BackfillWorkspaceIdentity(workdir string) {
+func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
+	workdir := ws.Dir
 	backfillRepoSignerKeys(workdir, gitmsg.ResolveRepoURL(workdir))
 }
 
 // SyncWorkspaceQuick processes the most recent quickPassLimit missing commits of each branch and returns, for callers that need a view to render.
-func SyncWorkspaceQuick(workdir string, procs []WorkspaceSyncFunc) error {
-	_, _, err := syncWorkspaceHomes(workdir, procs, quickPassLimit, nil)
+func SyncWorkspaceQuick(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) error {
+	_, _, err := syncWorkspaceHomes(ws, procs, quickPassLimit, nil)
 	return err
 }
 
@@ -150,22 +152,22 @@ type SyncProgress struct {
 }
 
 // SyncWorkspaceContinue processes every missing commit in chunks, calling onProgress after each one, and finalizes the sync.
-func SyncWorkspaceContinue(workdir string, procs []WorkspaceSyncFunc, onProgress func(SyncProgress)) error {
-	_, _, err := syncWorkspaceHomes(workdir, procs, 0, onProgress)
+func SyncWorkspaceContinue(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, onProgress func(SyncProgress)) error {
+	_, _, err := syncWorkspaceHomes(ws, procs, 0, onProgress)
 	return err
 }
 
 // syncWorkspaceHomes inserts each commit that has no row under its home branch and reports whether it ran and how many it inserted; a limit makes it the quick pass, with no finalize.
-func syncWorkspaceHomes(workdir string, procs []WorkspaceSyncFunc, limit int, onProgress func(SyncProgress)) (bool, int, error) {
-	ctx, err := resolveWorkspaceSyncContext(workdir, procs)
+func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit int, onProgress func(SyncProgress)) (bool, int, error) {
+	ctx, err := resolveWorkspaceSyncContext(ws, procs)
 	if err != nil || ctx == nil {
 		return false, 0, err
 	}
-	lists, err := stableHashes(ctx.workdir, ctx.stable, ctx.since, limit)
+	lists, err := stableHashes(ctx.ws, ctx.stable, ctx.since, limit)
 	if err != nil {
 		return true, 0, err
 	}
-	ordered, codeLists, err := codeHomes(ctx.workdir, ctx.stable, ctx.code)
+	ordered, codeLists, err := codeHomes(ctx.ws, ctx.stable, ctx.code)
 	if err != nil {
 		return true, 0, err
 	}
@@ -190,7 +192,7 @@ func syncWorkspaceHomes(workdir string, procs []WorkspaceSyncFunc, limit int, on
 		}
 	}
 	for start := 0; start < len(byHash); start += noWalkLimit {
-		read, rerr := git.GetCommits(ctx.workdir, &git.GetCommitsOptions{Hashes: byHash[start:min(start+noWalkLimit, len(byHash))]})
+		read, rerr := git.GetCommits(ctx.ws.Dir, &git.GetCommitsOptions{Hashes: byHash[start:min(start+noWalkLimit, len(byHash))]})
 		if rerr != nil {
 			log.Debug("workspace sync read failed", "error", rerr)
 		}
@@ -222,7 +224,7 @@ func walkHomeCommits(ctx *workspaceSyncContext, branches []homeBranch, i int, mi
 	} else {
 		limit = 0
 	}
-	walked, err := git.GetCommits(ctx.workdir, &git.GetCommitsOptions{
+	walked, err := git.GetCommits(ctx.ws.Dir, &git.GetCommitsOptions{
 		Branch: branch.refs[0], IncludeRefs: branch.refs[1:], Exclude: exclude, Limit: limit,
 	})
 	if err != nil {
@@ -268,7 +270,7 @@ func finalizeWorkspaceSync(ctx *workspaceSyncContext, branches []homeBranch, lis
 		}
 	}
 	// A ref that moved during the sync has rows this home map does not know; the next sync finalizes.
-	if now, err := listHomeRefs(ctx.workdir); err != nil || now != ctx.combinedTip {
+	if now, err := listHomeRefs(ctx.ws); err != nil || now != ctx.combinedTip {
 		return
 	}
 	// On the fast path a stable branch only grew, so its rows stay live and are not read.

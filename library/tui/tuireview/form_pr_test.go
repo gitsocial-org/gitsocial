@@ -49,7 +49,7 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	workspace := formTestRepo(t, "https://forge.example/team/app.git")
 	fork := formTestRepo(t, "https://forge.example/fork/app.git")
 	forkURL := gitmsg.ResolveRepoURL(fork)
-	created := review.CreatePR(fork, "Fork work", "", review.CreatePROptions{
+	created := review.CreatePR(gitmsg.ReadWorkspace(fork), "Fork work", "", review.CreatePROptions{
 		Base: gitmsg.ResolveRepoURL(workspace) + "#branch:main", BaseTip: "abcdef012345",
 		Head: "feature", HeadTip: "0123456789ab",
 	})

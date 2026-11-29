@@ -24,7 +24,8 @@ const ForkCodeRefPrefix = "refs/fork/"
 
 // FetchForks fetches all gitmsg branches from registered forks concurrently, and the code branches that heads names per fork,
 // processing commits through all registered extension processors.
-func FetchForks(workdir, cacheDir string, processors []CommitProcessor, heads map[string][]string) Stats {
+func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcessor, heads map[string][]string) Stats {
+	workdir := ws.Dir
 	addresses := gitmsg.ForkAddresses(workdir)
 	if len(addresses) == 0 {
 		return Stats{}
@@ -35,7 +36,7 @@ func FetchForks(workdir, cacheDir string, processors []CommitProcessor, heads ma
 	if err != nil {
 		return Stats{Repositories: len(forks), Errors: []Error{{Repository: wsURL, Error: err.Error()}}}
 	}
-	stats, missingObject := fetchForksInto(workdir, forkDir, forks, addresses, processors, heads)
+	stats, missingObject := fetchForksInto(ws, forkDir, forks, addresses, processors, heads)
 	if !missingObject {
 		return stats
 	}
@@ -47,13 +48,14 @@ func FetchForks(workdir, cacheDir string, processors []CommitProcessor, heads ma
 		log.Debug("fork repo repair failed", "dir", forkDir, "error", repairErr)
 		return stats
 	}
-	stats, _ = fetchForksInto(workdir, repaired, forks, addresses, processors, heads)
+	stats, _ = fetchForksInto(ws, repaired, forks, addresses, processors, heads)
 	return stats
 }
 
 // fetchForksInto fetches every fork into one bare repo, reporting whether any
 // failure named a missing or bad object.
-func fetchForksInto(workdir, forkDir string, forks []string, addresses map[string]string, processors []CommitProcessor, heads map[string][]string) (Stats, bool) {
+func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, addresses map[string]string, processors []CommitProcessor, heads map[string][]string) (Stats, bool) {
+	workdir := ws.Dir
 	stats := Stats{Repositories: len(forks)}
 	missingObject := false
 	// A head fetch negotiates against the borrowed workspace objects, so it brings only the commits the workspace lacks.

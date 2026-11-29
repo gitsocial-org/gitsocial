@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -136,7 +137,7 @@ func (f *postForm) Submit() tea.Cmd {
 			if body == "" {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("post cannot be empty")}
 			}
-			res := social.CreatePost(workdir, body, &social.CreatePostOptions{Labels: data.Labels})
+			res := social.CreatePost(gitmsg.ReadWorkspace(workdir), body, &social.CreatePostOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -145,7 +146,7 @@ func (f *postForm) Submit() tea.Cmd {
 			if body == "" {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("comment cannot be empty")}
 			}
-			res := social.CreateComment(workdir, targetID, body, &social.CreateCommentOptions{Labels: data.Labels})
+			res := social.CreateComment(gitmsg.ReadWorkspace(workdir), targetID, body, &social.CreateCommentOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -153,13 +154,13 @@ func (f *postForm) Submit() tea.Cmd {
 		case postFormQuote:
 			// Empty body in quote mode collapses to a plain repost (current convention).
 			if body == "" {
-				res := social.CreateRepost(workdir, targetID, &social.CreateRepostOptions{Labels: data.Labels})
+				res := social.CreateRepost(gitmsg.ReadWorkspace(workdir), targetID, &social.CreateRepostOptions{Labels: data.Labels})
 				if !res.Success {
 					return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 				}
 				return postSubmittedMsg{Mode: mode, Post: res.Data, TargetID: targetID}
 			}
-			res := social.CreateQuote(workdir, targetID, body, &social.CreateQuoteOptions{Labels: data.Labels})
+			res := social.CreateQuote(gitmsg.ReadWorkspace(workdir), targetID, body, &social.CreateQuoteOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -169,7 +170,7 @@ func (f *postForm) Submit() tea.Cmd {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("post cannot be empty")}
 			}
 			labels := data.Labels
-			res := social.EditPost(workdir, targetID, body, &social.EditPostOptions{Labels: &labels})
+			res := social.EditPost(gitmsg.ReadWorkspace(workdir), targetID, body, &social.EditPostOptions{Labels: &labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -207,7 +208,7 @@ func (v *postFormView) Activate(state *tuicore.State) tea.Cmd {
 	var prefill postFormData
 	if mode == postFormEdit && targetID != "" {
 		// Prefill from the existing post.
-		res := social.GetPosts(v.workdir, "post:"+targetID, nil)
+		res := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+targetID, nil)
 		if res.Success && len(res.Data) > 0 {
 			p := res.Data[0]
 			prefill = postFormData{

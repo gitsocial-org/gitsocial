@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -134,7 +135,7 @@ func (v *listPickerView) Activate(state *tuicore.State) tea.Cmd {
 func (v *listPickerView) loadLists() tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.GetLists(workdir)
+		result := social.GetLists(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			return ListsLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -338,7 +339,7 @@ func (v *listPickerView) handleRepoAdded(_ repoAddedMsg, _ *tuicore.State) tea.C
 func (v *listPickerView) createList(id, name string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.CreateList(workdir, id, name)
+		result := social.CreateList(gitmsg.ReadWorkspace(workdir), id, name)
 		if !result.Success {
 			return listCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -350,7 +351,7 @@ func (v *listPickerView) createList(id, name string) tea.Cmd {
 func (v *listPickerView) deleteList(id string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.DeleteList(workdir, id)
+		result := social.DeleteList(gitmsg.ReadWorkspace(workdir), id)
 		if !result.Success {
 			return listDeletedMsg{ListID: id, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -363,7 +364,7 @@ func (v *listPickerView) addRepoToList(listID, listName string) tea.Cmd {
 	workdir := v.workdir
 	repoURL := v.followRepoURL
 	return func() tea.Msg {
-		result := social.AddRepositoryToList(workdir, listID, repoURL, "", false)
+		result := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, "", false)
 		if !result.Success {
 			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

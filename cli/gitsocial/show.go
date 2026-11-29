@@ -105,7 +105,7 @@ func ambiguousHashes(hits []cache.ExtensionHit) (string, string) {
 func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit cache.ExtensionHit) (bool, error) {
 	switch hit.Extension {
 	case "review":
-		res := review.GetPRDetail(protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch), review.TrustedRepositories(cfg.WorkDir))
+		res := review.GetPRDetail(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch))
 		if !res.Success {
 			return false, nil
 		}
@@ -129,7 +129,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 		printReleaseDetails(cmd.OutOrStdout(), rel)
 		return true, nil
 	case "social":
-		item, err := social.GetSocialItem(hit.RepoURL, hit.Hash, hit.Branch, workspaceURL)
+		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: workspaceURL}, hit.RepoURL, hit.Hash, hit.Branch)
 		if err != nil {
 			return false, nil
 		}
@@ -145,7 +145,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 
 // showReview displays a pull request if the ref matches.
 func showReview(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
-	prResult := review.GetPRDetail(ref, review.TrustedRepositories(cfg.WorkDir))
+	prResult := review.GetPRDetail(gitmsg.ReadWorkspace(cfg.WorkDir), ref)
 	if !prResult.Success {
 		return false, nil
 	}
@@ -186,7 +186,7 @@ func showRelease(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
 
 // showSocial displays a social post if the ref matches.
 func showSocial(cmd *cobra.Command, cfg *Config, ref, workspaceURL string) (bool, error) {
-	item, err := social.GetSocialItemByRef(ref, workspaceURL)
+	item, err := social.GetSocialItemByRef(gitmsg.Workspace{RepoURL: workspaceURL}, ref)
 	if err != nil {
 		return false, nil
 	}

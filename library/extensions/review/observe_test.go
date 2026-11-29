@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -29,7 +30,7 @@ func TestRefreshOpenPRBranches_DetectsAdvance(t *testing.T) {
 		t.Fatalf("WriteRef origin/feature v1: %v", err)
 	}
 
-	created := CreatePR(dir, "subj", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "subj", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -44,7 +45,7 @@ func TestRefreshOpenPRBranches_DetectsAdvance(t *testing.T) {
 		t.Fatalf("WriteRef origin/feature v2: %v", err)
 	}
 
-	if err := refreshOpenPRBranches(dir); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(dir)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
@@ -75,7 +76,7 @@ func TestRefreshOpenPRBranches_DetectsDeletion(t *testing.T) {
 	if err := git.WriteRef(dir, "refs/remotes/origin/doomed", tip); err != nil {
 		t.Fatalf("WriteRef origin/doomed: %v", err)
 	}
-	created := CreatePR(dir, "subj", "", CreatePROptions{Base: "main", Head: "doomed"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "subj", "", CreatePROptions{Base: "main", Head: "doomed"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -83,7 +84,7 @@ func TestRefreshOpenPRBranches_DetectsDeletion(t *testing.T) {
 		t.Fatalf("update-ref -d origin/doomed: %v", err)
 	}
 
-	if err := refreshOpenPRBranches(dir); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(dir)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
@@ -115,12 +116,12 @@ func TestObserveLivePR_branchHeadCommitBase(t *testing.T) {
 		t.Fatalf("ReadRef main: %v", err)
 	}
 
-	created := CreatePR(dir, "onto a commit", "", CreatePROptions{Base: "#commit:" + mainTip[:12], Head: "live-head"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "onto a commit", "", CreatePROptions{Base: "#commit:" + mainTip[:12], Head: "live-head"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 
-	obs := ObserveLivePR(dir, created.Data)
+	obs := ObserveLivePR(gitmsg.ReadWorkspace(dir), created.Data)
 	if obs == nil {
 		t.Fatalf("ObserveLivePR() = nil for a branch head on a commit base")
 	}
@@ -142,7 +143,7 @@ func TestNotifications_HeadAdvancedFiresForAuthor(t *testing.T) {
 	if err := git.WriteRef(dir, "refs/remotes/origin/feature-adv", v1Tip); err != nil {
 		t.Fatalf("WriteRef: %v", err)
 	}
-	created := CreatePR(dir, "subj", "", CreatePROptions{Base: "main", Head: "feature-adv"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "subj", "", CreatePROptions{Base: "main", Head: "feature-adv"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -155,12 +156,12 @@ func TestNotifications_HeadAdvancedFiresForAuthor(t *testing.T) {
 	if err := git.WriteRef(dir, "refs/remotes/origin/feature-adv", v2Hash); err != nil {
 		t.Fatalf("WriteRef v2: %v", err)
 	}
-	if err := refreshOpenPRBranches(dir); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(dir)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
 	prov := &reviewNotificationProvider{}
-	notifs, err := prov.GetNotifications(dir, notifications.Filter{})
+	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -186,7 +187,7 @@ func TestNotifications_HeadAdvancedClearsAfterUpdate(t *testing.T) {
 	if err := git.WriteRef(dir, "refs/remotes/origin/feature-clear", v1Tip); err != nil {
 		t.Fatalf("WriteRef: %v", err)
 	}
-	created := CreatePR(dir, "subj", "", CreatePROptions{Base: "main", Head: "feature-clear"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "subj", "", CreatePROptions{Base: "main", Head: "feature-clear"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -197,18 +198,18 @@ func TestNotifications_HeadAdvancedClearsAfterUpdate(t *testing.T) {
 	if err := git.WriteRef(dir, "refs/remotes/origin/feature-clear", v2Hash); err != nil {
 		t.Fatalf("WriteRef v2: %v", err)
 	}
-	if err := refreshOpenPRBranches(dir); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(dir)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
 	// Update PR tips so the stored head-tip catches up to origin.
-	upd := UpdatePRTips(dir, created.Data.ID)
+	upd := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if !upd.Success {
 		t.Fatalf("UpdatePRTips: %s", upd.Error.Message)
 	}
 
 	prov := &reviewNotificationProvider{}
-	notifs, err := prov.GetNotifications(dir, notifications.Filter{})
+	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}

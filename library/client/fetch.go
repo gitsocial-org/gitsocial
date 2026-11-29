@@ -23,8 +23,8 @@ type FetchOptions struct {
 }
 
 // Fetch runs the one sequence: subscribed repositories, registered forks, the workspace, then the memo tiers; the caller delivers the new events with Deliver.
-func Fetch(workdir, cacheDir string, opts FetchOptions) (fetch.Result, fetch.Stats) {
-	result := social.Fetch(workdir, cacheDir, &social.FetchOptions{
+func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (fetch.Result, fetch.Stats) {
+	result := social.Fetch(ws, cacheDir, &social.FetchOptions{
 		ListID:           opts.ListID,
 		Parallel:         opts.Parallel,
 		FetchAllBranches: opts.FetchAllBranches,
@@ -33,26 +33,26 @@ func Fetch(workdir, cacheDir string, opts FetchOptions) (fetch.Result, fetch.Sta
 		WorkspaceSyncs:   workspaceSyncs(),
 		OnProgress:       opts.OnProgress,
 	})
-	forkStats := FetchForks(workdir, cacheDir)
-	if err := SyncWorkspace(workdir); err != nil {
+	forkStats := FetchForks(ws, cacheDir)
+	if err := SyncWorkspace(ws); err != nil {
 		log.Debug("workspace sync failed", "error", err)
 	}
-	if err := memo.SyncAllTierReposToCache(workdir); err != nil {
+	if err := memo.SyncAllTierReposToCache(ws); err != nil {
 		log.Debug("memo tier sync failed", "error", err)
 	}
 	return result, forkStats
 }
 
 // FetchRepository fetches one repository's history with every processor and hook.
-func FetchRepository(cacheDir, repoURL, branch, workspaceURL string) fetch.Result {
-	res := fetch.FetchRepository(cacheDir, repoURL, branch, workspaceURL, processors(), hooks())
+func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string) fetch.Result {
+	res := fetch.FetchRepository(ws, cacheDir, repoURL, branch, processors(), hooks())
 	recountSocialInteractions()
 	return res
 }
 
 // FetchRepositoryRange fetches one repository inside a date window, for pagination.
-func FetchRepositoryRange(cacheDir, repoURL, branch, since, before, workspaceURL string) fetch.Result {
-	res := fetch.FetchRepositoryRange(cacheDir, repoURL, branch, since, before, workspaceURL, processors(), hooks())
+func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since, before string) fetch.Result {
+	res := fetch.FetchRepositoryRange(ws, cacheDir, repoURL, branch, since, before, processors(), hooks())
 	recountSocialInteractions()
 	return res
 }
@@ -61,27 +61,27 @@ func FetchRepositoryRange(cacheDir, repoURL, branch, since, before, workspaceURL
 // backfills any extension items row dedup missed. They are paired in one call:
 // dedup skips a fork commit already in core_commits, so its extension row would
 // never be written.
-func FetchForks(workdir, cacheDir string) fetch.Stats {
+func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 	procs := processors()
-	stats := fetch.FetchForks(workdir, cacheDir, procs, review.OpenForkHeads(workdir))
-	fetch.BackfillExtensionItems(backfillRepos(workdir), backfillSpecs(), procs)
+	stats := fetch.FetchForks(ws, cacheDir, procs, review.OpenForkHeads(ws))
+	fetch.BackfillExtensionItems(backfillRepos(ws), backfillSpecs(), procs)
 	// Link any just-fetched fork edits to their canonicals so proposals attach.
 	_, _ = cache.ReconcileVersions()
 	// A pull request first seen in this pass gets its head now, so the next push can publish it.
-	review.FetchMissingForkHeads(workdir, cacheDir)
+	review.FetchMissingForkHeads(ws, cacheDir)
 	return stats
 }
 
 // SyncWorkspace ingests the workspace into the cache and returns when it is current.
-func SyncWorkspace(workdir string) error {
-	err := fetch.SyncWorkspace(workdir, workspaceSyncs())
+func SyncWorkspace(ws gitmsg.Workspace) error {
+	err := fetch.SyncWorkspace(ws, workspaceSyncs())
 	recountSocialInteractions()
 	return err
 }
 
 // SyncWorkspaceLocal ingests the workspace without the network identity backfill.
-func SyncWorkspaceLocal(workdir string) (bool, error) {
-	changed, err := fetch.SyncWorkspaceLocal(workdir, workspaceSyncs())
+func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
+	changed, err := fetch.SyncWorkspaceLocal(ws, workspaceSyncs())
 	if changed {
 		recountSocialInteractions()
 	}
@@ -89,13 +89,13 @@ func SyncWorkspaceLocal(workdir string) (bool, error) {
 }
 
 // SyncWorkspaceQuick ingests the most recent workspace commits and returns.
-func SyncWorkspaceQuick(workdir string) error {
-	return fetch.SyncWorkspaceQuick(workdir, workspaceSyncs())
+func SyncWorkspaceQuick(ws gitmsg.Workspace) error {
+	return fetch.SyncWorkspaceQuick(ws, workspaceSyncs())
 }
 
 // SyncWorkspaceContinue ingests the commits older than the quick pass, reporting progress per chunk.
-func SyncWorkspaceContinue(workdir string, onProgress func(fetch.SyncProgress)) error {
-	err := fetch.SyncWorkspaceContinue(workdir, workspaceSyncs(), onProgress)
+func SyncWorkspaceContinue(ws gitmsg.Workspace, onProgress func(fetch.SyncProgress)) error {
+	err := fetch.SyncWorkspaceContinue(ws, workspaceSyncs(), onProgress)
 	recountSocialInteractions()
 	return err
 }
@@ -110,20 +110,20 @@ func recountSocialInteractions() {
 }
 
 // SyncWorkspaceOrigin refreshes the workspace from its own origin and ingests its commits.
-func SyncWorkspaceOrigin(workdir string, opts *fetch.Options) (string, fetch.Stats) {
+func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (string, fetch.Stats) {
 	withSyncs := fetch.Options{}
 	if opts != nil {
 		withSyncs = *opts
 	}
 	withSyncs.WorkspaceSyncs = workspaceSyncs()
-	originURL, stats := fetch.SyncWorkspaceOrigin(workdir, &withSyncs, hooks())
+	originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	recountSocialInteractions()
 	return originURL, stats
 }
 
 // BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.
-func BackfillWorkspaceIdentity(workdir string) {
-	fetch.BackfillWorkspaceIdentity(workdir)
+func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
+	fetch.BackfillWorkspaceIdentity(ws)
 }
 
 // processors returns every extension's commit processors plus the notification ones.
@@ -169,10 +169,11 @@ func backfillSpecs() []fetch.ExtBackfillSpec {
 
 // backfillRepos returns the workspace URL plus every registered fork URL, the
 // set whose cached commits may carry an orphaned extension row.
-func backfillRepos(workdir string) []string {
+func backfillRepos(ws gitmsg.Workspace) []string {
+	workdir := ws.Dir
 	repos := make([]string, 0, 8)
-	if ws := gitmsg.ResolveRepoURL(workdir); ws != "" {
-		repos = append(repos, ws)
+	if repoURL := gitmsg.ResolveRepoURL(workdir); repoURL != "" {
+		repos = append(repos, repoURL)
 	}
 	return append(repos, gitmsg.GetForks(workdir)...)
 }

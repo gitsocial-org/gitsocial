@@ -15,13 +15,14 @@ import (
 )
 
 // openForkPulls returns the open pull requests of the registered forks whose base is this repository, the set pr list shows.
-func openForkPulls(workdir string) ([]PullRequest, error) {
+func openForkPulls(ws gitmsg.Workspace) ([]PullRequest, error) {
+	workdir := ws.Dir
 	wsURL := gitmsg.ResolveRepoURL(workdir)
 	forks := gitmsg.GetForks(workdir)
 	if wsURL == "" || len(forks) == 0 {
 		return nil, nil
 	}
-	res := GetPullRequestsWithForks(wsURL, gitmsg.GetExtBranch(workdir, "review"), forks, []string{string(PRStateOpen)}, "", 0)
+	res := GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), gitmsg.GetExtBranch(workdir, "review"), []string{string(PRStateOpen)}, "", 0)
 	if !res.Success {
 		return nil, fmt.Errorf("list fork pull requests: %s", res.Error.Message)
 	}
@@ -57,8 +58,8 @@ func forkHeadSHA(forkDir, forkURL, branch string) string {
 }
 
 // OpenForkHeads returns the head branches of the open fork pull requests per fork, the code branches the fork fetch adds.
-func OpenForkHeads(workdir string) map[string][]string {
-	pulls, err := openForkPulls(workdir)
+func OpenForkHeads(ws gitmsg.Workspace) map[string][]string {
+	pulls, err := openForkPulls(ws)
 	if err != nil {
 		log.Debug("open fork heads", "error", err)
 		return nil
@@ -73,8 +74,9 @@ func OpenForkHeads(workdir string) map[string][]string {
 }
 
 // FetchMissingForkHeads fetches the head of each open fork pull request that the fork repository does not have yet, one fetch per fork.
-func FetchMissingForkHeads(workdir, cacheDir string) {
-	pulls, err := openForkPulls(workdir)
+func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
+	workdir := ws.Dir
+	pulls, err := openForkPulls(ws)
 	if err != nil || len(pulls) == 0 {
 		return
 	}
@@ -104,8 +106,9 @@ func FetchMissingForkHeads(workdir, cacheDir string) {
 }
 
 // OpenForkPulls returns the open fork pull requests for the site: the fork, the fork repository, the fetched head and the review commits in version order.
-func OpenForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
-	pulls, err := openForkPulls(workdir)
+func OpenForkPulls(ws gitmsg.Workspace, cacheDir string) ([]site.ForkPull, error) {
+	workdir := ws.Dir
+	pulls, err := openForkPulls(ws)
 	if err != nil || len(pulls) == 0 {
 		return nil, err
 	}
@@ -116,7 +119,7 @@ func OpenForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
 	}
 	out := make([]site.ForkPull, 0, len(pulls))
 	for _, pr := range pulls {
-		versions := GetPRVersions(pr.ID, wsURL)
+		versions := GetPRVersions(gitmsg.Workspace{RepoURL: wsURL}, pr.ID)
 		if !versions.Success {
 			return nil, fmt.Errorf("versions of %s: %s", pr.ID, versions.Error.Message)
 		}

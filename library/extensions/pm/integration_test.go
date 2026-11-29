@@ -54,7 +54,7 @@ func initWorkspace(t *testing.T) string {
 
 // syncWorkspace runs the batch workspace sync with this extension's sync func.
 func syncWorkspace(workdir string) error {
-	_, err := fetch.SyncWorkspaceLocal(workdir, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
 	return err
 }
 
@@ -64,12 +64,12 @@ func syncWorkspace(workdir string) error {
 func TestUpdateIssue_clearsLabels(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
-	created := CreateIssue(workdir, "Clear labels", "", CreateIssueOptions{Labels: []Label{{Scope: "priority", Value: "high"}}})
+	created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Clear labels", "", CreateIssueOptions{Labels: []Label{{Scope: "priority", Value: "high"}}})
 	if !created.Success {
 		t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 	}
 	none := []Label{}
-	if updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
+	if updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Labels: &none}); !updated.Success {
 		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 	}
 	got := GetIssue(created.Data.ID)
@@ -87,7 +87,7 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("CreateIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateIssue(workdir, "Test issue", "Description here", CreateIssueOptions{})
+		result := CreateIssue(gitmsg.ReadWorkspace(workdir), "Test issue", "Description here", CreateIssueOptions{})
 		if !result.Success {
 			t.Fatalf("CreateIssue() failed: %s", result.Error.Message)
 		}
@@ -107,7 +107,7 @@ func TestIssueCRUD(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		due := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
-		result := CreateIssue(workdir, "Full issue", "", CreateIssueOptions{
+		result := CreateIssue(gitmsg.ReadWorkspace(workdir), "Full issue", "", CreateIssueOptions{
 			Assignees: []string{"alice@test.com"},
 			Due:       &due,
 			Labels:    []Label{{Scope: "priority", Value: "high"}},
@@ -130,7 +130,7 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("GetIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Find me", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Find me", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 		}
@@ -155,14 +155,14 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("UpdateIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Original subject", "Original body", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Original subject", "Original body", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 		}
 		newSubject := "Updated subject"
 		newBody := "Updated body"
 		closed := StateClosed
-		updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{
+		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{
 			Subject: &newSubject,
 			Body:    &newBody,
 			State:   &closed,
@@ -184,7 +184,7 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("UpdateIssue_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateIssue(workdir, "nonexistent123456", UpdateIssueOptions{})
+		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateIssueOptions{})
 		if result.Success {
 			t.Error("UpdateIssue() should fail for non-existent issue")
 		}
@@ -193,13 +193,13 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("UpdateIssue_withLabelsAndAssignees", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Label test", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Label test", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatalf("CreateIssue() failed: %s", created.Error.Message)
 		}
 		labels := []Label{{Scope: "priority", Value: "critical"}}
 		assignees := []string{"bob@test.com"}
-		updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{
+		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{
 			Labels:    &labels,
 			Assignees: &assignees,
 		})
@@ -217,11 +217,11 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("CloseIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Close me", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Close me", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := CloseIssue(workdir, created.Data.ID)
+		result := CloseIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("CloseIssue() failed: %s", result.Error.Message)
 		}
@@ -233,11 +233,11 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("ReopenIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Reopen me", "", CreateIssueOptions{State: StateClosed})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Reopen me", "", CreateIssueOptions{State: StateClosed})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := ReopenIssue(workdir, created.Data.ID)
+		result := ReopenIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("ReopenIssue() failed: %s", result.Error.Message)
 		}
@@ -249,11 +249,11 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("RetractIssue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Retract me", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Retract me", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := RetractIssue(workdir, created.Data.ID)
+		result := RetractIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("RetractIssue() failed: %s", result.Error.Message)
 		}
@@ -265,7 +265,7 @@ func TestIssueCRUD(t *testing.T) {
 	t.Run("RetractIssue_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := RetractIssue(workdir, "nonexistent123456")
+		result := RetractIssue(gitmsg.ReadWorkspace(workdir), "nonexistent123456")
 		if result.Success {
 			t.Error("RetractIssue() should fail for non-existent issue")
 		}
@@ -278,18 +278,18 @@ func TestPMRetract_readsRetractedWithoutSync(t *testing.T) {
 	workdir := initWorkspace(t)
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 
-	issue := CreateIssue(workdir, "Retract me", "", CreateIssueOptions{})
+	issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "Retract me", "", CreateIssueOptions{})
 	if !issue.Success {
 		t.Fatalf("CreateIssue: %s", issue.Error.Message)
 	}
-	milestone := CreateMilestone(workdir, "v9.0", "", CreateMilestoneOptions{})
+	milestone := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v9.0", "", CreateMilestoneOptions{})
 	if !milestone.Success {
 		t.Fatalf("CreateMilestone: %s", milestone.Error.Message)
 	}
-	if res := RetractIssue(workdir, issue.Data.ID); !res.Success {
+	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID); !res.Success {
 		t.Fatalf("RetractIssue: %s", res.Error.Message)
 	}
-	if res := RetractMilestone(workdir, milestone.Data.ID); !res.Success {
+	if res := RetractMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID); !res.Success {
 		t.Fatalf("RetractMilestone: %s", res.Error.Message)
 	}
 
@@ -321,18 +321,18 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("CreateIssue_withMilestoneAndSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		ms := CreateMilestone(workdir, "v1.0", "", CreateMilestoneOptions{})
+		ms := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v1.0", "", CreateMilestoneOptions{})
 		if !ms.Success {
 			t.Fatal(ms.Error.Message)
 		}
-		sp := CreateSprint(workdir, "Sprint 1", "", CreateSprintOptions{
+		sp := CreateSprint(gitmsg.ReadWorkspace(workdir), "Sprint 1", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !sp.Success {
 			t.Fatal(sp.Error.Message)
 		}
-		result := CreateIssue(workdir, "Linked issue", "", CreateIssueOptions{
+		result := CreateIssue(gitmsg.ReadWorkspace(workdir), "Linked issue", "", CreateIssueOptions{
 			Milestone: ms.Data.ID,
 			Sprint:    sp.Data.ID,
 		})
@@ -350,16 +350,16 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("UpdateIssue_withMilestoneAndSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Plain issue", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Plain issue", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		ms := CreateMilestone(workdir, "v2.0", "", CreateMilestoneOptions{})
+		ms := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v2.0", "", CreateMilestoneOptions{})
 		if !ms.Success {
 			t.Fatal(ms.Error.Message)
 		}
 		msRef := ms.Data.ID
-		updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Milestone: &msRef})
+		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Milestone: &msRef})
 		if !updated.Success {
 			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 		}
@@ -371,17 +371,17 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("UpdateIssue_withParentAndRoot", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		parent := CreateIssue(workdir, "Parent issue", "", CreateIssueOptions{})
+		parent := CreateIssue(gitmsg.ReadWorkspace(workdir), "Parent issue", "", CreateIssueOptions{})
 		if !parent.Success {
 			t.Fatal(parent.Error.Message)
 		}
-		child := CreateIssue(workdir, "Child issue", "", CreateIssueOptions{})
+		child := CreateIssue(gitmsg.ReadWorkspace(workdir), "Child issue", "", CreateIssueOptions{})
 		if !child.Success {
 			t.Fatal(child.Error.Message)
 		}
 		parentRef := parent.Data.ID
 		rootRef := parent.Data.ID
-		updated := UpdateIssue(workdir, child.Data.ID, UpdateIssueOptions{
+		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), child.Data.ID, UpdateIssueOptions{
 			Parent: &parentRef,
 			Root:   &rootRef,
 		})
@@ -399,12 +399,12 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("UpdateIssue_withDue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Due issue", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Due issue", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
 		due := time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC)
-		updated := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Due: &due})
+		updated := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Due: &due})
 		if !updated.Success {
 			t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
 		}
@@ -416,22 +416,22 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("UpdateIssue_preserveExistingRefs", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		ms := CreateMilestone(workdir, "Preserve MS", "", CreateMilestoneOptions{})
+		ms := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Preserve MS", "", CreateMilestoneOptions{})
 		if !ms.Success {
 			t.Fatal(ms.Error.Message)
 		}
-		sp := CreateSprint(workdir, "Preserve Sprint", "", CreateSprintOptions{
+		sp := CreateSprint(gitmsg.ReadWorkspace(workdir), "Preserve Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !sp.Success {
 			t.Fatal(sp.Error.Message)
 		}
-		parent := CreateIssue(workdir, "Parent for preserve", "", CreateIssueOptions{})
+		parent := CreateIssue(gitmsg.ReadWorkspace(workdir), "Parent for preserve", "", CreateIssueOptions{})
 		if !parent.Success {
 			t.Fatal(parent.Error.Message)
 		}
-		created := CreateIssue(workdir, "Issue with all refs", "", CreateIssueOptions{
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Issue with all refs", "", CreateIssueOptions{
 			Milestone: ms.Data.ID,
 			Sprint:    sp.Data.ID,
 			Parent:    parent.Data.ID,
@@ -441,7 +441,7 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(created.Error.Message)
 		}
 		newSubject := "Updated subject preserving refs"
-		result := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Subject: &newSubject})
+		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Subject: &newSubject})
 		if !result.Success {
 			t.Fatalf("UpdateIssue() failed: %s", result.Error.Message)
 		}
@@ -462,11 +462,11 @@ func TestIssueRefs(t *testing.T) {
 	t.Run("UpdateIssue_updateSprintRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateIssue(workdir, "Sprint update test", "", CreateIssueOptions{})
+		created := CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint update test", "", CreateIssueOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		sp := CreateSprint(workdir, "New Sprint", "", CreateSprintOptions{
+		sp := CreateSprint(gitmsg.ReadWorkspace(workdir), "New Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 11, 14, 0, 0, 0, 0, time.UTC),
 		})
@@ -474,7 +474,7 @@ func TestIssueRefs(t *testing.T) {
 			t.Fatal(sp.Error.Message)
 		}
 		spRef := sp.Data.ID
-		result := UpdateIssue(workdir, created.Data.ID, UpdateIssueOptions{Sprint: &spRef})
+		result := UpdateIssue(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateIssueOptions{Sprint: &spRef})
 		if !result.Success {
 			t.Fatalf("UpdateIssue() failed: %s", result.Error.Message)
 		}
@@ -489,7 +489,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("CreateMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateMilestone(workdir, "v1.0 Release", "First major release", CreateMilestoneOptions{})
+		result := CreateMilestone(gitmsg.ReadWorkspace(workdir), "v1.0 Release", "First major release", CreateMilestoneOptions{})
 		if !result.Success {
 			t.Fatalf("CreateMilestone() failed: %s", result.Error.Message)
 		}
@@ -509,7 +509,7 @@ func TestMilestoneCRUD(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		due := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
-		result := CreateMilestone(workdir, "Q4 Milestone", "", CreateMilestoneOptions{Due: &due})
+		result := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Q4 Milestone", "", CreateMilestoneOptions{Due: &due})
 		if !result.Success {
 			t.Fatalf("CreateMilestone() failed: %s", result.Error.Message)
 		}
@@ -524,7 +524,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("GetMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Find this MS", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Find this MS", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
@@ -549,13 +549,13 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("UpdateMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Original MS", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Original MS", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
 		newTitle := "Updated MS"
 		newBody := "New description"
-		updated := UpdateMilestone(workdir, created.Data.ID, UpdateMilestoneOptions{
+		updated := UpdateMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateMilestoneOptions{
 			Title: &newTitle,
 			Body:  &newBody,
 		})
@@ -570,7 +570,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("UpdateMilestone_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateMilestone(workdir, "nonexistent123456", UpdateMilestoneOptions{})
+		result := UpdateMilestone(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateMilestoneOptions{})
 		if result.Success {
 			t.Error("UpdateMilestone() should fail for non-existent milestone")
 		}
@@ -579,12 +579,12 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("UpdateMilestone_withDue", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "MS with due", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "MS with due", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
 		due := time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC)
-		updated := UpdateMilestone(workdir, created.Data.ID, UpdateMilestoneOptions{Due: &due})
+		updated := UpdateMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateMilestoneOptions{Due: &due})
 		if !updated.Success {
 			t.Fatalf("UpdateMilestone() failed: %s", updated.Error.Message)
 		}
@@ -596,11 +596,11 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("CloseMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Close MS", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Close MS", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := CloseMilestone(workdir, created.Data.ID)
+		result := CloseMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("CloseMilestone() failed: %s", result.Error.Message)
 		}
@@ -612,11 +612,11 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("ReopenMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Reopen MS", "", CreateMilestoneOptions{State: StateClosed})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Reopen MS", "", CreateMilestoneOptions{State: StateClosed})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := ReopenMilestone(workdir, created.Data.ID)
+		result := ReopenMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("ReopenMilestone() failed: %s", result.Error.Message)
 		}
@@ -628,11 +628,11 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("CancelMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Cancel MS", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Cancel MS", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := CancelMilestone(workdir, created.Data.ID)
+		result := CancelMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("CancelMilestone() failed: %s", result.Error.Message)
 		}
@@ -644,11 +644,11 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("RetractMilestone", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateMilestone(workdir, "Retract MS", "", CreateMilestoneOptions{})
+		created := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Retract MS", "", CreateMilestoneOptions{})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := RetractMilestone(workdir, created.Data.ID)
+		result := RetractMilestone(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("RetractMilestone() failed: %s", result.Error.Message)
 		}
@@ -657,7 +657,7 @@ func TestMilestoneCRUD(t *testing.T) {
 	t.Run("RetractMilestone_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := RetractMilestone(workdir, "nonexistent123456")
+		result := RetractMilestone(gitmsg.ReadWorkspace(workdir), "nonexistent123456")
 		if result.Success {
 			t.Error("RetractMilestone() should fail for non-existent milestone")
 		}
@@ -672,13 +672,13 @@ func TestMilestoneIssues(t *testing.T) {
 	t.Run("GetMilestoneIssues", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		ms := CreateMilestone(workdir, "MS with issues", "", CreateMilestoneOptions{})
+		ms := CreateMilestone(gitmsg.ReadWorkspace(workdir), "MS with issues", "", CreateMilestoneOptions{})
 		if !ms.Success {
 			t.Fatal(ms.Error.Message)
 		}
-		CreateIssue(workdir, "Issue 1", "", CreateIssueOptions{Milestone: ms.Data.ID})
-		CreateIssue(workdir, "Issue 2", "", CreateIssueOptions{Milestone: ms.Data.ID})
-		CreateIssue(workdir, "Unlinked", "", CreateIssueOptions{})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Issue 1", "", CreateIssueOptions{Milestone: ms.Data.ID})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Issue 2", "", CreateIssueOptions{Milestone: ms.Data.ID})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Unlinked", "", CreateIssueOptions{})
 		result := GetMilestoneIssues(ms.Data.ID, []string{"open"})
 		if !result.Success {
 			t.Fatalf("GetMilestoneIssues() failed: %s", result.Error.Message)
@@ -711,7 +711,7 @@ func TestSprintCRUD(t *testing.T) {
 		workdir := cloneFixture(t)
 		start := time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)
 		end := time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC)
-		result := CreateSprint(workdir, "Sprint 1", "First sprint", CreateSprintOptions{Start: start, End: end})
+		result := CreateSprint(gitmsg.ReadWorkspace(workdir), "Sprint 1", "First sprint", CreateSprintOptions{Start: start, End: end})
 		if !result.Success {
 			t.Fatalf("CreateSprint() failed: %s", result.Error.Message)
 		}
@@ -736,7 +736,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("GetSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Find Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Find Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 11, 14, 0, 0, 0, 0, time.UTC),
 		})
@@ -764,7 +764,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("UpdateSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Original Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Original Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
@@ -775,7 +775,7 @@ func TestSprintCRUD(t *testing.T) {
 		newBody := "Updated description"
 		newStart := time.Date(2025, 10, 7, 0, 0, 0, 0, time.UTC)
 		newEnd := time.Date(2025, 10, 21, 0, 0, 0, 0, time.UTC)
-		updated := UpdateSprint(workdir, created.Data.ID, UpdateSprintOptions{
+		updated := UpdateSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID, UpdateSprintOptions{
 			Title: &newTitle,
 			Body:  &newBody,
 			Start: &newStart,
@@ -792,7 +792,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("UpdateSprint_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := UpdateSprint(workdir, "nonexistent123456", UpdateSprintOptions{})
+		result := UpdateSprint(gitmsg.ReadWorkspace(workdir), "nonexistent123456", UpdateSprintOptions{})
 		if result.Success {
 			t.Error("UpdateSprint() should fail for non-existent sprint")
 		}
@@ -801,14 +801,14 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("ActivateSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Activate Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Activate Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := ActivateSprint(workdir, created.Data.ID)
+		result := ActivateSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("ActivateSprint() failed: %s", result.Error.Message)
 		}
@@ -820,14 +820,14 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("CompleteSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Complete Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Complete Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := CompleteSprint(workdir, created.Data.ID)
+		result := CompleteSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("CompleteSprint() failed: %s", result.Error.Message)
 		}
@@ -839,14 +839,14 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("CancelSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Cancel Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Cancel Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := CancelSprint(workdir, created.Data.ID)
+		result := CancelSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("CancelSprint() failed: %s", result.Error.Message)
 		}
@@ -858,14 +858,14 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("RetractSprint", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreateSprint(workdir, "Retract Sprint", "", CreateSprintOptions{
+		created := CreateSprint(gitmsg.ReadWorkspace(workdir), "Retract Sprint", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
-		result := RetractSprint(workdir, created.Data.ID)
+		result := RetractSprint(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
 			t.Fatalf("RetractSprint() failed: %s", result.Error.Message)
 		}
@@ -874,7 +874,7 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("RetractSprint_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := RetractSprint(workdir, "nonexistent123456")
+		result := RetractSprint(gitmsg.ReadWorkspace(workdir), "nonexistent123456")
 		if result.Success {
 			t.Error("RetractSprint() should fail for non-existent sprint")
 		}
@@ -883,16 +883,16 @@ func TestSprintCRUD(t *testing.T) {
 	t.Run("GetSprintIssues", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		sp := CreateSprint(workdir, "Sprint with issues", "", CreateSprintOptions{
+		sp := CreateSprint(gitmsg.ReadWorkspace(workdir), "Sprint with issues", "", CreateSprintOptions{
 			Start: time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC),
 		})
 		if !sp.Success {
 			t.Fatal(sp.Error.Message)
 		}
-		CreateIssue(workdir, "Sprint Issue 1", "", CreateIssueOptions{Sprint: sp.Data.ID})
-		CreateIssue(workdir, "Sprint Issue 2", "", CreateIssueOptions{Sprint: sp.Data.ID})
-		CreateIssue(workdir, "No sprint", "", CreateIssueOptions{})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint Issue 1", "", CreateIssueOptions{Sprint: sp.Data.ID})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Sprint Issue 2", "", CreateIssueOptions{Sprint: sp.Data.ID})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "No sprint", "", CreateIssueOptions{})
 		result := GetSprintIssues(sp.Data.ID, []string{"open"})
 		if !result.Success {
 			t.Fatalf("GetSprintIssues() failed: %s", result.Error.Message)
@@ -923,7 +923,7 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("GetPMConfig_default", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		config := GetPMConfig(workdir)
+		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("Version = %q", config.Version)
 		}
@@ -939,10 +939,10 @@ func TestBoardAndConfig(t *testing.T) {
 			Version:   "0.2.0",
 			Framework: "scrum",
 		}
-		if err := SavePMConfig(workdir, config); err != nil {
+		if err := SavePMConfig(gitmsg.ReadWorkspace(workdir), config); err != nil {
 			t.Fatalf("SavePMConfig() error = %v", err)
 		}
-		loaded := GetPMConfig(workdir)
+		loaded := GetPMConfig(gitmsg.ReadWorkspace(workdir))
 		if loaded.Framework != "scrum" {
 			t.Errorf("Framework = %q, want scrum", loaded.Framework)
 		}
@@ -955,10 +955,10 @@ func TestBoardAndConfig(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		config := PMConfig{Framework: "minimal"}
-		if err := SavePMConfig(workdir, config); err != nil {
+		if err := SavePMConfig(gitmsg.ReadWorkspace(workdir), config); err != nil {
 			t.Fatalf("SavePMConfig() error = %v", err)
 		}
-		loaded := GetPMConfig(workdir)
+		loaded := GetPMConfig(gitmsg.ReadWorkspace(workdir))
 		if loaded.Version != "0.1.0" {
 			t.Errorf("Version = %q, want 0.1.0 (default)", loaded.Version)
 		}
@@ -972,7 +972,7 @@ func TestBoardAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		git.WriteRef(workdir, "refs/gitmsg/pm/config", hash)
-		config := GetPMConfig(workdir)
+		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("empty version should default to 0.1.0, got %q", config.Version)
 		}
@@ -989,7 +989,7 @@ func TestBoardAndConfig(t *testing.T) {
 			t.Fatal(err)
 		}
 		git.WriteRef(workdir, "refs/gitmsg/pm/config", hash)
-		config := GetPMConfig(workdir)
+		config := GetPMConfig(gitmsg.ReadWorkspace(workdir))
 		if config.Version != "0.1.0" {
 			t.Errorf("invalid JSON should return default config, got %+v", config)
 		}
@@ -998,7 +998,7 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("ResolveBoardConfig_default", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		board := ResolveBoardConfig(GetPMConfig(workdir), "")
+		board := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "")
 		if board.Name == "" {
 			t.Error("board name should not be empty")
 		}
@@ -1018,10 +1018,10 @@ func TestBoardAndConfig(t *testing.T) {
 				{Name: "Done", Filter: "state:closed"},
 			},
 		}
-		if err := SetBoardConfig(workdir, board); err != nil {
+		if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), board); err != nil {
 			t.Fatalf("SetBoardConfig() error = %v", err)
 		}
-		loaded := ResolveBoardConfig(GetPMConfig(workdir), "custom")
+		loaded := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "custom")
 		if loaded.ID != "custom" {
 			t.Errorf("ID = %q, want custom", loaded.ID)
 		}
@@ -1038,13 +1038,13 @@ func TestBoardAndConfig(t *testing.T) {
 			Name:    "Original",
 			Columns: []resolve.Column{{Name: "Col1", Filter: "state:open"}},
 		}
-		SetBoardConfig(workdir, board)
+		SetBoardConfig(gitmsg.ReadWorkspace(workdir), board)
 		board.Name = "Updated"
 		board.Columns = append(board.Columns, resolve.Column{Name: "Col2", Filter: "state:closed"})
-		if err := SetBoardConfig(workdir, board); err != nil {
+		if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), board); err != nil {
 			t.Fatalf("SetBoardConfig() update error = %v", err)
 		}
-		loaded := ResolveBoardConfig(GetPMConfig(workdir), "update-me")
+		loaded := ResolveBoardConfig(GetPMConfig(gitmsg.ReadWorkspace(workdir)), "update-me")
 		if loaded.Name != "Updated" {
 			t.Errorf("Name = %q, want Updated", loaded.Name)
 		}
@@ -1056,12 +1056,12 @@ func TestBoardAndConfig(t *testing.T) {
 	t.Run("GetBoardView", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateIssue(workdir, "Open issue", "", CreateIssueOptions{})
-		CreateIssue(workdir, "In progress issue", "", CreateIssueOptions{
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Open issue", "", CreateIssueOptions{})
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "In progress issue", "", CreateIssueOptions{
 			Labels: []Label{{Scope: "status", Value: "in-progress"}},
 		})
-		CreateIssue(workdir, "Closed issue", "", CreateIssueOptions{State: StateClosed})
-		result := GetBoardView(workdir)
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Closed issue", "", CreateIssueOptions{State: StateClosed})
+		result := GetBoardView(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			t.Fatalf("GetBoardView() failed: %s", result.Error.Message)
 		}
@@ -1088,9 +1088,9 @@ func TestBoardAndConfig(t *testing.T) {
 				{Name: "Closed", Filter: "state:closed"},
 			},
 		}
-		SetBoardConfig(workdir, board)
-		CreateIssue(workdir, "An issue", "", CreateIssueOptions{})
-		result := GetBoardViewByID(workdir, "test-board")
+		SetBoardConfig(gitmsg.ReadWorkspace(workdir), board)
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "An issue", "", CreateIssueOptions{})
+		result := GetBoardViewByID(gitmsg.ReadWorkspace(workdir), "test-board")
 		if !result.Success {
 			t.Fatalf("GetBoardViewByID() failed: %s", result.Error.Message)
 		}
@@ -1110,9 +1110,9 @@ func TestBoardAndConfig(t *testing.T) {
 				{Name: "Done", Filter: "state:closed"},
 			},
 		}
-		SetBoardConfig(workdir, board)
-		CreateIssue(workdir, "Unmatched issue", "", CreateIssueOptions{})
-		result := GetBoardViewByID(workdir, "narrow")
+		SetBoardConfig(gitmsg.ReadWorkspace(workdir), board)
+		CreateIssue(gitmsg.ReadWorkspace(workdir), "Unmatched issue", "", CreateIssueOptions{})
+		result := GetBoardViewByID(gitmsg.ReadWorkspace(workdir), "narrow")
 		if !result.Success {
 			t.Fatalf("GetBoardViewByID() failed: %s", result.Error.Message)
 		}
@@ -1130,11 +1130,11 @@ func TestCommentIntegration(t *testing.T) {
 	t.Run("CommentOnItem", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		issue := CreateIssue(workdir, "Comment target", "", CreateIssueOptions{})
+		issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "Comment target", "", CreateIssueOptions{})
 		if !issue.Success {
 			t.Fatal(issue.Error.Message)
 		}
-		result := CommentOnItem(workdir, issue.Data.ID, "This is a comment")
+		result := CommentOnItem(gitmsg.ReadWorkspace(workdir), issue.Data.ID, "This is a comment")
 		if !result.Success {
 			t.Fatalf("CommentOnItem() failed: %s", result.Error.Message)
 		}
@@ -1143,7 +1143,7 @@ func TestCommentIntegration(t *testing.T) {
 	t.Run("CommentOnItem_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CommentOnItem(workdir, "nonexistent123456", "comment")
+		result := CommentOnItem(gitmsg.ReadWorkspace(workdir), "nonexistent123456", "comment")
 		if result.Success {
 			t.Error("CommentOnItem() should fail for non-existent item")
 		}
@@ -1152,13 +1152,13 @@ func TestCommentIntegration(t *testing.T) {
 	t.Run("GetItemComments", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		issue := CreateIssue(workdir, "Comments thread", "", CreateIssueOptions{})
+		issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "Comments thread", "", CreateIssueOptions{})
 		if !issue.Success {
 			t.Fatal(issue.Error.Message)
 		}
-		CommentOnItem(workdir, issue.Data.ID, "First comment")
-		CommentOnItem(workdir, issue.Data.ID, "Second comment")
-		result := GetItemComments(issue.Data.ID, "local:"+workdir)
+		CommentOnItem(gitmsg.ReadWorkspace(workdir), issue.Data.ID, "First comment")
+		CommentOnItem(gitmsg.ReadWorkspace(workdir), issue.Data.ID, "Second comment")
+		result := GetItemComments(gitmsg.Workspace{RepoURL: "local:" + workdir}, issue.Data.ID)
 		if !result.Success {
 			t.Fatalf("GetItemComments() failed: %s", result.Error.Message)
 		}
@@ -1170,7 +1170,7 @@ func TestCommentIntegration(t *testing.T) {
 	t.Run("GetItemComments_notFound", func(t *testing.T) {
 		t.Parallel()
 		_ = cloneFixture(t)
-		result := GetItemComments("nonexistent123456", "local:/tmp")
+		result := GetItemComments(gitmsg.Workspace{RepoURL: "local:/tmp"}, "nonexistent123456")
 		if result.Success {
 			t.Error("GetItemComments() should fail for non-existent item")
 		}
@@ -1181,8 +1181,8 @@ func TestCommentIntegration(t *testing.T) {
 
 func TestSyncWorkspace(t *testing.T) {
 	workdir := initWorkspace(t)
-	CreateIssue(workdir, "Sync issue 1", "", CreateIssueOptions{})
-	CreateIssue(workdir, "Sync issue 2", "", CreateIssueOptions{})
+	CreateIssue(gitmsg.ReadWorkspace(workdir), "Sync issue 1", "", CreateIssueOptions{})
+	CreateIssue(gitmsg.ReadWorkspace(workdir), "Sync issue 2", "", CreateIssueOptions{})
 
 	cache.Reset()
 	dir := t.TempDir()
@@ -1215,7 +1215,7 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_noConfig", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		milestones, sprints := FrameworkFeatures(workdir)
+		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if milestones {
 			t.Error("minimal should not have milestones")
 		}
@@ -1227,8 +1227,8 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_withKanban", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "kanban"})
-		milestones, sprints := FrameworkFeatures(workdir)
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "kanban"})
+		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if !milestones {
 			t.Error("kanban should have milestones")
 		}
@@ -1240,8 +1240,8 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_withScrum", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "scrum"})
-		milestones, sprints := FrameworkFeatures(workdir)
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "scrum"})
+		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if !milestones {
 			t.Error("scrum should have milestones")
 		}
@@ -1253,8 +1253,8 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_minimalFramework", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "minimal"})
-		milestones, sprints := FrameworkFeatures(workdir)
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "minimal"})
+		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if milestones {
 			t.Error("minimal should not have milestones")
 		}
@@ -1266,8 +1266,8 @@ func TestFrameworkIntegration(t *testing.T) {
 	t.Run("FrameworkFeatures_unknownFramework", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "unknown"})
-		milestones, sprints := FrameworkFeatures(workdir)
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "unknown"})
+		milestones, sprints := FrameworkFeatures(gitmsg.ReadWorkspace(workdir))
 		if milestones {
 			t.Error("unknown framework should default to minimal milestones")
 		}

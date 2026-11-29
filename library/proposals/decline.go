@@ -13,7 +13,8 @@ import (
 
 // Decline publishes a decline marker for a cross-repo proposal whose canonical
 // this workspace owns. Refuses if the proposal was already accepted.
-func Decline(workdir, proposalRef string) Result[Outcome] {
+func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
+	workdir := ws.Dir
 	parsed := protocol.ParseRef(proposalRef)
 	if parsed.Value == "" || parsed.Branch == "" {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")

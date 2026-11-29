@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -49,7 +50,7 @@ func TestCreateMemo_invalidLabels(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	res := CreateMemo(dir, "Bad label", "", CreateMemoOptions{
+	res := CreateMemo(gitmsg.ReadWorkspace(dir), "Bad label", "", CreateMemoOptions{
 		Tier:   TierSession,
 		Labels: []string{"expires/tomorrow"},
 	})
@@ -57,12 +58,12 @@ func TestCreateMemo_invalidLabels(t *testing.T) {
 		t.Errorf("CreateMemo() with expires/tomorrow = %+v, want INVALID_LABELS", res)
 	}
 
-	created := CreateMemo(dir, "Good label", "", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Good label", "", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("CreateMemo() failed: %s", created.Error.Message)
 	}
 	badLabels := []string{"expires/next-week"}
-	edited := EditMemo(dir, created.Data.ID, EditMemoOptions{Labels: &badLabels})
+	edited := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{Labels: &badLabels})
 	if edited.Success || edited.Error.Code != "INVALID_LABELS" {
 		t.Errorf("EditMemo() with expires/next-week = %+v, want INVALID_LABELS", edited)
 	}
@@ -78,17 +79,17 @@ func TestEditMemo_readonlyTier(t *testing.T) {
 	if _, err := git.ExecGit(other, []string{"remote", "set-url", "origin", "https://example.com/other-repo.git"}); err != nil {
 		t.Fatalf("set-url: %v", err)
 	}
-	created := CreateMemo(other, "Their memo", "body", CreateMemoOptions{Tier: TierProject})
+	created := CreateMemo(gitmsg.ReadWorkspace(other), "Their memo", "body", CreateMemoOptions{Tier: TierProject})
 	if !created.Success {
 		t.Fatalf("CreateMemo() failed: %s", created.Error.Message)
 	}
 
 	newSubject := "Mine now"
-	edited := EditMemo(dir, created.Data.ID, EditMemoOptions{Subject: &newSubject})
+	edited := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{Subject: &newSubject})
 	if edited.Success || edited.Error.Code != "READONLY_TIER" {
 		t.Errorf("EditMemo() on an external memo = %+v, want READONLY_TIER", edited)
 	}
-	retracted := RetractMemo(dir, created.Data.ID)
+	retracted := RetractMemo(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if retracted.Success || retracted.Error.Code != "READONLY_TIER" {
 		t.Errorf("RetractMemo() on an external memo = %+v, want READONLY_TIER", retracted)
 	}
@@ -101,7 +102,7 @@ func TestCreateMemo_tierInitFailed(t *testing.T) {
 	dir := initTestRepo(t)
 	t.Setenv("MEMO_SESSION_DIR", blockedTierPath(t))
 
-	res := CreateMemo(dir, "Nowhere to land", "", CreateMemoOptions{Tier: TierSession})
+	res := CreateMemo(gitmsg.ReadWorkspace(dir), "Nowhere to land", "", CreateMemoOptions{Tier: TierSession})
 	if res.Success || res.Error.Code != "TIER_INIT_FAILED" {
 		t.Errorf("CreateMemo() onto an uncreatable session tier = %+v, want TIER_INIT_FAILED", res)
 	}
@@ -112,7 +113,7 @@ func TestInitProject_outsideRepository(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 
-	res := InitProject(t.TempDir())
+	res := InitProject(gitmsg.ReadWorkspace(t.TempDir()))
 	if res.Success || res.Error.Code != "PROJECT_INIT_FAILED" {
 		t.Errorf("InitProject() outside a repository = %+v, want PROJECT_INIT_FAILED", res)
 	}
@@ -136,7 +137,7 @@ func TestInitSession_blockedPath(t *testing.T) {
 	freshHome(t)
 	t.Setenv("MEMO_SESSION_DIR", blockedTierPath(t))
 
-	res := InitSession("blocked-session", "")
+	res := InitSession(gitmsg.Workspace{}, "blocked-session")
 	if res.Success || res.Error.Code != "SESSION_INIT_FAILED" {
 		t.Errorf("InitSession() onto a taken path = %+v, want SESSION_INIT_FAILED", res)
 	}
@@ -152,11 +153,11 @@ func TestAddInherit_lockedRef(t *testing.T) {
 	url := protocol.NormalizeURL("https://example.com/locked-policies.git")
 	lockInheritRef(t, dir, url)
 
-	res := AddInherit(dir, url)
+	res := AddInherit(gitmsg.ReadWorkspace(dir), url)
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("AddInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if IsInherited(dir, url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
 		t.Error("the URL is registered as inherited after the failed ref write")
 	}
 }
@@ -169,16 +170,16 @@ func TestRemoveInherit_lockedRef(t *testing.T) {
 	testutil.SkipWithoutFilesRefBackend(t, dir)
 
 	url := protocol.NormalizeURL("https://example.com/stuck-policies.git")
-	if added := AddInherit(dir, url); !added.Success {
+	if added := AddInherit(gitmsg.ReadWorkspace(dir), url); !added.Success {
 		t.Fatalf("AddInherit() failed: %s", added.Error.Message)
 	}
 	lockInheritRef(t, dir, url)
 
-	res := RemoveInherit(dir, url)
+	res := RemoveInherit(gitmsg.ReadWorkspace(dir), url)
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("RemoveInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if !IsInherited(dir, url) {
+	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
 		t.Error("the URL stopped being inherited after the failed tombstone")
 	}
 }
@@ -188,7 +189,7 @@ func TestSessionCommands_noHomeDirectory(t *testing.T) {
 	setupTestDB(t)
 	homelessEnv(t)
 
-	if res := ListSessions("", ""); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {
+	if res := ListSessions(gitmsg.Workspace{}); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {
 		t.Errorf("ListSessions() without a home directory = %+v, want SESSION_DIR_FAILED", res)
 	}
 	if res := GCSession("homeless"); res.Success || res.Error.Code != "SESSION_DIR_FAILED" {
@@ -225,7 +226,7 @@ func TestGCSession_readonlySessionDir(t *testing.T) {
 	sessionDir := t.TempDir()
 	t.Setenv("MEMO_SESSION_DIR", sessionDir)
 
-	if res := InitSession("stuck-gc", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "stuck-gc"); !res.Success {
 		t.Fatalf("InitSession() failed: %s", res.Error.Message)
 	}
 	if err := os.Chmod(sessionDir, 0o500); err != nil {
@@ -248,7 +249,7 @@ func TestGCSession_cacheClosed(t *testing.T) {
 	freshHome(t)
 	t.Setenv("MEMO_SESSION_DIR", t.TempDir())
 
-	if res := InitSession("orphan-rows", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "orphan-rows"); !res.Success {
 		t.Fatalf("InitSession() failed: %s", res.Error.Message)
 	}
 	path, err := SessionRepoPath("orphan-rows")
@@ -274,7 +275,7 @@ func TestPushSession_remoteGone(t *testing.T) {
 	sessionID := "push-bad-remote"
 	t.Setenv("MEMO_SESSION_ID", sessionID)
 
-	if res := CreateMemo(dir, "unpushable memo", "", CreateMemoOptions{Tier: TierSession}); !res.Success {
+	if res := CreateMemo(gitmsg.ReadWorkspace(dir), "unpushable memo", "", CreateMemoOptions{Tier: TierSession}); !res.Success {
 		t.Fatalf("CreateMemo() failed: %s", res.Error.Message)
 	}
 	path, err := SessionRepoPath(sessionID)

@@ -63,21 +63,21 @@ func TestAdvancesLatest(t *testing.T) {
 
 func TestEffectiveSiteURL(t *testing.T) {
 	workdir := initTestRepo(t)
-	if url := effectiveSiteURL(workdir, "origin"); url != "" {
+	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "" {
 		t.Fatalf("unconfigured site url = %q, want empty", url)
 	}
-	if err := site.WriteWorkspaceSiteCustomization(workdir, site.SiteCustomization{URL: "https://example.org"}); err != nil {
+	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://example.org"}); err != nil {
 		t.Fatalf("WriteWorkspaceSiteCustomization: %v", err)
 	}
-	if url := effectiveSiteURL(workdir, "origin"); url != "https://example.org/" {
+	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "https://example.org/" {
 		t.Fatalf("workspace site url = %q, want normalized https://example.org/", url)
 	}
 	git.ExecGit(workdir, []string{"config", "remote.origin." + objstore.SiteOverrideURLKey, "https://next.example.org"})
-	if url := effectiveSiteURL(workdir, "origin"); url != "https://next.example.org/" {
+	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "https://next.example.org/" {
 		t.Fatalf("override site url = %q, want https://next.example.org/", url)
 	}
 	git.ExecGit(workdir, []string{"config", "remote.origin." + objstore.SiteOverrideURLKey, "not a url"})
-	if url := effectiveSiteURL(workdir, "origin"); url != "https://example.org/" {
+	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "https://example.org/" {
 		t.Fatalf("invalid override site url = %q, want workspace fallback", url)
 	}
 }
@@ -142,7 +142,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 	git.ExecGit(workdir, []string{"remote", "add", "site", remoteURL})
 	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
 
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
 
@@ -150,7 +150,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 	binPath := writeArtifactFile(t, dir, "app-linux-amd64.tar.gz", "binary v1")
 	sumPath := writeArtifactFile(t, dir, "checksums.txt", "abc  app-linux-amd64.tar.gz\n")
 
-	res := PushArtifacts(workdir, "1.0.0", []string{binPath, sumPath}, "site")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{binPath, sumPath}, "site")
 	if !res.Success {
 		t.Fatalf("PushArtifacts: %s", res.Error.Message)
 	}
@@ -179,7 +179,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 
 	t.Run("re-push same version is a silent overwrite", func(t *testing.T) {
 		rebuilt := writeArtifactFile(t, t.TempDir(), "app-linux-amd64.tar.gz", "binary v1 rebuilt")
-		res := PushArtifacts(workdir, "1.0.0", []string{rebuilt}, "site")
+		res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{rebuilt}, "site")
 		if !res.Success {
 			t.Fatalf("re-push: %s", res.Error.Message)
 		}
@@ -196,7 +196,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 
 	t.Run("prerelease uploads but does not advance latest", func(t *testing.T) {
 		rc := writeArtifactFile(t, t.TempDir(), "app-linux-amd64.tar.gz", "binary rc")
-		res := PushArtifacts(workdir, "1.1.0-rc1", []string{rc}, "site")
+		res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.1.0-rc1", []string{rc}, "site")
 		if !res.Success {
 			t.Fatalf("prerelease push: %s", res.Error.Message)
 		}
@@ -213,7 +213,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 
 	t.Run("newer version advances latest", func(t *testing.T) {
 		next := writeArtifactFile(t, t.TempDir(), "app-linux-amd64.tar.gz", "binary v1.0.1")
-		res := PushArtifacts(workdir, "1.0.1", []string{next}, "site")
+		res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.1", []string{next}, "site")
 		if !res.Success {
 			t.Fatalf("newer push: %s", res.Error.Message)
 		}
@@ -228,7 +228,7 @@ func TestPushArtifacts_integration(t *testing.T) {
 	t.Run("no site url fails with config hint", func(t *testing.T) {
 		bare := writeArtifactFile(t, t.TempDir(), "x.tar.gz", "x")
 		git.ExecGit(workdir, []string{"remote", "add", "nourl", remoteURL})
-		res := PushArtifacts(workdir, "1.0.2", []string{bare}, "nourl")
+		res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.2", []string{bare}, "nourl")
 		if res.Success || res.Error.Code != "NO_SITE_URL" {
 			t.Fatalf("push without site url = %+v, want NO_SITE_URL failure", res)
 		}
@@ -247,16 +247,16 @@ func TestPushArtifacts_prereleaseRecordKeepsLatest(t *testing.T) {
 	git.ExecGit(workdir, []string{"remote", "add", "site", "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/bucket/repo"})
 	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
 	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
-	if res := PushArtifacts(workdir, "1.0.0", []string{path}, "site"); !res.Success || !res.Data.LatestAdvanced {
+	if res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}, "site"); !res.Success || !res.Data.LatestAdvanced {
 		t.Fatalf("stable push = %+v, want latest.txt advanced", res)
 	}
-	if res := CreateRelease(workdir, "v1.1.0", "", CreateReleaseOptions{Tag: "v1.1.0", Version: "1.1.0", Prerelease: true}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.1.0", "", CreateReleaseOptions{Tag: "v1.1.0", Version: "1.1.0", Prerelease: true}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
-	res := PushArtifacts(workdir, "1.1.0", []string{path}, "site")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.1.0", []string{path}, "site")
 	if !res.Success {
 		t.Fatalf("PushArtifacts: %s", res.Error.Message)
 	}
@@ -290,13 +290,13 @@ func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
 		}
 		processReleaseCommit(gc, protocol.ParseMessage(gc.Message), followed, ReleaseBranch)
 	}
-	if list := ListArtifacts(workdir, "3.0.0"); list.Success {
+	if list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "3.0.0"); list.Success {
 		t.Errorf("ListArtifacts() = %+v, want no artifacts: the record of another repository is not read", list.Data)
 	}
 	if exp := ExportArtifact(workdir, gitmsg.ResolveRepoURL(workdir), "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
 		t.Errorf("ExportArtifact() = %+v, want NOT_FOUND: the record of another repository is not read", exp)
 	}
-	res := PushArtifacts(workdir, "1.0.0", []string{writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")}, "site")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")}, "site")
 	if !res.Success {
 		t.Fatalf("PushArtifacts: %s", res.Error.Message)
 	}
@@ -319,14 +319,14 @@ func TestArtifacts_externalStorageFallback(t *testing.T) {
 	stub.mu.Unlock()
 
 	baseURL := srv.URL + "/bucket/repo/artifacts/2.0.0"
-	res := CreateRelease(workdir, "v2.0.0", "", CreateReleaseOptions{
+	res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v2.0.0", "", CreateReleaseOptions{
 		Tag: "v2.0.0", Version: "2.0.0", Artifacts: []string{"app.tar.gz"}, ArtifactURL: baseURL,
 	})
 	if !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
 
-	list := ListArtifacts(workdir, "2.0.0")
+	list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "2.0.0")
 	if !list.Success {
 		t.Fatalf("ListArtifacts: %s", list.Error.Message)
 	}
@@ -352,7 +352,7 @@ func TestArtifacts_externalStorageFallback(t *testing.T) {
 func TestPushArtifacts_nonS3Remote(t *testing.T) {
 	workdir := initTestRepo(t)
 	path := writeArtifactFile(t, t.TempDir(), "x.tar.gz", "x")
-	res := PushArtifacts(workdir, "1.0.0", []string{path}, "origin")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}, "origin")
 	if res.Success || res.Error.Code != "NOT_S3" {
 		t.Fatalf("push to non-s3 remote = %+v, want NOT_S3 failure", res)
 	}

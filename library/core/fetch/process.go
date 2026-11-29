@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -102,7 +103,7 @@ func insertAndDispatch(storageDir, repoURL string, newGitCommits []git.Commit, b
 
 // ProcessorSync adapts per-commit processors to a workspace sync function.
 func ProcessorSync(processors []CommitProcessor) WorkspaceSyncFunc {
-	return func(commits []git.Commit, _, repoURL, defaultBranch string) {
+	return func(_ gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string) {
 		for _, gc := range commits {
 			branch := CleanRefname(gc.Refname)
 			if branch == "" {

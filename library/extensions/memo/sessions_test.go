@@ -7,16 +7,17 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestGCSessionsOlderThan_deletesOnlyStale(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 
-	if res := InitSession("gc-old", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "gc-old"); !res.Success {
 		t.Fatalf("InitSession old: %s", res.Error.Message)
 	}
-	if res := InitSession("gc-fresh", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "gc-fresh"); !res.Success {
 		t.Fatalf("InitSession fresh: %s", res.Error.Message)
 	}
 	// No commits on either session, so last-used falls back to dir mtime.
@@ -55,7 +56,7 @@ func TestPushSession_errors(t *testing.T) {
 	if res := PushSession("no-such-session"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("PushSession(missing) = %+v, want NOT_FOUND", res.Error)
 	}
-	if res := InitSession("push-no-remote", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "push-no-remote"); !res.Success {
 		t.Fatalf("InitSession: %s", res.Error.Message)
 	}
 	if res := PushSession("push-no-remote"); res.Success || res.Error.Code != "NO_REMOTE" {
@@ -73,7 +74,7 @@ func TestFetchSession_errors(t *testing.T) {
 	if res := FetchSession("no-such-session"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("FetchSession(missing) = %+v, want NOT_FOUND", res.Error)
 	}
-	if res := InitSession("fetch-no-remote", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "fetch-no-remote"); !res.Success {
 		t.Fatalf("InitSession: %s", res.Error.Message)
 	}
 	if res := FetchSession("fetch-no-remote"); res.Success || res.Error.Code != "NO_REMOTE" {
@@ -87,7 +88,7 @@ func TestFetchSession_remoteGone(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 
-	if res := InitSession("fetch-bad-remote", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "fetch-bad-remote"); !res.Success {
 		t.Fatalf("InitSession: %s", res.Error.Message)
 	}
 	path, err := SessionRepoPath("fetch-bad-remote")
@@ -114,7 +115,7 @@ func TestSessionPushFetch_roundTrip(t *testing.T) {
 	os.Setenv("MEMO_SESSION_ID", sessionID)
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
 
-	created := CreateMemo(dir, "roundtrip memo", "body", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "roundtrip memo", "body", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
@@ -165,19 +166,19 @@ func TestSyncAllTierReposToCache_syncsSessionRepo(t *testing.T) {
 	os.Setenv("MEMO_SESSION_ID", sessionID)
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
 
-	if r := InitProject(dir); !r.Success {
+	if r := InitProject(gitmsg.ReadWorkspace(dir)); !r.Success {
 		t.Fatalf("InitProject: %s", r.Error.Message)
 	}
-	if r := CreateMemo(dir, "session memo", "", CreateMemoOptions{Tier: TierSession}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "session memo", "", CreateMemoOptions{Tier: TierSession}); !r.Success {
 		t.Fatalf("CreateMemo session: %s", r.Error.Message)
 	}
 
-	if err := SyncAllTierReposToCache(dir); err != nil {
+	if err := SyncAllTierReposToCache(gitmsg.ReadWorkspace(dir)); err != nil {
 		t.Fatalf("SyncAllTierReposToCache: %v", err)
 	}
 
 	path, _ := SessionRepoPath(sessionID)
-	sessItems, err := GetMemoItems(MemoQuery{RepoURL: LocalRepoURL(path), Branch: MemoBranch})
+	sessItems, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: LocalRepoURL(path), Branch: MemoBranch})
 	if err != nil || len(sessItems) == 0 {
 		t.Errorf("session memos not in cache after sweep (err %v, n=%d)", err, len(sessItems))
 	}

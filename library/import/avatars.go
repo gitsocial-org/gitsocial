@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -32,7 +33,6 @@ var ErrRateLimited = errors.New("forge rate limit reached")
 
 // AvatarOptions configures one avatar run.
 type AvatarOptions struct {
-	WorkDir   string
 	RepoURL   string
 	RemoteURL string // the s3 remote, "" to fill only the store
 	CacheDir  string
@@ -81,7 +81,7 @@ func (e *avatarDownloadError) Error() string {
 }
 
 // RunAvatars copies the picture of each author into the store and the bucket, then writes the manifest, then the memo; with no remote it fills only the store.
-func RunAvatars(opts AvatarOptions, progress func(string)) (AvatarStats, error) {
+func RunAvatars(ws gitmsg.Workspace, opts AvatarOptions, progress func(string)) (AvatarStats, error) {
 	var stats AvatarStats
 	client, prefix, listed, err := openAvatarBucket(opts.RemoteURL)
 	if err != nil {
@@ -95,7 +95,7 @@ func RunAvatars(opts AvatarOptions, progress func(string)) (AvatarStats, error) 
 	if err != nil {
 		return stats, err
 	}
-	authors, err := collectAvatarAuthors(opts.WorkDir)
+	authors, err := collectAvatarAuthors(ws)
 	if err != nil {
 		return stats, err
 	}
@@ -240,7 +240,8 @@ func storeAvatar(client *objstore.Client, prefix, storeDir, key string, data []b
 }
 
 // collectAvatarAuthors lists the distinct author emails of the code branches and the gitmsg branches, sorted by email.
-func collectAvatarAuthors(workdir string) ([]avatarAuthor, error) {
+func collectAvatarAuthors(ws gitmsg.Workspace) ([]avatarAuthor, error) {
+	workdir := ws.Dir
 	byEmail := map[string]*avatarAuthor{}
 	add := func(email, originURL, sha string) {
 		email = strings.ToLower(strings.TrimSpace(email))

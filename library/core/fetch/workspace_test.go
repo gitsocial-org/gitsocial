@@ -91,13 +91,13 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 
 	repoURL := gitmsg.ResolveRepoURL(dir)
 	var walked []string
-	procs := []WorkspaceSyncFunc{func(commits []git.Commit, _, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
 		for _, c := range commits {
 			walked = append(walked, c.Hash)
 		}
 	}}
 
-	if _, err := SyncWorkspaceLocal(dir, procs); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
 	if got := countCachedCommits(t, repoURL); got != 3 {
@@ -110,7 +110,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 	added := datedCommit(t, dir, "on main", now)
 
 	walked = nil
-	if _, err := SyncWorkspaceLocal(dir, procs); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("second SyncWorkspaceLocal() error = %v", err)
 	}
 	for _, want := range []string{added, topic} {
@@ -128,7 +128,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 	}
 
 	git.ExecGit(dir, []string{"branch", "-q", "-D", "topic"})
-	if _, err := SyncWorkspaceLocal(dir, procs); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("third SyncWorkspaceLocal() error = %v", err)
 	}
 	if !isStale(t, repoURL, topic) {
@@ -154,7 +154,7 @@ func TestSyncWindow_itemInsertDoesNotStarve(t *testing.T) {
 	now := time.Now()
 	datedCommit(t, dir, "base", now.Add(-time.Hour))
 	repoURL := gitmsg.ResolveRepoURL(dir)
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
 
@@ -167,7 +167,7 @@ func TestSyncWindow_itemInsertDoesNotStarve(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("second SyncWorkspaceLocal() error = %v", err)
 	}
 	found, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -194,7 +194,7 @@ func syncTestRepo(t *testing.T) (dir, repoURL string) {
 	git.ExecGit(dir, []string{"config", "user.name", "T"})
 	datedCommit(t, dir, "base", time.Now().Add(-time.Hour))
 	repoURL = gitmsg.ResolveRepoURL(dir)
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
 	return dir, repoURL
@@ -222,7 +222,7 @@ func TestSyncWindow_backdatedArrivalIngests(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
 	late := datedCommit(t, dir, "committed long ago, arriving now", time.Now().AddDate(0, 0, -7))
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("second SyncWorkspaceLocal() error = %v", err)
 	}
 	if cachedCount(t, repoURL, late) != 1 {
@@ -242,7 +242,7 @@ func TestSyncWindow_resetRepositoryRebuilds(t *testing.T) {
 	}
 	// A new commit moves the tips so the gate lets the sync run.
 	datedCommit(t, dir, "after the reset", time.Now())
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("SyncWorkspaceLocal() after reset error = %v", err)
 	}
 	if got := countCachedCommits(t, repoURL); got != 2 {
@@ -258,11 +258,11 @@ func TestSyncWorkspaceContinue_midWalkCommitIngests(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
 	datedCommit(t, dir, "second", time.Now())
-	if err := SyncWorkspaceQuick(dir, nil); err != nil {
+	if err := SyncWorkspaceQuick(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("SyncWorkspaceQuick() error = %v", err)
 	}
 	mid := datedCommit(t, dir, "landed mid-walk", time.Now())
-	if err := SyncWorkspaceContinue(dir, nil, nil); err != nil {
+	if err := SyncWorkspaceContinue(gitmsg.ReadWorkspace(dir), nil, nil); err != nil {
 		t.Fatalf("SyncWorkspaceContinue() error = %v", err)
 	}
 	if cachedCount(t, repoURL, mid) != 1 {
@@ -278,11 +278,11 @@ func TestWorkspaceSync_tipNeedsFullState(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
 	datedCommit(t, dir, "read failed for me", time.Now())
-	ctx, err := resolveWorkspaceSyncContext(dir, nil)
+	ctx, err := resolveWorkspaceSyncContext(gitmsg.ReadWorkspace(dir), nil)
 	if err != nil || ctx == nil {
 		t.Fatalf("the gate stayed closed after a new commit: %v", err)
 	}
-	lists, err := stableHashes(dir, ctx.stable, ctx.since, 0)
+	lists, err := stableHashes(gitmsg.ReadWorkspace(dir), ctx.stable, ctx.since, 0)
 	if err != nil {
 		t.Fatalf("stableHashes() error = %v", err)
 	}
@@ -308,7 +308,7 @@ func TestFinalizeWorkspaceSync_mergeTipAdvances(t *testing.T) {
 	if _, err := git.ExecGit(dir, []string{"merge", "--no-ff", "-q", "-m", "merge side", "side"}); err != nil {
 		t.Fatalf("merge: %v", err)
 	}
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("SyncWorkspaceLocal() error = %v", err)
 	}
 	tip, _ := cache.GetSyncTip("workspace:" + repoURL)
@@ -325,7 +325,7 @@ func TestSyncTip_oldFormatTriggersSync(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
 	starved := datedCommit(t, dir, "starved by the old window", time.Now())
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("second SyncWorkspaceLocal() error = %v", err)
 	}
 	// The state of an older cache: the commit has no row and the tip has no marker.
@@ -342,7 +342,7 @@ func TestSyncTip_oldFormatTriggersSync(t *testing.T) {
 	if err := cache.SetSyncTip(tipKey, strings.TrimPrefix(marked, homeMarker)); err != nil {
 		t.Fatalf("SetSyncTip() error = %v", err)
 	}
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("post-upgrade SyncWorkspaceLocal() error = %v", err)
 	}
 	if cachedCount(t, repoURL, starved) != 1 {
@@ -386,7 +386,7 @@ func initWorkspace(t *testing.T) string {
 // syncLocal runs the workspace sync with no extension and fails the test on an error.
 func syncLocal(t *testing.T, dir string) {
 	t.Helper()
-	if _, err := SyncWorkspaceLocal(dir, nil); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("SyncWorkspaceLocal() error = %v", err)
 	}
 }
@@ -632,16 +632,16 @@ func TestWorkspaceSync_gateEqualsWalkSet(t *testing.T) {
 	head := mustGit(t, dir, "rev-parse", "HEAD")
 	for _, ref := range []string{"refs/remotes/aaa/main", "refs/tags/v1", "refs/gitmsg/social/config", "refs/gitsocial/tracking/origin/gitmsg/social/config"} {
 		mustGit(t, dir, "update-ref", ref, head)
-		if ran, _ := SyncWorkspaceLocal(dir, nil); ran {
+		if ran, _ := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); ran {
 			t.Errorf("a change of %s opened the gate", ref)
 		}
 	}
 	mustGit(t, dir, "branch", "-q", "renamed-later")
-	if ran, _ := SyncWorkspaceLocal(dir, nil); !ran {
+	if ran, _ := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); !ran {
 		t.Error("a new branch did not open the gate")
 	}
 	mustGit(t, dir, "branch", "-q", "-m", "renamed-later", "renamed")
-	if ran, _ := SyncWorkspaceLocal(dir, nil); !ran {
+	if ran, _ := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); !ran {
 		t.Error("a branch rename did not open the gate")
 	}
 }
@@ -691,14 +691,14 @@ func TestWorkspaceSync_selfHeals(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	var onContentBranch []string
-	procs := []WorkspaceSyncFunc{func(commits []git.Commit, _, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
 		for _, c := range commits {
 			if CleanRefname(c.Refname) == "gitmsg/pm" {
 				onContentBranch = append(onContentBranch, c.Hash)
 			}
 		}
 	}}
-	if _, err := SyncWorkspaceLocal(dir, procs); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("SyncWorkspaceLocal() error = %v", err)
 	}
 	if !contains(onContentBranch, item) {
@@ -726,7 +726,7 @@ func TestWorkspaceSync_failedListingKeepsRows(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if _, err := SyncWorkspaceLocal(dir, nil); err == nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err == nil {
 		t.Error("SyncWorkspaceLocal() in a directory that is not a repository gave no error")
 	}
 	if isStale(t, repoURL, "abcabcabcabc") {
@@ -742,12 +742,12 @@ func TestWorkspaceSync_rewindTakesTheFullPath(t *testing.T) {
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
 	dropped := datedCommit(t, dir, "dropped later", time.Now())
-	if ctx, err := resolveWorkspaceSyncContext(dir, nil); err != nil || ctx == nil || ctx.since == nil {
+	if ctx, err := resolveWorkspaceSyncContext(gitmsg.ReadWorkspace(dir), nil); err != nil || ctx == nil || ctx.since == nil {
 		t.Fatalf("a branch that only grew did not take the fast path: %v", err)
 	}
 	syncLocal(t, dir)
 	mustGit(t, dir, "reset", "-q", "--hard", "HEAD~1")
-	if ctx, err := resolveWorkspaceSyncContext(dir, nil); err != nil || ctx == nil || ctx.since != nil {
+	if ctx, err := resolveWorkspaceSyncContext(gitmsg.ReadWorkspace(dir), nil); err != nil || ctx == nil || ctx.since != nil {
 		t.Fatalf("a rewound branch did not take the full path: %v", err)
 	}
 	syncLocal(t, dir)
@@ -766,7 +766,7 @@ func TestWorkspaceSync_refChangeDuringSyncSkipsFinalize(t *testing.T) {
 	datedCommit(t, dir, "opens the gate", time.Now())
 	tipKey := "workspace:" + repoURL
 	before, _ := cache.GetSyncTip(tipKey)
-	procs := []WorkspaceSyncFunc{func(_ []git.Commit, _, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, _ []git.Commit, _, _ string) {
 		mustGit(t, dir, "branch", "-q", "made-during-the-sync")
 		if err := cache.InsertCommits([]cache.Commit{{
 			Hash: "feedfeedfeed", RepoURL: repoURL, Branch: "gitmsg/pm",
@@ -775,7 +775,7 @@ func TestWorkspaceSync_refChangeDuringSyncSkipsFinalize(t *testing.T) {
 			t.Errorf("InsertCommits() error = %v", err)
 		}
 	}}
-	if _, err := SyncWorkspaceLocal(dir, procs); err != nil {
+	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("SyncWorkspaceLocal() error = %v", err)
 	}
 	if isStale(t, repoURL, "feedfeedfeed") {
@@ -789,7 +789,7 @@ func TestWorkspaceSync_refChangeDuringSyncSkipsFinalize(t *testing.T) {
 // defaultOf returns the default branch that the home sync reads from the refs of a workspace.
 func defaultOf(t *testing.T, dir string) string {
 	t.Helper()
-	gate, err := listHomeRefs(dir)
+	gate, err := listHomeRefs(gitmsg.ReadWorkspace(dir))
 	if err != nil {
 		t.Fatalf("listHomeRefs() error = %v", err)
 	}
@@ -835,16 +835,16 @@ func TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs(t *testing.T) {
 	dir := initWorkspace(t)
 	second := datedCommit(t, dir, "second", time.Now())
 	pushToBare(t, dir, false)
-	if _, stats := SyncWorkspaceOrigin(dir, nil, nil); stats.Items != 0 {
+	if _, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), nil, nil); stats.Items != 0 {
 		t.Errorf("items with no workspace sync = %d, want 0", stats.Items)
 	}
 	seen := make(map[string]string)
-	syncs := []WorkspaceSyncFunc{func(commits []git.Commit, _, _, _ string) {
+	syncs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
 		for _, c := range commits {
 			seen[c.Hash] = CleanRefname(c.Refname)
 		}
 	}}
-	_, stats := SyncWorkspaceOrigin(dir, &Options{WorkspaceSyncs: syncs}, nil)
+	_, stats := SyncWorkspaceOrigin(gitmsg.ReadWorkspace(dir), &Options{WorkspaceSyncs: syncs}, nil)
 	if stats.Items != 2 {
 		t.Errorf("items = %d, want 2", stats.Items)
 	}

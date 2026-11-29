@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 const actionsWorkspace = "https://github.com/ws/actions"
@@ -23,7 +24,7 @@ func actionsCommit(hash, branch, email string, second int, subject, header strin
 // timelineActions returns the workspace timeline as "hash action" pairs, newest first.
 func timelineActions(t *testing.T) []string {
 	t.Helper()
-	items, err := getTimeline(nil, actionsWorkspace, actionsWorkspace, nil, 50, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil, actionsWorkspace, 50, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}
@@ -31,7 +32,7 @@ func timelineActions(t *testing.T) []string {
 	for _, item := range items {
 		out = append(out, item.Hash+" "+item.Action)
 	}
-	if count, err := getTimelineCount(nil, actionsWorkspace, nil); err != nil || count != len(items) {
+	if count, err := getTimelineCount(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil); err != nil || count != len(items) {
 		t.Errorf("getTimelineCount() = %d, %v, want %d", count, err, len(items))
 	}
 	return out
@@ -66,7 +67,7 @@ func TestTimeline_actionEntries(t *testing.T) {
 	if got := timelineActions(t); !sameEntries(got, want) {
 		t.Fatalf("timeline = %v, want %v", got, want)
 	}
-	items, _ := getTimeline(nil, actionsWorkspace, actionsWorkspace, nil, 50, "")
+	items, _ := getTimeline(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil, actionsWorkspace, 50, "")
 	closed := timelinePost(items[1])
 	if closed.ActionSubject != "Fix the build now" || closed.Author.Email != "b@example.com" || closed.HeaderType != "issue" {
 		t.Errorf("closed entry = subject %q by %q of type %q, want the subject of its version, its own author and the issue type",
@@ -142,7 +143,7 @@ func TestTimeline_mergeHidesIssueClose(t *testing.T) {
 	if got := timelineActions(t); !sameEntries(got, want) {
 		t.Fatalf("timeline = %v, want %v", got, want)
 	}
-	items, _ := getTimeline(nil, actionsWorkspace, actionsWorkspace, nil, 50, "")
+	items, _ := getTimeline(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil, actionsWorkspace, 50, "")
 	if merged := timelinePost(items[4]); len(merged.Closes) != 2 || merged.Closes[0] != "#commit:a55000000001@gitmsg/pm" {
 		t.Errorf("merged entry closes = %v, want the two issues of the pull request", merged.Closes)
 	}
@@ -160,7 +161,7 @@ func TestTimeline_assignEntry(t *testing.T) {
 	if got, want := timelineActions(t), []string{"ed0000000001 assigned", "a55000000001 "}; !sameEntries(got, want) {
 		t.Fatalf("timeline = %v, want %v", got, want)
 	}
-	items, _ := getTimeline(nil, actionsWorkspace, actionsWorkspace, nil, 50, "")
+	items, _ := getTimeline(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil, actionsWorkspace, 50, "")
 	assigned := timelinePost(items[0])
 	if want := time.Date(2025, 10, 21, 12, 0, 10, 0, time.UTC); !assigned.Timestamp.Equal(want) || assigned.Author.Email != "b@example.com" {
 		t.Errorf("assigned entry = %v by %q, want %v by the author of the edit", assigned.Timestamp, assigned.Author.Email, want)

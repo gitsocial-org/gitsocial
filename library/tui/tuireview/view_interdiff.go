@@ -70,7 +70,7 @@ func (v *interdiffView) Activate(state *tuicore.State) tea.Cmd {
 	cacheDir := v.cacheDir
 	workspaceURL := v.workspaceURL
 	return func() tea.Msg {
-		vRes := review.GetPRVersions(prID, workspaceURL)
+		vRes := review.GetPRVersions(gitmsg.Workspace{RepoURL: workspaceURL}, prID)
 		if !vRes.Success {
 			return interdiffLoadedMsg{err: vRes.Error.Text()}
 		}
@@ -80,7 +80,7 @@ func (v *interdiffView) Activate(state *tuicore.State) tea.Cmd {
 		}
 		from := len(versions) - 2
 		to := len(versions) - 1
-		dRes := review.ComparePRVersions(workdir, cacheDir, prID, versions[from].Number, versions[to].Number)
+		dRes := review.ComparePRVersions(gitmsg.ReadWorkspace(workdir), cacheDir, prID, versions[from].Number, versions[to].Number)
 		if !dRes.Success {
 			return interdiffLoadedMsg{versions: versions, from: from, to: to, err: dRes.Error.Text()}
 		}
@@ -150,7 +150,7 @@ func (v *interdiffView) cycleVersions(dir int) tea.Cmd {
 	versions := v.versions
 	prID := v.prID
 	return func() tea.Msg {
-		dRes := review.ComparePRVersions(workdir, cacheDir, prID, versions[from].Number, versions[to].Number)
+		dRes := review.ComparePRVersions(gitmsg.ReadWorkspace(workdir), cacheDir, prID, versions[from].Number, versions[to].Number)
 		if !dRes.Success {
 			return interdiffLoadedMsg{versions: versions, from: from, to: to, err: dRes.Error.Text()}
 		}

@@ -648,7 +648,7 @@ func TestSearch_countWithTypeFilterEqualsListLength(t *testing.T) {
 		t.Errorf("count = %d, list has %d items, want 2 and 2", count, len(items))
 	}
 
-	result, err := Search(t.TempDir(), Params{Query: "type:post", Repo: testRepoURL, Limit: 1})
+	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: "type:post", Repo: testRepoURL, Limit: 1})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -677,14 +677,14 @@ func TestSearch_stateFilterReadsResolvedState(t *testing.T) {
 	execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', 'open'), (?, ?, 'main', 'issue', 'closed')`,
 		repoURL, issue, repoURL, closing)
 
-	open, err := Search(workdir, Params{Type: "issue", State: "open"})
+	open, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", State: "open"})
 	if err != nil {
 		t.Fatalf("Search open: %v", err)
 	}
 	if len(open.Results) != 0 || open.Total != 0 {
 		t.Errorf("state open = %d results, total %d; want none for an issue closed by an edit", len(open.Results), open.Total)
 	}
-	closed, err := Search(workdir, Params{Type: "issue", State: "closed"})
+	closed, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", State: "closed"})
 	if err != nil {
 		t.Fatalf("Search closed: %v", err)
 	}
@@ -710,7 +710,7 @@ func TestSearch_stateCanceledMatchesBothSpellings(t *testing.T) {
 		execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', ?)`, repoURL, hash, state)
 	}
 	for _, state := range []string{"canceled", "cancel" + "led"} {
-		got, err := Search(workdir, Params{Type: "issue", State: state})
+		got, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", State: state})
 		if err != nil {
 			t.Fatalf("Search %s: %v", state, err)
 		}
@@ -735,7 +735,7 @@ func TestSearch_stateOpenMatchesPullRequestWithNoState(t *testing.T) {
 		}
 		execTestSQL(t, `INSERT INTO review_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', ?)`, repoURL, hash, typ)
 	}
-	got, err := Search(workdir, Params{State: "open"})
+	got, err := Search(gitmsg.ReadWorkspace(workdir), Params{State: "open"})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}

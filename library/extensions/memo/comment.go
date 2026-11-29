@@ -2,13 +2,15 @@
 package memo
 
 import (
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // GetMemoComments retrieves all social comments on a memo.
-func GetMemoComments(memoRef, workspaceURL string) Result[[]social.Post] {
+func GetMemoComments(ws gitmsg.Workspace, memoRef string) Result[[]social.Post] {
+	workspaceURL := ws.RepoURL
 	item, err := GetMemoItemByRef(memoRef, workspaceURL)
 	if err != nil {
 		return result.Err[[]social.Post]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))

@@ -13,7 +13,7 @@ import (
 // newIssue creates an issue and fails the test if creation did not succeed.
 func newIssue(t *testing.T, workdir, subject string, opts CreateIssueOptions) Issue {
 	t.Helper()
-	res := CreateIssue(workdir, subject, "", opts)
+	res := CreateIssue(gitmsg.ReadWorkspace(workdir), subject, "", opts)
 	if !res.Success {
 		t.Fatalf("CreateIssue(%q) failed: %s", subject, res.Error.Message)
 	}
@@ -205,7 +205,7 @@ func TestUpdateIssueRederivesHierarchy(t *testing.T) {
 	// UpdateIssue returns the canonical issue, so the edit's own header is on
 	// the branch tip rather than on the returned ID.
 	moved := topB.ID
-	res := UpdateIssue(workdir, child.ID, UpdateIssueOptions{Parent: &moved})
+	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), child.ID, UpdateIssueOptions{Parent: &moved})
 	if !res.Success {
 		t.Fatalf("UpdateIssue(move) failed: %s", res.Error.Message)
 	}
@@ -218,7 +218,7 @@ func TestUpdateIssueRederivesHierarchy(t *testing.T) {
 	}
 
 	cleared := ""
-	res = UpdateIssue(workdir, res.Data.ID, UpdateIssueOptions{Parent: &cleared})
+	res = UpdateIssue(gitmsg.ReadWorkspace(workdir), res.Data.ID, UpdateIssueOptions{Parent: &cleared})
 	if !res.Success {
 		t.Fatalf("UpdateIssue(clear) failed: %s", res.Error.Message)
 	}
@@ -234,7 +234,7 @@ func TestCreateIssueRejectsUnknownParent(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
 
-	res := CreateIssue(workdir, "Orphan", "", CreateIssueOptions{Parent: "#commit:deadbeefcafe@gitmsg/pm"})
+	res := CreateIssue(gitmsg.ReadWorkspace(workdir), "Orphan", "", CreateIssueOptions{Parent: "#commit:deadbeefcafe@gitmsg/pm"})
 	if res.Success {
 		t.Fatal("CreateIssue with an unknown parent succeeded, want INVALID_PARENT")
 	}
@@ -275,7 +275,7 @@ func TestRelated_editedSourceOnce(t *testing.T) {
 	labels := []Label{{Scope: "priority", Value: "high"}}
 	assignees := []string{"alice@test.com"}
 	for _, opts := range []UpdateIssueOptions{{Labels: &labels}, {Assignees: &assignees}} {
-		if res := UpdateIssue(workdir, source.ID, opts); !res.Success {
+		if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, opts); !res.Success {
 			t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 		}
 	}
@@ -297,7 +297,7 @@ func TestGetLinks_editWithoutLinksClearsThem(t *testing.T) {
 		t.Fatalf("GetIssue(target) before the edit = %+v, want one related issue and one blocker", res.Data)
 	}
 	none := []string{}
-	if res := UpdateIssue(workdir, source.ID, UpdateIssueOptions{Related: &none, Blocks: &none}); !res.Success {
+	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), source.ID, UpdateIssueOptions{Related: &none, Blocks: &none}); !res.Success {
 		t.Fatalf("UpdateIssue() failed: %s", res.Error.Message)
 	}
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 type mentionProvider struct{}
@@ -18,7 +19,8 @@ func init() {
 }
 
 // GetNotifications returns mention notifications for the current user.
-func (p *mentionProvider) GetNotifications(workdir string, filter Filter) ([]Notification, error) {
+func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	workdir := ws.Dir
 	userEmail := strings.ToLower(git.GetUserEmail(workdir))
 	if userEmail == "" {
 		return nil, nil

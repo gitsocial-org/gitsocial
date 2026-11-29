@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -171,7 +172,7 @@ func (f *sprintForm) createSprintFromForm() tea.Cmd {
 				opts.End = t
 			}
 		}
-		result := pm.CreateSprint(workdir, data.Title, data.Body, opts)
+		result := pm.CreateSprint(gitmsg.ReadWorkspace(workdir), data.Title, data.Body, opts)
 		if !result.Success {
 			return sprintCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -243,7 +244,7 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 				opts.End = &t
 			}
 		}
-		result := pm.UpdateSprint(workdir, sprintID, opts)
+		result := pm.UpdateSprint(gitmsg.ReadWorkspace(workdir), sprintID, opts)
 		if !result.Success {
 			return sprintUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

@@ -57,7 +57,7 @@ func newSocialStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			result := social.Status(cfg.WorkDir, cfg.CacheDir)
+			result := social.Status(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -161,7 +161,7 @@ func newSocialTimelineCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 			scope := "timeline"
@@ -175,7 +175,7 @@ func newSocialTimelineCmd() *cobra.Command {
 				scope = "list:" + listName
 			}
 
-			result := social.GetPosts(cfg.WorkDir, scope, &social.GetPostsOptions{
+			result := social.GetPosts(gitmsg.ReadWorkspace(cfg.WorkDir), scope, &social.GetPostsOptions{
 				Limit: limit,
 			})
 
@@ -235,7 +235,7 @@ func newSocialPostCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
-			result := social.CreatePost(cfg.WorkDir, content, &social.CreatePostOptions{Labels: text.SplitCSV(labelsStr)})
+			result := social.CreatePost(gitmsg.ReadWorkspace(cfg.WorkDir), content, &social.CreatePostOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -298,7 +298,7 @@ func newSocialEditCmd() *cobra.Command {
 				opts = &social.EditPostOptions{Labels: &labels}
 			}
 
-			result := social.EditPost(cfg.WorkDir, postID, content, opts)
+			result := social.EditPost(gitmsg.ReadWorkspace(cfg.WorkDir), postID, content, opts)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -334,7 +334,7 @@ func newSocialRetractCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			postID := args[0]
 
-			result := social.RetractPost(cfg.WorkDir, postID)
+			result := social.RetractPost(gitmsg.ReadWorkspace(cfg.WorkDir), postID)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -382,7 +382,7 @@ func newSocialCommentCmd() *cobra.Command {
 				content = strings.Join(lines, "\n")
 			}
 
-			result := social.CreateComment(cfg.WorkDir, postID, content, &social.CreateCommentOptions{Labels: text.SplitCSV(labelsStr)})
+			result := social.CreateComment(gitmsg.ReadWorkspace(cfg.WorkDir), postID, content, &social.CreateCommentOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -420,7 +420,7 @@ func newSocialRepostCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			postID := args[0]
 
-			result := social.CreateRepost(cfg.WorkDir, postID, &social.CreateRepostOptions{Labels: text.SplitCSV(labelsStr)})
+			result := social.CreateRepost(gitmsg.ReadWorkspace(cfg.WorkDir), postID, &social.CreateRepostOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -472,7 +472,7 @@ func newSocialQuoteCmd() *cobra.Command {
 				content = strings.Join(lines, "\n")
 			}
 
-			result := social.CreateQuote(cfg.WorkDir, postID, content, &social.CreateQuoteOptions{Labels: text.SplitCSV(labelsStr)})
+			result := social.CreateQuote(gitmsg.ReadWorkspace(cfg.WorkDir), postID, content, &social.CreateQuoteOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -529,7 +529,7 @@ func newSocialListShowCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 
 			if len(args) == 0 {
-				result := social.GetLists(cfg.WorkDir)
+				result := social.GetLists(gitmsg.ReadWorkspace(cfg.WorkDir))
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -546,7 +546,7 @@ func newSocialListShowCmd() *cobra.Command {
 			}
 
 			listID := args[0]
-			result := social.GetList(cfg.WorkDir, listID)
+			result := social.GetList(gitmsg.ReadWorkspace(cfg.WorkDir), listID)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -585,7 +585,7 @@ func newSocialListLsCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			result := social.GetLists(cfg.WorkDir)
+			result := social.GetLists(gitmsg.ReadWorkspace(cfg.WorkDir))
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -616,7 +616,7 @@ func newSocialListCreateCmd() *cobra.Command {
 
 			cfg := GetConfig(cmd)
 			listID := args[0]
-			result := social.CreateList(cfg.WorkDir, listID, name)
+			result := social.CreateList(gitmsg.ReadWorkspace(cfg.WorkDir), listID, name)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -650,7 +650,7 @@ func newSocialListDeleteCmd() *cobra.Command {
 
 			cfg := GetConfig(cmd)
 			listID := args[0]
-			result := social.DeleteList(cfg.WorkDir, listID)
+			result := social.DeleteList(gitmsg.ReadWorkspace(cfg.WorkDir), listID)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -690,7 +690,7 @@ func newSocialListAddCmd() *cobra.Command {
 			listID := args[0]
 			repoURL := args[1]
 
-			result := social.AddRepositoryToList(cfg.WorkDir, listID, repoURL, branch, allBranches)
+			result := social.AddRepositoryToList(gitmsg.ReadWorkspace(cfg.WorkDir), listID, repoURL, branch, allBranches)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -731,7 +731,7 @@ func newSocialListRemoveCmd() *cobra.Command {
 			listID := args[0]
 			repoURL := args[1]
 
-			result := social.RemoveRepositoryFromList(cfg.WorkDir, listID, repoURL)
+			result := social.RemoveRepositoryFromList(gitmsg.ReadWorkspace(cfg.WorkDir), listID, repoURL)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -776,8 +776,7 @@ Examples:
 
 			if len(args) == 1 {
 				repoURL := args[0]
-				workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-				result := client.FetchRepository(cfg.CacheDir, repoURL, "", workspaceURL)
+				result := client.FetchRepository(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, repoURL, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -806,7 +805,7 @@ Examples:
 				}
 			}
 
-			result, _ := client.Fetch(cfg.WorkDir, cfg.CacheDir, opts)
+			result, _ := client.Fetch(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -861,7 +860,7 @@ This is detected during fetch when parsing remote repository lists.`,
 				return exit(ExitError)
 			}
 
-			followers, err := social.GetFollowers(workspaceURL)
+			followers, err := social.GetFollowers(gitmsg.Workspace{RepoURL: workspaceURL})
 			if err != nil {
 				PrintError(cmd, "read followers: "+err.Error())
 				return exit(ExitError)

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -288,7 +289,7 @@ func handlePMMessages(msg tea.Msg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 // handlePMConfigSaved refreshes the PM nav items after a saved config and leaves the message to the config view.
 func handlePMConfigSaved(msg pmConfigSavedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	if msg.Err == "" {
-		pm.UpdatePMNavItems(ctx.Nav().Registry(), ctx.Workdir())
+		pm.UpdatePMNavItems(gitmsg.ReadWorkspace(ctx.Workdir()), ctx.Nav().Registry())
 	}
 	// Pass through to configView
 	return false, nil

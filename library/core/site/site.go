@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -353,7 +354,8 @@ func WriteSiteStats(remoteURL string, env objstore.HelperEnv, stats map[string]a
 }
 
 // Rebuild syncs the avatar store, uploads the shell, seeds the refs manifest, runs the item-artifact state machine over every data branch and maintains the fork pull request area. It sends no refs, and the workspace's site.publish guard is the only enabler.
-func Rebuild(remoteURL string, env objstore.HelperEnv, workdir, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource) (published, complete bool, area *ForkPullArea, err error) {
+func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource) (published, complete bool, area *ForkPullArea, err error) {
+	workdir := ws.Dir
 	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
 	if err != nil {
 		return false, false, nil, err
@@ -363,7 +365,7 @@ func Rebuild(remoteURL string, env objstore.HelperEnv, workdir, cacheDir string,
 		return false, false, nil, fmt.Errorf("upstream %s: %w", upstream, objstore.ErrThinBucket)
 	}
 	// The per-remote override wins over the workspace value, so one remote can carry data with no site.
-	cfg, cfgErr := ReadWorkspaceSiteCustomization(workdir)
+	cfg, cfgErr := ReadWorkspaceSiteCustomization(ws)
 	eff, effOK := applySiteOverride(cfg, cfg != SiteCustomization{}, ov)
 	if cfgErr != nil || !effOK || eff.Publish != "true" {
 		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
@@ -373,7 +375,7 @@ func Rebuild(remoteURL string, env objstore.HelperEnv, workdir, cacheDir string,
 	}
 	src := objstore.NewLocalCommitSource(env.GitDir, workdir)
 	defer src.Close()
-	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(workdir, cacheDir)); err != nil {
+	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(ws, cacheDir)); err != nil {
 		return true, complete, nil, err
 	}
 	// The area follows the fork heads, which no bucket ref names, so the skip marker does not gate it.

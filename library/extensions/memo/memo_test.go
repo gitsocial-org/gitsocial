@@ -191,7 +191,7 @@ func TestCreateMemo_session(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	res := CreateMemo(dir, "First memo", "body content", CreateMemoOptions{
+	res := CreateMemo(gitmsg.ReadWorkspace(dir), "First memo", "body content", CreateMemoOptions{
 		Tier:   TierSession,
 		Labels: []string{"kind/policy"},
 	})
@@ -214,7 +214,7 @@ func TestCreateMemo_emptySubject(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	res := CreateMemo(dir, "", "body", CreateMemoOptions{Tier: TierSession})
+	res := CreateMemo(gitmsg.ReadWorkspace(dir), "", "body", CreateMemoOptions{Tier: TierSession})
 	if res.Success {
 		t.Fatal("expected failure for empty subject")
 	}
@@ -231,14 +231,13 @@ func TestEditMemo_noopReturnsError(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	created := CreateMemo(dir, "stable", "body content",
-		CreateMemoOptions{Tier: TierSession, Labels: []string{"kind/policy"}})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "stable", "body content", CreateMemoOptions{Tier: TierSession, Labels: []string{"kind/policy"}})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
 
 	// All-nil opts → no changes.
-	if r := EditMemo(dir, created.Data.ID, EditMemoOptions{}); r.Success || r.Error.Code != "NO_CHANGES" {
+	if r := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{}); r.Success || r.Error.Code != "NO_CHANGES" {
 		t.Errorf("nil-opts edit: success=%v code=%q (want NO_CHANGES)", r.Success, r.Error.Code)
 	}
 
@@ -246,7 +245,7 @@ func TestEditMemo_noopReturnsError(t *testing.T) {
 	sameSubj := "stable"
 	sameBody := "body content"
 	sameLabels := []string{"kind/policy"}
-	if r := EditMemo(dir, created.Data.ID, EditMemoOptions{
+	if r := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{
 		Subject: &sameSubj, Body: &sameBody, Labels: &sameLabels,
 	}); r.Success || r.Error.Code != "NO_CHANGES" {
 		t.Errorf("explicit-same edit: success=%v code=%q (want NO_CHANGES)", r.Success, r.Error.Code)
@@ -254,14 +253,14 @@ func TestEditMemo_noopReturnsError(t *testing.T) {
 
 	// Same labels in different order — still no change (labelsEqual normalizes).
 	reorderedLabels := []string{"kind/policy"}
-	if r := EditMemo(dir, created.Data.ID, EditMemoOptions{
+	if r := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{
 		Labels: &reorderedLabels,
 	}); r.Success || r.Error.Code != "NO_CHANGES" {
 		t.Errorf("same-labels edit: success=%v code=%q (want NO_CHANGES)", r.Success, r.Error.Code)
 	}
 
 	// Existing memo must NOT be marked edited.
-	got := GetSingleMemo(created.Data.ID, "", nil)
+	got := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !got.Success {
 		t.Fatalf("GetSingleMemo: %s", got.Error.Message)
 	}
@@ -271,7 +270,7 @@ func TestEditMemo_noopReturnsError(t *testing.T) {
 
 	// Sanity: a real change still succeeds.
 	newBody := "real change"
-	if r := EditMemo(dir, created.Data.ID, EditMemoOptions{Body: &newBody}); !r.Success {
+	if r := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{Body: &newBody}); !r.Success {
 		t.Errorf("real edit failed after no-op rejections: %s", r.Error.Message)
 	}
 }
@@ -281,18 +280,18 @@ func TestEditMemo_createsNewVersion(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	created := CreateMemo(dir, "Original", "", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Original", "", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("Create: %s", created.Error.Message)
 	}
 
 	newSubj := "Edited"
-	edited := EditMemo(dir, created.Data.ID, EditMemoOptions{Subject: &newSubj})
+	edited := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{Subject: &newSubj})
 	if !edited.Success {
 		t.Fatalf("Edit: %s", edited.Error.Message)
 	}
 	// Latest version (the canonical) should now show edited content + IsEdited.
-	got := GetSingleMemo(created.Data.ID, "", nil)
+	got := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !got.Success {
 		t.Fatalf("Get: %s", got.Error.Message)
 	}
@@ -309,15 +308,15 @@ func TestRetractMemo_hidesFromList(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	created := CreateMemo(dir, "Doomed", "", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Doomed", "", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("Create: %s", created.Error.Message)
 	}
-	if r := RetractMemo(dir, created.Data.ID); !r.Success {
+	if r := RetractMemo(gitmsg.ReadWorkspace(dir), created.Data.ID); !r.Success {
 		t.Fatalf("Retract: %s", r.Error.Message)
 	}
 
-	listed := ListMemos(dir, ListOptions{IncludeSessions: "all"})
+	listed := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{IncludeSessions: "all"})
 	if !listed.Success {
 		t.Fatalf("List: %s", listed.Error.Message)
 	}
@@ -336,7 +335,7 @@ func TestPromoteMemo_copiesToTargetTier(t *testing.T) {
 	if r := InitPersonal(); !r.Success {
 		t.Fatalf("InitPersonal: %s", r.Error.Message)
 	}
-	created := CreateMemo(dir, "Promote me", "body", CreateMemoOptions{
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Promote me", "body", CreateMemoOptions{
 		Tier:   TierSession,
 		Labels: []string{"kind/policy"},
 	})
@@ -344,7 +343,7 @@ func TestPromoteMemo_copiesToTargetTier(t *testing.T) {
 		t.Fatalf("Create: %s", created.Error.Message)
 	}
 
-	promoted := PromoteMemo(dir, created.Data.ID, TierPersonal)
+	promoted := PromoteMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, TierPersonal)
 	if !promoted.Success {
 		t.Fatalf("Promote: %s", promoted.Error.Message)
 	}
@@ -356,7 +355,7 @@ func TestPromoteMemo_copiesToTargetTier(t *testing.T) {
 	}
 
 	// Source should still exist on the session tier (no edit chain on promote).
-	src := GetSingleMemo(created.Data.ID, "", nil)
+	src := GetSingleMemo(gitmsg.Workspace{}, created.Data.ID, nil)
 	if !src.Success {
 		t.Fatalf("source disappeared: %s", src.Error.Message)
 	}
@@ -365,7 +364,7 @@ func TestPromoteMemo_copiesToTargetTier(t *testing.T) {
 	}
 
 	// Listing across tiers should see both copies.
-	listed := ListMemos(dir, ListOptions{IncludeSessions: "all"})
+	listed := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{IncludeSessions: "all"})
 	if !listed.Success {
 		t.Fatalf("List: %s", listed.Error.Message)
 	}
@@ -389,14 +388,14 @@ func TestListMemos_filtersExpired(t *testing.T) {
 	pastLabel := "expires/" + time.Now().Add(-48*time.Hour).Format("2006-01-02")
 	futureLabel := "expires/" + time.Now().Add(48*time.Hour).Format("2006-01-02")
 
-	if r := CreateMemo(dir, "Past memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{pastLabel}}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Past memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{pastLabel}}); !r.Success {
 		t.Fatalf("Create past: %s", r.Error.Message)
 	}
-	if r := CreateMemo(dir, "Future memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{futureLabel}}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Future memo", "", CreateMemoOptions{Tier: TierSession, Labels: []string{futureLabel}}); !r.Success {
 		t.Fatalf("Create future: %s", r.Error.Message)
 	}
 
-	def := ListMemos(dir, ListOptions{IncludeSessions: "all", Today: today})
+	def := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all"})
 	if !def.Success {
 		t.Fatalf("List: %s", def.Error.Message)
 	}
@@ -416,7 +415,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Error("default list should include not-yet-expired memo")
 	}
 
-	expired := ListMemos(dir, ListOptions{IncludeSessions: "all", OnlyExpired: true, Today: today})
+	expired := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all", OnlyExpired: true})
 	if !expired.Success {
 		t.Fatalf("List expired: %s", expired.Error.Message)
 	}
@@ -424,7 +423,7 @@ func TestListMemos_filtersExpired(t *testing.T) {
 		t.Errorf("--expired result = %v", expired.Data)
 	}
 
-	includeExpired := ListMemos(dir, ListOptions{IncludeSessions: "all", IncludeExpired: true, Today: today})
+	includeExpired := ListMemos(gitmsg.Workspace{Dir: dir, Today: today}, ListOptions{IncludeSessions: "all", IncludeExpired: true})
 	if !includeExpired.Success {
 		t.Fatalf("List include-expired: %s", includeExpired.Error.Message)
 	}
@@ -444,23 +443,23 @@ func TestListMemos_tierOrdering(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	if r := InitProject(dir); !r.Success {
+	if r := InitProject(gitmsg.ReadWorkspace(dir)); !r.Success {
 		t.Fatalf("InitProject: %s", r.Error.Message)
 	}
 	if r := InitPersonal(); !r.Success {
 		t.Fatalf("InitPersonal: %s", r.Error.Message)
 	}
-	if r := CreateMemo(dir, "Project memo", "", CreateMemoOptions{Tier: TierProject}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Project memo", "", CreateMemoOptions{Tier: TierProject}); !r.Success {
 		t.Fatalf("Create project: %s", r.Error.Message)
 	}
-	if r := CreateMemo(dir, "Personal memo", "", CreateMemoOptions{Tier: TierPersonal}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Personal memo", "", CreateMemoOptions{Tier: TierPersonal}); !r.Success {
 		t.Fatalf("Create personal: %s", r.Error.Message)
 	}
-	if r := CreateMemo(dir, "Session memo", "", CreateMemoOptions{Tier: TierSession}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "Session memo", "", CreateMemoOptions{Tier: TierSession}); !r.Success {
 		t.Fatalf("Create session: %s", r.Error.Message)
 	}
 
-	listed := ListMemos(dir, ListOptions{IncludeSessions: "all"})
+	listed := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{IncludeSessions: "all"})
 	if !listed.Success {
 		t.Fatalf("List: %s", listed.Error.Message)
 	}
@@ -490,7 +489,7 @@ func TestSessionLifecycle(t *testing.T) {
 	freshHome(t)
 
 	id := "lifecycle-test"
-	res := InitSession(id, "")
+	res := InitSession(gitmsg.Workspace{}, id)
 	if !res.Success {
 		t.Fatalf("InitSession: %s", res.Error.Message)
 	}
@@ -498,7 +497,7 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Errorf("init returned %q, want %q", res.Data, id)
 	}
 
-	listed := ListSessions("", "")
+	listed := ListSessions(gitmsg.Workspace{})
 	if !listed.Success {
 		t.Fatalf("ListSessions: %s", listed.Error.Message)
 	}
@@ -516,7 +515,7 @@ func TestSessionLifecycle(t *testing.T) {
 	if !gc.Success {
 		t.Fatalf("GCSession: %s", gc.Error.Message)
 	}
-	listed2 := ListSessions("", "")
+	listed2 := ListSessions(gitmsg.Workspace{})
 	for _, s := range listed2.Data {
 		if s.ID == id {
 			t.Errorf("session %q still present after gc", id)
@@ -531,17 +530,17 @@ func TestSessionWorkspaceFilter(t *testing.T) {
 	urlA := "https://example.com/proj-a.git"
 	urlB := "https://example.com/proj-b.git"
 
-	if res := InitSession("sess-a", urlA); !res.Success {
+	if res := InitSession(gitmsg.Workspace{RepoURL: urlA}, "sess-a"); !res.Success {
 		t.Fatalf("InitSession A: %s", res.Error.Message)
 	}
-	if res := InitSession("sess-b", urlB); !res.Success {
+	if res := InitSession(gitmsg.Workspace{RepoURL: urlB}, "sess-b"); !res.Success {
 		t.Fatalf("InitSession B: %s", res.Error.Message)
 	}
-	if res := InitSession("sess-legacy", ""); !res.Success {
+	if res := InitSession(gitmsg.Workspace{}, "sess-legacy"); !res.Success {
 		t.Fatalf("InitSession legacy: %s", res.Error.Message)
 	}
 
-	listedA := ListSessions(urlA, "")
+	listedA := ListSessions(gitmsg.Workspace{RepoURL: urlA})
 	if !listedA.Success {
 		t.Fatalf("ListSessions(A): %s", listedA.Error.Message)
 	}
@@ -559,7 +558,7 @@ func TestSessionWorkspaceFilter(t *testing.T) {
 		t.Errorf("workspace A list has untagged sess-legacy; got %v", ids)
 	}
 
-	listedAll := ListSessions("", "")
+	listedAll := ListSessions(gitmsg.Workspace{})
 	if !listedAll.Success {
 		t.Fatalf("ListSessions(\"\"): %s", listedAll.Error.Message)
 	}
@@ -586,16 +585,15 @@ func TestGetSingleMemo_projectTierResolves(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	if r := InitProject(dir); !r.Success {
+	if r := InitProject(gitmsg.ReadWorkspace(dir)); !r.Success {
 		t.Fatalf("InitProject: %s", r.Error.Message)
 	}
-	created := CreateMemo(dir, "Project memo", "body", CreateMemoOptions{Tier: TierProject})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Project memo", "body", CreateMemoOptions{Tier: TierProject})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
 
-	workspaceURL := gitmsg.ResolveRepoURL(dir)
-	res := GetSingleMemo(created.Data.ID, workspaceURL, ListInherits(dir))
+	res := GetSingleMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, ListInherits(gitmsg.ReadWorkspace(dir)))
 	if !res.Success {
 		t.Fatalf("GetSingleMemo: %s", res.Error.Message)
 	}
@@ -615,7 +613,7 @@ func TestGCSession_clearsCacheRows(t *testing.T) {
 	os.Setenv("MEMO_SESSION_ID", sessionID)
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
 
-	created := CreateMemo(dir, "doomed", "body", CreateMemoOptions{
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "doomed", "body", CreateMemoOptions{
 		Tier:   TierSession,
 		Labels: []string{"kind/policy"},
 	})
@@ -628,7 +626,7 @@ func TestGCSession_clearsCacheRows(t *testing.T) {
 		t.Fatalf("SessionRepoPath: %v", err)
 	}
 	sessionRepoURL := LocalRepoURL(path)
-	preGC, err := GetMemoItems(MemoQuery{RepoURL: sessionRepoURL})
+	preGC, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: sessionRepoURL})
 	if err != nil {
 		t.Fatalf("pre-gc GetMemoItems: %v", err)
 	}
@@ -640,7 +638,7 @@ func TestGCSession_clearsCacheRows(t *testing.T) {
 		t.Fatalf("GCSession: %s", gc.Error.Message)
 	}
 
-	postGC, err := GetMemoItems(MemoQuery{RepoURL: sessionRepoURL})
+	postGC, err := GetMemoItems(gitmsg.Workspace{}, MemoQuery{RepoURL: sessionRepoURL})
 	if err != nil {
 		t.Fatalf("post-gc GetMemoItems: %v", err)
 	}
@@ -661,10 +659,10 @@ func TestConfig_roundtrip(t *testing.T) {
 	if cfg.Version != "0.1.0" {
 		t.Errorf("DefaultConfig version = %q, want 0.1.0", cfg.Version)
 	}
-	if err := SaveConfig(dir, cfg); err != nil {
+	if err := SaveConfig(gitmsg.ReadWorkspace(dir), cfg); err != nil {
 		t.Fatalf("SaveConfig: %v", err)
 	}
-	got := GetConfig(dir)
+	got := GetConfig(gitmsg.ReadWorkspace(dir))
 	if got.Version != "0.1.0" {
 		t.Errorf("round-trip Version = %q", got.Version)
 	}
@@ -682,13 +680,13 @@ func TestInherits_lifecycle(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(dir, url); !r.Success {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if !IsInherited(dir, url) {
+	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
 		t.Fatal("IsInherited = false after AddInherit")
 	}
-	listed := ListInherits(dir)
+	listed := ListInherits(gitmsg.ReadWorkspace(dir))
 	found := false
 	for _, u := range listed {
 		if u == url {
@@ -700,14 +698,14 @@ func TestInherits_lifecycle(t *testing.T) {
 	}
 
 	// Re-add is idempotent and reports already-present.
-	if r := AddInherit(dir, url); !r.Success || r.Data {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true data=false)", r.Success, r.Data)
 	}
 
-	if r := RemoveInherit(dir, url); !r.Success {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("RemoveInherit: %s", r.Error.Message)
 	}
-	if IsInherited(dir, url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
 		t.Error("IsInherited = true after RemoveInherit")
 	}
 }
@@ -730,7 +728,7 @@ func TestTierForRepoURL_classification(t *testing.T) {
 		{"empty falls to project", "", TierProject},
 	}
 	for _, c := range cases {
-		got := TierForRepoURL(c.repoURL, workspaceURL, inherited)
+		got := TierForRepoURL(gitmsg.Workspace{RepoURL: workspaceURL}, c.repoURL, inherited)
 		if got != c.want {
 			t.Errorf("%s: TierForRepoURL(%q) = %q, want %q", c.name, c.repoURL, got, c.want)
 		}
@@ -746,7 +744,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 	dir := initTestRepo(t)
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(dir, inheritedURL); !r.Success {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -777,7 +775,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 		t.Fatalf("InsertMemoItem: %v", err)
 	}
 
-	defaultList := ListMemos(dir, ListOptions{IncludeSessions: "all"})
+	defaultList := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{IncludeSessions: "all"})
 	if !defaultList.Success {
 		t.Fatalf("ListMemos default: %s", defaultList.Error.Message)
 	}
@@ -785,7 +783,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 		t.Errorf("inherited memo not surfaced in default list (got %d memos)", len(defaultList.Data))
 	}
 
-	inheritedOnly := ListMemos(dir, ListOptions{Tier: TierInherited})
+	inheritedOnly := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{Tier: TierInherited})
 	if !inheritedOnly.Success {
 		t.Fatalf("ListMemos --tier inherited: %s", inheritedOnly.Error.Message)
 	}
@@ -794,7 +792,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 	}
 
 	// External tier should not include inherited URLs.
-	externalOnly := ListMemos(dir, ListOptions{Tier: TierExternal})
+	externalOnly := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{Tier: TierExternal})
 	if !externalOnly.Success {
 		t.Fatalf("ListMemos --tier external: %s", externalOnly.Error.Message)
 	}
@@ -822,7 +820,7 @@ func TestMemo_JSONCollapsesHomePath(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	created := CreateMemo(dir, "session memo", "body", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "session memo", "body", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
@@ -855,7 +853,7 @@ func TestGetMemoItemByRef_acceptsTildeForm(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 
-	created := CreateMemo(dir, "round-trip", "body", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "round-trip", "body", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
@@ -874,7 +872,7 @@ func TestGetMemoItemByRef_acceptsTildeForm(t *testing.T) {
 	if !strings.HasPrefix(view.ID, "local:~/") {
 		t.Fatalf("expected tilde-form ID, got %q", view.ID)
 	}
-	got := GetSingleMemo(view.ID, "", nil)
+	got := GetSingleMemo(gitmsg.Workspace{}, view.ID, nil)
 	if !got.Success {
 		t.Fatalf("GetSingleMemo with tilde-form ID failed: %s", got.Error.Message)
 	}
@@ -901,7 +899,7 @@ func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
 			t.Fatalf("InsertMemoItem: %v", err)
 		}
 	}
-	res := GetSingleMemo("a1", "", nil)
+	res := GetSingleMemo(gitmsg.Workspace{}, "a1", nil)
 	if res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Fatalf("GetSingleMemo() of an ambiguous prefix = %+v, want NOT_FOUND", res)
 	}
@@ -910,7 +908,7 @@ func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
 			t.Errorf("the message should name %s, got %q", hash, res.Error.Message)
 		}
 	}
-	if got := GetSingleMemo("a1b", "", nil); !got.Success || got.Data.Subject != "memo a1b2c3d4e5f6" {
+	if got := GetSingleMemo(gitmsg.Workspace{}, "a1b", nil); !got.Success || got.Data.Subject != "memo a1b2c3d4e5f6" {
 		t.Errorf("GetSingleMemo() of a prefix matching one memo = %+v", got)
 	}
 }
@@ -923,10 +921,10 @@ func TestSessionInfo_JSONCollapsesHomePath(t *testing.T) {
 	freshHome(t)
 
 	id := "tilde-session"
-	if r := InitSession(id, ""); !r.Success {
+	if r := InitSession(gitmsg.Workspace{}, id); !r.Success {
 		t.Fatalf("InitSession: %s", r.Error.Message)
 	}
-	listed := ListSessions("", "")
+	listed := ListSessions(gitmsg.Workspace{})
 	if !listed.Success {
 		t.Fatalf("ListSessions: %s", listed.Error.Message)
 	}
@@ -967,11 +965,11 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r := AddInherit(dir, url); !r.Success || !r.Data {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
 		t.Fatalf("AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 
-	listRes := social.GetList(dir, InheritsListID)
+	listRes := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID)
 	if !listRes.Success {
 		t.Fatalf("GetList(memo-inherits): %s", listRes.Error.Message)
 	}
@@ -990,10 +988,10 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	}
 
 	// Idempotent re-add — list should not grow and no error.
-	if r := AddInherit(dir, url); !r.Success || r.Data {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true, data=false)", r.Success, r.Data)
 	}
-	listRes2 := social.GetList(dir, InheritsListID)
+	listRes2 := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID)
 	count := 0
 	for _, r := range listRes2.Data.Repositories {
 		if r == wantRef {
@@ -1013,14 +1011,14 @@ func TestRemoveInherit_removesFromList(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r := AddInherit(dir, url); !r.Success {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if r := RemoveInherit(dir, url); !r.Success || !r.Data {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
 		t.Fatalf("RemoveInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 
-	listRes := social.GetList(dir, InheritsListID)
+	listRes := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID)
 	if !listRes.Success || listRes.Data == nil {
 		// List may exist as empty; either way, the URL shouldn't be in it.
 		return
@@ -1044,7 +1042,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(dir, inheritedURL); !r.Success {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -1067,7 +1065,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	provider := &memoNotificationProvider{}
-	notes, err := provider.GetNotifications(dir, notifications.Filter{UnreadOnly: true})
+	notes, err := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -1088,7 +1086,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	if err := notifications.MarkAsRead(inheritedURL, hash); err != nil {
 		t.Fatalf("MarkAsRead: %v", err)
 	}
-	notes2, _ := provider.GetNotifications(dir, notifications.Filter{UnreadOnly: true})
+	notes2, _ := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{UnreadOnly: true})
 	for _, n := range notes2 {
 		if n.Hash == hash {
 			t.Errorf("inherited-policy %s still in UnreadOnly after MarkNotificationsRead", hash)
@@ -1108,7 +1106,7 @@ func TestMemoNotificationProvider_commentOnMyMemo(t *testing.T) {
 	}
 
 	// Author a memo as "me".
-	created := CreateMemo(dir, "my memo", "body", CreateMemoOptions{Tier: TierSession})
+	created := CreateMemo(gitmsg.ReadWorkspace(dir), "my memo", "body", CreateMemoOptions{Tier: TierSession})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
 	}
@@ -1137,7 +1135,7 @@ func TestMemoNotificationProvider_commentOnMyMemo(t *testing.T) {
 	if _, err := git.ExecGit(dir, []string{"config", "user.name", "Other Person"}); err != nil {
 		t.Fatalf("set the commenter name: %v", err)
 	}
-	comment := social.CreateComment(dir, created.Data.ID, "Looks good", nil)
+	comment := social.CreateComment(gitmsg.ReadWorkspace(dir), created.Data.ID, "Looks good", nil)
 	if !comment.Success {
 		t.Fatalf("CreateComment: %s", comment.Error.Message)
 	}
@@ -1147,7 +1145,7 @@ func TestMemoNotificationProvider_commentOnMyMemo(t *testing.T) {
 	}
 
 	provider := &memoNotificationProvider{}
-	notes, err := provider.GetNotifications(dir, notifications.Filter{})
+	notes, err := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -1176,12 +1174,12 @@ func TestSessionLastUsed_tracksCommitTime(t *testing.T) {
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
 
 	beforeCreate := time.Now().Add(-1 * time.Minute)
-	if r := CreateMemo(dir, "first", "body", CreateMemoOptions{Tier: TierSession}); !r.Success {
+	if r := CreateMemo(gitmsg.ReadWorkspace(dir), "first", "body", CreateMemoOptions{Tier: TierSession}); !r.Success {
 		t.Fatalf("CreateMemo: %s", r.Error.Message)
 	}
 	afterCreate := time.Now().Add(1 * time.Minute)
 
-	listed := ListSessions("", "")
+	listed := ListSessions(gitmsg.Workspace{})
 	if !listed.Success || len(listed.Data) == 0 {
 		t.Fatalf("ListSessions: %+v", listed)
 	}
@@ -1208,7 +1206,7 @@ func TestSessionLastUsed_tracksCommitTime(t *testing.T) {
 	if err := os.Chtimes(path, future, future); err != nil {
 		t.Fatalf("Chtimes: %v", err)
 	}
-	listed2 := ListSessions("", "")
+	listed2 := ListSessions(gitmsg.Workspace{})
 	if !listed2.Success {
 		t.Fatalf("ListSessions: %s", listed2.Error.Message)
 	}
@@ -1228,7 +1226,7 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 	dir := initTestRepo(t)
 
 	// Empty case.
-	if got := InheritsStatus(dir); len(got) != 0 {
+	if got := InheritsStatus(gitmsg.ReadWorkspace(dir)); len(got) != 0 {
 		t.Errorf("InheritsStatus with no inherits returned %d items", len(got))
 	}
 
@@ -1236,7 +1234,7 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 	urlNotFetched := protocol.NormalizeURL("https://example.com/unfetched.git")
 
 	for _, u := range []string{urlFollowed, urlNotFetched} {
-		if r := AddInherit(dir, u); !r.Success {
+		if r := AddInherit(gitmsg.ReadWorkspace(dir), u); !r.Success {
 			t.Fatalf("AddInherit(%s): %s", u, r.Error.Message)
 		}
 	}
@@ -1252,7 +1250,7 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 		t.Fatalf("seed core_repositories: %v", err)
 	}
 
-	statuses := InheritsStatus(dir)
+	statuses := InheritsStatus(gitmsg.ReadWorkspace(dir))
 	if len(statuses) != 2 {
 		t.Fatalf("InheritsStatus = %d items, want 2", len(statuses))
 	}

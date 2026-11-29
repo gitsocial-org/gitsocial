@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -26,7 +27,7 @@ func TestNotificationText_fields(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
-	got, err := getMemoCommentNotifications("me@x.com", notifications.Filter{})
+	got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{})
 	if err != nil || len(got) != 1 {
 		t.Fatalf("getMemoCommentNotifications() = %d, %v, want 1", len(got), err)
 	}
@@ -35,7 +36,7 @@ func TestNotificationText_fields(t *testing.T) {
 	}
 	dir := initTestRepo(t)
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(dir, inheritedURL); !r.Success {
+	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	const policy = "3e4000000003"
@@ -46,7 +47,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: policy, Branch: MemoBranch, Type: "memo"}); err != nil {
 		t.Fatalf("InsertMemoItem() error = %v", err)
 	}
-	policies, err := getInheritedPolicyNotifications(dir, "me@x.com", notifications.Filter{})
+	policies, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Email: "me@x.com"}, notifications.Filter{})
 	if err != nil || len(policies) != 1 {
 		t.Fatalf("getInheritedPolicyNotifications() = %d, %v, want 1", len(policies), err)
 	}

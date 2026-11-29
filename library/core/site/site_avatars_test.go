@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 )
@@ -158,10 +159,10 @@ func TestSyncAvatars_absentStore(t *testing.T) {
 	empty := t.TempDir()
 	noOrigin := t.TempDir()
 	gitRun(t, noOrigin, "init", "-q", "-b", "main")
-	if dir := workspaceAvatarStore(noOrigin, t.TempDir()); dir != "" {
+	if dir := workspaceAvatarStore(gitmsg.ReadWorkspace(noOrigin), t.TempDir()); dir != "" {
 		t.Errorf("store of a workspace with no origin = %q, want none", dir)
 	}
-	for _, dir := range []string{"", filepath.Join(empty, "absent"), empty, workspaceAvatarStore(noOrigin, t.TempDir())} {
+	for _, dir := range []string{"", filepath.Join(empty, "absent"), empty, workspaceAvatarStore(gitmsg.ReadWorkspace(noOrigin), t.TempDir())} {
 		if err := syncAvatarStore(client, "", dir, nil); err != nil {
 			t.Fatalf("sync %q: %v", dir, err)
 		}
@@ -180,14 +181,14 @@ func TestSyncAvatars_perRepository(t *testing.T) {
 	work := t.TempDir()
 	gitRun(t, work, "init", "-q", "-b", "main")
 	gitRun(t, work, "remote", "add", "origin", "https://github.com/o/b.git")
-	if err := syncAvatarStore(client, "", workspaceAvatarStore(work, cacheDir), nil); err != nil {
+	if err := syncAvatarStore(client, "", workspaceAvatarStore(gitmsg.ReadWorkspace(work), cacheDir), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := bucket.Object(AvatarsDir + key); ok {
 		t.Fatal("the push of one repository uploaded the store of another")
 	}
 	gitRun(t, work, "remote", "set-url", "origin", "https://github.com/o/a.git")
-	if err := syncAvatarStore(client, "", workspaceAvatarStore(work, cacheDir), nil); err != nil {
+	if err := syncAvatarStore(client, "", workspaceAvatarStore(gitmsg.ReadWorkspace(work), cacheDir), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := bucket.Object(AvatarsDir + key); !ok {

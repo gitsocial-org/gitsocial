@@ -61,7 +61,8 @@ type EditReleaseOptions struct {
 // with `DUPLICATE` when a non-retracted release with the same tag
 // exists, unless opts.AllowDuplicate is set. Tag uniqueness matters for
 // CI/CD lookups by tag.
-func CreateRelease(workdir, subject, body string, opts CreateReleaseOptions) Result[Release] {
+func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateReleaseOptions) Result[Release] {
+	workdir := ws.Dir
 	if !opts.AllowDuplicate && opts.Tag != "" {
 		if existing, err := GetReleaseItemByTagOrVersion(gitmsg.ResolveRepoURL(workdir), opts.Tag); err == nil && existing != nil {
 			return result.Err[Release]("DUPLICATE",
@@ -76,7 +77,7 @@ func CreateRelease(workdir, subject, body string, opts CreateReleaseOptions) Res
 	}
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	if err := cacheReleaseFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -88,7 +89,8 @@ func CreateRelease(workdir, subject, body string, opts CreateReleaseOptions) Res
 }
 
 // EditRelease edits an existing release using core versioning.
-func EditRelease(workdir, releaseRef string, opts EditReleaseOptions) Result[Release] {
+func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetReleaseItemByRef(releaseRef, repoURL)
 	if err != nil {
@@ -164,7 +166,7 @@ func EditRelease(workdir, releaseRef string, opts EditReleaseOptions) Result[Rel
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReleaseFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
@@ -176,7 +178,8 @@ func EditRelease(workdir, releaseRef string, opts EditReleaseOptions) Result[Rel
 }
 
 // RetractRelease marks a release as retracted.
-func RetractRelease(workdir, releaseRef string) Result[bool] {
+func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetReleaseItemByRef(releaseRef, repoURL)
 	if err != nil {
@@ -204,7 +207,7 @@ func RetractRelease(workdir, releaseRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReleaseFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReleaseFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -293,7 +296,8 @@ func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsR
 }
 
 // cacheReleaseFromCommit caches one release commit as a core commit and a release item.
-func cacheReleaseFromCommit(workdir, repoURL, hash, branch string) error {
+func cacheReleaseFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
+	workdir := ws.Dir
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err
@@ -355,7 +359,8 @@ type ReleaseConfig struct {
 }
 
 // SaveReleaseConfig saves the release extension configuration.
-func SaveReleaseConfig(workdir string, config ReleaseConfig) error {
+func SaveReleaseConfig(ws gitmsg.Workspace, config ReleaseConfig) error {
+	workdir := ws.Dir
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -371,7 +376,8 @@ func SaveReleaseConfig(workdir string, config ReleaseConfig) error {
 }
 
 // GetReleaseConfig reads the release extension configuration.
-func GetReleaseConfig(workdir string) ReleaseConfig {
+func GetReleaseConfig(ws gitmsg.Workspace) ReleaseConfig {
+	workdir := ws.Dir
 	configMap, err := gitmsg.ReadExtConfig(workdir, "release")
 	if err != nil || configMap == nil {
 		return ReleaseConfig{}

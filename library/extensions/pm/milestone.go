@@ -28,7 +28,8 @@ type CreateMilestoneOptions struct {
 // CreateMilestone creates a new milestone on the PM branch. Refuses with
 // `DUPLICATE` when a non-retracted milestone with the same title exists,
 // unless opts.AllowDuplicate is set.
-func CreateMilestone(workdir, title, body string, opts CreateMilestoneOptions) Result[Milestone] {
+func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilestoneOptions) Result[Milestone] {
+	workdir := ws.Dir
 	branch := gitmsg.GetExtBranch(workdir, "pm")
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 
@@ -54,7 +55,7 @@ func CreateMilestone(workdir, title, body string, opts CreateMilestoneOptions) R
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheMilestoneFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheMilestoneFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
@@ -95,7 +96,8 @@ type UpdateMilestoneOptions struct {
 }
 
 // UpdateMilestone edits an existing milestone using core versioning.
-func UpdateMilestone(workdir, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
+func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(milestoneRef, repoURL)
 	if err != nil {
@@ -149,7 +151,7 @@ func UpdateMilestone(workdir, milestoneRef string, opts UpdateMilestoneOptions) 
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheMilestoneFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheMilestoneFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
@@ -162,25 +164,26 @@ func UpdateMilestone(workdir, milestoneRef string, opts UpdateMilestoneOptions) 
 }
 
 // CloseMilestone changes a milestone's state to closed.
-func CloseMilestone(workdir, milestoneRef string) Result[Milestone] {
+func CloseMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	closed := StateClosed
-	return UpdateMilestone(workdir, milestoneRef, UpdateMilestoneOptions{State: &closed})
+	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &closed})
 }
 
 // ReopenMilestone changes a milestone's state to open.
-func ReopenMilestone(workdir, milestoneRef string) Result[Milestone] {
+func ReopenMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	open := StateOpen
-	return UpdateMilestone(workdir, milestoneRef, UpdateMilestoneOptions{State: &open})
+	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &open})
 }
 
 // CancelMilestone changes a milestone's state to canceled.
-func CancelMilestone(workdir, milestoneRef string) Result[Milestone] {
+func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 	canceled := StateCancelled
-	return UpdateMilestone(workdir, milestoneRef, UpdateMilestoneOptions{State: &canceled})
+	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &canceled})
 }
 
 // RetractMilestone marks a milestone as retracted (deleted).
-func RetractMilestone(workdir, milestoneRef string) Result[bool] {
+func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(milestoneRef, repoURL)
 	if err != nil {
@@ -199,7 +202,7 @@ func RetractMilestone(workdir, milestoneRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -253,7 +256,8 @@ func buildMilestoneContent(title, body string, state State, due *time.Time, labe
 }
 
 // cacheMilestoneFromCommit caches one milestone commit as a core commit and a PM item.
-func cacheMilestoneFromCommit(workdir, repoURL, hash, branch string) error {
+func cacheMilestoneFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
+	workdir := ws.Dir
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err

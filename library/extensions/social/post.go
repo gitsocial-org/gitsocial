@@ -18,9 +18,9 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits and the workspace lists.
-func SyncWorkspaceBatch(commits []git.Commit, workdir, repoURL, defaultBranch string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string) {
 	processWorkspaceBatch(commits, repoURL, defaultBranch)
-	syncListsToCache(workdir)
+	syncListsToCache(ws)
 }
 
 // processWorkspaceBatch ingests pre-fetched workspace commits as social items.
@@ -55,13 +55,13 @@ func processWorkspaceBatch(commits []git.Commit, repoURL, defaultBranch string) 
 }
 
 // syncListsToCache persists all workspace lists to the cache database.
-func syncListsToCache(workdir string) {
-	result := GetLists(workdir)
+func syncListsToCache(ws gitmsg.Workspace) {
+	result := GetLists(ws)
 	if !result.Success {
 		return
 	}
 	for _, list := range result.Data {
-		syncListToCache(list, workdir)
+		syncListToCache(ws, list)
 	}
 }
 
@@ -113,33 +113,32 @@ func dropOtherVirtualRows(db *sql.DB, repoURL, hash, branch string) error {
 }
 
 // GetPosts retrieves posts based on scope (timeline, repository, list, etc.).
-func GetPosts(workdir string, scope string, opts *GetPostsOptions) Result[[]Post] {
+func GetPosts(ws gitmsg.Workspace, scope string, opts *GetPostsOptions) Result[[]Post] {
+	workdir := ws.Dir
 	if opts == nil {
 		opts = &GetPostsOptions{}
 	}
 
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-
 	var result Result[[]Post]
 	switch {
 	case scope == "timeline":
-		result = getTimelinePosts(workdir, workspaceURL, opts)
+		result = getTimelinePosts(gitmsg.ReadWorkspace(workdir), opts)
 	case strings.HasPrefix(scope, "repository:"):
 		repoURL, branch, _ := strings.Cut(strings.TrimPrefix(scope, "repository:"), "@")
 		if repoURL == "my" || repoURL == "workspace" {
-			result = getWorkspacePosts(workdir, workspaceURL, branch, opts)
+			result = getWorkspacePosts(gitmsg.ReadWorkspace(workdir), branch, opts)
 		} else {
-			result = getRepositoryPosts(repoURL, branch, workspaceURL, opts)
+			result = getRepositoryPosts(gitmsg.ReadWorkspace(workdir), repoURL, branch, opts)
 		}
 	case strings.HasPrefix(scope, "list:"):
 		listID := strings.TrimPrefix(scope, "list:")
-		result = getListPosts(listID, workspaceURL, opts)
+		result = getListPosts(gitmsg.ReadWorkspace(workdir), listID, opts)
 	case strings.HasPrefix(scope, "post:"):
 		postID := strings.TrimPrefix(scope, "post:")
-		result = getSinglePost(postID, workspaceURL)
+		result = getSinglePost(gitmsg.ReadWorkspace(workdir), postID)
 	case strings.HasPrefix(scope, "thread:"):
 		postID := strings.TrimPrefix(scope, "thread:")
-		result = getThreadPosts(workdir, postID, workspaceURL)
+		result = getThreadPosts(gitmsg.ReadWorkspace(workdir), postID)
 	default:
 		return failure[[]Post]("INVALID_SCOPE", "unknown scope: "+scope)
 	}
@@ -166,7 +165,8 @@ type CreatePostOptions struct {
 }
 
 // CreatePost creates a new post as a git commit in the workspace.
-func CreatePost(workdir, content string, opts *CreatePostOptions) Result[Post] {
+func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Result[Post] {
+	workdir := ws.Dir
 	if strings.TrimSpace(content) == "" {
 		return failure[Post]("EMPTY_CONTENT", "post content is empty")
 	}
@@ -192,7 +192,7 @@ func CreatePost(workdir, content string, opts *CreatePostOptions) Result[Post] {
 		message = protocol.FormatMessage(content, header, nil)
 	}
 
-	hash, author, isUnpushed, err := commitSocialMessage(workdir, branch, message)
+	hash, author, isUnpushed, err := commitSocialMessage(ws, branch, message)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -224,7 +224,8 @@ func CreatePost(workdir, content string, opts *CreatePostOptions) Result[Post] {
 }
 
 // commitSocialMessage commits a message on the social branch and reads back its author and push state.
-func commitSocialMessage(workdir, branch, message string) (string, resolve.Author, bool, error) {
+func commitSocialMessage(ws gitmsg.Workspace, branch, message string) (string, resolve.Author, bool, error) {
+	workdir := ws.Dir
 	hash, err := git.CreateCommitOnBranch(workdir, branch, message)
 	if err != nil {
 		return "", resolve.Author{}, false, fmt.Errorf("create commit on %s: %w", branch, err)
@@ -261,7 +262,9 @@ func recordSocialCommit(item SocialItem, message string, author resolve.Author, 
 }
 
 // getTimelinePosts retrieves posts from all subscribed lists and workspace.
-func getTimelinePosts(workdir string, workspaceURL string, opts *GetPostsOptions) Result[[]Post] {
+func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post] {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	gitRoot := opts.GitRoot
 	if gitRoot == "" {
 		var err error
@@ -278,8 +281,7 @@ func getTimelinePosts(workdir string, workspaceURL string, opts *GetPostsOptions
 	}
 
 	listIDs, _ := cache.GetListIDs(gitRoot)
-	forkURLs := gitmsg.GetForks(workdir)
-	items, err := getTimeline(listIDs, workspaceURL, workspaceURL, forkURLs, opts.Limit, opts.Cursor)
+	items, err := getTimeline(gitmsg.ReadWorkspace(workdir), listIDs, workspaceURL, opts.Limit, opts.Cursor)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read timeline", err)
 	}
@@ -298,7 +300,8 @@ func getTimelinePosts(workdir string, workspaceURL string, opts *GetPostsOptions
 }
 
 // CountTimeline returns the total number of timeline posts for the workspace.
-func CountTimeline(workdir, gitRoot string) int {
+func CountTimeline(ws gitmsg.Workspace, gitRoot string) int {
+	workdir := ws.Dir
 	if gitRoot == "" {
 		var err error
 		gitRoot, err = git.GetRootDir(workdir)
@@ -306,15 +309,14 @@ func CountTimeline(workdir, gitRoot string) int {
 			gitRoot = workdir
 		}
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	listIDs, _ := cache.GetListIDs(gitRoot)
-	forkURLs := gitmsg.GetForks(workdir)
-	count, _ := getTimelineCount(listIDs, workspaceURL, forkURLs)
+	count, _ := getTimelineCount(gitmsg.ReadWorkspace(workdir), listIDs)
 	return count
 }
 
 // CountRepository returns the total number of posts for a repository scope; an empty branch counts every branch.
-func CountRepository(workdir, repoURL, branch string, isWorkspace bool) int {
+func CountRepository(ws gitmsg.Workspace, repoURL, branch string, isWorkspace bool) int {
+	workdir := ws.Dir
 	if isWorkspace {
 		repoURL = gitmsg.ResolveRepoURL(workdir)
 	}
@@ -324,12 +326,14 @@ func CountRepository(workdir, repoURL, branch string, isWorkspace bool) int {
 
 // CountListPosts returns the total number of posts in a list.
 func CountListPosts(listID string) int {
-	count, _ := getTimelineCount([]string{listID}, "", nil)
+	count, _ := getTimelineCount(gitmsg.Workspace{}, []string{listID})
 	return count
 }
 
 // getWorkspacePosts retrieves posts from the workspace repository; an empty branch reads every branch.
-func getWorkspacePosts(workdir string, workspaceURL, branch string, opts *GetPostsOptions) Result[[]Post] {
+func getWorkspacePosts(ws gitmsg.Workspace, branch string, opts *GetPostsOptions) Result[[]Post] {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	unpushed, _ := git.GetAllUnpushedCommits(workdir)
 
 	items, err := getSocialItems(socialQuery{
@@ -357,7 +361,8 @@ func getWorkspacePosts(workdir string, workspaceURL, branch string, opts *GetPos
 }
 
 // getRepositoryPosts retrieves posts from a specific external repository.
-func getRepositoryPosts(repoURL, branch, workspaceURL string, opts *GetPostsOptions) Result[[]Post] {
+func getRepositoryPosts(ws gitmsg.Workspace, repoURL, branch string, opts *GetPostsOptions) Result[[]Post] {
+	workspaceURL := ws.RepoURL
 	items, err := getSocialItems(socialQuery{
 		RepoURL:          repoURL,
 		Branch:           branch,
@@ -384,7 +389,8 @@ func getRepositoryPosts(repoURL, branch, workspaceURL string, opts *GetPostsOpti
 }
 
 // getListPosts retrieves posts from repositories in a specific list.
-func getListPosts(listID string, workspaceURL string, opts *GetPostsOptions) Result[[]Post] {
+func getListPosts(ws gitmsg.Workspace, listID string, opts *GetPostsOptions) Result[[]Post] {
+	workspaceURL := ws.RepoURL
 	limit := 0
 	cursor := ""
 	if opts != nil {
@@ -392,7 +398,7 @@ func getListPosts(listID string, workspaceURL string, opts *GetPostsOptions) Res
 		cursor = opts.Cursor
 	}
 	// The empty workspace leaves workspace posts out of a list scope; the follower mark still reads against it.
-	items, err := getTimeline([]string{listID}, "", workspaceURL, nil, limit, cursor)
+	items, err := getTimeline(gitmsg.Workspace{}, []string{listID}, workspaceURL, limit, cursor)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)
 	}
@@ -406,9 +412,10 @@ func getListPosts(listID string, workspaceURL string, opts *GetPostsOptions) Res
 }
 
 // getSinglePost retrieves a single post by its ID.
-func getSinglePost(postID string, workspaceURL string) Result[[]Post] {
+func getSinglePost(ws gitmsg.Workspace, postID string) Result[[]Post] {
+	workspaceURL := ws.RepoURL
 	postID = cache.ResolveRefToCanonical(postID)
-	item, err := GetSocialItemByRef(postID, workspaceURL)
+	item, err := GetSocialItemByRef(ws, postID)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read post", err)
 	}
@@ -424,7 +431,8 @@ func getSinglePost(postID string, workspaceURL string) Result[[]Post] {
 }
 
 // isInFamily reports whether url is the workspace or one of its registered forks.
-func isInFamily(url, workspaceURL string, forks []string) bool {
+func isInFamily(ws gitmsg.Workspace, url string, forks []string) bool {
+	workspaceURL := ws.RepoURL
 	if url == workspaceURL {
 		return true
 	}
@@ -437,7 +445,9 @@ func isInFamily(url, workspaceURL string, forks []string) bool {
 }
 
 // getThreadPosts retrieves a post, its ancestors and all its replies as a thread.
-func getThreadPosts(workdir, postID string, workspaceURL string) Result[[]Post] {
+func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	canonicalPostID := cache.ResolveRefToCanonical(postID)
 	parsed := protocol.ParseRef(canonicalPostID)
 	if parsed.Value == "" {
@@ -457,16 +467,16 @@ func getThreadPosts(workdir, postID string, workspaceURL string) Result[[]Post] 
 	// A thread on the workspace or one of its forks is one conversation; a followed repo's is not.
 	forks := gitmsg.GetForks(workdir)
 	var forkURLs []string
-	if isInFamily(parsed.Repository, workspaceURL, forks) {
+	if isInFamily(ws, parsed.Repository, forks) {
 		forkURLs = append([]string{workspaceURL}, forks...)
 	}
-	items, err := getThread(parsed.Repository, parsed.Value, branch, workspaceURL, forkURLs)
+	items, err := getThread(gitmsg.Workspace{RepoURL: workspaceURL, Forks: forkURLs}, parsed.Repository, parsed.Value, branch)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read thread", err)
 	}
 
 	// A failed ancestor read drops the thread context, not the thread.
-	parentItems, _ := getParentChain(parsed.Repository, parsed.Value, branch, workspaceURL)
+	parentItems, _ := getParentChain(ws, parsed.Repository, parsed.Value, branch)
 
 	posts := make([]Post, 0, len(items))
 	var rootPost Post
@@ -485,7 +495,7 @@ func getThreadPosts(workdir, postID string, workspaceURL string) Result[[]Post] 
 
 	// The view LEFT JOINs social_items, so a root with no social item still reads.
 	if rootPost.ID == "" {
-		item, err := GetSocialItem(parsed.Repository, parsed.Value, branch, workspaceURL)
+		item, err := GetSocialItem(ws, parsed.Repository, parsed.Value, branch)
 		if err == nil && item != nil {
 			rootPost = SocialItemToPost(*item)
 			rootPost.Depth = 0

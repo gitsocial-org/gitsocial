@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -71,7 +72,8 @@ func AvatarStoreDir(cacheDir, repoURL string) string {
 }
 
 // workspaceAvatarStore is the avatar store of the origin of the workspace, "" with no cache directory or no origin.
-func workspaceAvatarStore(workdir, cacheDir string) string {
+func workspaceAvatarStore(ws gitmsg.Workspace, cacheDir string) string {
+	workdir := ws.Dir
 	origin := git.GetOriginURL(workdir)
 	if cacheDir == "" || origin == "" {
 		return ""

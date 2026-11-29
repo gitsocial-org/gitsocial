@@ -51,7 +51,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 
 	wsDir, _ := initTestRepo(t, 1)
 	cacheDir := t.TempDir()
-	res := FetchAll(wsDir, cacheDir, &Options{}, []RepoInfo{
+	res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
 		{URL: identity, Address: address, Branch: "main", ListID: "address-list"},
 	}, nil, nil)
 	if !res.Success {
@@ -88,7 +88,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 	}
 
 	// A re-fetch that knows only the identity leaves the address alone.
-	if res := FetchRepository(cacheDir, identity, "main", "", nil, nil); !res.Success {
+	if res := FetchRepository(gitmsg.Workspace{}, cacheDir, identity, "main", nil, nil); !res.Success {
 		t.Fatalf("FetchRepository() by identity failed: %v", res.Error)
 	}
 	upstream, err = git.ExecGit(storageDir, []string{"config", "--get", "remote.upstream.url"})
@@ -122,7 +122,7 @@ func TestFetchForks_byAddress(t *testing.T) {
 	if err := gitmsg.AddFork(wsDir, identity); err != nil {
 		t.Fatalf("AddFork() by identity error = %v", err)
 	}
-	if stats := FetchForks(wsDir, cacheDir, nil, nil); len(stats.Errors) == 0 {
+	if stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil); len(stats.Errors) == 0 {
 		t.Fatalf("FetchForks() by identity succeeded, want the fetch to fail at %q", identity)
 	}
 	if err := gitmsg.RemoveFork(wsDir, identity); err != nil {
@@ -135,7 +135,7 @@ func TestFetchForks_byAddress(t *testing.T) {
 		t.Fatalf("GetForks() = %v, want [%s]", forks, identity)
 	}
 
-	stats := FetchForks(wsDir, cacheDir, nil, nil)
+	stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil)
 	if len(stats.Errors) > 0 {
 		t.Fatalf("FetchForks() errors = %+v, want none", stats.Errors)
 	}

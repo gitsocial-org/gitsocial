@@ -69,7 +69,7 @@ func (v *boardView) Activate(state *tuicore.State) tea.Cmd {
 func (v *boardView) loadBoard() tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetBoardView(workdir)
+		result := pm.GetBoardView(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			return boardLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -263,7 +263,7 @@ func (v *boardView) moveIssue(destCol int) tea.Cmd {
 	workdir := v.workdir
 	issueID := issue.ID
 	return func() tea.Msg {
-		res := pm.UpdateIssue(workdir, issueID, opts)
+		res := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
 		if !res.Success {
 			return columnMoveResultMsg{destCol: destCol, err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -755,7 +755,7 @@ func (v *boardView) groupIssuesBySwimlane(swimlanes []string) map[string]map[str
 
 // Title returns the view title.
 func (v *boardView) Title() string {
-	framework := pm.GetPMConfig(v.workdir).Framework
+	framework := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir)).Framework
 	if framework == "" {
 		framework = "minimal"
 	}

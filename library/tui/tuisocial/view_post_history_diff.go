@@ -35,8 +35,7 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 	if branch == "" {
 		branch = gitmsg.GetExtBranch(workdir, "social")
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	posts, err := social.GetEditHistoryPosts(parsed.Repository, parsed.Value, branch, workspaceURL)
+	posts, err := social.GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), parsed.Repository, parsed.Value, branch)
 	if err != nil {
 		return nil, err
 	}

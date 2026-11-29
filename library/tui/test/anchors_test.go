@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -62,7 +63,7 @@ func citeWithTrailer(t *testing.T, workdir, ref string) {
 	if _, err := git.CreateCommit(workdir, git.CommitOptions{Message: "Fix it\n\nCloses: " + ref, AllowEmpty: true}); err != nil {
 		t.Fatalf("commit the citing change: %v", err)
 	}
-	if err := client.SyncWorkspace(workdir); err != nil {
+	if err := client.SyncWorkspace(gitmsg.ReadWorkspace(workdir)); err != nil {
 		t.Fatalf("sync the workspace: %v", err)
 	}
 }
@@ -70,13 +71,13 @@ func citeWithTrailer(t *testing.T, workdir, ref string) {
 // TestIssueDetail_anchorsMatchLinks: an adopted issue with an assignee, a label, a citing commit and a linked body marks each as a link, in order.
 func TestIssueDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	forked := pm.CreateIssue(f.ForkDir, "Fork issue for @carol@example.com", linkedBody, pm.CreateIssueOptions{
+	forked := pm.CreateIssue(gitmsg.ReadWorkspace(f.ForkDir), "Fork issue for @carol@example.com", linkedBody, pm.CreateIssueOptions{
 		Assignees: []string{"bob@example.com"}, Labels: []pm.Label{{Scope: "kind", Value: "feature"}},
 	})
 	if !forked.Success {
 		t.Fatalf("create the fork issue: %s", resultErrMsg(forked.Error))
 	}
-	adopted := pm.AdoptIssue(f.Workdir, forked.Data.ID)
+	adopted := pm.AdoptIssue(gitmsg.ReadWorkspace(f.Workdir), forked.Data.ID)
 	if !adopted.Success {
 		t.Fatalf("adopt the fork issue: %s", resultErrMsg(adopted.Error))
 	}
@@ -89,7 +90,7 @@ func TestIssueDetail_anchorsMatchLinks(t *testing.T) {
 // TestPRDetail_anchorsMatchLinks: a pull request with a foreign head, a tip, a dependency, a reviewer, a label, a closed issue and a linked body marks each as a link, in order.
 func TestPRDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	pr := review.CreatePR(f.Workdir, "Foreign head", linkedBody, review.CreatePROptions{
+	pr := review.CreatePR(gitmsg.ReadWorkspace(f.Workdir), "Foreign head", linkedBody, review.CreatePROptions{
 		Base: "main", Head: "https://github.com/carol/repo#branch:main", HeadTip: "0123456789ab", Closes: []string{f.IssueID},
 		DependsOn: []string{f.PRID}, Reviewers: []string{"bob@example.com"}, Labels: []string{"area/ui"},
 	})
@@ -104,7 +105,7 @@ func TestPRDetail_anchorsMatchLinks(t *testing.T) {
 // TestMilestoneDetail_anchorsMatchLinks: a milestone with a label and a linked body marks each as a link, in order.
 func TestMilestoneDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	ms := pm.CreateMilestone(f.Workdir, "Ship it with @carol@example.com", linkedBody, pm.CreateMilestoneOptions{Labels: []string{"kind/release"}})
+	ms := pm.CreateMilestone(gitmsg.ReadWorkspace(f.Workdir), "Ship it with @carol@example.com", linkedBody, pm.CreateMilestoneOptions{Labels: []string{"kind/release"}})
 	if !ms.Success {
 		t.Fatalf("create the milestone: %s", resultErrMsg(ms.Error))
 	}
@@ -117,7 +118,7 @@ func TestMilestoneDetail_anchorsMatchLinks(t *testing.T) {
 func TestSprintDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
 	now := time.Now()
-	sp := pm.CreateSprint(f.Workdir, "Sprint for @carol@example.com", linkedBody, pm.CreateSprintOptions{Start: now, End: now.Add(7 * 24 * time.Hour), Labels: []string{"team/ui"}})
+	sp := pm.CreateSprint(gitmsg.ReadWorkspace(f.Workdir), "Sprint for @carol@example.com", linkedBody, pm.CreateSprintOptions{Start: now, End: now.Add(7 * 24 * time.Hour), Labels: []string{"team/ui"}})
 	if !sp.Success {
 		t.Fatalf("create the sprint: %s", resultErrMsg(sp.Error))
 	}
@@ -129,7 +130,7 @@ func TestSprintDetail_anchorsMatchLinks(t *testing.T) {
 // TestReleaseDetail_anchorsMatchLinks: a release with a tag, a label, an artifact and a linked body marks each as a link, in order.
 func TestReleaseDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	rel := release.CreateRelease(f.Workdir, "Release by @carol@example.com", linkedBody, release.CreateReleaseOptions{
+	rel := release.CreateRelease(gitmsg.ReadWorkspace(f.Workdir), "Release by @carol@example.com", linkedBody, release.CreateReleaseOptions{
 		Tag: "v3.0.0", Version: "3.0.0", Labels: []string{"channel/stable"}, Artifacts: []string{"app.tar.gz"},
 	})
 	if !rel.Success {
@@ -143,7 +144,7 @@ func TestReleaseDetail_anchorsMatchLinks(t *testing.T) {
 // TestMemoDetail_anchorsMatchLinks: a memo with a label and a linked body marks each as a link, in order.
 func TestMemoDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	m := memo.CreateMemo(f.Workdir, "Memo for @carol@example.com", linkedBody, memo.CreateMemoOptions{Tier: memo.TierProject, Labels: []string{"kind/decision"}})
+	m := memo.CreateMemo(gitmsg.ReadWorkspace(f.Workdir), "Memo for @carol@example.com", linkedBody, memo.CreateMemoOptions{Tier: memo.TierProject, Labels: []string{"kind/decision"}})
 	if !m.Success {
 		t.Fatalf("create the memo: %s", resultErrMsg(m.Error))
 	}
@@ -155,7 +156,7 @@ func TestMemoDetail_anchorsMatchLinks(t *testing.T) {
 // TestPostDetail_anchorsMatchLinks: a post with a linked body marks its author and each body token as a link, in order.
 func TestPostDetail_anchorsMatchLinks(t *testing.T) {
 	f := SetupFixture(t)
-	post := social.CreatePost(f.Workdir, linkedBody, nil)
+	post := social.CreatePost(gitmsg.ReadWorkspace(f.Workdir), linkedBody, nil)
 	if !post.Success {
 		t.Fatalf("create the post: %s", resultErrMsg(post.Error))
 	}

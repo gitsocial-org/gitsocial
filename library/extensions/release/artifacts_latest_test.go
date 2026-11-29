@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -32,7 +33,7 @@ func latestTestRemote(t *testing.T, workdir string) *membucket.Bucket {
 // createLatestRelease creates a release of a version with the tag v<version> and fails the test on an error.
 func createLatestRelease(t *testing.T, workdir, version string, prerelease bool) Release {
 	t.Helper()
-	res := CreateRelease(workdir, "v"+version, "", CreateReleaseOptions{Tag: "v" + version, Version: version, Prerelease: prerelease})
+	res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v"+version, "", CreateReleaseOptions{Tag: "v" + version, Version: version, Prerelease: prerelease})
 	if !res.Success {
 		t.Fatalf("CreateRelease(%s): %s", version, res.Error.Message)
 	}
@@ -53,26 +54,26 @@ func TestUpdateLatest_afterRetraction(t *testing.T) {
 	var second Release
 	for _, version := range []string{"1.0.0", "2.0.0"} {
 		// An artifact-url on the record keeps the push from an edit in the second of the retraction.
-		res := CreateRelease(workdir, "v"+version, "", CreateReleaseOptions{Tag: "v" + version, Version: version, ArtifactURL: "http://localhost:8080/artifacts/" + version})
+		res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v"+version, "", CreateReleaseOptions{Tag: "v" + version, Version: version, ArtifactURL: "http://localhost:8080/artifacts/" + version})
 		if !res.Success {
 			t.Fatalf("CreateRelease(%s): %s", version, res.Error.Message)
 		}
 		second = res.Data
-		if push := PushArtifacts(workdir, version, []string{path}, "site"); !push.Success || !push.Data.LatestAdvanced {
+		if push := PushArtifacts(gitmsg.ReadWorkspace(workdir), version, []string{path}, "site"); !push.Success || !push.Data.LatestAdvanced {
 			t.Fatalf("PushArtifacts(%s) = %+v, want latest.txt advanced", version, push)
 		}
 	}
-	if res := RetractRelease(workdir, second.ID); !res.Success {
+	if res := RetractRelease(gitmsg.ReadWorkspace(workdir), second.ID); !res.Success {
 		t.Fatalf("RetractRelease: %s", res.Error.Message)
 	}
 	if body, _ := bucket.Object(latestKey); body != "2.0.0\n" {
 		t.Fatalf("latest.txt after the retraction = %q, want the retracted 2.0.0 that no push changes", body)
 	}
-	read := ReadLatest(workdir, "site")
+	read := ReadLatest(gitmsg.ReadWorkspace(workdir), "site")
 	if !read.Success || read.Data.Current != "2.0.0" || read.Data.Latest != "1.0.0" || read.Data.Written {
 		t.Fatalf("ReadLatest() = %+v, want current 2.0.0, latest 1.0.0, nothing written", read)
 	}
-	res := UpdateLatest(workdir, "site")
+	res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 	if !res.Success {
 		t.Fatalf("UpdateLatest: %s", res.Error.Message)
 	}
@@ -93,7 +94,7 @@ func TestUpdateLatest_skipsNotInstallable(t *testing.T) {
 	createLatestRelease(t, workdir, "3.0.0", true)
 	createLatestRelease(t, workdir, "4.0.0-rc1", false)
 	retracted := createLatestRelease(t, workdir, "5.0.0", false)
-	if res := RetractRelease(workdir, retracted.ID); !res.Success {
+	if res := RetractRelease(gitmsg.ReadWorkspace(workdir), retracted.ID); !res.Success {
 		t.Fatalf("RetractRelease: %s", res.Error.Message)
 	}
 	createLatestRelease(t, workdir, "7.0.0", false)
@@ -107,7 +108,7 @@ func TestUpdateLatest_skipsNotInstallable(t *testing.T) {
 	for _, version := range []string{"1.0.0", "3.0.0", "4.0.0-rc1", "5.0.0", "6.0.0"} {
 		seedArtifact(bucket, version)
 	}
-	res := UpdateLatest(workdir, "site")
+	res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 	if !res.Success {
 		t.Fatalf("UpdateLatest: %s", res.Error.Message)
 	}
@@ -127,10 +128,10 @@ func TestUpdateLatest_noneDeletesTheFile(t *testing.T) {
 	only := createLatestRelease(t, workdir, "2.0.0", false)
 	seedArtifact(bucket, "2.0.0")
 	bucket.Seed(latestKey, []byte("2.0.0\n"))
-	if res := RetractRelease(workdir, only.ID); !res.Success {
+	if res := RetractRelease(gitmsg.ReadWorkspace(workdir), only.ID); !res.Success {
 		t.Fatalf("RetractRelease: %s", res.Error.Message)
 	}
-	res := UpdateLatest(workdir, "site")
+	res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 	if !res.Success {
 		t.Fatalf("UpdateLatest: %s", res.Error.Message)
 	}
@@ -140,7 +141,7 @@ func TestUpdateLatest_noneDeletesTheFile(t *testing.T) {
 	if body, ok := bucket.Object(latestKey); ok {
 		t.Errorf("latest.txt = %q, want no file", body)
 	}
-	if again := UpdateLatest(workdir, "site"); !again.Success || again.Data.Written {
+	if again := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site"); !again.Success || again.Data.Written {
 		t.Errorf("second UpdateLatest() = %+v, want nothing written", again)
 	}
 }
@@ -150,12 +151,12 @@ func TestUpdateLatest_noChange(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
 	bucket := latestTestRemote(t, workdir)
-	if res := CreateRelease(workdir, "v1.2.0", "", CreateReleaseOptions{Tag: "v1.2.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.2.0", "", CreateReleaseOptions{Tag: "v1.2.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
 	seedArtifact(bucket, "1.2.0")
 	bucket.Seed(latestKey, []byte("1.2.0\n"))
-	res := UpdateLatest(workdir, "site")
+	res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 	if !res.Success {
 		t.Fatalf("UpdateLatest: %s", res.Error.Message)
 	}
@@ -170,10 +171,10 @@ func TestUpdateLatest_noChange(t *testing.T) {
 // TestReadLatest_nonS3Remote: the remote resolves as for the artifact push and must be an s3 remote.
 func TestReadLatest_nonS3Remote(t *testing.T) {
 	workdir := initTestRepo(t)
-	if res := ReadLatest(workdir, "origin"); res.Success || res.Error.Code != "NOT_S3" {
+	if res := ReadLatest(gitmsg.ReadWorkspace(workdir), "origin"); res.Success || res.Error.Code != "NOT_S3" {
 		t.Errorf("ReadLatest(origin) = %+v, want NOT_S3", res)
 	}
-	if res := UpdateLatest(workdir, "missing"); res.Success || res.Error.Code != "NOT_FOUND" {
+	if res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "missing"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("UpdateLatest(missing) = %+v, want NOT_FOUND", res)
 	}
 }
@@ -197,11 +198,11 @@ func TestUpdateLatest_refusesUnknownRelease(t *testing.T) {
 			}
 			seedArtifact(bucket, "2.0.0")
 			bucket.Seed(latestKey, []byte("2.0.0\n"))
-			read := ReadLatest(workdir, "site")
+			read := ReadLatest(gitmsg.ReadWorkspace(workdir), "site")
 			if !read.Success || read.Data.Current != "2.0.0" || !read.Data.Unrecorded || read.Data.Written {
 				t.Errorf("ReadLatest() = %+v, want current 2.0.0 with no record and nothing written", read)
 			}
-			res := UpdateLatest(workdir, "site")
+			res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 			if res.Success || res.Error.Code != "NO_RECORD" || !strings.Contains(res.Error.Message, "gitsocial fetch") {
 				t.Errorf("UpdateLatest() = %+v, want NO_RECORD that names gitsocial fetch", res)
 			}
@@ -227,12 +228,12 @@ func TestUpdateLatest_versionOrTag(t *testing.T) {
 			setupTestDB(t)
 			workdir := initTestRepo(t)
 			bucket := latestTestRemote(t, workdir)
-			if res := CreateRelease(workdir, tc.tag, "", CreateReleaseOptions{Tag: tc.tag, Version: tc.version}); !res.Success {
+			if res := CreateRelease(gitmsg.ReadWorkspace(workdir), tc.tag, "", CreateReleaseOptions{Tag: tc.tag, Version: tc.version}); !res.Success {
 				t.Fatalf("CreateRelease: %s", res.Error.Message)
 			}
 			seedArtifact(bucket, tc.pushed)
 			bucket.Seed(latestKey, []byte(tc.pushed+"\n"))
-			res := UpdateLatest(workdir, "site")
+			res := UpdateLatest(gitmsg.ReadWorkspace(workdir), "site")
 			if !res.Success || res.Data.Latest != tc.pushed || res.Data.Written {
 				t.Errorf("UpdateLatest() = %+v, want %s and nothing written", res, tc.pushed)
 			}

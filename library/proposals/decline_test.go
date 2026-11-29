@@ -17,12 +17,12 @@ func TestDecline_clearsMarkerPublishesIdempotent(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Crash", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
@@ -30,7 +30,7 @@ func TestDecline_clearsMarkerPublishesIdempotent(t *testing.T) {
 	}
 
 	proposalRef := crossRepoProposal(t, issueRef)
-	if out := Decline(bob, proposalRef); !out.Success {
+	if out := Decline(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("Decline: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 
@@ -53,7 +53,7 @@ func TestDecline_clearsMarkerPublishesIdempotent(t *testing.T) {
 	}
 
 	// Idempotent: re-declining is a no-op signaled by ALREADY_DECLINED.
-	if out := Decline(bob, proposalRef); out.Success || out.Error.Code != "ALREADY_DECLINED" {
+	if out := Decline(gitmsg.ReadWorkspace(bob), proposalRef); out.Success || out.Error.Code != "ALREADY_DECLINED" {
 		t.Errorf("re-Decline: want ALREADY_DECLINED, got success=%v code=%q", out.Success, out.Error.Code)
 	}
 }
@@ -63,17 +63,17 @@ func TestDecline_notOwner(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Bug", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
-	if res := pm.CloseIssue(alice, created.Data.ID); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	proposalRef := crossRepoProposal(t, created.Data.ID)
 
 	// Alice is the proposer, not the canonical's owner, so she cannot decline it.
-	if out := Decline(alice, proposalRef); out.Success || out.Error.Code != "NOT_OWNER" {
+	if out := Decline(gitmsg.ReadWorkspace(alice), proposalRef); out.Success || out.Error.Code != "NOT_OWNER" {
 		t.Errorf("Decline by non-owner: want NOT_OWNER, got success=%v code=%q", out.Success, out.Error.Code)
 	}
 }
@@ -85,20 +85,20 @@ func TestDecline_acceptDominates(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Crash", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	proposalRef := crossRepoProposal(t, issueRef)
 
-	if out := Decline(bob, proposalRef); !out.Success {
+	if out := Decline(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("Decline: %s", out.Error.Message)
 	}
-	if out := Accept(bob, proposalRef); !out.Success {
+	if out := Accept(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("Accept after decline should still succeed: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 

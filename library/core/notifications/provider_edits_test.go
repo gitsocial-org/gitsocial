@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -55,7 +56,7 @@ func TestEditProvider_GetNotifications(t *testing.T) {
 	seedEditPair(t, "ca0111111111", "alice@example.com", "ed0111111111", "Bob", "bob@example.com", now)
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -92,7 +93,7 @@ func TestEditProvider_GetNotifications_excludesSelfEdits(t *testing.T) {
 	seedEditPair(t, "ca0222222222", "alice@example.com", "ed0222222222", "Alice", "alice@example.com", now)
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -109,7 +110,7 @@ func TestEditProvider_GetNotifications_excludesEditsToOthersCanonical(t *testing
 	seedEditPair(t, "ca0333333333", "bob@example.com", "ed0333333333", "Carol", "carol@example.com", now)
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -127,7 +128,7 @@ func TestEditProvider_GetNotifications_unreadOnly(t *testing.T) {
 	_ = MarkAsRead(editTestRepoURL, "ed0444444444")
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{UnreadOnly: true})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications(UnreadOnly) error = %v", err)
 	}
@@ -147,7 +148,7 @@ func TestEditProvider_GetNotifications_isReadFlag(t *testing.T) {
 	_ = MarkAsRead(editTestRepoURL, "ed0666666666")
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -168,7 +169,7 @@ func TestEditProvider_GetNotifications_withLimit(t *testing.T) {
 	seedEditPair(t, "ca0999999999", "alice@example.com", "ed0999999999", "Dan", "dan@example.com", now.Add(-2*time.Hour))
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{Limit: 2})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{Limit: 2})
 	if err != nil {
 		t.Fatalf("GetNotifications(Limit) error = %v", err)
 	}
@@ -187,7 +188,7 @@ func TestEditProvider_GetUnreadCount(t *testing.T) {
 	_ = MarkAsRead(editTestRepoURL, "ed0aaaaaaaaa")
 
 	p := &editProvider{}
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
@@ -200,7 +201,7 @@ func TestEditProvider_GetNotifications_emptyEmail(t *testing.T) {
 	setupTestDB(t)
 	dir := t.TempDir() // no git repo → no user.email
 	p := &editProvider{}
-	items, err := p.GetNotifications(dir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -216,7 +217,7 @@ func TestEditProvider_GetNotifications_retractedEdit(t *testing.T) {
 	seedEdit(t, "ca0ccccccccc", "alice@example.com", "ed0ccccccccc", "Bob", "bob@example.com", now, true)
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -255,7 +256,7 @@ func TestEditNotifications_movedCanonicalOnce(t *testing.T) {
 	}
 
 	p := &editProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -266,7 +267,7 @@ func TestEditNotifications_movedCanonicalOnce(t *testing.T) {
 	if items[0].Branch != "main" || en.CanonicalBranch != "main" {
 		t.Errorf("notification on %s for a canonical on %s, want both on the live rows under main", items[0].Branch, en.CanonicalBranch)
 	}
-	if count, err := unreadOf(p, workdir); err != nil || count != 1 {
+	if count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir)); err != nil || count != 1 {
 		t.Errorf("GetUnreadCount() = %d (%v), want 1", count, err)
 	}
 }

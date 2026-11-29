@@ -138,7 +138,7 @@ func TestWorkspaceSyncsRecordMentions(t *testing.T) {
 	seedCommit(t, commit, "main")
 	workdir := t.TempDir()
 	for _, sync := range workspaceSyncs() {
-		sync([]git.Commit{commit}, workdir, testRepoURL, "main")
+		sync(gitmsg.ReadWorkspace(workdir), []git.Commit{commit}, testRepoURL, "main")
 	}
 	if got := rowCount(t, "core_mentions", commit.Hash); got != 1 {
 		t.Errorf("core_mentions rows = %d, want 1 (the workspace sync has no mention processor)", got)
@@ -190,7 +190,7 @@ func TestBackfillReposListsWorkspaceThenForks(t *testing.T) {
 	}
 	workdir := testutil.CopyRepo(t, template)
 
-	if repos := backfillRepos(workdir); len(repos) != 1 || repos[0] != gitmsg.ResolveRepoURL(workdir) {
+	if repos := backfillRepos(gitmsg.ReadWorkspace(workdir)); len(repos) != 1 || repos[0] != gitmsg.ResolveRepoURL(workdir) {
 		t.Fatalf("backfillRepos without forks = %v, want just the workspace URL %q", repos, gitmsg.ResolveRepoURL(workdir))
 	}
 	for _, fork := range []string{"https://example.com/a/fork", "https://example.com/b/fork"} {
@@ -198,7 +198,7 @@ func TestBackfillReposListsWorkspaceThenForks(t *testing.T) {
 			t.Fatalf("add fork %s: %v", fork, err)
 		}
 	}
-	repos := backfillRepos(workdir)
+	repos := backfillRepos(gitmsg.ReadWorkspace(workdir))
 	if len(repos) != 3 {
 		t.Fatalf("backfillRepos = %v, want the workspace plus 2 forks", repos)
 	}
@@ -266,7 +266,7 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 		t.Fatalf("add fork: %v", err)
 	}
 
-	Fetch(workdir, t.TempDir(), FetchOptions{})
+	Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), FetchOptions{})
 
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	for _, item := range items {

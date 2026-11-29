@@ -5,15 +5,17 @@ import (
 	"fmt"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // CodeBranchesToPush lists the code branches a push publishes: open pull request heads and the default branch.
-func CodeBranchesToPush(workdir, remote string) (map[string]int, error) {
+func CodeBranchesToPush(ws gitmsg.Workspace, remote string) (map[string]int, error) {
+	workdir := ws.Dir
 	if git.GetOriginURL(workdir) == "" {
 		return nil, nil
 	}
-	branches, err := UnpushedHeadBranches(workdir, remote)
+	branches, err := UnpushedHeadBranches(ws, remote)
 	if branches == nil {
 		branches = make(map[string]int)
 	}
@@ -31,7 +33,8 @@ func CodeBranchesToPush(workdir, remote string) (map[string]int, error) {
 }
 
 // PushMergedBase pushes a merged pull request's base branch, so the remote code catches up.
-func PushMergedBase(workdir string, pr PullRequest) error {
+func PushMergedBase(ws gitmsg.Workspace, pr PullRequest) error {
+	workdir := ws.Dir
 	if git.GetOriginURL(workdir) == "" {
 		return nil
 	}

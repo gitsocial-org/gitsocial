@@ -55,7 +55,8 @@ const notifiableItems = `
 `
 
 // getNotifications retrieves notifications for interactions on workspace posts and threads the user participates in, the activity events and the follows.
-func getNotifications(workdir string, filter notificationFilter) ([]Notification, error) {
+func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notification, error) {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if workspaceURL == "" {
 		return nil, nil
@@ -166,13 +167,13 @@ func getNotifications(workdir string, filter notificationFilter) ([]Notification
 		})
 	}
 
-	activity, err := getActivityNotifications(workdir, workspaceURL, userEmail, filter.UnreadOnly)
+	activity, err := getActivityNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err != nil {
 		log.Warn("get activity notifications failed, returning the rest", "error", err)
 	}
 	notifications = append(notifications, activity...)
 
-	followNotifications, err := getFollowNotifications(workspaceURL, filter.UnreadOnly)
+	followNotifications, err := getFollowNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err != nil {
 		log.Warn("get follow notifications failed, returning partial results", "error", err)
 		return notifications, nil
@@ -188,7 +189,8 @@ func getNotifications(workdir string, filter notificationFilter) ([]Notification
 }
 
 // getFollowNotifications retrieves notifications for new followers.
-func getFollowNotifications(workspaceURL string, unreadOnly bool) ([]Notification, error) {
+func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notification, error) {
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
 		query := `
 			SELECT f.repo_url, f.detected_at, COALESCE(f.list_id, ''), COALESCE(f.commit_hash, ''),

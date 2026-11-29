@@ -27,7 +27,8 @@ type branchObservation struct {
 }
 
 // refreshOpenPRBranches records the live remote tip of every branch an open pull request names.
-func refreshOpenPRBranches(workdir string) error {
+func refreshOpenPRBranches(ws gitmsg.Workspace) error {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if workspaceURL == "" {
 		return nil
@@ -35,7 +36,7 @@ func refreshOpenPRBranches(workdir string) error {
 	branch := gitmsg.GetExtBranch(workdir, "review")
 	addresses := gitmsg.ForkAddresses(workdir)
 	forkURLs := slices.Sorted(maps.Keys(addresses))
-	res := GetPullRequestsWithForks(workspaceURL, branch, forkURLs, []string{"open"}, "", 0)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: workspaceURL, Forks: forkURLs}, branch, []string{"open"}, "", 0)
 	if !res.Success {
 		return errors.New(res.Error.Message)
 	}
@@ -49,7 +50,7 @@ func refreshOpenPRBranches(workdir string) error {
 			return
 		}
 		seen[key] = struct{}{}
-		rows = append(rows, observeBranch(workdir, repoURL, branch, now, addresses))
+		rows = append(rows, observeBranch(ws, repoURL, branch, now, addresses))
 	}
 	for _, pr := range res.Data {
 		collect(pr.Head, pr.Repository)
@@ -59,7 +60,8 @@ func refreshOpenPRBranches(workdir string) error {
 }
 
 // ObserveLivePR resolves both sides of one pull request against the remote, now.
-func ObserveLivePR(workdir string, pr PullRequest) *PRObservation {
+func ObserveLivePR(ws gitmsg.Workspace, pr PullRequest) *PRObservation {
+	workdir := ws.Dir
 	headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
 	baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
 	if headBranch == "" && baseBranch == "" {
@@ -68,10 +70,10 @@ func ObserveLivePR(workdir string, pr PullRequest) *PRObservation {
 	obs := &PRObservation{HeadExists: true, BaseExists: true}
 	addresses := gitmsg.ForkAddresses(workdir)
 	if headBranch != "" {
-		obs.HeadTip, obs.HeadExists = resolveTipShortObs(workdir, headRepo, headBranch, addresses)
+		obs.HeadTip, obs.HeadExists = resolveTipShortObs(ws, headRepo, headBranch, addresses)
 	}
 	if baseBranch != "" {
-		obs.BaseTip, obs.BaseExists = resolveTipShortObs(workdir, baseRepo, baseBranch, addresses)
+		obs.BaseTip, obs.BaseExists = resolveTipShortObs(ws, baseRepo, baseBranch, addresses)
 	}
 	return obs
 }
@@ -106,8 +108,8 @@ func PRObservationFromCache(pr PullRequest) *PRObservation {
 }
 
 // observeBranch resolves the live tip of (repoURL, branch) for upsert.
-func observeBranch(workdir, repoURL, branch string, now time.Time, addresses map[string]string) branchObservation {
-	tip, err := resolveBranchTip(workdir, repoURL, branch, addresses)
+func observeBranch(ws gitmsg.Workspace, repoURL, branch string, now time.Time, addresses map[string]string) branchObservation {
+	tip, err := resolveBranchTip(ws, repoURL, branch, addresses)
 	obs := branchObservation{
 		RepoURL:    repoURL,
 		Branch:     branch,
@@ -124,8 +126,8 @@ func observeBranch(workdir, repoURL, branch string, now time.Time, addresses map
 }
 
 // resolveTipShortObs returns a 12-character remote tip, with no local fallback so a deletion surfaces, and whether the branch exists.
-func resolveTipShortObs(workdir, repoURL, branch string, addresses map[string]string) (string, bool) {
-	tip, err := resolveBranchTip(workdir, repoURL, branch, addresses)
+func resolveTipShortObs(ws gitmsg.Workspace, repoURL, branch string, addresses map[string]string) (string, bool) {
+	tip, err := resolveBranchTip(ws, repoURL, branch, addresses)
 	if err != nil || tip == "" {
 		return "", false
 	}
@@ -251,7 +253,8 @@ func LocalKnownBranches(repoURL string) []string {
 }
 
 // IsHeadUnpushed reports whether the pull request's head tip is missing from its remote.
-func IsHeadUnpushed(workdir string, pr PullRequest) bool {
+func IsHeadUnpushed(ws gitmsg.Workspace, pr PullRequest) bool {
+	workdir := ws.Dir
 	if pr.State != PRStateOpen || pr.HeadTip == "" {
 		return false
 	}
@@ -279,7 +282,8 @@ func IsHeadUnpushed(workdir string, pr PullRequest) bool {
 }
 
 // UnpushedHeadBranches counts the unpushed commits on each workspace head an open pull request names.
-func UnpushedHeadBranches(workdir, remote string) (map[string]int, error) {
+func UnpushedHeadBranches(ws gitmsg.Workspace, remote string) (map[string]int, error) {
+	workdir := ws.Dir
 	wsURL := gitmsg.ResolveRepoURL(workdir)
 	if wsURL == "" {
 		return nil, nil

@@ -9,7 +9,8 @@ import (
 )
 
 // CommentOnItem creates a comment on a PM item (issue, milestone, sprint) using the social extension.
-func CommentOnItem(workdir, itemRef, content string) Result[social.Post] {
+func CommentOnItem(ws gitmsg.Workspace, itemRef, content string) Result[social.Post] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	item, err := GetPMItemByRef(itemRef, repoURL)
 	if err != nil {
@@ -17,7 +18,7 @@ func CommentOnItem(workdir, itemRef, content string) Result[social.Post] {
 	}
 
 	itemID := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	socialResult := social.CreateComment(workdir, itemID, content, nil)
+	socialResult := social.CreateComment(ws, itemID, content, nil)
 	if !socialResult.Success {
 		return result.ErrFrom[social.Post](socialResult.Error)
 	}
@@ -26,7 +27,8 @@ func CommentOnItem(workdir, itemRef, content string) Result[social.Post] {
 }
 
 // GetItemComments retrieves all comments on a PM item (issue, milestone, sprint).
-func GetItemComments(itemRef string, workspaceURL string) Result[[]social.Post] {
+func GetItemComments(ws gitmsg.Workspace, itemRef string) Result[[]social.Post] {
+	workspaceURL := ws.RepoURL
 	item, err := GetPMItemByRef(itemRef, workspaceURL)
 	if err != nil {
 		return result.Err[[]social.Post]("NOT_FOUND", notFoundMessage("item", itemRef, err))

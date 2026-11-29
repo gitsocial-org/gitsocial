@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -81,7 +82,7 @@ func (v *SiteView) Activate(state *tuicore.State) tea.Cmd {
 	v.input.Blur()
 	v.err = ""
 	v.cursor = 0
-	if c, err := site.ReadWorkspaceSiteCustomization(v.workdir); err != nil {
+	if c, err := site.ReadWorkspaceSiteCustomization(gitmsg.ReadWorkspace(v.workdir)); err != nil {
 		v.err = err.Error()
 	} else {
 		v.config = c
@@ -191,7 +192,7 @@ func (v *SiteView) saveCurrent() tea.Cmd {
 	}
 	updated := v.config
 	*siteFields[v.cursor].get(&updated) = value
-	if err := site.WriteWorkspaceSiteCustomization(v.workdir, updated); err != nil {
+	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(v.workdir), updated); err != nil {
 		v.err = err.Error()
 		return nil
 	}

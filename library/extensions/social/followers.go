@@ -6,11 +6,13 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // insertFollower records a repository that follows the workspace.
-func insertFollower(repoURL, workspaceURL, listID, commitHash string, followedAt time.Time) error {
+func insertFollower(ws gitmsg.Workspace, repoURL, listID, commitHash string, followedAt time.Time) error {
+	workspaceURL := ws.RepoURL
 	ts := followedAt.UTC().Format(time.RFC3339)
 	return cache.ExecLocked(func(db *sql.DB) error {
 		_, err := db.Exec(`
@@ -22,7 +24,8 @@ func insertFollower(repoURL, workspaceURL, listID, commitHash string, followedAt
 }
 
 // GetFollowers returns the repository URLs that follow the workspace, newest first.
-func GetFollowers(workspaceURL string) ([]string, error) {
+func GetFollowers(ws gitmsg.Workspace) ([]string, error) {
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
 		rows, err := db.Query(`
 			SELECT repo_url FROM social_followers WHERE workspace_url = ? ORDER BY detected_at DESC
@@ -45,8 +48,8 @@ func GetFollowers(workspaceURL string) ([]string, error) {
 }
 
 // GetFollowerSet returns the same repository URLs as a lookup set.
-func GetFollowerSet(workspaceURL string) (map[string]bool, error) {
-	urls, err := GetFollowers(workspaceURL)
+func GetFollowerSet(ws gitmsg.Workspace) (map[string]bool, error) {
+	urls, err := GetFollowers(ws)
 	if err != nil {
 		return nil, err
 	}

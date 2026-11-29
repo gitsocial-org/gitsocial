@@ -339,12 +339,14 @@ func GetPullRequests(repoURL, branch string, states []string, cursor string, lim
 }
 
 // CountPRsWithForks counts the pull requests that GetPullRequestsWithForks lists with no limit.
-func CountPRsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []string) int {
+func CountPRsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []string) int {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	if len(forkURLs) == 0 {
 		count, _ := CountPullRequests(workspaceURL, states)
 		return count
 	}
-	res := GetPullRequestsWithForks(workspaceURL, workspaceBranch, forkURLs, states, "", 0)
+	res := GetPullRequestsWithForks(ws, workspaceBranch, states, "", 0)
 	if !res.Success {
 		return 0
 	}
@@ -352,7 +354,9 @@ func CountPRsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []
 }
 
 // GetPullRequestsWithForks lists the workspace's pull requests and the registered forks' ones that target the workspace; the limit counts the listed pull requests, so further rows load while fewer passed the filter.
-func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, states []string, cursor string, limit int) Result[[]PullRequest] {
+func GetPullRequestsWithForks(ws gitmsg.Workspace, workspaceBranch string, states []string, cursor string, limit int) Result[[]PullRequest] {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	if len(forkURLs) == 0 {
 		return GetPullRequests(workspaceURL, workspaceBranch, states, cursor, limit)
 	}
@@ -361,12 +365,12 @@ func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, st
 	if err != nil {
 		return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
 	}
-	adopted := adoptedOriginals(homed, workspaceURL)
+	adopted := adoptedOriginals(ws, homed)
 	// Deduplicate by hash: a mirror clone carries the same commit under two URLs.
 	seen := map[string]bool{}
 	prs := []PullRequest{}
 	for offset := 0; ; {
-		items, err := forkListRows(workspaceURL, forkURLs, states, cursor, limit, offset)
+		items, err := forkListRows(ws, states, cursor, limit, offset)
 		if err != nil {
 			return result.Err[[]PullRequest]("QUERY_FAILED", err.Error())
 		}
@@ -374,7 +378,7 @@ func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, st
 			if seen[item.Hash] || limit > 0 && len(prs) == limit {
 				continue
 			}
-			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(item, workspaceURL) || adopted[item.RepoURL+"#"+item.Hash]) {
+			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(ws, item) || adopted[item.RepoURL+"#"+item.Hash]) {
 				continue
 			}
 			seen[item.Hash] = true
@@ -388,7 +392,9 @@ func GetPullRequestsWithForks(workspaceURL, workspaceBranch string, forkURLs, st
 }
 
 // forkListRows loads one page of the pull request rows of the workspace and of the forks whose base names a repository, newest first; the exact target check is the caller's.
-func forkListRows(workspaceURL string, forkURLs, states []string, cursor string, limit, offset int) ([]ReviewItem, error) {
+func forkListRows(ws gitmsg.Workspace, states []string, cursor string, limit, offset int) ([]ReviewItem, error) {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	return cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
 		ph := strings.TrimSuffix(strings.Repeat("?,", len(forkURLs)), ",")
 		// A fork row is for the workspace only when its base has a repository part.
@@ -430,7 +436,8 @@ func forkListRows(workspaceURL string, forkURLs, states []string, cursor string,
 }
 
 // CountForkPRsForOtherRepositories counts the open pull requests of the registered forks that are for no repository of the workspace, by hash; the repository of the git remote upstream is left out, because its own pull requests are for itself.
-func CountForkPRsForOtherRepositories(workdir string) Result[int] {
+func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	upstream := git.RemoteURL(workdir, "upstream")
 	var forks []string
@@ -470,7 +477,7 @@ func CountForkPRsForOtherRepositories(workdir string) Result[int] {
 	}
 	elsewhere := map[string]bool{}
 	for _, item := range items {
-		if !forkPRTargetsWorkspace(item, workspaceURL) {
+		if !forkPRTargetsWorkspace(gitmsg.Workspace{RepoURL: workspaceURL}, item) {
 			elsewhere[item.Hash] = true
 		}
 	}
@@ -478,7 +485,8 @@ func CountForkPRsForOtherRepositories(workdir string) Result[int] {
 }
 
 // adoptedOriginals keys the fork originals that a workspace copy adopts, by repository and hash.
-func adoptedOriginals(items []ReviewItem, workspaceURL string) map[string]bool {
+func adoptedOriginals(ws gitmsg.Workspace, items []ReviewItem) map[string]bool {
+	workspaceURL := ws.RepoURL
 	adopted := make(map[string]bool)
 	for _, item := range items {
 		if item.RepoURL != workspaceURL || item.Adopts == "" {
@@ -492,7 +500,8 @@ func adoptedOriginals(items []ReviewItem, workspaceURL string) map[string]bool {
 }
 
 // forkPRTargetsWorkspace reports whether a fork pull request is for the workspace.
-func forkPRTargetsWorkspace(item ReviewItem, workspaceURL string) bool {
+func forkPRTargetsWorkspace(ws gitmsg.Workspace, item ReviewItem) bool {
+	workspaceURL := ws.RepoURL
 	return TargetsRepository(item.Base, item.RepoURL, workspaceURL)
 }
 
@@ -503,12 +512,13 @@ func TargetsRepository(base, prRepo, repoURL string) bool {
 }
 
 // GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback: of the rows of one hash, the first that resolve.CanReview admits for the trusted repositories, else the first.
-func GetFeedbackForPR(prRepoURL, prHash, prBranch string, trusted []string) Result[[]Feedback] {
-	return feedbackForPR(prRepoURL, prHash, prBranch, prRepoURL, trusted)
+func GetFeedbackForPR(ws gitmsg.Workspace, prRepoURL, prHash, prBranch string) Result[[]Feedback] {
+	return feedbackForPR(ws, prRepoURL, prHash, prBranch, prRepoURL)
 }
 
 // feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
-func feedbackForPR(prRepoURL, prHash, prBranch, reviewRepo string, trusted []string) Result[[]Feedback] {
+func feedbackForPR(ws gitmsg.Workspace, prRepoURL, prHash, prBranch, reviewRepo string) Result[[]Feedback] {
+	trusted := append([]string{ws.RepoURL}, ws.Forks...)
 	targets, err := pullRequestTargets([]PRKey{{RepoURL: prRepoURL, Hash: prHash, Branch: prBranch}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())

@@ -12,13 +12,13 @@ import (
 )
 
 // GetRepositories retrieves repositories based on scope (all or by list).
-func GetRepositories(workdir, scope string, limit int) Result[[]Repository] {
+func GetRepositories(ws gitmsg.Workspace, scope string, limit int) Result[[]Repository] {
 	var res Result[[]Repository]
 	if strings.HasPrefix(scope, "list:") {
 		listID := strings.TrimPrefix(scope, "list:")
-		res = getRepositoriesByList(workdir, listID)
+		res = getRepositoriesByList(ws, listID)
 	} else {
-		res = getAllRepositories(workdir)
+		res = getAllRepositories(ws)
 	}
 	if res.Success && limit > 0 && len(res.Data) > limit {
 		res.Data = res.Data[:limit]
@@ -27,7 +27,8 @@ func GetRepositories(workdir, scope string, limit int) Result[[]Repository] {
 }
 
 // getRepositoriesByList retrieves repositories belonging to a specific list.
-func getRepositoriesByList(workdir, listID string) Result[[]Repository] {
+func getRepositoriesByList(ws gitmsg.Workspace, listID string) Result[[]Repository] {
+	workdir := ws.Dir
 	data, err := gitmsg.ReadList(workdir, socialExtension, listID)
 	if err != nil {
 		return failureWithDetails[[]Repository]("GIT_ERROR", "read list", err)
@@ -61,8 +62,8 @@ func getRepositoriesByList(workdir, listID string) Result[[]Repository] {
 }
 
 // getAllRepositories retrieves all repositories from lists and cache.
-func getAllRepositories(workdir string) Result[[]Repository] {
-	listsResult := GetLists(workdir)
+func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
+	listsResult := GetLists(ws)
 	if !listsResult.Success {
 		return failureWithDetails[[]Repository](listsResult.Error.Code, listsResult.Error.Message, listsResult.Error.Details)
 	}
@@ -122,8 +123,8 @@ func getAllRepositories(workdir string) Result[[]Repository] {
 }
 
 // GetRelatedRepositories finds repositories related by shared lists or authors.
-func GetRelatedRepositories(workdir, targetURL string) Result[[]RelatedRepository] {
-	listsResult := GetLists(workdir)
+func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]RelatedRepository] {
+	listsResult := GetLists(ws)
 	if !listsResult.Success {
 		return failureWithDetails[[]RelatedRepository](listsResult.Error.Code, listsResult.Error.Message, listsResult.Error.Details)
 	}

@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -137,7 +138,7 @@ func (f *feedbackForm) createFeedbackFromForm() tea.Cmd {
 		if opts.ReviewState == "" && content == "" {
 			return feedbackCreatedMsg{Err: fmt.Errorf("comment cannot be empty")}
 		}
-		result := review.CreateFeedback(workdir, content, opts)
+		result := review.CreateFeedback(gitmsg.ReadWorkspace(workdir), content, opts)
 		if !result.Success {
 			return feedbackCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

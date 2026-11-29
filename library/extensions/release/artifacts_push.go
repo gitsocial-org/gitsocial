@@ -40,7 +40,8 @@ type ArtifactPushResult struct {
 // (no version suffix, and no prerelease mark on its record),
 // and sets artifact-url on the version's release record when the record exists
 // without one. Re-pushing a version overwrites its objects.
-func PushArtifacts(workdir, version string, filePaths []string, remote string) Result[ArtifactPushResult] {
+func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remote string) Result[ArtifactPushResult] {
+	workdir := ws.Dir
 	if len(filePaths) == 0 {
 		return result.Err[ArtifactPushResult]("INVALID_ARGS", "no artifact files given")
 	}
@@ -58,11 +59,11 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 		files[name] = data
 		infos = append(infos, ArtifactInfo{Filename: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 	}
-	remote, remoteURL, rerr := s3Remote(workdir, remote)
+	remote, remoteURL, rerr := s3Remote(ws, remote)
 	if rerr != nil {
 		return result.ErrFrom[ArtifactPushResult](rerr)
 	}
-	siteURL := effectiveSiteURL(workdir, remote)
+	siteURL := effectiveSiteURL(ws, remote)
 	if siteURL == "" {
 		return result.Err[ArtifactPushResult]("NO_SITE_URL", fmt.Sprintf("no site url for remote %q: run gitsocial config site set url <url>", remote))
 	}
@@ -76,7 +77,7 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 	if err != nil {
 		return result.Err[ArtifactPushResult]("UPLOAD_FAILED", err.Error())
 	}
-	updated, err := setRecordArtifactURL(workdir, version, baseURL)
+	updated, err := setRecordArtifactURL(ws, version, baseURL)
 	if err != nil {
 		return result.Err[ArtifactPushResult]("RECORD_EDIT_FAILED", fmt.Sprintf("artifacts uploaded, artifact-url not set on the release record: %s", err))
 	}
@@ -93,8 +94,9 @@ func PushArtifacts(workdir, version string, filePaths []string, remote string) R
 // effectiveSiteURL resolves the remote's effective site base URL: the
 // per-remote override (remote.<name>.gitsocial-site-url) when valid, else the
 // workspace site config's url — the same precedence the site push applies.
-func effectiveSiteURL(workdir, remote string) string {
-	cfg, _ := site.ReadWorkspaceSiteCustomization(workdir)
+func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
+	workdir := ws.Dir
+	cfg, _ := site.ReadWorkspaceSiteCustomization(ws)
 	siteURL := cfg.URL
 	if out, err := git.ExecGit(workdir, []string{"config", "--get", "remote." + remote + "." + objstore.SiteOverrideURLKey}); err == nil {
 		if norm, ok := site.NormalizeSiteURL(strings.TrimSpace(out.Stdout)); ok {
@@ -108,7 +110,8 @@ func effectiveSiteURL(workdir, remote string) string {
 // the version when the record exists without one (the catch-up path); a
 // missing record, a foreign-repo record, or an already-set URL is a silent
 // no-op. Returns whether the record was edited.
-func setRecordArtifactURL(workdir, version, baseURL string) (bool, error) {
+func setRecordArtifactURL(ws gitmsg.Workspace, version, baseURL string) (bool, error) {
+	workdir := ws.Dir
 	item := findReleaseRecord(gitmsg.ResolveRepoURL(workdir), version)
 	if item == nil {
 		return false, nil
@@ -117,7 +120,7 @@ func setRecordArtifactURL(workdir, version, baseURL string) (bool, error) {
 		return false, nil
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	res := EditRelease(workdir, ref, EditReleaseOptions{ArtifactURL: &baseURL})
+	res := EditRelease(ws, ref, EditReleaseOptions{ArtifactURL: &baseURL})
 	if !res.Success {
 		return false, fmt.Errorf("edit release %s: %s", version, res.Error.Message)
 	}

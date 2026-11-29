@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
@@ -143,7 +144,7 @@ func TestImportAvatars_writeOrder(t *testing.T) {
 		asked[email] = strings.Join(originURLs, ",") + "|" + fmt.Sprint(len(sha))
 		return img.URL + "/" + email, nil
 	}
-	stats, err := RunAvatars(AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Source: "github", Resolve: resolve}, nil)
+	stats, err := RunAvatars(gitmsg.ReadWorkspace(dir), AvatarOptions{RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Source: "github", Resolve: resolve}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +197,7 @@ func TestImportAvatars_skipsKnown(t *testing.T) {
 		asked = append(asked, email)
 		return img.URL, nil
 	}
-	stats, err := RunAvatars(AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
+	stats, err := RunAvatars(gitmsg.ReadWorkspace(dir), AvatarOptions{RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +226,7 @@ func TestImportAvatars_stopsOnRateLimit(t *testing.T) {
 		}
 		return img.URL, nil
 	}
-	stats, err := RunAvatars(AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
+	stats, err := RunAvatars(gitmsg.ReadWorkspace(dir), AvatarOptions{RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func TestImportAvatars_failureNotMemoed(t *testing.T) {
 		}
 		return srv.URL + "/busy", nil
 	}
-	stats, err := RunAvatars(AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
+	stats, err := RunAvatars(gitmsg.ReadWorkspace(dir), AvatarOptions{RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,8 +314,8 @@ func TestImportAvatars_writesStore(t *testing.T) {
 		}
 	}
 	resolve := func(email string, originURLs []string, sha string) (string, error) { return img.URL, nil }
-	opts := AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}
-	if _, err := RunAvatars(opts, nil); err != nil {
+	opts := AvatarOptions{RepoURL: "https://github.com/o/r", RemoteURL: remote, CacheDir: cacheDir, Resolve: resolve}
+	if _, err := RunAvatars(gitmsg.ReadWorkspace(dir), opts, nil); err != nil {
 		t.Fatal(err)
 	}
 	setFile := filepath.Join(t.TempDir(), "set.png")
@@ -322,7 +323,7 @@ func TestImportAvatars_writesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	opts.SetEmail, opts.SetFile = "eve@example.com", setFile
-	if _, err := RunAvatars(opts, nil); err != nil {
+	if _, err := RunAvatars(gitmsg.ReadWorkspace(dir), opts, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(missing) > 0 {
@@ -348,15 +349,15 @@ func TestImportAvatars_storeIsDone(t *testing.T) {
 		asked = append(asked, email)
 		return img.URL, nil
 	}
-	opts := AvatarOptions{WorkDir: dir, RepoURL: "https://github.com/o/r", CacheDir: cacheDir, Resolve: resolve}
-	first, err := RunAvatars(opts, nil)
+	opts := AvatarOptions{RepoURL: "https://github.com/o/r", CacheDir: cacheDir, Resolve: resolve}
+	first, err := RunAvatars(gitmsg.ReadWorkspace(dir), opts, nil)
 	if err != nil || first.Uploaded != 3 {
 		t.Fatalf("first run = %+v %v, want three pictures in the store", first, err)
 	}
 	asked, *downloads = nil, 0
 	bucket, remote := avatarBucketServer(t)
 	opts.RemoteURL = remote
-	second, err := RunAvatars(opts, nil)
+	second, err := RunAvatars(gitmsg.ReadWorkspace(dir), opts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

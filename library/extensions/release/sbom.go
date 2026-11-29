@@ -13,6 +13,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -306,7 +307,8 @@ func getCachedSBOMSummary(repoURL, version string) (*SBOMSummary, error) {
 
 // GetSBOMSummary returns a parsed SBOM summary, using cache when available.
 // Falls back to HTTP fetch from artifactURL if the artifact ref doesn't exist.
-func GetSBOMSummary(workdir, repoURL, version, sbomFilename, artifactURL string) (*SBOMSummary, error) {
+func GetSBOMSummary(ws gitmsg.Workspace, repoURL, version, sbomFilename, artifactURL string) (*SBOMSummary, error) {
+	workdir := ws.Dir
 	if cached, err := getCachedSBOMSummary(repoURL, version); err == nil {
 		return cached, nil
 	}
@@ -359,7 +361,8 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 }
 
 // GetSBOMRaw returns the raw SBOM file content from the artifact ref.
-func GetSBOMRaw(workdir, version, sbomFilename string) Result[string] {
+func GetSBOMRaw(ws gitmsg.Workspace, version, sbomFilename string) Result[string] {
+	workdir := ws.Dir
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	content, err := git.GetFileContent(workdir, ref, sbomFilename)
 	if err != nil {

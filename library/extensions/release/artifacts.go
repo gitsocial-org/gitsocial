@@ -23,7 +23,8 @@ import (
 const lfsThreshold = 1 << 20 // 1MB
 
 // AddArtifacts commits files to refs/gitmsg/release/<version>/artifacts.
-func AddArtifacts(workdir, version string, filePaths []string) Result[ArtifactResult] {
+func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Result[ArtifactResult] {
+	workdir := ws.Dir
 	files := make(map[string][]byte, len(filePaths)+1)
 	infos := make([]ArtifactInfo, 0, len(filePaths))
 	var checksumLines strings.Builder
@@ -65,7 +66,8 @@ func AddArtifacts(workdir, version string, filePaths []string) Result[ArtifactRe
 // ListArtifacts returns artifact info from the artifact ref, falling back to
 // the release record's artifacts field for externally hosted releases
 // (artifact-url set, GITRELEASE.md §3.2).
-func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
+func ListArtifacts(ws gitmsg.Workspace, version string) Result[[]ArtifactInfo] {
+	workdir := ws.Dir
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	res, err := git.ExecGit(workdir, []string{"ls-tree", "-l", ref})
 	if err != nil {
@@ -78,7 +80,7 @@ func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
 		}
 		return result.Err[[]ArtifactInfo]("NOT_FOUND", fmt.Sprintf("no artifacts for version %s", version))
 	}
-	checksums := readChecksums(workdir, ref)
+	checksums := readChecksums(ws, ref)
 	var infos []ArtifactInfo
 	for _, line := range strings.Split(res.Stdout, "\n") {
 		line = strings.TrimSpace(line)
@@ -93,13 +95,14 @@ func ListArtifacts(workdir, version string) Result[[]ArtifactInfo] {
 		if name == "SHA256SUMS" {
 			continue
 		}
-		infos = append(infos, ArtifactInfo{Filename: name, SHA256: checksums[name], Size: artifactSize(workdir, ref, name, parts[0])})
+		infos = append(infos, ArtifactInfo{Filename: name, SHA256: checksums[name], Size: artifactSize(ws, ref, name, parts[0])})
 	}
 	return result.Ok(infos)
 }
 
 // artifactSize returns the size of an artifact from its ls-tree -l entry; a blob small enough to be an LFS pointer gives the size that the pointer names.
-func artifactSize(workdir, ref, name, entry string) int64 {
+func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
+	workdir := ws.Dir
 	fields := strings.Fields(entry)
 	if len(fields) < 4 {
 		return 0
@@ -229,7 +232,8 @@ func FormatSize(bytes int64) string {
 }
 
 // readChecksums reads the SHA256SUMS blob of the artifact ref into a map from filename to hash; each line is "<hash>  <name>".
-func readChecksums(workdir, ref string) map[string]string {
+func readChecksums(ws gitmsg.Workspace, ref string) map[string]string {
+	workdir := ws.Dir
 	out, err := git.ExecGit(workdir, []string{"show", ref + ":SHA256SUMS"})
 	if err != nil {
 		return nil

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
@@ -75,11 +76,11 @@ func TestMemoCommentNotifications_excludesStaleComment(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
-	if got, err := getMemoCommentNotifications("me@x.com", notifications.Filter{}); err != nil || len(got) != 1 {
+	if got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{}); err != nil || len(got) != 1 {
 		t.Fatalf("getMemoCommentNotifications() before the stale mark = %d, %v, want 1", len(got), err)
 	}
 	markStale(t, repoURL, comment, "gitmsg/social")
-	if got, err := getMemoCommentNotifications("me@x.com", notifications.Filter{}); err != nil || len(got) != 0 {
+	if got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{}); err != nil || len(got) != 0 {
 		t.Errorf("getMemoCommentNotifications() after the stale mark = %d, %v, want 0", len(got), err)
 	}
 }

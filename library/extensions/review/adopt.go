@@ -12,7 +12,8 @@ import (
 )
 
 // adoptedPRCopy returns the workspace pull request adopting the given original, or nil.
-func adoptedPRCopy(workspaceURL, repoURL, hash string) *ReviewItem {
+func adoptedPRCopy(ws gitmsg.Workspace, repoURL, hash string) *ReviewItem {
+	workspaceURL := ws.RepoURL
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
 		rows, err := db.Query(baseSelectFromView+`
 			WHERE v.repo_url = ? AND v.type = ? AND v.raw_message LIKE ? ESCAPE '\'
@@ -54,28 +55,32 @@ func adoptedPRKey(repoURL, hash string) string {
 }
 
 // throughAdoptedCopy resolves a fork pull request the workspace has adopted to its copy, which carries the state a writer checks.
-func throughAdoptedCopy(workspaceURL string, existing *ReviewItem, prRef string) (*ReviewItem, string) {
+func throughAdoptedCopy(ws gitmsg.Workspace, existing *ReviewItem, prRef string) (*ReviewItem, string) {
+	workspaceURL := ws.RepoURL
 	if existing.RepoURL == workspaceURL {
 		return existing, prRef
 	}
-	if copied := adoptedPRCopy(workspaceURL, existing.RepoURL, existing.Hash); copied != nil {
+	if copied := adoptedPRCopy(ws, existing.RepoURL, existing.Hash); copied != nil {
 		return copied, protocol.CreateRef(protocol.RefTypeCommit, copied.Hash, copied.RepoURL, copied.Branch)
 	}
 	return existing, prRef
 }
 
 // adoptablePR reports whether a change from the workspace adopts this pull request: a registered fork's, targeting the workspace.
-func adoptablePR(workdir, workspaceURL string, existing *ReviewItem) bool {
-	return existing.RepoURL != workspaceURL && RegisteredRepository(workdir, workspaceURL, existing.RepoURL) && forkPRTargetsWorkspace(*existing, workspaceURL)
+func adoptablePR(ws gitmsg.Workspace, existing *ReviewItem) bool {
+	workspaceURL := ws.RepoURL
+	return existing.RepoURL != workspaceURL && RegisteredRepository(ws, existing.RepoURL) && forkPRTargetsWorkspace(ws, *existing)
 }
 
 // RegisteredRepository reports whether repoURL is the workspace or one of its registered forks, the repositories whose pull requests the workspace merges, closes and adopts.
-func RegisteredRepository(workdir, workspaceURL, repoURL string) bool {
-	return repoURL == workspaceURL || pm.IsRegisteredFork(workdir, repoURL)
+func RegisteredRepository(ws gitmsg.Workspace, repoURL string) bool {
+	workspaceURL := ws.RepoURL
+	return repoURL == workspaceURL || pm.IsRegisteredFork(ws, repoURL)
 }
 
 // AdoptPR adopts a registered fork's pull request as a workspace copy without changing it; a pull request adopted before returns its copy.
-func AdoptPR(workdir, prRef string) Result[PullRequest] {
+func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetReviewItemByRef(prRef, repoURL)
 	if err != nil {
@@ -84,13 +89,13 @@ func AdoptPR(workdir, prRef string) Result[PullRequest] {
 	if existing.RepoURL == repoURL {
 		return result.Err[PullRequest]("NOT_FOREIGN", "the pull request is already in this repository")
 	}
-	if copied := adoptedPRCopy(repoURL, existing.RepoURL, existing.Hash); copied != nil {
+	if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
 		return result.Ok(ReviewItemToPullRequest(*copied))
 	}
-	if !adoptablePR(workdir, repoURL, existing) {
+	if !adoptablePR(gitmsg.ReadWorkspace(workdir), existing) {
 		return result.Err[PullRequest]("NOT_A_FORK", "only a registered fork's pull request to this repository can be adopted")
 	}
-	hash, err := homeForkPR(workdir, repoURL, prRef, existing, ReviewItemToPullRequest(*existing))
+	hash, err := homeForkPR(ws, repoURL, prRef, existing, ReviewItemToPullRequest(*existing))
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}

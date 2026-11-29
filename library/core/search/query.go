@@ -7,24 +7,24 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // searchQuery holds the resolved search parameters for SQL building.
 type searchQuery struct {
-	RepoURL      string
-	RepoURLs     []string
-	Branch       string
-	ListID       string
-	ListIDs      []string
-	WorkspaceURL string
-	ForkURLs     []string
-	Types        []string   // social types (post, comment, etc.)
-	ExtFilter    *ExtFilter // extension table filter
-	Since        *time.Time
-	Until        *time.Time
-	SQLLimit     int // pushed to SQL LIMIT; 0 = no limit
+	RepoURL   string
+	RepoURLs  []string
+	Branch    string
+	ListID    string
+	ListIDs   []string
+	ws        gitmsg.Workspace
+	Types     []string   // social types (post, comment, etc.)
+	ExtFilter *ExtFilter // extension table filter
+	Since     *time.Time
+	Until     *time.Time
+	SQLLimit  int // pushed to SQL LIMIT; 0 = no limit
 
 	// Text search filters (pushed to SQL for performance)
 	TextSearch   string   // text to search in message and author fields
@@ -339,7 +339,7 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		args = append(args, q.ListID)
 	}
 
-	if len(q.ListIDs) > 0 || q.WorkspaceURL != "" || len(q.ForkURLs) > 0 {
+	if len(q.ListIDs) > 0 || q.ws.RepoURL != "" || len(q.ws.Forks) > 0 {
 		var orClauses []string
 		if len(q.ListIDs) > 0 {
 			ph := strings.Repeat("?,", len(q.ListIDs))
@@ -349,15 +349,15 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 				args = append(args, id)
 			}
 		}
-		if q.WorkspaceURL != "" {
+		if q.ws.RepoURL != "" {
 			orClauses = append(orClauses, "r.repo_url = ?")
-			args = append(args, q.WorkspaceURL)
+			args = append(args, q.ws.RepoURL)
 		}
-		if len(q.ForkURLs) > 0 {
-			ph := strings.Repeat("?,", len(q.ForkURLs))
+		if len(q.ws.Forks) > 0 {
+			ph := strings.Repeat("?,", len(q.ws.Forks))
 			ph = ph[:len(ph)-1]
 			orClauses = append(orClauses, "r.repo_url IN ("+ph+")")
-			for _, url := range q.ForkURLs {
+			for _, url := range q.ws.Forks {
 				args = append(args, url)
 			}
 		}

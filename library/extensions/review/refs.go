@@ -17,18 +17,19 @@ import (
 const MergedHeadRefPrefix = "refs/gitmsg/review/merged/"
 
 // resolveBranchTip returns branch's remote tip in repoURL; a branch gone from the remote is an error. addresses is gitmsg.ForkAddresses, read once by the caller.
-func resolveBranchTip(workdir, repoURL, branch string, addresses map[string]string) (string, error) {
+func resolveBranchTip(ws gitmsg.Workspace, repoURL, branch string, addresses map[string]string) (string, error) {
+	workdir := ws.Dir
 	if branch == "" {
 		return "", errors.New("branch required")
 	}
 	normalizedURL := protocol.NormalizeURL(repoURL)
-	if isWorkspaceURL(workdir, normalizedURL) {
+	if isWorkspaceURL(ws, normalizedURL) {
 		if tip, err := git.ReadRef(workdir, "refs/remotes/origin/"+branch); err == nil && tip != "" {
 			return tip, nil
 		}
 		return "", fmt.Errorf("branch %q is not in refs/remotes/origin: run git fetch", branch)
 	}
-	if remoteName := findRemoteForURL(workdir, normalizedURL); remoteName != "" {
+	if remoteName := findRemoteForURL(ws, normalizedURL); remoteName != "" {
 		if tip, err := git.ReadRef(workdir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
 			return tip, nil
 		}
@@ -44,33 +45,36 @@ func resolveBranchTip(workdir, repoURL, branch string, addresses map[string]stri
 }
 
 // resolveTipForWrite returns the remote tip of branch in repoURL, falling back to a local workspace branch.
-func resolveTipForWrite(workdir, repoURL, branch string, addresses map[string]string) (string, error) {
+func resolveTipForWrite(ws gitmsg.Workspace, repoURL, branch string, addresses map[string]string) (string, error) {
+	workdir := ws.Dir
 	if branch == "" {
 		return "", fmt.Errorf("not a branch ref")
 	}
-	if tip, err := resolveBranchTip(workdir, repoURL, branch, addresses); err == nil {
+	if tip, err := resolveBranchTip(ws, repoURL, branch, addresses); err == nil {
 		return tip, nil
-	} else if !isWorkspaceURL(workdir, protocol.NormalizeURL(repoURL)) {
+	} else if !isWorkspaceURL(ws, protocol.NormalizeURL(repoURL)) {
 		return "", err
 	}
 	return git.ReadRef(workdir, branch)
 }
 
 // resolveTipForAuthor prefers a local workspace branch, so an unpushed tip is the proposed state.
-func resolveTipForAuthor(workdir, repoURL, branch string, addresses map[string]string) (string, error) {
+func resolveTipForAuthor(ws gitmsg.Workspace, repoURL, branch string, addresses map[string]string) (string, error) {
+	workdir := ws.Dir
 	if branch == "" {
 		return "", fmt.Errorf("not a branch ref")
 	}
-	if isWorkspaceURL(workdir, protocol.NormalizeURL(repoURL)) {
+	if isWorkspaceURL(ws, protocol.NormalizeURL(repoURL)) {
 		if tip, err := git.ReadRef(workdir, branch); err == nil && tip != "" {
 			return tip, nil
 		}
 	}
-	return resolveBranchTip(workdir, repoURL, branch, addresses)
+	return resolveBranchTip(ws, repoURL, branch, addresses)
 }
 
 // findRemoteForURL returns the remote whose URL matches normalizedURL, or the empty string.
-func findRemoteForURL(workdir, normalizedURL string) string {
+func findRemoteForURL(ws gitmsg.Workspace, normalizedURL string) string {
+	workdir := ws.Dir
 	if normalizedURL == "" {
 		return ""
 	}
@@ -87,7 +91,8 @@ func findRemoteForURL(workdir, normalizedURL string) string {
 }
 
 // RemoteBranchRef rewrites a base or head value <remote>:<branch> to a branch reference of that git remote: the relative form for the repository of the workspace, else the identity of the remote; a value with a # or with no : is returned as it is.
-func RemoteBranchRef(workdir, value string) Result[string] {
+func RemoteBranchRef(ws gitmsg.Workspace, value string) Result[string] {
+	workdir := ws.Dir
 	if strings.Contains(value, "#") || !strings.Contains(value, ":") {
 		return result.Ok(value)
 	}
@@ -125,8 +130,9 @@ func remoteIdentity(remoteURL string) string {
 	return protocol.NormalizeURL(remoteURL)
 }
 
-// isWorkspaceURL reports whether normalizedURL, or the empty shorthand, names the workdir's origin.
-func isWorkspaceURL(workdir, normalizedURL string) bool {
+// isWorkspaceURL reports whether normalizedURL, or the empty shorthand, names the origin of the workspace.
+func isWorkspaceURL(ws gitmsg.Workspace, normalizedURL string) bool {
+	workdir := ws.Dir
 	if normalizedURL == "" {
 		return true
 	}

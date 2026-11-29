@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -451,19 +452,19 @@ func TestPMInit_keepsConfig(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()
 	mustRunCLI(t, dir, cacheDir, "pm", "init", "--framework", "scrum")
-	if err := pm.SetBoardConfig(dir, resolve.Board{ID: "team", Name: "Team"}); err != nil {
+	if err := pm.SetBoardConfig(gitmsg.ReadWorkspace(dir), resolve.Board{ID: "team", Name: "Team"}); err != nil {
 		t.Fatalf("SetBoardConfig: %v", err)
 	}
 	if out := mustRunCLI(t, dir, cacheDir, "pm", "init"); !strings.Contains(out, "framework: scrum") {
 		t.Errorf("second pm init output = %q, want framework: scrum", out)
 	}
-	if got := pm.GetPMConfig(dir); got.Framework != "scrum" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
+	if got := pm.GetPMConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "scrum" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
 		t.Errorf("config after second init = %+v, want scrum and the board team", got)
 	}
 	if out := mustRunCLI(t, dir, cacheDir, "pm", "init", "--framework", "kanban"); !strings.Contains(out, "framework: kanban") {
 		t.Errorf("pm init --framework kanban output = %q, want framework: kanban", out)
 	}
-	if got := pm.GetPMConfig(dir); got.Framework != "kanban" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
+	if got := pm.GetPMConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "kanban" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
 		t.Errorf("config after init --framework = %+v, want kanban and the board team", got)
 	}
 }

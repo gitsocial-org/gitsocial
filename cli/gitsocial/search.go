@@ -140,10 +140,10 @@ Examples:
 					PrintError(cmd, "--tier is only valid with --type memo")
 					return exit(ExitInvalidArgs)
 				}
-				if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+				if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
-				if err := memo.SyncAllTierReposToCache(cfg.WorkDir); err != nil {
+				if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 					slog.Debug("memo sync", "error", err)
 				}
 				urls := tierRepoURLs(memo.Tier(tier), cfg.WorkDir)
@@ -154,7 +154,7 @@ Examples:
 				scope = "repos:" + strings.Join(urls, ",")
 			}
 
-			result, err := search.Search(cfg.WorkDir, search.Params{
+			result, err := search.Search(gitmsg.ReadWorkspace(cfg.WorkDir), search.Params{
 				Query:      query,
 				Author:     author,
 				Repo:       repo,
@@ -238,17 +238,17 @@ func tierRepoURLs(t memo.Tier, workdir string) []string {
 		}
 	case memo.TierSession:
 		ws := memoWorkspaceURL(workdir)
-		all := memo.AllTierRepoURLs(ws)
-		inherited := memo.ListInherits(workdir)
+		all := memo.AllTierRepoURLs(gitmsg.Workspace{RepoURL: ws})
+		inherited := memo.ListInherits(gitmsg.ReadWorkspace(workdir))
 		var out []string
 		for _, u := range all {
-			if memo.TierForRepoURL(u, ws, inherited) == memo.TierSession {
+			if memo.TierForRepoURL(gitmsg.Workspace{RepoURL: ws}, u, inherited) == memo.TierSession {
 				out = append(out, u)
 			}
 		}
 		return out
 	case memo.TierInherited:
-		return memo.ListInherits(workdir)
+		return memo.ListInherits(gitmsg.ReadWorkspace(workdir))
 	case memo.TierExternal:
 		// External tier not enumerable from search; the caller should rely on
 		// the default merged view minus the local tier URLs.

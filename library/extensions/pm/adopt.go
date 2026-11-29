@@ -14,7 +14,8 @@ import (
 )
 
 // AdoptIssue adopts a registered fork's issue as a workspace copy without changing it; an issue adopted before returns its copy.
-func AdoptIssue(workdir, issueRef string) Result[Issue] {
+func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(issueRef, repoURL)
 	if err != nil {
@@ -23,17 +24,18 @@ func AdoptIssue(workdir, issueRef string) Result[Issue] {
 	if existing.RepoURL == repoURL {
 		return result.Err[Issue]("NOT_FOREIGN", "the issue is already in this repository")
 	}
-	if copied := findAdoptedCopy(repoURL, existing.RepoURL, existing.Hash); copied != nil {
+	if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
 		return result.Ok(PMItemToIssue(*copied))
 	}
-	if !IsRegisteredFork(workdir, existing.RepoURL) {
+	if !IsRegisteredFork(ws, existing.RepoURL) {
 		return result.Err[Issue]("NOT_A_FORK", "only a registered fork's issue can be adopted: add the fork with gitsocial fork add")
 	}
-	return UpdateIssue(workdir, issueRef, UpdateIssueOptions{})
+	return UpdateIssue(ws, issueRef, UpdateIssueOptions{})
 }
 
 // adoptedCopies returns the workspace's issues that adopt another repository's issue.
-func adoptedCopies(workspaceURL string) ([]PMItem, error) {
+func adoptedCopies(ws gitmsg.Workspace) ([]PMItem, error) {
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		rows, err := db.Query(baseSelectFromView+`
 			WHERE v.repo_url = ? AND v.type = ? AND v.raw_message LIKE ? ESCAPE '\'
@@ -66,8 +68,8 @@ func adoptedKey(repoURL, hash string) string {
 }
 
 // adoptedOriginals returns the key of every original the workspace has adopted.
-func adoptedOriginals(workspaceURL string) map[string]bool {
-	copies, err := adoptedCopies(workspaceURL)
+func adoptedOriginals(ws gitmsg.Workspace) map[string]bool {
+	copies, err := adoptedCopies(ws)
 	if err != nil {
 		return nil
 	}
@@ -81,8 +83,8 @@ func adoptedOriginals(workspaceURL string) map[string]bool {
 }
 
 // findAdoptedCopy returns the workspace copy adopting the given original, or nil.
-func findAdoptedCopy(workspaceURL, repoURL, hash string) *PMItem {
-	copies, err := adoptedCopies(workspaceURL)
+func findAdoptedCopy(ws gitmsg.Workspace, repoURL, hash string) *PMItem {
+	copies, err := adoptedCopies(ws)
 	if err != nil {
 		return nil
 	}
@@ -97,7 +99,8 @@ func findAdoptedCopy(workspaceURL, repoURL, hash string) *PMItem {
 }
 
 // IsRegisteredFork reports whether the workspace registers the repository as a fork, whose issues a change adopts.
-func IsRegisteredFork(workdir, repoURL string) bool {
+func IsRegisteredFork(ws gitmsg.Workspace, repoURL string) bool {
+	workdir := ws.Dir
 	return slices.Contains(gitmsg.GetForks(workdir), protocol.NormalizeURL(repoURL))
 }
 

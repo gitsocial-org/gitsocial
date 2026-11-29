@@ -14,7 +14,8 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the pm branch.
-func SyncWorkspaceBatch(commits []git.Commit, workdir, repoURL, _ string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
+	workdir := ws.Dir
 	ProcessWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(workdir, "pm"))
 }
 

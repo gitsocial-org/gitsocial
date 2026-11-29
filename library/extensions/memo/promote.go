@@ -27,17 +27,18 @@ func promoteRank(t Tier) int {
 // stays put — there is no edit chain or back-reference. The same memo can
 // therefore appear at multiple tiers; this is intentional so that `memo list`
 // reflects where each version lives.
-func PromoteMemo(workdir, memoRef string, target Tier) Result[Memo] {
+func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] {
+	workdir := ws.Dir
 	if target != TierPersonal && target != TierProject {
 		return result.Err[Memo]("INVALID_ARGS", "promote target must be personal or project")
 	}
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	inheritedURLs := ListInherits(workdir)
+	inheritedURLs := ListInherits(ws)
 	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
-	sourceTier := TierForRepoURL(existing.RepoURL, workspaceURL, inheritedURLs)
+	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
 	srcRank := promoteRank(sourceTier)
 	if srcRank < 0 {
 		return result.Err[Memo]("INVALID_ARGS", string(sourceTier)+"-tier memos cannot be promoted")
@@ -45,8 +46,8 @@ func PromoteMemo(workdir, memoRef string, target Tier) Result[Memo] {
 	if srcRank >= promoteRank(target) {
 		return result.Err[Memo]("INVALID_ARGS", "promotion must move to a more durable tier")
 	}
-	memo := MemoItemToMemo(*existing, workspaceURL, inheritedURLs)
-	repoPath, repoURL, branch, terr := ResolveTierTarget(target, workdir, workspaceURL)
+	memo := MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *existing, inheritedURLs)
+	repoPath, repoURL, branch, terr := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), target)
 	if terr != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
 	}
@@ -66,5 +67,5 @@ func PromoteMemo(workdir, memoRef string, target Tier) Result[Memo] {
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(*item, workspaceURL, inheritedURLs))
+	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, inheritedURLs))
 }

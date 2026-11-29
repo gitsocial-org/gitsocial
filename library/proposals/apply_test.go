@@ -28,14 +28,14 @@ func TestApplyPM_crossRepoClose(t *testing.T) {
 	}
 
 	// Bob files an issue — its canonical lives on Bob's repo.
-	created := pm.CreateIssue(bob, "Crash on startup", "Segfaults on empty config", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash on startup", "Segfaults on empty config", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
 
 	// Alice closes it from her own repo: a cross-repo proposal, inert under gating.
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	if got := pm.GetIssue(issueRef); !got.Success || got.Data.State != pm.StateOpen {
@@ -44,7 +44,7 @@ func TestApplyPM_crossRepoClose(t *testing.T) {
 
 	// Bob accepts Alice's proposal: authors a same-repo mirror edit.
 	proposalRef := crossRepoProposal(t, created.Data.ID)
-	out := applyProposal(bob, proposalRef)
+	out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef)
 	if !out.Success {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}
@@ -63,17 +63,17 @@ func TestApply_notOwner(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Bug", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
-	if res := pm.CloseIssue(alice, created.Data.ID); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	proposalRef := crossRepoProposal(t, created.Data.ID)
 
 	// Alice does not own the canonical (Bob does), so she cannot accept it.
-	if out := applyProposal(alice, proposalRef); out.Success || out.Error.Code != "NOT_OWNER" {
+	if out := applyProposal(gitmsg.ReadWorkspace(alice), proposalRef); out.Success || out.Error.Code != "NOT_OWNER" {
 		t.Errorf("applyProposal by non-owner: want NOT_OWNER, got success=%v code=%q", out.Success, out.Error.Code)
 	}
 }
@@ -85,21 +85,21 @@ func TestApplyPM_carryForward(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Bug", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
 
 	// Alice proposes a close based on the original (no assignee).
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	proposalRef := crossRepoProposal(t, issueRef)
 
 	// Bob concurrently assigns the issue (a same-repo edit after the proposal).
 	assignees := []string{"bob"}
-	if res := pm.UpdateIssue(bob, issueRef, pm.UpdateIssueOptions{Assignees: &assignees}); !res.Success {
+	if res := pm.UpdateIssue(gitmsg.ReadWorkspace(bob), issueRef, pm.UpdateIssueOptions{Assignees: &assignees}); !res.Success {
 		t.Fatalf("assign: %s", res.Error.Message)
 	}
 
@@ -109,7 +109,7 @@ func TestApplyPM_carryForward(t *testing.T) {
 	time.Sleep(1100 * time.Millisecond)
 
 	// Bob accepts: only the state delta should apply; his assignee must survive.
-	if out := applyProposal(bob, proposalRef); !out.Success {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 	got := pm.GetIssue(issueRef)
@@ -127,14 +127,14 @@ func TestApplyRelease(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := release.CreateRelease(bob, "Release 1.0", "notes", release.CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"})
+	created := release.CreateRelease(gitmsg.ReadWorkspace(bob), "Release 1.0", "notes", release.CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"})
 	if !created.Success {
 		t.Fatalf("CreateRelease: %s", created.Error.Message)
 	}
 	relRef := created.Data.ID
 
 	newVersion := "1.0.1"
-	if res := release.EditRelease(alice, relRef, release.EditReleaseOptions{Version: &newVersion}); !res.Success {
+	if res := release.EditRelease(gitmsg.ReadWorkspace(alice), relRef, release.EditReleaseOptions{Version: &newVersion}); !res.Success {
 		t.Fatalf("EditRelease: %s", res.Error.Message)
 	}
 	if got := release.GetSingleRelease(relRef); !got.Success || got.Data.Version != "1.0.0" {
@@ -142,7 +142,7 @@ func TestApplyRelease(t *testing.T) {
 	}
 
 	proposalRef := crossRepoProposal(t, relRef)
-	if out := applyProposal(bob, proposalRef); !out.Success || out.Data.Ext != "release" {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success || out.Data.Ext != "release" {
 		t.Fatalf("applyProposal: success=%v ext=%q err=%s", out.Success, out.Data.Ext, out.Error.Message)
 	}
 	if got := release.GetSingleRelease(relRef); !got.Success || got.Data.Version != "1.0.1" {
@@ -156,14 +156,14 @@ func TestApplyReview_contentEdit(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := review.CreatePR(bob, "Old title", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+	created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Old title", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	prRef := created.Data.ID
 
 	newTitle := "New title"
-	if res := review.UpdatePR(alice, prRef, review.UpdatePROptions{Subject: &newTitle}); !res.Success {
+	if res := review.UpdatePR(gitmsg.ReadWorkspace(alice), prRef, review.UpdatePROptions{Subject: &newTitle}); !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
 	if got := review.GetPR(prRef); !got.Success || got.Data.Subject != "Old title" {
@@ -171,7 +171,7 @@ func TestApplyReview_contentEdit(t *testing.T) {
 	}
 
 	proposalRef := crossRepoProposal(t, prRef)
-	if out := applyProposal(bob, proposalRef); !out.Success || out.Data.Ext != "review" {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success || out.Data.Ext != "review" {
 		t.Fatalf("applyProposal: success=%v ext=%q err=%s (%s)", out.Success, out.Data.Ext, out.Error.Message, out.Error.Code)
 	}
 	if got := review.GetPR(prRef); !got.Success || got.Data.Subject != "New title" {
@@ -187,19 +187,19 @@ func TestApply_attribution(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Crash", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
 
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	proposalRef := crossRepoProposal(t, issueRef)
 	proposal := protocol.ParseRef(proposalRef)
 
-	out := applyProposal(bob, proposalRef)
+	out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef)
 	if !out.Success {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}

@@ -3,6 +3,7 @@ package review
 
 import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
@@ -11,7 +12,7 @@ func FetchRepository(cacheDir, repoURL, branch string) fetch.Result {
 	if branch == "" {
 		branch = ReviewBranch
 	}
-	return fetch.FetchRepository(cacheDir, repoURL, branch, "", Processors(), nil)
+	return fetch.FetchRepository(gitmsg.Workspace{}, cacheDir, repoURL, branch, Processors(), nil)
 }
 
 // Processors returns the commit processors for the review extension.
@@ -30,8 +31,10 @@ func PostFetchHooks() []fetch.PostFetchHook {
 }
 
 // refreshBranchObservationsHook records the live tips of every open pull request's branches after a fetch.
-func refreshBranchObservationsHook(workdir, _, _, _ string) {
-	if err := refreshOpenPRBranches(workdir); err != nil {
+func refreshBranchObservationsHook(ws gitmsg.Workspace, storageDir, _, _ string) {
+	// REMOVE(workspace-value): the hook must use ws.Dir, see the correction commit
+	workdir := storageDir
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(workdir)); err != nil {
 		log.Debug("refresh branch observations", "error", err)
 	}
 }

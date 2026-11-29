@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -21,7 +22,7 @@ func newInheritsFixture(t *testing.T, urls ...string) (*inheritsView, *tuicore.S
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	for _, url := range urls {
-		if res := memo.AddInherit(dir, url); !res.Success {
+		if res := memo.AddInherit(gitmsg.ReadWorkspace(dir), url); !res.Success {
 			t.Fatalf("AddInherit(%s) error = %s", url, res.Error.Message)
 		}
 	}
@@ -75,7 +76,7 @@ func TestInheritsRemovedMsgReloads(t *testing.T) {
 	view.cursor = 1
 	removed := view.urls[1]
 	successor := view.urls[2]
-	if res := memo.RemoveInherit(view.workdir, removed); !res.Success {
+	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), removed); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", removed, res.Error.Message)
 	}
 	view.Update(inheritsRemovedMsg{url: removed}, state)
@@ -98,7 +99,7 @@ func TestInheritsRemovedMsgClampsCursor(t *testing.T) {
 	)
 	view.cursor = 1
 	last := view.urls[1]
-	if res := memo.RemoveInherit(view.workdir, last); !res.Success {
+	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), last); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", last, res.Error.Message)
 	}
 	view.Update(inheritsRemovedMsg{url: last}, state)
@@ -106,7 +107,7 @@ func TestInheritsRemovedMsgClampsCursor(t *testing.T) {
 		t.Fatalf("urls = %v, cursor = %d, want 1 entry with cursor 0", view.urls, view.cursor)
 	}
 	only := view.urls[0]
-	if res := memo.RemoveInherit(view.workdir, only); !res.Success {
+	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), only); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", only, res.Error.Message)
 	}
 	view.Update(inheritsRemovedMsg{url: only}, state)

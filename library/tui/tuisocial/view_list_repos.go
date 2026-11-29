@@ -96,7 +96,7 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 		}
 	} else {
 		// Workspace list
-		result := social.GetLists(state.Workdir)
+		result := social.GetLists(gitmsg.ReadWorkspace(state.Workdir))
 		if result.Success {
 			for _, list := range result.Data {
 				if list.ID == listID {
@@ -109,14 +109,13 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Load all lists for follow status detection
-	if listsResult := social.GetLists(state.Workdir); listsResult.Success {
+	if listsResult := social.GetLists(gitmsg.ReadWorkspace(state.Workdir)); listsResult.Success {
 		v.allLists = listsResult.Data
 	}
 
 	// Load follower set for mutual follow detection
-	workspaceURL := gitmsg.ResolveRepoURL(state.Workdir)
 	var err error
-	v.followerSet, err = social.GetFollowerSet(workspaceURL)
+	v.followerSet, err = social.GetFollowerSet(gitmsg.ReadWorkspace(state.Workdir))
 	if err != nil {
 		log.Debug("failed to get follower set", "error", err)
 	}
@@ -303,7 +302,7 @@ func (v *listReposView) removeRepo(repoURL string) tea.Cmd {
 	workdir := v.workdir
 	listID := v.list.ID
 	return func() tea.Msg {
-		result := social.RemoveRepositoryFromList(workdir, listID, repoURL)
+		result := social.RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), listID, repoURL)
 		if !result.Success {
 			return repoRemovedMsg{ListID: listID, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -353,7 +352,7 @@ func (v *listReposView) addRepo(repoURL, branch string, allBranches bool) tea.Cm
 	listID := v.list.ID
 	listName := v.list.Name
 	return func() tea.Msg {
-		result := social.AddRepositoryToList(workdir, listID, repoURL, branch, allBranches)
+		result := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, branch, allBranches)
 		if !result.Success {
 			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

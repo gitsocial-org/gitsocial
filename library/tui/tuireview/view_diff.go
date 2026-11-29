@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -58,7 +59,7 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 			return diffLoadedMsg{}
 		}
 		pr := res.Data
-		diffCtx := review.ResolvePRDiff(workdir, cacheDir, &pr, commit)
+		diffCtx := review.ResolvePRDiff(gitmsg.ReadWorkspace(workdir), cacheDir, &pr, commit)
 		forkFetched := diffCtx.Workdir != workdir
 		if diffCtx.Base == "" || diffCtx.Head == "" {
 			return diffLoadedMsg{pr: &pr, diffError: diffCtx.Error}
@@ -68,7 +69,7 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 		headCommit, _ := git.ReadRef(diffCtx.Workdir, diffCtx.Head)
 		hash := extractHashFromID(pr.ID)
 		var feedbacks []review.Feedback
-		fbRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch, review.TrustedRepositories(workdir))
+		fbRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), pr.Repository, hash, pr.Branch)
 		if fbRes.Success {
 			feedbacks = fbRes.Data
 		}

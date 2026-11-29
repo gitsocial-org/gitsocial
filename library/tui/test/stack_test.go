@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -17,7 +18,7 @@ func setupStack(t *testing.T, f *Fixture) string {
 	if _, err := git.ExecGit(f.Workdir, []string{"branch", "dark-mode-ui", "dark-mode"}); err != nil {
 		t.Fatalf("git branch dark-mode-ui: %v", err)
 	}
-	res := review.CreatePR(f.Workdir, "Stacked: add dark mode toggle UI", "Adds the toggle UI layer on top of dark mode support.", review.CreatePROptions{
+	res := review.CreatePR(gitmsg.ReadWorkspace(f.Workdir), "Stacked: add dark mode toggle UI", "Adds the toggle UI layer on top of dark mode support.", review.CreatePROptions{
 		Base:      "dark-mode",
 		Head:      "dark-mode-ui",
 		DependsOn: []string{f.PRID},

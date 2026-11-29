@@ -334,7 +334,7 @@ func (f *prForm) createPRFromForm() tea.Cmd {
 			Labels:    data.Labels,
 			Draft:     data.Draft,
 		}
-		result := review.CreatePR(workdir, strings.TrimSpace(data.Subject), strings.TrimSpace(data.Body), opts)
+		result := review.CreatePR(gitmsg.ReadWorkspace(workdir), strings.TrimSpace(data.Subject), strings.TrimSpace(data.Body), opts)
 		if !result.Success {
 			return prCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -375,7 +375,7 @@ func (f *prForm) updatePRFromForm() tea.Cmd {
 		if head != editHead {
 			opts.Head = &head
 		}
-		result := review.UpdatePR(workdir, prID, opts)
+		result := review.UpdatePR(gitmsg.ReadWorkspace(workdir), prID, opts)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

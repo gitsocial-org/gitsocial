@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestResolveBranchTip_PrefersRemoteTracking(t *testing.T) {
@@ -35,7 +36,7 @@ func TestResolveBranchTip_PrefersRemoteTracking(t *testing.T) {
 		t.Fatalf("WriteRef remote-tracking: %v", err)
 	}
 
-	got, err := resolveBranchTip(dir, repoURL, "feature", nil)
+	got, err := resolveBranchTip(gitmsg.ReadWorkspace(dir), repoURL, "feature", nil)
 	if err != nil {
 		t.Fatalf("resolveBranchTip: %v", err)
 	}
@@ -57,7 +58,7 @@ func TestResolveBranchTip_StrictRemote(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(dir, "local-only-branch", "local-only"); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	if _, err := resolveBranchTip(dir, repoURL, "local-only-branch", nil); err == nil {
+	if _, err := resolveBranchTip(gitmsg.ReadWorkspace(dir), repoURL, "local-only-branch", nil); err == nil {
 		t.Fatal("resolveBranchTip should error for branch not present on remote")
 	}
 }
@@ -65,7 +66,7 @@ func TestResolveBranchTip_StrictRemote(t *testing.T) {
 func TestCreatePR_RejectsMissingHead(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	res := CreatePR(dir, "Subj", "", CreatePROptions{
+	res := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{
 		Base: "main",
 		Head: "nope-does-not-exist",
 	})
@@ -80,7 +81,7 @@ func TestCreatePR_RejectsMissingHead(t *testing.T) {
 func TestCreatePR_AllowUnpublishedHeadEscapeHatch(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	res := CreatePR(dir, "Subj", "", CreatePROptions{
+	res := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{
 		Base:                 "main",
 		Head:                 "nope-does-not-exist",
 		AllowUnpublishedHead: true,
@@ -96,11 +97,11 @@ func TestCreatePR_AllowUnpublishedHeadEscapeHatch(t *testing.T) {
 func TestUpdatePRTips_NoOpWhenUnchanged(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	created := CreatePR(dir, "Subj", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	first := UpdatePRTips(dir, created.Data.ID)
+	first := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if !first.Success {
 		t.Fatalf("UpdatePRTips: %s", first.Error.Message)
 	}
@@ -111,7 +112,7 @@ func TestUpdatePRTips_NoOpWhenUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadRef gitmsg/review before: %v", err)
 	}
-	second := UpdatePRTips(dir, created.Data.ID)
+	second := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if !second.Success {
 		t.Fatalf("UpdatePRTips second call: %s", second.Error.Message)
 	}
@@ -130,7 +131,7 @@ func TestUpdatePRTips_ErrorsOnDeletedHead(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(dir, "doomed", "doomed branch"); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	created := CreatePR(dir, "Subj", "", CreatePROptions{Base: "main", Head: "doomed"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "doomed"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -138,7 +139,7 @@ func TestUpdatePRTips_ErrorsOnDeletedHead(t *testing.T) {
 	if _, err := git.ExecGit(dir, []string{"update-ref", "-d", "refs/heads/doomed"}); err != nil {
 		t.Fatalf("update-ref -d: %v", err)
 	}
-	res := UpdatePRTips(dir, created.Data.ID)
+	res := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if res.Success {
 		t.Fatal("UpdatePRTips should error when head is deleted")
 	}
@@ -160,7 +161,7 @@ func TestMergePR_AllowsDirtyTree(t *testing.T) {
 	if _, err := git.ExecGit(dir, []string{"checkout", "main"}); err != nil {
 		t.Fatalf("checkout main: %v", err)
 	}
-	created := CreatePR(dir, "Subj", "", CreatePROptions{Base: "main", Head: "feature-dirty"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "feature-dirty"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -168,7 +169,7 @@ func TestMergePR_AllowsDirtyTree(t *testing.T) {
 	if err := os.WriteFile(junkPath, []byte("uncommitted\n"), 0o644); err != nil {
 		t.Fatalf("write junk: %v", err)
 	}
-	res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 	if !res.Success {
 		t.Fatalf("MergePR with dirty tree should succeed: %s", res.Error.Message)
 	}
@@ -183,14 +184,14 @@ func TestMergePR_RejectsMissingHead(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(dir, "doomed-merge", "doomed branch"); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	created := CreatePR(dir, "Subj", "", CreatePROptions{Base: "main", Head: "doomed-merge"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: "doomed-merge"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	if _, err := git.ExecGit(dir, []string{"update-ref", "-d", "refs/heads/doomed-merge"}); err != nil {
 		t.Fatalf("update-ref -d: %v", err)
 	}
-	res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 	if res.Success {
 		t.Fatal("MergePR should reject deleted head branch")
 	}
@@ -231,11 +232,11 @@ func TestMergePR_writesMergedHeadRef(t *testing.T) {
 				t.Fatalf("commit on %s: %v", head, err)
 			}
 			headFull := fullRef(t, dir, "refs/heads/"+head)
-			created := CreatePR(dir, "Subj", "", CreatePROptions{Base: "main", Head: head})
+			created := CreatePR(gitmsg.ReadWorkspace(dir), "Subj", "", CreatePROptions{Base: "main", Head: head})
 			if !created.Success {
 				t.Fatalf("CreatePR: %s", created.Error.Message)
 			}
-			merged := MergePR(dir, created.Data.ID, strategy)
+			merged := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, strategy)
 			if !merged.Success {
 				t.Fatalf("MergePR(%s): %s", strategy, merged.Error.Message)
 			}
@@ -282,11 +283,11 @@ func TestMergePR_mergedHeadRef_crossRepo(t *testing.T) {
 	if err := git.DeleteRef(dir, "refs/heads/remote-head"); err != nil {
 		t.Fatalf("delete the local branch: %v", err)
 	}
-	created := CreatePR(dir, "Remote head", "", CreatePROptions{Base: "#branch:main", Head: bareDir + "#branch:remote-head"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Remote head", "", CreatePROptions{Base: "#branch:main", Head: bareDir + "#branch:remote-head"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	merged := MergePR(dir, created.Data.ID, MergeStrategySquash)
+	merged := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategySquash)
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}

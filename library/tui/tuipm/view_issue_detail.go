@@ -106,7 +106,7 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		if _, ok := unpushed[ref.Value]; ok {
 			issue.IsUnpushed = true
 		}
-		commentsResult := pm.GetItemComments(issue.ID, "")
+		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, issue.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
@@ -183,7 +183,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.loaded = true
 		if msg.Err == nil {
 			v.issue = msg.Issue
-			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && pm.IsRegisteredFork(v.workdir, v.issue.Repository)
+			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && pm.IsRegisteredFork(gitmsg.ReadWorkspace(v.workdir), v.issue.Repository)
 			v.milestone = msg.Milestone
 			v.sprint = msg.Sprint
 			v.parent = msg.Parent
@@ -280,7 +280,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				if v.issue != nil && v.issue.State == pm.StateOpen {
 					// A registered fork's issue is adopted by the close; any other repository's gets a proposal.
 					foreign := v.issue.Repository != v.workspaceURL
-					proposed := foreign && !pm.IsRegisteredFork(v.workdir, v.issue.Repository)
+					proposed := foreign && !pm.IsRegisteredFork(gitmsg.ReadWorkspace(v.workdir), v.issue.Repository)
 					prompt := "Close this issue?"
 					if proposed {
 						prompt = "Propose closing this issue on " + protocol.GetDisplayName(v.issue.Repository) + "?"
@@ -464,7 +464,7 @@ func (v *issueDetailView) closeIssue(proposed bool) tea.Cmd {
 	adopted := ""
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.CloseIssue(workdir, issueID)
+			result := pm.CloseIssue(gitmsg.ReadWorkspace(workdir), issueID)
 			if !result.Success {
 				return issueClosedMsg{ID: issueID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 			}
@@ -488,7 +488,7 @@ func (v *issueDetailView) adoptIssue() tea.Cmd {
 	adopted := ""
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.AdoptIssue(workdir, issueID)
+			result := pm.AdoptIssue(gitmsg.ReadWorkspace(workdir), issueID)
 			if !result.Success {
 				return issueAdoptedMsg{ID: issueID, Err: fmt.Errorf("%s", result.Error.Text())}
 			}
@@ -509,7 +509,7 @@ func (v *issueDetailView) doRetract(proposed bool) tea.Cmd {
 	issueID := v.issue.ID
 	workdir := v.workdir
 	retract := func() tea.Msg {
-		result := pm.RetractIssue(workdir, issueID)
+		result := pm.RetractIssue(gitmsg.ReadWorkspace(workdir), issueID)
 		if !result.Success {
 			return issueRetractedMsg{ID: issueID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

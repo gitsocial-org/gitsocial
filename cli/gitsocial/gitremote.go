@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -53,5 +54,5 @@ func openForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
 		os.Unsetenv("GIT_DIR")
 		defer os.Setenv("GIT_DIR", gitDir)
 	}
-	return review.OpenForkPulls(workdir, cacheDir)
+	return review.OpenForkPulls(gitmsg.ReadWorkspace(workdir), cacheDir)
 }

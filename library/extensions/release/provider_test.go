@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // TestNewReleaseNotifications_excludesStaleCommit pins invariant 1 for the provider: a stale release of a followed repository does not notify.
@@ -28,7 +29,7 @@ func TestNewReleaseNotifications_excludesStaleCommit(t *testing.T) {
 	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1.0.0"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
-	if got, err := getNewReleaseNotifications(workspaceURL, workdir, false, 0); err != nil || len(got) != 1 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
 		t.Fatalf("getNewReleaseNotifications() before the stale mark = %d, %v, want 1", len(got), err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -37,10 +38,10 @@ func TestNewReleaseNotifications_excludesStaleCommit(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	if got, err := getNewReleaseNotifications(workspaceURL, workdir, false, 0); err != nil || len(got) != 0 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 0 {
 		t.Errorf("getNewReleaseNotifications() after the stale mark = %d, %v, want 0", len(got), err)
 	}
-	if got, err := getNewReleaseNotifications(workspaceURL, workdir, true, 0); err != nil || len(got) != 0 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, true, 0); err != nil || len(got) != 0 {
 		t.Errorf("getNewReleaseNotifications(unread) after the stale mark = %d, %v, want 0", len(got), err)
 	}
 }
@@ -77,7 +78,7 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
-	items, err := getNewReleaseNotifications(workspaceURL, workdir, false, 0)
+	items, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0)
 	if err != nil {
 		t.Fatalf("getNewReleaseNotifications() error = %v", err)
 	}

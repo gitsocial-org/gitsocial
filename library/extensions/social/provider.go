@@ -2,6 +2,7 @@
 package social
 
 import (
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -14,12 +15,12 @@ func init() {
 }
 
 // GetNotifications returns social notifications converted to core Notification type.
-func (p *notificationProvider) GetNotifications(workdir string, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	sf := notificationFilter{
 		UnreadOnly: filter.UnreadOnly,
 		Limit:      filter.Limit,
 	}
-	items, err := getNotifications(workdir, sf)
+	items, err := getNotifications(ws, sf)
 	if err != nil {
 		return nil, err
 	}

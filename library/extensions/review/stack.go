@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -110,7 +111,7 @@ func FindPRByHead(repoURL, headRef string) []PullRequest {
 }
 
 // RebaseStack rebases every pull request above the given one, stopping at the first failure.
-func RebaseStack(workdir, prRef string) Result[[]PullRequest] {
+func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 	startResult := GetPR(prRef)
 	if !startResult.Success {
 		return result.ErrFrom[[]PullRequest](startResult.Error)
@@ -147,7 +148,7 @@ func RebaseStack(workdir, prRef string) Result[[]PullRequest] {
 
 	var updated []PullRequest
 	for _, dep := range chain {
-		syncResult := SyncPRBranch(workdir, dep.ID, "rebase")
+		syncResult := SyncPRBranch(ws, dep.ID, "rebase")
 		if !syncResult.Success {
 			return result.Err[[]PullRequest]("REBASE_FAILED",
 				fmt.Sprintf("rebase failed on \"%s\": %s", dep.Subject, syncResult.Error.Message))
@@ -159,7 +160,7 @@ func RebaseStack(workdir, prRef string) Result[[]PullRequest] {
 }
 
 // SyncStackTips updates base-tip/head-tip for all open PRs in the stack.
-func SyncStackTips(workdir, prRef string) Result[[]PullRequest] {
+func SyncStackTips(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 	stackResult := GetStack(prRef)
 	if !stackResult.Success {
 		return result.ErrFrom[[]PullRequest](stackResult.Error)
@@ -170,7 +171,7 @@ func SyncStackTips(workdir, prRef string) Result[[]PullRequest] {
 		if entry.PullRequest.State != PRStateOpen {
 			continue
 		}
-		tipResult := UpdatePRTips(workdir, entry.PullRequest.ID)
+		tipResult := UpdatePRTips(ws, entry.PullRequest.ID)
 		if !tipResult.Success {
 			continue
 		}

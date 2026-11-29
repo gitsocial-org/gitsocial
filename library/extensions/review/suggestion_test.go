@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestApplySuggestion(t *testing.T) {
@@ -22,7 +24,7 @@ func TestApplySuggestion(t *testing.T) {
 		Content:    "Replace lines 2-3:\n```suggestion\nnewLine2\nnewLine3\n```",
 	}
 
-	res := ApplySuggestion(dir, fb)
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), fb)
 	if !res.Success {
 		t.Fatalf("ApplySuggestion() failed: %s", res.Error.Message)
 	}
@@ -48,7 +50,7 @@ func TestApplySuggestion_afterLanguageFence(t *testing.T) {
 	filePath := filepath.Join(dir, "main.go")
 	os.WriteFile(filePath, []byte("line1\ncurrent\nline3\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    2,
@@ -74,7 +76,7 @@ func TestApplySuggestion_singleLine(t *testing.T) {
 	filePath := filepath.Join(dir, "main.go")
 	os.WriteFile(filePath, []byte("line1\nline2\nline3\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    2,
@@ -90,7 +92,7 @@ func TestApplySuggestion_usesOldLine(t *testing.T) {
 	filePath := filepath.Join(dir, "main.go")
 	os.WriteFile(filePath, []byte("line1\nline2\nline3\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		OldLine:    2,
@@ -102,14 +104,14 @@ func TestApplySuggestion_usesOldLine(t *testing.T) {
 }
 
 func TestApplySuggestion_notSuggestion(t *testing.T) {
-	res := ApplySuggestion(t.TempDir(), Feedback{Suggestion: false})
+	res := ApplySuggestion(gitmsg.ReadWorkspace(t.TempDir()), Feedback{Suggestion: false})
 	if res.Success || res.Error.Code != "NOT_SUGGESTION" {
 		t.Errorf("ApplySuggestion() on plain feedback = %+v, want NOT_SUGGESTION", res)
 	}
 }
 
 func TestApplySuggestion_noFile(t *testing.T) {
-	res := ApplySuggestion(t.TempDir(), Feedback{Suggestion: true})
+	res := ApplySuggestion(gitmsg.ReadWorkspace(t.TempDir()), Feedback{Suggestion: true})
 	if res.Success || res.Error.Code != "NOT_SUGGESTION" {
 		t.Errorf("ApplySuggestion() with no file = %+v, want NOT_SUGGESTION", res)
 	}
@@ -120,7 +122,7 @@ func TestApplySuggestion_noSuggestionFence(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("line1\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    1,
@@ -135,7 +137,7 @@ func TestApplySuggestion_noCodeBlock(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("line1\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    1,
@@ -150,7 +152,7 @@ func TestApplySuggestion_noLine(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("line1\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		Content:    "```suggestion\ncode\n```",
@@ -162,7 +164,7 @@ func TestApplySuggestion_noLine(t *testing.T) {
 
 // TestApplySuggestion_pathOutsideRepository refuses a file path that leaves the working tree.
 func TestApplySuggestion_pathOutsideRepository(t *testing.T) {
-	res := ApplySuggestion(t.TempDir(), Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(t.TempDir()), Feedback{
 		Suggestion: true,
 		File:       "../outside.go",
 		NewLine:    1,
@@ -174,7 +176,7 @@ func TestApplySuggestion_pathOutsideRepository(t *testing.T) {
 }
 
 func TestApplySuggestion_fileNotFound(t *testing.T) {
-	res := ApplySuggestion(t.TempDir(), Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(t.TempDir()), Feedback{
 		Suggestion: true,
 		File:       "nonexistent.go",
 		NewLine:    1,
@@ -189,7 +191,7 @@ func TestApplySuggestion_lineOutOfRange(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("line1\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    999,
@@ -204,7 +206,7 @@ func TestApplySuggestion_endLineBeyondFile(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "main.go"), []byte("line1\nline2\n"), 0644)
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    1,
@@ -228,12 +230,12 @@ func TestCreateFeedback_suggestionNeedsFence(t *testing.T) {
 		NewLine:     2,
 		Suggestion:  true,
 	}
-	res := CreateFeedback(dir, "Use this instead:\n```go\nreplacement\n```", opts)
+	res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Use this instead:\n```go\nreplacement\n```", opts)
 	if res.Success || res.Error.Code != "VALIDATION_ERROR" {
 		t.Fatalf("CreateFeedback with no suggestion fence: want VALIDATION_ERROR, got success=%v code=%q", res.Success, res.Error.Code)
 	}
 
-	ok := CreateFeedback(dir, "Use this instead:\n```suggestion\nreplacement\n```", opts)
+	ok := CreateFeedback(gitmsg.ReadWorkspace(dir), "Use this instead:\n```suggestion\nreplacement\n```", opts)
 	if !ok.Success {
 		t.Fatalf("CreateFeedback with a suggestion fence: %s", ok.Error.Message)
 	}

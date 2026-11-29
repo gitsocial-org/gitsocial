@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // benchRows is the number of core_commits rows the seed writes, matched one to one in social_items.
@@ -209,7 +210,7 @@ func BenchmarkGetThread(b *testing.B) {
 		{"deep_leaf", deepLeaf},
 	}
 	for _, tc := range cases {
-		items, err := getThread(tc.node.repoURL, tc.node.hash, benchBranch, "", nil)
+		items, err := getThread(gitmsg.Workspace{}, tc.node.repoURL, tc.node.hash, benchBranch)
 		if err != nil {
 			b.Fatalf("getThread(%s) error = %v", tc.name, err)
 		}
@@ -220,7 +221,7 @@ func BenchmarkGetThread(b *testing.B) {
 	for _, tc := range cases {
 		b.Run(tc.name, func(b *testing.B) {
 			for range b.N {
-				if _, err := getThread(tc.node.repoURL, tc.node.hash, benchBranch, "", nil); err != nil {
+				if _, err := getThread(gitmsg.Workspace{}, tc.node.repoURL, tc.node.hash, benchBranch); err != nil {
 					b.Fatalf("getThread() error = %v", err)
 				}
 			}

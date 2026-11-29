@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -122,7 +123,7 @@ func (v prVersionItem) RenderDetail(width int) string {
 // ASC (oldest first), but the picker's labels and diff navigation assume DESC
 // (newest first) like every other history view, so the newest goes to index 0.
 func loadPRHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error) {
-	res := review.GetPRVersions(ctx.Ref, ctx.WorkspaceURL)
+	res := review.GetPRVersions(gitmsg.Workspace{RepoURL: ctx.WorkspaceURL}, ctx.Ref)
 	if !res.Success {
 		return nil, fmt.Errorf("%s", res.Error.Text())
 	}

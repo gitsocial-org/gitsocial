@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -256,7 +257,7 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 			tuicore.HeaderPart{Text: baseShort + " ←", Link: branchRefLocation(pr.Base, pr.Repository)},
 			tuicore.HeaderPart{Text: headShort, Link: branchRefLocation(pr.Head, pr.Repository)})
 	}
-	if opts.Workdir != "" && review.IsHeadUnpushed(opts.Workdir, pr) {
+	if opts.Workdir != "" && review.IsHeadUnpushed(gitmsg.ReadWorkspace(opts.Workdir), pr) {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "⚠ unpushed head"})
 	}
 

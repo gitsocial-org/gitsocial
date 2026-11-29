@@ -104,7 +104,7 @@ func loadPostHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, err
 	if branch == "" {
 		branch = gitmsg.GetExtBranch(ctx.Workdir, "social")
 	}
-	posts, err := social.GetEditHistoryPosts(parsed.Repository, parsed.Value, branch, ctx.WorkspaceURL)
+	posts, err := social.GetEditHistoryPosts(gitmsg.Workspace{RepoURL: ctx.WorkspaceURL}, parsed.Repository, parsed.Value, branch)
 	if err != nil {
 		return nil, err
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
 
@@ -94,11 +95,12 @@ func SessionRepoPath(sessionID string) (string, error) {
 }
 
 // EnsureSessionRepo creates the bare repo for the given session id if missing.
-// The id is resolved if empty. workspaceURL, when non-empty, is recorded under
+// The id is resolved if empty. The identity of the workspace, when non-empty, is recorded under
 // `memo.workspace-url` on first creation so list/filter calls can scope
 // sessions to the workspace that created them. Resumed repos keep their
 // originally-recorded URL.
-func EnsureSessionRepo(sessionID, workspaceURL string) (string, string, error) {
+func EnsureSessionRepo(ws gitmsg.Workspace, sessionID string) (string, string, error) {
+	workspaceURL := ws.RepoURL
 	if sessionID == "" {
 		sessionID = ResolveSessionID()
 	}
@@ -137,11 +139,10 @@ func ResolveSessionID() string {
 	return generateSessionID()
 }
 
-// ResolveTierTarget returns the on-disk repo path, cache repo_url, and branch
-// that a write at the given tier should land on. For TierProject the workdir
-// is used; personal/session resolve to a bare repo under the user's cache/config.
-// Sessions are always created on demand.
-func ResolveTierTarget(tier Tier, workdir, workspaceURL string) (repoPath, repoURL, branch string, err error) {
+// ResolveTierTarget returns the repository path, the cache identity and the branch of a write at tier: those of ws for the project tier, else the bare repository of the personal or session tier, made when it is missing.
+func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoPath, repoURL, branch string, err error) {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	switch tier {
 	case TierProject, "":
 		return workdir, workspaceURL, MemoBranch, nil
@@ -152,7 +153,7 @@ func ResolveTierTarget(tier Tier, workdir, workspaceURL string) (repoPath, repoU
 		}
 		return path, LocalRepoURL(path), MemoBranch, nil
 	case TierSession:
-		path, _, perr := EnsureSessionRepo("", workspaceURL)
+		path, _, perr := EnsureSessionRepo(ws, "")
 		if perr != nil {
 			return "", "", "", perr
 		}
@@ -170,7 +171,8 @@ func ResolveTierTarget(tier Tier, workdir, workspaceURL string) (repoPath, repoU
 // personal by matching the configured personal repo; project by matching
 // the workspace URL; inherited by membership in the supplied URL set;
 // everything else is external.
-func TierForRepoURL(repoURL, workspaceURL string, inheritedURLs []string) Tier {
+func TierForRepoURL(ws gitmsg.Workspace, repoURL string, inheritedURLs []string) Tier {
+	workspaceURL := ws.RepoURL
 	if repoURL == "" {
 		return TierProject
 	}
@@ -196,7 +198,8 @@ func TierForRepoURL(repoURL, workspaceURL string, inheritedURLs []string) Tier {
 }
 
 // AllTierRepoURLs returns the repo_url of each initialized tier in priority order: workspace, personal, then each session of the workspace.
-func AllTierRepoURLs(workspaceURL string) []string {
+func AllTierRepoURLs(ws gitmsg.Workspace) []string {
+	workspaceURL := ws.RepoURL
 	urls := make([]string, 0, 4)
 	if workspaceURL != "" {
 		urls = append(urls, workspaceURL)
@@ -204,7 +207,7 @@ func AllTierRepoURLs(workspaceURL string) []string {
 	if p, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(p) {
 		urls = append(urls, LocalRepoURL(p))
 	}
-	for _, p := range listSessionReposForWorkspace(workspaceURL) {
+	for _, p := range listSessionReposForWorkspace(ws) {
 		urls = append(urls, LocalRepoURL(p))
 	}
 	return urls
@@ -233,8 +236,9 @@ func listSessionRepos() []string {
 	return paths
 }
 
-// listSessionReposForWorkspace returns the session repos whose memo.workspace-url is workspaceURL, or every session when workspaceURL is empty.
-func listSessionReposForWorkspace(workspaceURL string) []string {
+// listSessionReposForWorkspace returns the session repos whose memo.workspace-url is the identity of the workspace, or every session when it is empty.
+func listSessionReposForWorkspace(ws gitmsg.Workspace) []string {
+	workspaceURL := ws.RepoURL
 	all := listSessionRepos()
 	if workspaceURL == "" {
 		return all

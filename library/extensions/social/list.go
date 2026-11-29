@@ -17,7 +17,8 @@ var listIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
 const socialExtension = "social"
 
 // GetLists retrieves all social lists from the workspace.
-func GetLists(workdir string) Result[[]List] {
+func GetLists(ws gitmsg.Workspace) Result[[]List] {
+	workdir := ws.Dir
 	names, err := gitmsg.EnumerateLists(workdir, socialExtension)
 	if err != nil {
 		return failureWithDetails[[]List]("GIT_ERROR", "enumerate lists", err)
@@ -36,7 +37,8 @@ func GetLists(workdir string) Result[[]List] {
 }
 
 // GetList retrieves a single list by its ID.
-func GetList(workdir, listID string) Result[*List] {
+func GetList(ws gitmsg.Workspace, listID string) Result[*List] {
+	workdir := ws.Dir
 	data, err := gitmsg.ReadList(workdir, socialExtension, listID)
 	if err != nil {
 		return failureWithDetails[*List]("GIT_ERROR", "read list", err)
@@ -51,7 +53,8 @@ func GetList(workdir, listID string) Result[*List] {
 }
 
 // CreateList creates a new empty list with the given ID and name.
-func CreateList(workdir, listID, name string) Result[List] {
+func CreateList(ws gitmsg.Workspace, listID, name string) Result[List] {
+	workdir := ws.Dir
 	if !listIDPattern.MatchString(listID) {
 		return failure[List]("INVALID_LIST_ID", "list ID must match [a-zA-Z0-9_-]{1,40}")
 	}
@@ -81,7 +84,8 @@ func CreateList(workdir, listID, name string) Result[List] {
 }
 
 // DeleteList removes a list by its ID.
-func DeleteList(workdir, listID string) Result[struct{}] {
+func DeleteList(ws gitmsg.Workspace, listID string) Result[struct{}] {
+	workdir := ws.Dir
 	existing, _ := gitmsg.ReadList(workdir, socialExtension, listID)
 	if existing == nil {
 		return failure[struct{}]("LIST_NOT_FOUND", "list '"+listID+"' not found")
@@ -95,7 +99,8 @@ func DeleteList(workdir, listID string) Result[struct{}] {
 }
 
 // AddRepositoryToList adds a repository to a list and returns the saved ref; allBranches stores "*".
-func AddRepositoryToList(workdir, listID, repoURL, branch string, allBranches bool) Result[string] {
+func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, allBranches bool) Result[string] {
+	workdir := ws.Dir
 	data, _ := gitmsg.ReadList(workdir, socialExtension, listID)
 	if data == nil {
 		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found")
@@ -130,7 +135,8 @@ func AddRepositoryToList(workdir, listID, repoURL, branch string, allBranches bo
 }
 
 // RemoveRepositoryFromList removes a repository from a list.
-func RemoveRepositoryFromList(workdir, listID, repoURL string) Result[struct{}] {
+func RemoveRepositoryFromList(ws gitmsg.Workspace, listID, repoURL string) Result[struct{}] {
+	workdir := ws.Dir
 	data, _ := gitmsg.ReadList(workdir, socialExtension, listID)
 	if data == nil {
 		return failure[struct{}]("LIST_NOT_FOUND", "list '"+listID+"' not found")

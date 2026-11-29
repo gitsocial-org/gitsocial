@@ -28,7 +28,8 @@ type FetchOptions struct {
 }
 
 // Fetch retrieves updates from all subscribed repositories and syncs to cache.
-func Fetch(workdir, cacheDir string, opts *FetchOptions) fetch.Result {
+func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) fetch.Result {
+	workdir := ws.Dir
 	if opts == nil {
 		opts = &FetchOptions{}
 	}
@@ -38,7 +39,7 @@ func Fetch(workdir, cacheDir string, opts *FetchOptions) fetch.Result {
 		gitRoot = workdir
 	}
 
-	result := GetLists(workdir)
+	result := GetLists(ws)
 	if !result.Success {
 		return failureWithDetails[fetch.Stats](result.Error.Code, result.Error.Message, result.Error.Details)
 	}
@@ -49,7 +50,7 @@ func Fetch(workdir, cacheDir string, opts *FetchOptions) fetch.Result {
 			continue
 		}
 
-		syncListToCache(list, gitRoot)
+		syncListToCache(gitmsg.Workspace{Dir: gitRoot}, list)
 
 		for _, repoRef := range list.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
@@ -82,7 +83,7 @@ func Fetch(workdir, cacheDir string, opts *FetchOptions) fetch.Result {
 	if len(opts.ExtraHooks) > 0 {
 		hooks = append(hooks, opts.ExtraHooks...)
 	}
-	return fetch.FetchAll(workdir, cacheDir, coreOpts, repos, processors, hooks)
+	return fetch.FetchAll(ws, cacheDir, coreOpts, repos, processors, hooks)
 }
 
 // CacheExternalRepoLists fetches and caches lists defined by an external repository.
@@ -91,7 +92,7 @@ func CacheExternalRepoLists(cacheDir, repoURL, branch string) {
 	if err != nil {
 		return
 	}
-	cacheExternalRepoLists(storageDir, repoURL, "", "")
+	cacheExternalRepoLists(gitmsg.Workspace{}, storageDir, repoURL, "")
 }
 
 // Processors returns the commit processors for the social extension.
@@ -149,7 +150,8 @@ func parseSocialRefField(fieldValue, repoURL, branch string) (refRepoURL, refHas
 }
 
 // syncListToCache persists a list and its repositories to the cache database.
-func syncListToCache(list List, workdir string) {
+func syncListToCache(ws gitmsg.Workspace, list List) {
+	workdir := ws.Dir
 	repos := make([]cache.ListRepository, 0, len(list.Repositories))
 	for _, repoRef := range list.Repositories {
 		id := protocol.ParseRepositoryID(repoRef)
@@ -175,7 +177,8 @@ func syncListToCache(list List, workdir string) {
 }
 
 // checkIfRepoFollowsWorkspace detects if a remote repo has the workspace in its lists.
-func checkIfRepoFollowsWorkspace(storageDir, repoURL, _, workspaceURL string) {
+func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir, repoURL, _ string) {
+	workspaceURL := ws.RepoURL
 	if workspaceURL == "" {
 		return
 	}
@@ -198,7 +201,7 @@ func checkIfRepoFollowsWorkspace(storageDir, repoURL, _, workspaceURL string) {
 				if !found {
 					followedAt = time.Now()
 				}
-				if err := insertFollower(repoURL, workspaceURL, listName, commitHash, followedAt); err != nil {
+				if err := insertFollower(ws, repoURL, listName, commitHash, followedAt); err != nil {
 					log.Debug("insert follower failed", "repo", repoURL, "workspace", workspaceURL, "error", err)
 				}
 				return
@@ -208,7 +211,7 @@ func checkIfRepoFollowsWorkspace(storageDir, repoURL, _, workspaceURL string) {
 }
 
 // cacheExternalRepoLists stores lists defined by an external repository in the cache.
-func cacheExternalRepoLists(storageDir, repoURL, _, _ string) {
+func cacheExternalRepoLists(_ gitmsg.Workspace, storageDir, repoURL, _ string) {
 	lists, err := gitmsg.EnumerateLists(storageDir, socialExtension)
 	if err != nil || len(lists) == 0 {
 		return

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -149,7 +150,7 @@ func (f *milestoneForm) createMilestoneFromForm() tea.Cmd {
 				opts.Due = &t
 			}
 		}
-		result := pm.CreateMilestone(workdir, data.Title, data.Body, opts)
+		result := pm.CreateMilestone(gitmsg.ReadWorkspace(workdir), data.Title, data.Body, opts)
 		if !result.Success {
 			return milestoneCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -218,7 +219,7 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 				opts.Due = &t
 			}
 		}
-		result := pm.UpdateMilestone(workdir, milestoneID, opts)
+		result := pm.UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestoneID, opts)
 		if !result.Success {
 			return milestoneUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

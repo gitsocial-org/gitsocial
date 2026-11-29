@@ -94,7 +94,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 			rel.IsUnpushed = true
 		}
 		var comments []social.Post
-		commentsRes := release.GetReleaseComments(rel.ID, "")
+		commentsRes := release.GetReleaseComments(gitmsg.Workspace{}, rel.ID)
 		if commentsRes.Success {
 			comments = commentsRes.Data
 		}
@@ -131,7 +131,7 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			workdir := v.workdir
 			cmds = append(cmds, func() tea.Msg {
 				repoURL := gitmsg.ResolveRepoURL(workdir)
-				s, _ := release.GetSBOMSummary(workdir, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+				s, _ := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 				return releaseDetailSBOMMsg{summary: s}
 			})
 		}
@@ -139,7 +139,7 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			rel := v.rel
 			workdir := v.workdir
 			cmds = append(cmds, func() tea.Msg {
-				res := release.ListArtifacts(workdir, rel.Version)
+				res := release.ListArtifacts(gitmsg.ReadWorkspace(workdir), rel.Version)
 				if !res.Success {
 					return releaseDetailArtifactInfoMsg{}
 				}
@@ -375,7 +375,7 @@ func (v *releaseDetailView) doRetract() tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		before := latestStable(workdir)
-		result := release.RetractRelease(workdir, releaseID)
+		result := release.RetractRelease(gitmsg.ReadWorkspace(workdir), releaseID)
 		if !result.Success {
 			return releaseRetractedMsg{ID: releaseID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

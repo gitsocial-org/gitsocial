@@ -17,7 +17,7 @@ import (
 
 func TestGetForkPRNotifications_noForks(t *testing.T) {
 	setupTestDB(t)
-	notifs, err := getForkPRNotifications(reviewTestRepoURL, "me@test.com", nil, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: reviewTestRepoURL, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getForkPRNotifications() error = %v", err)
 	}
@@ -44,7 +44,7 @@ func TestGetForkPRNotifications_withForks(t *testing.T) {
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getForkPRNotifications() error = %v", err)
 	}
@@ -74,7 +74,7 @@ func TestGetForkPRNotifications_excludeOwnPRs(t *testing.T) {
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -105,7 +105,7 @@ func TestGetForkPRNotifications_unreadOnly(t *testing.T) {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
-	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, true)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -136,7 +136,7 @@ func TestGetFeedbackNotifications(t *testing.T) {
 		ReviewStateField: "approved",
 	})
 
-	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -169,7 +169,7 @@ func TestGetFeedbackNotifications_changesRequested(t *testing.T) {
 		ReviewStateField: "changes-requested",
 	})
 
-	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -198,7 +198,7 @@ func TestGetFeedbackNotifications_plainFeedback(t *testing.T) {
 		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -227,7 +227,7 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", true)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("getFeedbackNotifications() error = %v", err)
 	}
@@ -238,7 +238,7 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 
 func TestGetFeedbackNotifications_unreadCountEmpty(t *testing.T) {
 	setupTestDB(t)
-	notifs, err := getFeedbackNotifications(reviewTestRepoURL, "me@test.com", true)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: reviewTestRepoURL, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("getFeedbackNotifications() error = %v", err)
 	}
@@ -251,7 +251,7 @@ func TestGetNotifications_emptyWorkspace(t *testing.T) {
 	setupTestDB(t)
 	dir := t.TempDir()
 	p := &reviewNotificationProvider{}
-	notifs, err := p.GetNotifications(dir, notifications.Filter{})
+	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -268,7 +268,7 @@ func TestProviderNotifications(t *testing.T) {
 		dir := initTestRepo(t)
 		git.ExecGit(dir, []string{"remote", "set-url", "origin", "https://github.com/test/provider-limit-empty.git"})
 		p := &reviewNotificationProvider{}
-		_, err := p.GetNotifications(dir, notifications.Filter{Limit: 5})
+		_, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{Limit: 5})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -312,7 +312,7 @@ func TestProviderNotifications(t *testing.T) {
 		}
 
 		p := &reviewNotificationProvider{}
-		notifs, err := p.GetNotifications(dir, notifications.Filter{Limit: 1})
+		notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{Limit: 1})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -343,7 +343,7 @@ func TestProviderNotifications(t *testing.T) {
 		})
 
 		p := &reviewNotificationProvider{}
-		notifs, err := p.GetNotifications(dir, notifications.Filter{})
+		notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -398,7 +398,7 @@ func ownRepoURL(t *testing.T, dir, name string) string {
 func countPRReady(t *testing.T, upstream string) int {
 	t.Helper()
 	p := &reviewNotificationProvider{}
-	notifs, err := p.GetNotifications(upstream, notifications.Filter{})
+	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(upstream), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -419,7 +419,7 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{
 		Base:  upstreamURL + "#branch:main",
 		Head:  "feature",
 		Draft: true,
@@ -431,7 +431,7 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 		t.Fatalf("a draft pull request should not be ready, got %d pr-ready", got)
 	}
 
-	if res := MarkReady(bob, created.Data.ID); !res.Success {
+	if res := MarkReady(gitmsg.ReadWorkspace(bob), created.Data.ID); !res.Success {
 		t.Fatalf("MarkReady: %s", res.Error.Message)
 	}
 	if got := countPRReady(t, alice); got != 1 {
@@ -440,7 +440,7 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 
 	subject := "Fix the bug, again"
 	nextSecond()
-	if res := UpdatePR(bob, created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
+	if res := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
 		t.Fatalf("UpdatePR subject: %s", res.Error.Message)
 	}
 	if got := countPRReady(t, alice); got != 1 {
@@ -448,11 +448,11 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 	}
 
 	nextSecond()
-	if res := ConvertToDraft(bob, created.Data.ID); !res.Success {
+	if res := ConvertToDraft(gitmsg.ReadWorkspace(bob), created.Data.ID); !res.Success {
 		t.Fatalf("ConvertToDraft: %s", res.Error.Message)
 	}
 	nextSecond()
-	if res := MarkReady(bob, created.Data.ID); !res.Success {
+	if res := MarkReady(gitmsg.ReadWorkspace(bob), created.Data.ID); !res.Success {
 		t.Fatalf("second MarkReady: %s", res.Error.Message)
 	}
 	if got := countPRReady(t, alice); got != 2 {
@@ -491,7 +491,7 @@ func TestCountUnreadForkPRs_withForks(t *testing.T) {
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	unread, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, true)
+	unread, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -519,7 +519,7 @@ func TestGetForkPRNotifications_notTargetingWorkspace(t *testing.T) {
 		Base:  "https://github.com/other/repo#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getForkPRNotifications() error = %v", err)
 	}
@@ -540,7 +540,7 @@ func TestGetNotifications_errorPaths(t *testing.T) {
 	})
 
 	p := &reviewNotificationProvider{}
-	notifs, err := p.GetNotifications(dir, notifications.Filter{})
+	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications should not error: %v", err)
 	}
@@ -594,7 +594,7 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
-	notifs, err := getFeedbackNotifications(wsURL, "me@test.com", true)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -632,7 +632,7 @@ func TestPRStateChange_movedOnce(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	got, err := getPRStateChangeNotifications("me@x.com", false)
+	got, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false)
 	if err != nil {
 		t.Fatalf("getPRStateChangeNotifications() error = %v", err)
 	}
@@ -655,11 +655,11 @@ func TestReviewRequestedNotifications_excludesStaleCommit(t *testing.T) {
 		State: "open", Reviewers: "me@x.com"}); err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
 	}
-	if got, err := getReviewRequestedNotifications("me@x.com", false); err != nil || len(got) != 1 {
+	if got, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "me@x.com"}, false); err != nil || len(got) != 1 {
 		t.Fatalf("getReviewRequestedNotifications() before the stale mark = %d, %v, want 1", len(got), err)
 	}
 	markStale(t, repoURL, pr, reviewTestBranch)
-	if got, err := getReviewRequestedNotifications("me@x.com", false); err != nil || len(got) != 0 {
+	if got, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "me@x.com"}, false); err != nil || len(got) != 0 {
 		t.Errorf("getReviewRequestedNotifications() after the stale mark = %d, %v, want 0", len(got), err)
 	}
 }
@@ -687,7 +687,7 @@ func TestPRStateChange_actionOnly(t *testing.T) {
 			t.Fatalf("InsertReviewItem(%s) error = %v", v.hash, err)
 		}
 	}
-	got, err := getPRStateChangeNotifications("me@x.com", false)
+	got, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false)
 	if err != nil {
 		t.Fatalf("getPRStateChangeNotifications() error = %v", err)
 	}
@@ -698,7 +698,7 @@ func TestPRStateChange_actionOnly(t *testing.T) {
 
 // unreadOf returns the number of unread notifications of one provider.
 func unreadOf(p notifications.Provider, workdir string) (int, error) {
-	items, err := p.GetNotifications(workdir, notifications.Filter{UnreadOnly: true})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	return len(items), err
 }
 
@@ -736,9 +736,9 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertReviewItem(%s) error = %v", r.hash, err)
 		}
 	}
-	forkPRs, forkErr := getForkPRNotifications(wsURL, "me@test.com", []string{forkURL}, false)
-	feedback, feedbackErr := getFeedbackNotifications(wsURL, "me@test.com", false)
-	requested, requestedErr := getReviewRequestedNotifications("me@test.com", false)
+	forkPRs, forkErr := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
+	feedback, feedbackErr := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	requested, requestedErr := getReviewRequestedNotifications(gitmsg.Workspace{Email: "me@test.com"}, false)
 	if err := errors.Join(forkErr, feedbackErr, requestedErr); err != nil {
 		t.Fatalf("read notifications: %v", err)
 	}
@@ -767,7 +767,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err := InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: mergeHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"}); err != nil {
 		t.Fatalf("InsertReviewItem() error = %v", err)
 	}
-	if items, err := getPRStateChangeNotifications("me@test.com", false); err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
+	if items, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@test.com"}, false); err != nil || len(items) != 1 || items[0].Subject != "Add a dark theme" || items[0].Glyph != "▲" {
 		t.Errorf("merge = %+v, %v, want the subject of the pull request and the merged glyph", items, err)
 	}
 	if n := branchStateNotif("", PullRequest{ID: wsURL + "#commit:900000000001", Subject: "Add a dark theme"}, "head-advanced", "#branch:feature", "aaa", "bbb", true); n.Subject != "Add a dark theme" || n.Glyph != "⎇" {

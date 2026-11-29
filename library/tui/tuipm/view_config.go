@@ -5,6 +5,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -65,7 +66,7 @@ func (v *configView) Activate(state *tuicore.State) tea.Cmd {
 // loadConfig loads PM configuration.
 func (v *configView) loadConfig() tea.Cmd {
 	return func() tea.Msg {
-		config := pm.GetPMConfig(v.workdir)
+		config := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir))
 		return pmConfigLoadedMsg{framework: config.Framework}
 	}
 }
@@ -160,9 +161,9 @@ func (v *configView) selectFramework() tea.Cmd {
 		return nil // No change
 	}
 	return func() tea.Msg {
-		config := pm.GetPMConfig(v.workdir)
+		config := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir))
 		config.Framework = selected
-		if err := pm.SavePMConfig(v.workdir, config); err != nil {
+		if err := pm.SavePMConfig(gitmsg.ReadWorkspace(v.workdir), config); err != nil {
 			return pmConfigSavedMsg{Err: err.Error()}
 		}
 		return pmConfigSavedMsg{Framework: selected}

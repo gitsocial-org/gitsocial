@@ -56,7 +56,7 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 			return releaseSBOMLoadedMsg{release: &rel}
 		}
 		repoURL := gitmsg.ResolveRepoURL(workdir)
-		summary, _ := release.GetSBOMSummary(workdir, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+		summary, _ := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 		return releaseSBOMLoadedMsg{release: &rel, summary: summary}
 	}
 }

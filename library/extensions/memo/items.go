@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -47,7 +48,6 @@ const baseSelectFromView = `
 type MemoQuery struct {
 	RepoURL            string
 	Branch             string
-	WorkspaceURL       string   // anchor for tier ordering (priority 2 — project)
 	PersonalURL        string   // anchor for tier ordering (priority 1 — personal)
 	InheritedURLs      []string // anchor for tier ordering (priority 3 — inherited)
 	TierRepoURLs       []string // when non-nil, restricts results to these repo_urls
@@ -59,7 +59,6 @@ type MemoQuery struct {
 	Limit              int
 	IncludeExpired     bool
 	OnlyExpired        bool
-	Today              string // the UTC date YYYY-MM-DD the expiry is read on; empty reads no memo as expired
 }
 
 // InsertMemoItem upserts a memo marker row in the cache.
@@ -150,7 +149,7 @@ func GetMemoItemByHashPrefix(hashPrefix string) (*MemoItem, error) {
 
 // GetMemoItems queries memo items with the given filters, ordered by tier
 // priority then recency.
-func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
+func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]MemoItem, error) {
 		var args []interface{}
 		var where []string
@@ -183,8 +182,8 @@ func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
 		// repo. The remaining rows are by definition external.
 		if q.Tier == TierExternal {
 			excludes := []string{}
-			if q.WorkspaceURL != "" {
-				excludes = append(excludes, q.WorkspaceURL)
+			if ws.RepoURL != "" {
+				excludes = append(excludes, ws.RepoURL)
 			}
 			if q.PersonalURL != "" {
 				excludes = append(excludes, q.PersonalURL)
@@ -224,10 +223,10 @@ func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
 			AND substr(el.label, 9, 10) < ?)`
 		if q.OnlyExpired {
 			where = append(where, expiresExpr)
-			args = append(args, q.Today)
+			args = append(args, ws.Today)
 		} else if !q.IncludeExpired {
 			where = append(where, "NOT "+expiresExpr)
-			args = append(args, q.Today)
+			args = append(args, ws.Today)
 		}
 
 		// Labels: every requested label must be present (AND semantics).
@@ -246,7 +245,7 @@ func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
 		// Tier-aware ORDER BY anchored on the optional tier URL hints.
 		orderClauses := []string{}
 		var orderArgs []interface{}
-		tierCase := buildTierPriorityCase(q.PersonalURL, q.WorkspaceURL, q.InheritedURLs, &orderArgs)
+		tierCase := buildTierPriorityCase(ws, q.PersonalURL, q.InheritedURLs, &orderArgs)
 		if tierCase != "" {
 			orderClauses = append(orderClauses, tierCase+" ASC")
 		}
@@ -292,7 +291,8 @@ func GetMemoItems(q MemoQuery) ([]MemoItem, error) {
 // external(4). Sessions are detected by repo_url path layout (under the
 // session dir); personal/project use exact URL matches; inherited matches
 // the supplied URL set.
-func buildTierPriorityCase(personalURL, workspaceURL string, inheritedURLs []string, args *[]interface{}) string {
+func buildTierPriorityCase(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, args *[]interface{}) string {
+	workspaceURL := ws.RepoURL
 	parts := []string{"WHEN v.repo_url LIKE ? THEN 0"}
 	*args = append(*args, "local:"+sessionDirPrefix())
 	if personalURL != "" {
@@ -326,25 +326,26 @@ func sessionDirPrefix() string {
 }
 
 // GetMemos returns memos matching the given query as a Result.
-func GetMemos(q MemoQuery) Result[[]Memo] {
-	items, err := GetMemoItems(q)
+func GetMemos(ws gitmsg.Workspace, q MemoQuery) Result[[]Memo] {
+	items, err := GetMemoItems(ws, q)
 	if err != nil {
 		return result.Err[[]Memo]("QUERY_FAILED", err.Error())
 	}
 	memos := make([]Memo, len(items))
 	for i, item := range items {
-		memos[i] = MemoItemToMemo(item, q.WorkspaceURL, q.InheritedURLs)
+		memos[i] = MemoItemToMemo(ws, item, q.InheritedURLs)
 	}
 	return result.Ok(memos)
 }
 
 // GetSingleMemo retrieves a single memo by reference.
-func GetSingleMemo(memoRef, workspaceURL string, inheritedURLs []string) Result[Memo] {
+func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []string) Result[Memo] {
+	workspaceURL := ws.RepoURL
 	item, err := GetMemoItemByRef(memoRef, workspaceURL)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))
 	}
-	return result.Ok(MemoItemToMemo(*item, workspaceURL, inheritedURLs))
+	return result.Ok(MemoItemToMemo(ws, *item, inheritedURLs))
 }
 
 // notFoundMessage returns the message for a missing memo, or the lookup error itself, such as an ambiguous hash prefix.
@@ -356,7 +357,7 @@ func notFoundMessage(missing string, err error) string {
 }
 
 // MemoItemToMemo converts a MemoItem into the public Memo shape.
-func MemoItemToMemo(item MemoItem, workspaceURL string, inheritedURLs []string) Memo {
+func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []string) Memo {
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	var labels []string
@@ -373,7 +374,7 @@ func MemoItemToMemo(item MemoItem, workspaceURL string, inheritedURLs []string) 
 		ID:          id,
 		Repository:  item.RepoURL,
 		Branch:      item.Branch,
-		Tier:        TierForRepoURL(item.RepoURL, workspaceURL, inheritedURLs),
+		Tier:        TierForRepoURL(ws, item.RepoURL, inheritedURLs),
 		Author:      resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:   item.Timestamp,
 		Subject:     subject,

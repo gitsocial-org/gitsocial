@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestInsertReviewItem(t *testing.T) {
@@ -194,7 +195,7 @@ func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
 	if got := LocalKnownBranches(repoURL); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
 		t.Errorf("LocalKnownBranches = %v, want the base of the pull request with no state and not that of the closed one", got)
 	}
-	notifs, err := getReviewRequestedNotifications("alice@test.com", false)
+	notifs, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "alice@test.com"}, false)
 	if err != nil || len(notifs) != 1 || notifs[0].Hash != "ns1_12345678" {
 		t.Errorf("review-requested notifications = %+v (%v), want the pull request with no state alone", notifs, err)
 	}
@@ -209,7 +210,7 @@ func TestReviewRequested_filterByReviewer(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "alice@test.com"})
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "bob@test.com"})
 
-	notifs, err := getReviewRequestedNotifications("alice@test.com", false)
+	notifs, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "alice@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getReviewRequestedNotifications() error = %v", err)
 	}
@@ -324,7 +325,7 @@ func TestGetPullRequestsWithForks_noForks(t *testing.T) {
 	insertReviewTestCommit(t, repoURL, hash)
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequestsWithForks(repoURL, reviewTestBranch, nil, nil, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL}, reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequestsWithForks() failed: %s", result.Error.Message)
 	}
@@ -359,7 +360,7 @@ func TestGetPullRequestsWithForks_withFiltering(t *testing.T) {
 		State: "open", Base: "https://github.com/other/repo#branch:main",
 	})
 
-	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{forkURL}, nil, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequestsWithForks() failed: %s", result.Error.Message)
 	}
@@ -378,7 +379,7 @@ func TestGetPullRequestsWithForks_withStates(t *testing.T) {
 	insertReviewTestCommit(t, forkURL, "sf2_12345678")
 	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: "sf2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "merged", Base: "#branch:main"})
 
-	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{forkURL}, []string{"open"}, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, reviewTestBranch, []string{"open"}, "", 10)
 	if !result.Success {
 		t.Fatalf("failed: %s", result.Error.Message)
 	}
@@ -390,7 +391,7 @@ func TestGetPullRequestsWithForks_withStates(t *testing.T) {
 func TestGetPullRequestsWithForks_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetPullRequestsWithForks("ws", "", []string{"fork"}, nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []string{"fork"}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -410,7 +411,7 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 		ReviewStateField: "approved",
 	})
 
-	result := GetFeedbackForPR(repoURL, prHash, reviewTestBranch, nil)
+	result := GetFeedbackForPR(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch)
 	if !result.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", result.Error.Message)
 	}
@@ -488,7 +489,7 @@ func TestForkPRTargetsWorkspace(t *testing.T) {
 			if tt.base == "" {
 				item.Base = ""
 			}
-			got := forkPRTargetsWorkspace(item, tt.workspaceURL)
+			got := forkPRTargetsWorkspace(gitmsg.Workspace{RepoURL: tt.workspaceURL}, item)
 			if got != tt.want {
 				t.Errorf("forkPRTargetsWorkspace() = %v, want %v", got, tt.want)
 			}
@@ -529,7 +530,7 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 	insertReviewTestCommit(t, wsURL, "nl1_12345678")
 	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "nl1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequestsWithForks(wsURL, reviewTestBranch, []string{"https://github.com/fork/nolimit"}, nil, "", 0)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{"https://github.com/fork/nolimit"}}, reviewTestBranch, nil, "", 0)
 	if !result.Success {
 		t.Fatalf("failed: %s", result.Error.Message)
 	}
@@ -538,7 +539,7 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 func TestGetFeedbackForPR_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetFeedbackForPR("", "", "", nil)
+	res := GetFeedbackForPR(gitmsg.Workspace{}, "", "", "")
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -583,7 +584,7 @@ func TestGetPullRequestsWithForks_viewError(t *testing.T) {
 		db.Exec("DROP VIEW IF EXISTS review_items_resolved")
 		return nil
 	})
-	res := GetPullRequestsWithForks("ws", "", []string{"fork"}, nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []string{"fork"}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when view is dropped")
 	}
@@ -608,7 +609,7 @@ func TestGetPullRequestsWithForks_scanError(t *testing.T) {
 			'v' AS edits, 0 AS is_virtual, 0 AS is_retracted, 0 AS has_edits, 0 AS is_edit_commit`)
 		return nil
 	})
-	res := GetPullRequestsWithForks(wsURL, "", []string{forkURL}, nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when view has wrong columns")
 	}
@@ -644,7 +645,7 @@ func TestGetPRVersions_movedCanonical(t *testing.T) {
 		t.Fatalf("mark stale: %v", err)
 	}
 
-	res := GetPRVersions(repoURL+"#commit:"+prHash+"@"+reviewTestBranch, repoURL)
+	res := GetPRVersions(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
 	if !res.Success {
 		t.Fatalf("GetPRVersions() failed: %s", res.Error.Message)
 	}
@@ -735,7 +736,7 @@ func TestGetPullRequests_excludesStaleCommit(t *testing.T) {
 	if count, err := CountPullRequests(repoURL, nil); err != nil || count != 1 {
 		t.Errorf("CountPullRequests() = %d, %v, want 1", count, err)
 	}
-	withForks := GetPullRequestsWithForks(repoURL, reviewTestBranch, []string{"https://github.com/fork/stale-pr"}, nil, "", 0)
+	withForks := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: []string{"https://github.com/fork/stale-pr"}}, reviewTestBranch, nil, "", 0)
 	if !withForks.Success || len(withForks.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the one live pull request", withForks)
 	}
@@ -808,13 +809,13 @@ func TestReviewState_nullScans(t *testing.T) {
 	if count, err := CountPullRequests(repoURL, nil); err != nil || count != 1 {
 		t.Errorf("CountPullRequests() = %d, %v, want 1", count, err)
 	}
-	if res := GetPullRequestsWithForks(repoURL, reviewTestBranch, []string{"https://github.com/fork/null-state"}, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
+	if res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: []string{"https://github.com/fork/null-state"}}, reviewTestBranch, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the pull request", res)
 	}
-	if res := GetFeedbackForPR(repoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback", res)
 	}
-	if notifs, err := getFeedbackNotifications(repoURL, "owner@test.com", false); err != nil || len(notifs) != 1 {
+	if notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: "owner@test.com"}, false); err != nil || len(notifs) != 1 {
 		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback", len(notifs), err)
 	}
 }

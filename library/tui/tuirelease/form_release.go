@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -196,7 +197,7 @@ func (f *releaseForm) createReleaseFromForm() tea.Cmd {
 
 		opts.Artifacts = data.Artifacts
 
-		result := release.CreateRelease(workdir, strings.TrimSpace(data.Subject), strings.TrimSpace(data.Body), opts)
+		result := release.CreateRelease(gitmsg.ReadWorkspace(workdir), strings.TrimSpace(data.Subject), strings.TrimSpace(data.Body), opts)
 		if !result.Success {
 			return releaseCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -238,7 +239,7 @@ func (f *releaseForm) updateReleaseFromForm() tea.Cmd {
 		}
 
 		before := latestStable(workdir)
-		result := release.EditRelease(workdir, releaseID, opts)
+		result := release.EditRelease(gitmsg.ReadWorkspace(workdir), releaseID, opts)
 		if !result.Success {
 			return releaseUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

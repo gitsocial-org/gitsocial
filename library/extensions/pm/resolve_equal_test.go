@@ -139,7 +139,7 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 			t.Errorf("the list progress of %s is %v, the detail progress %v", hash, p, s.Progress[hash])
 		}
 	}
-	board := GetBoardViewByID(workdir, equalBoard.ID)
+	board := GetBoardViewByID(gitmsg.ReadWorkspace(workdir), equalBoard.ID)
 	if !board.Success {
 		t.Fatalf("GetBoardViewByID() failed: %s", board.Error.Message)
 	}
@@ -208,7 +208,7 @@ func cmpOr(a, b string) string {
 // TestCacheEqualsResolve_pm: for each pm case of the corpus, in both orders of arrival through the fetch path with the pm processors, GetPMItems gives the items and states of resolve, GetChildIssues the children of resolve.Hierarchy, the issue readers the links of resolve.Links with their inverse, GetMilestoneIssues and GetSprintIssues the members of resolve.Members, GetMilestone and GetSprint its progress, and GetBoardViewByID the columns of resolve.BoardColumn.
 func TestCacheEqualsResolve_pm(t *testing.T) {
 	workdir := cloneFixture(t)
-	if err := SetBoardConfig(workdir, equalBoard); err != nil {
+	if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), equalBoard); err != nil {
 		t.Fatalf("SetBoardConfig() error = %v", err)
 	}
 	repo := gitmsg.ResolveRepoURL(workdir)

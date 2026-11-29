@@ -24,7 +24,7 @@ func newHistoryCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ref := args[0]
 
-			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 

@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -78,7 +79,7 @@ func newTimelineView(workdir string, userEmail string, showEmail bool) *timeline
 
 // resolveItem fetches a post by ID via API.
 func (v *timelineView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(v.workdir, "post:"+itemID, nil)
+	result := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
 		post.Display.UserEmail = v.userEmail
@@ -120,7 +121,7 @@ func (v *timelineView) Activate(state *tuicore.State) tea.Cmd {
 	}
 	// Instant display: synchronous preload from cache when empty
 	if len(v.cardlist.Items()) == 0 {
-		result := social.GetPosts(v.workdir, "timeline", &social.GetPostsOptions{
+		result := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "timeline", &social.GetPostsOptions{
 			Limit: 10, GitRoot: v.gitRoot, SkipUnpushed: true,
 		})
 		if result.Success && len(result.Data) > 0 {
@@ -144,7 +145,7 @@ func (v *timelineView) loadPosts() tea.Cmd {
 	gitRoot := v.gitRoot
 	limit := v.pag.Limit()
 	pageCmd := func() tea.Msg {
-		result := social.GetPosts(workdir, "timeline", &social.GetPostsOptions{
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", &social.GetPostsOptions{
 			Limit:   limit + 1,
 			GitRoot: gitRoot,
 		})
@@ -155,7 +156,7 @@ func (v *timelineView) loadPosts() tea.Cmd {
 		return TimelineLoadedMsg{Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
-		return TimelineCountLoadedMsg{Total: social.CountTimeline(workdir, gitRoot)}
+		return TimelineCountLoadedMsg{Total: social.CountTimeline(gitmsg.ReadWorkspace(workdir), gitRoot)}
 	}
 	return tea.Batch(pageCmd, countCmd)
 }
@@ -166,7 +167,7 @@ func (v *timelineView) loadMorePosts() tea.Cmd {
 	workdir := v.workdir
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
-		result := social.GetPosts(workdir, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text()), Append: true}
 		}

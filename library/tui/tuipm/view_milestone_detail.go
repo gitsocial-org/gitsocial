@@ -100,7 +100,7 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 		if issueResult.Success {
 			issues = issueResult.Data
 		}
-		commentsResult := pm.GetItemComments(result.Data.ID, "")
+		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, result.Data.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
@@ -337,7 +337,7 @@ func (v *milestoneDetailView) closeMilestone(proposed bool) tea.Cmd {
 	milestoneID := v.milestone.ID
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.CloseMilestone("", milestoneID)
+			result := pm.CloseMilestone(gitmsg.Workspace{}, milestoneID)
 			if !result.Success {
 				return milestoneClosedMsg{ID: milestoneID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 			}
@@ -352,7 +352,7 @@ func (v *milestoneDetailView) doRetract(proposed bool) tea.Cmd {
 	milestoneID := v.milestone.ID
 	workdir := v.workdir
 	retract := func() tea.Msg {
-		result := pm.RetractMilestone(workdir, milestoneID)
+		result := pm.RetractMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
 		if !result.Success {
 			return milestoneRetractedMsg{ID: milestoneID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

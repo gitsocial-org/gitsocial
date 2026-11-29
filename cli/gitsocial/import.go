@@ -15,6 +15,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
 	ghimport "github.com/gitsocial-org/gitsocial/library/import/github"
@@ -240,7 +241,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		return err
 	}
 	if len(mapping.Items) == 0 {
-		importpkg.RebuildMapping(cfg.WorkDir, mapping)
+		importpkg.RebuildMapping(gitmsg.ReadWorkspace(cfg.WorkDir), mapping)
 	}
 	mapped := importpkg.CountMapped(mapping, counts)
 	if !cfg.JSONOutput {
@@ -266,7 +267,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		spinner.Start()
 	}
 	opts := importpkg.Options{
-		WorkDir:    cfg.WorkDir,
+		Workspace:  gitmsg.ReadWorkspace(cfg.WorkDir),
 		RepoURL:    repoURL,
 		CacheDir:   cfg.CacheDir,
 		Extensions: extensions,

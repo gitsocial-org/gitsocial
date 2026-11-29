@@ -40,7 +40,7 @@ func TestMultiCloneCollab(t *testing.T) {
 		t.Fatalf("alice fetch: %v", err)
 	}
 
-	created := CreatePR(alice, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(alice), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -73,12 +73,12 @@ func TestMultiCloneCollab(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"fetch", "origin"}); err != nil {
 		t.Fatalf("alice fetch after bob push: %v", err)
 	}
-	if err := refreshOpenPRBranches(alice); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(alice)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 
 	prov := &reviewNotificationProvider{}
-	notifs, err := prov.GetNotifications(alice, notifications.Filter{})
+	notifs, err := prov.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestMultiCloneCollab(t *testing.T) {
 
 	// Alice runs `pr update`, the PR's stored head-tip catches up, the
 	// notification clears.
-	upd := UpdatePRTips(alice, created.Data.ID)
+	upd := UpdatePRTips(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !upd.Success {
 		t.Fatalf("UpdatePRTips: %s", upd.Error.Message)
 	}
@@ -98,10 +98,10 @@ func TestMultiCloneCollab(t *testing.T) {
 	if !strings.HasPrefix(v2Tip, upd.Data.HeadTip) && !strings.HasPrefix(upd.Data.HeadTip, v2Tip) {
 		t.Errorf("UpdatePRTips HeadTip %q does not match bob's pushed tip %q", upd.Data.HeadTip, v2Tip)
 	}
-	if err := refreshOpenPRBranches(alice); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(alice)); err != nil {
 		t.Fatalf("refreshOpenPRBranches after update: %v", err)
 	}
-	notifs, _ = prov.GetNotifications(alice, notifications.Filter{})
+	notifs, _ = prov.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if hasNotifType(notifs, "head-advanced") {
 		t.Errorf("head-advanced still fires after UpdatePRTips: %v", notifTypes(notifs))
 	}
@@ -114,10 +114,10 @@ func TestMultiCloneCollab(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"fetch", "origin", "--prune"}); err != nil {
 		t.Fatalf("alice fetch --prune: %v", err)
 	}
-	if err := refreshOpenPRBranches(alice); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(alice)); err != nil {
 		t.Fatalf("refreshOpenPRBranches after delete: %v", err)
 	}
-	notifs, _ = prov.GetNotifications(alice, notifications.Filter{})
+	notifs, _ = prov.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if !hasNotifType(notifs, "head-deleted") {
 		t.Errorf("head-deleted notification missing; got %v", notifTypes(notifs))
 	}
@@ -129,7 +129,7 @@ func TestMultiCloneCollab(t *testing.T) {
 		// The branch may not exist locally.
 		_ = err
 	}
-	merge := MergePR(alice, upd.Data.ID, MergeStrategyFF)
+	merge := MergePR(gitmsg.ReadWorkspace(alice), upd.Data.ID, MergeStrategyFF)
 	if merge.Success {
 		t.Fatal("MergePR should refuse when head branch is gone")
 	}
@@ -212,11 +212,11 @@ func mergeInClone(t *testing.T) (origin, clone, ref, head string) {
 		t.Fatalf("checkout main: %v", err)
 	}
 	head = fullRef(t, clone, "refs/heads/feature")
-	created := CreatePR(clone, "Fix the bug", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(clone), "Fix the bug", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	merged := MergePR(clone, created.Data.ID, MergeStrategySquash)
+	merged := MergePR(gitmsg.ReadWorkspace(clone), created.Data.ID, MergeStrategySquash)
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
@@ -262,7 +262,7 @@ func TestFetch_mergedHeadRef(t *testing.T) {
 	}
 
 	bob := cloneAs(t, origin, "bob", "bob@test.com")
-	fetch.SyncWorkspaceOrigin(bob, nil, nil)
+	fetch.SyncWorkspaceOrigin(gitmsg.ReadWorkspace(bob), nil, nil)
 	if got := fullRef(t, bob, ref); got != head {
 		t.Errorf("bob %s = %s, want the merge head %s", ref, got, head)
 	}

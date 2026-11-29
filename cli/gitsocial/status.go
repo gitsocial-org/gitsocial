@@ -78,7 +78,7 @@ func getStatusData(cfg *Config) statusData {
 	}
 
 	if gitmsg.IsExtInitialized(cfg.WorkDir, "social") {
-		result := social.Status(cfg.WorkDir, cfg.CacheDir)
+		result := social.Status(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir)
 		if result.Success {
 			status.Social = &result.Data
 		}

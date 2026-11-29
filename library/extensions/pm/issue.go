@@ -35,7 +35,8 @@ type CreateIssueOptions struct {
 }
 
 // CreateIssue creates a new issue on the PM branch.
-func CreateIssue(workdir, subject, body string, opts CreateIssueOptions) Result[Issue] {
+func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOptions) Result[Issue] {
+	workdir := ws.Dir
 	branch := gitmsg.GetExtBranch(workdir, "pm")
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
@@ -54,7 +55,7 @@ func CreateIssue(workdir, subject, body string, opts CreateIssueOptions) Result[
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 
@@ -117,7 +118,8 @@ type UpdateIssueOptions struct {
 }
 
 // UpdateIssue edits an existing issue using core versioning.
-func UpdateIssue(workdir, issueRef string, opts UpdateIssueOptions) Result[Issue] {
+func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(issueRef, repoURL)
 	if err != nil {
@@ -125,7 +127,7 @@ func UpdateIssue(workdir, issueRef string, opts UpdateIssueOptions) Result[Issue
 	}
 	// A change to a fork original the workspace has adopted edits the copy instead (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
-		if copied := findAdoptedCopy(repoURL, existing.RepoURL, existing.Hash); copied != nil {
+		if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
 			existing = copied
 		}
 	}
@@ -182,7 +184,7 @@ func UpdateIssue(workdir, issueRef string, opts UpdateIssueOptions) Result[Issue
 	subject := issue.Subject
 	body := issue.Body
 	// The first change to a registered fork's issue adopts it; any other repository's issue gets a proposal.
-	adopt := existing.RepoURL != repoURL && IsRegisteredFork(workdir, existing.RepoURL)
+	adopt := existing.RepoURL != repoURL && IsRegisteredFork(ws, existing.RepoURL)
 	forkRef := protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch)
 	var adoptedRef protocol.Ref
 	if adopt {
@@ -263,7 +265,7 @@ func UpdateIssue(workdir, issueRef string, opts UpdateIssueOptions) Result[Issue
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheIssueFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 	if adopt {
@@ -286,7 +288,8 @@ func UpdateIssue(workdir, issueRef string, opts UpdateIssueOptions) Result[Issue
 // CloseIssue changes an issue's state to closed. Refuses if the
 // canonical issue has been retracted (a teammate may have retracted it
 // concurrently between when the close was requested and when it ran).
-func CloseIssue(workdir, issueRef string) Result[Issue] {
+func CloseIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	ref := protocol.ResolveRefWithDefaults(issueRef, repoURL, PMBranch)
 	if ref.Hash != "" {
@@ -296,17 +299,18 @@ func CloseIssue(workdir, issueRef string) Result[Issue] {
 		}
 	}
 	closed := StateClosed
-	return UpdateIssue(workdir, issueRef, UpdateIssueOptions{State: &closed})
+	return UpdateIssue(ws, issueRef, UpdateIssueOptions{State: &closed})
 }
 
 // ReopenIssue changes an issue's state to open.
-func ReopenIssue(workdir, issueRef string) Result[Issue] {
+func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	open := StateOpen
-	return UpdateIssue(workdir, issueRef, UpdateIssueOptions{State: &open})
+	return UpdateIssue(ws, issueRef, UpdateIssueOptions{State: &open})
 }
 
 // RetractIssue marks an issue as retracted (deleted).
-func RetractIssue(workdir, issueRef string) Result[bool] {
+func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(issueRef, repoURL)
 	if err != nil {
@@ -325,7 +329,7 @@ func RetractIssue(workdir, issueRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -407,7 +411,8 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 }
 
 // cacheIssueFromCommit caches one issue commit as a core commit and a PM item.
-func cacheIssueFromCommit(workdir, repoURL, hash, branch string) error {
+func cacheIssueFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
+	workdir := ws.Dir
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err

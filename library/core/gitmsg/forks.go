@@ -21,22 +21,26 @@ var ErrForkNotRegistered = errors.New("fork not registered")
 
 // GetForks returns the identity of every fork registered in the workspace, one for each address of resolve.Forks.
 func GetForks(workdir string) []string {
-	addresses := liveForkAddresses(workdir)
-	out := make([]string, 0, len(addresses))
-	for _, address := range addresses {
-		out = append(out, protocol.NormalizeURL(address))
-	}
-	return out
+	forks, _ := forkIdentities(liveForkAddresses(workdir))
+	return forks
 }
 
 // ForkAddresses maps each registered fork's identity to the address of resolve.Forks it is fetched from.
 func ForkAddresses(workdir string) map[string]string {
-	addresses := liveForkAddresses(workdir)
-	out := make(map[string]string, len(addresses))
+	_, addresses := forkIdentities(liveForkAddresses(workdir))
+	return addresses
+}
+
+// forkIdentities gives the identity of each fork address in its order, and the address of each identity.
+func forkIdentities(addresses []string) ([]string, map[string]string) {
+	forks := make([]string, 0, len(addresses))
+	byIdentity := make(map[string]string, len(addresses))
 	for _, address := range addresses {
-		out[protocol.NormalizeURL(address)] = address
+		identity := protocol.NormalizeURL(address)
+		forks = append(forks, identity)
+		byIdentity[identity] = address
 	}
-	return out
+	return forks, byIdentity
 }
 
 // liveForkAddresses returns the addresses of resolve.Forks for the fork refs; a read error is logged and gives no fork.

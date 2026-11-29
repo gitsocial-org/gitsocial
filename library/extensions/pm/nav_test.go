@@ -4,6 +4,7 @@ package pm
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuinav"
 )
 
@@ -14,7 +15,7 @@ func TestNavRegistration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		r := tuinav.NewNavRegistry()
-		RegisterNavItems(r, workdir)
+		RegisterNavItems(gitmsg.ReadWorkspace(workdir), r)
 
 		pm := r.Get("pm")
 		if pm == nil {
@@ -53,11 +54,11 @@ func TestNavRegistration(t *testing.T) {
 	t.Run("UpdatePMNavItems_scrum", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "scrum"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "scrum"})
 
 		r := tuinav.NewNavRegistry()
 		r.Register(tuinav.NavItem{ID: "pm", Label: "PM", Order: 1, Enabled: true})
-		UpdatePMNavItems(r, workdir)
+		UpdatePMNavItems(gitmsg.ReadWorkspace(workdir), r)
 
 		milestones := r.Get("pm.milestones")
 		if milestones == nil {
@@ -72,11 +73,11 @@ func TestNavRegistration(t *testing.T) {
 	t.Run("UpdatePMNavItems_minimal", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		SavePMConfig(workdir, PMConfig{Framework: "minimal"})
+		SavePMConfig(gitmsg.ReadWorkspace(workdir), PMConfig{Framework: "minimal"})
 
 		r := tuinav.NewNavRegistry()
 		r.Register(tuinav.NavItem{ID: "pm", Label: "PM", Order: 1, Enabled: true})
-		UpdatePMNavItems(r, workdir)
+		UpdatePMNavItems(gitmsg.ReadWorkspace(workdir), r)
 
 		milestones := r.Get("pm.milestones")
 		if milestones != nil {

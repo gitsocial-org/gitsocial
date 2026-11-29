@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
 	ghimport "github.com/gitsocial-org/gitsocial/library/import/github"
@@ -66,7 +67,7 @@ Examples:
 			if remote != "" {
 				remoteArgs = []string{remote}
 			}
-			remotes, resolution := client.ResolveRemotes(cfg.WorkDir, remoteArgs)
+			remotes, resolution := client.ResolveRemotes(gitmsg.ReadWorkspace(cfg.WorkDir), remoteArgs)
 			remoteURL := ""
 			if len(remotes) > 0 {
 				remoteURL = git.RemoteURL(cfg.WorkDir, remotes[0])
@@ -89,7 +90,6 @@ Examples:
 			}
 			slug := repoInfo.Owner + "/" + repoInfo.Repo
 			opts := importpkg.AvatarOptions{
-				WorkDir:   cfg.WorkDir,
 				RepoURL:   repoURL,
 				RemoteURL: remoteURL,
 				CacheDir:  cfg.CacheDir,
@@ -111,7 +111,7 @@ Examples:
 					fmt.Fprintln(cmd.ErrOrStderr(), msg)
 				}
 			}
-			stats, err := importpkg.RunAvatars(opts, progress)
+			stats, err := importpkg.RunAvatars(gitmsg.ReadWorkspace(cfg.WorkDir), opts, progress)
 			if err != nil {
 				return err
 			}

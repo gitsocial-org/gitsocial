@@ -40,7 +40,8 @@ type Outcome struct {
 // applyProposal authors a same-repo mirror edit for a cross-repo proposal whose
 // canonical this workspace owns. proposalRef must be a fully-qualified commit ref
 // to the proposing edit.
-func applyProposal(workdir, proposalRef string) Result[Outcome] {
+func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
+	workdir := ws.Dir
 	parsed := protocol.ParseRef(proposalRef)
 	if parsed.Value == "" || parsed.Branch == "" {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
@@ -110,11 +111,11 @@ func applyProposal(workdir, proposalRef string) Result[Outcome] {
 	var res Result[Outcome]
 	switch pMsg.Header.Ext {
 	case "pm":
-		res = applyPM(workdir, canonicalRef, pMsg, parMsg, attribution)
+		res = applyPM(ws, canonicalRef, pMsg, parMsg, attribution)
 	case "release":
-		res = applyRelease(workdir, canonicalRef, pMsg, parMsg, attribution)
+		res = applyRelease(ws, canonicalRef, pMsg, parMsg, attribution)
 	case "review":
-		res = applyReview(workdir, canonicalRef, pMsg, parMsg, attribution)
+		res = applyReview(ws, canonicalRef, pMsg, parMsg, attribution)
 	default:
 		return result.Err[Outcome]("UNSUPPORTED_EXT", fmt.Sprintf("accept not supported for %q", pMsg.Header.Ext))
 	}
@@ -158,7 +159,7 @@ func parentMessage(pMsg *protocol.Message, ver *cache.Version) *protocol.Message
 }
 
 // applyPM applies a pm proposal's deltas via the existing pm Update* path.
-func applyPM(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
+func applyPM(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
 	pf, parf := pMsg.Header.Fields, parMsg.Header.Fields
 	content, contentOK := contentDelta(pMsg, parMsg)
 	switch pf["type"] {
@@ -189,7 +190,7 @@ func applyPM(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attri
 			return noDelta()
 		}
 		opts.Attribution = attribution
-		return outcome(pm.UpdateIssue(workdir, canonicalRef, opts), "pm", canonicalRef)
+		return outcome(pm.UpdateIssue(ws, canonicalRef, opts), "pm", canonicalRef)
 	case "milestone":
 		opts := pm.UpdateMilestoneOptions{}
 		if v, ok := changedField(pf, parf, "state"); ok {
@@ -213,7 +214,7 @@ func applyPM(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attri
 			return noDelta()
 		}
 		opts.Attribution = attribution
-		return outcome(pm.UpdateMilestone(workdir, canonicalRef, opts), "pm", canonicalRef)
+		return outcome(pm.UpdateMilestone(ws, canonicalRef, opts), "pm", canonicalRef)
 	case "sprint":
 		opts := pm.UpdateSprintOptions{}
 		if v, ok := changedField(pf, parf, "state"); ok {
@@ -242,14 +243,14 @@ func applyPM(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attri
 			return noDelta()
 		}
 		opts.Attribution = attribution
-		return outcome(pm.UpdateSprint(workdir, canonicalRef, opts), "pm", canonicalRef)
+		return outcome(pm.UpdateSprint(ws, canonicalRef, opts), "pm", canonicalRef)
 	default:
 		return result.Err[Outcome]("UNSUPPORTED_TYPE", fmt.Sprintf("accept not supported for pm type %q", pf["type"]))
 	}
 }
 
 // applyRelease applies a release proposal's deltas via release.EditRelease.
-func applyRelease(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
+func applyRelease(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
 	pf, parf := pMsg.Header.Fields, parMsg.Header.Fields
 	opts := release.EditReleaseOptions{}
 	if content, ok := contentDelta(pMsg, parMsg); ok {
@@ -274,12 +275,12 @@ func applyRelease(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, 
 		return noDelta()
 	}
 	opts.Attribution = attribution
-	return outcome(release.EditRelease(workdir, canonicalRef, opts), "release", canonicalRef)
+	return outcome(release.EditRelease(ws, canonicalRef, opts), "release", canonicalRef)
 }
 
 // applyReview applies a PR content/label proposal via review.UpdatePR. PR
 // lifecycle (state/draft) is base-owner re-home / author-only, never accepted.
-func applyReview(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
+func applyReview(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
 	if pMsg.Header.Fields["type"] != "pull-request" {
 		return result.Err[Outcome]("UNSUPPORTED_TYPE", "accept only supports pull-request content edits")
 	}
@@ -297,7 +298,7 @@ func applyReview(workdir, canonicalRef string, pMsg, parMsg *protocol.Message, a
 		return result.Err[Outcome]("NO_DELTA", "no acceptable content or label change")
 	}
 	opts.Attribution = attribution
-	return outcome(review.UpdatePR(workdir, canonicalRef, opts), "review", canonicalRef)
+	return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
 }
 
 // outcome converts an extension's typed Result into an Outcome.

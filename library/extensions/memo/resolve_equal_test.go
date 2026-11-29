@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -43,8 +44,8 @@ type equalMemos struct {
 func readEqualMemos(t *testing.T, repo string) equalMemos {
 	t.Helper()
 	read := func(q MemoQuery) []string {
-		q.RepoURL, q.Branch, q.Today = repo, MemoBranch, equalToday
-		res := GetMemos(q)
+		q.RepoURL, q.Branch = repo, MemoBranch
+		res := GetMemos(gitmsg.Workspace{Today: equalToday}, q)
 		if !res.Success {
 			t.Fatalf("GetMemos(%+v) failed: %s", q, res.Error.Message)
 		}

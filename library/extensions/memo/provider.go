@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -37,18 +38,19 @@ type MemoNotification struct {
 
 // GetNotifications returns memo notifications: comments on memos the user
 // authored, plus new priority/critical memos on inherited sources.
-func (p *memoNotificationProvider) GetNotifications(workdir string, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	userEmail := git.GetUserEmail(workdir)
 	if userEmail == "" {
 		return nil, nil
 	}
 	var all []notifications.Notification
 
-	comments, err := getMemoCommentNotifications(userEmail, filter)
+	comments, err := getMemoCommentNotifications(gitmsg.ReadWorkspace(workdir), filter)
 	if err == nil {
 		all = append(all, comments...)
 	}
-	policies, err := getInheritedPolicyNotifications(workdir, userEmail, filter)
+	policies, err := getInheritedPolicyNotifications(gitmsg.ReadWorkspace(workdir), filter)
 	if err == nil {
 		all = append(all, policies...)
 	}
@@ -62,7 +64,8 @@ func (p *memoNotificationProvider) GetNotifications(workdir string, filter notif
 // the current user authored. Drives off social_items joined to memo_items so
 // the predicate stays selective on the (small) extension tables before
 // pulling effective fields from core_commits.
-func getMemoCommentNotifications(userEmail string, filter notifications.Filter) ([]notifications.Notification, error) {
+func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	userEmail := ws.Email
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT s.repo_url, s.hash, s.branch,
@@ -169,8 +172,9 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 // repos as binding-policy updates. The first run after `inherit add` will fire
 // once per existing critical memo (read-tracking absorbs the noise); subsequent
 // fires are only for newly-pushed criticals.
-func getInheritedPolicyNotifications(workdir, userEmail string, filter notifications.Filter) ([]notifications.Notification, error) {
-	inheritedURLs := ListInherits(workdir)
+func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	userEmail := ws.Email
+	inheritedURLs := ListInherits(ws)
 	if len(inheritedURLs) == 0 {
 		return nil, nil
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -128,7 +129,7 @@ func requireLocalClone(repoDir string) error {
 // defaultCodeBranch is the default branch by the home rule for the workspace, else what the clone says, else the checked-out branch.
 func defaultCodeBranch(repoDir string, isWorkspace bool) string {
 	if isWorkspace {
-		if branch, err := fetch.DefaultBranch(repoDir); err == nil && branch != "" {
+		if branch, err := fetch.DefaultBranch(gitmsg.ReadWorkspace(repoDir)); err == nil && branch != "" {
 			return branch
 		}
 	}

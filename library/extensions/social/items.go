@@ -485,7 +485,8 @@ func nullKey(repoURL, hash, branch sql.NullString) protocol.ResolvedRef {
 }
 
 // GetSocialItem retrieves a single social item by its composite key.
-func GetSocialItem(repoURL, hash, branch string, workspaceURL string) (*SocialItem, error) {
+func GetSocialItem(ws gitmsg.Workspace, repoURL, hash, branch string) (*SocialItem, error) {
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) (*SocialItem, error) {
 		query := baseSelectFromView + `
 			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
@@ -496,7 +497,8 @@ func GetSocialItem(repoURL, hash, branch string, workspaceURL string) (*SocialIt
 }
 
 // GetSocialItemByRef looks up a social item by repository and hash on any branch, the live row first and then the branch of the ref.
-func GetSocialItemByRef(refStr string, workspaceURL string) (*SocialItem, error) {
+func GetSocialItemByRef(ws gitmsg.Workspace, refStr string) (*SocialItem, error) {
+	workspaceURL := ws.RepoURL
 	parsed := protocol.ParseRef(refStr)
 	if parsed.Type != protocol.RefTypeCommit {
 		return nil, sql.ErrNoRows
@@ -603,7 +605,9 @@ const mergeCloseFilter = ` AND NOT (v.action = 'closed' AND EXISTS (
 	WHERE cv.edit_repo_url = v.repo_url AND cv.edit_hash = v.hash))`
 
 // timelineWheres returns one WHERE clause per timeline source, with its args.
-func timelineWheres(listIDs []string, workspaceURL string, forkURLs []string, cursor string) ([]string, [][]interface{}) {
+func timelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]string, [][]interface{}) {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	gitmsgFilter := " AND v.branch NOT LIKE 'refs/gitmsg/%'"
 	editFilter := " AND " + cache.TimelineItemFilter + mergeCloseFilter
 	if cursor != "" {
@@ -647,9 +651,9 @@ func timelineWheres(listIDs []string, workspaceURL string, forkURLs []string, cu
 }
 
 // getTimeline reads the lists, the workspace and the forks; followerURL carries the FollowsYou mark.
-func getTimeline(listIDs []string, workspaceURL, followerURL string, forkURLs []string, limit int, cursor string) ([]SocialItem, error) {
+func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL string, limit int, cursor string) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
-		wheres, whereArgs := timelineWheres(listIDs, workspaceURL, forkURLs, cursor)
+		wheres, whereArgs := timelineWheres(ws, listIDs, cursor)
 		if len(wheres) == 0 {
 			return nil, nil
 		}
@@ -678,9 +682,9 @@ func getTimeline(listIDs []string, workspaceURL, followerURL string, forkURLs []
 }
 
 // getTimelineCount returns the total number of timeline items (without pagination).
-func getTimelineCount(listIDs []string, workspaceURL string, forkURLs []string) (int, error) {
+func getTimelineCount(ws gitmsg.Workspace, listIDs []string) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
-		wheres, whereArgs := timelineWheres(listIDs, workspaceURL, forkURLs, "")
+		wheres, whereArgs := timelineWheres(ws, listIDs, "")
 		if len(wheres) == 0 {
 			return 0, nil
 		}
@@ -745,8 +749,10 @@ func threadQuery(matchCount int) string {
 		ORDER BY COALESCE(c.origin_time, c.timestamp)`
 }
 
-// getThread retrieves a root post's replies, widened to the comments forkURLs authored.
-func getThread(rootRepoURL, rootHash, rootBranch string, workspaceURL string, forkURLs []string) ([]SocialItem, error) {
+// getThread returns the replies to a root post from its repository and from each fork of ws.
+func getThread(ws gitmsg.Workspace, rootRepoURL, rootHash, rootBranch string) ([]SocialItem, error) {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		matchURLs := uniqueURLs(rootRepoURL, forkURLs)
 		query := threadQuery(len(matchURLs))
@@ -768,7 +774,8 @@ func getThread(rootRepoURL, rootHash, rootBranch string, workspaceURL string, fo
 }
 
 // getEditHistory returns every version of a post, latest first.
-func getEditHistory(repoURL, hash, branch string, workspaceURL string) ([]SocialItem, error) {
+func getEditHistory(ws gitmsg.Workspace, repoURL, hash, branch string) ([]SocialItem, error) {
+	workspaceURL := ws.RepoURL
 	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch)
 	versions, err := gitmsg.GetHistory(canonicalID, workspaceURL)
 	if err != nil {
@@ -802,8 +809,8 @@ func getEditHistory(repoURL, hash, branch string, workspaceURL string) ([]Social
 }
 
 // GetEditHistoryPosts returns all versions of a post as Post structs.
-func GetEditHistoryPosts(repoURL, hash, branch string, workspaceURL string) ([]Post, error) {
-	items, err := getEditHistory(repoURL, hash, branch, workspaceURL)
+func GetEditHistoryPosts(ws gitmsg.Workspace, repoURL, hash, branch string) ([]Post, error) {
+	items, err := getEditHistory(ws, repoURL, hash, branch)
 	if err != nil {
 		return nil, err
 	}
@@ -1000,7 +1007,8 @@ func SocialItemToPost(item SocialItem) Post {
 }
 
 // getParentChain retrieves ancestor posts in a reply chain; the original step ends at the live row of the original.
-func getParentChain(repoURL, hash, branch string, workspaceURL string) ([]SocialItem, error) {
+func getParentChain(ws gitmsg.Workspace, repoURL, hash, branch string) ([]SocialItem, error) {
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		// The CTE walks the reply-to chain up, then joins core_commits rather than the view.
 		query := `

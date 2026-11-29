@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // runGit runs one git command in dir and fails the test on error.
@@ -78,7 +79,7 @@ func countingExecutor(t *testing.T) *atomic.Int64 {
 // divergenceItems returns the notifications this provider contributed to GetAll.
 func divergenceItems(t *testing.T, workdir string) []Notification {
 	t.Helper()
-	all, err := GetAll(workdir, Filter{})
+	all, err := GetAll(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -127,7 +128,7 @@ func TestDivergenceProvider_countsDivergedBranches(t *testing.T) {
 	workdir := divergedRepo(t)
 
 	p := &divergenceProvider{}
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
@@ -142,7 +143,7 @@ func TestDivergenceProvider_aheadOrBehindIsNotDiverged(t *testing.T) {
 	workdir := aheadBehindRepo(t)
 
 	p := &divergenceProvider{}
-	notifs, err := p.GetNotifications(workdir, Filter{})
+	notifs, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -157,13 +158,14 @@ func TestDivergenceProvider_convergedRepositoryOneProcess(t *testing.T) {
 	workdir := divergedRepo(t)
 	runGit(t, workdir, "reset", "--hard", "origin/gitmsg/social")
 	calls := countingExecutor(t)
+	ws := gitmsg.ReadWorkspace(workdir)
 
 	p := &divergenceProvider{}
-	if _, err := unreadOf(p, workdir); err != nil {
+	if _, err := unreadOf(p, ws); err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
 	warm := calls.Load()
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, ws)
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}

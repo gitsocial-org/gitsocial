@@ -224,7 +224,7 @@ func (v *postView) Activate(state *tuicore.State) tea.Cmd {
 func (v *postView) loadThread(postID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.GetPosts(workdir, "thread:"+postID, nil)
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+postID, nil)
 		if !result.Success {
 			return threadLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1058,7 +1058,7 @@ func (v *postView) doRetract() tea.Cmd {
 	return tea.Sequence(
 		func() tea.Msg { return retractStartedMsg{} },
 		func() tea.Msg {
-			result := social.RetractPost(workdir, postID)
+			result := social.RetractPost(gitmsg.ReadWorkspace(workdir), postID)
 			if !result.Success {
 				return postRetractedMsg{PostID: postID, Err: fmt.Errorf("%s", result.Error.Text())}
 			}

@@ -53,23 +53,22 @@ func newMemoStatusCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			if err := memo.SyncAllTierReposToCache(cfg.WorkDir); err != nil {
+			if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
 			projectInit := gitmsg.IsExtInitialized(cfg.WorkDir, memoExt)
 			personalPath, _ := settings.PersonalRepoPath()
 			sessionDir, _ := memo.SessionDir()
-			today := time.Now().UTC().Format(time.DateOnly)
-			sessions := memo.ListSessions(gitmsg.ResolveRepoURL(cfg.WorkDir), today)
-			inherits := memo.InheritsStatus(cfg.WorkDir)
+			sessions := memo.ListSessions(gitmsg.ReadWorkspace(cfg.WorkDir))
+			inherits := memo.InheritsStatus(gitmsg.ReadWorkspace(cfg.WorkDir))
 
 			counts := map[string]int{}
 			tiers := []memo.Tier{memo.TierSession, memo.TierPersonal, memo.TierProject}
 			for _, t := range tiers {
-				res := memo.ListMemos(cfg.WorkDir, memo.ListOptions{Tier: t, Today: today})
+				res := memo.ListMemos(gitmsg.ReadWorkspace(cfg.WorkDir), memo.ListOptions{Tier: t})
 				if res.Success {
 					counts[string(t)] = len(res.Data)
 				}
@@ -140,7 +139,7 @@ func newMemoProjectCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.InitProject(cfg.WorkDir)
+			res := memo.InitProject(gitmsg.ReadWorkspace(cfg.WorkDir))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -198,7 +197,7 @@ printed.`,
 			if cfg != nil {
 				workspaceURL = gitmsg.ResolveRepoURL(cfg.WorkDir)
 			}
-			res := memo.InitSession(id, workspaceURL)
+			res := memo.InitSession(gitmsg.Workspace{RepoURL: workspaceURL}, id)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -220,7 +219,7 @@ printed.`,
 			if cfg != nil {
 				workspaceURL = gitmsg.ResolveRepoURL(cfg.WorkDir)
 			}
-			res := memo.ListSessions(workspaceURL, time.Now().UTC().Format(time.DateOnly))
+			res := memo.ListSessions(gitmsg.Workspace{RepoURL: workspaceURL, Today: time.Now().UTC().Format(time.DateOnly)})
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -337,7 +336,7 @@ is followed through the memo-inherits list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.AddInherit(cfg.WorkDir, args[0])
+			res := memo.AddInherit(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -358,7 +357,7 @@ is followed through the memo-inherits list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			urls := memo.ListInherits(cfg.WorkDir)
+			urls := memo.ListInherits(gitmsg.ReadWorkspace(cfg.WorkDir))
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, urls)
 			}
@@ -383,7 +382,7 @@ list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.RemoveInherit(cfg.WorkDir, args[0])
+			res := memo.RemoveInherit(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -420,7 +419,7 @@ $GITSOCIAL_EDITOR, then $EDITOR, $VISUAL, vi.`,
 				PrintError(cmd, err.Error())
 				return exit(1)
 			}
-			res := memo.CreateMemo(cfg.WorkDir, args[0], resolvedBody, memo.CreateMemoOptions{
+			res := memo.CreateMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], resolvedBody, memo.CreateMemoOptions{
 				Tier:   tier,
 				Labels: text.SplitCSV(labels),
 			})
@@ -493,7 +492,7 @@ the memo, and the earlier versions stay in history.`,
 				ls := text.SplitCSV(labels)
 				opts.Labels = &ls
 			}
-			res := memo.EditMemo(cfg.WorkDir, args[0], opts)
+			res := memo.EditMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -523,7 +522,7 @@ memo stays in history, marked as removed.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			res := memo.RetractMemo(cfg.WorkDir, args[0])
+			res := memo.RetractMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -550,7 +549,7 @@ the target tier and the source memo stays where it is.`,
 				PrintError(cmd, "--to <tier> is required")
 				return exit(1)
 			}
-			res := memo.PromoteMemo(cfg.WorkDir, args[0], tier)
+			res := memo.PromoteMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], tier)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -579,13 +578,13 @@ show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			if err := memo.SyncAllTierReposToCache(cfg.WorkDir); err != nil {
+			if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
-			res := memo.ListMemos(cfg.WorkDir, memo.ListOptions{
+			res := memo.ListMemos(gitmsg.ReadWorkspace(cfg.WorkDir), memo.ListOptions{
 				Tier:            memo.Tier(tier),
 				IncludeSessions: includeSessions,
 				IncludeExpired:  includeExpired,
@@ -593,7 +592,6 @@ reasons, need --include-external.`,
 				IncludeExternal: includeExternal,
 				Labels:          text.SplitCSV(labels),
 				Limit:           limit,
-				Today:           time.Now().UTC().Format(time.DateOnly),
 			})
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
@@ -634,8 +632,7 @@ func newMemoShowCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-			res := memo.GetSingleMemo(args[0], workspaceURL, memo.ListInherits(cfg.WorkDir))
+			res := memo.GetSingleMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], memo.ListInherits(gitmsg.ReadWorkspace(cfg.WorkDir)))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)

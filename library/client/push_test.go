@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // setupWork creates a working repo with one commit on main and an origin bare
@@ -32,24 +33,24 @@ func TestResolveRemotes(t *testing.T) {
 	if _, err := git.ExecGit(work, []string{"remote", "add", "backup", "s3://s3.example.com/b/p"}); err != nil {
 		t.Fatalf("add backup: %v", err)
 	}
-	got, reason := ResolveRemotes(work, []string{"backup"})
+	got, reason := ResolveRemotes(gitmsg.ReadWorkspace(work), []string{"backup"})
 	if len(got) != 1 || got[0] != "backup" || reason != git.PushConfigured {
 		t.Errorf("ResolveRemotes named = %v (%q), want [backup] configured", got, reason)
 	}
-	if got, reason := ResolveRemotes(work, nil); len(got) != 1 || got[0] != "backup" || reason != git.PushS3 {
+	if got, reason := ResolveRemotes(gitmsg.ReadWorkspace(work), nil); len(got) != 1 || got[0] != "backup" || reason != git.PushS3 {
 		t.Errorf("ResolveRemotes unconfigured = %v (%q), want [backup] s3", got, reason)
 	}
 	if err := git.SetConfiguredPushRemotes(work, []string{"backup", "origin"}); err != nil {
 		t.Fatalf("SetConfiguredPushRemotes: %v", err)
 	}
-	got, reason = ResolveRemotes(work, nil)
+	got, reason = ResolveRemotes(gitmsg.ReadWorkspace(work), nil)
 	if len(got) != 2 || got[0] != "backup" || got[1] != "origin" || reason != git.PushConfigured {
 		t.Errorf("ResolveRemotes configured = %v (%q), want [backup origin] configured", got, reason)
 	}
 	if err := git.SetConfiguredPushRemotes(work, []string{"ghost"}); err != nil {
 		t.Fatalf("SetConfiguredPushRemotes ghost: %v", err)
 	}
-	if got, reason := ResolveRemotes(work, nil); len(got) != 1 || got[0] != "backup" || reason != git.PushStale {
+	if got, reason := ResolveRemotes(gitmsg.ReadWorkspace(work), nil); len(got) != 1 || got[0] != "backup" || reason != git.PushStale {
 		t.Errorf("ResolveRemotes stale = %v (%q), want [backup] stale", got, reason)
 	}
 }
@@ -62,7 +63,7 @@ func TestAllRemotes(t *testing.T) {
 			t.Fatalf("remote add %s: %v", name, err)
 		}
 	}
-	got, err := AllRemotes(work)
+	got, err := AllRemotes(gitmsg.ReadWorkspace(work))
 	if err != nil {
 		t.Fatalf("AllRemotes: %v", err)
 	}
@@ -85,7 +86,7 @@ func TestDefaultBranchStats_featureCheckout(t *testing.T) {
 	}
 	git.CreateCommit(work, git.CommitOptions{Message: "feature commit", AllowEmpty: true})
 
-	branch, times, err := defaultBranchStats(work)
+	branch, times, err := defaultBranchStats(gitmsg.ReadWorkspace(work))
 	if err != nil {
 		t.Fatalf("defaultBranchStats: %v", err)
 	}
@@ -111,7 +112,7 @@ func TestPushAll_continuesPastFailure(t *testing.T) {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
-	results, err := PushAll(work, []string{"broken", "origin"}, Options{}, nil, nil, nil)
+	results, err := PushAll(gitmsg.ReadWorkspace(work), []string{"broken", "origin"}, Options{}, nil, nil, nil)
 	if err == nil {
 		t.Fatal("PushAll with a broken remote should return an error")
 	}
@@ -139,7 +140,7 @@ func TestPush_nonS3RemoteSkipsSite(t *testing.T) {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
-	res, err := Push(work, "origin", Options{}, nil, nil)
+	res, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{}, nil, nil)
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
@@ -164,7 +165,7 @@ func TestPush_noSiteOptOut(t *testing.T) {
 	work := setupWork(t, remote)
 	git.ExecGit(work, []string{"push", "origin", "main"})
 
-	res, err := Push(work, "origin", Options{NoSite: true}, nil, nil)
+	res, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{NoSite: true}, nil, nil)
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
@@ -190,7 +191,7 @@ func TestPush_siteOnlyNonS3Errors(t *testing.T) {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
-	if _, err := Push(work, "origin", Options{SiteOnly: true}, nil, nil); err == nil {
+	if _, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{SiteOnly: true}, nil, nil); err == nil {
 		t.Error("site-only push to a non-s3 remote should error")
 	}
 	out, _ := git.ExecGit(remote, []string{"branch", "--list", "gitmsg/social"})
@@ -203,7 +204,7 @@ func TestPush_siteOnlyNonS3Errors(t *testing.T) {
 // not configured — explicit request, loud failure.
 func TestPush_siteOnlyMissingRemoteErrors(t *testing.T) {
 	work := setupWork(t, t.TempDir())
-	if _, err := Push(work, "nosuch", Options{SiteOnly: true}, nil, nil); err == nil {
+	if _, err := Push(gitmsg.ReadWorkspace(work), "nosuch", Options{SiteOnly: true}, nil, nil); err == nil {
 		t.Error("site-only push to a missing remote should error")
 	}
 }
@@ -217,7 +218,7 @@ func TestPush_siteOnlyDryRun(t *testing.T) {
 	}
 	work := setupWork(t, remote)
 
-	res, err := Push(work, "origin", Options{SiteOnly: true, DryRun: true}, nil, nil)
+	res, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{SiteOnly: true, DryRun: true}, nil, nil)
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
@@ -235,7 +236,7 @@ func TestPush_dryRunSkipsSite(t *testing.T) {
 	work := setupWork(t, remote)
 	git.ExecGit(work, []string{"push", "origin", "main"})
 
-	res, err := Push(work, "origin", Options{DryRun: true}, nil, nil)
+	res, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{DryRun: true}, nil, nil)
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
@@ -258,7 +259,7 @@ func TestPush_emptyBoot(t *testing.T) {
 		t.Fatalf("commit on branch: %v", err)
 	}
 
-	res, err := Push(work, "origin", Options{}, nil, nil)
+	res, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{}, nil, nil)
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
@@ -266,7 +267,7 @@ func TestPush_emptyBoot(t *testing.T) {
 		t.Error("first push to a fresh bare remote should set EmptyBoot")
 	}
 
-	res2, err := Push(work, "origin", Options{}, nil, nil)
+	res2, err := Push(gitmsg.ReadWorkspace(work), "origin", Options{}, nil, nil)
 	if err != nil {
 		t.Fatalf("second Push: %v", err)
 	}

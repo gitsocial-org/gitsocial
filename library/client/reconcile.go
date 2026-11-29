@@ -14,7 +14,8 @@ import (
 // actual state before a real push. Best-effort and s3-only: a non-s3 remote or
 // a bucket-listing error is a no-op, leaving the existing tracking refs (the
 // stale-tracking-ref failure then self-heals on the next successful listing).
-func reconcileTrackingRefs(workdir, remote string) {
+func reconcileTrackingRefs(ws gitmsg.Workspace, remote string) {
+	workdir := ws.Dir
 	remoteURL := git.RemoteURL(workdir, remote)
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return
@@ -24,7 +25,7 @@ func reconcileTrackingRefs(workdir, remote string) {
 		slog.Debug("reconcile tracking refs: list bucket", "remote", remote, "error", err)
 		return
 	}
-	applyTrackingReconcile(workdir, remote, bucketRefs)
+	applyTrackingReconcile(ws, remote, bucketRefs)
 }
 
 // applyTrackingReconcile is the git-side of reconcileTrackingRefs: given the
@@ -32,7 +33,8 @@ func reconcileTrackingRefs(workdir, remote string) {
 // tracking ref (in the reconciled namespaces) whose bucket ref is gone. Split
 // out so it is testable without a bucket. Overwriting a tracking ref is
 // definitionally safe: the bucket is the truth, the tracking refs are its cache.
-func applyTrackingReconcile(workdir, remote string, bucketRefs map[string]string) {
+func applyTrackingReconcile(ws gitmsg.Workspace, remote string, bucketRefs map[string]string) {
+	workdir := ws.Dir
 	// Desired tracking state: map each bucket ref into the namespace the offline
 	// counting reads. Branches (refs/heads/*, including gitmsg/* ext branches) →
 	// refs/remotes/<remote>/*; gitmsg state refs (refs/gitmsg/*) → the tracking
@@ -46,7 +48,7 @@ func applyTrackingReconcile(workdir, remote string, bucketRefs map[string]string
 			desired[gitmsg.TrackingRef(remote, ref)] = sha
 		}
 	}
-	existing := trackingRefsIn(workdir, "refs/remotes/"+remote+"/", gitmsg.TrackingRefPrefix(remote))
+	existing := trackingRefsIn(ws, "refs/remotes/"+remote+"/", gitmsg.TrackingRefPrefix(remote))
 	for ref, sha := range desired {
 		if existing[ref] == sha {
 			continue
@@ -68,12 +70,13 @@ func applyTrackingReconcile(workdir, remote string, bucketRefs map[string]string
 }
 
 // DeleteTrackingRefs removes the branch tracking refs and the gitmsg tracking refs of a remote; the next push reconciles them from the bucket again.
-func DeleteTrackingRefs(workdir, remote string) {
-	applyTrackingReconcile(workdir, remote, nil)
+func DeleteTrackingRefs(ws gitmsg.Workspace, remote string) {
+	applyTrackingReconcile(ws, remote, nil)
 }
 
 // trackingRefsIn returns refname → sha for every ref under the given prefixes.
-func trackingRefsIn(workdir string, prefixes ...string) map[string]string {
+func trackingRefsIn(ws gitmsg.Workspace, prefixes ...string) map[string]string {
+	workdir := ws.Dir
 	out := map[string]string{}
 	for _, prefix := range prefixes {
 		res, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname) %(objectname)", prefix})

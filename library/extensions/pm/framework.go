@@ -1,7 +1,10 @@
 // framework.go - Framework definitions for PM workflows
 package pm
 
-import "github.com/gitsocial-org/gitsocial/library/core/resolve"
+import (
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+)
 
 // GetFramework returns a framework of resolve.Frameworks by name, or nil if not found.
 func GetFramework(name string) *resolve.Framework {
@@ -24,8 +27,8 @@ func ListFrameworks() []string {
 }
 
 // FrameworkFeatures returns which features are enabled for the current framework.
-func FrameworkFeatures(workdir string) (milestones bool, sprints bool) {
-	config := GetPMConfig(workdir)
+func FrameworkFeatures(ws gitmsg.Workspace) (milestones bool, sprints bool) {
+	config := GetPMConfig(ws)
 	fw := GetFramework(config.Framework)
 	if fw == nil {
 		fw = GetFramework("minimal")

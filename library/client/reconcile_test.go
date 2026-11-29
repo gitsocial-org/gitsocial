@@ -35,7 +35,7 @@ func TestApplyTrackingReconcile_deletesStaleBranchTracking(t *testing.T) {
 	if err := git.WriteRef(work, "refs/remotes/r/main", sha); err != nil {
 		t.Fatalf("seed tracking ref: %v", err)
 	}
-	applyTrackingReconcile(work, "r", map[string]string{})
+	applyTrackingReconcile(gitmsg.ReadWorkspace(work), "r", map[string]string{})
 	if v := refValue(work, "refs/remotes/r/main"); v != "" {
 		t.Errorf("stale tracking ref survived (=%s); a deleted bucket ref must delete it so the branch is re-counted", v)
 	}
@@ -59,7 +59,7 @@ func TestApplyTrackingReconcile_updatesAndWritesFromBucket(t *testing.T) {
 		"refs/gitmsg/core/config": newTip, // any local object; maps into the tracking prefix
 		"refs/tags/v1":            newTip, // tags are uncountable offline: must be skipped
 	}
-	applyTrackingReconcile(work, "r", bucket)
+	applyTrackingReconcile(gitmsg.ReadWorkspace(work), "r", bucket)
 
 	if v := refValue(work, "refs/remotes/r/main"); v != newTip {
 		t.Errorf("branch tracking ref = %s, want the bucket tip %s", v, newTip)

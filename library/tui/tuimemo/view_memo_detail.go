@@ -116,13 +116,13 @@ func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 	workspaceURL := v.workspaceURL
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := memo.GetSingleMemo(id, workspaceURL, memo.ListInherits(workdir))
+		res := memo.GetSingleMemo(gitmsg.Workspace{RepoURL: workspaceURL}, id, memo.ListInherits(gitmsg.ReadWorkspace(workdir)))
 		if !res.Success {
 			return memoDetailLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
 		m := res.Data
 		var comments []social.Post
-		if c := memo.GetMemoComments(m.ID, workspaceURL); c.Success {
+		if c := memo.GetMemoComments(gitmsg.Workspace{RepoURL: workspaceURL}, m.ID); c.Success {
 			comments = c.Data
 		}
 		return memoDetailLoadedMsg{memo: &m, comments: comments}
@@ -406,7 +406,7 @@ func (v *memoDetailView) startPromote(state *tuicore.State) tea.Cmd {
 			return nil
 		}
 		return func() tea.Msg {
-			res := memo.PromoteMemo(workdir, id, target)
+			res := memo.PromoteMemo(gitmsg.ReadWorkspace(workdir), id, target)
 			if !res.Success {
 				return memoPromotedMsg{Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -444,7 +444,7 @@ func (v *memoDetailView) doRetract() tea.Cmd {
 	id := v.memo.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := memo.RetractMemo(workdir, id)
+		res := memo.RetractMemo(gitmsg.ReadWorkspace(workdir), id)
 		if !res.Success {
 			return memoRetractedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 type trailerProvider struct{}
@@ -21,7 +22,8 @@ func init() {
 }
 
 // GetNotifications returns notifications for commits that reference items authored by the current user.
-func (p *trailerProvider) GetNotifications(workdir string, filter Filter) ([]Notification, error) {
+func (p *trailerProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	workdir := ws.Dir
 	userEmail := strings.ToLower(git.GetUserEmail(workdir))
 	if userEmail == "" {
 		return nil, nil

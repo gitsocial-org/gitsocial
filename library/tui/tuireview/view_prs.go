@@ -403,9 +403,8 @@ func (v *prsView) loadPRs() tea.Cmd {
 		repoURL := gitmsg.ResolveRepoURL(workdir)
 		v.workspaceURL = repoURL
 		branch := gitmsg.GetExtBranch(workdir, "review")
-		forks := gitmsg.GetForks(workdir)
 
-		res := review.GetPullRequestsWithForks(repoURL, branch, forks, states, "", limit+1)
+		res := review.GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), branch, states, "", limit+1)
 		if !res.Success {
 			return prsLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -422,7 +421,7 @@ func (v *prsView) loadPRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(keys, review.TrustedRepositories(workdir))
+		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
 		for i := range prs {
 			hash := extractHashFromID(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
@@ -430,7 +429,7 @@ func (v *prsView) loadPRs() tea.Cmd {
 			}
 		}
 
-		total := review.CountPRsWithForks(repoURL, branch, forks, states)
+		total := review.CountPRsWithForks(gitmsg.ReadWorkspace(workdir), branch, states)
 		return prsLoadedMsg{prs: prs, hasMore: hasMore, total: total}
 	}
 }
@@ -442,11 +441,9 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 	cursor := v.pag.Cursor
 	states := v.stateFilter()
 	return func() tea.Msg {
-		repoURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "review")
-		forks := gitmsg.GetForks(workdir)
 
-		res := review.GetPullRequestsWithForks(repoURL, branch, forks, states, cursor, tuicore.PageSize+1)
+		res := review.GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), branch, states, cursor, tuicore.PageSize+1)
 		if !res.Success {
 			return prsLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -463,7 +460,7 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 				Reviewers: pr.Reviewers,
 			}
 		}
-		summaries := review.GetBatchReviewSummaries(keys, review.TrustedRepositories(workdir))
+		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
 		for i := range prs {
 			hash := extractHashFromID(prs[i].ID)
 			if s, ok := summaries[hash]; ok {

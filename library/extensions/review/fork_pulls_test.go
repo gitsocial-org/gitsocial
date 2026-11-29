@@ -14,7 +14,7 @@ import (
 // createForkPR opens a pull request on the fork with the given base and returns its ref.
 func createForkPR(t *testing.T, fork, subject, base string) string {
 	t.Helper()
-	created := CreatePR(fork, subject, "", CreatePROptions{Base: base, Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(fork), subject, "", CreatePROptions{Base: base, Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR %s: %s", subject, created.Error.Message)
 	}
@@ -30,24 +30,24 @@ func TestForkPulls_selection(t *testing.T) {
 	}
 	open := createForkPR(t, bob, "Open one", upstreamURL+"#branch:main")
 	nextSecond()
-	if res := UpdatePR(bob, open, UpdatePROptions{Body: ptr("more detail")}); !res.Success {
+	if res := UpdatePR(gitmsg.ReadWorkspace(bob), open, UpdatePROptions{Body: ptr("more detail")}); !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
 	closed := createForkPR(t, bob, "Closed one", upstreamURL+"#branch:main")
-	if res := ClosePR(bob, closed); !res.Success {
+	if res := ClosePR(gitmsg.ReadWorkspace(bob), closed); !res.Success {
 		t.Fatalf("ClosePR by the author: %s", res.Error.Message)
 	}
 	adopted := createForkPR(t, bob, "Adopted one", upstreamURL+"#branch:main")
-	if res := ClosePR(alice, adopted); !res.Success {
+	if res := ClosePR(gitmsg.ReadWorkspace(alice), adopted); !res.Success {
 		t.Fatalf("ClosePR by the base owner: %s", res.Error.Message)
 	}
 	createForkPR(t, bob, "Other base", protocol.NormalizeURL(initBareOrigin(t))+"#branch:main")
 	merged := createForkPR(t, bob, "Merged one", upstreamURL+"#branch:main")
-	if res := MergePR(alice, merged, MergeStrategyFF); !res.Success {
+	if res := MergePR(gitmsg.ReadWorkspace(alice), merged, MergeStrategyFF); !res.Success {
 		t.Fatalf("MergePR: %s", res.Error.Message)
 	}
 
-	pulls, err := OpenForkPulls(alice, t.TempDir())
+	pulls, err := OpenForkPulls(gitmsg.ReadWorkspace(alice), t.TempDir())
 	if err != nil {
 		t.Fatalf("OpenForkPulls: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestForkPulls_selection(t *testing.T) {
 	if got.Dir == "" || upstreamURL == "" {
 		t.Errorf("fork pull names no fork repository: %+v", got)
 	}
-	if heads := OpenForkHeads(alice); len(heads) != 1 || len(heads[forkURL]) != 1 || heads[forkURL][0] != "feature" {
+	if heads := OpenForkHeads(gitmsg.ReadWorkspace(alice)); len(heads) != 1 || len(heads[forkURL]) != 1 || heads[forkURL][0] != "feature" {
 		t.Errorf("OpenForkHeads = %v, want the feature branch of %s", heads, forkURL)
 	}
 }
@@ -81,7 +81,7 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	}
 
 	cacheDir := t.TempDir()
-	if stats := fetch.FetchForks(alice, cacheDir, Processors(), OpenForkHeads(alice)); len(stats.Errors) != 0 {
+	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), cacheDir, Processors(), OpenForkHeads(gitmsg.ReadWorkspace(alice))); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks errors: %+v", stats.Errors)
 	}
 	forkDir, err := storage.EnsureForkRepository(cacheDir, upstreamURL)
@@ -91,21 +91,21 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	if got := forkHeadSHA(forkDir, forkURL, "feature"); got != want.Stdout {
 		t.Errorf("head after the fork fetch = %q, want %s", got, want.Stdout)
 	}
-	pulls, err := OpenForkPulls(alice, cacheDir)
+	pulls, err := OpenForkPulls(gitmsg.ReadWorkspace(alice), cacheDir)
 	if err != nil || len(pulls) != 1 || pulls[0].Head != want.Stdout || pulls[0].Dir != forkDir {
 		t.Errorf("OpenForkPulls = %+v, %v; want one pull at head %s in %s", pulls, err, want.Stdout, forkDir)
 	}
 
 	// A fork fetched before its pull request was known gets the head from the follow-up fetch.
 	later := t.TempDir()
-	if stats := fetch.FetchForks(alice, later, Processors(), nil); len(stats.Errors) != 0 {
+	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), later, Processors(), nil); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks without heads: %+v", stats.Errors)
 	}
 	laterDir, _ := storage.EnsureForkRepository(later, upstreamURL)
 	if got := forkHeadSHA(laterDir, forkURL, "feature"); got != "" {
 		t.Fatalf("head fetched without being asked: %s", got)
 	}
-	FetchMissingForkHeads(alice, later)
+	FetchMissingForkHeads(gitmsg.ReadWorkspace(alice), later)
 	if got := forkHeadSHA(laterDir, forkURL, "feature"); got != want.Stdout {
 		t.Errorf("head after FetchMissingForkHeads = %q, want %s", got, want.Stdout)
 	}

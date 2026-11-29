@@ -35,13 +35,13 @@ func TestArtifacts_readFailed(t *testing.T) {
 	workdir := initTestRepo(t)
 	missing := filepath.Join(t.TempDir(), "never-built.tar.gz")
 
-	if res := AddArtifacts(workdir, "1.0.0", []string{missing}); res.Success || res.Error.Code != "READ_FAILED" {
+	if res := AddArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{missing}); res.Success || res.Error.Code != "READ_FAILED" {
 		t.Errorf("AddArtifacts() over a missing file = %+v, want READ_FAILED", res)
 	}
-	if res := PushArtifacts(workdir, "1.0.0", []string{missing}, ""); res.Success || res.Error.Code != "READ_FAILED" {
+	if res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{missing}, ""); res.Success || res.Error.Code != "READ_FAILED" {
 		t.Errorf("PushArtifacts() over a missing file = %+v, want READ_FAILED", res)
 	}
-	if res := GetSBOMRaw(workdir, "1.0.0", "sbom.json"); res.Success || res.Error.Code != "READ_FAILED" {
+	if res := GetSBOMRaw(gitmsg.ReadWorkspace(workdir), "1.0.0", "sbom.json"); res.Success || res.Error.Code != "READ_FAILED" {
 		t.Errorf("GetSBOMRaw() without an artifact ref = %+v, want READ_FAILED", res)
 	}
 }
@@ -58,7 +58,7 @@ func TestExportArtifact_lfsUnavailable(t *testing.T) {
 	if err := os.WriteFile(path, pointer, 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
-	if res := AddArtifacts(workdir, "1.0.0", []string{path}); !res.Success {
+	if res := AddArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}); !res.Success {
 		t.Fatalf("AddArtifacts: %s", res.Error.Message)
 	}
 
@@ -74,7 +74,7 @@ func TestExportArtifact_writeFailed(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
 	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary v1")
-	if res := AddArtifacts(workdir, "1.0.0", []string{path}); !res.Success {
+	if res := AddArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}); !res.Success {
 		t.Fatalf("AddArtifacts: %s", res.Error.Message)
 	}
 
@@ -90,15 +90,15 @@ func TestCreateRelease_duplicate(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
 
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
-	res := CreateRelease(workdir, "v1.0.0 again", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.1"})
+	res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0 again", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.1"})
 	if res.Success || res.Error.Code != "DUPLICATE" {
 		t.Errorf("CreateRelease() with a taken tag = %+v, want DUPLICATE", res)
 	}
 
-	allowed := CreateRelease(workdir, "v1.0.0 again", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.1", AllowDuplicate: true})
+	allowed := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0 again", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.1", AllowDuplicate: true})
 	if !allowed.Success {
 		t.Errorf("CreateRelease() with AllowDuplicate = %+v, want success", allowed)
 	}
@@ -120,7 +120,7 @@ func TestPushArtifacts_uploadFailed(t *testing.T) {
 	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
 
 	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary v1")
-	res := PushArtifacts(workdir, "1.0.0", []string{path}, "site")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}, "site")
 	if res.Success || res.Error.Code != "UPLOAD_FAILED" {
 		t.Errorf("PushArtifacts() to a bucket that refuses writes = %+v, want UPLOAD_FAILED", res)
 	}
@@ -141,13 +141,13 @@ func TestPushArtifacts_recordEditFailed(t *testing.T) {
 	git.ExecGit(workdir, []string{"remote", "add", "site", remoteURL})
 	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
 
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease: %s", res.Error.Message)
 	}
 	lockExtBranch(t, workdir, "release")
 
 	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary v1")
-	res := PushArtifacts(workdir, "1.0.0", []string{path}, "site")
+	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}, "site")
 	if res.Success || res.Error.Code != "RECORD_EDIT_FAILED" {
 		t.Errorf("PushArtifacts() with the release branch locked = %+v, want RECORD_EDIT_FAILED", res)
 	}
@@ -162,7 +162,7 @@ func TestAddArtifacts_checksumFileIsStandard(t *testing.T) {
 	dir := t.TempDir()
 	plain := writeArtifactFile(t, dir, "app.tar.gz", "binary")
 	spaced := writeArtifactFile(t, dir, "release notes.txt", "notes!")
-	if res := AddArtifacts(workdir, "1.0.0", []string{plain, spaced}); !res.Success {
+	if res := AddArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{plain, spaced}); !res.Success {
 		t.Fatalf("AddArtifacts: %s", res.Error.Message)
 	}
 	out, err := git.ExecGit(workdir, []string{"show", "refs/gitmsg/release/1.0.0/artifacts:SHA256SUMS"})
@@ -173,7 +173,7 @@ func TestAddArtifacts_checksumFileIsStandard(t *testing.T) {
 	if got := strings.TrimSpace(out.Stdout); got != want {
 		t.Errorf("SHA256SUMS =\n%s\nwant\n%s", got, want)
 	}
-	list := ListArtifacts(workdir, "1.0.0")
+	list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0")
 	if !list.Success || len(list.Data) != 2 {
 		t.Fatalf("ListArtifacts = %+v, want two files", list)
 	}
@@ -192,7 +192,7 @@ func TestListArtifacts_readsThreeColumnChecksums(t *testing.T) {
 	if _, err := git.CommitFiles(workdir, "refs/gitmsg/release/0.9.0/artifacts", "Add artifacts for 0.9.0", files); err != nil {
 		t.Fatalf("CommitFiles: %v", err)
 	}
-	list := ListArtifacts(workdir, "0.9.0")
+	list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "0.9.0")
 	if !list.Success || len(list.Data) != 1 || list.Data[0].SHA256 != hash || list.Data[0].Size != 6 {
 		t.Fatalf("ListArtifacts = %+v, want app.tar.gz with its hash and size 6", list)
 	}

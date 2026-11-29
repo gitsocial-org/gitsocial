@@ -32,7 +32,7 @@ type ProgressEvent struct {
 
 // Options configures an import run.
 type Options struct {
-	WorkDir    string
+	Workspace  gitmsg.Workspace
 	RepoURL    string
 	CacheDir   string
 	Extensions []string // "pm", "release", "review", "social"
@@ -116,7 +116,7 @@ func Run(adapter SourceAdapter, opts Options) (Stats, error) {
 		if opts.Mapping != nil && len(opts.Mapping.Items) > 0 {
 			mapping = opts.Mapping
 		} else {
-			RebuildMapping(opts.WorkDir, mapping)
+			RebuildMapping(opts.Workspace, mapping)
 		}
 	}
 	mapping.Source = adapter.Platform()
@@ -299,9 +299,9 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	}
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "pm")
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "pm")
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "pm", Message: "get author: " + err.Error()})
 		return stats
@@ -329,7 +329,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	}
 	// Phase 2: batch create milestone commits
 	if len(msMessages) > 0 {
-		msHashes, err := git.FastImportCommits(opts.WorkDir, branch, msMessages)
+		msHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, msMessages)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "milestone", Message: "fast-import: " + err.Error()})
 			return stats
@@ -377,7 +377,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		}
 		// Phase 5: batch create milestone close commits
 		if len(closeMessages) > 0 {
-			closeHashes, err := git.FastImportCommits(opts.WorkDir, branch, closeMessages)
+			closeHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, closeMessages)
 			if err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "milestone-close", Message: "fast-import: " + err.Error()})
 			} else {
@@ -441,7 +441,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	}
 	// Phase 7: batch create issue commits
 	if len(issueMessages) > 0 {
-		issueHashes, err := git.FastImportCommits(opts.WorkDir, branch, issueMessages)
+		issueHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, issueMessages)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "issue", Message: "fast-import: " + err.Error()})
 			return stats
@@ -491,7 +491,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		}
 		// Phase 10: batch create issue close commits
 		if len(closeMessages) > 0 {
-			closeHashes, err := git.FastImportCommits(opts.WorkDir, branch, closeMessages)
+			closeHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, closeMessages)
 			if err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "issue-close", Message: "fast-import: " + err.Error()})
 			} else {
@@ -535,7 +535,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 				continue
 			}
 			ref := "#commit:" + issueHashes[i][:12]
-			result := pm.UpdateIssue(opts.WorkDir, ref, pm.UpdateIssueOptions{
+			result := pm.UpdateIssue(opts.Workspace, ref, pm.UpdateIssueOptions{
 				Blocks:    &blocks,
 				BlockedBy: &blockedBy,
 				Related:   &related,
@@ -567,9 +567,9 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "release")
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "release")
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "release", Message: "get author: " + err.Error()})
 		return stats
@@ -597,7 +597,7 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "release", Message: "fast-import: " + err.Error()})
 		return stats
@@ -647,7 +647,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 					fmt.Printf("  review  fork: %s\n", forkURL)
 				}
 			}
-			added, err := gitmsg.AddForks(opts.WorkDir, plan.Forks)
+			added, err := gitmsg.AddForks(opts.Workspace.Dir, plan.Forks)
 			if err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "fork", Message: err.Error()})
 			} else {
@@ -669,9 +669,9 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		stats.Skipped += cs.Skipped
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "review")
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "review", Message: "get author: " + err.Error()})
 		return stats
@@ -703,10 +703,10 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		// The forge's ids are the pull request's own tips; a local branch has moved since.
 		baseTip, headTip := shortSHA(pr.BaseSHA), shortSHA(pr.HeadSHA)
 		if baseTip == "" {
-			baseTip = localBranchTip(opts.WorkDir, pr.BaseBranch)
+			baseTip = localBranchTip(opts.Workspace, pr.BaseBranch)
 		}
 		if headTip == "" && pr.HeadRepo == "" {
-			headTip = localBranchTip(opts.WorkDir, pr.HeadBranch)
+			headTip = localBranchTip(opts.Workspace, pr.HeadBranch)
 		}
 		// Resolve merge-base/merge-head for merged PRs during prepare
 		var mBase, mHead string
@@ -716,11 +716,11 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			// A normal clone already has it; a shallow/partial clone doesn't, so
 			// fetch just that one commit (merged PRs only — never fork heads) so the
 			// tips below resolve to real objects instead of a truncated SHA.
-			ensureCommitPresent(opts.WorkDir, opts.RepoURL, pr.MergeCommit)
-			if b, err := git.ReadRef(opts.WorkDir, pr.MergeCommit+"^1"); err == nil {
+			ensureCommitPresent(opts.Workspace, opts.RepoURL, pr.MergeCommit)
+			if b, err := git.ReadRef(opts.Workspace.Dir, pr.MergeCommit+"^1"); err == nil {
 				mBase = b
 			}
-			if h, err := git.ReadRef(opts.WorkDir, pr.MergeCommit); err == nil {
+			if h, err := git.ReadRef(opts.Workspace.Dir, pr.MergeCommit); err == nil {
 				mHead = h
 			}
 			// Fallback: if merge commit isn't locally available, store the raw SHA
@@ -755,7 +755,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		commentPhase()
 		return stats
 	}
-	prHashes, err := git.FastImportCommits(opts.WorkDir, branch, prMessages)
+	prHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, prMessages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "pr", Message: "fast-import: " + err.Error()})
 		return stats
@@ -831,7 +831,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		stateData = append(stateData, entry)
 	}
 	if len(stateMessages) > 0 {
-		stateHashes, err := git.FastImportCommits(opts.WorkDir, branch, stateMessages)
+		stateHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, stateMessages)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "pr-state", Message: "fast-import: " + err.Error()})
 		} else {
@@ -884,7 +884,8 @@ func shortSHA(sha string) string {
 }
 
 // localBranchTip reads a branch tip from the clone, falling back to its origin tracking ref.
-func localBranchTip(workdir, branch string) string {
+func localBranchTip(ws gitmsg.Workspace, branch string) string {
+	workdir := ws.Dir
 	for _, ref := range []string{branch, "origin/" + branch} {
 		if tip, err := git.ReadRef(workdir, ref); err == nil && len(tip) >= 12 {
 			return tip[:12]
@@ -893,12 +894,9 @@ func localBranchTip(workdir, branch string) string {
 	return ""
 }
 
-// ensureCommitPresent fetches a single commit (and any missing ancestors) from
-// repoURL into workdir when it isn't already present, anchoring it under a local
-// ref so its objects survive gc. Used for merged-PR merge commits so their
-// merge-base/merge-head diff resolves on shallow or partial clones. Best-effort:
-// a failed fetch leaves the caller's truncated-SHA fallback in place.
-func ensureCommitPresent(workdir, repoURL, sha string) {
+// ensureCommitPresent fetches the commit sha and its missing ancestors from repoURL into the directory of ws under a local ref; a failed fetch changes nothing.
+func ensureCommitPresent(ws gitmsg.Workspace, repoURL, sha string) {
+	workdir := ws.Dir
 	if workdir == "" || repoURL == "" || sha == "" {
 		return
 	}
@@ -962,7 +960,7 @@ func applyStackRelationships(opts Options, plan *ReviewPlan, mapping *MappingFil
 		return nil
 	}
 	platform := mapping.Source
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "review")
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
 	var errors []ImportError
 	var applied int
 	for _, edge := range edges {
@@ -980,7 +978,7 @@ func applyStackRelationships(opts Options, plan *ReviewPlan, mapping *MappingFil
 			}
 		}
 		deps := []string{parentRef}
-		res := review.UpdatePR(opts.WorkDir, childRef, review.UpdatePROptions{DependsOn: &deps})
+		res := review.UpdatePR(opts.Workspace, childRef, review.UpdatePROptions{DependsOn: &deps})
 		if !res.Success {
 			errors = append(errors, ImportError{ExternalID: edge.ChildExternalID, Type: "pr-stack", Message: res.Error.Message})
 			continue
@@ -1016,9 +1014,9 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "social")
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "social", Message: "get author: " + err.Error()})
 		return stats
@@ -1046,7 +1044,7 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	}
 	// Phase 2: batch create post commits
 	if len(postMessages) > 0 {
-		postHashes, err := git.FastImportCommits(opts.WorkDir, branch, postMessages)
+		postHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, postMessages)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "post", Message: "fast-import: " + err.Error()})
 			return stats
@@ -1139,9 +1137,9 @@ func flattenOrphanReplies(comments []ImportComment) []ImportComment {
 func commitDiscussionComments(opts Options, comments []ImportComment, mapping *MappingFile, postLookup, commentLookup map[string]refSource) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "social")
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "get author: " + err.Error()})
 		return stats
@@ -1197,7 +1195,7 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "fast-import: " + err.Error()})
 		return stats
@@ -1356,10 +1354,10 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		}
 		return stats
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "social")
-	parentBranch := gitmsg.GetExtBranch(opts.WorkDir, parentExt)
-	authorName, authorEmail, err := git.GetAuthorIdentity(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
+	parentBranch := gitmsg.GetExtBranch(opts.Workspace.Dir, parentExt)
+	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "get author: " + err.Error()})
 		return stats
@@ -1400,7 +1398,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "fast-import: " + err.Error()})
 		return stats
@@ -1445,12 +1443,12 @@ func sortedCSV(s string) string {
 func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "pm")
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "pm")
 	var authorName, authorEmail string
 	if !opts.DryRun {
 		var err error
-		authorName, authorEmail, err = git.GetAuthorIdentity(opts.WorkDir)
+		authorName, authorEmail, err = git.GetAuthorIdentity(opts.Workspace.Dir)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "pm-update", Message: "get author: " + err.Error()})
 			return stats
@@ -1571,7 +1569,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	for _, u := range updates {
 		messages = append(messages, u.message)
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "pm-update", Message: "fast-import: " + err.Error()})
 		return stats
@@ -1635,12 +1633,12 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "review")
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
 	var authorName, authorEmail string
 	if !opts.DryRun {
 		var err error
-		authorName, authorEmail, err = git.GetAuthorIdentity(opts.WorkDir)
+		authorName, authorEmail, err = git.GetAuthorIdentity(opts.Workspace.Dir)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "review-update", Message: "get author: " + err.Error()})
 			return stats
@@ -1714,10 +1712,10 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		case "merged":
 			stateOrigin = buildStateChangeOrigin(pr.MergedByName, pr.MergedByEmail, pr.MergedAt, platform, opts.RepoURL, platformPath(platform, "pr", pr.ExternalID))
 			if pr.MergeCommit != "" {
-				if b, err := git.ReadRef(opts.WorkDir, pr.MergeCommit+"^1"); err == nil {
+				if b, err := git.ReadRef(opts.Workspace.Dir, pr.MergeCommit+"^1"); err == nil {
 					mBase = b
 				}
-				if h, err := git.ReadRef(opts.WorkDir, pr.MergeCommit); err == nil {
+				if h, err := git.ReadRef(opts.Workspace.Dir, pr.MergeCommit); err == nil {
 					mHead = h
 				}
 				if mHead == "" {
@@ -1746,7 +1744,7 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 	for _, u := range updates {
 		messages = append(messages, u.message)
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "review-update", Message: "fast-import: " + err.Error()})
 		return stats
@@ -1796,12 +1794,12 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "release")
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "release")
 	var authorName, authorEmail string
 	if !opts.DryRun {
 		var err error
-		authorName, authorEmail, err = git.GetAuthorIdentity(opts.WorkDir)
+		authorName, authorEmail, err = git.GetAuthorIdentity(opts.Workspace.Dir)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "release-update", Message: "get author: " + err.Error()})
 			return stats
@@ -1858,7 +1856,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 	for _, u := range updates {
 		messages = append(messages, u.message)
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "release-update", Message: "fast-import: " + err.Error()})
 		return stats
@@ -1902,12 +1900,12 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
-	branch := gitmsg.GetExtBranch(opts.WorkDir, "social")
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	var authorName, authorEmail string
 	if !opts.DryRun {
 		var err error
-		authorName, authorEmail, err = git.GetAuthorIdentity(opts.WorkDir)
+		authorName, authorEmail, err = git.GetAuthorIdentity(opts.Workspace.Dir)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "social-update", Message: "get author: " + err.Error()})
 			return stats
@@ -1929,7 +1927,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := social.GetSocialItem(repoURL, canonicalHash, branch, repoURL)
+		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: repoURL}, repoURL, canonicalHash, branch)
 		if err != nil {
 			continue
 		}
@@ -1958,7 +1956,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	for _, u := range updates {
 		messages = append(messages, u.message)
 	}
-	hashes, err := git.FastImportCommits(opts.WorkDir, branch, messages)
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, messages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "social-update", Message: "fast-import: " + err.Error()})
 		return stats
@@ -2144,7 +2142,7 @@ func issueOrderTopDown(issues []ImportIssue) []ImportIssue {
 // applyIssueParents gives each imported sub-issue its parent, top-down so each level derives its root from the level above.
 func applyIssueParents(opts Options, plan *PMPlan, mapping *MappingFile) []ImportError {
 	platform := mapping.Source
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 	var errors []ImportError
 	var applied int
 	for _, issue := range issueOrderTopDown(plan.Issues) {
@@ -2167,7 +2165,7 @@ func applyIssueParents(opts Options, plan *PMPlan, mapping *MappingFile) []Impor
 		if current == protocol.ParseRef(parentRef).Value {
 			continue
 		}
-		res := pm.UpdateIssue(opts.WorkDir, childRef, pm.UpdateIssueOptions{Parent: &parentRef})
+		res := pm.UpdateIssue(opts.Workspace, childRef, pm.UpdateIssueOptions{Parent: &parentRef})
 		if !res.Success {
 			errors = append(errors, ImportError{ExternalID: issue.ExternalID, Type: "issue-parent", Message: res.Error.Message})
 			continue

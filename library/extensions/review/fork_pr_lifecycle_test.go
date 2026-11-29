@@ -52,7 +52,7 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{
 		Base: upstreamURL + ".git/#branch:main",
 		Head: "feature",
 	})
@@ -61,7 +61,7 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 	}
 
 	branch := gitmsg.GetExtBranch(alice, "review")
-	listed := GetPullRequestsWithForks(upstreamURL, branch, []string{forkURL}, nil, "", 0)
+	listed := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", listed.Error.Message)
 	}
@@ -73,7 +73,7 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 	provider := &reviewNotificationProvider{}
-	notifs, err := provider.GetNotifications(alice, notifications.Filter{})
+	notifs, err := provider.GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{
 		Base: upstreamURL + "#branch:main",
 		Head: "feature",
 	})
@@ -104,7 +104,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	branch := gitmsg.GetExtBranch(alice, "review")
 
 	// Before close: Alice sees one open fork PR.
-	before := GetPullRequestsWithForks(upstreamURL, branch, []string{forkURL}, nil, "", 0)
+	before := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
 	if !before.Success {
 		t.Fatalf("GetPullRequestsWithForks (before): %s", before.Error.Message)
 	}
@@ -113,7 +113,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	}
 
 	// Alice closes the fork PR: it is adopted onto her own review branch.
-	closed := ClosePR(alice, created.Data.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !closed.Success {
 		t.Fatalf("ClosePR: %s", closed.Error.Message)
 	}
@@ -125,7 +125,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	}
 
 	// After close there is still one pull request: the adopted copy, with the original collapsed in.
-	after := GetPullRequestsWithForks(upstreamURL, branch, []string{forkURL}, nil, "", 0)
+	after := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
 	if !after.Success {
 		t.Fatalf("GetPullRequestsWithForks (after): %s", after.Error.Message)
 	}
@@ -168,7 +168,7 @@ func TestForkPRReadiness_authorOnly(t *testing.T) {
 
 	alice, bob, upstreamURL, _ := forkPRFixture(t)
 
-	created := CreatePR(bob, "WIP fix", "", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "WIP fix", "", CreatePROptions{
 		Base:  upstreamURL + "#branch:main",
 		Head:  "feature",
 		Draft: true,
@@ -177,13 +177,13 @@ func TestForkPRReadiness_authorOnly(t *testing.T) {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 
-	if res := MarkReady(alice, created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+	if res := MarkReady(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
 		t.Errorf("MarkReady on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
 	}
-	if res := ConvertToDraft(alice, created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+	if res := ConvertToDraft(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
 		t.Errorf("ConvertToDraft on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
 	}
-	if res := RetractPR(alice, created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+	if res := RetractPR(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
 		t.Errorf("RetractPR on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
 	}
 }
@@ -210,7 +210,7 @@ func TestForkPRMerge_relativeHead(t *testing.T) {
 		t.Fatalf("read the fork feature tip: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{
 		Base: upstreamURL + "#branch:main",
 		Head: "feature",
 	})
@@ -221,7 +221,7 @@ func TestForkPRMerge_relativeHead(t *testing.T) {
 		t.Fatalf("the fork PR should keep a relative head, got %q", created.Data.Head)
 	}
 
-	merged := MergePR(alice, created.Data.ID, MergeStrategyFF)
+	merged := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategyFF)
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
@@ -251,11 +251,11 @@ func TestForkPRClose_relativeHead(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	closed := ClosePR(alice, created.Data.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !closed.Success {
 		t.Fatalf("ClosePR: %s", closed.Error.Message)
 	}
@@ -276,11 +276,11 @@ func TestCountPullRequests_matchesList(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"checkout", "main"}); err != nil {
 		t.Fatalf("alice checkout main: %v", err)
 	}
-	if res := CreatePR(alice, "Upstream work", "", CreatePROptions{Base: "#branch:main", Head: "feature"}); !res.Success {
+	if res := CreatePR(gitmsg.ReadWorkspace(alice), "Upstream work", "", CreatePROptions{Base: "#branch:main", Head: "feature"}); !res.Success {
 		t.Fatalf("CreatePR upstream: %s", res.Error.Message)
 	}
 	for _, subject := range []string{"Fork one", "Fork two"} {
-		if res := CreatePR(bob, subject, "", CreatePROptions{Base: "#branch:main", Head: "feature"}); !res.Success {
+		if res := CreatePR(gitmsg.ReadWorkspace(bob), subject, "", CreatePROptions{Base: "#branch:main", Head: "feature"}); !res.Success {
 			t.Fatalf("CreatePR %s: %s", subject, res.Error.Message)
 		}
 	}
@@ -316,12 +316,12 @@ func TestSyncPRBranch_forkHeadRefused(t *testing.T) {
 		t.Fatalf("read the upstream feature tip: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 
-	res := SyncPRBranch(alice, created.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(alice), created.Data.ID, "rebase")
 	if res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Fatalf("SyncPRBranch on a fork head: want INVALID_TARGET, got success=%v code=%q", res.Success, res.Error.Code)
 	}
@@ -343,11 +343,11 @@ func TestRebaseStack_forkDependentRefused(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"checkout", "main"}); err != nil {
 		t.Fatalf("alice checkout main: %v", err)
 	}
-	root := CreatePR(alice, "Add middleware", "", CreatePROptions{Base: "#branch:main", Head: "middleware"})
+	root := CreatePR(gitmsg.ReadWorkspace(alice), "Add middleware", "", CreatePROptions{Base: "#branch:main", Head: "middleware"})
 	if !root.Success {
 		t.Fatalf("CreatePR root: %s", root.Error.Message)
 	}
-	dependent := CreatePR(bob, "Add routes", "", CreatePROptions{
+	dependent := CreatePR(gitmsg.ReadWorkspace(bob), "Add routes", "", CreatePROptions{
 		Base:      upstreamURL + "#branch:middleware",
 		Head:      "feature",
 		DependsOn: []string{root.Data.ID},
@@ -356,7 +356,7 @@ func TestRebaseStack_forkDependentRefused(t *testing.T) {
 		t.Fatalf("CreatePR dependent: %s", dependent.Error.Message)
 	}
 
-	res := RebaseStack(alice, root.Data.ID)
+	res := RebaseStack(gitmsg.ReadWorkspace(alice), root.Data.ID)
 	if res.Success || res.Error.Code != "REBASE_FAILED" {
 		t.Fatalf("RebaseStack over a fork dependent: want REBASE_FAILED, got success=%v code=%q", res.Success, res.Error.Code)
 	}
@@ -374,11 +374,11 @@ func TestMergePR_mergedHeadRef_forkPR(t *testing.T) {
 	}
 	forkTip := fullRef(t, bob, "refs/heads/feature")
 
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	merged := MergePR(alice, created.Data.ID, MergeStrategySquash)
+	merged := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategySquash)
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
@@ -404,15 +404,15 @@ func TestForkPRClose_openFilterCollapsesAdopted(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	if res := ClosePR(alice, created.Data.ID); !res.Success {
+	if res := ClosePR(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
 		t.Fatalf("ClosePR: %s", res.Error.Message)
 	}
 	branch := gitmsg.GetExtBranch(alice, "review")
-	open := GetPullRequestsWithForks(upstreamURL, branch, []string{forkURL}, []string{"open"}, "", 0)
+	open := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, []string{"open"}, "", 0)
 	if !open.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", open.Error.Message)
 	}

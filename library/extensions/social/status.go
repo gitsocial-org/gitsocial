@@ -63,7 +63,8 @@ type ListInfo struct {
 }
 
 // Status returns the current social extension status for a workspace.
-func Status(workdir, cacheDir string) Result[StatusData] {
+func Status(ws gitmsg.Workspace, cacheDir string) Result[StatusData] {
+	workdir := ws.Dir
 	if !gitmsg.IsExtInitialized(workdir, "social") {
 		return failure[StatusData]("NOT_INITIALIZED", "social extension not initialized: run gitsocial social init")
 	}

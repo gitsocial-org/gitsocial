@@ -72,7 +72,7 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 		if !isWorkspace {
 			return msg
 		}
-		if msg.Default, err = fetch.DefaultBranch(workdir); err != nil {
+		if msg.Default, err = fetch.DefaultBranch(gitmsg.ReadWorkspace(workdir)); err != nil {
 			log.Debug("read the default branch", "error", err)
 		}
 		return msg

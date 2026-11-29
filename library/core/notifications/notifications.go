@@ -48,7 +48,7 @@ type Filter struct {
 
 // Provider supplies notifications from a specific source.
 type Provider interface {
-	GetNotifications(workdir string, filter Filter) ([]Notification, error)
+	GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error)
 }
 
 var (
@@ -69,18 +69,19 @@ func RegisterProvider(name string, p Provider) {
 }
 
 // GetAll aggregates notifications from all registered providers, sorted by timestamp descending; a failing provider is skipped.
-func GetAll(workdir string, filter Filter) ([]Notification, error) {
-	all, _ := gather(workdir, filter)
+func GetAll(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	all, _ := gather(ws, filter)
 	return all, nil
 }
 
 // GetAllStrict aggregates like GetAll and also returns the errors of the providers that failed.
-func GetAllStrict(workdir string, filter Filter) ([]Notification, error) {
-	return gather(workdir, filter)
+func GetAllStrict(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	return gather(ws, filter)
 }
 
 // gather reads each provider with no limit, applies the type filter, keeps one event per commit, sorts by time and cuts to the limit; it joins the provider errors.
-func gather(workdir string, filter Filter) ([]Notification, error) {
+func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	workdir := ws.Dir
 	mu.RLock()
 	snapshot := make([]namedProvider, len(providers))
 	copy(snapshot, providers)
@@ -89,7 +90,7 @@ func gather(workdir string, filter Filter) ([]Notification, error) {
 	var all []Notification
 	var failures []error
 	for _, np := range snapshot {
-		items, err := np.provider.GetNotifications(workdir, Filter{UnreadOnly: filter.UnreadOnly})
+		items, err := np.provider.GetNotifications(ws, Filter{UnreadOnly: filter.UnreadOnly})
 		if err != nil {
 			failures = append(failures, fmt.Errorf("provider %s: %w", np.name, err))
 			continue
@@ -110,7 +111,7 @@ func gather(workdir string, filter Filter) ([]Notification, error) {
 		}
 		all = filtered
 	}
-	all = onePerKey(all, gitmsg.ResolveRepoURL(workdir))
+	all = onePerKey(gitmsg.ReadWorkspace(workdir), all)
 
 	sort.SliceStable(all, func(i, j int) bool {
 		return all[i].Timestamp.After(all[j].Timestamp)
@@ -124,7 +125,8 @@ func gather(workdir string, filter Filter) ([]Notification, error) {
 }
 
 // onePerKey keeps one event per commit hash, and per repository for a follow: each other type before an activity row, then the row of the workspace, then the lowest rank, then the first; a condition has no key and stays.
-func onePerKey(items []Notification, workspaceURL string) []Notification {
+func onePerKey(ws gitmsg.Workspace, items []Notification) []Notification {
+	workspaceURL := ws.RepoURL
 	type key struct{ repoURL, hash string }
 	// order puts the row of the workspace before a copy of the commit in a fork, and an activity row after each other type of either.
 	order := func(n Notification) int {
@@ -176,8 +178,8 @@ func typeRank(n Notification) int {
 }
 
 // GetUnreadCount returns the number of unread events and conditions, the same rows as the unread feed.
-func GetUnreadCount(workdir string) (int, error) {
-	items, _ := gather(workdir, Filter{UnreadOnly: true}) // a failing provider is skipped, as in GetAll
+func GetUnreadCount(ws gitmsg.Workspace) (int, error) {
+	items, _ := gather(ws, Filter{UnreadOnly: true}) // a failing provider is skipped, as in GetAll
 	return len(items), nil
 }
 
@@ -192,14 +194,14 @@ func MarkAsUnread(repoURL, hash string) error {
 }
 
 // MarkAllAsRead marks each unread event as read; a condition has no read state.
-func MarkAllAsRead(workdir string) error {
-	items, _ := GetAll(workdir, Filter{UnreadOnly: true}) // GetAll returns no error
+func MarkAllAsRead(ws gitmsg.Workspace) error {
+	items, _ := GetAll(ws, Filter{UnreadOnly: true}) // GetAll returns no error
 	return markRead(events(items))
 }
 
 // MarkAllAsUnread marks each event as unread.
-func MarkAllAsUnread(workdir string) error {
-	items, _ := GetAll(workdir, Filter{}) // GetAll returns no error
+func MarkAllAsUnread(ws gitmsg.Workspace) error {
+	items, _ := GetAll(ws, Filter{}) // GetAll returns no error
 	return markUnread(events(items))
 }
 

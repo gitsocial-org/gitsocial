@@ -184,7 +184,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	}
 
 	if post.HeaderExt == "review" && post.HeaderType == "pull-request" && cardOpts.Workdir != "" {
-		if prRes := review.GetPR(post.ID); prRes.Success && review.IsHeadUnpushed(cardOpts.Workdir, prRes.Data) {
+		if prRes := review.GetPR(post.ID); prRes.Success && review.IsHeadUnpushed(gitmsg.ReadWorkspace(cardOpts.Workdir), prRes.Data) {
 			if card.Header.Badge != "" {
 				card.Header.Badge += " · ⚠ unpushed head"
 			} else {
@@ -333,7 +333,7 @@ func itemToPost(item tuicore.DisplayItem) (social.Post, bool) {
 // makeSearchFunc creates a SearchFunc that wraps core/search.Search.
 func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFunc {
 	return func(workdir, query, scope string, limit, offset int) (tuicore.SearchResult, error) {
-		result, err := search.Search(workdir, search.Params{
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query:  query,
 			Scope:  scope,
 			Limit:  limit,
@@ -344,7 +344,7 @@ func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFun
 		}
 		showEmail := showEmailFn()
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
-		memoInherits := memo.ListInherits(workdir)
+		memoInherits := memo.ListInherits(gitmsg.ReadWorkspace(workdir))
 		items := make([]tuicore.DisplayItem, len(result.Results))
 		for i, si := range result.Results {
 			items[i] = searchItemToDisplayItem(si.Item, userEmail, showEmail, workspaceURL, memoInherits)
@@ -473,7 +473,7 @@ func searchItemToMemoDisplayItem(item search.Item, id, subject, body, workspaceU
 		ID:         id,
 		Repository: item.RepoURL,
 		Branch:     item.Branch,
-		Tier:       memo.TierForRepoURL(item.RepoURL, workspaceURL, memoInherits),
+		Tier:       memo.TierForRepoURL(gitmsg.Workspace{RepoURL: workspaceURL}, item.RepoURL, memoInherits),
 		Author:     resolve.Author{Name: item.AuthorName, Email: item.AuthorEmail},
 		Timestamp:  item.Timestamp,
 		Subject:    subject,
@@ -546,7 +546,7 @@ func parseSearchLabels(labelsStr string) []pm.Label {
 func makeGetNotificationsFunc(userEmail string, showEmailFn func() bool) tuicore.GetNotificationsFunc {
 	return func(workdir string, unreadOnly bool) (tuicore.NotificationsResult, error) {
 		filter := notifications.Filter{UnreadOnly: unreadOnly}
-		all, err := notifications.GetAll(workdir, filter)
+		all, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), filter)
 		if err != nil {
 			return tuicore.NotificationsResult{}, err
 		}
@@ -672,18 +672,18 @@ func makeMarkUnreadFunc() tuicore.MarkUnreadFunc {
 
 // makeMarkAllReadFunc creates a MarkAllReadFunc that wraps notifications.MarkAllAsRead.
 func makeMarkAllReadFunc() tuicore.MarkAllReadFunc {
-	return notifications.MarkAllAsRead
+	return func(workdir string) error { return notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)) }
 }
 
 // makeMarkAllUnreadFunc creates a MarkAllUnreadFunc that wraps notifications.MarkAllAsUnread.
 func makeMarkAllUnreadFunc() tuicore.MarkAllUnreadFunc {
-	return notifications.MarkAllAsUnread
+	return func(workdir string) error { return notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)) }
 }
 
 // makeResolveItemFunc creates a ResolveItemFunc that wraps social.GetPosts.
 func makeResolveItemFunc(userEmail string) tuicore.ResolveItemFunc {
 	return func(workdir, itemID string) (tuicore.DisplayItem, bool) {
-		result := social.GetPosts(workdir, "post:"+itemID, nil)
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+itemID, nil)
 		if result.Success && len(result.Data) > 0 {
 			post := result.Data[0]
 			post.Display.UserEmail = userEmail

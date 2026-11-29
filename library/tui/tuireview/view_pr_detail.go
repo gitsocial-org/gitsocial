@@ -119,8 +119,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			}
 			unpushedCh <- unpushed
 		}()
-		trusted := review.TrustedRepositories(workdir)
-		res := review.GetPRDetail(prID, trusted)
+		res := review.GetPRDetail(gitmsg.ReadWorkspace(workdir), prID)
 		if !res.Success {
 			return prDetailLoadedMsg{}
 		}
@@ -132,7 +131,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			reviewComments map[int][]social.Post
 			prComments     []social.Post
 		)
-		reviewsRes := review.GetFeedbackForPR(pr.Repository, hash, pr.Branch, trusted)
+		reviewsRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), pr.Repository, hash, pr.Branch)
 		if reviewsRes.Success {
 			reviews = reviewsRes.Data
 		}
@@ -430,7 +429,7 @@ func (v *prDetailView) applySuggestion() tea.Cmd {
 	}
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := review.ApplySuggestion(workdir, r)
+		res := review.ApplySuggestion(gitmsg.ReadWorkspace(workdir), r)
 		if !res.Success {
 			return suggestionAppliedMsg{Err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -520,7 +519,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 	workdir, cacheDir, prID := v.workdir, v.cacheDir, pr.ID
 	prCopy := *pr
 	return func() tea.Msg {
-		diffCtx := review.ResolvePRDiff(workdir, cacheDir, &prCopy, "")
+		diffCtx := review.ResolvePRDiff(gitmsg.ReadWorkspace(workdir), cacheDir, &prCopy, "")
 		var diffStats git.DiffStats
 		var commits []git.Commit
 		var behindCount int
@@ -559,7 +558,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res := review.GetVersionAwareReviews(workdir, prID)
+			res := review.GetVersionAwareReviews(gitmsg.ReadWorkspace(workdir), prID)
 			if res.Success {
 				versionReviews = res.Data
 			}
@@ -856,13 +855,13 @@ func (v *prDetailView) doMerge(strategy review.MergeStrategy) tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.MergePR(workdir, prID, strategy)
+		result := review.MergePR(gitmsg.ReadWorkspace(workdir), prID, strategy)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		// Publish the merged base so origin's code agrees with the merged
 		// state on gitmsg/review. Failure is a warning: the merge succeeded.
-		if err := review.PushMergedBase(workdir, result.Data); err != nil {
+		if err := review.PushMergedBase(gitmsg.ReadWorkspace(workdir), result.Data); err != nil {
 			return prUpdatedMsg{PR: result.Data, Warn: fmt.Sprintf("base push failed, push it manually: %s", err)}
 		}
 		return prUpdatedMsg{PR: result.Data}
@@ -874,7 +873,7 @@ func (v *prDetailView) doSync(strategy string) tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.SyncPRBranch(workdir, prID, strategy)
+		result := review.SyncPRBranch(gitmsg.ReadWorkspace(workdir), prID, strategy)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -887,7 +886,7 @@ func (v *prDetailView) doClose() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.ClosePR(workdir, prID)
+		result := review.ClosePR(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -900,7 +899,7 @@ func (v *prDetailView) doAdopt() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.AdoptPR(workdir, prID)
+		result := review.AdoptPR(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -913,7 +912,7 @@ func (v *prDetailView) doMarkReady() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.MarkReady(workdir, prID)
+		result := review.MarkReady(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -926,7 +925,7 @@ func (v *prDetailView) doConvertToDraft() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.ConvertToDraft(workdir, prID)
+		result := review.ConvertToDraft(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -939,7 +938,7 @@ func (v *prDetailView) doUpdateTips() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.UpdatePRTips(workdir, prID)
+		result := review.UpdatePRTips(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -952,7 +951,7 @@ func (v *prDetailView) doRebaseStack() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.RebaseStack(workdir, prID)
+		result := review.RebaseStack(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prStackUpdatedMsg{PRID: prID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -965,7 +964,7 @@ func (v *prDetailView) doSyncStack() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.SyncStackTips(workdir, prID)
+		result := review.SyncStackTips(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prStackUpdatedMsg{PRID: prID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -999,7 +998,7 @@ func (v *prDetailView) tipStaleMarker(side, storedTip string) string {
 	if observedTip == "" || observedTip == storedTip {
 		return ""
 	}
-	if side == "head" && review.IsHeadUnpushed(v.workdir, *v.pr) {
+	if side == "head" && review.IsHeadUnpushed(gitmsg.ReadWorkspace(v.workdir), *v.pr) {
 		repoURL, branch := resolve.BranchTarget(v.pr.Head, v.pr.Repository)
 		if repoURL == v.workspaceURL {
 			return "  " + tuicore.Warning.Render("⚠ tip not on remote — push "+branch)
@@ -1014,7 +1013,7 @@ func (v *prDetailView) doRetract() tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.RetractPR(workdir, prID)
+		result := review.RetractPR(gitmsg.ReadWorkspace(workdir), prID)
 		if !result.Success {
 			return prRetractedMsg{ID: prID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1650,7 +1649,7 @@ func (v *prDetailView) canClose() bool {
 
 // isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks, as review.RegisteredRepository reads it.
 func (v *prDetailView) isLocalPR() bool {
-	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(v.workdir, v.workspaceURL, v.pr.Repository))
+	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(gitmsg.Workspace{Dir: v.workdir, RepoURL: v.workspaceURL}, v.pr.Repository))
 }
 
 // ShowRawView toggles between rendered body and full commit message.

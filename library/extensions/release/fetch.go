@@ -3,6 +3,7 @@ package release
 
 import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // FetchRepository fetches release data from a remote repository.
@@ -10,7 +11,7 @@ func FetchRepository(cacheDir, repoURL, branch string) fetch.Result {
 	if branch == "" {
 		branch = ReleaseBranch
 	}
-	return fetch.FetchRepository(cacheDir, repoURL, branch, "", Processors(), nil)
+	return fetch.FetchRepository(gitmsg.Workspace{}, cacheDir, repoURL, branch, Processors(), nil)
 }
 
 // Processors returns the commit processors for the release extension.

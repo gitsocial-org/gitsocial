@@ -12,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -58,7 +59,7 @@ type mockProvider struct {
 	err           error
 }
 
-func (m *mockProvider) GetNotifications(_ string, _ Filter) ([]Notification, error) {
+func (m *mockProvider) GetNotifications(_ gitmsg.Workspace, _ Filter) ([]Notification, error) {
 	if m.err != nil {
 		return nil, m.err
 	}
@@ -74,7 +75,7 @@ func TestRegisterProvider(t *testing.T) {
 	}
 	RegisterProvider("test", mock)
 
-	items, err := GetAll("", Filter{})
+	items, err := GetAll(gitmsg.Workspace{}, Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -107,7 +108,7 @@ func TestGetAll_aggregatesProviders(t *testing.T) {
 	RegisterProvider("mock1", mock1)
 	RegisterProvider("mock2", mock2)
 
-	items, err := GetAll("", Filter{})
+	items, err := GetAll(gitmsg.Workspace{}, Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -143,7 +144,7 @@ func TestGetAll_withLimit(t *testing.T) {
 	}
 	RegisterProvider("limitmock", mock)
 
-	items, err := GetAll("", Filter{Limit: 2})
+	items, err := GetAll(gitmsg.Workspace{}, Filter{Limit: 2})
 	if err != nil {
 		t.Fatalf("GetAll() error = %v", err)
 	}
@@ -163,7 +164,7 @@ func TestGetAll_continuesOnError(t *testing.T) {
 	RegisterProvider("errprov", errMock)
 	RegisterProvider("goodprov", goodMock)
 
-	items, err := GetAll("", Filter{})
+	items, err := GetAll(gitmsg.Workspace{}, Filter{})
 	if err != nil {
 		t.Fatalf("GetAll() should not return error when provider fails: %v", err)
 	}
@@ -196,8 +197,8 @@ func TestUnreadCount_equalsFeed(t *testing.T) {
 		{RepoURL: repo, Hash: "aaa111222333", Type: "issue-closed", Source: "pm", Timestamp: now},
 		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
 	}})
-	feed, _ := GetAll("", Filter{UnreadOnly: true})
-	count, err := GetUnreadCount("")
+	feed, _ := GetAll(gitmsg.Workspace{}, Filter{UnreadOnly: true})
+	count, err := GetUnreadCount(gitmsg.Workspace{})
 	if err != nil || count != 3 || len(feed) != 3 {
 		t.Errorf("GetUnreadCount() = %d, %v with %d feed rows, want 3 and 3", count, err, len(feed))
 	}
@@ -246,7 +247,7 @@ func TestGather_oneEventPerKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			items, err := GetAll("", tt.filter)
+			items, err := GetAll(gitmsg.Workspace{}, tt.filter)
 			if err != nil {
 				t.Fatalf("GetAll() error = %v", err)
 			}
@@ -264,13 +265,13 @@ func TestGather_oneEventPerKey(t *testing.T) {
 // TestOnePerKey_workspaceRowWins checks that a commit that is in the workspace and in a fork gives the event of the workspace, and that two follows stay.
 func TestOnePerKey_workspaceRowWins(t *testing.T) {
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	got := onePerKey([]Notification{
+	got := onePerKey(gitmsg.Workspace{RepoURL: ws}, []Notification{
 		{RepoURL: fork, Hash: "aaa111222333", Type: "issue-assigned", Source: "pm"},
 		{RepoURL: ws, Hash: "aaa111222333", Type: "mention", Source: "core"},
 		{RepoURL: fork, Hash: "bbb111222333", Type: "mention", Source: "core"},
 		{RepoURL: ws, Hash: "follow", Type: "follow", Source: "social"},
 		{RepoURL: fork, Hash: "follow", Type: "follow", Source: "social"},
-	}, ws)
+	})
 	want := []string{ws + " mention", fork + " mention", ws + " follow", fork + " follow"}
 	keys := make([]string, len(got))
 	for i, n := range got {
@@ -284,7 +285,7 @@ func TestOnePerKey_workspaceRowWins(t *testing.T) {
 // TestOnePerKey_activityRanksLast checks that a commit with a type of the default level keeps that type, also when only a fork row has it.
 func TestOnePerKey_activityRanksLast(t *testing.T) {
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	got := onePerKey([]Notification{
+	got := onePerKey(gitmsg.Workspace{RepoURL: ws}, []Notification{
 		{RepoURL: ws, Hash: "aaa111222333", Type: "activity", Source: "social"},
 		{RepoURL: ws, Hash: "aaa111222333", Type: "edit", Source: "core"},
 		{RepoURL: ws, Hash: "bbb111222333", Type: "activity", Source: "social"},
@@ -292,7 +293,7 @@ func TestOnePerKey_activityRanksLast(t *testing.T) {
 		{RepoURL: ws, Hash: "ccc111222333", Type: "comment", Source: "social"},
 		{RepoURL: ws, Hash: "ccc111222333", Type: "activity", Source: "social"},
 		{RepoURL: ws, Hash: "ddd111222333", Type: "activity", Source: "social"},
-	}, ws)
+	})
 	want := []string{ws + " edit", fork + " fork-issue", ws + " comment", ws + " activity"}
 	keys := make([]string, len(got))
 	for i, n := range got {
@@ -341,13 +342,13 @@ func TestCondition_noState(t *testing.T) {
 		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
 		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
 	}})
-	if items, _ := GetAll("", Filter{}); len(items) != 5 {
+	if items, _ := GetAll(gitmsg.Workspace{}, Filter{}); len(items) != 5 {
 		t.Fatalf("GetAll() = %d rows, want the event and the 4 conditions", len(items))
 	}
-	if err := MarkAllAsRead(""); err != nil {
+	if err := MarkAllAsRead(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("MarkAllAsRead() error = %v", err)
 	}
-	items, _ := GetAll("", Filter{})
+	items, _ := GetAll(gitmsg.Workspace{}, Filter{})
 	if claimed, err := Claim(items); err != nil || len(claimed) != 0 {
 		t.Errorf("Claim() = %d, %v, want 0: the event is read and a condition is never claimed", len(claimed), err)
 	}
@@ -423,7 +424,7 @@ func TestMarkAllAsRead_empty(t *testing.T) {
 	resetProviders(t)
 	mock := &mockProvider{notifications: nil}
 	RegisterProvider("emptymock", mock)
-	err := MarkAllAsRead("")
+	err := MarkAllAsRead(gitmsg.Workspace{})
 	if err != nil {
 		t.Fatalf("MarkAllAsRead() with no notifications error = %v", err)
 	}
@@ -440,7 +441,7 @@ func TestMarkAllAsRead_withItems(t *testing.T) {
 		},
 	}
 	RegisterProvider("readmock", mock)
-	if err := MarkAllAsRead(""); err != nil {
+	if err := MarkAllAsRead(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("MarkAllAsRead() error = %v", err)
 	}
 	count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -461,7 +462,7 @@ func TestMarkAllAsUnread_empty(t *testing.T) {
 	resetProviders(t)
 	mock := &mockProvider{notifications: nil}
 	RegisterProvider("emptymock", mock)
-	err := MarkAllAsUnread("")
+	err := MarkAllAsUnread(gitmsg.Workspace{})
 	if err != nil {
 		t.Fatalf("MarkAllAsUnread() with no notifications error = %v", err)
 	}
@@ -477,7 +478,7 @@ func TestMarkAllAsUnread_withItems(t *testing.T) {
 	RegisterProvider("unreadmock", mock)
 	_ = MarkAsRead(n1.RepoURL, n1.Hash)
 	_ = MarkAsRead(n2.RepoURL, n2.Hash)
-	if err := MarkAllAsUnread(""); err != nil {
+	if err := MarkAllAsUnread(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("MarkAllAsUnread() error = %v", err)
 	}
 	count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -601,7 +602,7 @@ func TestMentionProvider_GetNotifications(t *testing.T) {
 	seedMentionData(t, "bbb111222333", "Carol", "carol@example.com", now.Add(-time.Hour))
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -623,7 +624,7 @@ func TestMentionProvider_GetNotifications_excludesSelf(t *testing.T) {
 	seedMentionData(t, "self12345678", "Alice", "alice@example.com", now)
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -641,7 +642,7 @@ func TestMentionProvider_GetNotifications_unreadOnly(t *testing.T) {
 	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{UnreadOnly: true})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{UnreadOnly: true})
 	if err != nil {
 		t.Fatalf("GetNotifications(UnreadOnly) error = %v", err)
 	}
@@ -662,7 +663,7 @@ func TestMentionProvider_GetNotifications_withLimit(t *testing.T) {
 	seedMentionData(t, "ccc111222333", "Dan", "dan@example.com", now.Add(-2*time.Hour))
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{Limit: 2})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{Limit: 2})
 	if err != nil {
 		t.Fatalf("GetNotifications(Limit) error = %v", err)
 	}
@@ -679,7 +680,7 @@ func TestMentionProvider_GetNotifications_isReadFlag(t *testing.T) {
 	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -703,7 +704,7 @@ func TestMentionProvider_GetNotifications_emptyEmail(t *testing.T) {
 	}
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(dir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(dir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -721,7 +722,7 @@ func TestMentionProvider_GetUnreadCount(t *testing.T) {
 	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
@@ -744,14 +745,14 @@ func TestMentionProvider_excludesStaleCommit(t *testing.T) {
 		t.Fatalf("mark stale: %v", err)
 	}
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
 	if len(items) != 1 || items[0].Actor.Email != "carol@example.com" {
 		t.Errorf("notifications = %+v, want the one from the live commit", items)
 	}
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
@@ -772,7 +773,7 @@ func TestMentionProvider_GetUnreadCount_emptyEmail(t *testing.T) {
 	}
 
 	p := &mentionProvider{}
-	count, err := unreadOf(p, dir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(dir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}
@@ -790,7 +791,7 @@ func TestMentionProvider_GetNotifications_queryError(t *testing.T) {
 	})
 
 	p := &mentionProvider{}
-	_, err := p.GetNotifications(workdir, Filter{})
+	_, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err == nil {
 		t.Fatal("expected error when core_mentions table is dropped")
 	}
@@ -805,7 +806,7 @@ func TestMentionProvider_GetUnreadCount_queryError(t *testing.T) {
 	})
 
 	p := &mentionProvider{}
-	_, err := unreadOf(p, workdir)
+	_, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err == nil {
 		t.Fatal("expected error when core_mentions table is dropped")
 	}
@@ -826,7 +827,7 @@ func TestMarkAllAsRead_dbError(t *testing.T) {
 		return nil
 	})
 
-	err := MarkAllAsRead("")
+	err := MarkAllAsRead(gitmsg.Workspace{})
 	if err == nil {
 		t.Fatal("expected error when core_notification_state table is dropped")
 	}
@@ -847,7 +848,7 @@ func TestMarkAllAsUnread_dbError(t *testing.T) {
 		return nil
 	})
 
-	err := MarkAllAsUnread("")
+	err := MarkAllAsUnread(gitmsg.Workspace{})
 	if err == nil {
 		t.Fatal("expected error when core_notification_state table is dropped")
 	}
@@ -871,7 +872,7 @@ func TestMentionProvider_GetNotifications_invalidTimestamp(t *testing.T) {
 	}
 
 	p := &mentionProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -952,7 +953,7 @@ func stateCounts(t *testing.T) (rows, read int) {
 }
 
 // unreadOf returns the number of unread notifications of one provider.
-func unreadOf(p Provider, workdir string) (int, error) {
-	items, err := p.GetNotifications(workdir, Filter{UnreadOnly: true})
+func unreadOf(p Provider, ws gitmsg.Workspace) (int, error) {
+	items, err := p.GetNotifications(ws, Filter{UnreadOnly: true})
 	return len(items), err
 }

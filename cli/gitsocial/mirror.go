@@ -20,6 +20,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
@@ -520,9 +521,9 @@ func mirrorFetch(cmd *cobra.Command, cfg *Config, f *mirrorFlags, fetchOrigin bo
 	}
 	if fetchOrigin {
 		opts := &fetch.Options{FetchAllBranches: !f.defaultBranchOnly}
-		client.SyncWorkspaceOrigin(cfg.WorkDir, opts)
+		client.SyncWorkspaceOrigin(gitmsg.ReadWorkspace(cfg.WorkDir), opts)
 	}
-	if _, err := client.SyncWorkspaceLocal(cfg.WorkDir); err != nil {
+	if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: workspace sync: %v\n", err)
 	}
 }
@@ -601,7 +602,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		return importpkg.Stats{}, err
 	}
 	if len(mapping.Items) == 0 {
-		importpkg.RebuildMapping(cfg.WorkDir, mapping)
+		importpkg.RebuildMapping(gitmsg.ReadWorkspace(cfg.WorkDir), mapping)
 	}
 	mapped := importpkg.CountMapped(mapping, counts)
 	if !cfg.JSONOutput {
@@ -614,7 +615,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		spinner.Start()
 	}
 	stats, err := importpkg.Run(adapter, importpkg.Options{
-		WorkDir:    cfg.WorkDir,
+		Workspace:  gitmsg.ReadWorkspace(cfg.WorkDir),
 		RepoURL:    repoURL,
 		CacheDir:   cfg.CacheDir,
 		Extensions: []string{"pm", "release", "review", "social"},
@@ -793,7 +794,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 		if !cfg.JSONOutput {
 			fmt.Fprintf(cmd.OutOrStdout(), "Pushing to %s (%s) ...\n", t.name, t.url)
 		}
-		result, err := client.Push(cfg.WorkDir, t.name, opts, onBranch, siteProgress)
+		result, err := client.Push(gitmsg.ReadWorkspace(cfg.WorkDir), t.name, opts, onBranch, siteProgress)
 		if err != nil {
 			failed = true
 			fmt.Fprintf(cmd.ErrOrStderr(), "error: push to %s: %v\n", t.name, err)
@@ -828,7 +829,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 // state is the one the run actually left behind.
 func drainMirrorSitePages(cfg *Config, remote string, progress objstore.Progress) (bool, error) {
 	for pass := 0; pass < mirrorSitePassCap; pass++ {
-		result, err := client.Push(cfg.WorkDir, remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir}, nil, progress)
+		result, err := client.Push(gitmsg.ReadWorkspace(cfg.WorkDir), remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir}, nil, progress)
 		if err != nil {
 			return false, err
 		}

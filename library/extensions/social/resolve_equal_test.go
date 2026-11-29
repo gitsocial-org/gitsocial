@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -110,7 +111,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 		if inThread[i] {
 			continue
 		}
-		thread := getThreadPosts(t.TempDir(), root, "")
+		thread := getThreadPosts(gitmsg.Workspace{Dir: t.TempDir()}, root)
 		if !thread.Success {
 			t.Fatalf("getThreadPosts(%s) failed: %s", hash, thread.Error.Message)
 		}
@@ -131,7 +132,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 		}
 	}
 	s.Counts = readEqualCounts(t, repo, hashes, branches)
-	items, err := getTimeline(nil, repo, repo, nil, 0, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: repo}, nil, repo, 0, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}

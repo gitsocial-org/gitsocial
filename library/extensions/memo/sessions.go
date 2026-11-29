@@ -48,19 +48,19 @@ type SessionMemoSummary struct {
 }
 
 // InitSession creates (or resumes) the session bare repo for the given id.
-// When id is empty it is resolved via env/setting/auto-gen. workspaceURL,
-// when non-empty, is recorded so subsequent ListSessions(workspaceURL)
+// When id is empty it is resolved via env/setting/auto-gen. The identity of
+// the workspace, when non-empty, is recorded so subsequent ListSessions
 // calls can scope to this workspace. Returns the resolved id.
-func InitSession(id, workspaceURL string) Result[string] {
-	_, resolved, err := EnsureSessionRepo(id, workspaceURL)
+func InitSession(ws gitmsg.Workspace, id string) Result[string] {
+	_, resolved, err := EnsureSessionRepo(ws, id)
 	if err != nil {
 		return result.Err[string]("SESSION_INIT_FAILED", err.Error())
 	}
 	return result.Ok(resolved)
 }
 
-// ListSessions returns the session repos of workspaceURL, or every session for "", each synced to the cache before its stats are read on the UTC date today.
-func ListSessions(workspaceURL, today string) Result[[]SessionInfo] {
+// ListSessions returns the session repos of the workspace, or every session for an empty identity, each synced to the cache before its stats are read on the date of the workspace.
+func ListSessions(ws gitmsg.Workspace) Result[[]SessionInfo] {
 	dir, err := SessionDir()
 	if err != nil {
 		return result.Err[[]SessionInfo]("SESSION_DIR_FAILED", err.Error())
@@ -68,10 +68,10 @@ func ListSessions(workspaceURL, today string) Result[[]SessionInfo] {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return result.Ok([]SessionInfo{})
 	}
-	paths := listSessionReposForWorkspace(workspaceURL)
+	paths := listSessionReposForWorkspace(ws)
 	sessions := make([]SessionInfo, 0, len(paths))
 	for _, path := range paths {
-		count, recents := sessionStats(path, today)
+		count, recents := sessionStats(ws, path)
 		sessions = append(sessions, SessionInfo{
 			ID:          filepath.Base(path),
 			Path:        path,
@@ -115,7 +115,7 @@ func GCSession(id string) Result[bool] {
 // Cache rows for each deleted session are removed alongside the bare repo.
 // Returns the ids deleted.
 func GCSessionsOlderThan(d time.Duration) Result[[]string] {
-	listed := ListSessions("", "")
+	listed := ListSessions(gitmsg.Workspace{})
 	if !listed.Success {
 		return result.ErrFrom[[]string](listed.Error)
 	}
@@ -222,15 +222,15 @@ func fetchBareRepoMemos(path, notFoundCode, notFoundMsg string) Result[bool] {
 // (up to 3) active memos for a session bare repo. Syncs the repo into the
 // cache first so the stats reflect what `memo list` would show.
 // Best-effort: errors result in a zero count and empty summaries.
-func sessionStats(path, today string) (int, []SessionMemoSummary) {
+func sessionStats(ws gitmsg.Workspace, path string) (int, []SessionMemoSummary) {
+	today := ws.Today
 	if err := SyncTierRepoToCache(path); err != nil {
 		return 0, nil
 	}
 	repoURL := LocalRepoURL(path)
-	items, err := GetMemoItems(MemoQuery{
+	items, err := GetMemoItems(gitmsg.Workspace{Today: today}, MemoQuery{
 		RepoURL: repoURL,
 		Branch:  MemoBranch,
-		Today:   today,
 	})
 	if err != nil {
 		return 0, nil

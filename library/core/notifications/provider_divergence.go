@@ -30,7 +30,8 @@ type DivergenceNotification struct {
 }
 
 // GetNotifications returns one entry per diverged gitmsg branch.
-func (p *divergenceProvider) GetNotifications(workdir string, _ Filter) ([]Notification, error) {
+func (p *divergenceProvider) GetNotifications(ws gitmsg.Workspace, _ Filter) ([]Notification, error) {
+	workdir := ws.Dir
 	if workdir == "" {
 		return nil, nil
 	}

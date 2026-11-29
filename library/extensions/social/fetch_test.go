@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -35,7 +36,7 @@ func TestSocialHooks_returnsSlice(t *testing.T) {
 
 func TestCheckIfRepoFollowsWorkspace_emptyWorkspace(t *testing.T) {
 	// Should return immediately when workspaceURL is empty
-	checkIfRepoFollowsWorkspace("/nonexistent", "https://github.com/a/b", "main", "")
+	checkIfRepoFollowsWorkspace(gitmsg.Workspace{}, "/nonexistent", "https://github.com/a/b", "main")
 }
 
 func TestSyncListToCache(t *testing.T) {
@@ -47,7 +48,7 @@ func TestSyncListToCache(t *testing.T) {
 		Repositories: []string{"https://github.com/a/b#branch:main"},
 	}
 	// syncListToCache logs warnings but doesn't fail
-	syncListToCache(list, "/tmp/test")
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), list)
 }
 
 func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
@@ -169,7 +170,7 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 
 func TestCheckIfRepoFollowsWorkspace_noLists(t *testing.T) {
 	// Non-existent storage dir - should not panic
-	checkIfRepoFollowsWorkspace("/nonexistent/path", "https://github.com/a/b", "main", "https://github.com/workspace")
+	checkIfRepoFollowsWorkspace(gitmsg.Workspace{RepoURL: "https://github.com/workspace"}, "/nonexistent/path", "https://github.com/a/b", "main")
 }
 
 func TestSyncListToCache_multipleRepos(t *testing.T) {
@@ -183,10 +184,10 @@ func TestSyncListToCache_multipleRepos(t *testing.T) {
 			"https://github.com/c/d#branch:dev",
 		},
 	}
-	syncListToCache(list, "/tmp/multi")
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), list)
 }
 
 func TestCacheExternalRepoLists_noLists(t *testing.T) {
 	// Non-existent storage dir - should not panic
-	cacheExternalRepoLists("/nonexistent/path", "https://github.com/a/b", "", "")
+	cacheExternalRepoLists(gitmsg.Workspace{}, "/nonexistent/path", "https://github.com/a/b", "")
 }

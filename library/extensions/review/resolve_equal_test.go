@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -54,13 +55,13 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	keys := make([]PRKey, 0, len(res.Data))
 	for _, pr := range res.Data {
 		hash := extractRefHash(pr.ID)
-		detail := GetPRDetail(pr.ID, trusted)
+		detail := GetPRDetail(trustedWorkspace(trusted), pr.ID)
 		if !detail.Success {
 			t.Fatalf("GetPRDetail(%s) failed: %s", pr.ID, detail.Error.Message)
 		}
 		got := equalPR{State: string(pr.State), Draft: fmt.Sprint(pr.IsDraft), Feedback: []string{}, Summary: detail.Data.ReviewSummary,
 			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), repo), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), repo)}
-		feedback := GetFeedbackForPR(pr.Repository, hash, pr.Branch, trusted)
+		feedback := GetFeedbackForPR(trustedWorkspace(trusted), pr.Repository, hash, pr.Branch)
 		if !feedback.Success {
 			t.Fatalf("GetFeedbackForPR(%s) failed: %s", hash, feedback.Error.Message)
 		}
@@ -71,7 +72,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 		out[hash] = got
 		keys = append(keys, PRKey{RepoURL: pr.Repository, Hash: hash, Branch: pr.Branch, Reviewers: pr.Reviewers})
 	}
-	for hash, s := range GetBatchReviewSummaries(keys, trusted) {
+	for hash, s := range GetBatchReviewSummaries(trustedWorkspace(trusted), keys) {
 		if s != out[hash].Summary {
 			t.Errorf("the batch summary of %s is %+v, the detail summary %+v", hash, s, out[hash].Summary)
 		}
@@ -221,7 +222,7 @@ func cacheEqualsMembership(t *testing.T) {
 					t.Fatalf("ProcessCommits() error = %v", err)
 				}
 			}
-			res := GetPullRequestsWithForks(workspace, ReviewBranch, []string{fork}, nil, "", 0)
+			res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: workspace, Forks: []string{fork}}, ReviewBranch, nil, "", 0)
 			if !res.Success {
 				t.Fatalf("GetPullRequestsWithForks() failed: %s", res.Error.Message)
 			}

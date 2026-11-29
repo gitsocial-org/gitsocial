@@ -33,11 +33,11 @@ func blockDeclinesNamespace(t *testing.T, dir string) {
 // openIssueProposal files an issue on bob and has alice close it from her own repo, returning the issue and proposal refs.
 func openIssueProposal(t *testing.T, bob, alice string) (string, string) {
 	t.Helper()
-	created := pm.CreateIssue(bob, "Crash on startup", "Segfaults on empty config", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash on startup", "Segfaults on empty config", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
-	if res := pm.CloseIssue(alice, created.Data.ID); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	return created.Data.ID, crossRepoProposal(t, created.Data.ID)
@@ -52,10 +52,10 @@ func TestApply_lookupFailed(t *testing.T) {
 	_, proposalRef := openIssueProposal(t, bob, alice)
 	cache.Reset()
 
-	if out := applyProposal(bob, proposalRef); out.Success || out.Error.Code != "LOOKUP_FAILED" {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); out.Success || out.Error.Code != "LOOKUP_FAILED" {
 		t.Errorf("applyProposal() over a closed cache = %+v, want LOOKUP_FAILED", out)
 	}
-	if out := Decline(bob, proposalRef); out.Success || out.Error.Code != "LOOKUP_FAILED" {
+	if out := Decline(gitmsg.ReadWorkspace(bob), proposalRef); out.Success || out.Error.Code != "LOOKUP_FAILED" {
 		t.Errorf("Decline() over a closed cache = %+v, want LOOKUP_FAILED", out)
 	}
 }
@@ -65,21 +65,21 @@ func TestApply_notAProposal(t *testing.T) {
 	setupCache(t)
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 
-	created := pm.CreateIssue(bob, "Crash", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
 
-	if out := applyProposal(bob, issueRef); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), issueRef); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
 		t.Errorf("applyProposal() on a canonical = %+v, want NOT_A_PROPOSAL", out)
 	}
-	if out := Decline(bob, issueRef); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
+	if out := Decline(gitmsg.ReadWorkspace(bob), issueRef); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
 		t.Errorf("Decline() on a canonical = %+v, want NOT_A_PROPOSAL", out)
 	}
 
 	// Bob's own close is a same-repo edit, which needs no acceptance.
-	if res := pm.CloseIssue(bob, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(bob), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	latest, err := cache.GetLatestVersion(protocol.NormalizeURL(protocol.ParseRef(issueRef).Repository),
@@ -88,10 +88,10 @@ func TestApply_notAProposal(t *testing.T) {
 		t.Fatalf("GetLatestVersion: %+v err=%v", latest, err)
 	}
 	sameRepoEdit := protocol.CreateRef(protocol.RefTypeCommit, latest.Hash, latest.RepoURL, latest.Branch)
-	if out := applyProposal(bob, sameRepoEdit); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), sameRepoEdit); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
 		t.Errorf("applyProposal() on a same-repo edit = %+v, want NOT_A_PROPOSAL", out)
 	}
-	if out := Decline(bob, sameRepoEdit); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
+	if out := Decline(gitmsg.ReadWorkspace(bob), sameRepoEdit); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
 		t.Errorf("Decline() on a same-repo edit = %+v, want NOT_A_PROPOSAL", out)
 	}
 }
@@ -103,15 +103,15 @@ func TestApply_canonicalRetracted(t *testing.T) {
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
 	issueRef, proposalRef := openIssueProposal(t, bob, alice)
-	if res := pm.RetractIssue(bob, issueRef); !res.Success {
+	if res := pm.RetractIssue(gitmsg.ReadWorkspace(bob), issueRef); !res.Success {
 		t.Fatalf("RetractIssue: %s", res.Error.Message)
 	}
 	// RetractIssue only writes the commit; the workspace sync caches it.
-	if _, err := fetch.SyncWorkspaceLocal(bob, []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch}); err != nil {
+	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(bob), []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch}); err != nil {
 		t.Fatalf("SyncWorkspaceLocal: %v", err)
 	}
 
-	out := applyProposal(bob, proposalRef)
+	out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef)
 	if out.Success || out.Error.Code != "CANONICAL_RETRACTED" {
 		t.Errorf("applyProposal() on a retracted canonical = %+v, want CANONICAL_RETRACTED", out)
 	}
@@ -124,30 +124,30 @@ func TestApply_noDelta(t *testing.T) {
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
 	t.Run("issue re-stated with its own subject", func(t *testing.T) {
-		created := pm.CreateIssue(bob, "Crash", "body", pm.CreateIssueOptions{})
+		created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "body", pm.CreateIssueOptions{})
 		if !created.Success {
 			t.Fatalf("CreateIssue: %s", created.Error.Message)
 		}
 		same := "Crash"
-		if res := pm.UpdateIssue(alice, created.Data.ID, pm.UpdateIssueOptions{Subject: &same}); !res.Success {
+		if res := pm.UpdateIssue(gitmsg.ReadWorkspace(alice), created.Data.ID, pm.UpdateIssueOptions{Subject: &same}); !res.Success {
 			t.Fatalf("UpdateIssue: %s", res.Error.Message)
 		}
-		out := applyProposal(bob, crossRepoProposal(t, created.Data.ID))
+		out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, created.Data.ID))
 		if out.Success || out.Error.Code != "NO_DELTA" {
 			t.Errorf("applyProposal() on an issue proposal with no delta = %+v, want NO_DELTA", out)
 		}
 	})
 
 	t.Run("pull request re-stated with its own title", func(t *testing.T) {
-		created := review.CreatePR(bob, "Old title", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+		created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Old title", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
 		if !created.Success {
 			t.Fatalf("CreatePR: %s", created.Error.Message)
 		}
 		same := "Old title"
-		if res := review.UpdatePR(alice, created.Data.ID, review.UpdatePROptions{Subject: &same}); !res.Success {
+		if res := review.UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, review.UpdatePROptions{Subject: &same}); !res.Success {
 			t.Fatalf("UpdatePR: %s", res.Error.Message)
 		}
-		out := applyProposal(bob, crossRepoProposal(t, created.Data.ID))
+		out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, created.Data.ID))
 		if out.Success || out.Error.Code != "NO_DELTA" {
 			t.Errorf("applyProposal() on a PR proposal with no delta = %+v, want NO_DELTA", out)
 		}
@@ -160,11 +160,11 @@ func TestApply_unsupportedType(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	pr := review.CreatePR(bob, "Fix the parser", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+	pr := review.CreatePR(gitmsg.ReadWorkspace(bob), "Fix the parser", "", review.CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
 	if !pr.Success {
 		t.Fatalf("CreatePR: %s", pr.Error.Message)
 	}
-	feedback := review.CreateFeedback(bob, "This branch is wrong", review.CreateFeedbackOptions{
+	feedback := review.CreateFeedback(gitmsg.ReadWorkspace(bob), "This branch is wrong", review.CreateFeedbackOptions{
 		PullRequest: pr.Data.ID,
 		ReviewState: review.ReviewStateChangesRequested,
 	})
@@ -173,11 +173,11 @@ func TestApply_unsupportedType(t *testing.T) {
 	}
 
 	revised := "This branch reads better now"
-	if res := review.UpdateFeedback(alice, feedback.Data.ID, review.UpdateFeedbackOptions{Content: &revised}); !res.Success {
+	if res := review.UpdateFeedback(gitmsg.ReadWorkspace(alice), feedback.Data.ID, review.UpdateFeedbackOptions{Content: &revised}); !res.Success {
 		t.Fatalf("UpdateFeedback: %s", res.Error.Message)
 	}
 
-	out := applyProposal(bob, crossRepoProposal(t, feedback.Data.ID))
+	out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, feedback.Data.ID))
 	if out.Success || out.Error.Code != "UNSUPPORTED_TYPE" {
 		t.Errorf("applyProposal() on a feedback proposal = %+v, want UNSUPPORTED_TYPE", out)
 	}
@@ -189,7 +189,7 @@ func TestApply_unsupportedExt(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	post := social.CreatePost(bob, "Shipping today", nil)
+	post := social.CreatePost(gitmsg.ReadWorkspace(bob), "Shipping today", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost: %s", post.Error.Message)
 	}
@@ -201,11 +201,11 @@ func TestApply_unsupportedExt(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, "social"), proposal); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	if _, err := fetch.SyncWorkspaceLocal(alice, []fetch.WorkspaceSyncFunc{social.SyncWorkspaceBatch}); err != nil {
+	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{social.SyncWorkspaceBatch}); err != nil {
 		t.Fatalf("SyncWorkspaceLocal: %v", err)
 	}
 
-	out := applyProposal(bob, crossRepoProposal(t, post.Data.ID))
+	out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, post.Data.ID))
 	if out.Success || out.Error.Code != "UNSUPPORTED_EXT" {
 		t.Errorf("applyProposal() on a social proposal = %+v, want UNSUPPORTED_EXT", out)
 	}
@@ -221,7 +221,7 @@ func TestDecline_declineFailed(t *testing.T) {
 	issueRef, proposalRef := openIssueProposal(t, bob, alice)
 	blockDeclinesNamespace(t, bob)
 
-	out := Decline(bob, proposalRef)
+	out := Decline(gitmsg.ReadWorkspace(bob), proposalRef)
 	if out.Success || out.Error.Code != "DECLINE_FAILED" {
 		t.Errorf("Decline() with the marker namespace blocked = %+v, want DECLINE_FAILED", out)
 	}

@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // ApplySuggestion applies a suggestion to the working tree without committing.
-func ApplySuggestion(workdir string, feedback Feedback) Result[string] {
+func ApplySuggestion(ws gitmsg.Workspace, feedback Feedback) Result[string] {
+	workdir := ws.Dir
 	if !feedback.Suggestion {
 		return result.Err[string]("NOT_SUGGESTION", "feedback is not a suggestion")
 	}

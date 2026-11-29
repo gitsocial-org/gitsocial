@@ -51,8 +51,7 @@ For extension-specific options, use the extension's fetch command directly:
 
 			if len(args) == 1 {
 				repoURL := args[0]
-				workspaceURL := gitmsg.ResolveRepoURL(cfg.WorkDir)
-				result := client.FetchRepository(cfg.CacheDir, repoURL, "", workspaceURL)
+				result := client.FetchRepository(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, repoURL, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -63,7 +62,7 @@ For extension-specific options, use the extension's fetch command directly:
 					}
 				} else {
 					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", repoURL, result.Data.Items)
-					printUnread(cmd.OutOrStdout(), client.Deliver(cfg.WorkDir, cfg.CacheDir, "", true))
+					printUnread(cmd.OutOrStdout(), client.Deliver(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, "", true))
 				}
 				return nil
 			}
@@ -103,7 +102,7 @@ For extension-specific options, use the extension's fetch command directly:
 				if len(stats.Errors) > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed: %d repositories\n", len(stats.Errors))
 				}
-				printUnread(cmd.OutOrStdout(), client.Deliver(cfg.WorkDir, cfg.CacheDir, "", true))
+				printUnread(cmd.OutOrStdout(), client.Deliver(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, "", true))
 			}
 			return nil
 		},
@@ -168,7 +167,7 @@ func resolveWorkspaceMode(cmd *cobra.Command, workdir string, jsonOutput, assume
 // runFullFetch fetches the subscribed repos, the registered forks and the workspace.
 func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, assumeYes, allBranches bool) (fetch.Result, fetch.Stats) {
 	opts.FetchAllBranches = resolveWorkspaceMode(cmd, cfg.WorkDir, cfg.JSONOutput, assumeYes, allBranches)
-	return client.Fetch(cfg.WorkDir, cfg.CacheDir, opts)
+	return client.Fetch(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, opts)
 }
 
 // printUnread writes the unread notification count to out when it is not zero.

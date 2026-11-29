@@ -27,7 +27,8 @@ type CreateFeedbackOptions struct {
 }
 
 // CreateFeedback creates a new feedback item on the review branch.
-func CreateFeedback(workdir, content string, opts CreateFeedbackOptions) Result[Feedback] {
+func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions) Result[Feedback] {
+	workdir := ws.Dir
 	branch := gitmsg.GetExtBranch(workdir, "review")
 	// Validate: must have code-location fields OR review-state
 	hasLocation := opts.File != "" || opts.Commit != "" || opts.OldLine > 0 || opts.NewLine > 0
@@ -52,7 +53,7 @@ func CreateFeedback(workdir, content string, opts CreateFeedbackOptions) Result[
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
@@ -81,7 +82,8 @@ type UpdateFeedbackOptions struct {
 }
 
 // UpdateFeedback edits an existing feedback item using core versioning.
-func UpdateFeedback(workdir, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
+func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetReviewItemByRef(feedbackRef, repoURL)
 	if err != nil {
@@ -121,7 +123,7 @@ func UpdateFeedback(workdir, feedbackRef string, opts UpdateFeedbackOptions) Res
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReviewFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
@@ -133,7 +135,8 @@ func UpdateFeedback(workdir, feedbackRef string, opts UpdateFeedbackOptions) Res
 }
 
 // RetractFeedback marks a feedback item as retracted.
-func RetractFeedback(workdir, feedbackRef string) Result[bool] {
+func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetReviewItemByRef(feedbackRef, repoURL)
 	if err != nil {
@@ -152,28 +155,30 @@ func RetractFeedback(workdir, feedbackRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
 }
 
 // TrustedRepositories returns the repositories that resolve.CanReview trusts for the workspace: its own repository and each registered fork (GITMSG.md 3.1).
-func TrustedRepositories(workdir string) []string {
+func TrustedRepositories(ws gitmsg.Workspace) []string {
+	workdir := ws.Dir
 	return append([]string{gitmsg.ResolveRepoURL(workdir)}, gitmsg.GetForks(workdir)...)
 }
 
 // GetReviewSummary computes the aggregate review state for a pull request, with the verdicts of the feedback that resolve.CanReview admits for the trusted repositories.
-func GetReviewSummary(prRepoURL, prHash, prBranch string, reviewers, trusted []string) ReviewSummary {
-	res := GetFeedbackForPR(prRepoURL, prHash, prBranch, trusted)
+func GetReviewSummary(ws gitmsg.Workspace, prRepoURL, prHash, prBranch string, reviewers []string) ReviewSummary {
+	res := GetFeedbackForPR(ws, prRepoURL, prHash, prBranch)
 	if !res.Success {
 		return ReviewSummary{}
 	}
-	return ComputeReviewSummary(res.Data, prRepoURL, reviewers, trusted)
+	return ComputeReviewSummary(ws, res.Data, prRepoURL, reviewers)
 }
 
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
-func feedbackVerdict(f Feedback, prRepo string, trusted []string) resolve.Verdict {
+func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Verdict {
+	trusted := append([]string{ws.RepoURL}, ws.Forks...)
 	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: extractHashFromID(f.ID)}
 	if !resolve.CanReview(f.Repository, prRepo, trusted) {
 		v.State = ""
@@ -182,10 +187,10 @@ func feedbackVerdict(f Feedback, prRepo string, trusted []string) resolve.Verdic
 }
 
 // ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice of a pull request of prRepo through resolve.ReviewSummary.
-func ComputeReviewSummary(feedback []Feedback, prRepo string, reviewers, trusted []string) ReviewSummary {
+func ComputeReviewSummary(ws gitmsg.Workspace, feedback []Feedback, prRepo string, reviewers []string) ReviewSummary {
 	verdicts := make([]resolve.Verdict, len(feedback))
 	for i, f := range feedback {
-		verdicts[i] = feedbackVerdict(f, prRepo, trusted)
+		verdicts[i] = feedbackVerdict(ws, f, prRepo)
 	}
 	s := resolve.ReviewSummary(verdicts, reviewers)
 	return ReviewSummary{Approved: s.Approved, ChangesRequested: s.ChangesRequested, Pending: s.Pending, IsBlocked: s.IsBlocked, IsApproved: s.IsApproved}
@@ -200,7 +205,7 @@ type PRKey struct {
 }
 
 // GetBatchReviewSummaries computes the review summaries of several pull requests in one query, with the feedback that GetFeedbackForPR selects; each row of a feedback is a verdict when resolve.CanReview admits its repository.
-func GetBatchReviewSummaries(keys []PRKey, trusted []string) map[string]ReviewSummary {
+func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]ReviewSummary {
 	result := make(map[string]ReviewSummary, len(keys))
 	if len(keys) == 0 {
 		return result
@@ -240,7 +245,7 @@ func GetBatchReviewSummaries(keys []PRKey, trusted []string) map[string]ReviewSu
 		return result
 	}
 	for _, k := range keys {
-		result[k.Hash] = ComputeReviewSummary(byPR[k.Hash], k.RepoURL, k.Reviewers, trusted)
+		result[k.Hash] = ComputeReviewSummary(ws, byPR[k.Hash], k.RepoURL, k.Reviewers)
 	}
 	return result
 }

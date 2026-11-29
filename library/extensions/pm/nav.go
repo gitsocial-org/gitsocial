@@ -1,10 +1,13 @@
 // nav.go - Navigation registry items and view metadata for PM extension
 package pm
 
-import "github.com/gitsocial-org/gitsocial/library/tui/tuinav"
+import (
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/tui/tuinav"
+)
 
 // RegisterNavItems registers PM extension navigation items.
-func RegisterNavItems(r *tuinav.NavRegistry, workdir string) {
+func RegisterNavItems(ws gitmsg.Workspace, r *tuinav.NavRegistry) {
 	// PM domain (order 1 - after social)
 	r.Register(tuinav.NavItem{
 		ID:      "pm",
@@ -35,12 +38,12 @@ func RegisterNavItems(r *tuinav.NavRegistry, workdir string) {
 	})
 
 	// Milestones and sprints are dynamic (framework-dependent)
-	UpdatePMNavItems(r, workdir)
+	UpdatePMNavItems(ws, r)
 }
 
 // UpdatePMNavItems refreshes framework-dependent nav items (milestones/sprints).
-func UpdatePMNavItems(r *tuinav.NavRegistry, workdir string) {
-	hasMilestones, hasSprints := FrameworkFeatures(workdir)
+func UpdatePMNavItems(ws gitmsg.Workspace, r *tuinav.NavRegistry) {
+	hasMilestones, hasSprints := FrameworkFeatures(ws)
 	var items []tuinav.NavItem
 	if hasMilestones {
 		items = append(items, tuinav.NavItem{

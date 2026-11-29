@@ -47,7 +47,7 @@ func TestEditOnSocialBranch(t *testing.T) {
 			t.Fatalf("CreateCommit() error = %v", err)
 		}
 
-		post := CreatePost(workdir, "Hello from the blog", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hello from the blog", nil)
 		if !post.Success {
 			t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 		}
@@ -55,7 +55,7 @@ func TestEditOnSocialBranch(t *testing.T) {
 			t.Errorf("post branch = %q, want main", post.Data.Branch)
 		}
 
-		edit := EditPost(workdir, post.Data.ID, "Hello from the blog, revised", nil)
+		edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Hello from the blog, revised", nil)
 		if !edit.Success {
 			t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 		}
@@ -68,7 +68,7 @@ func TestEditOnSocialBranch(t *testing.T) {
 		}
 
 		before := len(onMain)
-		if r := RetractPost(workdir, post.Data.ID); !r.Success {
+		if r := RetractPost(gitmsg.ReadWorkspace(workdir), post.Data.ID); !r.Success {
 			t.Fatalf("RetractPost() failed: %s", r.Error.Message)
 		}
 		if after := len(commitsOn(t, workdir, "main")); after != before+1 {
@@ -89,7 +89,7 @@ func TestEditOnSocialBranch(t *testing.T) {
 		}
 
 		ref := protocol.CreateRef(protocol.RefTypeCommit, hash, gitmsg.ResolveRepoURL(workdir), "main")
-		result := EditPost(workdir, ref, "Rewritten", nil)
+		result := EditPost(gitmsg.ReadWorkspace(workdir), ref, "Rewritten", nil)
 		if result.Success {
 			t.Fatal("EditPost() should refuse a commit that is not on the social branch")
 		}
@@ -143,19 +143,19 @@ func TestBlogBranchKeepsItsFiles(t *testing.T) {
 	files := []string{"README.md", "posts/first.md"}
 	workdir := blogWorkspace(t, files)
 
-	post := CreatePost(workdir, "Hello from the blog", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hello from the blog", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
 	assertBlogTree(t, workdir, "post", files)
 
-	edit := EditPost(workdir, post.Data.ID, "Hello from the blog, revised", nil)
+	edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Hello from the blog, revised", nil)
 	if !edit.Success {
 		t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 	}
 	assertBlogTree(t, workdir, "edit", files)
 
-	if r := RetractPost(workdir, post.Data.ID); !r.Success {
+	if r := RetractPost(gitmsg.ReadWorkspace(workdir), post.Data.ID); !r.Success {
 		t.Fatalf("RetractPost() failed: %s", r.Error.Message)
 	}
 	assertBlogTree(t, workdir, "retraction", files)
@@ -177,7 +177,7 @@ func socialBranchWorkspace(t *testing.T) string {
 // fullSync runs the workspace sync with this extension's batch function and fails the test on an error.
 func fullSync(t *testing.T, workdir string) {
 	t.Helper()
-	if err := fetch.SyncWorkspace(workdir, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch}); err != nil {
+	if err := fetch.SyncWorkspace(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch}); err != nil {
 		t.Fatalf("SyncWorkspace() error = %v", err)
 	}
 }
@@ -186,12 +186,12 @@ func fullSync(t *testing.T, workdir string) {
 func TestSyncWorkspace_editSurvivesMerge(t *testing.T) {
 	t.Parallel()
 	workdir := socialBranchWorkspace(t)
-	post := CreatePost(workdir, "Before the edit", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Before the edit", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
 	fullSync(t, workdir)
-	if edit := EditPost(workdir, post.Data.ID, "After the edit", nil); !edit.Success {
+	if edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "After the edit", nil); !edit.Success {
 		t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 	}
 	fullSync(t, workdir)
@@ -203,7 +203,7 @@ func TestSyncWorkspace_editSurvivesMerge(t *testing.T) {
 	hash := protocol.ParseRef(post.Data.ID).Value
 	check := func(label, dir string) {
 		t.Helper()
-		item, err := GetSocialItemByRef("#commit:"+hash, gitmsg.ResolveRepoURL(dir))
+		item, err := GetSocialItemByRef(gitmsg.ReadWorkspace(dir), "#commit:"+hash)
 		if err != nil {
 			t.Fatalf("%s: GetSocialItemByRef() error = %v", label, err)
 		}
@@ -226,12 +226,12 @@ func TestSyncWorkspace_editSurvivesMerge(t *testing.T) {
 func TestEditPost_editTargetAfterMergeStaysOffMain(t *testing.T) {
 	t.Parallel()
 	workdir := socialBranchWorkspace(t)
-	post := CreatePost(workdir, "Before the edit", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Before the edit", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
 	fullSync(t, workdir)
-	edit := EditPost(workdir, post.Data.ID, "After the edit", nil)
+	edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "After the edit", nil)
 	if !edit.Success {
 		t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 	}
@@ -242,10 +242,10 @@ func TestEditPost_editTargetAfterMergeStaysOffMain(t *testing.T) {
 	fullSync(t, workdir)
 
 	onMain := len(commitsOn(t, workdir, "main"))
-	if again := EditPost(workdir, edit.Data.ID, "Edited again", nil); again.Success && !commitsOn(t, workdir, "feature/social")[protocol.ParseRef(again.Data.ID).Value] {
+	if again := EditPost(gitmsg.ReadWorkspace(workdir), edit.Data.ID, "Edited again", nil); again.Success && !commitsOn(t, workdir, "feature/social")[protocol.ParseRef(again.Data.ID).Value] {
 		t.Errorf("edit of an edit's ID on %s, want feature/social", again.Data.Branch)
 	}
-	_ = RetractPost(workdir, edit.Data.ID)
+	_ = RetractPost(gitmsg.ReadWorkspace(workdir), edit.Data.ID)
 	if after := len(commitsOn(t, workdir, "main")); after != onMain {
 		t.Errorf("main holds %d commits after the edit and the retraction, want %d", after, onMain)
 	}

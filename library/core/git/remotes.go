@@ -356,19 +356,25 @@ func RemoteURL(workdir, name string) string {
 
 // GetOriginURL returns the URL of the origin remote.
 func GetOriginURL(workdir string) string {
+	address, _ := ReadOriginURL(workdir)
+	return address
+}
+
+// ReadOriginURL returns the URL of the origin remote, else of the first remote, and the error of a directory where git lists no remotes.
+func ReadOriginURL(workdir string) (string, error) {
 	remotes, err := ListRemotes(workdir)
 	if err != nil || len(remotes) == 0 {
-		return ""
+		return "", err
 	}
 
 	for _, r := range remotes {
 		if r.Name == "origin" {
-			return r.URL
+			return r.URL, nil
 		}
 	}
 
 	// Fallback to first remote if origin not found
-	return remotes[0].URL
+	return remotes[0].URL, nil
 }
 
 // EnsureRemote points the named remote at url: it adds a missing remote, re-points one whose URL differs and leaves a matching one alone.

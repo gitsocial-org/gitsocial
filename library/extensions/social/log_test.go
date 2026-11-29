@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -94,24 +95,24 @@ func TestMatchesLogFilters_combined(t *testing.T) {
 // TestGetLogs_entryTypes walks the write path and asserts each entry's own type.
 func TestGetLogs_entryTypes(t *testing.T) {
 	workdir := initWorkspace(t)
-	post := CreatePost(workdir, "Hello world", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hello world", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
-	if r := CreateComment(workdir, post.Data.ID, "Great idea!", nil); !r.Success {
+	if r := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Great idea!", nil); !r.Success {
 		t.Fatalf("CreateComment() failed: %s", r.Error.Message)
 	}
-	if r := CreateRepost(workdir, post.Data.ID, nil); !r.Success {
+	if r := CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil); !r.Success {
 		t.Fatalf("CreateRepost() failed: %s", r.Error.Message)
 	}
-	if r := CreateQuote(workdir, post.Data.ID, "Worth reading:", nil); !r.Success {
+	if r := CreateQuote(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Worth reading:", nil); !r.Success {
 		t.Fatalf("CreateQuote() failed: %s", r.Error.Message)
 	}
-	if r := CreateList(workdir, "following", "Following"); !r.Success {
+	if r := CreateList(gitmsg.ReadWorkspace(workdir), "following", "Following"); !r.Success {
 		t.Fatalf("CreateList() failed: %s", r.Error.Message)
 	}
 
-	result := GetLogs(workdir, "timeline", &GetLogsOptions{Limit: 50})
+	result := GetLogs(gitmsg.ReadWorkspace(workdir), "timeline", &GetLogsOptions{Limit: 50})
 	if !result.Success {
 		t.Fatalf("GetLogs() failed: %s", result.Error.Message)
 	}

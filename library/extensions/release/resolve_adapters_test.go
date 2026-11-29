@@ -22,10 +22,10 @@ func TestCreateRelease_tagOfAnotherRepository(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	processReleaseCommit(gc, protocol.ParseMessage(gc.Message), followed, ReleaseBranch)
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
 		t.Fatalf("CreateRelease() with the tag of a followed repository = %+v, want a release", res.Error)
 	}
-	if res := CreateRelease(workdir, "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); res.Success || res.Error.Code != "DUPLICATE" {
+	if res := CreateRelease(gitmsg.ReadWorkspace(workdir), "v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); res.Success || res.Error.Code != "DUPLICATE" {
 		t.Errorf("a second CreateRelease() with the tag of the workspace = %+v, want DUPLICATE", res)
 	}
 }
@@ -91,7 +91,7 @@ func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		if err := cacheReleaseFromCommit(workdir, repoURL, hash, ReleaseBranch); err != nil {
+		if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(workdir), repoURL, hash, ReleaseBranch); err != nil {
 			t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 		}
 	}

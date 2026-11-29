@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -173,7 +174,8 @@ func init() {
 }
 
 // GetNotifications returns the activity event of an assign of an issue.
-func (activityProvider) GetNotifications(workdir string, _ notifications.Filter) ([]notifications.Notification, error) {
+func (activityProvider) GetNotifications(ws gitmsg.Workspace, _ notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	if workdir != activityRowWorkdir {
 		return nil, nil
 	}

@@ -16,10 +16,15 @@ func ResolveRepoURL(workdir string) string {
 	if v, ok := repoURLCache.Load(workdir); ok {
 		return v.(string)
 	}
-	repoURL := protocol.NormalizeURL(git.GetOriginURL(workdir))
-	if repoURL == "" {
-		repoURL = "local:" + workdir
-	}
+	repoURL := repoIdentity(workdir, git.GetOriginURL(workdir))
 	repoURLCache.Store(workdir, repoURL)
 	return repoURL
+}
+
+// repoIdentity gives the identity of the origin address of workdir, or "local:<workdir>" when it has none.
+func repoIdentity(workdir, address string) string {
+	if identity := protocol.NormalizeURL(address); identity != "" {
+		return identity
+	}
+	return "local:" + workdir
 }

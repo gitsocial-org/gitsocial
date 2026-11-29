@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -505,7 +506,7 @@ func TestGetSocialItem(t *testing.T) {
 		Type:    "post",
 	})
 
-	item, err := GetSocialItem(itemsTestRepoURL, "gsi_12345678", itemsTestBranch, "")
+	item, err := GetSocialItem(gitmsg.Workspace{}, itemsTestRepoURL, "gsi_12345678", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("GetSocialItem() error = %v", err)
 	}
@@ -525,7 +526,7 @@ func TestGetSocialItemByRef(t *testing.T) {
 	})
 
 	refStr := itemsTestRepoURL + "#commit:aef012345678@" + itemsTestBranch
-	item, err := GetSocialItemByRef(refStr, "")
+	item, err := GetSocialItemByRef(gitmsg.Workspace{}, refStr)
 	if err != nil {
 		t.Fatalf("GetSocialItemByRef() error = %v", err)
 	}
@@ -536,7 +537,7 @@ func TestGetSocialItemByRef(t *testing.T) {
 
 func TestGetSocialItemByRef_emptyRef(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetSocialItemByRef("", "")
+	_, err := GetSocialItemByRef(gitmsg.Workspace{}, "")
 	if err == nil {
 		t.Error("expected error for empty ref")
 	}
@@ -627,7 +628,7 @@ func TestGetTimeline(t *testing.T) {
 	insertItemsTestCommit(t, wsURL, "tl_112345678")
 	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "tl_112345678", Branch: itemsTestBranch, Type: "post"})
 
-	items, err := getTimeline(nil, wsURL, wsURL, nil, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, nil, wsURL, 10, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}
@@ -638,7 +639,7 @@ func TestGetTimeline(t *testing.T) {
 
 func TestGetTimeline_empty(t *testing.T) {
 	setupTestDB(t)
-	items, err := getTimeline(nil, "", "", nil, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{}, nil, "", 10, "")
 	if err != nil {
 		t.Fatalf("getTimeline(empty) error = %v", err)
 	}
@@ -666,7 +667,7 @@ func TestGetThread(t *testing.T) {
 		ReplyToBranch:   itemsTestBranch,
 	})
 
-	items, err := getThread(itemsTestRepoURL, "thrd_root123", itemsTestBranch, "", nil)
+	items, err := getThread(gitmsg.Workspace{}, itemsTestRepoURL, "thrd_root123", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("getThread() error = %v", err)
 	}
@@ -709,7 +710,7 @@ func TestGetParentChain(t *testing.T) {
 		ReplyToBranch:   itemsTestBranch,
 	})
 
-	parents, err := getParentChain(itemsTestRepoURL, "pc_grch12345", itemsTestBranch, "")
+	parents, err := getParentChain(gitmsg.Workspace{}, itemsTestRepoURL, "pc_grch12345", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("getParentChain() error = %v", err)
 	}
@@ -789,18 +790,18 @@ func fetchSocialCommit(t *testing.T, repoURL, hash, message string) {
 // TestInteractionCounts_writePath pins invariant 2 on posts written locally.
 func TestInteractionCounts_writePath(t *testing.T) {
 	workdir := initWorkspace(t)
-	post := CreatePost(workdir, "Root post", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Root post", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
-	comment := CreateComment(workdir, post.Data.ID, "First", nil)
+	comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First", nil)
 	if !comment.Success {
 		t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
 	}
 	if got := commentsFor(t, post.Data.ID); got != 1 {
 		t.Errorf("root comments after one comment = %d, want 1", got)
 	}
-	nested := CreateComment(workdir, comment.Data.ID, "Nested", nil)
+	nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested", nil)
 	if !nested.Success {
 		t.Fatalf("CreateComment(nested) failed: %s", nested.Error.Message)
 	}
@@ -810,7 +811,7 @@ func TestInteractionCounts_writePath(t *testing.T) {
 	if got := commentsFor(t, post.Data.ID); got != 2 {
 		t.Errorf("root comments after a nested reply = %d, want 2", got)
 	}
-	if r := RetractPost(workdir, nested.Data.ID); !r.Success {
+	if r := RetractPost(gitmsg.ReadWorkspace(workdir), nested.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(nested) failed: %s", r.Error.Message)
 	}
 	if got := commentsFor(t, comment.Data.ID); got != 0 {
@@ -819,7 +820,7 @@ func TestInteractionCounts_writePath(t *testing.T) {
 	if got := commentsFor(t, post.Data.ID); got != 1 {
 		t.Errorf("root comments after the reply is retracted = %d, want 1", got)
 	}
-	if r := RetractPost(workdir, comment.Data.ID); !r.Success {
+	if r := RetractPost(gitmsg.ReadWorkspace(workdir), comment.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(comment) failed: %s", r.Error.Message)
 	}
 	if got := commentsFor(t, post.Data.ID); got != 0 {
@@ -1005,7 +1006,7 @@ func TestGetSocialItemByRef_defaultBranch(t *testing.T) {
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "db0a12345678", Branch: itemsTestBranch, Type: "post"})
 	// Ref without branch should default to "main"
 	refStr := itemsTestRepoURL + "#commit:db0a12345678"
-	item, err := GetSocialItemByRef(refStr, "")
+	item, err := GetSocialItemByRef(gitmsg.Workspace{}, refStr)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1026,7 +1027,7 @@ func TestGetSocialItemByRef_withWorkspaceURL(t *testing.T) {
 	}
 	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "a0ef12345678", Branch: "main", Type: "post"})
 	// Ref without repo URL should use workspaceURL
-	item, err := GetSocialItemByRef("#commit:a0ef12345678@main", wsURL)
+	item, err := GetSocialItemByRef(gitmsg.Workspace{RepoURL: wsURL}, "#commit:a0ef12345678@main")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1046,7 +1047,7 @@ func TestGetTimeline_withListIDs(t *testing.T) {
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "tlli12345678")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "tlli12345678", Branch: itemsTestBranch, Type: "post"})
-	items, err := getTimeline([]string{"tl-list-ids"}, "", "", nil, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{}, []string{"tl-list-ids"}, "", 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1075,7 +1076,7 @@ func TestGetTimeline_withListIDsAndWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "tlbth_ws___1", Branch: "main", Type: "post"})
-	items, err := getTimeline([]string{"tl-both"}, wsURL, wsURL, nil, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, []string{"tl-both"}, wsURL, 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1118,7 +1119,7 @@ func TestGetTimeline_withForks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := getTimeline(nil, wsURL, wsURL, []string{forkURL}, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, nil, wsURL, 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1199,7 +1200,7 @@ func TestGetThread_withWorkspaceURL(t *testing.T) {
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "tw_root12345", ReplyToBranch: itemsTestBranch,
 	})
 
-	items, err := getThread(itemsTestRepoURL, "tw_root12345", itemsTestBranch, wsURL, nil)
+	items, err := getThread(gitmsg.Workspace{RepoURL: wsURL}, itemsTestRepoURL, "tw_root12345", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("getThread() error = %v", err)
 	}
@@ -1212,7 +1213,7 @@ func TestGetEditHistory_noVersions(t *testing.T) {
 	setupTestDB(t)
 	// getEditHistory delegates to gitmsg.GetHistory which requires git refs
 	// With no version data in cache, it should return empty without error
-	items, err := getEditHistory(itemsTestRepoURL, "eh_orig12345", itemsTestBranch, "")
+	items, err := getEditHistory(gitmsg.Workspace{}, itemsTestRepoURL, "eh_orig12345", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("getEditHistory() error = %v", err)
 	}
@@ -1223,7 +1224,7 @@ func TestGetEditHistory_noVersions(t *testing.T) {
 
 func TestGetEditHistoryPosts_noVersions(t *testing.T) {
 	setupTestDB(t)
-	posts, err := GetEditHistoryPosts(itemsTestRepoURL, "ehp_orig1234", itemsTestBranch, "")
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, itemsTestRepoURL, "ehp_orig1234", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("GetEditHistoryPosts() error = %v", err)
 	}
@@ -1238,7 +1239,7 @@ func TestGetSocialItems_forFollowerCheck(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "fc_112345678")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "fc_112345678", Branch: itemsTestBranch, Type: "post"})
 	// Insert follower
-	_ = insertFollower(itemsTestRepoURL, wsURL, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, itemsTestRepoURL, "list1", "", time.Now())
 	items, err := getSocialItems(socialQuery{RepoURL: itemsTestRepoURL, ForFollowerCheck: wsURL})
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -1265,11 +1266,11 @@ func TestGetListPosts_followerMark(t *testing.T) {
 	})
 	insertItemsTestCommit(t, repoURL, "c11100000001")
 	InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: "c11100000001", Branch: itemsTestBranch, Type: "post"})
-	if err := insertFollower(repoURL, wsURL, "follow-list", "", time.Now()); err != nil {
+	if err := insertFollower(gitmsg.Workspace{RepoURL: wsURL}, repoURL, "follow-list", "", time.Now()); err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 
-	result := getListPosts("follow-list", wsURL, &GetPostsOptions{})
+	result := getListPosts(gitmsg.Workspace{RepoURL: wsURL}, "follow-list", &GetPostsOptions{})
 	if !result.Success {
 		t.Fatalf("getListPosts() failed: %s", result.Error.Message)
 	}
@@ -1332,7 +1333,7 @@ func TestInsertSocialItem_quoteAncestorInteraction(t *testing.T) {
 func TestGetTimeline_noUnionsReturnsNil(t *testing.T) {
 	setupTestDB(t)
 	// No list IDs and no workspace URL → empty unions → returns nil
-	items, err := getTimeline(nil, "", "", nil, 0, "")
+	items, err := getTimeline(gitmsg.Workspace{}, nil, "", 0, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1349,7 +1350,7 @@ func TestGetTimeline_withLimit(t *testing.T) {
 		insertItemsTestCommit(t, wsURL, h)
 		InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: h, Branch: itemsTestBranch, Type: "post"})
 	}
-	items, err := getTimeline(nil, wsURL, wsURL, nil, 2, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, nil, wsURL, 2, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}

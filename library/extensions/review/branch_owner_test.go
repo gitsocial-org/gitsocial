@@ -18,7 +18,7 @@ import (
 // workspaceList returns the hashes of the pull requests that the workspace lists with its registered forks.
 func workspaceList(t *testing.T, workdir string) []string {
 	t.Helper()
-	res := GetPullRequestsWithForks(gitmsg.ResolveRepoURL(workdir), gitmsg.GetExtBranch(workdir, "review"), gitmsg.GetForks(workdir), nil, "", 0)
+	res := GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), gitmsg.GetExtBranch(workdir, "review"), nil, "", 0)
 	if !res.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", res.Error.Message)
 	}
@@ -46,7 +46,7 @@ func TestForkPR_relativeBaseIsForTheFork(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Own work", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Own work", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -56,17 +56,17 @@ func TestForkPR_relativeBaseIsForTheFork(t *testing.T) {
 	if got := workspaceList(t, bob); len(got) != 1 {
 		t.Errorf("the fork lists %v, want its own pull request", got)
 	}
-	notifs, err := (&reviewNotificationProvider{}).GetNotifications(alice, notifications.Filter{})
+	notifs, err := (&reviewNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
 	if hasNotifType(notifs, "fork-pr") {
 		t.Errorf("notifications %v, want no fork-pr", notifTypes(notifs))
 	}
-	if res := AdoptPR(alice, created.Data.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
+	if res := AdoptPR(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Errorf("AdoptPR: want NOT_A_FORK, got success=%v %+v", res.Success, res.Error)
 	}
-	pulls, err := openForkPulls(alice)
+	pulls, err := openForkPulls(gitmsg.ReadWorkspace(alice))
 	if err != nil {
 		t.Fatalf("openForkPulls: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -101,7 +101,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if got := workspaceList(t, alice); len(got) != 1 || got[0] != extractRefHash(created.Data.ID) {
 		t.Fatalf("the workspace lists %v, want the fork pull request", got)
 	}
-	adopted := AdoptPR(alice, created.Data.ID)
+	adopted := AdoptPR(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !adopted.Success {
 		t.Fatalf("AdoptPR: %s", adopted.Error.Message)
 	}
@@ -109,7 +109,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 		t.Errorf("the head of the copy names %q, want %q", got, want)
 	}
 	copied := adopted.Data
-	ctx := ResolvePRDiff(alice, t.TempDir(), &copied, "")
+	ctx := ResolvePRDiff(gitmsg.ReadWorkspace(alice), t.TempDir(), &copied, "")
 	if ctx.Error != "" || ctx.Head != forkTip[:12] {
 		t.Fatalf("diff = %+v, want the head tip %s", ctx, forkTip[:12])
 	}
@@ -120,7 +120,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if strings.Contains(files.Stdout, "upstream.txt") || !strings.Contains(files.Stdout, "fork-main.txt") {
 		t.Errorf("the diff has %q, want the change of the fork main and not the upstream change: the base is the upstream main", files.Stdout)
 	}
-	merged := MergePR(alice, created.Data.ID, MergeStrategyMerge)
+	merged := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategyMerge)
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
@@ -165,12 +165,12 @@ func TestForkPR_diffOfAPullRequestThatIsNotAdopted(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	pr := GetPR(created.Data.ID).Data
-	ctx := ResolvePRDiff(alice, t.TempDir(), &pr, "")
+	ctx := ResolvePRDiff(gitmsg.ReadWorkspace(alice), t.TempDir(), &pr, "")
 	if ctx.Error != "" || ctx.Head != forkTip[:12] {
 		t.Fatalf("diff = %+v, want the head tip %s", ctx, forkTip[:12])
 	}
@@ -191,7 +191,7 @@ func TestUpdatePRTips_headOfAForkRow(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -200,7 +200,7 @@ func TestUpdatePRTips_headOfAForkRow(t *testing.T) {
 		t.Fatalf("push the fork feature: %v", err)
 	}
 	nextSecond()
-	res := UpdatePRTips(alice, created.Data.ID)
+	res := UpdatePRTips(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !res.Success || res.Data.HeadTip != forkTip[:12] {
 		t.Errorf("UpdatePRTips = %+v, want the head tip of the fork %s, not %s of the workspace", res, forkTip[:12], fullRef(t, alice, "refs/heads/feature")[:12])
 	}
@@ -213,7 +213,7 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Old form", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Old form", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -229,7 +229,7 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	}
 	nextSecond()
 	base := upstreamURL + "#branch:main"
-	edited := UpdatePR(bob, created.Data.ID, UpdatePROptions{Base: &base})
+	edited := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Base: &base})
 	if !edited.Success {
 		t.Fatalf("UpdatePR: %s", edited.Error.Message)
 	}
@@ -245,7 +245,7 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	pushBranch(t, bob, "second")
 	nextSecond()
 	head := "second"
-	edited = UpdatePR(bob, created.Data.ID, UpdatePROptions{Head: &head})
+	edited = UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Head: &head})
 	if want := fullRef(t, bob, "refs/heads/second")[:12]; !edited.Success || edited.Data.HeadTip != want || edited.Data.BaseTip != upstreamMain[:12] {
 		t.Errorf("after the head edit: %+v, want head-tip %s and the base-tip kept", edited, want)
 	}
@@ -258,18 +258,18 @@ func TestMergePR_refusesOtherTarget(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	created := CreatePR(bob, "Own work", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Own work", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	own := CreatePR(alice, "For the fork", "", CreatePROptions{Base: forkURL + "#branch:main", Head: "main"})
+	own := CreatePR(gitmsg.ReadWorkspace(alice), "For the fork", "", CreatePROptions{Base: forkURL + "#branch:main", Head: "main"})
 	if !own.Success {
 		t.Fatalf("CreatePR in the workspace: %s", own.Error.Message)
 	}
 	mainBefore := fullRef(t, alice, "refs/heads/main")
 	reviewBefore := fullRef(t, alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review"))
 	for _, id := range []string{created.Data.ID, own.Data.ID} {
-		if res := MergePR(alice, id, MergeStrategyMerge); res.Success || res.Error.Code != "INVALID_TARGET" {
+		if res := MergePR(gitmsg.ReadWorkspace(alice), id, MergeStrategyMerge); res.Success || res.Error.Code != "INVALID_TARGET" {
 			t.Errorf("MergePR %s: want INVALID_TARGET, got success=%v %+v", id, res.Success, res.Error)
 		}
 	}
@@ -285,12 +285,12 @@ func TestMergePR_refusesOtherTarget(t *testing.T) {
 func TestMergePR_refusesUnregisteredRepository(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, _ := forkPRFixture(t)
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	mainBefore := fullRef(t, alice, "refs/heads/main")
-	if res := MergePR(alice, created.Data.ID, MergeStrategyMerge); res.Success || res.Error.Code != "NOT_A_FORK" {
+	if res := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategyMerge); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Errorf("MergePR: want NOT_A_FORK, got success=%v %+v", res.Success, res.Error)
 	}
 	if got := fullRef(t, alice, "refs/heads/main"); got != mainBefore {
@@ -308,31 +308,31 @@ func TestClosePR_authorAndTarget(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	forUpstream := CreatePR(bob, "For the upstream", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	forUpstream := CreatePR(gitmsg.ReadWorkspace(bob), "For the upstream", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !forUpstream.Success {
 		t.Fatalf("CreatePR: %s", forUpstream.Error.Message)
 	}
 	unregistered := cloneAs(t, initBareOrigin(t), "carol", "carol@test.com")
 	pushBranch(t, unregistered, "feature")
-	fromCarol := CreatePR(unregistered, "From a repository that is not registered", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	fromCarol := CreatePR(gitmsg.ReadWorkspace(unregistered), "From a repository that is not registered", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !fromCarol.Success {
 		t.Fatalf("CreatePR: %s", fromCarol.Error.Message)
 	}
-	if res := ClosePR(alice, fromCarol.Data.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
+	if res := ClosePR(gitmsg.ReadWorkspace(alice), fromCarol.Data.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Errorf("ClosePR of a repository that is not registered: want NOT_A_FORK, got success=%v %+v", res.Success, res.Error)
 	}
-	closed := ClosePR(bob, forUpstream.Data.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(bob), forUpstream.Data.ID)
 	if !closed.Success {
 		t.Fatalf("ClosePR by the author: %s", closed.Error.Message)
 	}
 	if closed.Data.State != PRStateClosed || closed.Data.Repository != forkURL {
 		t.Errorf("closed = state %q in %q, want closed in the fork %q", closed.Data.State, closed.Data.Repository, forkURL)
 	}
-	forFork := CreatePR(bob, "For the fork", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
+	forFork := CreatePR(gitmsg.ReadWorkspace(bob), "For the fork", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
 	if !forFork.Success {
 		t.Fatalf("CreatePR: %s", forFork.Error.Message)
 	}
-	if res := ClosePR(alice, forFork.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" {
+	if res := ClosePR(gitmsg.ReadWorkspace(alice), forFork.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Errorf("ClosePR in the upstream: want INVALID_TARGET, got success=%v %+v", res.Success, res.Error)
 	}
 	if _, err := git.ReadRef(alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review")); err == nil {
@@ -348,7 +348,7 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 	forkTip := fullRef(t, bob, "refs/heads/feature")
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Reviewers: []string{"alice@test.com"}})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Reviewers: []string{"alice@test.com"}})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -356,17 +356,17 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	if pr.Head != "#branch:feature" {
 		t.Errorf("head = %q, want the text of the message", pr.Head)
 	}
-	obs := ObserveLivePR(alice, pr)
+	obs := ObserveLivePR(gitmsg.ReadWorkspace(alice), pr)
 	if obs == nil || !obs.HeadExists || obs.HeadTip != forkTip[:12] {
 		t.Errorf("ObserveLivePR = %+v, want the head of the fork %s", obs, forkTip[:12])
 	}
-	if err := refreshOpenPRBranches(alice); err != nil {
+	if err := refreshOpenPRBranches(gitmsg.ReadWorkspace(alice)); err != nil {
 		t.Fatalf("refreshOpenPRBranches: %v", err)
 	}
 	if cached := PRObservationFromCache(pr); cached == nil || !cached.HeadExists || cached.HeadTip != forkTip[:12] {
 		t.Errorf("PRObservationFromCache = %+v, want the head of the fork %s", cached, forkTip[:12])
 	}
-	notifs, err := (&reviewNotificationProvider{}).GetNotifications(alice, notifications.Filter{})
+	notifs, err := (&reviewNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(alice), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications: %v", err)
 	}
@@ -379,7 +379,7 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	if got := LocalKnownBranches(forkURL); len(got) != 1 || got[0] != "feature" {
 		t.Errorf("LocalKnownBranches(fork) = %v, want [feature]", got)
 	}
-	if IsHeadUnpushed(alice, pr) {
+	if IsHeadUnpushed(gitmsg.ReadWorkspace(alice), pr) {
 		t.Error("IsHeadUnpushed is true for a head that is on the fork")
 	}
 }
@@ -393,12 +393,12 @@ func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
 		{"for the upstream", upstreamURL + "#branch:main", "#branch:main"},
 	}
 	for _, c := range cases {
-		created := CreatePR(bob, c.name, "", CreatePROptions{Base: c.base, Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(bob), c.name, "", CreatePROptions{Base: c.base, Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR %s: %s", c.name, created.Error.Message)
 		}
 		subject := c.name + ", proposed"
-		if res := UpdatePR(alice, created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
+		if res := UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
 			t.Fatalf("UpdatePR %s: %s", c.name, res.Error.Message)
 		}
 		msg := protocol.ParseMessage(reviewTip(t, alice))
@@ -453,12 +453,12 @@ func TestSyncPRBranch_baseInAnotherRepository(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"push", "origin", "main"}); err != nil {
 		t.Fatalf("push the upstream main: %v", err)
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	before := fullRef(t, bob, "refs/heads/feature")
-	if res := SyncPRBranch(bob, created.Data.ID, "rebase"); res.Success || res.Error.Code != "BASE_UNRESOLVED" {
+	if res := SyncPRBranch(gitmsg.ReadWorkspace(bob), created.Data.ID, "rebase"); res.Success || res.Error.Code != "BASE_UNRESOLVED" {
 		t.Errorf("SyncPRBranch with no remote of the base: want BASE_UNRESOLVED, got success=%v %+v", res.Success, res.Error)
 	}
 	if got := fullRef(t, bob, "refs/heads/feature"); got != before {
@@ -474,7 +474,7 @@ func TestSyncPRBranch_baseInAnotherRepository(t *testing.T) {
 		}
 	}
 	nextSecond()
-	res := SyncPRBranch(bob, created.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(bob), created.Data.ID, "rebase")
 	if !res.Success {
 		t.Fatalf("SyncPRBranch: %s", res.Error.Message)
 	}
@@ -517,7 +517,7 @@ func syncFixture(t *testing.T, sameFile bool) (fork, prID string) {
 			t.Fatalf("git %v: %v", args, err)
 		}
 	}
-	created := CreatePR(bob, "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -535,7 +535,7 @@ func TestSyncPRBranch_temporaryBranchAndBaseName(t *testing.T) {
 			t.Fatalf("write the branch: %v", err)
 		}
 		feature := fullRef(t, bob, "refs/heads/feature")
-		res := SyncPRBranch(bob, id, "merge")
+		res := SyncPRBranch(gitmsg.ReadWorkspace(bob), id, "merge")
 		if res.Success || res.Error.Code != "SYNC_FAILED" || !strings.Contains(res.Error.Message, syncBaseBranch) {
 			t.Errorf("SyncPRBranch: want SYNC_FAILED that names %s, got success=%v %+v", syncBaseBranch, res.Success, res.Error)
 		}
@@ -548,7 +548,7 @@ func TestSyncPRBranch_temporaryBranchAndBaseName(t *testing.T) {
 	})
 	t.Run("merge commit", func(t *testing.T) {
 		bob, id := syncFixture(t, false)
-		if res := SyncPRBranch(bob, id, "merge"); !res.Success {
+		if res := SyncPRBranch(gitmsg.ReadWorkspace(bob), id, "merge"); !res.Success {
 			t.Fatalf("SyncPRBranch: %s", res.Error.Message)
 		}
 		subject, err := git.ExecGit(bob, []string{"log", "-1", "--format=%s", "refs/heads/feature"})
@@ -562,7 +562,7 @@ func TestSyncPRBranch_temporaryBranchAndBaseName(t *testing.T) {
 	t.Run("conflict", func(t *testing.T) {
 		bob, id := syncFixture(t, true)
 		for _, strategy := range []string{"merge", "rebase"} {
-			res := SyncPRBranch(bob, id, strategy)
+			res := SyncPRBranch(gitmsg.ReadWorkspace(bob), id, strategy)
 			if res.Success || strings.Contains(res.Error.Message, syncBaseBranch) || !strings.Contains(res.Error.Message, "upstream/main") {
 				t.Errorf("SyncPRBranch %s: %+v, want an error that names upstream/main and not %s", strategy, res.Error, syncBaseBranch)
 			}
@@ -602,7 +602,10 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 			return repo + " " + branch
 		},
 		forkHeadBranch,
-		func(pr PullRequest) string { _, head := qualifyPRRefs(t.TempDir(), &pr); return head },
+		func(pr PullRequest) string {
+			_, head := qualifyPRRefs(gitmsg.ReadWorkspace(t.TempDir()), &pr)
+			return head
+		},
 	} {
 		if a, b := side(current), side(older); a != b || a == "" {
 			t.Errorf("the text reads %q and the qualified row %q, want one non-empty value", a, b)
@@ -633,19 +636,19 @@ func TestRemoteBranchRef_identityOfTheRemote(t *testing.T) {
 		"root", "https://forge.example", "rootslash", "https://forge.example/")
 	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", plain}, {"ssh:main", ssh},
 		{"SSH:main", "SSH://git@forge.example/up/app.git"}, {"root:main", "https://forge.example"}, {"rootslash:main", "https://forge.example"}} {
-		res := RemoteBranchRef(workdir, c.value)
+		res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), c.value)
 		if want := gitmsg.ResolveRepoURL(withRemotes("origin", c.address)) + "#branch:main"; !res.Success || res.Data != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", c.value, res, want)
 		}
 	}
 	for value, want := range map[string]string{"origin:main": "#branch:main", "main": "main", "feature/x": "feature/x", "plain:main#x": "plain:main#x", "#branch:a:b": "#branch:a:b"} {
-		if res := RemoteBranchRef(workdir, value); !res.Success || res.Data != want {
+		if res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), value); !res.Success || res.Data != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", value, res, want)
 		}
 	}
 	for value, want := range map[string]string{"nosuch:main": `no git remote "nosuch"`, "https://forge.example/up/app": `no git remote "https"`,
 		":main": "empty", "origin:": "empty", "token:a:b": `"a:b"`, "token:feature/x y": `"feature/x y"`} {
-		if res := RemoteBranchRef(workdir, value); res.Success || !strings.Contains(res.Error.Message, want) || want == "empty" && strings.Contains(res.Error.Message, "no git remote") {
+		if res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), value); res.Success || !strings.Contains(res.Error.Message, want) || want == "empty" && strings.Contains(res.Error.Message, "no git remote") {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want an error with %s", value, res, want)
 		}
 	}
@@ -662,7 +665,7 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 	}
 	open := []string{"open"}
 	for limit, want := range map[int][]string{1: {"a00000000000"}, 2: {"a00000000000", "f00000000000"}, 3: {"a00000000000", "f00000000000"}, 0: {"a00000000000", "f00000000000"}} {
-		res := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, "", limit)
+		res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", limit)
 		var got []string
 		for _, pr := range res.Data {
 			got = append(got, extractRefHash(pr.ID))
@@ -671,14 +674,14 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 			t.Errorf("limit %d: %v, want %v", limit, got, want)
 		}
 	}
-	first := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, "", 1).Data
+	first := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", 1).Data
 	if len(first) == 1 {
-		next := GetPullRequestsWithForks(ws, reviewTestBranch, []string{fork}, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
+		next := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
 		if len(next) != 1 || extractRefHash(next[0].ID) != "f00000000000" {
 			t.Errorf("the page after the cursor = %+v, want the fork pull request", next)
 		}
 	}
-	if got := CountPRsWithForks(ws, reviewTestBranch, []string{fork}, open); got != 2 {
+	if got := CountPRsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open); got != 2 {
 		t.Errorf("CountPRsWithForks = %d, want 2", got)
 	}
 }

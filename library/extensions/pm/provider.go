@@ -38,7 +38,8 @@ type PMNotification struct {
 }
 
 // GetNotifications returns PM notifications (issues assigned to current user).
-func (p *pmNotificationProvider) GetNotifications(workdir string, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *pmNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if workspaceURL == "" {
 		return nil, nil
@@ -47,18 +48,17 @@ func (p *pmNotificationProvider) GetNotifications(workdir string, filter notific
 	if userEmail == "" {
 		return nil, nil
 	}
-	forks := gitmsg.GetForks(workdir)
 	var result []notifications.Notification
 	// An issue from a fork that is assigned to the user stays as issue-assigned: the first entry of a commit wins.
-	assigned, err := getAssignedIssueNotifications(userEmail, filter.UnreadOnly, filter.Limit)
+	assigned, err := getAssignedIssueNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
 	if err == nil {
 		result = append(result, assigned...)
 	}
-	forkIssues, err := getForkIssueNotifications(userEmail, forks, filter.UnreadOnly)
+	forkIssues, err := getForkIssueNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, forkIssues...)
 	}
-	stateChanges, err := getIssueStateChangeNotifications(userEmail, filter.UnreadOnly, filter.Limit)
+	stateChanges, err := getIssueStateChangeNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
 	if err == nil {
 		result = append(result, stateChanges...)
 	}
@@ -69,7 +69,9 @@ func (p *pmNotificationProvider) GetNotifications(workdir string, filter notific
 }
 
 // getForkIssueNotifications returns notifications for new issues filed from registered forks.
-func getForkIssueNotifications(userEmail string, forkURLs []string, unreadOnly bool) ([]notifications.Notification, error) {
+func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	forkURLs := ws.Forks
+	userEmail := ws.Email
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
@@ -160,7 +162,8 @@ func getForkIssueNotifications(userEmail string, forkURLs []string, unreadOnly b
 }
 
 // getAssignedIssueNotifications returns notifications for issues assigned to the user.
-func getAssignedIssueNotifications(userEmail string, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+	userEmail := ws.Email
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
@@ -248,7 +251,8 @@ func getAssignedIssueNotifications(userEmail string, unreadOnly bool, limit int)
 }
 
 // getIssueStateChangeNotifications returns one notification per edit whose action closes, cancels or reopens an issue assigned to the user.
-func getIssueStateChangeNotifications(userEmail string, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+	userEmail := ws.Email
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,

@@ -59,7 +59,7 @@ type issueForm struct {
 
 // newIssueForm creates a new issue form based on the current framework.
 func newIssueForm(workdir string) *issueForm {
-	pmConfig := pm.GetPMConfig(workdir)
+	pmConfig := pm.GetPMConfig(gitmsg.ReadWorkspace(workdir))
 	fw := pm.GetFramework(pmConfig.Framework)
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
@@ -80,7 +80,7 @@ func newIssueForm(workdir string) *issueForm {
 	}
 
 	var issues []pm.Issue
-	if res := pm.GetIssuesWithForks(repoURL, gitmsg.GetForks(workdir), []string{"open"}, "", 200); res.Success {
+	if res := pm.GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), []string{"open"}, "", 200); res.Success {
 		issues = res.Data
 	}
 
@@ -99,7 +99,7 @@ func newIssueForm(workdir string) *issueForm {
 
 // newIssueEditForm creates an edit form pre-populated with issue data.
 func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
-	pmConfig := pm.GetPMConfig(workdir)
+	pmConfig := pm.GetPMConfig(gitmsg.ReadWorkspace(workdir))
 	fw := pm.GetFramework(pmConfig.Framework)
 
 	// Split labels: structured scopes (status/priority/kind) feed dedicated
@@ -147,7 +147,7 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	}
 
 	var issues []pm.Issue
-	if res := pm.GetIssuesWithForks(repoURL, gitmsg.GetForks(workdir), []string{"open"}, "", 200); res.Success {
+	if res := pm.GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), []string{"open"}, "", 200); res.Success {
 		issues = res.Data
 	}
 
@@ -406,7 +406,7 @@ func (f *issueForm) createIssueFromForm() tea.Cmd {
 			opts.Root = root
 		}
 
-		result := pm.CreateIssue(workdir, data.Subject, data.Body, opts)
+		result := pm.CreateIssue(gitmsg.ReadWorkspace(workdir), data.Subject, data.Body, opts)
 		if !result.Success {
 			return issueCreatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -447,7 +447,7 @@ func (f *issueForm) updateIssueFromForm() tea.Cmd {
 			Related:   &related,
 		}
 
-		result := pm.UpdateIssue(workdir, issueID, opts)
+		result := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issueID, opts)
 		if !result.Success {
 			return issueUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

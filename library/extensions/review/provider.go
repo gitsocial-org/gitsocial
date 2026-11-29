@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -58,43 +57,42 @@ type ReviewNotification struct {
 }
 
 // GetNotifications returns review notifications (fork PRs + feedback on workspace PRs).
-func (p *reviewNotificationProvider) GetNotifications(workdir string, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *reviewNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if workspaceURL == "" {
 		return nil, nil
 	}
-	userEmail := git.GetUserEmail(workdir)
-	forks := gitmsg.GetForks(workdir)
 
 	var result []notifications.Notification
 
 	// A fork pull request that asks the user for a review stays as review-requested: the first entry of a commit wins.
-	rrNotifs, err := getReviewRequestedNotifications(userEmail, filter.UnreadOnly)
+	rrNotifs, err := getReviewRequestedNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, rrNotifs...)
 	}
 
-	forkNotifs, err := getForkPRNotifications(workspaceURL, userEmail, forks, filter.UnreadOnly)
+	forkNotifs, err := getForkPRNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, forkNotifs...)
 	}
 
-	fbNotifs, err := getFeedbackNotifications(workspaceURL, userEmail, filter.UnreadOnly)
+	fbNotifs, err := getFeedbackNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, fbNotifs...)
 	}
 
-	scNotifs, err := getPRStateChangeNotifications(userEmail, filter.UnreadOnly)
+	scNotifs, err := getPRStateChangeNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, scNotifs...)
 	}
 
-	drNotifs, err := getDraftReadyNotifications(workdir, workspaceURL, userEmail, forks, filter.UnreadOnly)
+	drNotifs, err := getDraftReadyNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly)
 	if err == nil {
 		result = append(result, drNotifs...)
 	}
 
-	result = append(result, getBranchStateNotifications(workdir, workspaceURL, userEmail, forks)...)
+	result = append(result, getBranchStateNotifications(gitmsg.ReadWorkspace(workdir))...)
 
 	if filter.Limit > 0 && len(result) > filter.Limit {
 		result = result[:filter.Limit]
@@ -103,7 +101,9 @@ func (p *reviewNotificationProvider) GetNotifications(workdir string, filter not
 }
 
 // getForkPRNotifications returns notifications for PRs created on fork repos targeting the workspace.
-func getForkPRNotifications(workspaceURL, userEmail string, forkURLs []string, unreadOnly bool) ([]notifications.Notification, error) {
+func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	forkURLs := ws.Forks
+	userEmail := ws.Email
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
@@ -140,7 +140,7 @@ func getForkPRNotifications(workspaceURL, userEmail string, forkURLs []string, u
 			if seen[item.Hash] {
 				continue
 			}
-			if !forkPRTargetsWorkspace(*item, workspaceURL) {
+			if !forkPRTargetsWorkspace(ws, *item) {
 				continue
 			}
 			seen[item.Hash] = true
@@ -177,7 +177,9 @@ func getForkPRNotifications(workspaceURL, userEmail string, forkURLs []string, u
 }
 
 // getFeedbackNotifications returns notifications for feedback on the user's PRs (workspace or authored).
-func getFeedbackNotifications(workspaceURL, userEmail string, unreadOnly bool) ([]notifications.Notification, error) {
+func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	workspaceURL := ws.RepoURL
+	userEmail := ws.Email
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := feedbackSelectFromView + `
 			WHERE v.type = 'feedback'
@@ -258,7 +260,8 @@ func getFeedbackNotifications(workspaceURL, userEmail string, unreadOnly bool) (
 }
 
 // getReviewRequestedNotifications returns notifications for PRs where the user is a requested reviewer.
-func getReviewRequestedNotifications(userEmail string, unreadOnly bool) ([]notifications.Notification, error) {
+func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	userEmail := ws.Email
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -323,7 +326,8 @@ func getReviewRequestedNotifications(userEmail string, unreadOnly bool) ([]notif
 }
 
 // getPRStateChangeNotifications returns one notification per edit whose action merges or closes a pull request the user authored.
-func getPRStateChangeNotifications(userEmail string, unreadOnly bool) ([]notifications.Notification, error) {
+func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	userEmail := ws.Email
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -424,12 +428,15 @@ func getPRStateChangeNotifications(userEmail string, unreadOnly bool) ([]notific
 }
 
 // getDraftReadyNotifications returns one notification per draft-to-ready edit on a fork pull request.
-func getDraftReadyNotifications(workdir, workspaceURL, userEmail string, forkURLs []string, unreadOnly bool) ([]notifications.Notification, error) {
+func getDraftReadyNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
 	branch := gitmsg.GetExtBranch(workdir, "review")
-	prRes := GetPullRequestsWithForks(workspaceURL, branch, forkURLs, nil, "", 0)
+	prRes := GetPullRequestsWithForks(ws, branch, nil, "", 0)
 	if !prRes.Success {
 		return nil, errors.New(prRes.Error.Message)
 	}
@@ -438,12 +445,12 @@ func getDraftReadyNotifications(workdir, workspaceURL, userEmail string, forkURL
 		if pr.Repository == workspaceURL {
 			continue
 		}
-		vRes := GetPRVersions(pr.ID, workspaceURL)
+		vRes := GetPRVersions(ws, pr.ID)
 		if !vRes.Success {
 			continue
 		}
 		for _, edit := range draftReadyEdits(vRes.Data) {
-			notif, ok := draftReadyNotif(pr, edit, userEmail, unreadOnly)
+			notif, ok := draftReadyNotif(ws, pr, edit, unreadOnly)
 			if ok {
 				result = append(result, notif)
 			}
@@ -464,7 +471,8 @@ func draftReadyEdits(versions []PRVersion) []PRVersion {
 }
 
 // draftReadyNotif builds the pr-ready notification for one transition edit, keyed by the edit hash.
-func draftReadyNotif(pr PullRequest, edit PRVersion, userEmail string, unreadOnly bool) (notifications.Notification, bool) {
+func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unreadOnly bool) (notifications.Notification, bool) {
+	userEmail := ws.Email
 	actorName, actorEmail := edit.AuthorName, edit.AuthorEmail
 	if name := edit.Fields["origin-author-name"]; name != "" {
 		actorName = name

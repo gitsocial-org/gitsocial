@@ -40,7 +40,7 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	res := UpdateIssue(workdir, original.ID, UpdateIssueOptions{State: &closed})
+	res := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
 	if !res.Success {
 		t.Fatalf("UpdateIssue: %s", res.Error.Message)
 	}
@@ -71,12 +71,12 @@ func TestUpdateIssue_EditsAdoptedCopy(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed, open := StateClosed, StateOpen
-	first := UpdateIssue(workdir, original.ID, UpdateIssueOptions{State: &closed})
+	first := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
 	if !first.Success {
 		t.Fatalf("UpdateIssue: %s", first.Error.Message)
 	}
 	for _, ref := range []string{original.ID, first.Data.ID} {
-		res := UpdateIssue(workdir, ref, UpdateIssueOptions{State: &open})
+		res := UpdateIssue(gitmsg.ReadWorkspace(workdir), ref, UpdateIssueOptions{State: &open})
 		if !res.Success {
 			t.Fatalf("UpdateIssue(%s): %s", ref, res.Error.Message)
 		}
@@ -85,7 +85,7 @@ func TestUpdateIssue_EditsAdoptedCopy(t *testing.T) {
 			t.Errorf("change by %s wrote adopts=%q edits=%q, want an edit of the copy %s", ref, msg.Header.Fields["adopts"], msg.Header.Fields["edits"], first.Data.ID)
 		}
 	}
-	copies, err := adoptedCopies(gitmsg.ResolveRepoURL(workdir))
+	copies, err := adoptedCopies(gitmsg.ReadWorkspace(workdir))
 	if err != nil || len(copies) != 1 {
 		t.Errorf("adopted copies = %d, %v, want 1", len(copies), err)
 	}
@@ -96,11 +96,11 @@ func TestGetIssuesWithForks_CollapsesAdopted(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	copied := UpdateIssue(workdir, original.ID, UpdateIssueOptions{State: &closed})
+	copied := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
 	if !copied.Success {
 		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
 	}
-	list := GetIssuesWithForks(gitmsg.ResolveRepoURL(workdir), gitmsg.GetForks(workdir), nil, "", 0)
+	list := GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), nil, "", 0)
 	if !list.Success {
 		t.Fatalf("GetIssuesWithForks: %s", list.Error.Message)
 	}
@@ -120,7 +120,7 @@ func TestUpdateIssue_NonForkStaysProposal(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	issue := newIssue(t, other, "Elsewhere", CreateIssueOptions{})
 	closed := StateClosed
-	if res := UpdateIssue(workdir, issue.ID, UpdateIssueOptions{State: &closed}); !res.Success {
+	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.ID, UpdateIssueOptions{State: &closed}); !res.Success {
 		t.Fatalf("UpdateIssue: %s", res.Error.Message)
 	}
 	msg := headerOfLatest(t, workdir)
@@ -134,11 +134,11 @@ func TestRetractIssue_AdoptedForkRefStaysProposal(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
-	copied := UpdateIssue(workdir, original.ID, UpdateIssueOptions{State: &closed})
+	copied := UpdateIssue(gitmsg.ReadWorkspace(workdir), original.ID, UpdateIssueOptions{State: &closed})
 	if !copied.Success {
 		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
 	}
-	if res := RetractIssue(workdir, original.ID); !res.Success {
+	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); !res.Success {
 		t.Fatalf("RetractIssue: %s", res.Error.Message)
 	}
 	if msg := headerOfLatest(t, workdir); msg.Header.Fields["edits"] != original.ID {
@@ -153,25 +153,25 @@ func TestRetractIssue_AdoptedForkRefStaysProposal(t *testing.T) {
 func TestAdoptIssue(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
-	first := AdoptIssue(workdir, original.ID)
+	first := AdoptIssue(gitmsg.ReadWorkspace(workdir), original.ID)
 	if !first.Success {
 		t.Fatalf("AdoptIssue: %s", first.Error.Message)
 	}
 	if first.Data.Repository != gitmsg.ResolveRepoURL(workdir) || first.Data.State != original.State || first.Data.Subject != original.Subject {
 		t.Errorf("copy = %+v, want an unchanged copy in the workspace", first.Data)
 	}
-	again := AdoptIssue(workdir, original.ID)
+	again := AdoptIssue(gitmsg.ReadWorkspace(workdir), original.ID)
 	if !again.Success || again.Data.ID != first.Data.ID {
 		t.Errorf("a second adoption returned %+v, want the first copy %s", again.Data, first.Data.ID)
 	}
-	if copies, _ := adoptedCopies(gitmsg.ResolveRepoURL(workdir)); len(copies) != 1 {
+	if copies, _ := adoptedCopies(gitmsg.ReadWorkspace(workdir)); len(copies) != 1 {
 		t.Errorf("adopted copies = %d, want 1", len(copies))
 	}
-	if res := AdoptIssue(workdir, first.Data.ID); res.Success || res.Error.Code != "NOT_FOREIGN" {
+	if res := AdoptIssue(gitmsg.ReadWorkspace(workdir), first.Data.ID); res.Success || res.Error.Code != "NOT_FOREIGN" {
 		t.Errorf("adopting a workspace issue = %+v, want NOT_FOREIGN", res.Error)
 	}
 	other := newIssue(t, otherAuthorRepo(t, "Other", "other@test.com"), "Elsewhere", CreateIssueOptions{})
-	if res := AdoptIssue(workdir, other.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
+	if res := AdoptIssue(gitmsg.ReadWorkspace(workdir), other.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Errorf("adopting a non-fork issue = %+v, want NOT_A_FORK", res.Error)
 	}
 }

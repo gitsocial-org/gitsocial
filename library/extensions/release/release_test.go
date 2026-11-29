@@ -94,7 +94,7 @@ func TestCreateRelease(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	res := CreateRelease(dir, "Release v1.0.0", "First stable release", CreateReleaseOptions{
+	res := CreateRelease(gitmsg.ReadWorkspace(dir), "Release v1.0.0", "First stable release", CreateReleaseOptions{
 		Tag:     "v1.0.0",
 		Version: "1.0.0",
 	})
@@ -119,7 +119,7 @@ func TestCreateRelease_allOptions(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	res := CreateRelease(dir, "Beta Release", "Testing", CreateReleaseOptions{
+	res := CreateRelease(gitmsg.ReadWorkspace(dir), "Beta Release", "Testing", CreateReleaseOptions{
 		Tag:         "v2.0.0-beta.1",
 		Version:     "2.0.0-beta.1",
 		Prerelease:  true,
@@ -152,7 +152,7 @@ func TestEditRelease(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release v1.0.0", "Original", CreateReleaseOptions{
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release v1.0.0", "Original", CreateReleaseOptions{
 		Tag:     "v1.0.0",
 		Version: "1.0.0",
 	})
@@ -162,7 +162,7 @@ func TestEditRelease(t *testing.T) {
 
 	newSubject := "Release v1.0.0 (updated)"
 	newBody := "Updated body"
-	edited := EditRelease(dir, created.Data.ID, EditReleaseOptions{
+	edited := EditRelease(gitmsg.ReadWorkspace(dir), created.Data.ID, EditReleaseOptions{
 		Subject: &newSubject,
 		Body:    &newBody,
 	})
@@ -178,7 +178,7 @@ func TestEditRelease_allFields(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release v1.0.0", "", CreateReleaseOptions{
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release v1.0.0", "", CreateReleaseOptions{
 		Tag:     "v1.0.0",
 		Version: "1.0.0",
 	})
@@ -194,7 +194,7 @@ func TestEditRelease_allFields(t *testing.T) {
 	checksums := "sha256:new123"
 	signedBy := "signer@example.com"
 
-	edited := EditRelease(dir, created.Data.ID, EditReleaseOptions{
+	edited := EditRelease(gitmsg.ReadWorkspace(dir), created.Data.ID, EditReleaseOptions{
 		Tag:         &newTag,
 		Version:     &newVersion,
 		Prerelease:  &prerelease,
@@ -210,7 +210,7 @@ func TestEditRelease_allFields(t *testing.T) {
 
 func TestCreateRelease_commitFailed(t *testing.T) {
 	setupTestDB(t)
-	res := CreateRelease(t.TempDir(), "Release", "", CreateReleaseOptions{})
+	res := CreateRelease(gitmsg.ReadWorkspace(t.TempDir()), "Release", "", CreateReleaseOptions{})
 	if res.Success {
 		t.Error("should fail for non-git directory")
 	}
@@ -227,7 +227,7 @@ func TestCreateRelease_cacheFailed(t *testing.T) {
 	})
 	dir := initTestRepo(t)
 
-	res := CreateRelease(dir, "Release", "", CreateReleaseOptions{})
+	res := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{})
 	if res.Success {
 		t.Error("should fail with cache not open")
 	}
@@ -239,13 +239,13 @@ func TestCreateRelease_cacheFailed(t *testing.T) {
 func TestEditRelease_commitFailed(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	created := CreateRelease(dir, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
 	if !created.Success {
 		t.Fatalf("CreateRelease failed: %s", created.Error.Message)
 	}
 
 	os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-	res := EditRelease(dir, created.Data.ID, EditReleaseOptions{})
+	res := EditRelease(gitmsg.ReadWorkspace(dir), created.Data.ID, EditReleaseOptions{})
 	if res.Success {
 		t.Error("should fail with corrupted git repo")
 	}
@@ -258,7 +258,7 @@ func TestEditRelease_notFound(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	res := EditRelease(dir, "#commit:nonexistent00@gitmsg/release", EditReleaseOptions{})
+	res := EditRelease(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/release", EditReleaseOptions{})
 	if res.Success {
 		t.Error("EditRelease() should fail for non-existent release")
 	}
@@ -271,7 +271,7 @@ func TestRetractRelease(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release v1.0.0", "", CreateReleaseOptions{
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release v1.0.0", "", CreateReleaseOptions{
 		Tag:     "v1.0.0",
 		Version: "1.0.0",
 	})
@@ -279,7 +279,7 @@ func TestRetractRelease(t *testing.T) {
 		t.Fatalf("CreateRelease() failed: %s", created.Error.Message)
 	}
 
-	res := RetractRelease(dir, created.Data.ID)
+	res := RetractRelease(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if !res.Success {
 		t.Fatalf("RetractRelease() failed: %s", res.Error.Message)
 	}
@@ -294,14 +294,14 @@ func TestRetractRelease_readsRetractedWithoutSync(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release v2.0.0", "", CreateReleaseOptions{
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release v2.0.0", "", CreateReleaseOptions{
 		Tag:     "v2.0.0",
 		Version: "2.0.0",
 	})
 	if !created.Success {
 		t.Fatalf("CreateRelease() failed: %s", created.Error.Message)
 	}
-	if res := RetractRelease(dir, created.Data.ID); !res.Success {
+	if res := RetractRelease(gitmsg.ReadWorkspace(dir), created.Data.ID); !res.Success {
 		t.Fatalf("RetractRelease() failed: %s", res.Error.Message)
 	}
 
@@ -322,13 +322,13 @@ func TestRetractRelease_readsRetractedWithoutSync(t *testing.T) {
 func TestRetractRelease_commitFailed(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	created := CreateRelease(dir, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
 	if !created.Success {
 		t.Fatalf("CreateRelease failed: %s", created.Error.Message)
 	}
 
 	os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-	res := RetractRelease(dir, created.Data.ID)
+	res := RetractRelease(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if res.Success {
 		t.Error("should fail with corrupted git repo")
 	}
@@ -341,7 +341,7 @@ func TestRetractRelease_notFound(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	res := RetractRelease(dir, "#commit:nonexistent00@gitmsg/release")
+	res := RetractRelease(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/release")
 	if res.Success {
 		t.Error("RetractRelease() should fail for non-existent release")
 	}
@@ -465,7 +465,7 @@ func TestCacheReleaseFromCommit_nonRelease(t *testing.T) {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
 
-	err = cacheReleaseFromCommit(dir, "https://github.com/test/repo", hash, "gitmsg/release")
+	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/release")
 	if err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
@@ -488,7 +488,7 @@ func TestCacheReleaseFromCommit_cacheError(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	err = cacheReleaseFromCommit(dir, "https://github.com/test/repo", hash, "gitmsg/release")
+	err = cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/release")
 	if err == nil {
 		t.Error("should fail with cache not open")
 	}
@@ -505,7 +505,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	cacheReleaseFromCommit(dir, repoURL, origHash, branch)
+	cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), repoURL, origHash, branch)
 
 	crossRepoRef := "https://github.com/other/repo#commit:" + origHash + "@" + branch
 	editContent := "Edited\n\n" + `GitMsg: ext="release"; tag="v1.0.1"; edits="` + crossRepoRef + `"; v="0.1.0"`
@@ -513,7 +513,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCommitOnBranch() error = %v", err)
 	}
-	if err := cacheReleaseFromCommit(dir, repoURL, editHash, branch); err != nil {
+	if err := cacheReleaseFromCommit(gitmsg.ReadWorkspace(dir), repoURL, editHash, branch); err != nil {
 		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
 	}
 }
@@ -521,7 +521,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 func TestSaveAndGetReleaseConfig(t *testing.T) {
 	dir := initTestRepo(t)
 
-	err := SaveReleaseConfig(dir, ReleaseConfig{
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{
 		Version:           "0.1.0",
 		RequireSignature:  true,
 		ChecksumAlgorithm: "sha256",
@@ -530,7 +530,7 @@ func TestSaveAndGetReleaseConfig(t *testing.T) {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
 
-	config := GetReleaseConfig(dir)
+	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
 	if config.Version != "0.1.0" {
 		t.Errorf("Version = %q, want 0.1.0", config.Version)
 	}
@@ -549,7 +549,7 @@ func TestSaveReleaseConfig_gitError(t *testing.T) {
 	dir := initTestRepo(t)
 	os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 
-	err := SaveReleaseConfig(dir, ReleaseConfig{Version: "0.1.0"})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
 	if err == nil {
 		t.Error("should fail with corrupted git repo")
 	}
@@ -558,7 +558,7 @@ func TestSaveReleaseConfig_gitError(t *testing.T) {
 func TestSaveReleaseConfig_defaultVersion(t *testing.T) {
 	dir := initTestRepo(t)
 
-	err := SaveReleaseConfig(dir, ReleaseConfig{})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{})
 	if err != nil {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
@@ -567,10 +567,10 @@ func TestSaveReleaseConfig_defaultVersion(t *testing.T) {
 func TestSaveReleaseConfig_update(t *testing.T) {
 	dir := initTestRepo(t)
 
-	SaveReleaseConfig(dir, ReleaseConfig{Version: "0.1.0"})
-	SaveReleaseConfig(dir, ReleaseConfig{Version: "0.2.0"})
+	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
+	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.2.0"})
 
-	config := GetReleaseConfig(dir)
+	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
 	if config.Version != "0.2.0" {
 		t.Errorf("Version = %q, want 0.2.0", config.Version)
 	}
@@ -616,7 +616,7 @@ func TestGetReleaseComments_queryError(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
-	res := GetReleaseComments(refStr, repoURL)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if res.Success {
 		t.Error("should fail when cache is reset")
 	}
@@ -632,7 +632,7 @@ func TestCreateRelease_getFailed(t *testing.T) {
 		return nil
 	})
 
-	res := CreateRelease(dir, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	res := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
 	if res.Success {
 		t.Error("should fail with GET_FAILED")
 	}
@@ -645,7 +645,7 @@ func TestEditRelease_cacheFailed(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
 	if !created.Success {
 		t.Fatalf("CreateRelease failed: %s", created.Error.Message)
 	}
@@ -661,7 +661,7 @@ func TestEditRelease_cacheFailed(t *testing.T) {
 	})
 
 	newTag := "v1.0.1"
-	res := EditRelease(dir, created.Data.ID, EditReleaseOptions{Tag: &newTag})
+	res := EditRelease(gitmsg.ReadWorkspace(dir), created.Data.ID, EditReleaseOptions{Tag: &newTag})
 	if res.Success {
 		t.Error("should fail with CACHE_FAILED")
 	}
@@ -678,7 +678,7 @@ func TestEditRelease_getFailed(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreateRelease(dir, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	created := CreateRelease(gitmsg.ReadWorkspace(dir), "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
 	if !created.Success {
 		t.Fatalf("CreateRelease failed: %s", created.Error.Message)
 	}
@@ -699,7 +699,7 @@ func TestEditRelease_getFailed(t *testing.T) {
 	// EditRelease re-reads the release after writing the edit and sees it
 	// retracted, so it fails rather than returning an edited release.
 	newTag := "v1.0.1"
-	res := EditRelease(dir, created.Data.ID, EditReleaseOptions{Tag: &newTag})
+	res := EditRelease(gitmsg.ReadWorkspace(dir), created.Data.ID, EditReleaseOptions{Tag: &newTag})
 	if res.Success {
 		t.Fatal("should fail: release should be retracted by trigger")
 	}
@@ -712,7 +712,7 @@ func TestEditRelease_getFailed(t *testing.T) {
 func TestGetReleaseConfig_empty(t *testing.T) {
 	dir := initTestRepo(t)
 
-	config := GetReleaseConfig(dir)
+	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
 	if config.Version != "" {
 		t.Errorf("Version = %q, want empty", config.Version)
 	}

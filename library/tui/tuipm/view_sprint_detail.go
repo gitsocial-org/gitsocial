@@ -100,7 +100,7 @@ func (v *sprintDetailView) loadSprint() tea.Cmd {
 		if issueResult.Success {
 			issues = issueResult.Data
 		}
-		commentsResult := pm.GetItemComments(result.Data.ID, "")
+		commentsResult := pm.GetItemComments(gitmsg.Workspace{}, result.Data.ID)
 		var comments []social.Post
 		if commentsResult.Success {
 			comments = commentsResult.Data
@@ -337,7 +337,7 @@ func (v *sprintDetailView) completeSprint(proposed bool) tea.Cmd {
 	sprintID := v.sprint.ID
 	return tea.Sequence(
 		func() tea.Msg {
-			result := pm.CompleteSprint("", sprintID)
+			result := pm.CompleteSprint(gitmsg.Workspace{}, sprintID)
 			if !result.Success {
 				return sprintCompletedMsg{ID: sprintID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 			}
@@ -352,7 +352,7 @@ func (v *sprintDetailView) doRetract(proposed bool) tea.Cmd {
 	sprintID := v.sprint.ID
 	workdir := v.workdir
 	retract := func() tea.Msg {
-		result := pm.RetractSprint(workdir, sprintID)
+		result := pm.RetractSprint(gitmsg.ReadWorkspace(workdir), sprintID)
 		if !result.Success {
 			return sprintRetractedMsg{ID: sprintID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

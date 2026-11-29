@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 type editProvider struct{}
@@ -39,7 +40,8 @@ var editNotificationsFrom = `FROM core_commits_version v
 // GetNotifications returns notifications for edit commits authored by someone
 // other than the current user, where the canonical item being edited was
 // authored by the current user.
-func (p *editProvider) GetNotifications(workdir string, filter Filter) ([]Notification, error) {
+func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+	workdir := ws.Dir
 	userEmail := strings.ToLower(git.GetUserEmail(workdir))
 	if userEmail == "" {
 		return nil, nil

@@ -24,7 +24,7 @@ func TestClickTarget_precedence(t *testing.T) {
 	own := notifications.Notification{RepoURL: gitmsg.ResolveRepoURL(workdir), Hash: "0123456789abcdef0123", Type: "mention"}
 	other := notifications.Notification{RepoURL: "https://example.com/other/repo", Hash: "fedcba9876543210fedc", Type: "mention"}
 	urls := func() []string {
-		all := messages(workdir, cacheDir, []notifications.Notification{own, other})
+		all := messages(gitmsg.ReadWorkspace(workdir), cacheDir, []notifications.Notification{own, other})
 		out := make([]string, 0, len(all))
 		for _, m := range all {
 			out = append(out, m.URL)
@@ -34,7 +34,7 @@ func TestClickTarget_precedence(t *testing.T) {
 	if got := urls(); got[0] != "" || got[1] != "" {
 		t.Errorf("no site and no serve gave %q, want no click target", got)
 	}
-	if err := site.WriteWorkspaceSiteCustomization(workdir, site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	if got := urls(); got[0] != "https://site.example/index.html#commit:0123456789ab" || got[1] != "https://site.example/" {
@@ -56,7 +56,7 @@ func TestClickTarget_precedence(t *testing.T) {
 	if got := urls(); got[0] != serveURL+"index.html#commit:0123456789ab" {
 		t.Errorf("a running serve gave %q, want the serve URL before the site URL", got)
 	}
-	summary := messages(workdir, cacheDir, []notifications.Notification{own, own, own, own})
+	summary := messages(gitmsg.ReadWorkspace(workdir), cacheDir, []notifications.Notification{own, own, own, own})
 	if len(summary) != 1 || summary[0].URL != serveURL {
 		t.Errorf("summary = %+v, want the serve root", summary)
 	}
@@ -69,7 +69,7 @@ func TestClickTarget_staleServe(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(template) })
 	workdir, cacheDir := testutil.CopyRepo(t, template), t.TempDir()
-	if err := site.WriteWorkspaceSiteCustomization(workdir, site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	root, err := git.GetRootDir(workdir)
@@ -84,7 +84,7 @@ func TestClickTarget_staleServe(t *testing.T) {
 	if err := os.WriteFile(ServeURLPath(cacheDir, root), []byte(ServeURLEntry(1, closed.URL+"/gitsocial/repo/")), 0o644); err != nil {
 		t.Fatalf("write serve url: %v", err)
 	}
-	if got := clickBase(workdir, cacheDir); got != "https://site.example/" {
+	if got := clickBase(gitmsg.ReadWorkspace(workdir), cacheDir); got != "https://site.example/" {
 		t.Errorf("a serve file of a closed port gave %q, want the site URL", got)
 	}
 }

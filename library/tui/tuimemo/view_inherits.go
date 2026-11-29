@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -62,7 +63,7 @@ func (v *inheritsView) Activate(state *tuicore.State) tea.Cmd {
 // reload re-lists the inherited sources and clamps the cursor to the new bounds.
 func (v *inheritsView) reload() {
 	prev := v.cursor
-	v.urls = memo.ListInherits(v.workdir)
+	v.urls = memo.ListInherits(gitmsg.ReadWorkspace(v.workdir))
 	v.cursor = prev
 	if v.cursor >= len(v.urls) {
 		v.cursor = len(v.urls) - 1
@@ -183,11 +184,11 @@ func (v *inheritsView) updateInput(msg tea.Msg) tea.Cmd {
 
 // doAdd registers the URL as an inherited source and puts the cursor on it.
 func (v *inheritsView) doAdd(url string) tea.Cmd {
-	res := memo.AddInherit(v.workdir, url)
+	res := memo.AddInherit(gitmsg.ReadWorkspace(v.workdir), url)
 	if !res.Success {
 		return func() tea.Msg { return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())} }
 	}
-	v.urls = memo.ListInherits(v.workdir)
+	v.urls = memo.ListInherits(gitmsg.ReadWorkspace(v.workdir))
 	for i, u := range v.urls {
 		if u == url {
 			v.cursor = i
@@ -200,7 +201,7 @@ func (v *inheritsView) doAdd(url string) tea.Cmd {
 // doRemove drops the URL from the inherited sources.
 func (v *inheritsView) doRemove(url string) tea.Cmd {
 	return func() tea.Msg {
-		res := memo.RemoveInherit(v.workdir, url)
+		res := memo.RemoveInherit(gitmsg.ReadWorkspace(v.workdir), url)
 		if !res.Success {
 			return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}

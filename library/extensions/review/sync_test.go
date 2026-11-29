@@ -57,7 +57,7 @@ func setupTestDB(t *testing.T) {
 
 // syncWorkspace runs the batch workspace sync with this extension's sync func.
 func syncWorkspace(workdir string) error {
-	_, err := fetch.SyncWorkspaceLocal(workdir, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
 	return err
 }
 
@@ -473,7 +473,7 @@ func TestPRHeaderOrder_adoptedCopy(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 
-	created := CreatePR(bob, "Fix the bug", "the body", CreatePROptions{
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "the body", CreatePROptions{
 		Base:      upstreamURL + "#branch:main",
 		Head:      "feature",
 		Reviewers: []string{"alice@test.com"},
@@ -484,7 +484,7 @@ func TestPRHeaderOrder_adoptedCopy(t *testing.T) {
 	}
 	assertPRFieldOrder(t, headerOf(t, bob, created.Data.ID), "state", "base", "head", "reviewers")
 
-	closed := ClosePR(alice, created.Data.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !closed.Success {
 		t.Fatalf("ClosePR: %s", closed.Error.Message)
 	}
@@ -495,12 +495,12 @@ func TestPRHeaderOrder_acceptedMirrorEdit(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Add a feature", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Add a feature", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	proposal := "https://github.com/fork/repo#commit:abc123456789@gitmsg/review"
-	edited := UpdatePR(dir, created.Data.ID, UpdatePROptions{
+	edited := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
 		Attribution: &protocol.Ref{Ext: "review", Author: "Bob", Email: "bob@test.com", Ref: proposal, V: "0.1.0"},
 	})
 	if !edited.Success {

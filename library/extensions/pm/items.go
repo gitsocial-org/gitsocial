@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -528,7 +529,9 @@ func GetIssues(repoURL, branch string, states []string, cursor string, limit int
 }
 
 // GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks; an adopted fork original collapses into its copy.
-func GetWorkspaceIssues(q PMQuery, workspaceURL string, forkURLs []string) ([]Issue, error) {
+func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
+	workspaceURL := ws.RepoURL
+	forkURLs := ws.Forks
 	q.Types = []string{string(ItemTypeIssue)}
 	q.RepoURL = ""
 	q.RepoURLs = append([]string{workspaceURL}, forkURLs...)
@@ -536,7 +539,7 @@ func GetWorkspaceIssues(q PMQuery, workspaceURL string, forkURLs []string) ([]Is
 	if err != nil {
 		return nil, err
 	}
-	adopted := adoptedOriginals(workspaceURL)
+	adopted := adoptedOriginals(ws)
 	// A fork mirror repeats workspace hashes, and the workspace row wins.
 	inWorkspace := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -560,8 +563,8 @@ func GetWorkspaceIssues(q PMQuery, workspaceURL string, forkURLs []string) ([]Is
 }
 
 // GetIssuesWithForks retrieves issues from the workspace and registered forks, newest first.
-func GetIssuesWithForks(workspaceURL string, forkURLs, states []string, cursor string, limit int) Result[[]Issue] {
-	issues, err := GetWorkspaceIssues(PMQuery{States: states, Cursor: cursor, Limit: limit}, workspaceURL, forkURLs)
+func GetIssuesWithForks(ws gitmsg.Workspace, states []string, cursor string, limit int) Result[[]Issue] {
+	issues, err := GetWorkspaceIssues(ws, PMQuery{States: states, Cursor: cursor, Limit: limit})
 	if err != nil {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
@@ -569,8 +572,8 @@ func GetIssuesWithForks(workspaceURL string, forkURLs, states []string, cursor s
 }
 
 // CountIssuesWithForks counts issues from workspace and forks.
-func CountIssuesWithForks(workspaceURL string, forkURLs, states []string) int {
-	res := GetIssuesWithForks(workspaceURL, forkURLs, states, "", 0)
+func CountIssuesWithForks(ws gitmsg.Workspace, states []string) int {
+	res := GetIssuesWithForks(ws, states, "", 0)
 	if !res.Success {
 		return 0
 	}

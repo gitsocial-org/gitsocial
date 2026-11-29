@@ -24,18 +24,19 @@ type LatestResult struct {
 }
 
 // ReadLatest returns the version in artifacts/latest.txt and the latest stable live release of the workspace that has objects under artifacts/<version>/.
-func ReadLatest(workdir, remote string) Result[LatestResult] {
-	return checkLatest(workdir, remote, false)
+func ReadLatest(ws gitmsg.Workspace, remote string) Result[LatestResult] {
+	return checkLatest(ws, remote, false)
 }
 
 // UpdateLatest writes artifacts/latest.txt again with the version of ReadLatest, deletes it when no release has objects, writes nothing when it is correct, and refuses when the file names a version that has objects and no record in the cache.
-func UpdateLatest(workdir, remote string) Result[LatestResult] {
-	return checkLatest(workdir, remote, true)
+func UpdateLatest(ws gitmsg.Workspace, remote string) Result[LatestResult] {
+	return checkLatest(ws, remote, true)
 }
 
 // checkLatest reads artifacts/latest.txt and the release records; with update set it writes the file when the two differ, and refuses when the file names a version with objects and no record.
-func checkLatest(workdir, remote string, update bool) Result[LatestResult] {
-	name, remoteURL, rerr := s3Remote(workdir, remote)
+func checkLatest(ws gitmsg.Workspace, remote string, update bool) Result[LatestResult] {
+	workdir := ws.Dir
+	name, remoteURL, rerr := s3Remote(ws, remote)
 	if rerr != nil {
 		return result.ErrFrom[LatestResult](rerr)
 	}
@@ -140,7 +141,8 @@ func BareVersion(version string) string {
 }
 
 // s3Remote resolves a remote name, "" for the push remote, to its name and its s3 URL.
-func s3Remote(workdir, remote string) (string, string, *result.Error) {
+func s3Remote(ws gitmsg.Workspace, remote string) (string, string, *result.Error) {
+	workdir := ws.Dir
 	if remote == "" {
 		remote = git.PushRemote(workdir)
 	}

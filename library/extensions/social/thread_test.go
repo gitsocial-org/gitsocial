@@ -88,15 +88,15 @@ func TestGetThread_plan(t *testing.T) {
 // TestGetComments_writePath reads a thread written through CreatePost, CreateComment and RetractPost.
 func TestGetComments_writePath(t *testing.T) {
 	workdir := initWorkspace(t)
-	post := CreatePost(workdir, "Root post", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Root post", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
-	comment := CreateComment(workdir, post.Data.ID, "First", nil)
+	comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First", nil)
 	if !comment.Success {
 		t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
 	}
-	nested := CreateComment(workdir, comment.Data.ID, "Nested", nil)
+	nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested", nil)
 	if !nested.Success {
 		t.Fatalf("CreateComment(nested) failed: %s", nested.Error.Message)
 	}
@@ -115,7 +115,7 @@ func TestGetComments_writePath(t *testing.T) {
 		t.Errorf("second post = %q at depth %d, want \"Nested\" at depth 2", posts[1].Content, posts[1].Depth)
 	}
 
-	if r := RetractPost(workdir, nested.Data.ID); !r.Success {
+	if r := RetractPost(gitmsg.ReadWorkspace(workdir), nested.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(nested) failed: %s", r.Error.Message)
 	}
 	posts, err = GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)
@@ -245,7 +245,7 @@ func TestGetThread_movedRoot(t *testing.T) {
 
 	threads := make([][]Post, 0, 2)
 	for _, branch := range []string{movedFromBranch, itemsTestBranch} {
-		res := getThreadPosts(workdir, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", repo, branch), "")
+		res := getThreadPosts(gitmsg.Workspace{Dir: workdir}, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", repo, branch))
 		if !res.Success {
 			t.Fatalf("getThreadPosts(@%s) failed: %s", branch, res.Error.Message)
 		}
@@ -273,7 +273,7 @@ func TestGetParentChain_movedOriginal(t *testing.T) {
 	insertMovedCommit(t, repo, "9a0000000001")
 	insertCommentOn(t, "9a0000000002", repo, "9a0000000001", movedFromBranch)
 
-	parents, err := getParentChain(itemsTestRepoURL, "9a0000000002", itemsTestBranch, "")
+	parents, err := getParentChain(gitmsg.Workspace{}, itemsTestRepoURL, "9a0000000002", itemsTestBranch)
 	if err != nil {
 		t.Fatalf("getParentChain() error = %v", err)
 	}
@@ -291,7 +291,7 @@ func TestCreateComment_namesLiveHome(t *testing.T) {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	insertMovedCommit(t, repoURL, "e1e000000001")
 
-	res := CreateComment(workdir, protocol.CreateRef(protocol.RefTypeCommit, "e1e000000001", repoURL, movedFromBranch), "Nice change", nil)
+	res := CreateComment(gitmsg.ReadWorkspace(workdir), protocol.CreateRef(protocol.RefTypeCommit, "e1e000000001", repoURL, movedFromBranch), "Nice change", nil)
 	if !res.Success {
 		t.Fatalf("CreateComment() failed: %s", res.Error.Message)
 	}
@@ -504,19 +504,19 @@ func TestSortThreadTree_cycle(t *testing.T) {
 // TestGetComments_retractedParentKeepsReply: a live reply whose parent is retracted answers the root.
 func TestGetComments_retractedParentKeepsReply(t *testing.T) {
 	workdir := initWorkspace(t)
-	post := CreatePost(workdir, "Root post", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Root post", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
-	comment := CreateComment(workdir, post.Data.ID, "First", nil)
+	comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First", nil)
 	if !comment.Success {
 		t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
 	}
-	nested := CreateComment(workdir, comment.Data.ID, "Nested", nil)
+	nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested", nil)
 	if !nested.Success {
 		t.Fatalf("CreateComment(nested) failed: %s", nested.Error.Message)
 	}
-	if r := RetractPost(workdir, comment.Data.ID); !r.Success {
+	if r := RetractPost(gitmsg.ReadWorkspace(workdir), comment.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(comment) failed: %s", r.Error.Message)
 	}
 	posts, err := GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)

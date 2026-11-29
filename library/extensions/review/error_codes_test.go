@@ -33,11 +33,11 @@ func TestMergePR_draft(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Draft work", "", CreatePROptions{Base: "main", Head: "feature", Draft: true})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Draft work", "", CreatePROptions{Base: "main", Head: "feature", Draft: true})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 	if res.Success || res.Error.Code != "DRAFT_PR" {
 		t.Errorf("MergePR() on a draft = %+v, want DRAFT_PR", res)
 	}
@@ -51,17 +51,17 @@ func TestMergePR_unmergedDependency(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	dependency := CreatePR(dir, "Lower PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	dependency := CreatePR(gitmsg.ReadWorkspace(dir), "Lower PR", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !dependency.Success {
 		t.Fatalf("CreatePR(dependency) failed: %s", dependency.Error.Message)
 	}
-	dependent := CreatePR(dir, "Upper PR", "", CreatePROptions{
+	dependent := CreatePR(gitmsg.ReadWorkspace(dir), "Upper PR", "", CreatePROptions{
 		Base: "main", Head: "feature", DependsOn: []string{dependency.Data.ID},
 	})
 	if !dependent.Success {
 		t.Fatalf("CreatePR(dependent) failed: %s", dependent.Error.Message)
 	}
-	res := MergePR(dir, dependent.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), dependent.Data.ID, MergeStrategyFF)
 	if res.Success || res.Error.Code != "UNMET_DEPENDENCY" {
 		t.Errorf("MergePR() above an open dependency = %+v, want UNMET_DEPENDENCY", res)
 	}
@@ -73,11 +73,11 @@ func TestMergePR_incompleteMergeRecord(t *testing.T) {
 
 	t.Run("base is not a branch ref", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "No base", "", CreatePROptions{Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "No base", "", CreatePROptions{Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+		res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 		if res.Success || res.Error.Code != "MERGE_INCOMPLETE" {
 			t.Errorf("MergePR() without a base branch = %+v, want MERGE_INCOMPLETE", res)
 		}
@@ -85,12 +85,12 @@ func TestMergePR_incompleteMergeRecord(t *testing.T) {
 
 	t.Run("state=merged edit carries no merge-base", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Direct edit", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Direct edit", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
 		merged := PRStateMerged
-		res := UpdatePR(dir, created.Data.ID, UpdatePROptions{State: &merged})
+		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{State: &merged})
 		if res.Success || res.Error.Code != "MERGE_INCOMPLETE" {
 			t.Errorf("UpdatePR() to merged without merge-base = %+v, want MERGE_INCOMPLETE", res)
 		}
@@ -102,11 +102,11 @@ func TestMergePR_missingBaseBranch(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Onto a ghost", "", CreatePROptions{Base: "no-such-base", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Onto a ghost", "", CreatePROptions{Base: "no-such-base", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 	if res.Success || res.Error.Code != "BASE_NOT_FOUND" {
 		t.Errorf("MergePR() onto a missing base = %+v, want BASE_NOT_FOUND", res)
 	}
@@ -117,7 +117,7 @@ func TestMergePR_conflictingBranches(t *testing.T) {
 	setupTestDB(t)
 	dir := initConflictingPRRepo(t)
 
-	created := CreatePR(dir, "Conflicting work", "", CreatePROptions{Base: "main", Head: "conflict-head"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Conflicting work", "", CreatePROptions{Base: "main", Head: "conflict-head"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -125,7 +125,7 @@ func TestMergePR_conflictingBranches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read main: %v", err)
 	}
-	res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 	if res.Success || res.Error.Code != "MERGE_FAILED" {
 		t.Errorf("MergePR() over a conflict = %+v, want MERGE_FAILED", res)
 	}
@@ -139,11 +139,11 @@ func TestMarkReady_notDraft(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Ready already", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Ready already", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := MarkReady(dir, created.Data.ID)
+	res := MarkReady(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if res.Success || res.Error.Code != "NOT_DRAFT" {
 		t.Errorf("MarkReady() on a ready PR = %+v, want NOT_DRAFT", res)
 	}
@@ -154,11 +154,11 @@ func TestConvertToDraft_alreadyDraft(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Draft already", "", CreatePROptions{Base: "main", Head: "feature", Draft: true})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Draft already", "", CreatePROptions{Base: "main", Head: "feature", Draft: true})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := ConvertToDraft(dir, created.Data.ID)
+	res := ConvertToDraft(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if res.Success || res.Error.Code != "ALREADY_DRAFT" {
 		t.Errorf("ConvertToDraft() on a draft = %+v, want ALREADY_DRAFT", res)
 	}
@@ -172,14 +172,14 @@ func TestUpdatePRTips_deletedBase(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(dir, "doomed-base", "doomed base branch"); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	created := CreatePR(dir, "Onto a doomed base", "", CreatePROptions{Base: "doomed-base", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Onto a doomed base", "", CreatePROptions{Base: "doomed-base", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
 	if _, err := git.ExecGit(dir, []string{"update-ref", "-d", "refs/heads/doomed-base"}); err != nil {
 		t.Fatalf("update-ref -d: %v", err)
 	}
-	res := UpdatePRTips(dir, created.Data.ID)
+	res := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID)
 	if res.Success || res.Error.Code != "BASE_UNRESOLVED" {
 		t.Errorf("UpdatePRTips() with a deleted base = %+v, want BASE_UNRESOLVED", res)
 	}
@@ -190,11 +190,11 @@ func TestSyncPRBranch_unsetRefs(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "No base to sync from", "", CreatePROptions{Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "No base to sync from", "", CreatePROptions{Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := SyncPRBranch(dir, created.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(dir), created.Data.ID, "rebase")
 	if res.Success || res.Error.Code != "INVALID_REFS" {
 		t.Errorf("SyncPRBranch() without a base = %+v, want INVALID_REFS", res)
 	}
@@ -205,7 +205,7 @@ func TestSyncPRBranch_conflictingBranches(t *testing.T) {
 	setupTestDB(t)
 	dir := initConflictingPRRepo(t)
 
-	created := CreatePR(dir, "Conflicting work", "", CreatePROptions{Base: "main", Head: "conflict-head"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Conflicting work", "", CreatePROptions{Base: "main", Head: "conflict-head"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -213,7 +213,7 @@ func TestSyncPRBranch_conflictingBranches(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read conflict-head: %v", err)
 	}
-	res := SyncPRBranch(dir, created.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(dir), created.Data.ID, "rebase")
 	if res.Success || res.Error.Code != "SYNC_FAILED" {
 		t.Errorf("SyncPRBranch() over a conflict = %+v, want SYNC_FAILED", res)
 	}
@@ -221,7 +221,7 @@ func TestSyncPRBranch_conflictingBranches(t *testing.T) {
 		t.Errorf("conflict-head = %s after the failed sync, want it untouched at %s", got, headTip)
 	}
 
-	merged := SyncPRBranch(dir, created.Data.ID, "merge")
+	merged := SyncPRBranch(gitmsg.ReadWorkspace(dir), created.Data.ID, "merge")
 	if merged.Success || merged.Error.Code != "SYNC_FAILED" {
 		t.Errorf("SyncPRBranch(merge) over a conflict = %+v, want SYNC_FAILED", merged)
 	}
@@ -244,19 +244,19 @@ func TestMergePR_foreignBase(t *testing.T) {
 	if _, err := git.ExecGit(fork, []string{"push", "origin", "feature"}); err != nil {
 		t.Fatalf("push feature: %v", err)
 	}
-	created := CreatePR(fork, "Upstream work", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(fork), "Upstream work", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
 
-	res := MergePR(fork, created.Data.ID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(fork), created.Data.ID, MergeStrategyFF)
 	if res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Errorf("MergePR() from the fork = %+v, want INVALID_TARGET", res)
 	}
 	if pr := GetPR(created.Data.ID); pr.Success && pr.Data.State != PRStateOpen {
 		t.Errorf("PR state = %q after the refused merge, want open", pr.Data.State)
 	}
-	closed := ClosePR(fork, created.Data.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(fork), created.Data.ID)
 	if !closed.Success || closed.Data.State != PRStateClosed {
 		t.Errorf("ClosePR() by the author in the fork = %+v, want closed", closed)
 	}
@@ -267,7 +267,7 @@ func TestGetStack_standalonePR(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "On its own", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "On its own", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -282,11 +282,11 @@ func TestRebaseStack_conflictingDependent(t *testing.T) {
 	setupTestDB(t)
 	dir := initConflictingPRRepo(t)
 
-	lower := CreatePR(dir, "Lower PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	lower := CreatePR(gitmsg.ReadWorkspace(dir), "Lower PR", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !lower.Success {
 		t.Fatalf("CreatePR(lower) failed: %s", lower.Error.Message)
 	}
-	upper := CreatePR(dir, "Upper PR", "", CreatePROptions{
+	upper := CreatePR(gitmsg.ReadWorkspace(dir), "Upper PR", "", CreatePROptions{
 		Base: "main", Head: "conflict-head", DependsOn: []string{lower.Data.ID},
 	})
 	if !upper.Success {
@@ -297,7 +297,7 @@ func TestRebaseStack_conflictingDependent(t *testing.T) {
 		t.Fatalf("read conflict-head: %v", err)
 	}
 
-	res := RebaseStack(dir, lower.Data.ID)
+	res := RebaseStack(gitmsg.ReadWorkspace(dir), lower.Data.ID)
 	if res.Success || res.Error.Code != "REBASE_FAILED" {
 		t.Errorf("RebaseStack() over a conflicting dependent = %+v, want REBASE_FAILED", res)
 	}
@@ -311,13 +311,13 @@ func TestGetPRVersions_cacheClosed(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Versions without a cache", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Versions without a cache", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
 	cache.Reset()
 
-	res := GetPRVersions(created.Data.ID, reviewTestRepoURL)
+	res := GetPRVersions(gitmsg.Workspace{RepoURL: reviewTestRepoURL}, created.Data.ID)
 	if res.Success || res.Error.Code != "RESOLVE_FAILED" {
 		t.Errorf("GetPRVersions() over a closed cache = %+v, want RESOLVE_FAILED", res)
 	}
@@ -328,11 +328,11 @@ func TestComparePRVersions_missingTips(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Onto a ghost base", "", CreatePROptions{Base: "no-such-base", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Onto a ghost base", "", CreatePROptions{Base: "no-such-base", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := ComparePRVersions(dir, t.TempDir(), created.Data.ID, 0, 0)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, 0, 0)
 	if res.Success || res.Error.Code != "MISSING_TIPS" {
 		t.Errorf("ComparePRVersions() without a base-tip = %+v, want MISSING_TIPS", res)
 	}
@@ -343,7 +343,7 @@ func TestComparePRVersions_tipsOutsideWorkdir(t *testing.T) {
 	setupTestDB(t)
 	dir, _, _ := initDivergedPRRepo(t)
 
-	created := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -351,16 +351,16 @@ func TestComparePRVersions_tipsOutsideWorkdir(t *testing.T) {
 	commitFile(t, dir, "feature.txt", "one\ntwo\n", "feature two")
 	publish(t, dir, "feature")
 	git.ExecGit(dir, []string{"checkout", "main"})
-	if updated := UpdatePRTips(dir, created.Data.ID); !updated.Success {
+	if updated := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID); !updated.Success {
 		t.Fatalf("UpdatePRTips() failed: %s", updated.Error.Message)
 	}
-	versions := GetPRVersions(created.Data.ID, reviewTestRepoURL)
+	versions := GetPRVersions(gitmsg.Workspace{RepoURL: reviewTestRepoURL}, created.Data.ID)
 	if !versions.Success || len(versions.Data) < 2 {
 		t.Fatalf("GetPRVersions() = %+v, want at least two versions", versions)
 	}
 
 	elsewhere := initTestRepo(t)
-	res := ComparePRVersions(elsewhere, t.TempDir(), created.Data.ID, 0, len(versions.Data)-1)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(elsewhere), t.TempDir(), created.Data.ID, 0, len(versions.Data)-1)
 	if res.Success || res.Error.Code != "TIPS_UNAVAILABLE" {
 		t.Errorf("ComparePRVersions() from a repository without the tips = %+v, want TIPS_UNAVAILABLE", res)
 	}
@@ -387,7 +387,7 @@ func TestComparePRVersions_rangeDiffFailed(t *testing.T) {
 	setupTestDB(t)
 	dir, _, _ := initDivergedPRRepo(t)
 
-	created := CreatePR(dir, "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -395,17 +395,17 @@ func TestComparePRVersions_rangeDiffFailed(t *testing.T) {
 	commitFile(t, dir, "feature.txt", "one\ntwo\n", "feature two")
 	publish(t, dir, "feature")
 	git.ExecGit(dir, []string{"checkout", "main"})
-	if updated := UpdatePRTips(dir, created.Data.ID); !updated.Success {
+	if updated := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID); !updated.Success {
 		t.Fatalf("UpdatePRTips() failed: %s", updated.Error.Message)
 	}
-	versions := GetPRVersions(created.Data.ID, reviewTestRepoURL)
+	versions := GetPRVersions(gitmsg.Workspace{RepoURL: reviewTestRepoURL}, created.Data.ID)
 	if !versions.Success || len(versions.Data) < 2 {
 		t.Fatalf("GetPRVersions() = %+v, want at least two versions", versions)
 	}
 	latest := len(versions.Data) - 1
 	removeTreeObject(t, dir, versions.Data[latest].HeadTip)
 
-	res := ComparePRVersions(dir, t.TempDir(), created.Data.ID, 0, latest)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, 0, latest)
 	if res.Success || res.Error.Code != "RANGE_DIFF_FAILED" {
 		t.Errorf("ComparePRVersions() over a tip whose tree is gone = %+v, want RANGE_DIFF_FAILED", res)
 	}
@@ -422,7 +422,7 @@ func TestApplySuggestion_writeFailed(t *testing.T) {
 		t.Fatalf("write %s: %v", path, err)
 	}
 
-	res := ApplySuggestion(dir, Feedback{
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{
 		Suggestion: true,
 		File:       "main.go",
 		NewLine:    2,
@@ -441,11 +441,11 @@ func TestApplySuggestion_writeFailed(t *testing.T) {
 func TestPRWriters_refuseFeedback(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	pr := CreatePR(dir, "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
-	fb := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+	fb := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
 	if !fb.Success {
 		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
 	}
@@ -457,22 +457,37 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 		write func() (bool, string)
 	}{
 		{"UpdatePR", func() (bool, string) {
-			r := UpdatePR(dir, fb.Data.ID, UpdatePROptions{Subject: &title})
+			r := UpdatePR(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdatePROptions{Subject: &title})
 			return r.Success, errCode(r.Error)
 		}},
 		{"MergePR", func() (bool, string) {
-			r := MergePR(dir, fb.Data.ID, MergeStrategyFF)
+			r := MergePR(gitmsg.ReadWorkspace(dir), fb.Data.ID, MergeStrategyFF)
 			return r.Success, errCode(r.Error)
 		}},
-		{"ClosePR", func() (bool, string) { r := ClosePR(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
-		{"MarkReady", func() (bool, string) { r := MarkReady(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
-		{"ConvertToDraft", func() (bool, string) { r := ConvertToDraft(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
-		{"UpdatePRTips", func() (bool, string) { r := UpdatePRTips(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"ClosePR", func() (bool, string) {
+			r := ClosePR(gitmsg.ReadWorkspace(dir), fb.Data.ID)
+			return r.Success, errCode(r.Error)
+		}},
+		{"MarkReady", func() (bool, string) {
+			r := MarkReady(gitmsg.ReadWorkspace(dir), fb.Data.ID)
+			return r.Success, errCode(r.Error)
+		}},
+		{"ConvertToDraft", func() (bool, string) {
+			r := ConvertToDraft(gitmsg.ReadWorkspace(dir), fb.Data.ID)
+			return r.Success, errCode(r.Error)
+		}},
+		{"UpdatePRTips", func() (bool, string) {
+			r := UpdatePRTips(gitmsg.ReadWorkspace(dir), fb.Data.ID)
+			return r.Success, errCode(r.Error)
+		}},
 		{"SyncPRBranch", func() (bool, string) {
-			r := SyncPRBranch(dir, fb.Data.ID, "rebase")
+			r := SyncPRBranch(gitmsg.ReadWorkspace(dir), fb.Data.ID, "rebase")
 			return r.Success, errCode(r.Error)
 		}},
-		{"RetractPR", func() (bool, string) { r := RetractPR(dir, fb.Data.ID); return r.Success, errCode(r.Error) }},
+		{"RetractPR", func() (bool, string) {
+			r := RetractPR(gitmsg.ReadWorkspace(dir), fb.Data.ID)
+			return r.Success, errCode(r.Error)
+		}},
 	}
 	for _, w := range writers {
 		if ok, code := w.write(); ok || code != "NOT_FOUND" {
@@ -483,7 +498,7 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 			tip = now
 		}
 	}
-	detail := GetPRDetail(pr.Data.ID, nil)
+	detail := GetPRDetail(gitmsg.Workspace{}, pr.Data.ID)
 	if !detail.Success || detail.Data.ReviewSummary.Approved != 1 {
 		t.Errorf("summary after the refused writes = %+v, want the approval kept", detail.Data.ReviewSummary)
 	}

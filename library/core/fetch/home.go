@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 const (
@@ -23,7 +24,8 @@ type homeBranch struct {
 }
 
 // listHomeRefs returns the walked refs, one line each with the name, the tip and the symref: the gate string of a sync.
-func listHomeRefs(workdir string) (string, error) {
+func listHomeRefs(ws gitmsg.Workspace) (string, error) {
+	workdir := ws.Dir
 	result, err := git.ExecGit(workdir, []string{
 		"for-each-ref", "--format=%(refname) %(objectname) %(symref)", localRefPrefix, originRefPrefix,
 	})
@@ -95,8 +97,8 @@ func defaultHomeBranch(names []string, byName map[string]*homeBranch, originHead
 }
 
 // DefaultBranch returns the default branch of a workspace by the home rule, or "" when it has no code branch.
-func DefaultBranch(workdir string) (string, error) {
-	gate, err := listHomeRefs(workdir)
+func DefaultBranch(ws gitmsg.Workspace) (string, error) {
+	gate, err := listHomeRefs(ws)
 	if err != nil {
 		return "", err
 	}
@@ -122,7 +124,8 @@ func branchRefs(branches []homeBranch) []string {
 }
 
 // stableHashes returns, per stable branch, the commits it reaches that no earlier stable branch does and that are after its tips in since.
-func stableHashes(workdir string, stable []homeBranch, since map[string][]string, limit int) ([][]string, error) {
+func stableHashes(ws gitmsg.Workspace, stable []homeBranch, since map[string][]string, limit int) ([][]string, error) {
+	workdir := ws.Dir
 	lists := make([][]string, len(stable))
 	for i, branch := range stable {
 		exclude := append(branchRefs(stable[:i]), since[branch.name]...)
@@ -136,7 +139,8 @@ func stableHashes(workdir string, stable []homeBranch, since map[string][]string
 }
 
 // stableSince returns the last sync's tips of each stable branch when the stable branches are the same and each only grew; nil asks for the full path.
-func stableSince(workdir, lastGate string, stable []homeBranch) map[string][]string {
+func stableSince(ws gitmsg.Workspace, lastGate string, stable []homeBranch) map[string][]string {
+	workdir := ws.Dir
 	last, _ := parseHomeRefs(lastGate)
 	if len(last) != len(stable) {
 		return nil
@@ -163,7 +167,8 @@ func stableSince(workdir, lastGate string, stable []homeBranch) map[string][]str
 }
 
 // codeHomes puts the unmerged code branches ancestor first and by name, and returns each one's own commits, newest first.
-func codeHomes(workdir string, stable, code []homeBranch) ([]homeBranch, [][]string, error) {
+func codeHomes(ws gitmsg.Workspace, stable, code []homeBranch) ([]homeBranch, [][]string, error) {
+	workdir := ws.Dir
 	graph, err := git.GetCommitGraph(workdir, branchRefs(code), branchRefs(stable))
 	if err != nil {
 		return nil, nil, err

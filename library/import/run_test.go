@@ -143,7 +143,7 @@ func newFakeAdapter() *fakeAdapter {
 func newRunOptions(t *testing.T) Options {
 	t.Helper()
 	return Options{
-		WorkDir:    testutil.CopyRepo(t, runRepoTemplate),
+		Workspace:  gitmsg.ReadWorkspace(testutil.CopyRepo(t, runRepoTemplate)),
 		RepoURL:    "https://github.com/acme/widgets",
 		CacheDir:   t.TempDir(),
 		Extensions: []string{"all"},
@@ -203,22 +203,22 @@ func TestRun_CreatesItems(t *testing.T) {
 	}
 
 	// Commits landed on the extension branches: 1 milestone + 2 issues + 1 close edit.
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/pm")); n != 4 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm")); n != 4 {
 		t.Errorf("gitmsg/pm commits = %d, want 4", n)
 	}
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/release")); n != 1 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/release")); n != 1 {
 		t.Errorf("gitmsg/release commits = %d, want 1", n)
 	}
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/review")); n != 1 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/review")); n != 1 {
 		t.Errorf("gitmsg/review commits = %d, want 1", n)
 	}
 	// 1 post + 1 discussion comment + 1 issue comment.
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/social")); n != 3 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/social")); n != 3 {
 		t.Errorf("gitmsg/social commits = %d, want 3", n)
 	}
 
 	// The issue commit carries the GitMsg headers and upstream provenance.
-	issueMsg := findCommit(t, opts.WorkDir, "gitmsg/pm", "First issue")
+	issueMsg := findCommit(t, opts.Workspace.Dir, "gitmsg/pm", "First issue")
 	fields := issueMsg.Header.Fields
 	for key, want := range map[string]string{
 		"type": "issue", "state": "open", "labels": "kind/bug",
@@ -236,9 +236,9 @@ func TestRun_CreatesItems(t *testing.T) {
 	}
 
 	// The closed issue got a follow-up edit commit carrying state=closed.
-	closeMsg := findCommit(t, opts.WorkDir, "gitmsg/pm", "Second issue")
+	closeMsg := findCommit(t, opts.Workspace.Dir, "gitmsg/pm", "Second issue")
 	var sawClose bool
-	for _, c := range branchCommits(t, opts.WorkDir, "gitmsg/pm") {
+	for _, c := range branchCommits(t, opts.Workspace.Dir, "gitmsg/pm") {
 		msg := protocol.ParseMessage(c.Message)
 		if msg != nil && msg.Header.Fields["edits"] != "" && msg.Header.Fields["state"] == "closed" {
 			sawClose = true
@@ -252,7 +252,7 @@ func TestRun_CreatesItems(t *testing.T) {
 	}
 
 	// The extensions read the imported items back.
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 	issues := pm.GetIssues(repoURL, "gitmsg/pm", nil, "", 100)
 	if !issues.Success {
 		t.Fatalf("GetIssues() failed: %s", issues.Error.Message)
@@ -323,7 +323,7 @@ func TestRun_CreatesItems(t *testing.T) {
 		t.Errorf("PR base = %q, head = %q", pr.Data.Base, pr.Data.Head)
 	}
 
-	posts := social.GetPosts(opts.WorkDir, "repository:workspace", nil)
+	posts := social.GetPosts(opts.Workspace, "repository:workspace", nil)
 	if !posts.Success {
 		t.Fatalf("GetPosts() failed: %s", posts.Error.Message)
 	}
@@ -346,7 +346,7 @@ func TestRun_PRTipsComeFromTheForge(t *testing.T) {
 	if _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	msg := findCommit(t, opts.WorkDir, "gitmsg/review", "Add widget")
+	msg := findCommit(t, opts.Workspace.Dir, "gitmsg/review", "Add widget")
 	if got := msg.Header.Fields["base-tip"]; got != "1234567890ab" {
 		t.Errorf("base-tip = %q, want the forge id", got)
 	}
@@ -354,7 +354,7 @@ func TestRun_PRTipsComeFromTheForge(t *testing.T) {
 		t.Errorf("head-tip = %q, want the forge id", got)
 	}
 	// The local base branch is behind the forge, so its tip is not what was stamped.
-	localTip, err := git.ReadRef(opts.WorkDir, "main")
+	localTip, err := git.ReadRef(opts.Workspace.Dir, "main")
 	if err != nil {
 		t.Fatalf("ReadRef(main) error = %v", err)
 	}
@@ -389,7 +389,7 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 	if _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("first Run() error = %v", err)
 	}
-	before := len(branchCommits(t, opts.WorkDir, "gitmsg/review"))
+	before := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/review"))
 
 	updateOpts := opts
 	updateOpts.Update = true
@@ -400,7 +400,7 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 	if stats.UpdatedPRs != 0 {
 		t.Errorf("UpdatedPRs = %d, want 0 when the forge ids match the stored tips", stats.UpdatedPRs)
 	}
-	if got := len(branchCommits(t, opts.WorkDir, "gitmsg/review")); got != before {
+	if got := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/review")); got != before {
 		t.Errorf("gitmsg/review commits = %d, want %d (unchanged)", got, before)
 	}
 
@@ -413,7 +413,7 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 	if stats.UpdatedPRs != 1 {
 		t.Errorf("UpdatedPRs = %d, want 1 when the forge ids moved", stats.UpdatedPRs)
 	}
-	baseTip, headTip := prTipEdit(t, opts.WorkDir)
+	baseTip, headTip := prTipEdit(t, opts.Workspace.Dir)
 	if baseTip != "333333333333" || headTip != "444444444444" {
 		t.Errorf("edit tips = %q..%q, want the corrected forge ids", baseTip, headTip)
 	}
@@ -427,7 +427,7 @@ func TestRun_SkipsAlreadyImported(t *testing.T) {
 	}
 	before := map[string]int{}
 	for _, branch := range []string{"gitmsg/pm", "gitmsg/release", "gitmsg/review", "gitmsg/social"} {
-		before[branch] = len(branchCommits(t, opts.WorkDir, branch))
+		before[branch] = len(branchCommits(t, opts.Workspace.Dir, branch))
 	}
 
 	stats, err := Run(adapter, opts)
@@ -441,7 +441,7 @@ func TestRun_SkipsAlreadyImported(t *testing.T) {
 		t.Errorf("Skipped = %d, want 8", stats.Skipped)
 	}
 	for branch, n := range before {
-		if got := len(branchCommits(t, opts.WorkDir, branch)); got != n {
+		if got := len(branchCommits(t, opts.Workspace.Dir, branch)); got != n {
 			t.Errorf("%s commits = %d, want %d (unchanged)", branch, got, n)
 		}
 	}
@@ -464,7 +464,7 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 
 	adapter := newFakeAdapter()
 	stats, err := Run(adapter, Options{
-		WorkDir: opts.WorkDir, RepoURL: opts.RepoURL, CacheDir: opts.CacheDir,
+		Workspace: gitmsg.ReadWorkspace(opts.Workspace.Dir), RepoURL: opts.RepoURL, CacheDir: opts.CacheDir,
 		Extensions: []string{"pm"},
 	})
 	if err != nil {
@@ -482,7 +482,7 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 	if !adapter.seenSkips["issue:1"] {
 		t.Errorf("SkipExternalIDs = %v, want issue:1", adapter.seenSkips)
 	}
-	for _, c := range branchCommits(t, opts.WorkDir, "gitmsg/pm") {
+	for _, c := range branchCommits(t, opts.Workspace.Dir, "gitmsg/pm") {
 		if msg := protocol.ParseMessage(c.Message); msg != nil && msg.Content == "First issue\n\nBody one" {
 			t.Error("already-mapped issue was imported again")
 		}
@@ -504,14 +504,14 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 // carry the branch the commits landed on, not a literal default.
 func TestRun_SocialMappingRecordsConfiguredBranch(t *testing.T) {
 	opts := newRunOptions(t)
-	if err := gitmsg.SetExtConfigValue(opts.WorkDir, "social", "branch", "gitmsg/custom-social"); err != nil {
+	if err := gitmsg.SetExtConfigValue(opts.Workspace.Dir, "social", "branch", "gitmsg/custom-social"); err != nil {
 		t.Fatalf("SetExtConfigValue() error = %v", err)
 	}
 	adapter := newFakeAdapter()
 	if _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/custom-social")); n != 3 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/custom-social")); n != 3 {
 		t.Errorf("configured social branch commits = %d, want 3", n)
 	}
 	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
@@ -539,7 +539,7 @@ func TestRun_DryRunWritesNothing(t *testing.T) {
 		t.Errorf("dry-run stats = %+v", stats)
 	}
 	for _, branch := range []string{"gitmsg/pm", "gitmsg/release", "gitmsg/review", "gitmsg/social"} {
-		if n := len(branchCommits(t, opts.WorkDir, branch)); n != 0 {
+		if n := len(branchCommits(t, opts.Workspace.Dir, branch)); n != 0 {
 			t.Errorf("dry run created %d commits on %s", n, branch)
 		}
 	}
@@ -589,7 +589,7 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 
 	milestones := pm.GetMilestones(repoURL, "gitmsg/pm", nil, "", 100)
 	if !milestones.Success {
@@ -644,7 +644,7 @@ func TestRun_SelectedExtensionsOnly(t *testing.T) {
 	if stats.Releases != 1 || stats.Issues != 0 || stats.PRs != 0 || stats.Posts != 0 {
 		t.Errorf("stats = %+v, want releases only", stats)
 	}
-	if n := len(branchCommits(t, opts.WorkDir, "gitmsg/pm")); n != 0 {
+	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm")); n != 0 {
 		t.Errorf("gitmsg/pm commits = %d, want 0", n)
 	}
 }
@@ -669,7 +669,7 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.WorkDir)
+	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 	item := func(id string) *pm.PMItem {
 		t.Helper()
 		got, err := pm.GetPMItem(repoURL, mapping.GetHash(MappingKey("github", "issue", id)), "gitmsg/pm")
@@ -689,11 +689,11 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 		t.Errorf("root issue parent = %q, root = %q, want none", root.ParentHash, root.RootHash)
 	}
 
-	before := len(branchCommits(t, opts.WorkDir, "gitmsg/pm"))
+	before := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm"))
 	if _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("second Run() error = %v", err)
 	}
-	if got := len(branchCommits(t, opts.WorkDir, "gitmsg/pm")); got != before {
+	if got := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm")); got != before {
 		t.Errorf("gitmsg/pm commits = %d after a second run, want %d", got, before)
 	}
 }

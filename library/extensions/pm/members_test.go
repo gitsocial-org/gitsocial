@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -69,7 +70,7 @@ func TestCanceledState_pmReaders(t *testing.T) {
 	if items, err := GetPMItems(PMQuery{RepoURL: repo, FilterStr: "-state:canceled"}); err != nil || len(items) != 1 {
 		t.Errorf("GetPMItems(-state:canceled) = %d items (error %v), want the open issue", len(items), err)
 	}
-	got, err := getIssueStateChangeNotifications("me@x.com", false, 0)
+	got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, 0)
 	if err != nil {
 		t.Fatalf("getIssueStateChangeNotifications() error = %v", err)
 	}

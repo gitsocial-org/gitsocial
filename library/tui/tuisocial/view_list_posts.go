@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -63,7 +64,7 @@ func newListPostsView(workdir string) *listPostsView {
 
 // resolveItem fetches a post by ID via API.
 func (v *listPostsView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(v.workdir, "post:"+itemID, nil)
+	result := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
 		post.Display.UserEmail = v.userEmail
@@ -122,11 +123,11 @@ func (v *listPostsView) loadListPosts(listID string) tea.Cmd {
 	limit := v.pag.Limit()
 	pageCmd := func() tea.Msg {
 		var list *social.List
-		listResult := social.GetList(workdir, listID)
+		listResult := social.GetList(gitmsg.ReadWorkspace(workdir), listID)
 		if listResult.Success {
 			list = listResult.Data
 		}
-		result := social.GetPosts(workdir, "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -146,7 +147,7 @@ func (v *listPostsView) loadMoreListPosts() tea.Cmd {
 	listID := v.list.ID
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
-		result := social.GetPosts(workdir, "list:"+listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -164,7 +165,7 @@ func (v *listPostsView) LoadMorePosts() tea.Cmd {
 func (v *listPostsView) loadExternalListPosts(owner, listID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.GetPosts(workdir, "list:"+owner+"#list:"+listID, nil)
+		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "list:"+owner+"#list:"+listID, nil)
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

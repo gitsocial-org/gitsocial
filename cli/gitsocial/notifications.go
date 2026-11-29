@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -46,7 +47,7 @@ approved, changes-requested, issue-assigned, new-release, edit, activity`,
 				filter.Types = strings.Split(typeFilter, ",")
 			}
 
-			items, err := notifications.GetAll(cfg.WorkDir, filter)
+			items, err := notifications.GetAll(gitmsg.ReadWorkspace(cfg.WorkDir), filter)
 			if err != nil {
 				PrintError(cmd, "read notifications: "+err.Error())
 				return exit(ExitError)
@@ -97,7 +98,7 @@ func newNotificationsCountCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			count, err := notifications.GetUnreadCount(cfg.WorkDir)
+			count, err := notifications.GetUnreadCount(gitmsg.ReadWorkspace(cfg.WorkDir))
 			if err != nil {
 				PrintError(cmd, "read the unread count: "+err.Error())
 				return exit(ExitError)
@@ -176,7 +177,7 @@ func newNotificationsReadAllCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if err := notifications.MarkAllAsRead(cfg.WorkDir); err != nil {
+			if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				PrintError(cmd, "mark all as read: "+err.Error())
 				return exit(ExitError)
 			}
@@ -237,7 +238,7 @@ func newNotificationsUnreadAllCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if err := notifications.MarkAllAsUnread(cfg.WorkDir); err != nil {
+			if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
 				PrintError(cmd, "mark all as unread: "+err.Error())
 				return exit(ExitError)
 			}

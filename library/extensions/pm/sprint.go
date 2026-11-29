@@ -23,7 +23,8 @@ type CreateSprintOptions struct {
 }
 
 // CreateSprint creates a new sprint on the PM branch.
-func CreateSprint(workdir, title, body string, opts CreateSprintOptions) Result[Sprint] {
+func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOptions) Result[Sprint] {
+	workdir := ws.Dir
 	branch := gitmsg.GetExtBranch(workdir, "pm")
 
 	state := opts.State
@@ -37,7 +38,7 @@ func CreateSprint(workdir, title, body string, opts CreateSprintOptions) Result[
 	}
 
 	repoURL := gitmsg.ResolveRepoURL(workdir)
-	if err := cacheSprintFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheSprintFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -79,7 +80,8 @@ type UpdateSprintOptions struct {
 }
 
 // UpdateSprint edits an existing sprint using core versioning.
-func UpdateSprint(workdir, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
+func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(sprintRef, repoURL)
 	if err != nil {
@@ -136,7 +138,7 @@ func UpdateSprint(workdir, sprintRef string, opts UpdateSprintOptions) Result[Sp
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheSprintFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheSprintFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
@@ -149,25 +151,26 @@ func UpdateSprint(workdir, sprintRef string, opts UpdateSprintOptions) Result[Sp
 }
 
 // ActivateSprint sets a sprint to active state.
-func ActivateSprint(workdir, sprintRef string) Result[Sprint] {
+func ActivateSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	active := SprintStateActive
-	return UpdateSprint(workdir, sprintRef, UpdateSprintOptions{State: &active})
+	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &active})
 }
 
 // CompleteSprint sets a sprint to completed state.
-func CompleteSprint(workdir, sprintRef string) Result[Sprint] {
+func CompleteSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	completed := SprintStateCompleted
-	return UpdateSprint(workdir, sprintRef, UpdateSprintOptions{State: &completed})
+	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &completed})
 }
 
 // CancelSprint sets a sprint to canceled state.
-func CancelSprint(workdir, sprintRef string) Result[Sprint] {
+func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	canceled := SprintStateCancelled
-	return UpdateSprint(workdir, sprintRef, UpdateSprintOptions{State: &canceled})
+	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &canceled})
 }
 
 // RetractSprint marks a sprint as retracted (deleted).
-func RetractSprint(workdir, sprintRef string) Result[bool] {
+func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
+	workdir := ws.Dir
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	existing, err := GetPMItemByRef(sprintRef, repoURL)
 	if err != nil {
@@ -186,7 +189,7 @@ func RetractSprint(workdir, sprintRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheIssueFromCommit(workdir, repoURL, hash, branch); err != nil {
+	if err := cacheIssueFromCommit(ws, repoURL, hash, branch); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 
@@ -239,7 +242,8 @@ func buildSprintContent(title, body string, state SprintState, start, end time.T
 }
 
 // cacheSprintFromCommit caches one sprint commit as a core commit and a PM item.
-func cacheSprintFromCommit(workdir, repoURL, hash, branch string) error {
+func cacheSprintFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
+	workdir := ws.Dir
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err

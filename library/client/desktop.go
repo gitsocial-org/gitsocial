@@ -31,13 +31,13 @@ func webhookURL() string {
 }
 
 // Deliver claims the unread events that no process sent and sends them: to the desktop when onDesktop is true and the setting is on, and to the webhook when it has a URL; it returns the unread count. A TUI gives its click socket, other callers "".
-func Deliver(workdir, cacheDir, socket string, onDesktop bool) int {
-	return deliver(workdir, cacheDir, socket, onDesktop, desktop.Send, &http.Client{Timeout: webhookTimeout})
+func Deliver(ws gitmsg.Workspace, cacheDir, socket string, onDesktop bool) int {
+	return deliver(ws, cacheDir, socket, onDesktop, desktop.Send, &http.Client{Timeout: webhookTimeout})
 }
 
 // deliver sends the claimed events through send and posts each with httpClient, and logs a failure; with both channels off it claims nothing.
-func deliver(workdir, cacheDir, socket string, onDesktop bool, send func([]notifications.DesktopMessage) error, httpClient *http.Client) int {
-	unread, _ := notifications.GetAll(workdir, notifications.Filter{UnreadOnly: true}) // GetAll returns no error
+func deliver(ws gitmsg.Workspace, cacheDir, socket string, onDesktop bool, send func([]notifications.DesktopMessage) error, httpClient *http.Client) int {
+	unread, _ := notifications.GetAll(ws, notifications.Filter{UnreadOnly: true}) // GetAll returns no error
 	url := webhookURL()
 	if len(unread) == 0 || (!DesktopEnabled() && url == "") {
 		return len(unread)
@@ -47,20 +47,20 @@ func deliver(workdir, cacheDir, socket string, onDesktop bool, send func([]notif
 	if err != nil {
 		log.Debug("notification claim failed", "error", err)
 	}
-	sendClaimed(workdir, cacheDir, socket, onDesktop, claimed, url, send, httpClient)
+	sendClaimed(ws, cacheDir, socket, onDesktop, claimed, url, send, httpClient)
 	return len(unread)
 }
 
 // sendClaimed sends the messages of the claimed events with their click targets: to the desktop without the events of a repository at the level off, and to the webhook all of them.
-func sendClaimed(workdir, cacheDir, socket string, onDesktop bool, claimed []notifications.Notification, url string, send func([]notifications.DesktopMessage) error, httpClient *http.Client) {
+func sendClaimed(ws gitmsg.Workspace, cacheDir, socket string, onDesktop bool, claimed []notifications.Notification, url string, send func([]notifications.DesktopMessage) error, httpClient *http.Client) {
 	if len(claimed) == 0 {
 		return
 	}
-	all := messages(workdir, cacheDir, claimed)
+	all := messages(ws, cacheDir, claimed)
 	if onDesktop && DesktopEnabled() {
 		shown := all
-		if audible := withoutOffRepos(workdir, claimed); len(audible) < len(claimed) {
-			shown = messages(workdir, cacheDir, audible)
+		if audible := withoutOffRepos(ws, claimed); len(audible) < len(claimed) {
+			shown = messages(ws, cacheDir, audible)
 		}
 		if len(shown) > 0 {
 			if err := send(desktopCopy(shown, socket)); err != nil {
@@ -74,7 +74,8 @@ func sendClaimed(workdir, cacheDir, socket string, onDesktop bool, claimed []not
 }
 
 // withoutOffRepos returns the events whose repository is not at the notification level off.
-func withoutOffRepos(workdir string, events []notifications.Notification) []notifications.Notification {
+func withoutOffRepos(ws gitmsg.Workspace, events []notifications.Notification) []notifications.Notification {
+	workdir := ws.Dir
 	levels := settings.NotificationLevels()
 	if len(levels) == 0 {
 		return events

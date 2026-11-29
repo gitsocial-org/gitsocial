@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -72,7 +73,7 @@ Examples:
 			}
 
 			cfg := GetConfig(cmd)
-			result := social.GetLogs(cfg.WorkDir, scope, &social.GetLogsOptions{
+			result := social.GetLogs(gitmsg.ReadWorkspace(cfg.WorkDir), scope, &social.GetLogsOptions{
 				Limit:  limit,
 				Types:  types,
 				After:  afterTime,

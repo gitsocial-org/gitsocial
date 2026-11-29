@@ -23,7 +23,8 @@ const coreConfigSiteKey = "site"
 // ReadWorkspaceSiteCustomization returns the `site` sub-object of the workspace's
 // core config, keeping only fields that pass validation. Missing config or a
 // missing/empty site sub-object returns a zero-value customization (no error).
-func ReadWorkspaceSiteCustomization(workdir string) (SiteCustomization, error) {
+func ReadWorkspaceSiteCustomization(ws gitmsg.Workspace) (SiteCustomization, error) {
+	workdir := ws.Dir
 	config, err := gitmsg.ReadExtConfig(workdir, "core")
 	if err != nil {
 		return SiteCustomization{}, err
@@ -37,7 +38,8 @@ func ReadWorkspaceSiteCustomization(workdir string) (SiteCustomization, error) {
 // sub-object of the workspace's core config. Empty fields are dropped; when every
 // field is empty the sub-object is removed entirely, so the next push deletes the
 // artifact and the site falls back to its defaults.
-func WriteWorkspaceSiteCustomization(workdir string, c SiteCustomization) error {
+func WriteWorkspaceSiteCustomization(ws gitmsg.Workspace, c SiteCustomization) error {
+	workdir := ws.Dir
 	config, err := gitmsg.ReadExtConfig(workdir, "core")
 	if err != nil {
 		return err

@@ -36,7 +36,8 @@ func DefaultPMConfig() PMConfig {
 }
 
 // GetPMConfig reads the full PM configuration from refs/gitmsg/pm/config.
-func GetPMConfig(workdir string) PMConfig {
+func GetPMConfig(ws gitmsg.Workspace) PMConfig {
+	workdir := ws.Dir
 	raw, err := gitmsg.ReadExtConfig(workdir, "pm")
 	if err != nil || raw == nil {
 		return DefaultPMConfig()
@@ -61,19 +62,17 @@ func ResolveBoardConfig(config PMConfig, boardID string) resolve.Board {
 }
 
 // GetBoardView builds the board view by grouping issues into columns.
-func GetBoardView(workdir string) Result[BoardView] {
-	return GetBoardViewByID(workdir, "")
+func GetBoardView(ws gitmsg.Workspace) Result[BoardView] {
+	return GetBoardViewByID(ws, "")
 }
 
 // GetBoardViewByID builds the board view for a specific board ID.
-func GetBoardViewByID(workdir string, boardID string) Result[BoardView] {
-	pmConfig := GetPMConfig(workdir)
+func GetBoardViewByID(ws gitmsg.Workspace, boardID string) Result[BoardView] {
+	workdir := ws.Dir
+	pmConfig := GetPMConfig(ws)
 	boardConfig := ResolveBoardConfig(pmConfig, boardID)
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
-
-	forks := gitmsg.GetForks(workdir)
-	issueResult := GetIssuesWithForks(repoURL, forks, nil, "", 1000)
+	issueResult := GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), nil, "", 1000)
 	if !issueResult.Success {
 		return result.Err[BoardView]("QUERY_FAILED", issueResult.Error.Message)
 	}
@@ -116,7 +115,8 @@ func IssueFields(issue Issue) map[string]string {
 }
 
 // SavePMConfig saves the PM configuration to refs/gitmsg/pm/config.
-func SavePMConfig(workdir string, config PMConfig) error {
+func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
+	workdir := ws.Dir
 	if config.Version == "" {
 		config.Version = "0.1.0"
 	}
@@ -132,8 +132,8 @@ func SavePMConfig(workdir string, config PMConfig) error {
 }
 
 // SetBoardConfig saves or updates a board configuration.
-func SetBoardConfig(workdir string, boardConfig resolve.Board) error {
-	config := GetPMConfig(workdir)
+func SetBoardConfig(ws gitmsg.Workspace, boardConfig resolve.Board) error {
+	config := GetPMConfig(ws)
 	// Find and update existing board or append new one
 	found := false
 	for i, b := range config.Boards {
@@ -146,5 +146,5 @@ func SetBoardConfig(workdir string, boardConfig resolve.Board) error {
 	if !found {
 		config.Boards = append(config.Boards, boardConfig)
 	}
-	return SavePMConfig(workdir, config)
+	return SavePMConfig(ws, config)
 }

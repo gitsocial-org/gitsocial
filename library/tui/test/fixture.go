@@ -305,41 +305,41 @@ func writeExtConfigsPanic(workdir string) {
 
 func (f *Fixture) seedSocialPanic(workdir string) {
 	f.PostContent = "Hello world!"
-	post := social.CreatePost(workdir, f.PostContent, nil)
+	post := social.CreatePost(gitmsg.ReadWorkspace(workdir), f.PostContent, nil)
 	mustSucceed("CreatePost", post.Success, resultErrMsg(post.Error))
 	f.PostID = post.Data.ID
-	social.CreatePost(workdir, "Git-native collaboration is the future", nil)
+	social.CreatePost(gitmsg.ReadWorkspace(workdir), "Git-native collaboration is the future", nil)
 	f.CommentContent = "Great idea!"
-	social.CreateComment(workdir, post.Data.ID, f.CommentContent, nil)
-	social.CreateRepost(workdir, post.Data.ID, nil)
+	social.CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, f.CommentContent, nil)
+	social.CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil)
 	f.QuoteContent = "Adding my thoughts on this..."
-	social.CreateQuote(workdir, post.Data.ID, f.QuoteContent, nil)
+	social.CreateQuote(gitmsg.ReadWorkspace(workdir), post.Data.ID, f.QuoteContent, nil)
 	f.EditedContent = "Hello world! (updated)"
-	social.EditPost(workdir, post.Data.ID, f.EditedContent, nil)
+	social.EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, f.EditedContent, nil)
 }
 
 // seedPMPanic seeds one issue per state plus a milestone and a sprint.
 func (f *Fixture) seedPMPanic(workdir string) {
 	f.IssueSubject = "Add dark mode support"
-	issue1 := pm.CreateIssue(workdir, f.IssueSubject, "Users can toggle between light and dark themes in settings.", pm.CreateIssueOptions{})
+	issue1 := pm.CreateIssue(gitmsg.ReadWorkspace(workdir), f.IssueSubject, "Users can toggle between light and dark themes in settings.", pm.CreateIssueOptions{})
 	mustSucceed("CreateIssue", issue1.Success, resultErrMsg(issue1.Error))
 	f.IssueID = issue1.Data.ID
-	issue2 := pm.CreateIssue(workdir, "Add keyboard shortcuts", "Dashboard needs keyboard navigation", pm.CreateIssueOptions{})
+	issue2 := pm.CreateIssue(gitmsg.ReadWorkspace(workdir), "Add keyboard shortcuts", "Dashboard needs keyboard navigation", pm.CreateIssueOptions{})
 	if issue2.Success {
-		pm.CloseIssue(workdir, issue2.Data.ID)
+		pm.CloseIssue(gitmsg.ReadWorkspace(workdir), issue2.Data.ID)
 	}
-	pm.CreateIssue(workdir, "Implement real-time notifications", "No longer needed", pm.CreateIssueOptions{
+	pm.CreateIssue(gitmsg.ReadWorkspace(workdir), "Implement real-time notifications", "No longer needed", pm.CreateIssueOptions{
 		State: pm.StateCancelled,
 	})
 	f.MilestoneTitle = "Release v2.0"
-	ms := pm.CreateMilestone(workdir, f.MilestoneTitle, "Dark mode and dashboard analytics.", pm.CreateMilestoneOptions{})
+	ms := pm.CreateMilestone(gitmsg.ReadWorkspace(workdir), f.MilestoneTitle, "Dark mode and dashboard analytics.", pm.CreateMilestoneOptions{})
 	if ms.Success {
 		f.MilestoneID = ms.Data.ID
 	}
 	f.SprintTitle = "Sprint 23: UX Polish"
 	now := time.Now()
 	end := now.Add(14 * 24 * time.Hour)
-	sp := pm.CreateSprint(workdir, f.SprintTitle, "Two-week sprint for user experience improvements.", pm.CreateSprintOptions{Start: now, End: end})
+	sp := pm.CreateSprint(gitmsg.ReadWorkspace(workdir), f.SprintTitle, "Two-week sprint for user experience improvements.", pm.CreateSprintOptions{Start: now, End: end})
 	if sp.Success {
 		f.SprintID = sp.Data.ID
 	}
@@ -349,13 +349,13 @@ func (f *Fixture) seedPMPanic(workdir string) {
 func (f *Fixture) seedReleasePanic(workdir string) {
 	f.ReleaseSubject = "Release v1.0.0"
 	f.ReleaseTag = "v1.0.0"
-	rel := release.CreateRelease(workdir, f.ReleaseSubject, "Pre-built binaries for Linux, macOS, and Windows.", release.CreateReleaseOptions{
+	rel := release.CreateRelease(gitmsg.ReadWorkspace(workdir), f.ReleaseSubject, "Pre-built binaries for Linux, macOS, and Windows.", release.CreateReleaseOptions{
 		Tag: f.ReleaseTag, Version: "1.0.0", Artifacts: []string{"app-linux-x64.tar.gz", "app-darwin-arm64.tar.gz", "app-windows-x64.zip"},
 	})
 	if rel.Success {
 		f.ReleaseID = rel.Data.ID
 	}
-	release.CreateRelease(workdir, "Release v2.0.0-beta.1", "Beta release for testing new features.", release.CreateReleaseOptions{
+	release.CreateRelease(gitmsg.ReadWorkspace(workdir), "Release v2.0.0-beta.1", "Beta release for testing new features.", release.CreateReleaseOptions{
 		Tag: "v2.0.0-beta.1", Version: "2.0.0-beta.1", Prerelease: true,
 	})
 }
@@ -369,19 +369,19 @@ func (f *Fixture) seedReviewPanic(workdir string) {
 		panic(fmt.Sprintf("git branch theme-toggle: %v", err))
 	}
 	f.PRSubject = "Add dark mode support"
-	pr1 := review.CreatePR(workdir, f.PRSubject, "Implements theme toggle with system preference detection.", review.CreatePROptions{
+	pr1 := review.CreatePR(gitmsg.ReadWorkspace(workdir), f.PRSubject, "Implements theme toggle with system preference detection.", review.CreatePROptions{
 		Base: "main", Head: "dark-mode",
 	})
 	mustSucceed("CreatePR", pr1.Success, resultErrMsg(pr1.Error))
 	f.PRID = pr1.Data.ID
-	review.CreateFeedback(workdir, "LGTM!", review.CreateFeedbackOptions{
+	review.CreateFeedback(gitmsg.ReadWorkspace(workdir), "LGTM!", review.CreateFeedbackOptions{
 		PullRequest: pr1.Data.ID, ReviewState: review.ReviewStateApproved,
 	})
-	pr2 := review.CreatePR(workdir, "Add theme toggle component", "Clean separation of theme variables.", review.CreatePROptions{
+	pr2 := review.CreatePR(gitmsg.ReadWorkspace(workdir), "Add theme toggle component", "Clean separation of theme variables.", review.CreatePROptions{
 		Base: "main", Head: "theme-toggle",
 	})
 	if pr2.Success {
-		review.MergePR(workdir, pr2.Data.ID, review.MergeStrategyMerge)
+		review.MergePR(gitmsg.ReadWorkspace(workdir), pr2.Data.ID, review.MergeStrategyMerge)
 	}
 }
 
@@ -389,26 +389,26 @@ func (f *Fixture) seedReviewPanic(workdir string) {
 // plus one inherited source. Only the project tier is seeded: personal and
 // session tiers live outside the repo, so they cannot travel in the tarball.
 func (f *Fixture) seedMemoPanic(workdir string) {
-	init := memo.InitProject(workdir)
+	init := memo.InitProject(gitmsg.ReadWorkspace(workdir))
 	mustSucceed("memo.InitProject", init.Success, resultErrMsg(init.Error))
 	f.MemoSubject = "Cache invalidation rules"
 	f.MemoBody = "Storage can be deleted anytime; fetch strategy comes from cache.db metadata."
 	f.MemoLabel = "kind/decision"
-	m := memo.CreateMemo(workdir, f.MemoSubject, f.MemoBody, memo.CreateMemoOptions{
+	m := memo.CreateMemo(gitmsg.ReadWorkspace(workdir), f.MemoSubject, f.MemoBody, memo.CreateMemoOptions{
 		Tier: memo.TierProject, Labels: []string{f.MemoLabel},
 	})
 	mustSucceed("memo.CreateMemo", m.Success, resultErrMsg(m.Error))
 	f.MemoID = m.Data.ID
 	f.EditedMemoSubj = "Review checklist (updated)"
-	second := memo.CreateMemo(workdir, "Review checklist", "Check the spec before the code.", memo.CreateMemoOptions{
+	second := memo.CreateMemo(gitmsg.ReadWorkspace(workdir), "Review checklist", "Check the spec before the code.", memo.CreateMemoOptions{
 		Tier: memo.TierProject, Labels: []string{"kind/howto"},
 	})
 	mustSucceed("memo.CreateMemo second", second.Success, resultErrMsg(second.Error))
 	f.EditedMemoID = second.Data.ID
-	edited := memo.EditMemo(workdir, second.Data.ID, memo.EditMemoOptions{Subject: &f.EditedMemoSubj})
+	edited := memo.EditMemo(gitmsg.ReadWorkspace(workdir), second.Data.ID, memo.EditMemoOptions{Subject: &f.EditedMemoSubj})
 	mustSucceed("memo.EditMemo", edited.Success, resultErrMsg(edited.Error))
 	f.InheritURL = fixtureInheritURL
-	inherit := memo.AddInherit(workdir, f.InheritURL)
+	inherit := memo.AddInherit(gitmsg.ReadWorkspace(workdir), f.InheritURL)
 	mustSucceed("memo.AddInherit", inherit.Success, resultErrMsg(inherit.Error))
 }
 
@@ -443,7 +443,7 @@ func (f *Fixture) seedProposalPanic() string {
 		panic(fmt.Sprintf("git remote add fork: %v", err))
 	}
 	writeExtConfigsPanic(resolved)
-	closed := pm.CloseIssue(resolved, f.IssueID)
+	closed := pm.CloseIssue(gitmsg.ReadWorkspace(resolved), f.IssueID)
 	mustSucceed("CloseIssue from fork", closed.Success, resultErrMsg(closed.Error))
 	f.ProposalRepoURL = fixtureForkURL
 	f.ProposalIssueID = f.IssueID
@@ -456,12 +456,11 @@ func (f *Fixture) seedProposalPanic() string {
 func seedMemoTiersPanic(workdir string) {
 	restoreDates := fixCommitDatesPanic()
 	defer restoreDates()
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if !settings.PersonalRepoExists() {
 		personal := memo.InitPersonal()
 		mustSucceed("memo.InitPersonal", personal.Success, resultErrMsg(personal.Error))
 		configureIdentityPanic(personal.Data, "Alice", "alice@example.com")
-		created := memo.CreateMemo(workdir, fixturePersonalMemoSubj, fixturePersonalMemoBody, memo.CreateMemoOptions{
+		created := memo.CreateMemo(gitmsg.ReadWorkspace(workdir), fixturePersonalMemoSubj, fixturePersonalMemoBody, memo.CreateMemoOptions{
 			Tier: memo.TierPersonal, Labels: []string{"kind/policy"},
 		})
 		mustSucceed("memo.CreateMemo personal", created.Success, resultErrMsg(created.Error))
@@ -471,16 +470,16 @@ func seedMemoTiersPanic(workdir string) {
 		panic(fmt.Sprintf("SessionRepoPath: %v", err))
 	}
 	if !git.BareRepoExists(sessionPath) {
-		session := memo.InitSession(fixtureSessionID, workspaceURL)
+		session := memo.InitSession(gitmsg.ReadWorkspace(workdir), fixtureSessionID)
 		mustSucceed("memo.InitSession", session.Success, resultErrMsg(session.Error))
 		configureIdentityPanic(sessionPath, "Alice", "alice@example.com")
-		created := memo.CreateMemo(workdir, fixtureSessionMemoSubj, fixtureSessionMemoBody, memo.CreateMemoOptions{
+		created := memo.CreateMemo(gitmsg.ReadWorkspace(workdir), fixtureSessionMemoSubj, fixtureSessionMemoBody, memo.CreateMemoOptions{
 			Tier: memo.TierSession, Labels: []string{"kind/context"},
 		})
 		mustSucceed("memo.CreateMemo session", created.Success, resultErrMsg(created.Error))
 	}
 	seedInheritSourcePanic()
-	if err := memo.SyncAllTierReposToCache(workdir); err != nil {
+	if err := memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(workdir)); err != nil {
 		panic(fmt.Sprintf("SyncAllTierReposToCache: %v", err))
 	}
 }
@@ -505,9 +504,9 @@ func seedInheritSourcePanic() {
 			panic(fmt.Sprintf("git remote add inherit source: %v", err))
 		}
 		writeExtConfigsPanic(dir)
-		proj := memo.InitProject(dir)
+		proj := memo.InitProject(gitmsg.ReadWorkspace(dir))
 		mustSucceed("memo.InitProject inherit source", proj.Success, resultErrMsg(proj.Error))
-		created := memo.CreateMemo(dir, fixtureInheritedMemoSubj, fixtureInheritedMemoBody, memo.CreateMemoOptions{
+		created := memo.CreateMemo(gitmsg.ReadWorkspace(dir), fixtureInheritedMemoSubj, fixtureInheritedMemoBody, memo.CreateMemoOptions{
 			Tier: memo.TierProject, Labels: []string{"kind/policy"},
 		})
 		mustSucceed("memo.CreateMemo inherited", created.Success, resultErrMsg(created.Error))
@@ -583,7 +582,7 @@ func resetTimestampsPanic() {
 
 // syncAllPanic syncs the workspace into the cache, ignoring the outcome.
 func syncAllPanic(workdir string) {
-	_ = client.SyncWorkspace(workdir)
+	_ = client.SyncWorkspace(gitmsg.ReadWorkspace(workdir))
 }
 
 // mustSucceed panics if result failed — for use outside tests.

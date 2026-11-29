@@ -116,7 +116,7 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 	wsURL := "https://github.com/ws/followers"
 	followerURL := "https://github.com/follower/repo"
 	// Insert follower
-	_ = insertFollower(followerURL, wsURL, "list1", "commit1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "list1", "commit1", time.Now())
 	// Insert a commit so author name can be resolved
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "flw_commit01", RepoURL: followerURL, Branch: "main",
@@ -131,7 +131,7 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 			"list1", followerURL, "main")
 		return nil
 	})
-	notifs, err := getFollowNotifications(wsURL, false)
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -157,10 +157,10 @@ func TestGetFollowNotifications_unreadOnly(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-unread"
 	followerURL := "https://github.com/fol-unread/repo"
-	_ = insertFollower(followerURL, wsURL, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "list1", "", time.Now())
 	// Mark as read
 	_ = notifications.MarkAsRead(followerURL, "follow")
-	notifs, err := getFollowNotifications(wsURL, true)
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,10 +174,10 @@ func TestFollow_markByKey(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-key"
 	first, second := "https://github.com/fol-key/first", "https://github.com/fol-key/second"
-	_ = insertFollower(first, wsURL, "list1", "", time.Now())
-	_ = insertFollower(second, wsURL, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, first, "list1", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, second, "list1", "", time.Now())
 	unreadRepos := func() []string {
-		notifs, err := getFollowNotifications(wsURL, true)
+		notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
 		if err != nil {
 			t.Fatalf("getFollowNotifications() error = %v", err)
 		}
@@ -206,8 +206,8 @@ func TestGetFollowNotifications_noAuthor(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-noauth"
 	followerURL := "https://github.com/fol-noauth/repo"
-	_ = insertFollower(followerURL, wsURL, "", "", time.Now())
-	notifs, err := getFollowNotifications(wsURL, false)
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, followerURL, "", "", time.Now())
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestUserThreads_movedOriginal(t *testing.T) {
 		}
 	}
 
-	notifs, err := getNotifications(workdir, notificationFilter{})
+	notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 	if err != nil {
 		t.Fatalf("getNotifications() error = %v", err)
 	}
@@ -289,7 +289,7 @@ func TestNotifications_excludesStaleComment(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
-	if notifs, err := getNotifications(workdir, notificationFilter{}); err != nil || len(notifs) != 1 {
+	if notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{}); err != nil || len(notifs) != 1 {
 		t.Fatalf("getNotifications() before the stale mark = %d, %v, want 1", len(notifs), err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -298,7 +298,7 @@ func TestNotifications_excludesStaleComment(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	if notifs, err := getNotifications(workdir, notificationFilter{}); err != nil || len(notifs) != 0 {
+	if notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{}); err != nil || len(notifs) != 0 {
 		t.Errorf("getNotifications() after the stale mark = %+v, %v, want none", notifs, err)
 	}
 	if count, err := unreadOf(&notificationProvider{}, workdir); err != nil || count != 0 {
@@ -308,7 +308,7 @@ func TestNotifications_excludesStaleComment(t *testing.T) {
 
 // unreadOf returns the number of unread notifications of one provider.
 func unreadOf(p notifications.Provider, workdir string) (int, error) {
-	items, err := p.GetNotifications(workdir, notifications.Filter{UnreadOnly: true})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true})
 	return len(items), err
 }
 
@@ -336,10 +336,10 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertSocialItem() error = %v", err)
 		}
 	}
-	if err := insertFollower(follower, workspaceURL, "list1", "", at); err != nil {
+	if err := insertFollower(gitmsg.ReadWorkspace(workdir), follower, "list1", "", at); err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
-	items, err := (&notificationProvider{}).GetNotifications(workdir, notifications.Filter{})
+	items, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}

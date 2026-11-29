@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -205,14 +206,14 @@ func TestGetAllStrict_reportsProviderFailure(t *testing.T) {
 	resetProviders(t)
 	RegisterProvider("ok", &mockProvider{notifications: []Notification{unread("a1")}})
 	RegisterProvider("broken", &mockProvider{err: errors.New("busy")})
-	items, err := GetAllStrict("", Filter{})
+	items, err := GetAllStrict(gitmsg.Workspace{}, Filter{})
 	if err == nil || !strings.Contains(err.Error(), "broken") {
 		t.Errorf("GetAllStrict error = %v, want the failing provider", err)
 	}
 	if len(items) != 1 {
 		t.Errorf("GetAllStrict items = %d, want the items of the provider that worked", len(items))
 	}
-	if _, err := GetAll("", Filter{}); err != nil {
+	if _, err := GetAll(gitmsg.Workspace{}, Filter{}); err != nil {
 		t.Errorf("GetAll error = %v, want none", err)
 	}
 }
@@ -220,7 +221,7 @@ func TestGetAllStrict_reportsProviderFailure(t *testing.T) {
 // textFields returns the text fields of the notifications of a provider, by commit hash.
 func textFields(t *testing.T, p Provider, workdir string) map[string][4]string {
 	t.Helper()
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}

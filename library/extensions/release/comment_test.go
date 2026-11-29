@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -24,7 +25,7 @@ func TestGetReleaseComments_socialQueryError(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
-	res := GetReleaseComments(refStr, repoURL)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if res.Success {
 		t.Error("should fail when the social item table is dropped")
 	}
@@ -35,7 +36,7 @@ func TestGetReleaseComments_socialQueryError(t *testing.T) {
 
 func TestGetReleaseComments_notFound(t *testing.T) {
 	setupTestDB(t)
-	res := GetReleaseComments("#commit:nonexistent00@gitmsg/release", "https://github.com/test/repo")
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: "https://github.com/test/repo"}, "#commit:nonexistent00@gitmsg/release")
 	if res.Success {
 		t.Error("should fail for non-existent release")
 	}
@@ -53,7 +54,7 @@ func TestGetReleaseComments_noComments(t *testing.T) {
 	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
-	res := GetReleaseComments(refStr, repoURL)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if !res.Success {
 		t.Fatalf("GetReleaseComments() failed: %s", res.Error.Message)
 	}
@@ -93,7 +94,7 @@ func TestGetReleaseComments_withComments(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + releaseHash + "@" + branch
-	res := GetReleaseComments(refStr, repoURL)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
 	if !res.Success {
 		t.Fatalf("GetReleaseComments() failed: %s", res.Error.Message)
 	}

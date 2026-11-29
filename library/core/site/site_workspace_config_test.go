@@ -59,10 +59,10 @@ func TestWorkspaceSiteCustomizationRoundTrip(t *testing.T) {
 		FilesInclude:     "*.txt",
 		FilesExclude:     "secret/*",
 	}
-	if err := WriteWorkspaceSiteCustomization(workdir, want); err != nil {
+	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), want); err != nil {
 		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
 	}
-	got, err := ReadWorkspaceSiteCustomization(workdir)
+	got, err := ReadWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("ReadWorkspaceSiteCustomization() error = %v", err)
 	}
@@ -102,10 +102,10 @@ func TestWorkspaceSiteCustomizationDropsEmpty(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
 
-	if err := WriteWorkspaceSiteCustomization(workdir, SiteCustomization{Title: "Gone"}); err != nil {
+	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{Title: "Gone"}); err != nil {
 		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
 	}
-	if err := WriteWorkspaceSiteCustomization(workdir, SiteCustomization{}); err != nil {
+	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{}); err != nil {
 		t.Fatalf("WriteWorkspaceSiteCustomization(empty) error = %v", err)
 	}
 	config, err := gitmsg.ReadExtConfig(workdir, "core")

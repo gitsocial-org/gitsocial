@@ -28,7 +28,7 @@ func hashesOf(t *testing.T, result Result[[]Post]) map[string]bool {
 func TestGetPosts_workspaceBranchScope(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
-	post := CreatePost(workdir, "On the social branch", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "On the social branch", nil)
 	if !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
@@ -39,22 +39,22 @@ func TestGetPosts_workspaceBranchScope(t *testing.T) {
 	fullSync(t, workdir)
 	postHash := protocol.ParseRef(post.Data.ID).Value
 
-	all := hashesOf(t, GetPosts(workdir, "repository:workspace", nil))
+	all := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil))
 	if !all[postHash] || !all[onMain] {
 		t.Errorf("the scope with no branch misses a post: social=%v main=%v", all[postHash], all[onMain])
 	}
-	social := hashesOf(t, GetPosts(workdir, "repository:workspace@gitmsg/social", nil))
+	social := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace@gitmsg/social", nil))
 	if !social[postHash] || social[onMain] {
 		t.Errorf("the social branch scope: social=%v main=%v, want the social post only", social[postHash], social[onMain])
 	}
-	main := hashesOf(t, GetPosts(workdir, "repository:my@main", nil))
+	main := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my@main", nil))
 	if main[postHash] || !main[onMain] {
 		t.Errorf("the main scope: social=%v main=%v, want the main commit only", main[postHash], main[onMain])
 	}
-	if n := CountRepository(workdir, "", "gitmsg/social", true); n != len(social) {
+	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "gitmsg/social", true); n != len(social) {
 		t.Errorf("CountRepository(gitmsg/social) = %d, want %d", n, len(social))
 	}
-	if n := CountRepository(workdir, "", "", true); n != len(all) {
+	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "", true); n != len(all) {
 		t.Errorf("CountRepository() = %d, want %d", n, len(all))
 	}
 }
@@ -70,11 +70,11 @@ func TestGetPosts_remoteBranchScopeHidesOtherBranches(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	workdir := cloneFixture(t)
-	onMain := hashesOf(t, GetPosts(workdir, "repository:"+repo+"@main", nil))
+	onMain := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+repo+"@main", nil))
 	if onMain["post00000001"] || !onMain["main00000001"] {
 		t.Errorf("the main scope: social=%v main=%v, want main only", onMain["post00000001"], onMain["main00000001"])
 	}
-	all := hashesOf(t, GetPosts(workdir, "repository:"+repo, nil))
+	all := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+repo, nil))
 	if !all["post00000001"] || !all["main00000001"] {
 		t.Errorf("the scope with no branch: social=%v main=%v, want both", all["post00000001"], all["main00000001"])
 	}
@@ -84,7 +84,7 @@ func TestGetPosts_remoteBranchScopeHidesOtherBranches(t *testing.T) {
 func TestGetRepositoryBranches(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
-	if post := CreatePost(workdir, "Hello", nil); !post.Success {
+	if post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hello", nil); !post.Success {
 		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 	}
 	if _, err := git.CreateCommit(workdir, git.CommitOptions{Message: "On main", AllowEmpty: true}); err != nil {
@@ -110,14 +110,14 @@ func TestGetRepositoryBranches(t *testing.T) {
 	for _, b := range branches {
 		counts[b.Name] = b.Commits
 		total += b.Commits
-		if n := CountRepository(workdir, "", b.Name, true); n != b.Commits {
+		if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", b.Name, true); n != b.Commits {
 			t.Errorf("%s: branch count %d, the Repository view counts %d", b.Name, b.Commits, n)
 		}
 	}
 	if counts["main"] != 2 || counts["feature/x"] != 1 || counts["gitmsg/social"] != 1 {
 		t.Errorf("counts = %v, want main 2, feature/x 1, gitmsg/social 1", counts)
 	}
-	if n := CountRepository(workdir, "", "", true); n != total {
+	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "", true); n != total {
 		t.Errorf("CountRepository() = %d, the branch counts sum to %d", n, total)
 	}
 }

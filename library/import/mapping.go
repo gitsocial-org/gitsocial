@@ -162,7 +162,8 @@ func (m *MappingFile) GetUpdatedAt(key string) string {
 
 // RebuildMapping scans extension branches for commits with origin metadata
 // and rebuilds the mapping file from git history. Returns the count of recovered entries.
-func RebuildMapping(workdir string, mapping *MappingFile) int {
+func RebuildMapping(ws gitmsg.Workspace, mapping *MappingFile) int {
+	workdir := ws.Dir
 	exts := []string{"social", "pm", "release", "review"}
 	branches := make([]string, len(exts))
 	for i, ext := range exts {

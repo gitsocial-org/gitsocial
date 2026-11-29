@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -18,11 +19,11 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("CreateFeedback_reviewState", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		res := CreateFeedback(dir, "Looks good to me", CreateFeedbackOptions{
+		res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Looks good to me", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
@@ -41,11 +42,11 @@ func TestFeedbackOperations(t *testing.T) {
 		git.CreateCommit(dir, git.CommitOptions{Message: "Feature commit", AllowEmpty: true})
 		git.ExecGit(dir, []string{"checkout", "main"})
 
-		pr := CreatePR(dir, "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		res := CreateFeedback(dir, "Fix this line", CreateFeedbackOptions{
+		res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Fix this line", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			Commit:      "abc123",
 			File:        "main.go",
@@ -65,7 +66,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("validationError_noLocationOrState", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := CreateFeedback(dir, "Comment without location or state", CreateFeedbackOptions{
+		res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Comment without location or state", CreateFeedbackOptions{
 			PullRequest: "#commit:pr123@gitmsg/review",
 		})
 		if res.Success {
@@ -79,7 +80,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("validationError_incompleteInline", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := CreateFeedback(dir, "Incomplete inline", CreateFeedbackOptions{
+		res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Incomplete inline", CreateFeedbackOptions{
 			PullRequest: "#commit:pr123@gitmsg/review",
 			File:        "main.go",
 		})
@@ -94,11 +95,11 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("GetFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "PR for feedback", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR for feedback", "", CreatePROptions{Base: "main"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(dir, "Nice work", CreateFeedbackOptions{
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Nice work", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
@@ -114,11 +115,11 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("UpdateFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(dir, "Initial feedback", CreateFeedbackOptions{
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Initial feedback", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateChangesRequested,
 		})
@@ -127,7 +128,7 @@ func TestFeedbackOperations(t *testing.T) {
 		}
 		newContent := "Updated feedback content"
 		newState := ReviewStateApproved
-		res := UpdateFeedback(dir, created.Data.ID, UpdateFeedbackOptions{
+		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{
 			Content:     &newContent,
 			ReviewState: &newState,
 		})
@@ -139,7 +140,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("UpdateFeedback_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := UpdateFeedback(dir, "#commit:nonexistent00@gitmsg/review", UpdateFeedbackOptions{})
+		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", UpdateFeedbackOptions{})
 		if res.Success {
 			t.Error("should fail for non-existent feedback")
 		}
@@ -151,18 +152,18 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("RetractFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(dir, "Retractable", CreateFeedbackOptions{
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Retractable", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
 		if !created.Success {
 			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 		}
-		res := RetractFeedback(dir, created.Data.ID)
+		res := RetractFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if !res.Success {
 			t.Fatalf("RetractFeedback() failed: %s", res.Error.Message)
 		}
@@ -174,7 +175,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("RetractFeedback_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := RetractFeedback(dir, "#commit:nonexistent00@gitmsg/review")
+		res := RetractFeedback(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review")
 		if res.Success {
 			t.Error("should fail for non-existent feedback")
 		}
@@ -186,7 +187,7 @@ func TestFeedbackOperations(t *testing.T) {
 
 func TestCreateFeedback_commitFailed(t *testing.T) {
 	setupTestDB(t)
-	res := CreateFeedback(t.TempDir(), "Feedback", CreateFeedbackOptions{ReviewState: ReviewStateApproved})
+	res := CreateFeedback(gitmsg.ReadWorkspace(t.TempDir()), "Feedback", CreateFeedbackOptions{ReviewState: ReviewStateApproved})
 	if res.Success {
 		t.Error("should fail for non-git directory")
 	}
@@ -212,11 +213,11 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 	t.Run("UpdateFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(dir, "Feedback", CreateFeedbackOptions{
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Feedback", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
@@ -225,7 +226,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 		newContent := "Updated"
-		res := UpdateFeedback(dir, created.Data.ID, UpdateFeedbackOptions{Content: &newContent})
+		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{Content: &newContent})
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -237,11 +238,11 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 	t.Run("RetractFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(dir, "Feedback", CreateFeedbackOptions{
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Feedback", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
@@ -249,7 +250,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := RetractFeedback(dir, created.Data.ID)
+		res := RetractFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -294,7 +295,7 @@ func TestGetReviewSummary(t *testing.T) {
 		ReviewStateField: "changes-requested",
 	})
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"}, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"})
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1", summary.Approved)
 	}
@@ -318,7 +319,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	summary := GetReviewSummary("url", "hash", "branch", nil, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, "url", "hash", "branch", nil)
 	if summary.Approved != 0 {
 		t.Error("should return empty summary when cache is not open")
 	}
@@ -326,7 +327,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 
 func TestGetReviewSummary_noFeedback(t *testing.T) {
 	setupTestDB(t)
-	summary := GetReviewSummary(reviewTestRepoURL, "nonexistent", reviewTestBranch, nil, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, reviewTestRepoURL, "nonexistent", reviewTestBranch, nil)
 	if summary.Approved != 0 || summary.ChangesRequested != 0 || summary.Pending != 0 {
 		t.Error("should be empty summary")
 	}
@@ -355,7 +356,7 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"a@t.com", "b@t.com"}, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"a@t.com", "b@t.com"})
 	if !summary.IsApproved {
 		t.Error("IsApproved should be true when all reviewers approved")
 	}
@@ -396,7 +397,7 @@ func TestGetReviewSummary_feedbackWithNoReviewState(t *testing.T) {
 		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"}, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"})
 	if summary.Approved != 0 {
 		t.Errorf("Approved = %d, want 0 (no review-state feedback)", summary.Approved)
 	}
@@ -431,7 +432,7 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(repoURL, prHash, reviewTestBranch, []string{"alice@t.com"}, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"alice@t.com"})
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1 (latest state wins)", summary.Approved)
 	}
@@ -489,24 +490,24 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 func TestReviewSummary_editedVerdict(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
-	created := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
+	created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
 	if !created.Success {
 		t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 	}
 	approved := ReviewStateApproved
-	if res := UpdateFeedback(dir, created.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
+	if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, pr.Data.Repository, prHash, pr.Data.Branch, nil)
 	if summary.Approved != 1 || summary.ChangesRequested != 0 {
 		t.Errorf("summary = %+v, want one approval and no change request", summary)
 	}
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}}, nil)
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
 	if got := batch[prHash]; got.Approved != 1 || got.ChangesRequested != 0 {
 		t.Errorf("batch summary = %+v, want one approval and no change request", got)
 	}
@@ -540,8 +541,8 @@ func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 		for _, state := range order {
 			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
 		}
-		detail := GetReviewSummary(repoURL, prHash, reviewTestBranch, nil, nil)
-		batch := GetBatchReviewSummaries([]PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}}, nil)[prHash]
+		detail := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, nil)
+		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}})[prHash]
 		for name, got := range map[string]ReviewSummary{"detail": detail, "batch": batch} {
 			if got.ChangesRequested != 1 || got.Approved != 0 || !got.IsBlocked {
 				t.Errorf("order %v: %s summary = %+v, want the change request of the higher hash", order, name, got)
@@ -559,7 +560,7 @@ func TestGetVersionAwareReviews_emailCase(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, repoURL, prHash, "0dacacef0001", "Alice@T.com", "changes-requested", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
 	insertTestVerdict(t, repoURL, prHash, "0dacacef0002", "alice@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
-	res := GetVersionAwareReviews(t.TempDir(), repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
+	res := GetVersionAwareReviews(gitmsg.ReadWorkspace(t.TempDir()), repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
 	if !res.Success {
 		t.Fatalf("GetVersionAwareReviews() failed: %s", res.Error.Message)
 	}
@@ -572,29 +573,29 @@ func TestGetVersionAwareReviews_emailCase(t *testing.T) {
 func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	pr := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !pr.Success {
 		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 	}
-	first := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
+	first := CreateFeedback(gitmsg.ReadWorkspace(dir), "Needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested})
 	if !first.Success {
 		t.Fatalf("CreateFeedback() failed: %s", first.Error.Message)
 	}
 	nextSecond()
-	if res := CreateFeedback(dir, "Still needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Still needs work", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateChangesRequested}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
 	nextSecond()
 	approved := ReviewStateApproved
-	if res := UpdateFeedback(dir, first.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
+	if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), first.Data.ID, UpdateFeedbackOptions{ReviewState: &approved}); !res.Success {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(pr.Data.Repository, prHash, pr.Data.Branch, nil, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, pr.Data.Repository, prHash, pr.Data.Branch, nil)
 	if !summary.IsBlocked || summary.Approved != 0 {
 		t.Errorf("summary = %+v, want the later review of the first version time to block", summary)
 	}
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}}, nil)
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
 	if got := batch[prHash]; !got.IsBlocked || got.Approved != 0 {
 		t.Errorf("batch summary = %+v, want blocked", got)
 	}
@@ -614,7 +615,7 @@ func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
 			ReviewStateField: "approved",
 		})
 	}
-	if res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, reviewTestRepoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR = %d rows (%+v), want 1", len(res.Data), res.Error)
 	}
 }
@@ -626,8 +627,16 @@ func TestGetFeedbackForPR_matchesByHash(t *testing.T) {
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
 	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, otherURL, prHash, fbHash, "alice@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
-	res := GetFeedbackForPR(reviewTestRepoURL, prHash, reviewTestBranch, nil)
+	res := GetFeedbackForPR(gitmsg.Workspace{}, reviewTestRepoURL, prHash, reviewTestBranch)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Repository != otherURL {
 		t.Errorf("GetFeedbackForPR = %+v, %+v, want the feedback of %s", res.Data, res.Error, otherURL)
 	}
+}
+
+// trustedWorkspace gives the workspace value whose trusted set is trusted; with none it gives the zero value, whose set [""] admits what nil admits.
+func trustedWorkspace(trusted []string) gitmsg.Workspace {
+	if len(trusted) == 0 {
+		return gitmsg.Workspace{}
+	}
+	return gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}
 }

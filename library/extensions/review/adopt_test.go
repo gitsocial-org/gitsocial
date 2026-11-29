@@ -18,7 +18,7 @@ func registeredForkPR(t *testing.T, register bool) (string, PullRequest) {
 	t.Helper()
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
-	created := CreatePR(bob, "Fix the bug", "the body", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "the body", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -50,7 +50,7 @@ func adoptionCount(t *testing.T, workdir string) int {
 func TestUpdatePR_AdoptsForkPR(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
 	labels := []string{"kind/bug"}
-	res := UpdatePR(alice, pr.ID, UpdatePROptions{Labels: &labels})
+	res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels})
 	if !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
@@ -68,15 +68,15 @@ func TestUpdatePR_AdoptsForkPR(t *testing.T) {
 // TestClosePR_ReusesAdoptedCopy asserts a close after an adoption, by either ref, reuses the copy and writes no second one.
 func TestClosePR_ReusesAdoptedCopy(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
-	adopted := AdoptPR(alice, pr.ID)
+	adopted := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !adopted.Success {
 		t.Fatalf("AdoptPR: %s", adopted.Error.Message)
 	}
-	closed := ClosePR(alice, pr.ID)
+	closed := ClosePR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !closed.Success || closed.Data.State != PRStateClosed || protocol.ParseRef(closed.Data.ID).Value != protocol.ParseRef(adopted.Data.ID).Value {
 		t.Fatalf("ClosePR = %+v, %+v, want the adopted copy closed", closed.Data, closed.Error)
 	}
-	if again := ClosePR(alice, pr.ID); again.Success {
+	if again := ClosePR(gitmsg.ReadWorkspace(alice), pr.ID); again.Success {
 		t.Error("a second close by the fork ref must see the closed copy and refuse")
 	}
 	if n := adoptionCount(t, alice); n != 1 {
@@ -87,11 +87,11 @@ func TestClosePR_ReusesAdoptedCopy(t *testing.T) {
 // TestAdoptPR asserts adopting writes an unchanged copy once, and a second call returns it.
 func TestAdoptPR(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
-	first := AdoptPR(alice, pr.ID)
+	first := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !first.Success || first.Data.Repository != gitmsg.ResolveRepoURL(alice) || first.Data.State != PRStateOpen || first.Data.Subject != pr.Subject {
 		t.Fatalf("AdoptPR = %+v, %+v, want an unchanged open copy in the upstream", first.Data, first.Error)
 	}
-	if again := AdoptPR(alice, pr.ID); !again.Success || again.Data.ID != first.Data.ID {
+	if again := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID); !again.Success || again.Data.ID != first.Data.ID {
 		t.Errorf("a second adoption returned %+v, want the first copy %s", again.Data, first.Data.ID)
 	}
 	if n := adoptionCount(t, alice); n != 1 {
@@ -102,11 +102,11 @@ func TestAdoptPR(t *testing.T) {
 // TestAdoptPR_Refusals asserts adoption refuses an unregistered fork and a workspace pull request, and a draft change stays the author's.
 func TestAdoptPR_Refusals(t *testing.T) {
 	alice, pr := registeredForkPR(t, false)
-	if res := AdoptPR(alice, pr.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
+	if res := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Errorf("adopting an unregistered fork's pull request = %+v, want NOT_A_FORK", res.Error)
 	}
 	labels := []string{"kind/bug"}
-	if res := UpdatePR(alice, pr.ID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ResolveRepoURL(alice) {
+	if res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ResolveRepoURL(alice) {
 		t.Errorf("a change to an unregistered fork's pull request must stay a proposal, got %+v, %+v", res.Data, res.Error)
 	}
 	if n := adoptionCount(t, alice); n != 0 {
@@ -115,14 +115,14 @@ func TestAdoptPR_Refusals(t *testing.T) {
 	if err := gitmsg.AddFork(alice, pr.Repository); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	if res := MarkReady(alice, pr.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+	if res := MarkReady(gitmsg.ReadWorkspace(alice), pr.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
 		t.Errorf("marking a fork's pull request ready = %+v, want NOT_AUTHOR", res.Error)
 	}
-	own := CreatePR(alice, "Own change", "", CreatePROptions{Base: "main", Head: "main"})
+	own := CreatePR(gitmsg.ReadWorkspace(alice), "Own change", "", CreatePROptions{Base: "main", Head: "main"})
 	if !own.Success {
 		t.Fatalf("CreatePR: %s", own.Error.Message)
 	}
-	if res := AdoptPR(alice, own.Data.ID); res.Success || res.Error.Code != "NOT_FOREIGN" {
+	if res := AdoptPR(gitmsg.ReadWorkspace(alice), own.Data.ID); res.Success || res.Error.Code != "NOT_FOREIGN" {
 		t.Errorf("adopting a workspace pull request = %+v, want NOT_FOREIGN", res.Error)
 	}
 }
@@ -134,20 +134,20 @@ func TestAdoptPR_KeepsState(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	draft := CreatePR(bob, "Work in progress", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Draft: true, Labels: []string{"kind/bug"}})
+	draft := CreatePR(gitmsg.ReadWorkspace(bob), "Work in progress", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Draft: true, Labels: []string{"kind/bug"}})
 	if !draft.Success {
 		t.Fatalf("CreatePR: %s", draft.Error.Message)
 	}
-	copied := AdoptPR(alice, draft.Data.ID)
+	copied := AdoptPR(gitmsg.ReadWorkspace(alice), draft.Data.ID)
 	if !copied.Success || !copied.Data.IsDraft || len(copied.Data.Labels) != 1 {
 		t.Errorf("adopted draft = %+v, %+v, want a draft copy keeping its label", copied.Data, copied.Error)
 	}
-	withdrawn := CreatePR(bob, "Withdrawn", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	withdrawn := CreatePR(gitmsg.ReadWorkspace(bob), "Withdrawn", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
 	closed := PRStateClosed
-	if res := UpdatePR(bob, withdrawn.Data.ID, UpdatePROptions{State: &closed}); !res.Success {
+	if res := UpdatePR(gitmsg.ReadWorkspace(bob), withdrawn.Data.ID, UpdatePROptions{State: &closed}); !res.Success {
 		t.Fatalf("UpdatePR by its author: %s", res.Error.Message)
 	}
-	if res := AdoptPR(alice, withdrawn.Data.ID); !res.Success || res.Data.State != PRStateClosed {
+	if res := AdoptPR(gitmsg.ReadWorkspace(alice), withdrawn.Data.ID); !res.Success || res.Data.State != PRStateClosed {
 		t.Errorf("adopted closed pull request = %+v, %+v, want a closed copy", res.Data, res.Error)
 	}
 }
@@ -155,10 +155,10 @@ func TestAdoptPR_KeepsState(t *testing.T) {
 // TestUpdatePRTips_ChecksAdoptedCopy asserts a tips update by the fork ref sees the closed copy and refuses.
 func TestUpdatePRTips_ChecksAdoptedCopy(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
-	if res := ClosePR(alice, pr.ID); !res.Success {
+	if res := ClosePR(gitmsg.ReadWorkspace(alice), pr.ID); !res.Success {
 		t.Fatalf("ClosePR: %s", res.Error.Message)
 	}
-	if res := UpdatePRTips(alice, pr.ID); res.Success || res.Error.Code != "INVALID_STATE" {
+	if res := UpdatePRTips(gitmsg.ReadWorkspace(alice), pr.ID); res.Success || res.Error.Code != "INVALID_STATE" {
 		t.Errorf("UpdatePRTips on an adopted, closed pull request = %+v, want INVALID_STATE", res.Error)
 	}
 }
@@ -166,15 +166,15 @@ func TestUpdatePRTips_ChecksAdoptedCopy(t *testing.T) {
 // TestGetReviewSummary_CountsAdoptedOriginal asserts an approval given on the fork original counts for the copy.
 func TestGetReviewSummary_CountsAdoptedOriginal(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
-	if res := CreateFeedback(alice, "Looks good", CreateFeedbackOptions{PullRequest: pr.ID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(alice), "Looks good", CreateFeedbackOptions{PullRequest: pr.ID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback: %s", res.Error.Message)
 	}
-	copied := AdoptPR(alice, pr.ID)
+	copied := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !copied.Success {
 		t.Fatalf("AdoptPR: %s", copied.Error.Message)
 	}
 	ref := protocol.ParseRef(copied.Data.ID)
-	if got := GetReviewSummary(copied.Data.Repository, ref.Value, ref.Branch, nil, nil); got.Approved != 1 {
+	if got := GetReviewSummary(gitmsg.Workspace{}, copied.Data.Repository, ref.Value, ref.Branch, nil); got.Approved != 1 {
 		t.Errorf("copy approvals = %d, want the original's 1", got.Approved)
 	}
 }
@@ -186,12 +186,12 @@ func TestGetDependents_CollapsesAdopted(t *testing.T) {
 	if err := gitmsg.AddFork(alice, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	first := CreatePR(bob, "First", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
-	second := CreatePR(bob, "Second", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", DependsOn: []string{first.Data.ID}})
+	first := CreatePR(gitmsg.ReadWorkspace(bob), "First", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	second := CreatePR(gitmsg.ReadWorkspace(bob), "Second", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", DependsOn: []string{first.Data.ID}})
 	if !first.Success || !second.Success {
 		t.Fatalf("CreatePR: %+v %+v", first.Error, second.Error)
 	}
-	copied := AdoptPR(alice, second.Data.ID)
+	copied := AdoptPR(gitmsg.ReadWorkspace(alice), second.Data.ID)
 	if !copied.Success {
 		t.Fatalf("AdoptPR: %s", copied.Error.Message)
 	}
@@ -205,10 +205,10 @@ func TestGetDependents_CollapsesAdopted(t *testing.T) {
 func adoptedWithApproval(t *testing.T) protocol.ParsedRef {
 	t.Helper()
 	alice, pr := registeredForkPR(t, true)
-	if res := CreateFeedback(alice, "Looks good", CreateFeedbackOptions{PullRequest: pr.ID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(alice), "Looks good", CreateFeedbackOptions{PullRequest: pr.ID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback: %s", res.Error.Message)
 	}
-	copied := AdoptPR(alice, pr.ID)
+	copied := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !copied.Success {
 		t.Fatalf("AdoptPR: %s", copied.Error.Message)
 	}
@@ -218,7 +218,7 @@ func adoptedWithApproval(t *testing.T) protocol.ParsedRef {
 // TestGetFeedbackForPR_adoptedNoBranch asserts the feedback of an adopted original counts for the copy when the caller gives no branch.
 func TestGetFeedbackForPR_adoptedNoBranch(t *testing.T) {
 	ref := adoptedWithApproval(t)
-	res := GetFeedbackForPR(ref.Repository, ref.Value, "", nil)
+	res := GetFeedbackForPR(gitmsg.Workspace{}, ref.Repository, ref.Value, "")
 	if !res.Success || len(res.Data) != 1 || res.Data[0].ReviewState != ReviewStateApproved {
 		t.Errorf("GetFeedbackForPR = %+v, %+v, want the approval of the original", res.Data, res.Error)
 	}
@@ -227,8 +227,8 @@ func TestGetFeedbackForPR_adoptedNoBranch(t *testing.T) {
 // TestBatchSummary_equalsDetail asserts the list and the detail summary are equal for an adopted pull request, for a stale feedback, and for the feedback of a registered fork and of a followed repository, where the version-aware reviews agree.
 func TestBatchSummary_equalsDetail(t *testing.T) {
 	ref := adoptedWithApproval(t)
-	detail := GetReviewSummary(ref.Repository, ref.Value, ref.Branch, nil, nil)
-	batch := GetBatchReviewSummaries([]PRKey{{RepoURL: ref.Repository, Hash: ref.Value, Branch: ref.Branch}}, nil)[ref.Value]
+	detail := GetReviewSummary(gitmsg.Workspace{}, ref.Repository, ref.Value, ref.Branch, nil)
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: ref.Repository, Hash: ref.Value, Branch: ref.Branch}})[ref.Value]
 	if detail.Approved != 1 || batch != detail {
 		t.Errorf("adopted: detail = %+v, batch = %+v, want one approval in each", detail, batch)
 	}
@@ -239,8 +239,8 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000002", "alice@t.com", "approved", ts)
 	insertTestVerdict(t, staleRepo, prHash, "5fb0aa000003", "bob@t.com", "changes-requested", ts)
 	markStale(t, staleRepo, "5fb0aa000003", reviewTestBranch)
-	detail = GetReviewSummary(staleRepo, prHash, reviewTestBranch, nil, nil)
-	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}}, nil)[prHash]
+	detail = GetReviewSummary(gitmsg.Workspace{}, staleRepo, prHash, reviewTestBranch, nil)
+	batch = GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: staleRepo, Hash: prHash, Branch: reviewTestBranch}})[prHash]
 	if detail.Approved != 1 || detail.ChangesRequested != 0 || batch != detail {
 		t.Errorf("stale: detail = %+v, batch = %+v, want one approval and no change request in each", detail, batch)
 	}
@@ -250,17 +250,17 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	if err := gitmsg.AddFork(dir, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	trusted := TrustedRepositories(dir)
+	trusted := TrustedRepositories(gitmsg.ReadWorkspace(dir))
 	insertReviewTestCommit(t, homeURL, trustPR)
 	InsertReviewItem(ReviewItem{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, forkURL, trustPR, "5fb0bb000002", "alice@t.com", "approved", ts)
 	insertTestVerdict(t, followedURL, trustPR, "5fb0bb000003", "mallory@t.com", "changes-requested", ts)
-	detail = GetReviewSummary(homeURL, trustPR, reviewTestBranch, nil, trusted)
-	batch = GetBatchReviewSummaries([]PRKey{{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch}}, trusted)[trustPR]
+	detail = GetReviewSummary(gitmsg.ReadWorkspace(dir), homeURL, trustPR, reviewTestBranch, nil)
+	batch = GetBatchReviewSummaries(gitmsg.ReadWorkspace(dir), []PRKey{{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch}})[trustPR]
 	if want := (ReviewSummary{Approved: 1, IsApproved: true}); detail != want || batch != detail {
 		t.Errorf("trusted %v: detail = %+v, batch = %+v, want %+v", trusted, detail, batch, want)
 	}
-	reviews := GetVersionAwareReviews(dir, homeURL+"#commit:"+trustPR+"@"+reviewTestBranch)
+	reviews := GetVersionAwareReviews(gitmsg.ReadWorkspace(dir), homeURL+"#commit:"+trustPR+"@"+reviewTestBranch)
 	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewerEmail != "alice@t.com" || reviews.Data[0].State != ReviewStateApproved {
 		t.Errorf("GetVersionAwareReviews() = %+v, %+v, want the approval of the registered fork alone", reviews.Data, reviews.Error)
 	}
@@ -271,7 +271,7 @@ func TestBatchSummary_trustedForkCases(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
 	homeURL, forkURL, orig := gitmsg.ResolveRepoURL(alice), pr.Repository, protocol.ParseRef(pr.ID)
 	insertKeyFeedback(t, forkURL, forkURL, orig.Value, "5fb0cc000001", "bob@test.com", "approved")
-	copied := AdoptPR(alice, pr.ID)
+	copied := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !copied.Success {
 		t.Fatalf("AdoptPR: %s", copied.Error.Message)
 	}
@@ -284,13 +284,13 @@ func TestBatchSummary_trustedForkCases(t *testing.T) {
 		name string
 		key  PRKey
 	}{{"the fork feedback on the original of a copy", PRKey{RepoURL: copyRef.Repository, Hash: copyRef.Value, Branch: copyRef.Branch}}, {"the workspace feedback on a pull request in the fork", PRKey{RepoURL: forkURL, Hash: forkPR, Branch: reviewTestBranch}}} {
-		for _, trusted := range [][]string{TrustedRepositories(alice), {homeURL}, nil} {
+		for _, trusted := range [][]string{TrustedRepositories(gitmsg.ReadWorkspace(alice)), {homeURL}, nil} {
 			want := 0
 			if len(trusted) == 2 {
 				want = 1
 			}
-			detail := GetReviewSummary(c.key.RepoURL, c.key.Hash, c.key.Branch, nil, trusted)
-			batch := GetBatchReviewSummaries([]PRKey{c.key}, trusted)[c.key.Hash]
+			detail := GetReviewSummary(trustedWorkspace(trusted), c.key.RepoURL, c.key.Hash, c.key.Branch, nil)
+			batch := GetBatchReviewSummaries(trustedWorkspace(trusted), []PRKey{c.key})[c.key.Hash]
 			if detail.Approved != want || batch != detail {
 				t.Errorf("%s, trusted %v: detail = %+v, batch = %+v, want %d approvals in each", c.name, trusted, detail, batch, want)
 			}
@@ -316,9 +316,9 @@ func TestBatchSummary_twoOriginalsWithOneHash(t *testing.T) {
 		return err
 	})
 	keys := []PRKey{{RepoURL: workspace, Hash: "c0a000000001", Branch: reviewTestBranch}, {RepoURL: workspace, Hash: "c0b000000001", Branch: reviewTestBranch}}
-	batch := GetBatchReviewSummaries(keys, nil)
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, keys)
 	for _, k := range keys {
-		if detail := GetReviewSummary(k.RepoURL, k.Hash, k.Branch, nil, nil); batch[k.Hash] != detail {
+		if detail := GetReviewSummary(gitmsg.Workspace{}, k.RepoURL, k.Hash, k.Branch, nil); batch[k.Hash] != detail {
 			t.Errorf("copy %s: batch = %+v, detail = %+v, want them equal", k.Hash, batch[k.Hash], detail)
 		}
 	}

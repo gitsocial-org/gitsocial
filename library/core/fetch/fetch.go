@@ -49,10 +49,11 @@ type Result = result.Result[Stats]
 
 // PostFetchHook is called after a repository is fetched and processed.
 // Extensions use this for post-fetch operations (e.g., follower detection, list caching).
-type PostFetchHook func(storageDir, repoURL, branch, workspaceURL string)
+type PostFetchHook func(ws gitmsg.Workspace, storageDir, repoURL, branch string)
 
 // SyncWorkspaceOrigin fetches the workspace's origin (code branches, gitmsg refs and their tracking mirrors) and runs the workspace sync; it returns the origin URL, "" with no origin, and the stats.
-func SyncWorkspaceOrigin(workdir string, opts *Options, hooks []PostFetchHook) (string, Stats) {
+func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (string, Stats) {
+	workdir := ws.Dir
 	if opts == nil {
 		opts = &Options{}
 	}
@@ -85,7 +86,7 @@ func SyncWorkspaceOrigin(workdir string, opts *Options, hooks []PostFetchHook) (
 			}
 			// One ingest path, and only with every extension's sync: a sync with fewer would close the gate on them.
 			if len(opts.WorkspaceSyncs) > 0 {
-				_, wsCount, wsErr := syncWorkspaceHomes(workdir, opts.WorkspaceSyncs, 0, nil)
+				_, wsCount, wsErr := syncWorkspaceHomes(ws, opts.WorkspaceSyncs, 0, nil)
 				if wsErr != nil {
 					log.Warn("workspace commit processing failed", "url", originURL, "error", wsErr)
 				} else {
@@ -95,7 +96,7 @@ func SyncWorkspaceOrigin(workdir string, opts *Options, hooks []PostFetchHook) (
 			if err := cache.UpdateRepositoryLastFetch(originURL); err != nil {
 				log.Debug("update last fetch failed", "url", originURL, "error", err)
 			}
-			runHooks(hooks, workdir, originURL, "*", originURL)
+			runHooks(gitmsg.ReadWorkspace(workdir), hooks, workdir, originURL, "*")
 			stats.Repositories++
 		}
 	}
@@ -105,7 +106,7 @@ func SyncWorkspaceOrigin(workdir string, opts *Options, hooks []PostFetchHook) (
 
 // FetchAll fetches multiple repositories in parallel with commit processing and post-fetch hooks.
 // The caller provides the repo list — this function handles workspace sync, parallelism, and version reconciliation.
-func FetchAll(workdir, cacheDir string, opts *Options, repos []RepoInfo, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoInfo, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if opts == nil {
 		opts = &Options{}
 	}
@@ -119,7 +120,7 @@ func FetchAll(workdir, cacheDir string, opts *Options, repos []RepoInfo, process
 	stats := Stats{}
 
 	// Sync workspace origin — workspace always uses all-branch logic
-	originURL, wsStats := SyncWorkspaceOrigin(workdir, opts, hooks)
+	originURL, wsStats := SyncWorkspaceOrigin(ws, opts, hooks)
 	stats.Items += wsStats.Items
 	stats.Repositories += wsStats.Repositories
 
@@ -148,7 +149,7 @@ func FetchAll(workdir, cacheDir string, opts *Options, repos []RepoInfo, process
 			defer func() { <-sem }()
 
 			// Every repo here comes from a list, so it takes the followed path.
-			count, err := fetchRepository(cacheDir, r.URL, r.Address, r.Branch, true, "", "", workspaceURL, processors, hooks)
+			count, err := fetchRepository(gitmsg.Workspace{Dir: ws.Dir, RepoURL: workspaceURL}, cacheDir, r.URL, r.Address, r.Branch, true, "", "", processors, hooks)
 
 			mu.Lock()
 			if err != nil {
@@ -188,12 +189,12 @@ func FetchAll(workdir, cacheDir string, opts *Options, repos []RepoInfo, process
 }
 
 // FetchRepository fetches a followed repository's history.
-func FetchRepository(cacheDir, repoURL, branch, workspaceURL string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if branch == "" {
 		branch = "main"
 	}
 
-	count, err := fetchRepository(cacheDir, repoURL, "", branch, true, "", "", workspaceURL, processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, repoURL, "", branch, true, "", "", processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -205,12 +206,12 @@ func FetchRepository(cacheDir, repoURL, branch, workspaceURL string, processors 
 }
 
 // FetchRepositoryRange fetches a repository within a date range (for pagination).
-func FetchRepositoryRange(cacheDir, repoURL, branch, since, before, workspaceURL string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since, before string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if branch == "" {
 		branch = "main"
 	}
 
-	count, err := fetchRepository(cacheDir, repoURL, "", branch, false, since, before, workspaceURL, processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, repoURL, "", branch, false, since, before, processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -222,7 +223,7 @@ func FetchRepositoryRange(cacheDir, repoURL, branch, since, before, workspaceURL
 }
 
 // fetchRepository clones or updates a repository and processes its commits.
-func fetchRepository(cacheDir, repoURL, address, branch string, isFollowed bool, defaultSince, defaultBefore, workspaceURL string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
+func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, address, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, &storage.EnsureOptions{
 		IsPersistent: isFollowed,
 	})
@@ -276,7 +277,7 @@ func fetchRepository(cacheDir, repoURL, address, branch string, isFollowed bool,
 	if err := cache.UpdateRepositoryLastFetch(repoURL); err != nil {
 		log.Debug("update last fetch failed", "url", repoURL, "error", err)
 	}
-	runHooks(hooks, storageDir, repoURL, branch, workspaceURL)
+	runHooks(ws, hooks, storageDir, repoURL, branch)
 
 	return count, nil
 }
@@ -365,8 +366,8 @@ func DedupeRepos(repos []RepoInfo) []RepoInfo {
 }
 
 // runHooks executes all post-fetch hooks for a repository.
-func runHooks(hooks []PostFetchHook, storageDir, repoURL, branch, workspaceURL string) {
+func runHooks(ws gitmsg.Workspace, hooks []PostFetchHook, storageDir, repoURL, branch string) {
 	for _, hook := range hooks {
-		hook(storageDir, repoURL, branch, workspaceURL)
+		hook(ws, storageDir, repoURL, branch)
 	}
 }

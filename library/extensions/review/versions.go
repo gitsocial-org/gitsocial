@@ -36,7 +36,8 @@ type PRVersion struct {
 }
 
 // GetPRVersions retrieves all versions of a PR ordered by timestamp ascending (oldest first).
-func GetPRVersions(prRef, workspaceURL string) Result[[]PRVersion] {
+func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
+	workspaceURL := ws.RepoURL
 	// The item's own row answers where the pull request lives; no branch is guessed.
 	item, err := GetReviewItemByRef(prRef, workspaceURL)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -144,9 +145,9 @@ func GetPRVersions(prRef, workspaceURL string) Result[[]PRVersion] {
 }
 
 // ComparePRVersions returns a git range-diff between two PR versions.
-func ComparePRVersions(workdir, cacheDir, prRef string, fromVersion, toVersion int) Result[string] {
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	res := GetPRVersions(prRef, workspaceURL)
+func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion, toVersion int) Result[string] {
+	workdir := ws.Dir
+	res := GetPRVersions(gitmsg.ReadWorkspace(workdir), prRef)
 	if !res.Success {
 		return result.ErrFrom[string](res.Error)
 	}
@@ -173,8 +174,8 @@ func ComparePRVersions(workdir, cacheDir, prRef string, fromVersion, toVersion i
 	rd := workdir
 	if !tipsPresent(workdir, from, to) {
 		if pr := GetPR(prRef); pr.Success {
-			baseRef, headRef := qualifyPRRefs(workdir, &pr.Data)
-			if ctx := ResolveDiffContext(workdir, cacheDir, baseRef, headRef); ctx.Workdir != "" {
+			baseRef, headRef := qualifyPRRefs(ws, &pr.Data)
+			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.Workdir != "" {
 				rd = ctx.Workdir
 			}
 		}
@@ -209,10 +210,10 @@ type VersionAwareReview struct {
 	Stale           bool        `json:"stale"`
 }
 
-// GetVersionAwareReviews computes per-reviewer review staleness against PR versions, with the verdicts that resolve.CanReview admits for the trusted repositories of the workdir.
-func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] {
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	vRes := GetPRVersions(prRef, workspaceURL)
+// GetVersionAwareReviews computes per-reviewer review staleness against PR versions, with the verdicts that resolve.CanReview admits for the trusted repositories of the workspace.
+func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionAwareReview] {
+	workdir := ws.Dir
+	vRes := GetPRVersions(gitmsg.ReadWorkspace(workdir), prRef)
 	if !vRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](vRes.Error)
 	}
@@ -227,8 +228,8 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 		return result.ErrFrom[[]VersionAwareReview](prRes.Error)
 	}
 	pr := prRes.Data
-	trusted := TrustedRepositories(workdir)
-	feedbackRes := GetFeedbackForPR(pr.Repository, extractHashFromID(pr.ID), pr.Branch, trusted)
+	trusted := TrustedRepositories(ws)
+	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, pr.Repository, extractHashFromID(pr.ID), pr.Branch)
 	if !feedbackRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}
@@ -237,7 +238,9 @@ func GetVersionAwareReviews(workdir, prRef string) Result[[]VersionAwareReview] 
 	latestHeadTip := versions[currentVersion].HeadTip
 
 	var reviews []VersionAwareReview
-	verdict := func(f Feedback) resolve.Verdict { return feedbackVerdict(f, pr.Repository, trusted) }
+	verdict := func(f Feedback) resolve.Verdict {
+		return feedbackVerdict(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, f, pr.Repository)
+	}
 	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, verdict) {
 		// Find which version was current when feedback was given
 		reviewedVersion := 0

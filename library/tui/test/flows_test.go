@@ -94,17 +94,17 @@ func TestFlows(t *testing.T) {
 	t.Run("PRDetailCommitsAndSuggestion", func(t *testing.T) {
 		iso := SetupFixture(t)
 		head := seedPRChange(t, iso.Workdir, iso.PRID)
-		fb := review.CreateFeedback(iso.Workdir, "Shorter line.\n\n```suggestion\nline five changed\n```", review.CreateFeedbackOptions{
+		fb := review.CreateFeedback(gitmsg.ReadWorkspace(iso.Workdir), "Shorter line.\n\n```suggestion\nline five changed\n```", review.CreateFeedbackOptions{
 			PullRequest: iso.PRID, Commit: head, File: "long.txt", NewLine: 5, Suggestion: true,
 		})
 		if !fb.Success {
 			t.Fatalf("CreateFeedback: %s", fb.Error.Message)
 		}
-		reply := social.CreateComment(iso.Workdir, fb.Data.ID, "Agreed on the suggestion", nil)
+		reply := social.CreateComment(gitmsg.ReadWorkspace(iso.Workdir), fb.Data.ID, "Agreed on the suggestion", nil)
 		if !reply.Success {
 			t.Fatalf("CreateComment on the feedback: %s", reply.Error.Message)
 		}
-		comment := social.CreateComment(iso.Workdir, iso.PRID, "Ship it after the fix", nil)
+		comment := social.CreateComment(gitmsg.ReadWorkspace(iso.Workdir), iso.PRID, "Ship it after the fix", nil)
 		if !comment.Success {
 			t.Fatalf("CreateComment on the pull request: %s", comment.Error.Message)
 		}
@@ -282,7 +282,7 @@ func TestFlows(t *testing.T) {
 		} {
 			assertRendersItem(t, h, tuicore.LocDetail(item.id), item.title)
 		}
-		res := social.GetPosts(f.Workdir, "timeline", nil)
+		res := social.GetPosts(gitmsg.ReadWorkspace(f.Workdir), "timeline", nil)
 		if !res.Success {
 			t.Fatalf("GetPosts timeline: %s", res.Error.Message)
 		}
@@ -381,11 +381,11 @@ func TestFlows(t *testing.T) {
 	// A file:// URL under a temporary directory keeps the first fetch of an added repository offline.
 	t.Run("ListReposAddAndRemove", func(t *testing.T) {
 		iso := SetupFixture(t)
-		if res := social.CreateList(iso.Workdir, "reading", "Reading"); !res.Success {
+		if res := social.CreateList(gitmsg.ReadWorkspace(iso.Workdir), "reading", "Reading"); !res.Success {
 			t.Fatalf("CreateList: %s", res.Error.Message)
 		}
 		for _, url := range []string{"https://github.com/carol/atlas", "https://github.com/carol/zephyr"} {
-			if res := social.AddRepositoryToList(iso.Workdir, "reading", url, "main", false); !res.Success {
+			if res := social.AddRepositoryToList(gitmsg.ReadWorkspace(iso.Workdir), "reading", url, "main", false); !res.Success {
 				t.Fatalf("AddRepositoryToList %s: %s", url, res.Error.Message)
 			}
 		}
@@ -442,7 +442,7 @@ func TestFlows(t *testing.T) {
 			t.Fatal("no closed or dropped issue in the fixture")
 		}
 		due := time.Date(2030, 3, 4, 0, 0, 0, 0, time.UTC)
-		child := pm.CreateIssue(iso.Workdir, "Theme tokens", "Define the color tokens first.", pm.CreateIssueOptions{
+		child := pm.CreateIssue(gitmsg.ReadWorkspace(iso.Workdir), "Theme tokens", "Define the color tokens first.", pm.CreateIssueOptions{
 			Parent: iso.IssueID, Milestone: iso.MilestoneID, Sprint: iso.SprintID, Due: &due,
 			Assignees: []string{"alice@example.com", "carol@example.com"},
 			Blocks:    []string{dropped.Data[0].ID}, BlockedBy: []string{closed.Data[0].ID}, Related: []string{iso.IssueID, dropped.Data[0].ID},
@@ -452,11 +452,11 @@ func TestFlows(t *testing.T) {
 		if !child.Success {
 			t.Fatalf("CreateIssue child: %s", child.Error.Message)
 		}
-		done := pm.CreateIssue(iso.Workdir, "Theme audit", "", pm.CreateIssueOptions{Parent: iso.IssueID, State: pm.StateClosed})
+		done := pm.CreateIssue(gitmsg.ReadWorkspace(iso.Workdir), "Theme audit", "", pm.CreateIssueOptions{Parent: iso.IssueID, State: pm.StateClosed})
 		if !done.Success {
 			t.Fatalf("CreateIssue closed child: %s", done.Error.Message)
 		}
-		comment := social.CreateComment(iso.Workdir, child.Data.ID, "Tokens land first", nil)
+		comment := social.CreateComment(gitmsg.ReadWorkspace(iso.Workdir), child.Data.ID, "Tokens land first", nil)
 		if !comment.Success {
 			t.Fatalf("CreateComment: %s", comment.Error.Message)
 		}
@@ -522,12 +522,12 @@ func TestFlows(t *testing.T) {
 	// The fork repository at ForkDir publishes two issues of its own, which the sync caches under the registered fork.
 	t.Run("IssueDetailAdoptForkIssue", func(t *testing.T) {
 		iso := SetupFixture(t)
-		adopt := pm.CreateIssue(iso.ForkDir, "Fork crash on start", "", pm.CreateIssueOptions{})
-		closeAdopt := pm.CreateIssue(iso.ForkDir, "Fork typo in help", "", pm.CreateIssueOptions{})
+		adopt := pm.CreateIssue(gitmsg.ReadWorkspace(iso.ForkDir), "Fork crash on start", "", pm.CreateIssueOptions{})
+		closeAdopt := pm.CreateIssue(gitmsg.ReadWorkspace(iso.ForkDir), "Fork typo in help", "", pm.CreateIssueOptions{})
 		if !adopt.Success || !closeAdopt.Success {
 			t.Fatal("CreateIssue on the fork failed")
 		}
-		if err := client.SyncWorkspace(iso.ForkDir); err != nil {
+		if err := client.SyncWorkspace(gitmsg.ReadWorkspace(iso.ForkDir)); err != nil {
 			t.Fatalf("sync the fork: %v", err)
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
@@ -562,11 +562,11 @@ func TestFlows(t *testing.T) {
 			{Name: "Backlog", Filter: "state:open"}, {Name: "In Progress", Filter: "status:in-progress"},
 			{Name: "Review", Filter: "status:review"}, {Name: "Done", Filter: "state:closed"},
 		}
-		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: flow}); err != nil {
+		if err := pm.SetBoardConfig(gitmsg.ReadWorkspace(iso.Workdir), resolve.Board{ID: "triage", Name: "Triage", Columns: flow}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		labels := []pm.Label{{Scope: "priority", Value: "high"}}
-		if res := pm.UpdateIssue(iso.Workdir, iso.IssueID, pm.UpdateIssueOptions{Labels: &labels}); !res.Success {
+		if res := pm.UpdateIssue(gitmsg.ReadWorkspace(iso.Workdir), iso.IssueID, pm.UpdateIssueOptions{Labels: &labels}); !res.Success {
 			t.Fatalf("UpdateIssue: %s", res.Error.Message)
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
@@ -598,7 +598,7 @@ func TestFlows(t *testing.T) {
 			{Name: "Bare", Filter: "triage"}, {Name: "Either", Filter: "status:a,status:b"}, {Name: "Loose", Filter: "loose"},
 			{Name: "Shut", Filter: "state:closed"}, {Name: "Blank", Filter: "status:"},
 		}
-		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: columns}); err != nil {
+		if err := pm.SetBoardConfig(gitmsg.ReadWorkspace(iso.Workdir), resolve.Board{ID: "triage", Name: "Triage", Columns: columns}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		ih.SendKey("r")
@@ -612,7 +612,7 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("enter on a board cell: path = %q, want /pm/issue", got)
 		}
 		ih.SendKey("esc")
-		if err := pm.SetBoardConfig(iso.Workdir, resolve.Board{ID: "triage", Name: "Triage", Columns: columns[:2]}); err != nil {
+		if err := pm.SetBoardConfig(gitmsg.ReadWorkspace(iso.Workdir), resolve.Board{ID: "triage", Name: "Triage", Columns: columns[:2]}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
 		}
 		ih.SendKeys("r", "down", "end", "right", "down")
@@ -620,7 +620,7 @@ func TestFlows(t *testing.T) {
 	})
 	t.Run("BoardFiltersAndScroll", func(t *testing.T) {
 		iso := SetupFixture(t)
-		if err := pm.SavePMConfig(iso.Workdir, pm.PMConfig{Framework: "kanban"}); err != nil {
+		if err := pm.SavePMConfig(gitmsg.ReadWorkspace(iso.Workdir), pm.PMConfig{Framework: "kanban"}); err != nil {
 			t.Fatalf("SavePMConfig: %v", err)
 		}
 		for _, subject := range []string{"Fork one", "Fork two"} {
@@ -628,16 +628,16 @@ func TestFlows(t *testing.T) {
 			if subject == "Fork one" {
 				opts.Assignees = []string{"alice@example.com"}
 			}
-			if res := pm.CreateIssue(iso.ForkDir, subject, "", opts); !res.Success {
+			if res := pm.CreateIssue(gitmsg.ReadWorkspace(iso.ForkDir), subject, "", opts); !res.Success {
 				t.Fatalf("CreateIssue on the fork: %s", res.Error.Message)
 			}
 		}
 		for i := 0; i < 6; i++ {
-			if res := pm.CreateIssue(iso.Workdir, "Filler "+string(rune('a'+i)), "", pm.CreateIssueOptions{}); !res.Success {
+			if res := pm.CreateIssue(gitmsg.ReadWorkspace(iso.Workdir), "Filler "+string(rune('a'+i)), "", pm.CreateIssueOptions{}); !res.Success {
 				t.Fatalf("CreateIssue: %s", res.Error.Message)
 			}
 		}
-		if err := client.SyncWorkspace(iso.ForkDir); err != nil {
+		if err := client.SyncWorkspace(gitmsg.ReadWorkspace(iso.ForkDir)); err != nil {
 			t.Fatalf("sync the fork: %v", err)
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
@@ -1024,7 +1024,7 @@ func TestFlows(t *testing.T) {
 		}
 		head := strings.TrimSpace(gitOut(t, iso.Workdir, "rev-parse", "--short=12", "dark-mode"))
 		refs = append(refs, "#commit:"+head, "#tag:"+iso.ReleaseTag, "#tag:v9.9.9", "#branch:main", "#list:reading", "#file:README.md@main", "#commit:0123456789ab")
-		post := social.CreatePost(iso.Workdir, "Refs "+strings.Join(refs, " "), nil)
+		post := social.CreatePost(gitmsg.ReadWorkspace(iso.Workdir), "Refs "+strings.Join(refs, " "), nil)
 		if !post.Success {
 			t.Fatalf("CreatePost: %s", post.Error.Message)
 		}
@@ -1145,7 +1145,7 @@ func seedPRChange(t *testing.T, workdir, prID string) string {
 		t.Fatalf("CreateCommit: %v", err)
 	}
 	gitOut(t, workdir, "checkout", "main")
-	if res := review.UpdatePRTips(workdir, prID); !res.Success {
+	if res := review.UpdatePRTips(gitmsg.ReadWorkspace(workdir), prID); !res.Success {
 		t.Fatalf("UpdatePRTips: %s", res.Error.Message)
 	}
 	return head

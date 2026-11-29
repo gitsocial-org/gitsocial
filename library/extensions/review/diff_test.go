@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
@@ -53,7 +54,7 @@ func TestDiffContext(t *testing.T) {
 	t.Run("localOnly", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		ctx := ResolveDiffContext(dir, t.TempDir(), "#branch:main", "#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "#branch:main", "#branch:feature")
 		if ctx.Workdir != dir {
 			t.Errorf("Workdir = %q, want workspace dir", ctx.Workdir)
 		}
@@ -68,7 +69,7 @@ func TestDiffContext(t *testing.T) {
 	t.Run("workspaceURLMatch", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		ctx := ResolveDiffContext(dir, t.TempDir(), "https://github.com/test/repo#branch:main", "#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "https://github.com/test/repo#branch:main", "#branch:feature")
 		if ctx.Workdir != dir {
 			t.Errorf("Workdir should be workspace dir when URL matches")
 		}
@@ -80,7 +81,7 @@ func TestDiffContext(t *testing.T) {
 	t.Run("headURLMatchesWorkspace", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		ctx := ResolveDiffContext(dir, t.TempDir(), "#branch:main", "https://github.com/test/repo#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "#branch:main", "https://github.com/test/repo#branch:feature")
 		if ctx.Workdir != dir {
 			t.Errorf("Workdir should be workspace dir when head URL matches")
 		}
@@ -90,7 +91,7 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(dir, cacheDir, "https://github.com/upstream/repo#branch:main", "#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "https://github.com/upstream/repo#branch:main", "#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote base")
 		}
@@ -100,7 +101,7 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(dir, cacheDir, "#branch:main", "https://github.com/fork/repo#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "#branch:main", "https://github.com/fork/repo#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote head")
 		}
@@ -110,7 +111,7 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(dir, cacheDir, "https://github.com/upstream/repo#branch:main", "https://github.com/fork/repo#branch:feature")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "https://github.com/upstream/repo#branch:main", "https://github.com/fork/repo#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote refs")
 		}
@@ -135,7 +136,7 @@ func TestResolvePRDiff_importedPRNamesTheMissingTip(t *testing.T) {
 	dir := initTestRepo(t)
 	pr := importedPR("0123456789ab", "ba9876543210", PRStateOpen)
 
-	ctx := ResolvePRDiff(dir, t.TempDir(), pr, "")
+	ctx := ResolvePRDiff(gitmsg.ReadWorkspace(dir), t.TempDir(), pr, "")
 	if ctx.Base != "" || ctx.Head != "" {
 		t.Errorf("Base = %q, Head = %q, want no diff range", ctx.Base, ctx.Head)
 	}
@@ -149,7 +150,7 @@ func TestResolvePRDiff_mergedImportedPRKeepsItsRefs(t *testing.T) {
 	dir := initTestRepo(t)
 	pr := importedPR("0123456789ab", "ba9876543210", PRStateMerged)
 
-	ctx := ResolvePRDiff(dir, t.TempDir(), pr, "")
+	ctx := ResolvePRDiff(gitmsg.ReadWorkspace(dir), t.TempDir(), pr, "")
 	if ctx.Error != "" {
 		t.Errorf("Error = %q, want none: a merged pull request diffs its merge refs", ctx.Error)
 	}
@@ -212,7 +213,7 @@ func TestResolveDiffContext_borrowsWorkspaceObjects(t *testing.T) {
 	t.Parallel()
 	workdir, upstreamURL, cacheDir := forkPRSetup(t)
 
-	ctx := ResolveDiffContext(workdir, cacheDir, upstreamURL+"#branch:main", "#branch:feature")
+	ctx := ResolveDiffContext(gitmsg.ReadWorkspace(workdir), cacheDir, upstreamURL+"#branch:main", "#branch:feature")
 
 	if ctx.Error != "" {
 		t.Fatalf("cross-repo diff did not resolve: %s", ctx.Error)
@@ -251,7 +252,7 @@ func TestResolveDiffContext_repairsPrunedForkRepo(t *testing.T) {
 	t.Parallel()
 	workdir, upstreamURL, cacheDir := forkPRSetup(t)
 
-	if ctx := ResolveDiffContext(workdir, cacheDir, upstreamURL+"#branch:main", "#branch:feature"); ctx.Error != "" {
+	if ctx := ResolveDiffContext(gitmsg.ReadWorkspace(workdir), cacheDir, upstreamURL+"#branch:main", "#branch:feature"); ctx.Error != "" {
 		t.Fatalf("first resolve failed: %s", ctx.Error)
 	}
 	// Prune the objects the fork repo resolved through, as a donor gc does, and
@@ -263,7 +264,7 @@ func TestResolveDiffContext_repairsPrunedForkRepo(t *testing.T) {
 		t.Fatalf("write marker: %v", err)
 	}
 
-	ctx := ResolveDiffContext(workdir, cacheDir, upstreamURL+"#branch:main", "#branch:feature")
+	ctx := ResolveDiffContext(gitmsg.ReadWorkspace(workdir), cacheDir, upstreamURL+"#branch:main", "#branch:feature")
 
 	if ctx.Error != "" {
 		t.Fatalf("pruned fork repo surfaced as a user-visible failure: %s", ctx.Error)
@@ -284,7 +285,7 @@ func TestResolveDiffContext_bloblessWorkspaceIsNotADonor(t *testing.T) {
 		t.Fatalf("set partialclonefilter: %v", err)
 	}
 
-	ctx := ResolveDiffContext(workdir, cacheDir, upstreamURL+"#branch:main", "#branch:feature")
+	ctx := ResolveDiffContext(gitmsg.ReadWorkspace(workdir), cacheDir, upstreamURL+"#branch:main", "#branch:feature")
 
 	if ctx.Error != "" {
 		t.Fatalf("blobless fallback did not resolve: %s", ctx.Error)
@@ -359,6 +360,6 @@ func TestFetchHelpers(t *testing.T) {
 		forkDir := t.TempDir()
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
-		fetchFromWorkspace(forkDir, srcDir, "main")
+		fetchFromWorkspace(gitmsg.ReadWorkspace(srcDir), forkDir, "main")
 	})
 }

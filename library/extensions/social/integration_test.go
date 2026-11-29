@@ -69,7 +69,7 @@ func initWorkspace(t *testing.T) string {
 
 // syncWorkspace runs the batch workspace sync with this extension's sync func.
 func syncWorkspace(workdir string) error {
-	_, err := fetch.SyncWorkspaceLocal(workdir, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
 	return err
 }
 
@@ -81,7 +81,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("CreatePost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreatePost(workdir, "Hello world!", nil)
+		result := CreatePost(gitmsg.ReadWorkspace(workdir), "Hello world!", nil)
 		if !result.Success {
 			t.Fatalf("CreatePost() failed: %s", result.Error.Message)
 		}
@@ -106,7 +106,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("CreatePost_emptyContent", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreatePost(workdir, "", nil)
+		result := CreatePost(gitmsg.ReadWorkspace(workdir), "", nil)
 		if result.Success {
 			t.Error("CreatePost() should fail for empty content")
 		}
@@ -118,7 +118,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("CreatePost_whitespaceOnly", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreatePost(workdir, "   \n  ", nil)
+		result := CreatePost(gitmsg.ReadWorkspace(workdir), "   \n  ", nil)
 		if result.Success {
 			t.Error("CreatePost() should fail for whitespace-only content")
 		}
@@ -130,13 +130,13 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("EditPost_integration", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Original content", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Original content", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := EditPost(workdir, post.Data.ID, "Updated content", nil)
+		result := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Updated content", nil)
 		if !result.Success {
 			t.Fatalf("EditPost() failed: %s", result.Error.Message)
 		}
@@ -152,20 +152,20 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("EditPost_commentCarriesItsThread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Thread root", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread root", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
-		comment := CreateComment(workdir, post.Data.ID, "First reply", nil)
+		comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First reply", nil)
 		if !comment.Success {
 			t.Fatal(comment.Error.Message)
 		}
-		nested := CreateComment(workdir, comment.Data.ID, "Nested reply", nil)
+		nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested reply", nil)
 		if !nested.Success {
 			t.Fatal(nested.Error.Message)
 		}
 
-		edit := EditPost(workdir, nested.Data.ID, "Nested reply, corrected", nil)
+		edit := EditPost(gitmsg.ReadWorkspace(workdir), nested.Data.ID, "Nested reply, corrected", nil)
 		if !edit.Success {
 			t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 		}
@@ -191,19 +191,19 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("RetractPost_commentCarriesItsThread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Thread root", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread root", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
-		comment := CreateComment(workdir, post.Data.ID, "First reply", nil)
+		comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First reply", nil)
 		if !comment.Success {
 			t.Fatal(comment.Error.Message)
 		}
-		nested := CreateComment(workdir, comment.Data.ID, "Nested reply", nil)
+		nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested reply", nil)
 		if !nested.Success {
 			t.Fatal(nested.Error.Message)
 		}
-		if r := RetractPost(workdir, nested.Data.ID); !r.Success {
+		if r := RetractPost(gitmsg.ReadWorkspace(workdir), nested.Data.ID); !r.Success {
 			t.Fatalf("RetractPost() failed: %s", r.Error.Message)
 		}
 
@@ -232,7 +232,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("EditPost_emptyContent", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := EditPost(workdir, "fake-id", "", nil)
+		result := EditPost(gitmsg.ReadWorkspace(workdir), "fake-id", "", nil)
 		if result.Success {
 			t.Error("EditPost() should fail for empty content")
 		}
@@ -244,7 +244,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("EditPost_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := EditPost(workdir, "nonexistent123456", "New content", nil)
+		result := EditPost(gitmsg.ReadWorkspace(workdir), "nonexistent123456", "New content", nil)
 		if result.Success {
 			t.Error("EditPost() should fail for non-existent target")
 		}
@@ -257,11 +257,11 @@ func TestPostCRUD(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		_ = syncWorkspace(workdir)
-		postResult := CreatePost(workdir, "Original content", nil)
+		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "Original content", nil)
 		if !postResult.Success {
 			t.Fatalf("CreatePost failed: %s", postResult.Error.Message)
 		}
-		editResult := EditPost(workdir, postResult.Data.ID, "Updated content", nil)
+		editResult := EditPost(gitmsg.ReadWorkspace(workdir), postResult.Data.ID, "Updated content", nil)
 		if !editResult.Success {
 			t.Fatalf("EditPost failed: %s: %v", editResult.Error.Code, editResult.Error.Details)
 		}
@@ -273,13 +273,13 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("RetractPost_integration", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Retract me", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Retract me", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := RetractPost(workdir, post.Data.ID)
+		result := RetractPost(gitmsg.ReadWorkspace(workdir), post.Data.ID)
 		if !result.Success {
 			t.Fatalf("RetractPost() failed: %s", result.Error.Message)
 		}
@@ -291,7 +291,7 @@ func TestPostCRUD(t *testing.T) {
 	t.Run("RetractPost_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := RetractPost(workdir, "nonexistent123456")
+		result := RetractPost(gitmsg.ReadWorkspace(workdir), "nonexistent123456")
 		if result.Success {
 			t.Error("RetractPost() should fail for non-existent target")
 		}
@@ -304,11 +304,11 @@ func TestPostCRUD(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		_ = syncWorkspace(workdir)
-		postResult := CreatePost(workdir, "Post to retract", nil)
+		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "Post to retract", nil)
 		if !postResult.Success {
 			t.Fatalf("CreatePost failed: %s", postResult.Error.Message)
 		}
-		retractResult := RetractPost(workdir, postResult.Data.ID)
+		retractResult := RetractPost(gitmsg.ReadWorkspace(workdir), postResult.Data.ID)
 		if !retractResult.Success {
 			t.Fatalf("RetractPost failed: %s: %v", retractResult.Error.Code, retractResult.Error.Details)
 		}
@@ -324,11 +324,11 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_timeline", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Timeline post 1", nil)
-		CreatePost(workdir, "Timeline post 2", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline post 1", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline post 2", nil)
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(workdir, "timeline", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(timeline) failed: %s", result.Error.Message)
 		}
@@ -340,10 +340,10 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryMy", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "My post 1", nil)
-		CreatePost(workdir, "My post 2", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "My post 1", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "My post 2", nil)
 
-		result := GetPosts(workdir, "repository:my", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(repository:my) failed: %s", result.Error.Message)
 		}
@@ -355,9 +355,9 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Workspace post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace post", nil)
 
-		result := GetPosts(workdir, "repository:workspace", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(repository:workspace) failed: %s", result.Error.Message)
 		}
@@ -369,7 +369,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_workspaceScopesSkipStateRefs", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Workspace post", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace post", nil)
 		if !post.Success {
 			t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 		}
@@ -387,7 +387,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 
 		for _, scope := range []string{"repository:workspace", "repository:my"} {
-			result := GetPosts(workdir, scope, &GetPostsOptions{Limit: 50})
+			result := GetPosts(gitmsg.ReadWorkspace(workdir), scope, &GetPostsOptions{Limit: 50})
 			if !result.Success {
 				t.Fatalf("GetPosts(%s) failed: %s", scope, result.Error.Message)
 			}
@@ -402,13 +402,13 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_singlePost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		created := CreatePost(workdir, "Single post lookup", nil)
+		created := CreatePost(gitmsg.ReadWorkspace(workdir), "Single post lookup", nil)
 		if !created.Success {
 			t.Fatal(created.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(workdir, "post:"+created.Data.ID, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+created.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(post:id) failed: %s", result.Error.Message)
 		}
@@ -423,19 +423,19 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_thread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Thread root", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread root", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		comment := CreateComment(workdir, post.Data.ID, "A reply", nil)
+		comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "A reply", nil)
 		if !comment.Success {
 			t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(workdir, "thread:"+post.Data.ID, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+post.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(thread:id) failed: %s", result.Error.Message)
 		}
@@ -447,7 +447,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_invalidScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetPosts(workdir, "invalid:scope", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "invalid:scope", nil)
 		if result.Success {
 			t.Error("GetPosts() should fail for invalid scope")
 		}
@@ -459,11 +459,11 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryExternal", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "External repo test post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "External repo test post", nil)
 		_ = syncWorkspace(workdir)
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 
-		result := GetPosts(workdir, "repository:"+workspaceURL, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+workspaceURL, nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(repository:URL) failed: %s", result.Error.Message)
 		}
@@ -475,8 +475,8 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_listScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "post-list", "Post List")
-		result := GetPosts(workdir, "list:post-list", nil)
+		CreateList(gitmsg.ReadWorkspace(workdir), "post-list", "Post List")
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:post-list", nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(list:) failed: %s", result.Error.Message)
 		}
@@ -485,11 +485,11 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_withOptions", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Options test", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Options test", nil)
 		_ = syncWorkspace(workdir)
 
 		opts := &GetPostsOptions{Limit: 1}
-		result := GetPosts(workdir, "repository:my", opts)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts)
 		if !result.Success {
 			t.Fatalf("GetPosts with opts failed: %s", result.Error.Message)
 		}
@@ -501,11 +501,11 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryWithBranch", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Branch scope post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Branch scope post", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
-		result := GetPosts(workdir, "repository:"+wsURL+"@"+branch, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+wsURL+"@"+branch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -514,22 +514,22 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadWithNestedComments", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		root := CreatePost(workdir, "Deep thread root", nil)
+		root := CreatePost(gitmsg.ReadWorkspace(workdir), "Deep thread root", nil)
 		if !root.Success {
 			t.Fatal(root.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		c1 := CreateComment(workdir, root.Data.ID, "First comment", nil)
+		c1 := CreateComment(gitmsg.ReadWorkspace(workdir), root.Data.ID, "First comment", nil)
 		if !c1.Success {
 			t.Fatal(c1.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		c2 := CreateComment(workdir, c1.Data.ID, "Nested reply", nil)
+		c2 := CreateComment(gitmsg.ReadWorkspace(workdir), c1.Data.ID, "Nested reply", nil)
 		if !c2.Success {
 			t.Fatal(c2.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		result := GetPosts(workdir, "thread:"+root.Data.ID, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+root.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -541,26 +541,26 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadFromComment", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		root := CreatePost(workdir, "Thread parent chain root", nil)
+		root := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread parent chain root", nil)
 		if !root.Success {
 			t.Fatal(root.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		c1 := CreateComment(workdir, root.Data.ID, "First level comment", nil)
+		c1 := CreateComment(gitmsg.ReadWorkspace(workdir), root.Data.ID, "First level comment", nil)
 		if !c1.Success {
 			t.Fatal(c1.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		c2 := CreateComment(workdir, c1.Data.ID, "Second level comment", nil)
+		c2 := CreateComment(gitmsg.ReadWorkspace(workdir), c1.Data.ID, "Second level comment", nil)
 		if !c2.Success {
 			t.Fatal(c2.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
 		// Request thread from c1 - root should appear in parent chain
-		result := GetPosts(workdir, "thread:"+c1.Data.ID, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+c1.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -573,7 +573,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadInvalidRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetPosts(workdir, "thread:not-a-valid-ref", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:not-a-valid-ref", nil)
 		if result.Success {
 			t.Error("expected failure for invalid thread ref")
 		}
@@ -586,7 +586,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		// Use a valid-looking ref that doesn't exist in the cache - returns CACHE_ERROR (sql.ErrNoRows)
-		result := GetPosts(workdir, "post:https://github.com/no/repo#commit:aabbccddee11@main", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:https://github.com/no/repo#commit:aabbccddee11@main", nil)
 		if result.Success {
 			t.Fatal("expected failure for nonexistent post")
 		}
@@ -624,7 +624,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		})
 
 		rootRef := workspaceURL + "#commit:" + rootHash + "@" + branch
-		result := GetPosts(workdir, "thread:"+rootRef, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+rootRef, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -643,8 +643,8 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_workspaceScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Workspace scope test", nil)
-		result := GetPosts(workdir, "repository:workspace", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace scope test", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -659,9 +659,9 @@ func TestGetPostsIntegration(t *testing.T) {
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 
 		// Create a list and add an external repo to it
-		CreateList(workdir, "tl-list", "Timeline List")
+		CreateList(gitmsg.ReadWorkspace(workdir), "tl-list", "Timeline List")
 		externalRepo := "https://github.com/tl/external"
-		AddRepositoryToList(workdir, "tl-list", externalRepo, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "tl-list", externalRepo, "main", false)
 		_ = syncWorkspace(workdir)
 
 		// Insert external post
@@ -673,9 +673,9 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{RepoURL: externalRepo, Hash: "aabb11224455", Branch: "main", Type: "post"})
 
 		// Create workspace post
-		CreatePost(workdir, "Local timeline post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Local timeline post", nil)
 
-		result := GetPosts(workdir, "timeline", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -702,8 +702,8 @@ func TestGetPostsIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		externalRepo := "https://github.com/lspd/repo"
-		CreateList(workdir, "lspd-list", "LSPD")
-		AddRepositoryToList(workdir, "lspd-list", externalRepo, "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "lspd-list", "LSPD")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "lspd-list", externalRepo, "main", false)
 		_ = syncWorkspace(workdir)
 		// Insert a post for the external repo
 		_ = cache.InsertCommits([]cache.Commit{{
@@ -712,7 +712,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			Message: "List post", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{RepoURL: externalRepo, Hash: "lspd12345678", Branch: "main", Type: "post"})
-		result := GetPosts(workdir, "list:lspd-list", nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:lspd-list", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -726,7 +726,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
-		post := CreatePost(workdir, "Thread branch default target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread branch default target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
@@ -734,7 +734,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		parsed := protocol.ParseRef(post.Data.ID)
 		// Build a ref WITHOUT branch -> triggers branch="" -> defaulting to "main" in getThreadPosts
 		refNoBranch := parsed.Repository + "#commit:" + parsed.Value
-		result := GetPosts(workdir, "thread:"+refNoBranch, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+refNoBranch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -745,12 +745,12 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_singlePostWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Workspace single post", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace single post", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		result := GetPosts(workdir, "post:"+post.Data.ID, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+post.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -776,7 +776,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			Message: "Thread root without social_items", Timestamp: time.Now(),
 		}})
 		postRef := protocol.CreateRef(protocol.RefTypeCommit, rootHash, wsURL, branch)
-		result := GetPosts(workdir, "thread:"+postRef, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+postRef, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -797,11 +797,11 @@ func TestGetPostsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		_ = syncWorkspace(workdir)
-		CreatePost(workdir, "WS repo post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "WS repo post", nil)
 		_ = syncWorkspace(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Query by the workspace URL as a repository scope (not "my" or "workspace")
-		result := GetPosts(workdir, "repository:"+wsURL+"@"+branch, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+wsURL+"@"+branch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -815,8 +815,8 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_listScope_nilOpts", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "nil-opts-list", "Nil Opts")
-		result := GetPosts(workdir, "list:nil-opts-list", nil)
+		CreateList(gitmsg.ReadWorkspace(workdir), "nil-opts-list", "Nil Opts")
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:nil-opts-list", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -825,12 +825,12 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryMyWithDateRange", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Date range post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Date range post", nil)
 		// Exercise the Since/Until code path in getMyPosts - just verify it doesn't error
 		since := time.Now().Add(-24 * time.Hour)
 		until := time.Now().Add(24 * time.Hour)
 		opts := &GetPostsOptions{Since: &since, Until: &until}
-		result := GetPosts(workdir, "repository:my", opts)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -838,7 +838,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		old := time.Now().Add(-48 * time.Hour)
 		oldEnd := time.Now().Add(-47 * time.Hour)
 		opts2 := &GetPostsOptions{Since: &old, Until: &oldEnd}
-		result2 := GetPosts(workdir, "repository:my", opts2)
+		result2 := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts2)
 		if !result2.Success {
 			t.Fatalf("error: %s", result2.Error.Message)
 		}
@@ -850,8 +850,8 @@ func TestGetPostsIntegration(t *testing.T) {
 
 func TestSyncWorkspace(t *testing.T) {
 	workdir := initWorkspace(t)
-	CreatePost(workdir, "Sync test post 1", nil)
-	CreatePost(workdir, "Sync test post 2", nil)
+	CreatePost(gitmsg.ReadWorkspace(workdir), "Sync test post 1", nil)
+	CreatePost(gitmsg.ReadWorkspace(workdir), "Sync test post 2", nil)
 
 	// Reset cache and re-sync
 	cache.Reset()
@@ -884,13 +884,13 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_integration", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Comment target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Comment target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := CreateComment(workdir, post.Data.ID, "Nice post!", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Nice post!", nil)
 		if !result.Success {
 			t.Fatalf("CreateComment() failed: %s", result.Error.Message)
 		}
@@ -905,7 +905,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_emptyContent", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateComment(workdir, "fake-id", "", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), "fake-id", "", nil)
 		if result.Success {
 			t.Error("CreateComment() should fail for empty content")
 		}
@@ -917,7 +917,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateComment(workdir, "nonexistent123456", "A comment", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), "nonexistent123456", "A comment", nil)
 		if result.Success {
 			t.Error("CreateComment() should fail for non-existent target")
 		}
@@ -929,19 +929,19 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_nestedComment", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Root post", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Root post", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		comment := CreateComment(workdir, post.Data.ID, "First comment", nil)
+		comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "First comment", nil)
 		if !comment.Success {
 			t.Fatalf("first comment failed: %s", comment.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		nested := CreateComment(workdir, comment.Data.ID, "Nested reply", nil)
+		nested := CreateComment(gitmsg.ReadWorkspace(workdir), comment.Data.ID, "Nested reply", nil)
 		if !nested.Success {
 			t.Fatalf("nested comment failed: %s", nested.Error.Message)
 		}
@@ -970,7 +970,7 @@ func TestCommentOps(t *testing.T) {
 			// No OriginalRepoURL/OriginalHash -> triggers INVALID_TARGET
 		})
 		commentRef := protocol.CreateRef(protocol.RefTypeCommit, commentHash, wsURL, branch)
-		result := CreateComment(workdir, commentRef, "Reply to orphan", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), commentRef, "Reply to orphan", nil)
 		if result.Success {
 			t.Error("expected failure for nested comment without original")
 		}
@@ -998,7 +998,7 @@ func TestCommentOps(t *testing.T) {
 			OriginalBranch:  "main",
 		})
 		commentRef := protocol.CreateRef(protocol.RefTypeCommit, commentHash, wsURL, branch)
-		result := CreateComment(workdir, commentRef, "Reply to nested", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), commentRef, "Reply to nested", nil)
 		if result.Success {
 			t.Error("expected failure when root not found")
 		}
@@ -1036,7 +1036,7 @@ func TestCommentOps(t *testing.T) {
 			OriginalBranch:  branch,
 		})
 		nestedRef := protocol.CreateRef(protocol.RefTypeCommit, nestedHash, wsURL, branch)
-		result := CreateComment(workdir, nestedRef, "Reply to nested-of-comment", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), nestedRef, "Reply to nested-of-comment", nil)
 		if result.Success {
 			t.Error("expected failure when root is a comment")
 		}
@@ -1062,7 +1062,7 @@ func TestCommentOps(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "post"})
 		_ = syncWorkspace(workdir)
 		postRef := protocol.CreateRef(protocol.RefTypeCommit, extHash, extRepo, "main")
-		result := CreateComment(workdir, postRef, "Comment on remote", nil)
+		result := CreateComment(gitmsg.ReadWorkspace(workdir), postRef, "Comment on remote", nil)
 		if !result.Success {
 			t.Fatalf("error: %s: %v", result.Error.Code, result.Error.Details)
 		}
@@ -1082,13 +1082,13 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateRepost_localSubjectForWorkspacePost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Repost subject test", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Repost subject test", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := CreateRepost(workdir, post.Data.ID, nil)
+		result := CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("CreateRepost() failed: %s", result.Error.Message)
 		}
@@ -1105,13 +1105,13 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateRepost_integration", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Repost me", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Repost me", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := CreateRepost(workdir, post.Data.ID, nil)
+		result := CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil)
 		if !result.Success {
 			t.Fatalf("CreateRepost() failed: %s", result.Error.Message)
 		}
@@ -1123,20 +1123,20 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateRepost_chainBlocked", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Original post", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Original post", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		repost := CreateRepost(workdir, post.Data.ID, nil)
+		repost := CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil)
 		if !repost.Success {
 			t.Fatal(repost.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
 		// Repost of repost should fail
-		result := CreateRepost(workdir, repost.Data.ID, nil)
+		result := CreateRepost(gitmsg.ReadWorkspace(workdir), repost.Data.ID, nil)
 		if result.Success {
 			t.Error("CreateRepost() should fail for repost chain")
 		}
@@ -1148,13 +1148,13 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateQuote_integration", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Quote me", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Quote me", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := CreateQuote(workdir, post.Data.ID, "My commentary", nil)
+		result := CreateQuote(gitmsg.ReadWorkspace(workdir), post.Data.ID, "My commentary", nil)
 		if !result.Success {
 			t.Fatalf("CreateQuote() failed: %s", result.Error.Message)
 		}
@@ -1169,7 +1169,7 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateQuote_emptyContent", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateQuote(workdir, "fake-id", "", nil)
+		result := CreateQuote(gitmsg.ReadWorkspace(workdir), "fake-id", "", nil)
 		if result.Success {
 			t.Error("CreateQuote() should fail for empty content")
 		}
@@ -1181,19 +1181,19 @@ func TestRepostAndQuote(t *testing.T) {
 	t.Run("CreateQuote_repostBlocked", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Original", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Original", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		repost := CreateRepost(workdir, post.Data.ID, nil)
+		repost := CreateRepost(gitmsg.ReadWorkspace(workdir), post.Data.ID, nil)
 		if !repost.Success {
 			t.Fatal(repost.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		result := CreateQuote(workdir, repost.Data.ID, "Quote of repost", nil)
+		result := CreateQuote(gitmsg.ReadWorkspace(workdir), repost.Data.ID, "Quote of repost", nil)
 		if result.Success {
 			t.Error("CreateQuote() should fail for repost target")
 		}
@@ -1263,7 +1263,7 @@ func TestGenerateRepostContentFromItem(t *testing.T) {
 		RepoURL:    "https://github.com/alice/repo",
 		Content:    "Short message",
 	}
-	got := generateRepostContentFromItem(item, "")
+	got := generateRepostContentFromItem(gitmsg.Workspace{}, item)
 	if got == "" {
 		t.Error("generateRepostContentFromItem should not return empty")
 	}
@@ -1277,7 +1277,7 @@ func TestGenerateRepostContentFromItem_noAuthor(t *testing.T) {
 		Content: "Some content",
 		RepoURL: "https://github.com/a/b",
 	}
-	got := generateRepostContentFromItem(item, "")
+	got := generateRepostContentFromItem(gitmsg.Workspace{}, item)
 	if got == "" {
 		t.Error("should not return empty")
 	}
@@ -1293,7 +1293,7 @@ func TestGenerateRepostContentFromItem_longContent(t *testing.T) {
 		RepoURL:    "https://github.com/b/c",
 		Content:    "This is a very long message that should be truncated at fifty characters to prevent overly long repost content",
 	}
-	got := generateRepostContentFromItem(item, "")
+	got := generateRepostContentFromItem(gitmsg.Workspace{}, item)
 	// First line > 50 chars should be truncated to 47 + "..."
 	if len(got) > 200 {
 		t.Errorf("content too long: %d chars", len(got))
@@ -1308,7 +1308,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("CreateList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateList(workdir, "test-list", "Test List")
+		result := CreateList(gitmsg.ReadWorkspace(workdir), "test-list", "Test List")
 		if !result.Success {
 			t.Fatalf("CreateList() failed: %s", result.Error.Message)
 		}
@@ -1324,7 +1324,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("CreateList_invalidID", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateList(workdir, "invalid id with spaces!", "Bad")
+		result := CreateList(gitmsg.ReadWorkspace(workdir), "invalid id with spaces!", "Bad")
 		if result.Success {
 			t.Error("CreateList() should fail for invalid ID")
 		}
@@ -1336,8 +1336,8 @@ func TestListManagement(t *testing.T) {
 	t.Run("CreateList_duplicate", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "dupe-list", "First")
-		result := CreateList(workdir, "dupe-list", "Second")
+		CreateList(gitmsg.ReadWorkspace(workdir), "dupe-list", "First")
+		result := CreateList(gitmsg.ReadWorkspace(workdir), "dupe-list", "Second")
 		if result.Success {
 			t.Error("CreateList() should fail for duplicate ID")
 		}
@@ -1349,22 +1349,22 @@ func TestListManagement(t *testing.T) {
 	t.Run("CreateList_caseOfAnotherList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "Team", "First")
-		AddRepositoryToList(workdir, "Team", "https://github.com/a/b", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "Team", "First")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "Team", "https://github.com/a/b", "main", false)
 		probe := filepath.Join(t.TempDir(), "CaseProbe")
 		if err := os.WriteFile(probe, nil, 0o644); err != nil {
 			t.Fatalf("write probe: %v", err)
 		}
 		_, err := os.Stat(strings.ToLower(probe))
 		ignoresCase := err == nil
-		result := CreateList(workdir, "team", "Second")
+		result := CreateList(gitmsg.ReadWorkspace(workdir), "team", "Second")
 		if ignoresCase && (result.Success || result.Error.Code != "LIST_EXISTS") {
 			t.Errorf("CreateList(team) on a file system that ignores case = %+v, want LIST_EXISTS", result)
 		}
 		if !ignoresCase && !result.Success {
 			t.Errorf("CreateList(team) on a file system that compares case = %+v, want a second list", result.Error)
 		}
-		first := GetList(workdir, "Team")
+		first := GetList(gitmsg.ReadWorkspace(workdir), "Team")
 		if first.Data == nil || first.Data.Name != "First" || len(first.Data.Repositories) != 1 {
 			t.Errorf("list Team after CreateList(team) = %+v, want its name and its member", first.Data)
 		}
@@ -1373,7 +1373,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("CreateList_emptyName", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := CreateList(workdir, "no-name", "")
+		result := CreateList(gitmsg.ReadWorkspace(workdir), "no-name", "")
 		if !result.Success {
 			t.Fatalf("CreateList() failed: %s", result.Error.Message)
 		}
@@ -1386,10 +1386,10 @@ func TestListManagement(t *testing.T) {
 	t.Run("GetLists", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "list-a", "List A")
-		CreateList(workdir, "list-b", "List B")
+		CreateList(gitmsg.ReadWorkspace(workdir), "list-a", "List A")
+		CreateList(gitmsg.ReadWorkspace(workdir), "list-b", "List B")
 
-		result := GetLists(workdir)
+		result := GetLists(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			t.Fatalf("GetLists() failed: %s", result.Error.Message)
 		}
@@ -1401,9 +1401,9 @@ func TestListManagement(t *testing.T) {
 	t.Run("GetList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "find-me", "Find Me")
+		CreateList(gitmsg.ReadWorkspace(workdir), "find-me", "Find Me")
 
-		result := GetList(workdir, "find-me")
+		result := GetList(gitmsg.ReadWorkspace(workdir), "find-me")
 		if !result.Success {
 			t.Fatalf("GetList() failed: %s", result.Error.Message)
 		}
@@ -1418,7 +1418,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("GetList_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetList(workdir, "nonexistent")
+		result := GetList(gitmsg.ReadWorkspace(workdir), "nonexistent")
 		if !result.Success {
 			t.Fatalf("GetList() error: %s", result.Error.Message)
 		}
@@ -1431,8 +1431,8 @@ func TestListManagement(t *testing.T) {
 	t.Run("GetList_exists", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "get-me", "Get Me")
-		result := GetList(workdir, "get-me")
+		CreateList(gitmsg.ReadWorkspace(workdir), "get-me", "Get Me")
+		result := GetList(gitmsg.ReadWorkspace(workdir), "get-me")
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -1447,9 +1447,9 @@ func TestListManagement(t *testing.T) {
 	t.Run("GetLists_withData", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "listtest1", "List 1")
-		CreateList(workdir, "listtest2", "List 2")
-		result := GetLists(workdir)
+		CreateList(gitmsg.ReadWorkspace(workdir), "listtest1", "List 1")
+		CreateList(gitmsg.ReadWorkspace(workdir), "listtest2", "List 2")
+		result := GetLists(gitmsg.ReadWorkspace(workdir))
 		if !result.Success {
 			t.Fatalf("GetLists failed: %s", result.Error.Message)
 		}
@@ -1461,15 +1461,15 @@ func TestListManagement(t *testing.T) {
 	t.Run("DeleteList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "delete-me", "Delete Me")
+		CreateList(gitmsg.ReadWorkspace(workdir), "delete-me", "Delete Me")
 
-		result := DeleteList(workdir, "delete-me")
+		result := DeleteList(gitmsg.ReadWorkspace(workdir), "delete-me")
 		if !result.Success {
 			t.Fatalf("DeleteList() failed: %s", result.Error.Message)
 		}
 
 		// Verify it's gone
-		found := GetList(workdir, "delete-me")
+		found := GetList(gitmsg.ReadWorkspace(workdir), "delete-me")
 		if found.Data != nil {
 			t.Error("list should be deleted")
 		}
@@ -1478,7 +1478,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("DeleteList_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := DeleteList(workdir, "nonexistent")
+		result := DeleteList(gitmsg.ReadWorkspace(workdir), "nonexistent")
 		if result.Success {
 			t.Error("DeleteList() should fail for non-existent list")
 		}
@@ -1490,13 +1490,13 @@ func TestListManagement(t *testing.T) {
 	t.Run("DeleteList_success", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "del-me", "Delete Me")
-		result := DeleteList(workdir, "del-me")
+		CreateList(gitmsg.ReadWorkspace(workdir), "del-me", "Delete Me")
+		result := DeleteList(gitmsg.ReadWorkspace(workdir), "del-me")
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
 		// Verify deleted
-		getResult := GetList(workdir, "del-me")
+		getResult := GetList(gitmsg.ReadWorkspace(workdir), "del-me")
 		if !getResult.Success {
 			t.Fatalf("GetList error: %s", getResult.Error.Message)
 		}
@@ -1508,15 +1508,15 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "repo-list", "Repo List")
+		CreateList(gitmsg.ReadWorkspace(workdir), "repo-list", "Repo List")
 
-		result := AddRepositoryToList(workdir, "repo-list", "https://github.com/test/repo", "main", false)
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-list", "https://github.com/test/repo", "main", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList() failed: %s", result.Error.Message)
 		}
 
 		// Verify repo is in list
-		list := GetList(workdir, "repo-list")
+		list := GetList(gitmsg.ReadWorkspace(workdir), "repo-list")
 		if list.Data == nil {
 			t.Fatal("list should exist")
 		}
@@ -1528,7 +1528,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := AddRepositoryToList(workdir, "nonexistent", "https://github.com/a/b", "main", false)
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "nonexistent", "https://github.com/a/b", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should fail for non-existent list")
 		}
@@ -1540,10 +1540,10 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_duplicate", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "dup-repo-list", "DupRepo")
-		AddRepositoryToList(workdir, "dup-repo-list", "https://github.com/a/b", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "DupRepo")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "https://github.com/a/b", "main", false)
 
-		result := AddRepositoryToList(workdir, "dup-repo-list", "https://github.com/a/b", "main", false)
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "https://github.com/a/b", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should fail for duplicate repository")
 		}
@@ -1555,10 +1555,10 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_otherSpelling", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "spelling-list", "Spelling")
-		AddRepositoryToList(workdir, "spelling-list", "https://github.com/a/b", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "spelling-list", "Spelling")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "spelling-list", "https://github.com/a/b", "main", false)
 
-		result := AddRepositoryToList(workdir, "spelling-list", "git@github.com:a/b.git", "main", false)
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "spelling-list", "git@github.com:a/b.git", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should refuse another spelling of a member")
 		}
@@ -1570,9 +1570,9 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_keepsTheSpelling", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "address-list", "Address")
+		CreateList(gitmsg.ReadWorkspace(workdir), "address-list", "Address")
 
-		result := AddRepositoryToList(workdir, "address-list", "https://github.com/a/b.git", "main", false)
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "address-list", "https://github.com/a/b.git", "main", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList() failed: %s", result.Error.Message)
 		}
@@ -1584,14 +1584,14 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList_bySpelling", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "rm-spelling-list", "RmSpelling")
-		AddRepositoryToList(workdir, "rm-spelling-list", "https://github.com/a/b.git", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "rm-spelling-list", "RmSpelling")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "rm-spelling-list", "https://github.com/a/b.git", "main", false)
 
-		result := RemoveRepositoryFromList(workdir, "rm-spelling-list", "git@github.com:a/b")
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-spelling-list", "git@github.com:a/b")
 		if !result.Success {
 			t.Fatalf("RemoveRepositoryFromList() by another spelling failed: %s", result.Error.Message)
 		}
-		list := GetList(workdir, "rm-spelling-list")
+		list := GetList(gitmsg.ReadWorkspace(workdir), "rm-spelling-list")
 		if list.Data == nil || len(list.Data.Repositories) != 0 {
 			t.Errorf("repositories after removal = %+v, want none", list.Data)
 		}
@@ -1600,17 +1600,17 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList_byMemberRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "rm-ref-list", "RmRef")
-		AddRepositoryToList(workdir, "rm-ref-list", "https://github.com/a/b.git", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "rm-ref-list", "RmRef")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "rm-ref-list", "https://github.com/a/b.git", "main", false)
 
-		if result := RemoveRepositoryFromList(workdir, "rm-ref-list", "https://github.com/a/b#branch:dev"); result.Success || result.Error.Code != "REPOSITORY_NOT_FOUND" {
+		if result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-ref-list", "https://github.com/a/b#branch:dev"); result.Success || result.Error.Code != "REPOSITORY_NOT_FOUND" {
 			t.Errorf("RemoveRepositoryFromList() by a ref naming another branch = %+v, want REPOSITORY_NOT_FOUND", result)
 		}
-		result := RemoveRepositoryFromList(workdir, "rm-ref-list", "https://github.com/a/b.git#branch:main")
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-ref-list", "https://github.com/a/b.git#branch:main")
 		if !result.Success {
 			t.Fatalf("RemoveRepositoryFromList() by the member ref failed: %s", result.Error.Message)
 		}
-		list := GetList(workdir, "rm-ref-list")
+		list := GetList(gitmsg.ReadWorkspace(workdir), "rm-ref-list")
 		if list.Data == nil || len(list.Data.Repositories) != 0 {
 			t.Errorf("repositories after removal = %+v, want none", list.Data)
 		}
@@ -1619,8 +1619,8 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_emptyBranch", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "branch-list", "Branch")
-		result := AddRepositoryToList(workdir, "branch-list", "https://github.com/a/b", "", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "branch-list", "Branch")
+		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "branch-list", "https://github.com/a/b", "", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList failed: %s", result.Error.Message)
 		}
@@ -1633,15 +1633,15 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "rm-repo-list", "RmRepo")
-		AddRepositoryToList(workdir, "rm-repo-list", "https://github.com/a/b", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "rm-repo-list", "RmRepo")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "rm-repo-list", "https://github.com/a/b", "main", false)
 
-		result := RemoveRepositoryFromList(workdir, "rm-repo-list", "https://github.com/a/b")
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-repo-list", "https://github.com/a/b")
 		if !result.Success {
 			t.Fatalf("RemoveRepositoryFromList() failed: %s", result.Error.Message)
 		}
 
-		list := GetList(workdir, "rm-repo-list")
+		list := GetList(gitmsg.ReadWorkspace(workdir), "rm-repo-list")
 		if list.Data == nil {
 			t.Fatal("list should still exist")
 		}
@@ -1653,7 +1653,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := RemoveRepositoryFromList(workdir, "nonexistent", "https://github.com/a/b")
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "nonexistent", "https://github.com/a/b")
 		if result.Success {
 			t.Error("RemoveRepositoryFromList() should fail for non-existent list")
 		}
@@ -1665,9 +1665,9 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList_repoNotInList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "rm-miss-list", "Rm Miss")
+		CreateList(gitmsg.ReadWorkspace(workdir), "rm-miss-list", "Rm Miss")
 
-		result := RemoveRepositoryFromList(workdir, "rm-miss-list", "https://github.com/not/there")
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-miss-list", "https://github.com/not/there")
 		if result.Success {
 			t.Error("RemoveRepositoryFromList() should fail for repo not in list")
 		}
@@ -1679,9 +1679,9 @@ func TestListManagement(t *testing.T) {
 	t.Run("RemoveRepositoryFromList_ok", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "rm-ok-list", "Remove OK")
-		AddRepositoryToList(workdir, "rm-ok-list", "https://github.com/rem/repo", "main", false)
-		result := RemoveRepositoryFromList(workdir, "rm-ok-list", "https://github.com/rem/repo")
+		CreateList(gitmsg.ReadWorkspace(workdir), "rm-ok-list", "Remove OK")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "rm-ok-list", "https://github.com/rem/repo", "main", false)
+		result := RemoveRepositoryFromList(gitmsg.ReadWorkspace(workdir), "rm-ok-list", "https://github.com/rem/repo")
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -1714,11 +1714,11 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Go is awesome", nil)
-		CreatePost(workdir, "Rust is fast", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Go is awesome", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Rust is fast", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(workdir, search.Params{Query: "awesome", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "awesome", Scope: "repository:my"})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1730,10 +1730,10 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_noResults", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Hello world", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Hello world", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(workdir, search.Params{Query: "nonexistenttermxyz", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "nonexistenttermxyz", Scope: "repository:my"})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1745,10 +1745,10 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_authorFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Author test post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Author test post", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(workdir, search.Params{Query: "author:test", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "author:test", Scope: "repository:my"})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1761,11 +1761,11 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_dateSort", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "First post", nil)
-		CreatePost(workdir, "Second post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "First post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Second post", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(workdir, search.Params{Sort: "date", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Sort: "date", Scope: "repository:my"})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1777,14 +1777,14 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_hashSearch", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Hash search target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hash search target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
 		shortHash := parsed.Value[:7]
-		result, err := search.Search(workdir, search.Params{Query: shortHash, Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: shortHash, Scope: "repository:my"})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1796,10 +1796,10 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_reposScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Repos scope test", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Repos scope test", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ResolveRepoURL(workdir)
-		result, err := search.Search(workdir, search.Params{Scope: "repos:" + wsURL})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: "repos:" + wsURL})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1811,8 +1811,8 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_listScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "search-list", "Search List")
-		_, err := search.Search(workdir, search.Params{Query: "anything", Scope: "list:search-list"})
+		CreateList(gitmsg.ReadWorkspace(workdir), "search-list", "Search List")
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "anything", Scope: "list:search-list"})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1821,9 +1821,9 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_withFilters", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Filtered search test", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Filtered search test", nil)
 		_ = syncWorkspace(workdir)
-		_, err := search.Search(workdir, search.Params{
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query:  "after:2020-01-01 before:2030-12-31 author:test Filtered",
 			Scope:  "repository:workspace",
 			Author: "test",
@@ -1838,10 +1838,10 @@ func TestSearchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		for i := 0; i < 5; i++ {
-			CreatePost(workdir, fmt.Sprintf("Limit test post %d", i), nil)
+			CreatePost(gitmsg.ReadWorkspace(workdir), fmt.Sprintf("Limit test post %d", i), nil)
 		}
 		_ = syncWorkspace(workdir)
-		result, err := search.Search(workdir, search.Params{Scope: "repository:my", Limit: 2})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: "repository:my", Limit: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1856,9 +1856,9 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_typeFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Type filter post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Type filter post", nil)
 		_ = syncWorkspace(workdir)
-		_, err := search.Search(workdir, search.Params{
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "type:post filter",
 			Scope: "repository:my",
 		})
@@ -1870,9 +1870,9 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_listFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "List filter search", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "List filter search", nil)
 		_ = syncWorkspace(workdir)
-		_, err := search.Search(workdir, search.Params{
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "list:some-list filter",
 			Scope: "repository:my",
 		})
@@ -1884,13 +1884,13 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_hashExplicitFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Hash explicit filter test", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Hash explicit filter test", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
-		result, err := search.Search(workdir, search.Params{Hash: parsed.Value[:7], Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Hash: parsed.Value[:7], Scope: "repository:my"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1902,10 +1902,10 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_repoExplicitFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Repo filter test", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Repo filter test", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ResolveRepoURL(workdir)
-		_, err := search.Search(workdir, search.Params{Repo: wsURL, Scope: "repository:my"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repo: wsURL, Scope: "repository:my"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1914,14 +1914,14 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_commitFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Commit filter test", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Commit filter test", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
 		// Use commit: filter syntax in query
-		_, err := search.Search(workdir, search.Params{Query: "commit:" + parsed.Value[:7], Scope: "repository:my"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "commit:" + parsed.Value[:7], Scope: "repository:my"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1930,9 +1930,9 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_authorMismatch", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Search author mismatch", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Search author mismatch", nil)
 		_ = syncWorkspace(workdir)
-		result, err := search.Search(workdir, search.Params{
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query:  "Search",
 			Author: "nonexistent-author-xyz",
 		})
@@ -1954,7 +1954,7 @@ func TestSearchIntegration(t *testing.T) {
 			Message: "Searchable external content", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{RepoURL: extRepo, Hash: "srch12345678", Branch: "main", Type: "post"})
-		_, err := search.Search(workdir, search.Params{
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "Searchable external",
 			Scope: "repository:" + extRepo,
 		})
@@ -1967,11 +1967,11 @@ func TestSearchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		// Create two posts with same search score but different timestamps
-		CreatePost(workdir, "Tiebreak older", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Tiebreak older", nil)
 		time.Sleep(10 * time.Millisecond)
-		CreatePost(workdir, "Tiebreak newer", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Tiebreak newer", nil)
 		_ = syncWorkspace(workdir)
-		result, err := search.Search(workdir, search.Params{Query: "Tiebreak"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "Tiebreak"})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1986,10 +1986,10 @@ func TestSearchIntegration(t *testing.T) {
 	t.Run("Search_authorInAuthorField", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Some content without the search term", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Some content without the search term", nil)
 		_ = syncWorkspace(workdir)
 		// Search for the author name - should match via author field scoring
-		_, err := search.Search(workdir, search.Params{Query: "Test User"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "Test User"})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -2005,7 +2005,7 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("Status", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := Status(workdir, t.TempDir())
+		result := Status(gitmsg.ReadWorkspace(workdir), t.TempDir())
 		if !result.Success {
 			t.Fatalf("Status() failed: %s", result.Error.Message)
 		}
@@ -2017,10 +2017,10 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("Status_withLists", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "status-list", "Status List")
-		AddRepositoryToList(workdir, "status-list", "https://github.com/a/b", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "status-list", "Status List")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "status-list", "https://github.com/a/b", "main", false)
 
-		result := Status(workdir, t.TempDir())
+		result := Status(gitmsg.ReadWorkspace(workdir), t.TempDir())
 		if !result.Success {
 			t.Fatalf("Status() failed: %s", result.Error.Message)
 		}
@@ -2033,7 +2033,7 @@ func TestStatusAndRepositories(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		result := Status(workdir, cacheDir)
+		result := Status(gitmsg.ReadWorkspace(workdir), cacheDir)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2045,11 +2045,11 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("GetRepositories", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "repo-discovery", "Repo Discovery")
-		AddRepositoryToList(workdir, "repo-discovery", "https://github.com/a/b", "main", false)
-		AddRepositoryToList(workdir, "repo-discovery", "https://github.com/c/d", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "repo-discovery", "Repo Discovery")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-discovery", "https://github.com/a/b", "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-discovery", "https://github.com/c/d", "main", false)
 
-		result := GetRepositories(workdir, "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
 		if !result.Success {
 			t.Fatalf("GetRepositories() failed: %s", result.Error.Message)
 		}
@@ -2061,10 +2061,10 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("GetRepositories_byList", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "list-repos", "List Repos")
-		AddRepositoryToList(workdir, "list-repos", "https://github.com/x/y", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "list-repos", "List Repos")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "list-repos", "https://github.com/x/y", "main", false)
 
-		result := GetRepositories(workdir, "list:list-repos", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:list-repos", 0)
 		if !result.Success {
 			t.Fatalf("GetRepositories(list:) failed: %s", result.Error.Message)
 		}
@@ -2076,7 +2076,7 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("GetRepositories_listNotFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetRepositories(workdir, "list:nonexistent", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:nonexistent", 0)
 		if result.Success && len(result.Data) > 0 {
 			t.Error("non-existent list should return empty or error")
 		}
@@ -2089,7 +2089,7 @@ func TestStatusAndRepositories(t *testing.T) {
 			URL:    "https://github.com/cached/repo",
 			Branch: "main",
 		})
-		result := GetRepositories(workdir, "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
 		if !result.Success {
 			t.Fatal(result.Error.Message)
 		}
@@ -2107,12 +2107,12 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("GetRepositories_listWithFetchRanges", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		listResult := CreateList(workdir, "range-list", "Range Test")
+		listResult := CreateList(gitmsg.ReadWorkspace(workdir), "range-list", "Range Test")
 		if !listResult.Success {
 			t.Fatalf("CreateList error: %s", listResult.Error.Message)
 		}
 		repoURL := "https://github.com/range/repo"
-		AddRepositoryToList(workdir, "range-list", repoURL, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "range-list", repoURL, "main", false)
 		// Insert a fetch range
 		_ = cache.ExecLocked(func(db *sql.DB) error {
 			_, err := db.Exec(`INSERT INTO core_fetch_ranges (repo_url, range_start, range_end, status, fetched_at, commit_count)
@@ -2120,7 +2120,7 @@ func TestStatusAndRepositories(t *testing.T) {
 				repoURL, "2025-01-01T00:00:00Z", "2025-06-01T00:00:00Z", "complete", 10)
 			return err
 		})
-		result := GetRepositories(workdir, "list:range-list", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:range-list", 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2136,8 +2136,8 @@ func TestStatusAndRepositories(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		externalRepo := "https://github.com/frange/repo"
-		CreateList(workdir, "fr-list", "FR List")
-		AddRepositoryToList(workdir, "fr-list", externalRepo, "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "fr-list", "FR List")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "fr-list", externalRepo, "main", false)
 		_ = syncWorkspace(workdir)
 		// Insert fetch range for the repo
 		_ = cache.ExecLocked(func(db *sql.DB) error {
@@ -2146,7 +2146,7 @@ func TestStatusAndRepositories(t *testing.T) {
 				externalRepo, "2026-01-01", "2026-01-31", "complete", time.Now().Format(time.RFC3339), 10)
 			return err
 		})
-		result := GetRepositories(workdir, "", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "", 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2172,7 +2172,7 @@ func TestStatusAndRepositories(t *testing.T) {
 			URL:    "https://github.com/cached/repo",
 			Branch: "main",
 		})
-		result := GetRepositories(workdir, "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2197,15 +2197,15 @@ func TestStatusAndRepositories(t *testing.T) {
 
 		// Create a separate workspace that has us in a list
 		remoteDir := cloneFixture(t)
-		CreateList(remoteDir, "follows-us", "Follows Us")
-		AddRepositoryToList(remoteDir, "follows-us", workspaceURL, "main", false)
+		CreateList(gitmsg.ReadWorkspace(remoteDir), "follows-us", "Follows Us")
+		AddRepositoryToList(gitmsg.ReadWorkspace(remoteDir), "follows-us", workspaceURL, "main", false)
 
 		remoteURL := gitmsg.ResolveRepoURL(remoteDir)
 		// Call checkIfRepoFollowsWorkspace with the remote workspace as storage
-		checkIfRepoFollowsWorkspace(remoteDir, remoteURL, "", workspaceURL)
+		checkIfRepoFollowsWorkspace(gitmsg.ReadWorkspace(workdir), remoteDir, remoteURL, "")
 
 		// Verify follower was inserted
-		followers, _ := GetFollowers(workspaceURL)
+		followers, _ := GetFollowers(gitmsg.ReadWorkspace(workdir))
 		found := false
 		for _, f := range followers {
 			if f == remoteURL {
@@ -2221,11 +2221,11 @@ func TestStatusAndRepositories(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		repoURL := gitmsg.ResolveRepoURL(workdir)
-		CreateList(workdir, "ext-cache-list", "External Cache")
-		AddRepositoryToList(workdir, "ext-cache-list", "https://github.com/ext/repo", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "ext-cache-list", "External Cache")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "ext-cache-list", "https://github.com/ext/repo", "main", false)
 
 		// Use the workspace as storage dir (it has the right git structure)
-		cacheExternalRepoLists(workdir, repoURL, "", "")
+		cacheExternalRepoLists(gitmsg.Workspace{}, workdir, repoURL, "")
 
 		// cacheExternalRepoLists stores to core_external_repo_lists, not core_lists
 		// Just verify it doesn't panic and executes the code path
@@ -2235,13 +2235,13 @@ func TestStatusAndRepositories(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		// Create a list with an invalid/empty repo ref
-		CreateList(workdir, "empty-ref", "Empty Ref")
+		CreateList(gitmsg.ReadWorkspace(workdir), "empty-ref", "Empty Ref")
 		// Manually add an invalid ref by writing the list with a bad ref
 		_ = gitmsg.WriteList(workdir, "social", "empty-ref", gitmsg.ListData{
 			ID: "empty-ref", Name: "Empty Ref", Version: "0.1.0",
 			Repositories: []string{"https://github.com/real/repo#branch:main", "not-a-valid-ref"},
 		})
-		result := GetRelatedRepositories(workdir, "https://github.com/real/repo")
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), "https://github.com/real/repo")
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2258,7 +2258,7 @@ func TestStatus_notInitialized(t *testing.T) {
 	git.CreateCommit(dir, git.CommitOptions{Message: "Initial", AllowEmpty: true})
 	setupTestDB(t)
 
-	result := Status(dir, t.TempDir())
+	result := Status(gitmsg.ReadWorkspace(dir), t.TempDir())
 	if result.Success {
 		t.Error("Status() should fail for non-initialized workspace")
 	}
@@ -2277,9 +2277,9 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Log test post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Log test post", nil)
 
-		result := GetLogs(workdir, "", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", nil)
 		if !result.Success {
 			t.Fatalf("GetLogs() failed: %s", result.Error.Message)
 		}
@@ -2291,7 +2291,7 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_invalidScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetLogs(workdir, "list:some-list", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "list:some-list", nil)
 		if result.Success {
 			t.Error("GetLogs(list:) should fail")
 		}
@@ -2299,7 +2299,7 @@ func TestLogsIntegration(t *testing.T) {
 			t.Errorf("error code = %q, want INVALID_SCOPE", result.Error.Code)
 		}
 
-		result = GetLogs(workdir, "repository:https://example.com", nil)
+		result = GetLogs(gitmsg.ReadWorkspace(workdir), "repository:https://example.com", nil)
 		if result.Success {
 			t.Error("GetLogs(repository:) should fail")
 		}
@@ -2308,13 +2308,13 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_withFilters", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Filtered log post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Filtered log post", nil)
 
 		opts := &GetLogsOptions{
 			Types:  []LogEntryType{logTypePost},
 			Author: "test",
 		}
-		result := GetLogs(workdir, "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
 		if !result.Success {
 			t.Fatalf("GetLogs() failed: %s", result.Error.Message)
 		}
@@ -2323,8 +2323,8 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_repositoryMyScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "My repo log", nil)
-		result := GetLogs(workdir, "repository:my", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "My repo log", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "repository:my", nil)
 		if !result.Success {
 			t.Fatalf("GetLogs(repository:my) failed: %s", result.Error.Message)
 		}
@@ -2333,9 +2333,9 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_timelineScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Timeline log", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline log", nil)
 		_ = syncWorkspace(workdir)
-		result := GetLogs(workdir, "timeline", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "timeline", nil)
 		if !result.Success {
 			t.Fatalf("GetLogs(timeline) failed: %s", result.Error.Message)
 		}
@@ -2344,7 +2344,7 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_unknownScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetLogs(workdir, "something:random", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "something:random", nil)
 		if result.Success {
 			t.Error("expected failure for unknown scope")
 		}
@@ -2356,11 +2356,11 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_afterBeforeFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Time filter log", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Time filter log", nil)
 		after := time.Now().Add(-1 * time.Hour)
 		before := time.Now().Add(1 * time.Hour)
 		opts := &GetLogsOptions{After: &after, Before: &before}
-		result := GetLogs(workdir, "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2369,9 +2369,9 @@ func TestLogsIntegration(t *testing.T) {
 	t.Run("GetLogs_typeFilterExcludes", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreatePost(workdir, "Type exclude log", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "Type exclude log", nil)
 		opts := &GetLogsOptions{Types: []LogEntryType{logTypeComment}}
-		result := GetLogs(workdir, "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2388,8 +2388,8 @@ func TestLogsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		// Create a post with content > 80 chars
 		longContent := "This is a very long post content that exceeds eighty characters limit for truncation in log details"
-		CreatePost(workdir, longContent, nil)
-		result := GetLogs(workdir, "", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), longContent, nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2409,14 +2409,13 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("resolveEditedPost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Original", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Original", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 
-		edit := EditPost(workdir, post.Data.ID, "Updated", nil)
+		edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Updated", nil)
 		if !edit.Success {
 			t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 		}
@@ -2428,7 +2427,7 @@ func TestVersionAndResolve(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
-		item, err := GetSocialItem(canonRepo, canonHash, canonBranch, workspaceURL)
+		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonRepo, canonHash, canonBranch)
 		if err != nil {
 			t.Fatalf("GetSocialItem() error = %v", err)
 		}
@@ -2440,14 +2439,13 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("resolveEditHashToCanonical", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Version 1", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Version 1", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
 
-		edit := EditPost(workdir, post.Data.ID, "Version 2", nil)
+		edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Version 2", nil)
 		if !edit.Success {
 			t.Fatal(edit.Error.Message)
 		}
@@ -2459,7 +2457,7 @@ func TestVersionAndResolve(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
-		item, err := GetSocialItem(canonRepo, canonHash, canonBranch, wsURL)
+		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonRepo, canonHash, canonBranch)
 		if err != nil {
 			t.Fatalf("GetSocialItem() error = %v", err)
 		}
@@ -2477,20 +2475,20 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("GetEditHistoryPosts", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Version 1", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Version 1", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
-		edit := EditPost(workdir, post.Data.ID, "Version 2", nil)
+		edit := EditPost(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Version 2", nil)
 		if !edit.Success {
 			t.Fatalf("EditPost() failed: %s", edit.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
 
 		parsed := parseRefForTest(post.Data.ID)
-		posts, err := GetEditHistoryPosts(parsed.repo, parsed.hash, parsed.branch, gitmsg.ResolveRepoURL(workdir))
+		posts, err := GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), parsed.repo, parsed.hash, parsed.branch)
 		if err != nil {
 			t.Fatalf("GetEditHistoryPosts() error = %v", err)
 		}
@@ -2502,12 +2500,12 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("ResolveItem_fromCachedCommit", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		post := CreatePost(workdir, "Resolve me", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Resolve me", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		item := resolveItem(workdir, post.Data.ID)
+		item := resolveItem(gitmsg.ReadWorkspace(workdir), post.Data.ID)
 		if item == nil {
 			t.Fatal("resolveItem should find cached post")
 		}
@@ -2519,7 +2517,7 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("ResolveItem_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		item := resolveItem(workdir, "nonexistent_ref")
+		item := resolveItem(gitmsg.ReadWorkspace(workdir), "nonexistent_ref")
 		if item != nil {
 			t.Error("should return nil for invalid ref")
 		}
@@ -2528,7 +2526,7 @@ func TestVersionAndResolve(t *testing.T) {
 	t.Run("ResolveItem_emptyRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		item := resolveItem(workdir, "")
+		item := resolveItem(gitmsg.ReadWorkspace(workdir), "")
 		if item != nil {
 			t.Error("should return nil for empty ref")
 		}
@@ -2546,7 +2544,7 @@ func TestVersionAndResolve(t *testing.T) {
 			Message: msg, Timestamp: time.Now(),
 		}})
 		// Ref for this commit - not in social_items, not in workspace git
-		item := resolveItem(workdir, extRepo+"#commit:ccfb12345678@main")
+		item := resolveItem(gitmsg.ReadWorkspace(workdir), extRepo+"#commit:ccfb12345678@main")
 		if item == nil {
 			t.Fatal("should resolve from cached commit")
 		}
@@ -2576,7 +2574,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		git.ExecGit(workdir, []string{"config", "user.email", "notif-empty@test.com"})
-		notifications, err := getNotifications(workdir, notificationFilter{})
+		notifications, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 		if err != nil {
 			t.Fatalf("getNotifications() error = %v", err)
 		}
@@ -2598,7 +2596,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("MarkAllAsRead_empty", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		if err := notifications.MarkAllAsRead(workdir); err != nil {
+		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("notifications.MarkAllAsRead() error = %v", err)
 		}
 	})
@@ -2606,7 +2604,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("MarkAllAsUnread_empty", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		if err := notifications.MarkAllAsUnread(workdir); err != nil {
+		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("notifications.MarkAllAsUnread() error = %v", err)
 		}
 	})
@@ -2615,7 +2613,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		git.ExecGit(workdir, []string{"config", "user.email", "notif-filter@test.com"})
-		notifications, err := getNotifications(workdir, notificationFilter{UnreadOnly: true, Limit: 5})
+		notifications, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{UnreadOnly: true, Limit: 5})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2632,7 +2630,7 @@ func TestNotificationIntegration(t *testing.T) {
 		for i := 0; i < 3; i++ {
 			setupExternalInteraction(t, workdir, "comment")
 		}
-		notifs, err := getNotifications(workdir, notificationFilter{Limit: 2})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{Limit: 2})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2647,8 +2645,8 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
 		// Mark all as read
-		_ = notifications.MarkAllAsRead(workdir)
-		notifs, err := getNotifications(workdir, notificationFilter{UnreadOnly: true})
+		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{UnreadOnly: true})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2662,7 +2660,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		git.ExecGit(workdir, []string{"config", "user.email", "notif-extcomment@test.com"})
 		setupExternalInteraction(t, workdir, "comment")
-		notifs, err := getNotifications(workdir, notificationFilter{})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2691,7 +2689,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "repost")
-		notifs, err := getNotifications(workdir, notificationFilter{})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2704,7 +2702,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "quote")
-		notifs, err := getNotifications(workdir, notificationFilter{})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2718,7 +2716,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		extRepo, extHash := setupExternalInteraction(t, workdir, "comment")
 		_ = notifications.MarkAsRead(extRepo, extHash)
-		notifs, err := getNotifications(workdir, notificationFilter{UnreadOnly: true})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{UnreadOnly: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2734,7 +2732,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
-		post := CreatePost(workdir, "Multi notification target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Multi notification target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
@@ -2755,7 +2753,7 @@ func TestNotificationIntegration(t *testing.T) {
 				OriginalBranch:  branch,
 			})
 		}
-		notifs, err := getNotifications(workdir, notificationFilter{Limit: 2})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{Limit: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2767,15 +2765,14 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Notifications_withFollower", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		followerRepo := "https://github.com/follower/repo"
-		_ = insertFollower(followerRepo, workspaceURL, "following", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "following", "", time.Now())
 		_ = cache.InsertCommits([]cache.Commit{{
 			Hash: "fol_commit01", RepoURL: followerRepo, Branch: "main",
 			AuthorName: "Follower", AuthorEmail: "follower@test.com",
 			Message: "a post", Timestamp: time.Now(),
 		}})
-		notifs, err := getNotifications(workdir, notificationFilter{})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2810,7 +2807,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
-		if err := notifications.MarkAllAsRead(workdir); err != nil {
+		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("notifications.MarkAllAsRead() error = %v", err)
 		}
 		// Post-mark count not checked: parallel tests insert data between mark and count
@@ -2820,8 +2817,8 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
-		_ = notifications.MarkAllAsRead(workdir)
-		if err := notifications.MarkAllAsUnread(workdir); err != nil {
+		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
+		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("error = %v", err)
 		}
 		count, _ := unreadOf(&notificationProvider{}, workdir)
@@ -2833,8 +2830,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Notifications_followerUnreadCount", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
-		_ = insertFollower("https://github.com/cnt/follower", workspaceURL, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/cnt/follower", "list1", "", time.Now())
 		count, err := unreadOf(&notificationProvider{}, workdir)
 		if err != nil {
 			t.Fatal(err)
@@ -2850,7 +2846,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create a workspace post to be the target of external comment
-		post := CreatePost(workdir, "Provider test target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Provider test target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
@@ -2871,9 +2867,9 @@ func TestNotificationIntegration(t *testing.T) {
 			OriginalHash:    parsed.Value,
 			OriginalBranch:  branch,
 		})
-		_ = insertFollower("https://github.com/prov/follower", workspaceURL, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/prov/follower", "list1", "", time.Now())
 		p := &notificationProvider{}
-		result, err := p.GetNotifications(workdir, notifications.Filter{})
+		result, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 		if err != nil {
 			t.Fatalf("error = %v", err)
 		}
@@ -2910,7 +2906,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		p := &notificationProvider{}
-		result, err := p.GetNotifications(workdir, notifications.Filter{})
+		result, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 		if err != nil {
 			t.Fatalf("provider.GetNotifications() error = %v", err)
 		}
@@ -2933,36 +2929,34 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Notifications_markAllAsReadWithFollowerAndItems", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		// Setup external comment
 		setupExternalInteraction(t, workdir, "comment")
 		// Setup follower, named per run: the read marker below outlives one run of the test
 		followerRepo := fmt.Sprintf("https://github.com/fol/markall%06d", atomic.AddInt64(&extInteractionCounter, 1))
-		_ = insertFollower(followerRepo, workspaceURL, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "list1", "", time.Now())
 		// Verify both are unread
 		countBefore, _ := unreadOf(&notificationProvider{}, workdir)
 		if countBefore < 2 {
 			t.Errorf("expected at least 2 unread (item + follower), got %d", countBefore)
 		}
 		// Mark all as read
-		if err := notifications.MarkAllAsRead(workdir); err != nil {
+		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("notifications.MarkAllAsRead() error = %v", err)
 		}
 		// The markers are scoped to this workspace, so the cleanup drops what the test marked
-		t.Cleanup(func() { _ = notifications.MarkAllAsUnread(workdir) })
+		t.Cleanup(func() { _ = notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)) })
 		// Post-mark count not checked: parallel tests insert data between mark and count
 	})
 
 	t.Run("Notifications_markAllAsUnreadWithFollowerAndItems", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		setupExternalInteraction(t, workdir, "comment")
 		followerRepo := "https://github.com/fol/markallun"
-		_ = insertFollower(followerRepo, workspaceURL, "list1", "", time.Now())
-		_ = notifications.MarkAllAsRead(workdir)
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), followerRepo, "list1", "", time.Now())
+		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
 		// Now unread all
-		if err := notifications.MarkAllAsUnread(workdir); err != nil {
+		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("error = %v", err)
 		}
 		countAfter, _ := unreadOf(&notificationProvider{}, workdir)
@@ -2977,7 +2971,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create workspace post as target
-		post := CreatePost(workdir, "Limit truncation target", nil)
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Limit truncation target", nil)
 		if !post.Success {
 			t.Fatal(post.Error.Message)
 		}
@@ -3000,9 +2994,9 @@ func TestNotificationIntegration(t *testing.T) {
 			})
 		}
 		// Also add a follower
-		_ = insertFollower("https://github.com/trunc/follower", workspaceURL, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/trunc/follower", "list1", "", time.Now())
 		// Limit=2 but we have 2 items + 1 follower = 3 total → should truncate to 2
-		notifs, err := getNotifications(workdir, notificationFilter{Limit: 2})
+		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{Limit: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -3016,7 +3010,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
 
-		all, err := notifications.GetAll(workdir, notifications.Filter{})
+		all, err := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 		if err != nil {
 			t.Fatalf("GetAll error = %v", err)
 		}
@@ -3030,7 +3024,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
 
-		count, err := notifications.GetUnreadCount(workdir)
+		count, err := notifications.GetUnreadCount(gitmsg.ReadWorkspace(workdir))
 		if err != nil {
 			t.Fatalf("GetUnreadCount error = %v", err)
 		}
@@ -3042,9 +3036,8 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("GetUnreadCount_withItemsAndFollowers", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		setupExternalInteraction(t, workdir, "comment")
-		_ = insertFollower("https://github.com/fol/count", workspaceURL, "list1", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), "https://github.com/fol/count", "list1", "", time.Now())
 		count, err := unreadOf(&notificationProvider{}, workdir)
 		if err != nil {
 			t.Fatalf("error = %v", err)
@@ -3060,7 +3053,7 @@ func TestNotificationIntegration(t *testing.T) {
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create a post in workspace
-		postResult := CreatePost(workdir, "My unread test post", nil)
+		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "My unread test post", nil)
 		if !postResult.Success {
 			t.Fatalf("CreatePost failed: %s", postResult.Error.Message)
 		}
@@ -3096,7 +3089,7 @@ func TestNotificationIntegration(t *testing.T) {
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create post + external comment
-		postResult := CreatePost(workdir, "mark-all-read post", nil)
+		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "mark-all-read post", nil)
 		if !postResult.Success {
 			t.Fatalf("CreatePost failed: %s", postResult.Error.Message)
 		}
@@ -3116,9 +3109,9 @@ func TestNotificationIntegration(t *testing.T) {
 			OriginalBranch:  branch,
 		})
 		// Also add a follower
-		_ = insertFollower(extRepo, wsURL, "", "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), extRepo, "", "", time.Now())
 
-		if err := notifications.MarkAllAsRead(workdir); err != nil {
+		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("markAllAsRead error: %v", err)
 		}
 		// Post-mark count not checked: parallel tests insert data between mark and count
@@ -3130,7 +3123,7 @@ func TestNotificationIntegration(t *testing.T) {
 		wsURL := gitmsg.ResolveRepoURL(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create post + external comment
-		postResult := CreatePost(workdir, "mark-all-unread post", nil)
+		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "mark-all-unread post", nil)
 		if !postResult.Success {
 			t.Fatalf("CreatePost failed: %s", postResult.Error.Message)
 		}
@@ -3150,9 +3143,9 @@ func TestNotificationIntegration(t *testing.T) {
 			OriginalBranch:  branch,
 		})
 		// Mark all as read first
-		_ = notifications.MarkAllAsRead(workdir)
+		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
 		// Then unread
-		if err := notifications.MarkAllAsUnread(workdir); err != nil {
+		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("markAllAsUnread error: %v", err)
 		}
 		count, _ := unreadOf(&notificationProvider{}, workdir)
@@ -3175,7 +3168,7 @@ func TestGetUnreadCount_emptyWorkdir(t *testing.T) {
 
 func TestGetNotifications_emptyWorkdir(t *testing.T) {
 	setupTestDB(t)
-	notifications, err := getNotifications("", notificationFilter{})
+	notifications, err := getNotifications(gitmsg.Workspace{}, notificationFilter{})
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -3186,14 +3179,14 @@ func TestGetNotifications_emptyWorkdir(t *testing.T) {
 
 func TestMarkAllAsRead_emptyWorkdir(t *testing.T) {
 	setupTestDB(t)
-	if err := notifications.MarkAllAsRead(""); err != nil {
+	if err := notifications.MarkAllAsRead(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("error = %v", err)
 	}
 }
 
 func TestMarkAllAsUnread_emptyWorkdir(t *testing.T) {
 	setupTestDB(t)
-	if err := notifications.MarkAllAsUnread(""); err != nil {
+	if err := notifications.MarkAllAsUnread(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -3208,11 +3201,11 @@ func TestRelatedRepos(t *testing.T) {
 	t.Run("GetRelatedRepositories", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "related-list", "Related")
-		AddRepositoryToList(workdir, "related-list", "https://github.com/target/repo", "main", false)
-		AddRepositoryToList(workdir, "related-list", "https://github.com/other/repo", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "related-list", "Related")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "related-list", "https://github.com/target/repo", "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "related-list", "https://github.com/other/repo", "main", false)
 
-		result := GetRelatedRepositories(workdir, "https://github.com/target/repo")
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), "https://github.com/target/repo")
 		if !result.Success {
 			t.Fatalf("GetRelatedRepositories() failed: %s", result.Error.Message)
 		}
@@ -3225,7 +3218,7 @@ func TestRelatedRepos(t *testing.T) {
 	t.Run("GetRelatedRepositories_noRelated", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetRelatedRepositories(workdir, "https://github.com/lonely/repo")
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), "https://github.com/lonely/repo")
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -3239,8 +3232,8 @@ func TestRelatedRepos(t *testing.T) {
 		workdir := cloneFixture(t)
 		target := "https://github.com/target/shared"
 		related := "https://github.com/related/shared"
-		CreateList(workdir, "shared-list", "Shared")
-		AddRepositoryToList(workdir, "shared-list", target, "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "shared-list", "Shared")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "shared-list", target, "main", false)
 		_ = syncWorkspace(workdir)
 		// Insert items from both repos with shared author
 		for _, r := range []string{target, related} {
@@ -3251,7 +3244,7 @@ func TestRelatedRepos(t *testing.T) {
 			}})
 			_ = InsertSocialItem(SocialItem{RepoURL: r, Hash: "sh_" + r[len(r)-6:], Branch: "main", Type: "post"})
 		}
-		result := GetRelatedRepositories(workdir, target)
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), target)
 		if !result.Success {
 			t.Fatal(result.Error.Message)
 		}
@@ -3276,7 +3269,7 @@ func TestRelatedRepos(t *testing.T) {
 		branch := gitmsg.GetExtBranch(workdir, "social")
 
 		// Create post in workspace
-		CreatePost(workdir, "My post", nil)
+		CreatePost(gitmsg.ReadWorkspace(workdir), "My post", nil)
 		_ = syncWorkspace(workdir)
 
 		// Create post in another repo by same author
@@ -3293,7 +3286,7 @@ func TestRelatedRepos(t *testing.T) {
 		}})
 		_ = InsertSocialItem(SocialItem{RepoURL: otherRepo, Hash: "aa1122334455", Branch: branch, Type: "post"})
 
-		result := GetRelatedRepositories(workdir, workspaceURL)
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), workspaceURL)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -3316,19 +3309,19 @@ func TestRelatedRepos(t *testing.T) {
 		workdir := cloneFixture(t)
 		targetURL := "https://github.com/eq/target"
 		// Create two lists each containing the target
-		CreateList(workdir, "eq-list1", "EQ1")
-		CreateList(workdir, "eq-list2", "EQ2")
-		AddRepositoryToList(workdir, "eq-list1", targetURL, "main", false)
-		AddRepositoryToList(workdir, "eq-list2", targetURL, "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "eq-list1", "EQ1")
+		CreateList(gitmsg.ReadWorkspace(workdir), "eq-list2", "EQ2")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list1", targetURL, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list2", targetURL, "main", false)
 		// Add two other repos in each list (same score)
 		repo1 := "https://github.com/eq/repo1"
 		repo2 := "https://github.com/eq/repo2"
-		AddRepositoryToList(workdir, "eq-list1", repo1, "main", false)
-		AddRepositoryToList(workdir, "eq-list2", repo2, "main", false)
-		AddRepositoryToList(workdir, "eq-list1", repo2, "main", false)
-		AddRepositoryToList(workdir, "eq-list2", repo1, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list1", repo1, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list2", repo2, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list1", repo2, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list2", repo1, "main", false)
 		_ = syncWorkspace(workdir)
-		result := GetRelatedRepositories(workdir, targetURL)
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), targetURL)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -3351,7 +3344,7 @@ func setupExternalInteraction(t *testing.T, workdir, interactionType string) (ex
 	t.Helper()
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	branch := gitmsg.GetExtBranch(workdir, "social")
-	post := CreatePost(workdir, "Target for "+interactionType, nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Target for "+interactionType, nil)
 	if !post.Success {
 		t.Fatal(post.Error.Message)
 	}
@@ -3387,7 +3380,7 @@ func setupExternalInteraction(t *testing.T, workdir, interactionType string) (ex
 func TestResolveItem_fromWorkspaceCommit(t *testing.T) {
 	workdir := initWorkspace(t)
 	// Create a post but don't sync to cache - should resolve from workspace git
-	post := CreatePost(workdir, "Workspace resolve test", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace resolve test", nil)
 	if !post.Success {
 		t.Fatal(post.Error.Message)
 	}
@@ -3399,7 +3392,7 @@ func TestResolveItem_fromWorkspaceCommit(t *testing.T) {
 	}
 	t.Cleanup(func() { cache.Reset() })
 	parsed := protocol.ParseRef(post.Data.ID)
-	item := resolveItem(workdir, "#commit:"+parsed.Value)
+	item := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value)
 	if item == nil {
 		t.Fatal("resolveItem should find commit from workspace")
 	}
@@ -3517,7 +3510,7 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		result := Fetch(workdir, cacheDir, nil)
+		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, nil)
 		// Should succeed with 0 repos (no lists with repos)
 		if result.Success {
 			if result.Data.Repositories != 0 {
@@ -3530,7 +3523,7 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		result := Fetch(workdir, cacheDir, &FetchOptions{Parallel: 2})
+		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{Parallel: 2})
 		// May succeed or fail depending on fetch infrastructure, but exercises the code path
 		_ = result
 	})
@@ -3538,9 +3531,9 @@ func TestFetchIntegration(t *testing.T) {
 	t.Run("Fetch_withListIDFilter", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "fetch-list", "Fetch List")
+		CreateList(gitmsg.ReadWorkspace(workdir), "fetch-list", "Fetch List")
 		cacheDir := t.TempDir()
-		result := Fetch(workdir, cacheDir, &FetchOptions{ListID: "fetch-list"})
+		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{ListID: "fetch-list"})
 		_ = result
 	})
 
@@ -3552,7 +3545,7 @@ func TestFetchIntegration(t *testing.T) {
 		extra := func(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
 			called = true
 		}
-		result := Fetch(workdir, cacheDir, &FetchOptions{
+		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{
 			ExtraProcessors: []fetch.CommitProcessor{extra},
 		})
 		if !result.Success {
@@ -3566,14 +3559,14 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		// Create a list with a malformed repo ref
-		CreateList(workdir, "malformed-list", "Malformed")
+		CreateList(gitmsg.ReadWorkspace(workdir), "malformed-list", "Malformed")
 		_ = gitmsg.WriteList(workdir, "social", "malformed-list", gitmsg.ListData{
 			ID: "malformed-list", Name: "Malformed", Version: "0.1.0",
 			Repositories: []string{"not-a-valid-url", ""},
 		})
 		_ = syncWorkspace(workdir)
 		// Fetch should skip malformed refs without crashing
-		result := Fetch(workdir, t.TempDir(), &FetchOptions{ListID: "malformed-list"})
+		result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "malformed-list"})
 		// May succeed with 0 repos or fail for other reasons, but shouldn't panic
 		_ = result
 	})
@@ -3581,13 +3574,13 @@ func TestFetchIntegration(t *testing.T) {
 	t.Run("Fetch_listIDFilterSkipsOther", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		CreateList(workdir, "fetch-a", "A")
-		CreateList(workdir, "fetch-b", "B")
-		AddRepositoryToList(workdir, "fetch-a", "https://github.com/fetch-a/repo", "main", false)
-		AddRepositoryToList(workdir, "fetch-b", "https://github.com/fetch-b/repo", "main", false)
+		CreateList(gitmsg.ReadWorkspace(workdir), "fetch-a", "A")
+		CreateList(gitmsg.ReadWorkspace(workdir), "fetch-b", "B")
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "fetch-a", "https://github.com/fetch-a/repo", "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "fetch-b", "https://github.com/fetch-b/repo", "main", false)
 		_ = syncWorkspace(workdir)
 		// Only fetch list "fetch-a", should skip "fetch-b"
-		result := Fetch(workdir, t.TempDir(), &FetchOptions{ListID: "fetch-a"})
+		result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "fetch-a"})
 		_ = result // Just verify no panic
 	})
 }
@@ -3606,13 +3599,13 @@ func TestFetchIntegration(t *testing.T) {
 
 func TestResolveItem_fromWorkspaceCommitWithOriginal(t *testing.T) {
 	workdir := initWorkspace(t)
-	post := CreatePost(workdir, "Original for resolve", nil)
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Original for resolve", nil)
 	if !post.Success {
 		t.Fatal(post.Error.Message)
 	}
 	_ = syncWorkspace(workdir)
 
-	comment := CreateComment(workdir, post.Data.ID, "Comment for resolve", nil)
+	comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "Comment for resolve", nil)
 	if !comment.Success {
 		t.Fatal(comment.Error.Message)
 	}
@@ -3625,7 +3618,7 @@ func TestResolveItem_fromWorkspaceCommitWithOriginal(t *testing.T) {
 	t.Cleanup(func() { cache.Reset() })
 
 	parsed := protocol.ParseRef(comment.Data.ID)
-	item := resolveItem(workdir, "#commit:"+parsed.Value)
+	item := resolveItem(gitmsg.ReadWorkspace(workdir), "#commit:"+parsed.Value)
 	if item == nil {
 		t.Fatal("should resolve comment from workspace")
 	}
@@ -3992,7 +3985,7 @@ func TestGetThread_withReplies(t *testing.T) {
 		ReplyToHash:     rootHash,
 		ReplyToBranch:   branch,
 	})
-	items, err := getThread(repoURL, rootHash, branch, "", nil)
+	items, err := getThread(gitmsg.Workspace{}, repoURL, rootHash, branch)
 	if err != nil {
 		t.Fatalf("getThread error: %v", err)
 	}
@@ -4022,7 +4015,7 @@ func TestGetParentChain_withParent(t *testing.T) {
 		ReplyToHash:     parentHash,
 		ReplyToBranch:   branch,
 	})
-	parents, err := getParentChain(repoURL, childHash, branch, "")
+	parents, err := getParentChain(gitmsg.Workspace{}, repoURL, childHash, branch)
 	if err != nil {
 		t.Fatalf("getParentChain error: %v", err)
 	}
@@ -4043,7 +4036,7 @@ func TestGetEditHistory_noEdits(t *testing.T) {
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	items, err := getEditHistory(repoURL, hash, branch, "")
+	items, err := getEditHistory(gitmsg.Workspace{}, repoURL, hash, branch)
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4062,7 +4055,7 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	posts, err := GetEditHistoryPosts(repoURL, hash, branch, "")
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, repoURL, hash, branch)
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4076,9 +4069,9 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 func TestGetFollowerSet_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/follset"
-	_ = insertFollower("https://github.com/f1/r", wsURL, "", "", time.Now())
-	_ = insertFollower("https://github.com/f2/r", wsURL, "", "", time.Now())
-	set, err := GetFollowerSet(wsURL)
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f1/r", "", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f2/r", "", "", time.Now())
+	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: wsURL})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4090,9 +4083,9 @@ func TestGetFollowerSet_withData(t *testing.T) {
 func TestGetFollowers_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/followers2"
-	_ = insertFollower("https://github.com/f1/r2", wsURL, "", "", time.Now())
-	_ = insertFollower("https://github.com/f2/r2", wsURL, "", "", time.Now())
-	followers, err := GetFollowers(wsURL)
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f1/r2", "", "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, "https://github.com/f2/r2", "", "", time.Now())
+	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: wsURL})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4207,7 +4200,7 @@ func TestEditPost_carriesLabels(t *testing.T) {
 	workdir := cloneFixture(t)
 	labeledPost := func(text string) string {
 		t.Helper()
-		post := CreatePost(workdir, text, &CreatePostOptions{Labels: []string{"kind/b", "kind/a"}})
+		post := CreatePost(gitmsg.ReadWorkspace(workdir), text, &CreatePostOptions{Labels: []string{"kind/b", "kind/a"}})
 		if !post.Success {
 			t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 		}
@@ -4215,7 +4208,7 @@ func TestEditPost_carriesLabels(t *testing.T) {
 	}
 	edit := func(id, text string, opts *EditPostOptions) (string, bool) {
 		t.Helper()
-		res := EditPost(workdir, id, text, opts)
+		res := EditPost(gitmsg.ReadWorkspace(workdir), id, text, opts)
 		if !res.Success {
 			t.Fatalf("EditPost() failed: %s", res.Error.Message)
 		}
@@ -4241,7 +4234,7 @@ func TestEditPost_carriesLabels(t *testing.T) {
 	if labels, ok := edit(cleared, "Cleared labels, revised", &EditPostOptions{Labels: &[]string{}}); ok {
 		t.Errorf("edit labels = %q, want no labels field", labels)
 	}
-	item, err := GetSocialItemByRef(cleared, "")
+	item, err := GetSocialItemByRef(gitmsg.Workspace{}, cleared)
 	if err != nil {
 		t.Fatalf("GetSocialItemByRef() error = %v", err)
 	}

@@ -57,7 +57,7 @@ func setAll(t *testing.T, repoURL string, second int) {
 // activityHashes returns the commit hash of each activity event of the social provider, sorted, and of each other event under "other".
 func activityHashes(t *testing.T, workdir string, unreadOnly bool) (activity, other []string) {
 	t.Helper()
-	items, err := (&notificationProvider{}).GetNotifications(workdir, notifications.Filter{UnreadOnly: unreadOnly})
+	items, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: unreadOnly})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -102,7 +102,7 @@ func TestLevel_allGivesTimelineRows(t *testing.T) {
 		activityCommit(workspaceURL, "ac0000000004", "gitmsg/social", "c@example.com", 30, "Hello", ""),
 	)
 	setAll(t, workspaceURL, -10)
-	timeline, err := getTimeline(nil, workspaceURL, workspaceURL, nil, 50, "")
+	timeline, err := getTimeline(gitmsg.Workspace{RepoURL: workspaceURL}, nil, workspaceURL, 50, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}
@@ -114,7 +114,7 @@ func TestLevel_allGivesTimelineRows(t *testing.T) {
 	if activity, _ := activityHashes(t, workdir, false); !slices.Equal(activity, want) || len(want) != 3 {
 		t.Errorf("activity = %v, want the timeline rows %v", activity, want)
 	}
-	items, _ := (&notificationProvider{}).GetNotifications(workdir, notifications.Filter{})
+	items, _ := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	for _, n := range items {
 		if post := n.Item.(Notification).Item; n.Hash == "ac0000000002" && (post.Action != "closed" || n.Source != "social" || n.RepoURL != workspaceURL) {
 			t.Errorf("close event = action %q, source %q, repository %q, want the action of the timeline row", post.Action, n.Source, n.RepoURL)
@@ -221,7 +221,7 @@ func TestLevel_activityPhrase(t *testing.T) {
 		activityCommit(workspaceURL, "ac0000000006", "gitmsg/review", "c@example.com", 50, "Ship it", `ext="review"; type="feedback"; review-state="approved"`),
 	)
 	setAll(t, workspaceURL, -10)
-	items, err := (&notificationProvider{}).GetNotifications(workdir, notifications.Filter{})
+	items, err := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}

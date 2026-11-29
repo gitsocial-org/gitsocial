@@ -14,13 +14,15 @@ import (
 )
 
 // getActivityNotifications returns one activity event for each timeline row of the workspace, a registered fork or a list repository at the level all, newer than the set time and not by the user.
-func getActivityNotifications(workdir, workspaceURL, userEmail string, unreadOnly bool) ([]Notification, error) {
+func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notification, error) {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	levels := settings.NotificationLevels()
 	if len(levels) == 0 {
 		return nil, nil
 	}
 	forks := gitmsg.GetForks(workdir)
-	listRepos, err := listRepositories(workdir)
+	listRepos, err := listRepositories(ws)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +37,7 @@ func getActivityNotifications(workdir, workspaceURL, userEmail string, unreadOnl
 		if level != settings.LevelAll {
 			continue
 		}
-		events, err := activityEvents(repoURL, workspaceURL, slices.Contains(forks, repoURL), setAt, userEmail, unreadOnly)
+		events, err := activityEvents(ws, repoURL, slices.Contains(forks, repoURL), setAt, unreadOnly)
 		if err != nil {
 			return nil, err
 		}
@@ -44,8 +46,9 @@ func getActivityNotifications(workdir, workspaceURL, userEmail string, unreadOnl
 	return out, nil
 }
 
-// listRepositories returns the repositories of the lists of a workdir.
-func listRepositories(workdir string) ([]string, error) {
+// listRepositories returns the repositories of the lists of the workspace.
+func listRepositories(ws gitmsg.Workspace) ([]string, error) {
+	workdir := ws.Dir
 	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
 		rows, err := db.Query(`SELECT DISTINCT lr.repo_url FROM core_list_repositories lr
 			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, workdir)
@@ -66,10 +69,12 @@ func listRepositories(workdir string) ([]string, error) {
 }
 
 // activityEvents reads the timeline rows of one repository with their read state: the source of a fork drops a copy of a workspace commit.
-func activityEvents(repoURL, workspaceURL string, isFork bool, setAt time.Time, userEmail string, unreadOnly bool) ([]Notification, error) {
-	wheres, whereArgs := timelineWheres(nil, repoURL, nil, "")
+func activityEvents(ws gitmsg.Workspace, repoURL string, isFork bool, setAt time.Time, unreadOnly bool) ([]Notification, error) {
+	workspaceURL := ws.RepoURL
+	userEmail := ws.Email
+	wheres, whereArgs := timelineWheres(gitmsg.Workspace{RepoURL: repoURL}, nil, "")
 	if isFork {
-		wheres, whereArgs = timelineWheres(nil, workspaceURL, []string{repoURL}, "")
+		wheres, whereArgs = timelineWheres(gitmsg.Workspace{RepoURL: workspaceURL, Forks: []string{repoURL}}, nil, "")
 	}
 	where, sourceArgs := wheres[len(wheres)-1], whereArgs[len(whereArgs)-1]
 	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + baseSelectFromView + where +

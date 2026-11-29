@@ -5,6 +5,7 @@ package proposals
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
@@ -13,12 +14,12 @@ func TestAccept_recordsAcceptanceAndClearsMarker(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	created := pm.CreateIssue(bob, "Crash", "", pm.CreateIssueOptions{})
+	created := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Crash", "", pm.CreateIssueOptions{})
 	if !created.Success {
 		t.Fatalf("CreateIssue: %s", created.Error.Message)
 	}
 	issueRef := created.Data.ID
-	if res := pm.CloseIssue(alice, issueRef); !res.Success {
+	if res := pm.CloseIssue(gitmsg.ReadWorkspace(alice), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
 	if got := pm.GetIssue(issueRef); !got.Data.HasProposedEdits {
@@ -26,7 +27,7 @@ func TestAccept_recordsAcceptanceAndClearsMarker(t *testing.T) {
 	}
 
 	proposalRef := crossRepoProposal(t, issueRef)
-	if out := Accept(bob, proposalRef); !out.Success {
+	if out := Accept(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {
 		t.Fatalf("Accept: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 
@@ -39,7 +40,7 @@ func TestAccept_recordsAcceptanceAndClearsMarker(t *testing.T) {
 	}
 
 	// Idempotent: re-accepting the same proposal is a no-op (no duplicate mirror).
-	if out := Accept(bob, proposalRef); out.Success || out.Error.Code != "ALREADY_ACCEPTED" {
+	if out := Accept(gitmsg.ReadWorkspace(bob), proposalRef); out.Success || out.Error.Code != "ALREADY_ACCEPTED" {
 		t.Errorf("re-Accept: want ALREADY_ACCEPTED, got success=%v code=%q", out.Success, out.Error.Code)
 	}
 }

@@ -57,7 +57,8 @@ type Result struct {
 }
 
 // ResolveRemotes returns the remotes a push targets: the named ones, else the defaults.
-func ResolveRemotes(workdir string, args []string) ([]string, git.PushResolution) {
+func ResolveRemotes(ws gitmsg.Workspace, args []string) ([]string, git.PushResolution) {
+	workdir := ws.Dir
 	if len(args) > 0 {
 		return args, git.PushConfigured
 	}
@@ -65,7 +66,8 @@ func ResolveRemotes(workdir string, args []string) ([]string, git.PushResolution
 }
 
 // AllRemotes returns every configured remote name in alphabetical order, for a push that targets them all.
-func AllRemotes(workdir string) ([]string, error) {
+func AllRemotes(ws gitmsg.Workspace) ([]string, error) {
+	workdir := ws.Dir
 	remotes, err := git.ListRemotes(workdir)
 	if err != nil {
 		return nil, fmt.Errorf("list remotes: %w", err)
@@ -83,7 +85,8 @@ func AllRemotes(workdir string) ([]string, error) {
 // when the remote name is empty or no keys are set. Shared so the CLI, the
 // `gitsocial push` site step, and `gitsocial push --site-only` all resolve the
 // same values the git remote helper reads bucket-side.
-func ResolveSiteOverride(workdir, remote string) objstore.SiteOverride {
+func ResolveSiteOverride(ws gitmsg.Workspace, remote string) objstore.SiteOverride {
+	workdir := ws.Dir
 	if remote == "" {
 		return objstore.SiteOverride{}
 	}
@@ -102,18 +105,19 @@ func ResolveSiteOverride(workdir, remote string) objstore.SiteOverride {
 }
 
 // Preview returns the offline push preview for one remote.
-func Preview(workdir, remote string, opts Options) (*gitmsg.PushPreview, error) {
-	codeBranches := resolveCodeBranches(workdir, opts.NoCode, remote)
+func Preview(ws gitmsg.Workspace, remote string, opts Options) (*gitmsg.PushPreview, error) {
+	workdir := ws.Dir
+	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
 	return gitmsg.GetPushPreview(workdir, codeBranches, remote, opts.AllBranches)
 }
 
 // resolveCodeBranches returns the reason-based code branches to publish against
 // the resolved remote, or nil when code is opted out. Centralized so CLI/TUI agree.
-func resolveCodeBranches(workdir string, noCode bool, remote string) map[string]int {
+func resolveCodeBranches(ws gitmsg.Workspace, noCode bool, remote string) map[string]int {
 	if noCode {
 		return nil
 	}
-	branches, _ := review.CodeBranchesToPush(workdir, remote)
+	branches, _ := review.CodeBranchesToPush(ws, remote)
 	return branches
 }
 
@@ -123,9 +127,10 @@ func resolveCodeBranches(workdir string, noCode bool, remote string) map[string]
 // site step share one operation from the caller's view, but their failure modes
 // differ: a data-push error is returned as err (nothing published); a site error
 // after a good data push lands in Result.Site.Err (the push still succeeded).
-func Push(workdir, remote string, opts Options, onBranch gitmsg.PushBranchProgress, siteProgress objstore.Progress) (*Result, error) {
+func Push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.PushBranchProgress, siteProgress objstore.Progress) (*Result, error) {
+	workdir := ws.Dir
 	if opts.SiteOnly {
-		return rebuildSiteOnly(workdir, remote, opts, siteProgress)
+		return rebuildSiteOnly(ws, remote, opts, siteProgress)
 	}
 	res := &Result{EmptyBoot: gitmsg.RemoteIsEmpty(workdir, remote)}
 
@@ -134,7 +139,7 @@ func Push(workdir, remote string, opts Options, onBranch gitmsg.PushBranchProgre
 	// objstore.PushFull afterwards carries what no push moves (the objects earlier
 	// thin pushes left to upstream, and the bucket's thin marker).
 	if opts.Full && !opts.DryRun {
-		clearThinRelationship(workdir, remote)
+		clearThinRelationship(ws, remote)
 	}
 
 	// Real push (not dry-run) against an s3 remote: reconcile the tracking refs
@@ -142,14 +147,14 @@ func Push(workdir, remote string, opts Options, onBranch gitmsg.PushBranchProgre
 	// does not skip branches. A listing failure leaves the existing counting in
 	// place, which the next push repairs.
 	if !opts.DryRun {
-		reconcileTrackingRefs(workdir, remote)
+		reconcileTrackingRefs(ws, remote)
 	}
 
 	// Counted after the reconcile above, which is what the reconcile is for: the
 	// count reads the tracking refs, so a bucket emptied or rewound since the
 	// last push must be counted against what the bucket actually holds now, not
 	// against the tracking refs the last push wrote.
-	codeBranches := resolveCodeBranches(workdir, opts.NoCode, remote)
+	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
 
 	pushResult, err := gitmsg.PushWithProgress(workdir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, onBranch)
 	if err != nil {
@@ -163,12 +168,12 @@ func Push(workdir, remote string, opts Options, onBranch gitmsg.PushBranchProgre
 		}
 	}
 
-	res.Site = rebuildSite(workdir, remote, pushResult.RemoteURL, opts, siteProgress)
+	res.Site = rebuildSite(ws, remote, pushResult.RemoteURL, opts, siteProgress)
 	return res, nil
 }
 
 // PushAll pushes to every remote in order, continuing past a failure into one error.
-func PushAll(workdir string, remotes []string, opts Options, onRemote func(remote string), onBranch func(remote, branch string, done, total int), siteProgress objstore.Progress) ([]Result, error) {
+func PushAll(ws gitmsg.Workspace, remotes []string, opts Options, onRemote func(remote string), onBranch func(remote, branch string, done, total int), siteProgress objstore.Progress) ([]Result, error) {
 	results := make([]Result, 0, len(remotes))
 	var failures []string
 	for _, remote := range remotes {
@@ -179,7 +184,7 @@ func PushAll(workdir string, remotes []string, opts Options, onRemote func(remot
 		if onBranch != nil {
 			branchProgress = func(branch string, done, total int) { onBranch(remote, branch, done, total) }
 		}
-		result, err := Push(workdir, remote, opts, branchProgress, siteProgress)
+		result, err := Push(ws, remote, opts, branchProgress, siteProgress)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", remote, err))
 			continue
@@ -195,7 +200,8 @@ func PushAll(workdir string, remotes []string, opts Options, onRemote func(remot
 // clearThinRelationship removes the thin flag from a remote, so every later push
 // to it is a full one. The upstream URL is left recorded: it is history, not a
 // switch.
-func clearThinRelationship(workdir, remote string) {
+func clearThinRelationship(ws gitmsg.Workspace, remote string) {
+	workdir := ws.Dir
 	_, _ = git.ExecGit(workdir, []string{"config", "--unset", "remote." + remote + "." + objstore.ThinConfigKey})
 }
 
@@ -203,7 +209,8 @@ func clearThinRelationship(workdir, remote string) {
 // sending no refs. A full push treats the site as a best-effort tail; here a
 // missing or non-s3 remote, the site.publish guard being off, and any upload
 // failure are errors. A dry run stays offline and reports the site skipped.
-func rebuildSiteOnly(workdir, remote string, opts Options, progress objstore.Progress) (*Result, error) {
+func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress objstore.Progress) (*Result, error) {
+	workdir := ws.Dir
 	remoteURL := git.RemoteURL(workdir, remote)
 	if remoteURL == "" {
 		return nil, fmt.Errorf("remote %q is not configured", remote)
@@ -216,7 +223,7 @@ func rebuildSiteOnly(workdir, remote string, opts Options, progress objstore.Pro
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, remoteURL)
 	}
-	published, complete, area, err := PublishSite(workdir, remoteURL, opts.CacheDir, ResolveSiteOverride(workdir, remote), progress, forkPullSource(workdir, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, ResolveSiteOverride(ws, remote), progress, forkPullSource(ws, opts.CacheDir))
 	if err != nil {
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
@@ -232,7 +239,8 @@ func rebuildSiteOnly(workdir, remote string, opts Options, progress objstore.Pro
 // guard are skipped with a reason; a dry run never touches the bucket. A site
 // error is captured (warning), not returned, so it can't undo a successful data
 // push.
-func rebuildSite(workdir, remote, remoteURL string, opts Options, progress objstore.Progress) SiteOutcome {
+func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, progress objstore.Progress) SiteOutcome {
+	workdir := ws.Dir
 	if opts.NoSite {
 		return SiteOutcome{Skipped: "--no-site"}
 	}
@@ -245,7 +253,7 @@ func rebuildSite(workdir, remote, remoteURL string, opts Options, progress objst
 	if opts.DryRun {
 		return SiteOutcome{Skipped: "dry-run"}
 	}
-	published, complete, area, err := PublishSite(workdir, remoteURL, opts.CacheDir, ResolveSiteOverride(workdir, remote), progress, forkPullSource(workdir, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, ResolveSiteOverride(ws, remote), progress, forkPullSource(ws, opts.CacheDir))
 	if errors.Is(err, objstore.ErrThinBucket) {
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).
@@ -268,15 +276,15 @@ func rebuildSite(workdir, remote, remoteURL string, opts Options, progress objst
 // published is false (no error) when the workspace's site.publish guard is not
 // enabled, the only enabler for the static site. HEAD and stats are
 // best-effort: a failure there does not fail the rebuild.
-func PublishSite(workdir, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource) (published, complete bool, area *site.ForkPullArea, err error) {
-	published, complete, area, err = site.Rebuild(remoteURL, objstore.HelperEnvFromOS(), workdir, cacheDir, override, progress, forks)
+func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource) (published, complete bool, area *site.ForkPullArea, err error) {
+	published, complete, area, err = site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks)
 	if err != nil || !published {
 		return published, complete, area, err
 	}
 	// Point the bucket HEAD at the repo's real default branch (not an assumed
 	// "main"), and publish push-time stats (the default branch's commit count +
 	// times) the browser can't cheaply derive. Best-effort: never fails the push.
-	branch, times, err := defaultBranchStats(workdir)
+	branch, times, err := defaultBranchStats(ws)
 	if err != nil {
 		log.Debug("site head and stats skipped", "error", err)
 		return true, complete, area, nil
@@ -288,18 +296,19 @@ func PublishSite(workdir, remoteURL, cacheDir string, override objstore.SiteOver
 }
 
 // forkPullSource returns the open fork pull requests of the workspace for the site, nil without a cache directory.
-func forkPullSource(workdir, cacheDir string) site.ForkPullSource {
+func forkPullSource(ws gitmsg.Workspace, cacheDir string) site.ForkPullSource {
 	if cacheDir == "" {
 		return nil
 	}
-	return func() ([]site.ForkPull, error) { return review.OpenForkPulls(workdir, cacheDir) }
+	return func() ([]site.ForkPull, error) { return review.OpenForkPulls(ws, cacheDir) }
 }
 
 // defaultBranchStats returns the default branch and every regular commit's
 // author time (unix seconds) on it — the served default branch in the bucket.
 // The browser buckets these into the analytics activity chart with the same
 // period logic it uses for items, and the count is len().
-func defaultBranchStats(workdir string) (string, []int, error) {
+func defaultBranchStats(ws gitmsg.Workspace) (string, []int, error) {
+	workdir := ws.Dir
 	// The default branch, never the checked-out one: a push from a feature
 	// branch must not repoint the bucket HEAD at a branch the bucket may lack.
 	branch, err := git.GetDefaultBranch(workdir)

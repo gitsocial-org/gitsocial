@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // TestCodeBranchesToPush_openHeadsOnly asserts an open pull request head with unpushed commits is published and a closed one is not.
@@ -27,19 +28,19 @@ func TestCodeBranchesToPush_openHeadsOnly(t *testing.T) {
 		t.Fatalf("checkout main: %v", err)
 	}
 
-	open := CreatePR(dir, "Open work", "", CreatePROptions{Base: "main", Head: "open-head"})
+	open := CreatePR(gitmsg.ReadWorkspace(dir), "Open work", "", CreatePROptions{Base: "main", Head: "open-head"})
 	if !open.Success {
 		t.Fatalf("CreatePR(open) failed: %s", open.Error.Message)
 	}
-	closed := CreatePR(dir, "Closed work", "", CreatePROptions{Base: "main", Head: "closed-head"})
+	closed := CreatePR(gitmsg.ReadWorkspace(dir), "Closed work", "", CreatePROptions{Base: "main", Head: "closed-head"})
 	if !closed.Success {
 		t.Fatalf("CreatePR(closed) failed: %s", closed.Error.Message)
 	}
-	if res := ClosePR(dir, closed.Data.ID); !res.Success {
+	if res := ClosePR(gitmsg.ReadWorkspace(dir), closed.Data.ID); !res.Success {
 		t.Fatalf("ClosePR() failed: %s", res.Error.Message)
 	}
 
-	branches, err := CodeBranchesToPush(dir, "origin")
+	branches, err := CodeBranchesToPush(gitmsg.ReadWorkspace(dir), "origin")
 	if err != nil {
 		t.Fatalf("CodeBranchesToPush() error = %v", err)
 	}

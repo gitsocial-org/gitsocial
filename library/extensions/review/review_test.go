@@ -69,21 +69,21 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(dir, "Retract me", "", CreatePROptions{Base: "main"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Retract me", "", CreatePROptions{Base: "main"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	feedback := CreateFeedback(dir, "Looks good to me", CreateFeedbackOptions{
+	feedback := CreateFeedback(gitmsg.ReadWorkspace(dir), "Looks good to me", CreateFeedbackOptions{
 		PullRequest: created.Data.ID,
 		ReviewState: ReviewStateApproved,
 	})
 	if !feedback.Success {
 		t.Fatalf("CreateFeedback() failed: %s", feedback.Error.Message)
 	}
-	if res := RetractFeedback(dir, feedback.Data.ID); !res.Success {
+	if res := RetractFeedback(gitmsg.ReadWorkspace(dir), feedback.Data.ID); !res.Success {
 		t.Fatalf("RetractFeedback() failed: %s", res.Error.Message)
 	}
-	if res := RetractPR(dir, created.Data.ID); !res.Success {
+	if res := RetractPR(gitmsg.ReadWorkspace(dir), created.Data.ID); !res.Success {
 		t.Fatalf("RetractPR() failed: %s", res.Error.Message)
 	}
 
@@ -100,7 +100,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 		}
 	}
 	prRef := protocol.ParseRef(created.Data.ID)
-	reviews := GetFeedbackForPR(prRef.Repository, prRef.Value, prRef.Branch, nil)
+	reviews := GetFeedbackForPR(gitmsg.Workspace{}, prRef.Repository, prRef.Value, prRef.Branch)
 	if !reviews.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", reviews.Error.Message)
 	}
@@ -115,7 +115,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CreatePR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := CreatePR(dir, "Add login feature", "Implements OAuth2", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Add login feature", "Implements OAuth2", CreatePROptions{
 			Base:      "main",
 			Head:      "feature",
 			Reviewers: []string{"bob@test.com"},
@@ -140,7 +140,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("GetPR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Test PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -159,7 +159,7 @@ func TestPROperations(t *testing.T) {
 		if err := gitmsg.SetExtConfigValue(dir, "review", "branch", "gitmsg/pr"); err != nil {
 			t.Fatalf("SetExtConfigValue() failed: %v", err)
 		}
-		created := CreatePR(dir, "PR on the fixed branch", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR on the fixed branch", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -173,7 +173,7 @@ func TestPROperations(t *testing.T) {
 		if res := GetPR(hash[:8]); !res.Success {
 			t.Errorf("GetPR() of an eight-character prefix failed: %s", res.Error.Message)
 		}
-		versions := GetPRVersions(hash, gitmsg.ResolveRepoURL(dir))
+		versions := GetPRVersions(gitmsg.ReadWorkspace(dir), hash)
 		if !versions.Success {
 			t.Fatalf("GetPRVersions() failed: %s", versions.Error.Message)
 		}
@@ -185,7 +185,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("GetPR_byBareHash", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Prefix PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Prefix PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -201,7 +201,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("GetPR_byRawHashPrefix", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Hash PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Hash PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -219,14 +219,14 @@ func TestPROperations(t *testing.T) {
 	t.Run("UpdatePR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Original PR", "Original body", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Original PR", "Original body", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
 		newSubject := "Updated PR"
 		newBody := "Updated body"
 		newReviewers := []string{"alice@test.com", "bob@test.com"}
-		res := UpdatePR(dir, created.Data.ID, UpdatePROptions{
+		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
 			Subject:   &newSubject,
 			Body:      &newBody,
 			Reviewers: &newReviewers,
@@ -239,7 +239,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("UpdatePR_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := UpdatePR(dir, "#commit:nonexistent00@gitmsg/review", UpdatePROptions{})
+		res := UpdatePR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", UpdatePROptions{})
 		if res.Success {
 			t.Error("UpdatePR() should fail for non-existent PR")
 		}
@@ -251,7 +251,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("UpdatePR_allFields", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
@@ -264,7 +264,7 @@ func TestPROperations(t *testing.T) {
 		body := "New Body"
 		mergeBase := "aaa111"
 		mergeHead := "bbb222"
-		res := UpdatePR(dir, created.Data.ID, UpdatePROptions{
+		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{
 			State: &state, Base: &base, Head: &head, Closes: &closes,
 			Reviewers: &reviewers, Subject: &subject, Body: &body,
 			MergeBase: &mergeBase, MergeHead: &mergeHead,
@@ -277,11 +277,11 @@ func TestPROperations(t *testing.T) {
 	t.Run("ClosePR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Closeable PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Closeable PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := ClosePR(dir, created.Data.ID)
+		res := ClosePR(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if !res.Success {
 			t.Fatalf("ClosePR() failed: %s", res.Error.Message)
 		}
@@ -292,15 +292,15 @@ func TestPROperations(t *testing.T) {
 
 	t.Run("ClosePR_invalidState", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "PR to close twice", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR to close twice", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		first := ClosePR(dir, created.Data.ID)
+		first := ClosePR(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if !first.Success {
 			t.Fatalf("first ClosePR() failed: %s", first.Error.Message)
 		}
-		res := ClosePR(dir, created.Data.ID)
+		res := ClosePR(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if res.Success {
 			t.Error("should fail when closing an already closed PR")
 		}
@@ -312,7 +312,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("ClosePR_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := ClosePR(dir, "#commit:nonexistent00@gitmsg/review")
+		res := ClosePR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review")
 		if res.Success {
 			t.Error("should fail for non-existent PR")
 		}
@@ -324,11 +324,11 @@ func TestPROperations(t *testing.T) {
 	t.Run("RetractPR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "Retractable PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Retractable PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := RetractPR(dir, created.Data.ID)
+		res := RetractPR(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if !res.Success {
 			t.Fatalf("RetractPR() failed: %s", res.Error.Message)
 		}
@@ -340,7 +340,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("RetractPR_notFound", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := RetractPR(dir, "#commit:nonexistent00@gitmsg/review")
+		res := RetractPR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review")
 		if res.Success {
 			t.Error("should fail for non-existent PR")
 		}
@@ -352,7 +352,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CreatePR_withCloses", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		res := CreatePR(dir, "Fix bugs", "", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Fix bugs", "", CreatePROptions{
 			Base:   "main",
 			Head:   "feature",
 			Closes: []string{"#commit:aabb11223344@gitmsg/pm"},
@@ -372,7 +372,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(dir, "https://github.com/test/repo", hash, "gitmsg/review")
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -392,7 +392,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitError", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := cacheReviewFromCommit(dir, "https://github.com/test/repo", "nonexistenthash", "gitmsg/review")
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", "nonexistenthash", "gitmsg/review")
 		if err == nil {
 			t.Error("should fail with invalid hash")
 		}
@@ -406,7 +406,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(dir, "https://github.com/test/repo", hash, "gitmsg/review")
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -432,7 +432,7 @@ func TestCreatePR_cacheFailed(t *testing.T) {
 	})
 	dir := initTestRepo(t)
 
-	res := CreatePR(dir, "PR", "", CreatePROptions{})
+	res := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{})
 	if res.Success {
 		t.Error("should fail with cache not open")
 	}
@@ -477,7 +477,7 @@ func TestCacheReviewFromCommit_cacheError(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	err = cacheReviewFromCommit(dir, "https://github.com/test/repo", hash, "gitmsg/review")
+	err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
 	if err == nil {
 		t.Error("should fail with cache not open")
 	}
@@ -488,7 +488,7 @@ func TestCommitFailedPaths(t *testing.T) {
 
 	t.Run("CreatePR_commitFailed", func(t *testing.T) {
 		t.Parallel()
-		res := CreatePR(t.TempDir(), "PR", "", CreatePROptions{})
+		res := CreatePR(gitmsg.ReadWorkspace(t.TempDir()), "PR", "", CreatePROptions{})
 		if res.Success {
 			t.Error("should fail for non-git directory")
 		}
@@ -500,12 +500,12 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("UpdatePR_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := UpdatePR(dir, created.Data.ID, UpdatePROptions{})
+		res := UpdatePR(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdatePROptions{})
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -517,12 +517,12 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("RetractPR_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := RetractPR(dir, created.Data.ID)
+		res := RetractPR(gitmsg.ReadWorkspace(dir), created.Data.ID)
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -537,12 +537,12 @@ func TestCommitFailedPaths(t *testing.T) {
 		git.ExecGit(dir, []string{"checkout", "-b", "conflict"})
 		git.CreateCommit(dir, git.CommitOptions{Message: "Conflict commit", AllowEmpty: true})
 		git.ExecGit(dir, []string{"checkout", "main"})
-		res := CreatePR(dir, "PR", "", CreatePROptions{Base: "main", Head: "conflict"})
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "conflict"})
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "refs", "heads", "conflict"))
-		mergeRes := MergePR(dir, res.Data.ID, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if mergeRes.Success {
 			t.Error("should fail when merge fails")
 		}
@@ -551,7 +551,7 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitGetCommitError", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		err := cacheReviewFromCommit(dir, "https://github.com/test/repo", "abc123456789", "gitmsg/review")
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", "abc123456789", "gitmsg/review")
 		if err == nil {
 			t.Error("should fail when workdir is not a git repo")
 		}
@@ -565,14 +565,14 @@ func TestMergeOperations(t *testing.T) {
 		git.CreateCommit(dir, git.CommitOptions{Message: "Feature commit", AllowEmpty: true})
 		git.ExecGit(dir, []string{"checkout", "main"})
 
-		res := CreatePR(dir, "Merge feature", "Merge it", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Merge feature", "Merge it", CreatePROptions{
 			Base: "main",
 			Head: "feature",
 		})
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
 		}
-		mergeRes := MergePR(dir, res.Data.ID, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() failed: %s", mergeRes.Error.Message)
 		}
@@ -583,42 +583,42 @@ func TestMergeOperations(t *testing.T) {
 
 	t.Run("MergePR_requireReview", func(t *testing.T) {
 		dir := initTestRepo(t)
-		if err := SaveReviewConfig(dir, ReviewConfig{RequireReview: true}); err != nil {
+		if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
 			t.Fatalf("SaveReviewConfig() failed: %v", err)
 		}
 		git.ExecGit(dir, []string{"checkout", "-b", "feature"})
 		git.CreateCommit(dir, git.CommitOptions{Message: "Feature commit", AllowEmpty: true})
 		git.ExecGit(dir, []string{"checkout", "main"})
 
-		created := CreatePR(dir, "Needs a review", "", CreatePROptions{Base: "main", Head: "feature"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Needs a review", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+		res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 		if res.Success || res.Error.Code != "REVIEW_REQUIRED" {
 			t.Fatalf("MergePR() without a verdict = %+v, want REVIEW_REQUIRED", res)
 		}
 
-		approved := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{
+		approved := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{
 			PullRequest: created.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
 		if !approved.Success {
 			t.Fatalf("CreateFeedback() failed: %s", approved.Error.Message)
 		}
-		if res := MergePR(dir, created.Data.ID, MergeStrategyFF); !res.Success {
+		if res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF); !res.Success {
 			t.Fatalf("MergePR() after approval failed: %s", res.Error.Message)
 		}
 	})
 
 	t.Run("MergePR_invalidState", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(dir, "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
-		ClosePR(dir, created.Data.ID)
-		res := MergePR(dir, created.Data.ID, MergeStrategyFF)
+		ClosePR(gitmsg.ReadWorkspace(dir), created.Data.ID)
+		res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
 		if res.Success {
 			t.Error("should fail when merging a closed PR")
 		}
@@ -629,7 +629,7 @@ func TestMergeOperations(t *testing.T) {
 
 	t.Run("MergePR_notFound", func(t *testing.T) {
 		dir := initTestRepo(t)
-		res := MergePR(dir, "#commit:nonexistent00@gitmsg/review", MergeStrategyFF)
+		res := MergePR(gitmsg.ReadWorkspace(dir), "#commit:nonexistent00@gitmsg/review", MergeStrategyFF)
 		if res.Success {
 			t.Error("should fail for non-existent PR")
 		}
@@ -644,7 +644,7 @@ func TestMergeOperations(t *testing.T) {
 		git.CreateCommit(dir, git.CommitOptions{Message: "Feature 2", AllowEmpty: true})
 		git.ExecGit(dir, []string{"checkout", "main"})
 
-		res := CreatePR(dir, "Closes issue", "", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Closes issue", "", CreatePROptions{
 			Base:   "main",
 			Head:   "feature2",
 			Closes: []string{"#commit:aabb11223344@gitmsg/pm"},
@@ -652,7 +652,7 @@ func TestMergeOperations(t *testing.T) {
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
 		}
-		mergeRes := MergePR(dir, res.Data.ID, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() failed: %s", mergeRes.Error.Message)
 		}
@@ -660,7 +660,7 @@ func TestMergeOperations(t *testing.T) {
 
 	t.Run("MergePR_remoteHead", func(t *testing.T) {
 		dir := initTestRepo(t)
-		res := CreatePR(dir, "Remote head PR", "", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Remote head PR", "", CreatePROptions{
 			Base:                 "#branch:main",
 			Head:                 "https://github.com/remote/repo#branch:feature",
 			AllowUnpublishedHead: true, // remote URL intentionally unreachable
@@ -668,7 +668,7 @@ func TestMergeOperations(t *testing.T) {
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
 		}
-		mergeRes := MergePR(dir, res.Data.ID, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if mergeRes.Success {
 			t.Error("should fail when cannot fetch remote head")
 		}
@@ -703,7 +703,7 @@ func TestForkMerge(t *testing.T) {
 			t.Fatalf("AddFork: %v", err)
 		}
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
-		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), forkRef, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() for fork PR failed: %s", mergeRes.Error.Message)
 		}
@@ -735,7 +735,7 @@ func TestForkMerge(t *testing.T) {
 			t.Fatalf("AddFork: %v", err)
 		}
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
-		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), forkRef, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() for fork PR with closes failed: %s", mergeRes.Error.Message)
 		}
@@ -751,14 +751,14 @@ func TestForkMerge(t *testing.T) {
 		git.ExecGit(bareDir, []string{"init", "--bare"})
 		git.ExecGit(dir, []string{"push", bareDir, "feature-remote"})
 
-		res := CreatePR(dir, "Remote head via bare", "", CreatePROptions{
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Remote head via bare", "", CreatePROptions{
 			Base: "#branch:main",
 			Head: bareDir + "#branch:feature-remote",
 		})
 		if !res.Success {
 			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
 		}
-		mergeRes := MergePR(dir, res.Data.ID, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() with local bare remote failed: %s", mergeRes.Error.Message)
 		}
@@ -801,7 +801,7 @@ func TestForkMerge(t *testing.T) {
 		t.Cleanup(func() { setMode(0o755) })
 
 		forkRef := forkURL + "#commit:" + forkHash + "@" + reviewTestBranch
-		mergeRes := MergePR(dir, forkRef, MergeStrategyFF)
+		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), forkRef, MergeStrategyFF)
 		if mergeRes.Success {
 			t.Error("should fail when fork copy commit fails")
 		}
@@ -817,7 +817,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("GetReviewConfig_empty", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		config := GetReviewConfig(dir)
+		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "" {
 			t.Errorf("Version = %q, want empty", config.Version)
 		}
@@ -835,14 +835,14 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("SaveAndGetReviewConfig", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := SaveReviewConfig(dir, ReviewConfig{
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{
 			Version:       "0.1.0",
 			RequireReview: true,
 		})
 		if err != nil {
 			t.Fatalf("SaveReviewConfig() error = %v", err)
 		}
-		config := GetReviewConfig(dir)
+		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "0.1.0" {
 			t.Errorf("Version = %q, want 0.1.0", config.Version)
 		}
@@ -857,7 +857,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("SaveReviewConfig_defaultVersion", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := SaveReviewConfig(dir, ReviewConfig{})
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{})
 		if err != nil {
 			t.Fatalf("SaveReviewConfig() error = %v", err)
 		}
@@ -866,9 +866,9 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("SaveReviewConfig_update", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(dir, ReviewConfig{Version: "0.1.0"})
-		SaveReviewConfig(dir, ReviewConfig{Version: "0.2.0"})
-		config := GetReviewConfig(dir)
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.2.0"})
+		config := GetReviewConfig(gitmsg.ReadWorkspace(dir))
 		if config.Version != "0.2.0" {
 			t.Errorf("Version = %q, want 0.2.0", config.Version)
 		}
@@ -888,7 +888,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("AddFork", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(dir, ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
 		if err := gitmsg.AddFork(dir, "https://github.com/fork/repo"); err != nil {
 			t.Fatalf("AddFork() error = %v", err)
 		}
@@ -901,7 +901,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("AddFork_duplicate", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(dir, ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
 		forks := gitmsg.GetForks(dir)
@@ -913,7 +913,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("RemoveFork", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		SaveReviewConfig(dir, ReviewConfig{Version: "0.1.0"})
+		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
 		gitmsg.AddFork(dir, "https://github.com/fork1/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork2/repo")
 		if err := gitmsg.RemoveFork(dir, "https://github.com/fork1/repo"); err != nil {
@@ -929,7 +929,7 @@ func TestReviewConfig(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		err := SaveReviewConfig(dir, ReviewConfig{Version: "0.1.0"})
+		err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
 		if err == nil {
 			t.Error("should fail with corrupted git repo")
 		}
@@ -942,7 +942,7 @@ func TestGetReviewConfig_stringTrue(t *testing.T) {
 	if err := gitmsg.WriteExtConfig(dir, "review", map[string]interface{}{"version": "0.1.0", "require-review": "true"}); err != nil {
 		t.Fatalf("WriteExtConfig() error = %v", err)
 	}
-	if !GetReviewConfig(dir).RequireReview {
+	if !GetReviewConfig(gitmsg.ReadWorkspace(dir)).RequireReview {
 		t.Error("RequireReview = false, want true for the string \"true\"")
 	}
 }
@@ -952,13 +952,13 @@ func requireReviewPR(t *testing.T, reviewers []string) (string, string) {
 	t.Helper()
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	if err := SaveReviewConfig(dir, ReviewConfig{RequireReview: true}); err != nil {
+	if err := SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{RequireReview: true}); err != nil {
 		t.Fatalf("SaveReviewConfig() failed: %v", err)
 	}
 	git.ExecGit(dir, []string{"checkout", "-b", "feature"})
 	git.CreateCommit(dir, git.CommitOptions{Message: "Feature commit", AllowEmpty: true})
 	git.ExecGit(dir, []string{"checkout", "main"})
-	created := CreatePR(dir, "Needs a review", "", CreatePROptions{Base: "main", Head: "feature", Reviewers: reviewers})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Needs a review", "", CreatePROptions{Base: "main", Head: "feature", Reviewers: reviewers})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -968,10 +968,10 @@ func requireReviewPR(t *testing.T, reviewers []string) (string, string) {
 // TestMergePR_requireReviewEmailCase checks that an approval with a different case of the declared email allows the merge.
 func TestMergePR_requireReviewEmailCase(t *testing.T) {
 	dir, prID := requireReviewPR(t, []string{"Test@Test.com"})
-	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
-	res := MergePR(dir, prID, MergeStrategyFF)
+	res := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF)
 	if !res.Success {
 		t.Fatalf("MergePR() failed: %s", res.Error.Message)
 	}
@@ -984,18 +984,18 @@ func TestMergePR_requireReviewEmailCase(t *testing.T) {
 func TestMergePR_unknownStateKeepsBlock(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
 	git.ExecGit(dir, []string{"config", "user.email", "other@test.com"})
-	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
 	git.ExecGit(dir, []string{"config", "user.email", "test@test.com"})
-	if res := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateChangesRequested}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Needs work", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateChangesRequested}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
 	nextSecond()
-	if res := CreateFeedback(dir, "A note", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewState("commented")}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "A note", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewState("commented")}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
-	if res := MergePR(dir, prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+	if res := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
 		t.Fatalf("MergePR() with a change request = %+v, want REVIEW_REQUIRED", res)
 	}
 }
@@ -1004,15 +1004,15 @@ func TestMergePR_unknownStateKeepsBlock(t *testing.T) {
 func TestMergePR_feedbackWithOtherBranchBlocks(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
 	git.ExecGit(dir, []string{"config", "user.email", "other@test.com"})
-	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
 	git.ExecGit(dir, []string{"config", "user.email", "test@test.com"})
 	otherBranch := "#commit:" + protocol.ParseRef(prID).Value + "@other-branch"
-	if res := CreateFeedback(dir, "Needs work", CreateFeedbackOptions{PullRequest: otherBranch, ReviewState: ReviewStateChangesRequested}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Needs work", CreateFeedbackOptions{PullRequest: otherBranch, ReviewState: ReviewStateChangesRequested}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
-	if res := MergePR(dir, prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
+	if res := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_REQUIRED" {
 		t.Fatalf("MergePR() with a change request on another branch = %+v, want REVIEW_REQUIRED", res)
 	}
 }
@@ -1020,10 +1020,10 @@ func TestMergePR_feedbackWithOtherBranchBlocks(t *testing.T) {
 // TestUpdatePR_mergedKeepsMergeFields checks that an edit of a merged pull request succeeds and carries its merge record.
 func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
-	if res := CreateFeedback(dir, "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
+	if res := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: prID, ReviewState: ReviewStateApproved}); !res.Success {
 		t.Fatalf("CreateFeedback() failed: %s", res.Error.Message)
 	}
-	merged := MergePR(dir, prID, MergeStrategyFF)
+	merged := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF)
 	if !merged.Success {
 		t.Fatalf("MergePR() failed: %s", merged.Error.Message)
 	}
@@ -1034,7 +1034,7 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 	}
 	nextSecond()
 	labels := []string{"kind/bug"}
-	edited := UpdatePR(dir, prID, UpdatePROptions{Labels: &labels})
+	edited := UpdatePR(gitmsg.ReadWorkspace(dir), prID, UpdatePROptions{Labels: &labels})
 	if !edited.Success {
 		t.Fatalf("UpdatePR() of a merged pull request failed: %s", edited.Error.Message)
 	}

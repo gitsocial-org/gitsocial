@@ -9,18 +9,20 @@ import (
 )
 
 // getBranchStateNotifications reports every open pull request whose branch moved or vanished.
-func getBranchStateNotifications(workdir, workspaceURL, userEmail string, forkURLs []string) []notifications.Notification {
+func getBranchStateNotifications(ws gitmsg.Workspace) []notifications.Notification {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	if workspaceURL == "" {
 		return nil
 	}
 	branch := gitmsg.GetExtBranch(workdir, "review")
-	prRes := GetPullRequestsWithForks(workspaceURL, branch, forkURLs, []string{"open"}, "", 0)
+	prRes := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !prRes.Success {
 		return nil
 	}
 	var result []notifications.Notification
 	for _, pr := range prRes.Data {
-		if !prStakeholder(pr, userEmail) {
+		if !prStakeholder(ws, pr) {
 			continue
 		}
 		notifs := branchStateForPR(pr)
@@ -56,8 +58,9 @@ func branchStateForPR(pr PullRequest) []notifications.Notification {
 	return result
 }
 
-// prStakeholder returns true when userEmail authored the PR or is one of its reviewers.
-func prStakeholder(pr PullRequest, userEmail string) bool {
+// prStakeholder returns true when the user of the workspace authored the PR or is one of its reviewers.
+func prStakeholder(ws gitmsg.Workspace, pr PullRequest) bool {
+	userEmail := ws.Email
 	return pr.Author.Email == userEmail || hasEmail(pr.Reviewers, userEmail)
 }
 

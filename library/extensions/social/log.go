@@ -22,7 +22,8 @@ type GetLogsOptions struct {
 }
 
 // GetLogs retrieves activity log entries with optional filtering.
-func GetLogs(workdir, scope string, opts *GetLogsOptions) Result[[]LogEntry] {
+func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]LogEntry] {
+	workdir := ws.Dir
 	if opts == nil {
 		opts = &GetLogsOptions{Limit: 20}
 	}

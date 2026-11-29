@@ -36,16 +36,19 @@ type ReleaseNotification struct {
 }
 
 // GetNotifications returns release notifications (new releases from followed repos).
-func (p *releaseNotificationProvider) GetNotifications(workdir string, filter notifications.Filter) ([]notifications.Notification, error) {
+func (p *releaseNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	if workspaceURL == "" {
 		return nil, nil
 	}
-	return getNewReleaseNotifications(workspaceURL, workdir, filter.UnreadOnly, filter.Limit)
+	return getNewReleaseNotifications(gitmsg.ReadWorkspace(workdir), filter.UnreadOnly, filter.Limit)
 }
 
 // getNewReleaseNotifications returns notifications for releases from repos in user's lists.
-func getNewReleaseNotifications(workspaceURL, workdir string, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
+	workdir := ws.Dir
+	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,

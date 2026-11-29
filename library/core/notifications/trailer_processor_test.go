@@ -8,6 +8,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // setGitUser points the repo's committer identity at one address.
@@ -82,7 +83,7 @@ func TestTrailerProcessor_endToEnd(t *testing.T) {
 
 			// The issue author sees the reference as a notification; its author does not.
 			setGitUser(t, dir, "Alice", "alice@example.com")
-			items, err := GetAll(dir, Filter{})
+			items, err := GetAll(gitmsg.ReadWorkspace(dir), Filter{})
 			if err != nil {
 				t.Fatalf("GetAll() error = %v", err)
 			}
@@ -104,7 +105,7 @@ func TestTrailerProcessor_endToEnd(t *testing.T) {
 			}
 
 			setGitUser(t, dir, "Bob", "bob@example.com")
-			own, err := GetAll(dir, Filter{})
+			own, err := GetAll(gitmsg.ReadWorkspace(dir), Filter{})
 			if err != nil {
 				t.Fatalf("GetAll(bob) error = %v", err)
 			}
@@ -233,7 +234,7 @@ func TestTrailerProvider_branchlessTrailer(t *testing.T) {
 	seedTrailer(t, repoURL, "b0b000000001", "feature/x", "a55e00000001", "feature/x")
 
 	p := &trailerProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
@@ -252,14 +253,14 @@ func TestTrailerProvider_oneEntryPerTrailer(t *testing.T) {
 	seedTrailer(t, repoURL, "b0b000000002", "main", "c0de00000001", "feature/x")
 
 	p := &trailerProvider{}
-	items, err := p.GetNotifications(workdir, Filter{})
+	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
 	if err != nil {
 		t.Fatalf("GetNotifications() error = %v", err)
 	}
 	if len(items) != 1 {
 		t.Errorf("notifications = %d, want 1", len(items))
 	}
-	count, err := unreadOf(p, workdir)
+	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
 	if err != nil {
 		t.Fatalf("GetUnreadCount() error = %v", err)
 	}

@@ -33,7 +33,8 @@ type EditMemoOptions struct {
 }
 
 // CreateMemo creates a new memo on the requested tier (default: session).
-func CreateMemo(workdir, subject, body string, opts CreateMemoOptions) Result[Memo] {
+func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOptions) Result[Memo] {
+	workdir := ws.Dir
 	if strings.TrimSpace(subject) == "" {
 		return result.Err[Memo]("INVALID_ARGS", "memo subject cannot be empty")
 	}
@@ -44,8 +45,7 @@ func CreateMemo(workdir, subject, body string, opts CreateMemoOptions) Result[Me
 	if tier == "" {
 		tier = TierSession
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	repoPath, repoURL, branch, err := ResolveTierTarget(tier, workdir, workspaceURL)
+	repoPath, repoURL, branch, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), tier)
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
@@ -62,29 +62,30 @@ func CreateMemo(workdir, subject, body string, opts CreateMemoOptions) Result[Me
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(*item, workspaceURL, ListInherits(workdir)))
+	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, ListInherits(ws)))
 }
 
 // EditMemo updates an existing memo on its source tier via the core edit chain.
 // Inherited and external memos (memos in repos owned by other parties) are read-only.
-func EditMemo(workdir, memoRef string, opts EditMemoOptions) Result[Memo] {
+func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[Memo] {
+	workdir := ws.Dir
 	if opts.Labels != nil {
 		if err := validateLabels(*opts.Labels); err != nil {
 			return result.Err[Memo]("INVALID_LABELS", err.Error())
 		}
 	}
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	inheritedURLs := ListInherits(workdir)
+	inheritedURLs := ListInherits(ws)
 	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
 
-	sourceTier := TierForRepoURL(existing.RepoURL, workspaceURL, inheritedURLs)
+	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[Memo]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoPath, repoURL, _, err := ResolveTierTarget(sourceTier, workdir, workspaceURL)
+	repoPath, repoURL, _, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), sourceTier)
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
@@ -93,7 +94,7 @@ func EditMemo(workdir, memoRef string, opts EditMemoOptions) Result[Memo] {
 		branch = MemoBranch
 	}
 
-	memo := MemoItemToMemo(*existing, workspaceURL, inheritedURLs)
+	memo := MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *existing, inheritedURLs)
 	subject := memo.Subject
 	body := memo.Body
 	if opts.Subject != nil {
@@ -135,23 +136,24 @@ func EditMemo(workdir, memoRef string, opts EditMemoOptions) Result[Memo] {
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
-	return result.Ok(MemoItemToMemo(*item, workspaceURL, inheritedURLs))
+	return result.Ok(MemoItemToMemo(gitmsg.ReadWorkspace(workdir), *item, inheritedURLs))
 }
 
 // RetractMemo marks a memo as retracted via the core edit chain.
 // Inherited and external memos are read-only.
-func RetractMemo(workdir, memoRef string) Result[bool] {
+func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
+	workdir := ws.Dir
 	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	inheritedURLs := ListInherits(workdir)
+	inheritedURLs := ListInherits(ws)
 	existing, err := GetMemoItemByRef(memoRef, workspaceURL)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
-	sourceTier := TierForRepoURL(existing.RepoURL, workspaceURL, inheritedURLs)
+	sourceTier := TierForRepoURL(gitmsg.ReadWorkspace(workdir), existing.RepoURL, inheritedURLs)
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[bool]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoPath, repoURL, _, err := ResolveTierTarget(sourceTier, workdir, workspaceURL)
+	repoPath, repoURL, _, err := ResolveTierTarget(gitmsg.ReadWorkspace(workdir), sourceTier)
 	if err != nil {
 		return result.Err[bool]("TIER_INIT_FAILED", err.Error())
 	}

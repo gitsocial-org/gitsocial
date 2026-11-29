@@ -20,6 +20,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/localbucket"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -127,7 +128,7 @@ func runServe(ctx context.Context, cfg *Config, addr string, fetchEvery time.Dur
 		go fetchLoop(ctx, fetchEvery, func() { serveFetch(root, cfg.CacheDir, errOut) })
 	}
 	watchRefs(ctx, serveInterval, last, func() string { return refsSnapshot(root) }, push)
-	client.DeleteTrackingRefs(root, serveRemote)
+	client.DeleteTrackingRefs(gitmsg.ReadWorkspace(root), serveRemote)
 	return nil
 }
 
@@ -206,7 +207,7 @@ func serveFetch(root, cacheDir string, errOut io.Writer) {
 	if originURL := protocol.NormalizeURL(git.GetOriginURL(root)); originURL != "" {
 		allBranches = settings.GetWorkspaceMode(originURL) == "*"
 	}
-	res, _ := client.Fetch(root, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+	res, _ := client.Fetch(gitmsg.ReadWorkspace(root), cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 	if !res.Success && res.Error != nil {
 		fmt.Fprintf(errOut, "gitsocial: fetch: %s\n", res.Error.Message)
 	}
@@ -264,7 +265,7 @@ func servePush(ctx context.Context, root, cacheDir string, errOut io.Writer) {
 	defer finish()
 	onBranch := func(branch string, done, total int) { step(serveRemote+" "+branch, done, total) }
 	for pass := 0; pass < serveSitePassCap; pass++ {
-		res, err := client.Push(root, serveRemote, client.Options{Force: true, CacheDir: cacheDir}, onBranch, progress)
+		res, err := client.Push(gitmsg.ReadWorkspace(root), serveRemote, client.Options{Force: true, CacheDir: cacheDir}, onBranch, progress)
 		switch {
 		case ctx.Err() != nil:
 			return
