@@ -204,7 +204,7 @@ func TestApply_attribution(t *testing.T) {
 		t.Fatalf("applyProposal: %s (%s)", out.Error.Message, out.Error.Code)
 	}
 
-	mirror, err := cache.GetCommit(out.Data.MirrorRepoURL, out.Data.MirrorHash, out.Data.MirrorBranch)
+	mirror, err := cache.GetCommit(protocol.CommitKey{RepoURL: out.Data.MirrorRepoURL, Hash: out.Data.MirrorHash})
 	if err != nil {
 		t.Fatalf("get mirror commit: %v", err)
 	}

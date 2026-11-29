@@ -234,7 +234,7 @@ func memoToCard(d memoItemData) tuicore.Card {
 	}
 	if m.Repository != "" && m.Author.Email != "" && !strings.HasPrefix(m.Repository, "local:") {
 		hash := protocol.ParseRef(m.ID).Value
-		card.Header.IsVerified = identity.IsVerifiedCommit(m.Repository, hash, m.Author.Email)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: hash}, m.Author.Email)
 	}
 	return card
 }

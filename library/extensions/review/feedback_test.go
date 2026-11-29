@@ -295,7 +295,7 @@ func TestGetReviewSummary(t *testing.T) {
 		ReviewStateField: "changes-requested",
 	})
 
-	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"alice@test.com", "bob@test.com", "carol@test.com"})
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, []string{"alice@test.com", "bob@test.com", "carol@test.com"})
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1", summary.Approved)
 	}
@@ -319,7 +319,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 		cache.Reset()
 		cache.Open(testCacheDir)
 	})
-	summary := GetReviewSummary(gitmsg.Workspace{}, "url", "hash", "branch", nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: "url", Hash: "hash"}, nil)
 	if summary.Approved != 0 {
 		t.Error("should return empty summary when cache is not open")
 	}
@@ -327,7 +327,7 @@ func TestGetReviewSummary_queryError(t *testing.T) {
 
 func TestGetReviewSummary_noFeedback(t *testing.T) {
 	setupTestDB(t)
-	summary := GetReviewSummary(gitmsg.Workspace{}, reviewTestRepoURL, "nonexistent", reviewTestBranch, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: "nonexistent"}, nil)
 	if summary.Approved != 0 || summary.ChangesRequested != 0 || summary.Pending != 0 {
 		t.Error("should be empty summary")
 	}
@@ -356,7 +356,7 @@ func TestGetReviewSummary_allApproved(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"a@t.com", "b@t.com"})
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, []string{"a@t.com", "b@t.com"})
 	if !summary.IsApproved {
 		t.Error("IsApproved should be true when all reviewers approved")
 	}
@@ -397,7 +397,7 @@ func TestGetReviewSummary_feedbackWithNoReviewState(t *testing.T) {
 		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"reviewer@test.com"})
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, []string{"reviewer@test.com"})
 	if summary.Approved != 0 {
 		t.Errorf("Approved = %d, want 0 (no review-state feedback)", summary.Approved)
 	}
@@ -432,7 +432,7 @@ func TestGetReviewSummary_latestStateWins(t *testing.T) {
 		})
 	}
 
-	summary := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, []string{"alice@t.com"})
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, []string{"alice@t.com"})
 	if summary.Approved != 1 {
 		t.Errorf("Approved = %d, want 1 (latest state wins)", summary.Approved)
 	}
@@ -471,7 +471,7 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: "approved", File: "main.go", NewLine: 7}))
 	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: "efed12345678", Branch: reviewTestBranch}})
 
-	item, err := GetReviewItem(repoURL, "effb12345678", reviewTestBranch)
+	item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: "effb12345678"})
 	if err != nil {
 		t.Fatalf("GetReviewItem() error = %v", err)
 	}
@@ -503,11 +503,11 @@ func TestReviewSummary_editedVerdict(t *testing.T) {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(gitmsg.Workspace{}, pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}, nil)
 	if summary.Approved != 1 || summary.ChangesRequested != 0 {
 		t.Errorf("summary = %+v, want one approval and no change request", summary)
 	}
-	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}}})
 	if got := batch[prHash]; got.Approved != 1 || got.ChangesRequested != 0 {
 		t.Errorf("batch summary = %+v, want one approval and no change request", got)
 	}
@@ -541,8 +541,8 @@ func TestGetBatchReviewSummaries_tieByHash(t *testing.T) {
 		for _, state := range order {
 			insertTestVerdict(t, repoURL, prHash, hashes[state], "alice@t.com", state, ts)
 		}
-		detail := GetReviewSummary(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch, nil)
-		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch}})[prHash]
+		detail := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, nil)
+		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: prHash}}})[prHash]
 		for name, got := range map[string]ReviewSummary{"detail": detail, "batch": batch} {
 			if got.ChangesRequested != 1 || got.Approved != 0 || !got.IsBlocked {
 				t.Errorf("order %v: %s summary = %+v, want the change request of the higher hash", order, name, got)
@@ -591,11 +591,11 @@ func TestReviewSummary_editedVerdictKeepsTime(t *testing.T) {
 		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
 	}
 	prHash := protocol.ParseRef(pr.Data.ID).Value
-	summary := GetReviewSummary(gitmsg.Workspace{}, pr.Data.Repository, prHash, pr.Data.Branch, nil)
+	summary := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}, nil)
 	if !summary.IsBlocked || summary.Approved != 0 {
 		t.Errorf("summary = %+v, want the later review of the first version time to block", summary)
 	}
-	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: pr.Data.Repository, Hash: prHash, Branch: pr.Data.Branch}})
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: pr.Data.Repository, Hash: prHash}}})
 	if got := batch[prHash]; !got.IsBlocked || got.Approved != 0 {
 		t.Errorf("batch summary = %+v, want blocked", got)
 	}
@@ -615,7 +615,7 @@ func TestGetFeedbackForPR_oneRowPerHash(t *testing.T) {
 			ReviewStateField: "approved",
 		})
 	}
-	if res := GetFeedbackForPR(gitmsg.Workspace{}, reviewTestRepoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash}); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR = %d rows (%+v), want 1", len(res.Data), res.Error)
 	}
 }
@@ -627,7 +627,7 @@ func TestGetFeedbackForPR_matchesByHash(t *testing.T) {
 	insertReviewTestCommit(t, reviewTestRepoURL, prHash)
 	InsertReviewItem(ReviewItem{RepoURL: reviewTestRepoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, otherURL, prHash, fbHash, "alice@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
-	res := GetFeedbackForPR(gitmsg.Workspace{}, reviewTestRepoURL, prHash, reviewTestBranch)
+	res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash})
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Repository != otherURL {
 		t.Errorf("GetFeedbackForPR = %+v, %+v, want the feedback of %s", res.Data, res.Error, otherURL)
 	}

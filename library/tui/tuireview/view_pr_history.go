@@ -132,7 +132,7 @@ func loadPRHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error
 		items[len(res.Data)-1-i] = prVersionItem{
 			Version:     version,
 			ShowEmail:   ctx.ShowEmail,
-			ProposalTag: tuicore.ProposalTag(ctx.Owned, ctx.WorkspaceURL, version.RepoURL, version.CommitHash, version.Branch),
+			ProposalTag: tuicore.ProposalTag(ctx.Owned, ctx.WorkspaceURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		}
 	}
 	return items, nil

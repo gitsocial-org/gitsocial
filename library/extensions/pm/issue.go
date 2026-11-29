@@ -59,7 +59,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetPMItem(repoURL, hash, branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Issue]("GET_FAILED", err.Error())
 	}
@@ -127,7 +127,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	}
 	// A change to a fork original the workspace has adopted edits the copy instead (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
-		if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
+		if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
 		}
 	}
@@ -165,7 +165,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	// fabricate links the author never declared. GetLinks returns only this
 	// issue's forward-declared links. Failing here must abort the edit:
 	// proceeding would drop the issue's declared links from the new header.
-	links, err := GetLinks(existing.RepoURL, existing.Hash, existing.Branch)
+	links, err := GetLinks(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Issue]("LINKS_FAILED", fmt.Sprintf("load issue links: %v", err))
 	}
@@ -269,7 +269,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		return result.Err[Issue]("CACHE_FAILED", err.Error())
 	}
 	if adopt {
-		copied, err := GetPMItem(repoURL, hash, branch)
+		copied, err := GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 		if err != nil {
 			return result.Err[Issue]("GET_FAILED", err.Error())
 		}
@@ -277,7 +277,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	}
 
 	// Return the canonical issue with updated content
-	item, err := GetPMItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Issue]("GET_FAILED", err.Error())
 	}
@@ -293,7 +293,7 @@ func CloseIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	repoURL := gitmsg.ResolveRepoURL(workdir)
 	ref := protocol.ResolveRefWithDefaults(issueRef, repoURL, PMBranch)
 	if ref.Hash != "" {
-		if retracted, _ := IsItemRetracted(ref.RepoURL, ref.Hash, ref.Branch); retracted {
+		if retracted, _ := IsItemRetracted(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); retracted {
 			return result.Err[Issue]("RETRACTED",
 				"cannot close a retracted issue")
 		}
@@ -472,7 +472,7 @@ func cacheIssueFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) err
 	blockedBy := ParseRefList(msg.Header.Fields["blocked-by"], repoURL, branch)
 	related := ParseRefList(msg.Header.Fields["related"], repoURL, branch)
 	if len(blocks) > 0 || len(blockedBy) > 0 || len(related) > 0 {
-		return InsertLinks(repoURL, hash, branch, blocks, blockedBy, related)
+		return InsertLinks(rowKeyOf(item), blocks, blockedBy, related)
 	}
 	return nil
 }

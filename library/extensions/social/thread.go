@@ -20,10 +20,10 @@ var commentsQuery = baseDirectSelect + `
 		ORDER BY COALESCE(c.origin_time, c.timestamp) DESC`
 
 // GetComments reads the live comments on an item, on any branch of its reference, sorted into the reply tree under rootRef.
-func GetComments(repoURL, hash, rootRef string) ([]Post, error) {
+func GetComments(item protocol.CommitKey, rootRef string) ([]Post, error) {
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		// The empty workspace URL leaves the FollowsYou mark unset, as each comment reader already does.
-		rows, err := db.Query(commentsQuery, "", repoURL, hash)
+		rows, err := db.Query(commentsQuery, "", item.RepoURL, item.Hash)
 		if err != nil {
 			return nil, err
 		}
@@ -44,17 +44,17 @@ func GetComments(repoURL, hash, rootRef string) ([]Post, error) {
 	return posts, nil
 }
 
-// normalizedKey keys a post ID by repository and hash, so each branch value of a reference names one post (resolve.RefTarget).
-func normalizedKey(id string) string {
+// normalizedKey keys a post ID by repository and hash, so each branch value of a reference names one post (resolve.RefTarget); an ID with no hash is its own key.
+func normalizedKey(id string) protocol.CommitKey {
 	repo, _, _ := strings.Cut(id, "#")
 	if hash := resolve.RefTarget(id, repo); hash != "" {
-		return protocol.NormalizeURL(repo) + "|" + hash
+		return protocol.CommitKey{RepoURL: protocol.NormalizeURL(repo), Hash: hash}
 	}
 	parsed := protocol.ParseRef(id)
 	if parsed.Value == "" {
-		return id
+		return protocol.CommitKey{Hash: id}
 	}
-	return parsed.Repository + "|" + parsed.Value
+	return protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}
 }
 
 // SamePost reports whether two post IDs name one commit, whatever branch each names.
@@ -64,7 +64,7 @@ func SamePost(a, b string) bool {
 
 // oneRowPerPost keeps one post per key, the live fetched row over a stale or virtual one.
 func oneRowPerPost(posts []Post) []Post {
-	index := make(map[string]int, len(posts))
+	index := make(map[protocol.CommitKey]int, len(posts))
 	out := make([]Post, 0, len(posts))
 	for _, p := range posts {
 		key := normalizedKey(p.ID)
@@ -85,11 +85,11 @@ func oneRowPerPost(posts []Post) []Post {
 func sortThreadTree(rootID string, posts []Post) []Post {
 	normalizedRootID := normalizedKey(rootID)
 	posts = oneRowPerPost(posts)
-	keys := make(map[string]bool, len(posts))
+	keys := make(map[protocol.CommitKey]bool, len(posts))
 	for _, p := range posts {
 		keys[normalizedKey(p.ID)] = true
 	}
-	parentOf := make(map[string]string, len(posts))
+	parentOf := make(map[protocol.CommitKey]protocol.CommitKey, len(posts))
 	for _, p := range posts {
 		key := normalizedKey(p.ID)
 		if key == normalizedRootID {
@@ -103,7 +103,7 @@ func sortThreadTree(rootID string, posts []Post) []Post {
 			parentOf[key] = normalizedKey(p.OriginalPostID)
 		}
 	}
-	childrenMap := make(map[string][]Post)
+	childrenMap := make(map[protocol.CommitKey][]Post)
 	for _, p := range posts {
 		key := normalizedKey(p.ID)
 		parent, ok := parentOf[key]
@@ -123,8 +123,8 @@ func sortThreadTree(rootID string, posts []Post) []Post {
 		}
 		childrenMap[parent] = append(childrenMap[parent], p)
 	}
-	var walk func(id string, depth int, seen map[string]bool) []Post
-	walk = func(id string, depth int, seen map[string]bool) []Post {
+	var walk func(id string, depth int, seen map[protocol.CommitKey]bool) []Post
+	walk = func(id string, depth int, seen map[protocol.CommitKey]bool) []Post {
 		directChildren := childrenMap[normalizedKey(id)]
 		if directChildren == nil {
 			return nil
@@ -154,6 +154,6 @@ func sortThreadTree(rootID string, posts []Post) []Post {
 		}
 		return result
 	}
-	seen := make(map[string]bool)
+	seen := make(map[protocol.CommitKey]bool)
 	return walk(rootID, 1, seen)
 }

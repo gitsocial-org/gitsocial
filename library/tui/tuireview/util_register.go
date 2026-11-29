@@ -190,11 +190,10 @@ func stateChangeNavTarget(id string) tuicore.Location {
 	if parsed.Value == "" {
 		return tuicore.LocReviewPRDetail(id)
 	}
-	canonRepo, canonHash, canonBranch, err := cache.ResolveToCanonical(parsed.Repository, parsed.Value, parsed.Branch)
-	if err != nil || canonHash == parsed.Value {
+	prRef := cache.ResolveRefToCanonical(id)
+	if protocol.ParseRef(prRef).Value == parsed.Value {
 		return tuicore.LocReviewPRDetail(id)
 	}
-	prRef := protocol.CreateRef(protocol.RefTypeCommit, canonHash, canonRepo, canonBranch)
 	return tuicore.LocReviewPRDetail(prRef)
 }
 
@@ -327,7 +326,7 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		card.Header.IsOwnRepo = true
 	}
 	if pr.Repository != "" && prEmail != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(pr.Repository, protocol.ParseRef(pr.ID).Value, prEmail)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.ParseRef(pr.ID).Value}, prEmail)
 	}
 	return card
 }

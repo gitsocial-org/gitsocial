@@ -211,7 +211,7 @@ func syncForkDeclines(forkDir, hash string) {
 		if p.Value == "" {
 			continue
 		}
-		_ = cache.RecordDecline(protocol.NormalizeURL(p.Repository), p.Value, p.Branch)
+		_ = cache.RecordDecline(protocol.CommitKey{RepoURL: protocol.NormalizeURL(p.Repository), Hash: p.Value})
 	}
 }
 

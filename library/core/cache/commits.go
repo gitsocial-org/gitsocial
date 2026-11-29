@@ -175,8 +175,8 @@ func insertCommitsTxn(commits []Commit) error {
 	}
 	defer ftsStmt.Close()
 
-	canonicals := make(map[[2]string]bool)
-	var inserted [][2]string
+	canonicals := make(map[protocol.CommitKey]bool)
+	var inserted []protocol.CommitKey
 
 	for _, c := range commits {
 		repoURL := protocol.NormalizeURL(c.RepoURL)
@@ -248,7 +248,7 @@ func insertCommitsTxn(commits []Commit) error {
 		if labels != nil {
 			labelsStr = *labels
 		}
-		if err := RebuildCSVLinkingTable(tx, "core_labels", "label", repoURL, c.Hash, c.Branch, labelsStr); err != nil {
+		if err := RebuildCSVLinkingTable(tx, "core_labels", "label", RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: c.Hash}, Branch: c.Branch}, labelsStr); err != nil {
 			return fmt.Errorf("rebuild core_labels for %s: %w", c.Hash, err)
 		}
 
@@ -268,13 +268,13 @@ func insertCommitsTxn(commits []Commit) error {
 					if _, err := versionStmt.Exec(repoURL, c.Hash, c.Branch, canonicalRepoURL, canonicalHash, canonicalBranch, retracted); err != nil {
 						return fmt.Errorf("insert version record for %s: %w", c.Hash, err)
 					}
-					canonicals[[2]string{canonicalRepoURL, canonicalHash}] = true
+					canonicals[protocol.CommitKey{RepoURL: canonicalRepoURL, Hash: canonicalHash}] = true
 				}
 			}
 		}
 
 		if written {
-			inserted = append(inserted, [2]string{repoURL, c.Hash})
+			inserted = append(inserted, protocol.CommitKey{RepoURL: repoURL, Hash: c.Hash})
 		}
 
 		// Insert into FTS5 for non-edit commits. Edit commits don't get their
@@ -293,8 +293,8 @@ func insertCommitsTxn(commits []Commit) error {
 	// batch target the same canonical, applyEditToCanonical picks the latest
 	// by timestamp, so per-canonical work doesn't scale with edit count.
 	for k := range canonicals {
-		if err := applyEditToCanonical(tx, k[0], k[1]); err != nil {
-			return fmt.Errorf("apply edit to canonical %s/%s: %w", k[0], k[1], err)
+		if err := applyEditToCanonical(tx, k); err != nil {
+			return fmt.Errorf("apply edit to canonical %s/%s: %w", k.RepoURL, k.Hash, err)
 		}
 	}
 
@@ -305,13 +305,13 @@ func insertCommitsTxn(commits []Commit) error {
 }
 
 // addKnownCanonicals adds each inserted pair that already has a version row to the canonicals, in one query on the canonical index.
-func addKnownCanonicals(tx *sql.Tx, inserted [][2]string, canonicals map[[2]string]bool) error {
+func addKnownCanonicals(tx *sql.Tx, inserted []protocol.CommitKey, canonicals map[protocol.CommitKey]bool) error {
 	if len(inserted) == 0 {
 		return nil
 	}
 	args := make([]interface{}, 0, 2*len(inserted))
-	for _, pair := range inserted {
-		args = append(args, pair[0], pair[1])
+	for _, key := range inserted {
+		args = append(args, key.RepoURL, key.Hash)
 	}
 	rows, err := tx.Query(`SELECT DISTINCT canonical_repo_url, canonical_hash FROM core_commits_version
 		WHERE (canonical_repo_url, canonical_hash) IN (VALUES `+strings.TrimSuffix(strings.Repeat("(?, ?),", len(inserted)), ",")+`)`, args...)
@@ -320,11 +320,11 @@ func addKnownCanonicals(tx *sql.Tx, inserted [][2]string, canonicals map[[2]stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var pair [2]string
-		if err := rows.Scan(&pair[0], &pair[1]); err != nil {
+		var key protocol.CommitKey
+		if err := rows.Scan(&key.RepoURL, &key.Hash); err != nil {
 			return fmt.Errorf("scan known canonical: %w", err)
 		}
-		canonicals[pair] = true
+		canonicals[key] = true
 	}
 	return rows.Err()
 }
@@ -743,18 +743,18 @@ func DetectExtension(hash string) ([]ExtensionHit, error) {
 	})
 }
 
-// GetCommit returns a cached commit by repo URL, hash prefix, and branch.
-func GetCommit(repoURL, hashPrefix, branch string) (Commit, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
-	if !isHexString(hashPrefix) {
+// GetCommit returns a cached commit by its repository and hash or hash prefix, the live row first, then a virtual row, then a stale row.
+func GetCommit(key protocol.CommitKey) (Commit, error) {
+	repoURL := protocol.NormalizeURL(key.RepoURL)
+	if !isHexString(key.Hash) {
 		return Commit{}, fmt.Errorf("get commit: invalid hash prefix")
 	}
 	return QueryLocked(func(db *sql.DB) (Commit, error) {
 		var c Commit
 		var ts string
-		cond, condArgs := HashPrefixMatch("hash", hashPrefix)
-		args := append(append([]interface{}{repoURL}, condArgs...), branch)
-		err := db.QueryRow(`SELECT hash, repo_url, branch, author_name, author_email, message, timestamp FROM core_commits WHERE repo_url = ? AND `+cond+` AND branch = ? LIMIT 1`,
+		cond, condArgs := HashPrefixMatch("c.hash", key.Hash)
+		args := append([]interface{}{repoURL}, condArgs...)
+		err := db.QueryRow(`SELECT c.hash, c.repo_url, c.branch, c.author_name, c.author_email, c.message, c.timestamp FROM core_commits c WHERE c.repo_url = ? AND `+cond+` ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
 			args...).Scan(&c.Hash, &c.RepoURL, &c.Branch, &c.AuthorName, &c.AuthorEmail, &c.Message, &ts)
 		if err != nil {
 			return Commit{}, fmt.Errorf("get commit: %w", err)
@@ -787,6 +787,29 @@ func GetCommitOnAnyBranch(repoURL, hashPrefix string) (Commit, error) {
 		}
 		return c, nil
 	})
+}
+
+// RowKey is the key of one row of the cache: the commit key and the branch under which the row is stored.
+type RowKey struct {
+	protocol.CommitKey
+	Branch string
+}
+
+// LiveRow returns one row of a commit: a row that is not stale first, then a row that is not virtual, then the lowest branch name; ok is false when the commit has no row.
+func LiveRow(key protocol.CommitKey) (RowKey, bool, error) {
+	branch, err := QueryLocked(func(db *sql.DB) (string, error) {
+		var branch string
+		err := db.QueryRow(`SELECT c.branch FROM core_commits c WHERE c.repo_url = ? AND c.hash = ? ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
+			key.RepoURL, key.Hash).Scan(&branch)
+		return branch, err
+	})
+	if err == sql.ErrNoRows {
+		return RowKey{}, false, nil
+	}
+	if err != nil {
+		return RowKey{}, false, fmt.Errorf("live row: %w", err)
+	}
+	return RowKey{CommitKey: key, Branch: branch}, true, nil
 }
 
 // FilterUnfetchedCommits returns the hashes with no fetched row under the branch; a virtual row does not count, so the fetch takes it over.

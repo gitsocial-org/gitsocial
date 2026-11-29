@@ -45,7 +45,7 @@ func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
 	}
 	syncEditFields(pmItems)
 	for _, lnk := range links {
-		if err := InsertLinks(repoURL, lnk.hash, branch, lnk.blocks, lnk.blockedBy, lnk.related); err != nil {
+		if err := InsertLinks(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: lnk.hash}, Branch: branch}, lnk.blocks, lnk.blockedBy, lnk.related); err != nil {
 			log.Debug("insert pm links failed", "hash", lnk.hash, "error", err)
 		}
 	}
@@ -162,7 +162,7 @@ func processPMCommit(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 		return
 	}
 	if lnk != nil {
-		if err := InsertLinks(repoURL, lnk.hash, branch, lnk.blocks, lnk.blockedBy, lnk.related); err != nil {
+		if err := InsertLinks(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: lnk.hash}, Branch: branch}, lnk.blocks, lnk.blockedBy, lnk.related); err != nil {
 			log.Debug("insert pm links failed", "hash", gc.Hash, "error", err)
 		}
 	}

@@ -31,8 +31,8 @@ func DeriveHierarchy(parentRef, defaultRepoURL, selfRef string) (parent, root st
 	}
 	if selfRef != "" {
 		if selfItem, err := GetPMItemByRef(selfRef, defaultRepoURL); err == nil {
-			selfKey := itemKey(selfItem.RepoURL, selfItem.Hash, selfItem.Branch)
-			if itemKey(parentItem.RepoURL, parentItem.Hash, parentItem.Branch) == selfKey {
+			selfKey := itemKey(*selfItem)
+			if itemKey(*parentItem) == selfKey {
 				return "", "", fmt.Errorf("an issue cannot be its own parent")
 			}
 			if err := ensureNoCycle(parentItem, selfKey); err != nil {
@@ -69,20 +69,20 @@ func localizedCommitRef(repoURL, hash, branch, defaultRepoURL string) string {
 	return protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch), defaultRepoURL)
 }
 
-// itemKey composes a stable comparison key for a PM item's composite coordinates.
-func itemKey(repoURL, hash, branch string) string {
-	return repoURL + "\x00" + hash + "\x00" + branch
+// itemKey returns the commit key of a PM item row.
+func itemKey(item PMItem) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}
 }
 
 // ensureNoCycle walks the candidate parent's ancestry (immediate parent, then
 // root) and errors if selfKey appears — preventing an edit that would make an
 // issue a descendant of itself. The hierarchy is shallow, so the walk is short;
 // a visited guard defends against malformed data.
-func ensureNoCycle(start *PMItem, selfKey string) error {
-	visited := map[string]bool{}
+func ensureNoCycle(start *PMItem, selfKey protocol.CommitKey) error {
+	visited := map[protocol.CommitKey]bool{}
 	cur := start
 	for cur != nil {
-		key := itemKey(cur.RepoURL, cur.Hash, cur.Branch)
+		key := itemKey(*cur)
 		if key == selfKey {
 			return fmt.Errorf("parent would create a hierarchy cycle")
 		}
@@ -92,9 +92,9 @@ func ensureNoCycle(start *PMItem, selfKey string) error {
 		visited[key] = true
 		var next *PMItem
 		if cur.ParentHash != "" {
-			next, _ = GetPMItem(cur.ParentRepoURL, cur.ParentHash, cur.ParentBranch)
+			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.ParentRepoURL, Hash: cur.ParentHash})
 		} else if cur.RootHash != "" {
-			next, _ = GetPMItem(cur.RootRepoURL, cur.RootHash, cur.RootBranch)
+			next, _ = GetPMItem(protocol.CommitKey{RepoURL: cur.RootRepoURL, Hash: cur.RootHash})
 		}
 		cur = next
 	}
@@ -114,25 +114,25 @@ const childSelectColumns = `c.repo_url, c.hash, c.branch,
 
 // GetChildIssues returns the direct children of the given issue (GITPM.md §1.7):
 // issues whose parent is the issue, plus direct children of a top-level issue
-// that carry only root = the issue (no parent field). Drives from pm_items
+// that carry only root = the issue (no parent field), each matched by repository and hash. Drives from pm_items
 // joined to core_commits — the WHERE is highly selective on extension columns,
 // so this bypasses the resolved view per the cache guidelines. Excludes edit,
 // retracted, stale, and virtual commits, mirroring GetIssues filtering.
-func GetChildIssues(repoURL, hash, branch string) Result[[]Issue] {
+func GetChildIssues(key protocol.CommitKey) Result[[]Issue] {
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		query := `SELECT ` + childSelectColumns + `
 			FROM pm_items p
 			JOIN core_commits c ON p.repo_url = c.repo_url AND p.hash = c.hash AND p.branch = c.branch
 			WHERE p.type = ?
 			  AND (
-			    (p.parent_repo_url = ? AND p.parent_hash = ? AND p.parent_branch = ?)
-			    OR (p.root_repo_url = ? AND p.root_hash = ? AND p.root_branch = ?
+			    (p.parent_repo_url = ? AND p.parent_hash = ?)
+			    OR (p.root_repo_url = ? AND p.root_hash = ?
 			        AND (p.parent_hash IS NULL OR p.parent_hash = ''))
 			  )
 			  AND NOT c.is_edit_commit AND NOT c.is_retracted
 			  AND c.is_virtual = 0 AND c.stale_since IS NULL
 			ORDER BY c.effective_timestamp ASC`
-		rows, err := db.Query(query, string(ItemTypeIssue), repoURL, hash, branch, repoURL, hash, branch)
+		rows, err := db.Query(query, string(ItemTypeIssue), key.RepoURL, key.Hash, key.RepoURL, key.Hash)
 		if err != nil {
 			return nil, err
 		}

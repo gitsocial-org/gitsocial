@@ -586,3 +586,24 @@ func TestStripRepoFromRef_tagRef(t *testing.T) {
 		t.Errorf("StripRepoFromRef() = %q, want %q", got, "#tag:v1.0@main")
 	}
 }
+
+// TestRefHash pins the hash that the three ID helpers it replaced gave, the odd inputs included.
+func TestRefHash(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"abc123def456", "abc123def456"},
+		{"#commit:abc123def456", "abc123def456"},
+		{"#commit:abc123def456@main", "abc123def456"},
+		{"#commit:abc123def456@gitmsg/pm", "abc123def456"},
+		{"#commit:abc", ""},
+		{"https://example.invalid/a/b#commit:abc123def456@main", "abc123def456"},
+		{"https://example.invalid/a/b#commit:ABC123DEF4567890aa", ""},
+		{"#commit:abc123def456@feature+x", ""},
+		{"#branch:main", "main"},
+	}
+	for _, c := range cases {
+		if got := RefHash(c.in); got != c.want {
+			t.Errorf("RefHash(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

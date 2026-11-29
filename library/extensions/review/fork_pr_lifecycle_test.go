@@ -385,8 +385,8 @@ func TestMergePR_mergedHeadRef_forkPR(t *testing.T) {
 	if merged.Data.Repository != upstreamURL {
 		t.Fatalf("merge record repository = %q, want the adopted copy on %s", merged.Data.Repository, upstreamURL)
 	}
-	copyHash := extractRefHash(merged.Data.ID)
-	if copyHash == extractRefHash(created.Data.ID) {
+	copyHash := protocol.RefHash(merged.Data.ID)
+	if copyHash == protocol.RefHash(created.Data.ID) {
 		t.Error("the merged ref is keyed by the fork's hash, want the adopted copy")
 	}
 	if got := fullRef(t, alice, MergedHeadRefPrefix+copyHash); got != forkTip {

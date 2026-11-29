@@ -40,7 +40,7 @@ func TestDerivedAcceptance_fromAcceptsHeader(t *testing.T) {
 
 	// Processing the mirror (what fetch/sync does) reads accepts= and derives the
 	// acceptance, clearing the marker without any published acceptance marker.
-	mirror, err := cache.GetCommit(out.Data.MirrorRepoURL, out.Data.MirrorHash, out.Data.MirrorBranch)
+	mirror, err := cache.GetCommit(protocol.CommitKey{RepoURL: out.Data.MirrorRepoURL, Hash: out.Data.MirrorHash})
 	if err != nil {
 		t.Fatalf("get mirror: %v", err)
 	}

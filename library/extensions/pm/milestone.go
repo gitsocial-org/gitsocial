@@ -59,7 +59,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetPMItem(repoURL, hash, branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Milestone]("GET_FAILED", err.Error())
 	}
@@ -79,7 +79,7 @@ func GetMilestone(milestoneRef string) Result[Milestone] {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 	milestone := PMItemToMilestone(*item)
-	milestone.IssueCount, milestone.ClosedCount = progressOf(memberProgress("milestone"), item.RepoURL, item.Hash)
+	milestone.IssueCount, milestone.ClosedCount = progressOf(memberProgress("milestone"), rowKeyOf(*item).CommitKey)
 	return result.Ok(milestone)
 }
 
@@ -155,7 +155,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		return result.Err[Milestone]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetPMItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Milestone]("GET_FAILED", err.Error())
 	}

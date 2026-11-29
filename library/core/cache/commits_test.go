@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestInsertCommits_empty(t *testing.T) {
@@ -228,7 +230,7 @@ func TestInsertCommits_withEditsAndCanonical(t *testing.T) {
 	})
 
 	// Verify version record was created
-	has, err := HasEdits("https://github.com/user/repo", "aabb00112233", "main")
+	has, err := HasEdits(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "aabb00112233"})
 	if err != nil {
 		t.Fatalf("HasEdits() error = %v", err)
 	}
@@ -249,7 +251,7 @@ func TestInsertCommits_withEditsCanonicalMissing(t *testing.T) {
 	})
 
 	// No version record should exist since canonical doesn't exist
-	has, _ := HasEdits("https://github.com/user/repo", "aabb00112233", "main")
+	has, _ := HasEdits(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "aabb00112233"})
 	if has {
 		t.Error("should not have edits when canonical doesn't exist in cache")
 	}
@@ -349,7 +351,7 @@ func TestInsertCommits_withEditsRetracted(t *testing.T) {
 	})
 
 	// Verify version was created with retracted flag
-	v, err := GetCanonical("https://github.com/user/repo", "eeff88990011", "main")
+	v, err := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "eeff88990011"})
 	if err != nil {
 		t.Fatalf("GetCanonical() error = %v", err)
 	}
@@ -498,6 +500,67 @@ func TestGetCommitOnAnyBranch_prefersLive(t *testing.T) {
 	}
 	if got.Branch != "main" {
 		t.Errorf("branch = %q, want the live row under main", got.Branch)
+	}
+}
+
+// TestLiveRow_liveFirst: the live row before a stale one, a virtual row that is not stale before a stale row, a fetched row before a virtual row of the same staleness, the lower branch name of two rows of one rank, a lone virtual row, a lone stale row, and no row for an unknown commit.
+func TestLiveRow_liveFirst(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/user/repo"
+	now := time.Now()
+	if err := InsertCommits([]Commit{
+		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "a-feature", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "moved", Timestamp: now},
+		{Hash: "bbb222222222", RepoURL: repoURL, Branch: "b-gone", Message: "gone", Timestamp: now},
+		{Hash: "eee555555555", RepoURL: repoURL, Branch: "e-gone", Message: "gone", Timestamp: now},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main"}, nil); err != nil {
+		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
+	}
+	if err := InsertCommits([]Commit{
+		{Hash: "fff666666666", RepoURL: repoURL, Branch: "z-fetched", Message: "fetched", Timestamp: now},
+		{Hash: "999777777777", RepoURL: repoURL, Branch: "b-two", Message: "two", Timestamp: now},
+		{Hash: "999777777777", RepoURL: repoURL, Branch: "a-one", Message: "two", Timestamp: now},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if err := ExecLocked(func(db *sql.DB) error {
+		if _, err := UpsertVirtualCommit(db, VirtualCommit{RepoURL: repoURL, Hash: "ccc333333333", Branch: "gitmsg/social", Message: "snapshot", Timestamp: now}); err != nil {
+			return err
+		}
+		for _, row := range [][2]string{{"bbb222222222", "a-virtual"}, {"fff666666666", "a-virtual"}} {
+			if _, err := db.Exec(`INSERT INTO core_commits (repo_url, hash, branch, author_name, author_email, message, timestamp, is_virtual) VALUES (?, ?, ?, '', '', '', ?, 1)`,
+				repoURL, row[0], row[1], now.Format(time.RFC3339)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("write virtual rows: %v", err)
+	}
+	cases := []struct {
+		hash, branch string
+		ok           bool
+	}{
+		{"aaa111111111", "main", true},
+		{"bbb222222222", "a-virtual", true},
+		{"ccc333333333", "gitmsg/social", true},
+		{"eee555555555", "e-gone", true},
+		{"fff666666666", "z-fetched", true},
+		{"999777777777", "a-one", true},
+		{"ddd444444444", "", false},
+	}
+	for _, tc := range cases {
+		key := protocol.CommitKey{RepoURL: repoURL, Hash: tc.hash}
+		row, ok, err := LiveRow(key)
+		if err != nil {
+			t.Fatalf("LiveRow(%s) error = %v", tc.hash, err)
+		}
+		if ok != tc.ok || row.Branch != tc.branch || (ok && row.CommitKey != key) {
+			t.Errorf("LiveRow(%s) = %+v, %v, want branch %q, %v", tc.hash, row, ok, tc.branch, tc.ok)
+		}
 	}
 }
 

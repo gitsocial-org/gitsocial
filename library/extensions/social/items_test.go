@@ -4,6 +4,7 @@ package social
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -446,7 +447,7 @@ func TestInsertSocialItem_interactionCounts(t *testing.T) {
 	})
 
 	// Verify interaction counts
-	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "root12345678", itemsTestBranch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "root12345678"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -470,7 +471,7 @@ func TestGetCachedCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	item, err := getCachedCommit(itemsTestRepoURL, "ccmt12345678", itemsTestBranch)
+	item, err := getCachedCommit(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "ccmt12345678"})
 	if err != nil {
 		t.Fatalf("getCachedCommit() error = %v", err)
 	}
@@ -490,7 +491,7 @@ func TestGetCachedCommit(t *testing.T) {
 
 func TestGetCachedCommit_notFound(t *testing.T) {
 	setupTestDB(t)
-	_, err := getCachedCommit("https://github.com/no/repo", "nonexistent", "main")
+	_, err := getCachedCommit(protocol.CommitKey{RepoURL: "https://github.com/no/repo", Hash: "nonexistent"})
 	if err == nil {
 		t.Error("expected error for missing commit")
 	}
@@ -506,7 +507,7 @@ func TestGetSocialItem(t *testing.T) {
 		Type:    "post",
 	})
 
-	item, err := GetSocialItem(gitmsg.Workspace{}, itemsTestRepoURL, "gsi_12345678", itemsTestBranch)
+	item, err := GetSocialItem(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "gsi_12345678"})
 	if err != nil {
 		t.Fatalf("GetSocialItem() error = %v", err)
 	}
@@ -667,7 +668,7 @@ func TestGetThread(t *testing.T) {
 		ReplyToBranch:   itemsTestBranch,
 	})
 
-	items, err := getThread(gitmsg.Workspace{}, itemsTestRepoURL, "thrd_root123", itemsTestBranch)
+	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "thrd_root123"})
 	if err != nil {
 		t.Fatalf("getThread() error = %v", err)
 	}
@@ -710,7 +711,7 @@ func TestGetParentChain(t *testing.T) {
 		ReplyToBranch:   itemsTestBranch,
 	})
 
-	parents, err := getParentChain(gitmsg.Workspace{}, itemsTestRepoURL, "pc_grch12345", itemsTestBranch)
+	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "pc_grch12345"})
 	if err != nil {
 		t.Fatalf("getParentChain() error = %v", err)
 	}
@@ -721,7 +722,7 @@ func TestGetParentChain(t *testing.T) {
 
 func TestRefreshInteractionCounts_none(t *testing.T) {
 	setupTestDB(t)
-	counts, err := RefreshInteractionCounts("https://github.com/no/repo", "nonexistent", "main")
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: "https://github.com/no/repo", Hash: "nonexistent"})
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -749,7 +750,7 @@ func TestRefreshInteractionCounts_withInteractions(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
 	})
 
-	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "ric_root1234", itemsTestBranch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "ric_root1234"})
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -765,7 +766,7 @@ func TestRefreshInteractionCounts_withInteractions(t *testing.T) {
 func commentsFor(t *testing.T, postID string) int {
 	t.Helper()
 	parsed := protocol.ParseRef(postID)
-	counts, err := RefreshInteractionCounts(parsed.Repository, parsed.Value, parsed.Branch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts(%s) error = %v", postID, err)
 	}
@@ -832,11 +833,10 @@ func TestInteractionCounts_writePath(t *testing.T) {
 func TestInteractionCounts_fetchedRetraction(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/counts/fetched"
-	branch := "gitmsg/social"
 	fetchSocialCommit(t, repo, "a11100000001", "Root post")
 	fetchSocialCommit(t, repo, "a11100000002",
 		"Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a11100000001@gitmsg/social"; v="0.1.0"`)
-	counts, err := RefreshInteractionCounts(repo, "a11100000001", branch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a11100000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -845,7 +845,7 @@ func TestInteractionCounts_fetchedRetraction(t *testing.T) {
 	}
 	fetchSocialCommit(t, repo, "a11100000003",
 		"\n\n"+`GitMsg: ext="social"; type="comment"; edits="#commit:a11100000002@gitmsg/social"; retracted="true"; original="#commit:a11100000001@gitmsg/social"; v="0.1.0"`)
-	counts, err = RefreshInteractionCounts(repo, "a11100000001", branch)
+	counts, err = RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a11100000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -859,12 +859,11 @@ func TestInteractionCounts_forkMirrorCountsOnce(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/counts/origin"
 	fork := "https://github.com/counts/mirror"
-	branch := "gitmsg/social"
 	comment := "Nice\n\n" + `GitMsg: ext="social"; type="comment"; original="` + repo + `#commit:b22200000001@gitmsg/social"; v="0.1.0"`
 	fetchSocialCommit(t, repo, "b22200000001", "Root post")
 	fetchSocialCommit(t, repo, "b22200000002", comment)
 	fetchSocialCommit(t, fork, "b22200000002", comment)
-	counts, err := RefreshInteractionCounts(repo, "b22200000001", branch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "b22200000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -917,7 +916,7 @@ func TestInsertSocialItem_repostInteraction(t *testing.T) {
 		OriginalHash:    "rpi_root1234",
 		OriginalBranch:  itemsTestBranch,
 	})
-	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "rpi_root1234", itemsTestBranch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rpi_root1234"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -937,7 +936,7 @@ func TestInsertSocialItem_quoteInteraction(t *testing.T) {
 		OriginalHash:    "qti_root1234",
 		OriginalBranch:  itemsTestBranch,
 	})
-	counts, err := RefreshInteractionCounts(itemsTestRepoURL, "qti_root1234", itemsTestBranch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "qti_root1234"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -964,7 +963,7 @@ func TestInsertSocialItem_replyToDifferentFromOriginal(t *testing.T) {
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_cmnt1234", ReplyToBranch: itemsTestBranch,
 	})
 	// Check comment1 got incremented (reply_to != original)
-	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "rtd_cmnt1234", itemsTestBranch)
+	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234"})
 	if counts.Comments != 1 {
 		t.Errorf("comment1 Comments = %d, want 1", counts.Comments)
 	}
@@ -994,7 +993,7 @@ func TestUpdateAncestorInteractions_deepChain(t *testing.T) {
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c2__1234", ReplyToBranch: itemsTestBranch,
 	})
 	// c1 should have been incremented by ancestor walk from c3
-	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "anc_c1__1234", itemsTestBranch)
+	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234"})
 	if counts.Comments < 1 {
 		t.Errorf("c1 Comments = %d, expected >= 1 from ancestor walk", counts.Comments)
 	}
@@ -1181,7 +1180,7 @@ func TestInsertSocialItem_editCommitSkipsInteractions(t *testing.T) {
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "edit_new_1234", Branch: itemsTestBranch, Type: "post"})
 
 	// Root should still have 0 comments (edit doesn't count)
-	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "edit_orig1234", itemsTestBranch)
+	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "edit_orig1234"})
 	if counts.Comments != 0 {
 		t.Errorf("edit commit should not increment comments, got %d", counts.Comments)
 	}
@@ -1200,7 +1199,7 @@ func TestGetThread_withWorkspaceURL(t *testing.T) {
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "tw_root12345", ReplyToBranch: itemsTestBranch,
 	})
 
-	items, err := getThread(gitmsg.Workspace{RepoURL: wsURL}, itemsTestRepoURL, "tw_root12345", itemsTestBranch)
+	items, err := getThread(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "tw_root12345"})
 	if err != nil {
 		t.Fatalf("getThread() error = %v", err)
 	}
@@ -1213,7 +1212,7 @@ func TestGetEditHistory_noVersions(t *testing.T) {
 	setupTestDB(t)
 	// getEditHistory delegates to gitmsg.GetHistory which requires git refs
 	// With no version data in cache, it should return empty without error
-	items, err := getEditHistory(gitmsg.Workspace{}, itemsTestRepoURL, "eh_orig12345", itemsTestBranch)
+	items, err := getEditHistory(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "eh_orig12345"})
 	if err != nil {
 		t.Fatalf("getEditHistory() error = %v", err)
 	}
@@ -1224,7 +1223,7 @@ func TestGetEditHistory_noVersions(t *testing.T) {
 
 func TestGetEditHistoryPosts_noVersions(t *testing.T) {
 	setupTestDB(t)
-	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, itemsTestRepoURL, "ehp_orig1234", itemsTestBranch)
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "ehp_orig1234"})
 	if err != nil {
 		t.Fatalf("GetEditHistoryPosts() error = %v", err)
 	}
@@ -1299,7 +1298,7 @@ func TestInsertSocialItem_repostAncestorInteraction(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
-	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "rpa_root1234", itemsTestBranch)
+	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rpa_root1234"})
 	if counts.Reposts < 1 {
 		t.Errorf("root Reposts = %d, want >= 1", counts.Reposts)
 	}
@@ -1322,7 +1321,7 @@ func TestInsertSocialItem_quoteAncestorInteraction(t *testing.T) {
 		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
-	counts, _ := RefreshInteractionCounts(itemsTestRepoURL, "qta_root1234", itemsTestBranch)
+	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "qta_root1234"})
 	if counts.Quotes < 1 {
 		t.Errorf("root Quotes = %d, want >= 1", counts.Quotes)
 	}
@@ -1407,7 +1406,7 @@ func TestRecount_movedTarget(t *testing.T) {
 	insertCommentOn(t, "c0c000000003", repo, "c0c000000001", itemsTestBranch)
 	insertCommentOn(t, "c0c000000002", repo, "c0c000000001", movedFromBranch)
 
-	counts, err := RefreshInteractionCounts(repo, "c0c000000001", itemsTestBranch)
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "c0c000000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -1427,14 +1426,17 @@ func TestRecountAll_movedTarget(t *testing.T) {
 	if err := RecountAllInteractions(); err != nil {
 		t.Fatalf("RecountAllInteractions() error = %v", err)
 	}
-	for branch, want := range map[string]int{itemsTestBranch: 2, movedFromBranch: 0} {
-		counts, err := RefreshInteractionCounts(repo, "c0a000000001", branch)
-		if err != nil {
-			t.Fatalf("RefreshInteractionCounts(%s) error = %v", branch, err)
-		}
-		if counts.Comments != want {
-			t.Errorf("comments on the %s row = %d, want %d", branch, counts.Comments, want)
-		}
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "c0a000000001"})
+	if err != nil || counts.Comments != 2 {
+		t.Errorf("comments of the live row = %d, %v; want 2", counts.Comments, err)
+	}
+	stale, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		err := db.QueryRow(`SELECT COALESCE(SUM(comments), 0) FROM social_interactions WHERE repo_url = ? AND hash = ? AND branch = ?`, repo, "c0a000000001", movedFromBranch).Scan(&n)
+		return n, err
+	})
+	if err != nil || stale != 0 {
+		t.Errorf("comments on the %s row = %d, %v; want 0", movedFromBranch, stale, err)
 	}
 }
 
@@ -1527,5 +1529,46 @@ func TestInsertSocialItem_dropsOtherVirtualRows(t *testing.T) {
 
 	if rows := rowsOfHash(t, repo, hash); len(rows) != 1 || rows[0] != itemsTestBranch+":0:1" {
 		t.Errorf("rows = %v, want one fetched row under %s with its item", rows, itemsTestBranch)
+	}
+}
+
+// TestRefreshInteractionCounts_byCommitKey checks that the counts of a post are found by its repository and hash: the counts of its live row, whatever branch the caller knows.
+func TestRefreshInteractionCounts_byCommitKey(t *testing.T) {
+	setupTestDB(t)
+	repo := "https://github.com/counts/key"
+	fetchSocialCommit(t, repo, "a22200000001", "Root post")
+	for _, hash := range []string{"a22200000002", "a22200000003"} {
+		fetchSocialCommit(t, repo, hash, "Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a22200000001@main"; v="0.1.0"`)
+	}
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "a22200000001", RepoURL: repo, Branch: "old", AuthorName: "Remote", AuthorEmail: "remote@test.com", Message: "Root post", Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits(old) error = %v", err)
+	}
+	if _, err := cache.MarkCommitsStale(repo, "old", map[string]bool{}); err != nil {
+		t.Fatalf("MarkCommitsStale() error = %v", err)
+	}
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a22200000001"})
+	if err != nil || counts.Comments != 2 {
+		t.Errorf("counts of the post by its commit key = %+v, %v; want the 2 comments of its live row, not the stale row old", counts, err)
+	}
+}
+
+// TestGetParentChain_anotherBranchText checks that the reply chain of a comment follows each reply-to and original by its repository and hash, whatever text follows the @, the root first.
+func TestGetParentChain_anotherBranchText(t *testing.T) {
+	setupTestDB(t)
+	repo := "https://github.com/chain/key"
+	fetchSocialCommit(t, repo, "a33300000001", "Root post")
+	fetchSocialCommit(t, repo, "a33300000002", "First\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a33300000001@main"; v="0.1.0"`)
+	fetchSocialCommit(t, repo, "a33300000003", "Second\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33300000002@feature/x"; original="#commit:a33300000001@old"; v="0.1.0"`)
+	fetchSocialCommit(t, repo, "a33300000004", "Third\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33300000003"; original="#commit:a33300000001"; v="0.1.0"`)
+	chain, err := getParentChain(gitmsg.Workspace{RepoURL: repo}, protocol.CommitKey{RepoURL: repo, Hash: "a33300000004"})
+	if err != nil {
+		t.Fatalf("getParentChain() error = %v", err)
+	}
+	got := make([]string, 0, len(chain))
+	for _, item := range chain {
+		got = append(got, item.Hash)
+	}
+	if want := []string{"a33300000001", "a33300000002", "a33300000003"}; !slices.Equal(got, want) {
+		t.Errorf("reply chain = %v, want %v", got, want)
 	}
 }

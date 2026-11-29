@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // DeclinesRefPrefix is the ref namespace for published decline markers.
@@ -34,8 +35,12 @@ func AddDecline(workdir, proposalRef string) error {
 	return git.WriteRef(workdir, ref, hash)
 }
 
-// declineRefPath returns the per-proposal marker ref for a proposal ref.
+// declineRefPath returns the per-proposal marker ref, keyed by the repository and the hash of the proposal ref, so each branch text of one proposal names one ref.
 func declineRefPath(proposalRef string) string {
-	h := sha256.Sum256([]byte(proposalRef))
+	key := proposalRef
+	if p := protocol.ParseRef(proposalRef); p.Value != "" {
+		key = protocol.CreateRef(protocol.RefTypeCommit, p.Value, protocol.NormalizeURL(p.Repository), "")
+	}
+	h := sha256.Sum256([]byte(key))
 	return DeclinesRefPrefix + hex.EncodeToString(h[:6])
 }

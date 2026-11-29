@@ -42,7 +42,7 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetPMItem(repoURL, hash, branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Sprint]("GET_FAILED", err.Error())
 	}
@@ -62,7 +62,7 @@ func GetSprint(sprintRef string) Result[Sprint] {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 	sprint := PMItemToSprint(*item)
-	sprint.IssueCount, sprint.ClosedCount = progressOf(memberProgress("sprint"), item.RepoURL, item.Hash)
+	sprint.IssueCount, sprint.ClosedCount = progressOf(memberProgress("sprint"), rowKeyOf(*item).CommitKey)
 	return result.Ok(sprint)
 }
 
@@ -142,7 +142,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetPMItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetPMItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Sprint]("GET_FAILED", err.Error())
 	}

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestGetTrailerRefsTo_excludesStaleSource(t *testing.T) {
@@ -32,7 +34,7 @@ func TestGetTrailerRefsTo_excludesStaleSource(t *testing.T) {
 	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main", "111111111111": "gitmsg/pm"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
-	refs, err := GetTrailerRefsTo(repoURL, "111111111111")
+	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: "111111111111"})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}
@@ -59,7 +61,7 @@ func TestGetTrailerRefsTo_branchlessTrailer(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert trailer ref: %v", err)
 	}
-	refs, err := GetTrailerRefsTo(repoURL, "222222222222")
+	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: "222222222222"})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}

@@ -31,11 +31,7 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 	if parsed.Value == "" {
 		return nil, fmt.Errorf("invalid post ref: %s", postID)
 	}
-	branch := parsed.Branch
-	if branch == "" {
-		branch = gitmsg.GetExtBranch(workdir, "social")
-	}
-	posts, err := social.GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), parsed.Repository, parsed.Value, branch)
+	posts, err := social.GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	if err != nil {
 		return nil, err
 	}

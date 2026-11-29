@@ -2423,11 +2423,11 @@ func TestVersionAndResolve(t *testing.T) {
 
 		// Parse the original post ref to get repo, hash, branch
 		parsed := parseRefForTest(post.Data.ID)
-		canonRepo, canonHash, canonBranch, err := cache.ResolveToCanonical(parsed.repo, parsed.hash, parsed.branch)
+		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: parsed.repo, Hash: parsed.hash})
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
-		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonRepo, canonHash, canonBranch)
+		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonical)
 		if err != nil {
 			t.Fatalf("GetSocialItem() error = %v", err)
 		}
@@ -2453,11 +2453,11 @@ func TestVersionAndResolve(t *testing.T) {
 
 		// Resolve using the EDIT hash - should resolve to canonical
 		editParsed := parseRefForTest(edit.Data.ID)
-		canonRepo, canonHash, canonBranch, err := cache.ResolveToCanonical(editParsed.repo, editParsed.hash, editParsed.branch)
+		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: editParsed.repo, Hash: editParsed.hash})
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
-		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonRepo, canonHash, canonBranch)
+		item, err := GetSocialItem(gitmsg.ReadWorkspace(workdir), canonical)
 		if err != nil {
 			t.Fatalf("GetSocialItem() error = %v", err)
 		}
@@ -2488,7 +2488,7 @@ func TestVersionAndResolve(t *testing.T) {
 		_ = syncWorkspace(workdir)
 
 		parsed := parseRefForTest(post.Data.ID)
-		posts, err := GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), parsed.repo, parsed.hash, parsed.branch)
+		posts, err := GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: parsed.repo, Hash: parsed.hash})
 		if err != nil {
 			t.Fatalf("GetEditHistoryPosts() error = %v", err)
 		}
@@ -3985,7 +3985,7 @@ func TestGetThread_withReplies(t *testing.T) {
 		ReplyToHash:     rootHash,
 		ReplyToBranch:   branch,
 	})
-	items, err := getThread(gitmsg.Workspace{}, repoURL, rootHash, branch)
+	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: rootHash})
 	if err != nil {
 		t.Fatalf("getThread error: %v", err)
 	}
@@ -4015,7 +4015,7 @@ func TestGetParentChain_withParent(t *testing.T) {
 		ReplyToHash:     parentHash,
 		ReplyToBranch:   branch,
 	})
-	parents, err := getParentChain(gitmsg.Workspace{}, repoURL, childHash, branch)
+	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: childHash})
 	if err != nil {
 		t.Fatalf("getParentChain error: %v", err)
 	}
@@ -4036,7 +4036,7 @@ func TestGetEditHistory_noEdits(t *testing.T) {
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	items, err := getEditHistory(gitmsg.Workspace{}, repoURL, hash, branch)
+	items, err := getEditHistory(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4055,7 +4055,7 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, repoURL, hash, branch)
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}

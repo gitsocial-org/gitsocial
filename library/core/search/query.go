@@ -189,7 +189,7 @@ func buildSelect(tables []extTable, hasInteractions bool) string {
 	       ` + sbomExpr + ` as item_sbom,
 	       ` + commentsExpr + ` as item_comments,
 	       ` + milestoneExpr + ` as item_milestone,
-	       EXISTS(SELECT 1 FROM core_commits_version cv WHERE cv.canonical_repo_url = r.repo_url AND cv.canonical_hash = r.hash AND cv.edit_repo_url != cv.canonical_repo_url AND NOT EXISTS (SELECT 1 FROM core_edit_acceptances d WHERE d.edit_repo_url = cv.edit_repo_url AND d.edit_hash = cv.edit_hash AND d.edit_branch = cv.edit_branch) AND NOT EXISTS (SELECT 1 FROM core_edit_declines dd WHERE dd.edit_repo_url = cv.edit_repo_url AND dd.edit_hash = cv.edit_hash AND dd.edit_branch = cv.edit_branch)) as has_proposed
+	       ` + cache.HasProposedColumn("r") + `
 	` + buildFrom(tables, hasInteractions)
 
 	return query

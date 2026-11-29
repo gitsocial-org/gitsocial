@@ -43,15 +43,14 @@ type Outcome struct {
 func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	workdir := ws.Dir
 	parsed := protocol.ParseRef(proposalRef)
-	if parsed.Value == "" || parsed.Branch == "" {
+	if !fullyQualified(parsed) {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
 	}
-	editRepo := protocol.NormalizeURL(parsed.Repository)
-	editHash, editBranch := parsed.Value, parsed.Branch
+	edit := protocol.CommitKey{RepoURL: protocol.NormalizeURL(parsed.Repository), Hash: parsed.Value}
 
 	// 1. Resolve canonical + authorize: the proposal must be a cross-repo edit
 	// whose canonical this workspace owns.
-	ver, err := cache.GetCanonical(editRepo, editHash, editBranch)
+	ver, err := cache.GetCanonical(edit)
 	if err != nil {
 		return result.Err[Outcome]("LOOKUP_FAILED", err.Error())
 	}
@@ -67,12 +66,13 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 
 	// 2. Refuse if the canonical has been retracted (S5).
-	if lv, lerr := cache.GetLatestVersion(ver.CanonicalRepoURL, ver.CanonicalHash, ver.CanonicalBranch); lerr == nil && lv.IsRetracted {
+	canonical := protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}
+	if lv, lerr := cache.GetLatestVersion(canonical); lerr == nil && lv.IsRetracted {
 		return result.Err[Outcome]("CANONICAL_RETRACTED", "the item has been retracted")
 	}
 
 	// 3. Read the proposal and its parent (the version it edited) to derive deltas.
-	proposalCommit, err := cache.GetCommit(editRepo, editHash, editBranch)
+	proposalCommit, err := cache.GetCommit(edit)
 	if err != nil {
 		return result.Err[Outcome]("LOOKUP_FAILED", "proposal: "+err.Error())
 	}
@@ -97,7 +97,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 	attribution := &protocol.Ref{
 		Ext:      pMsg.Header.Ext,
-		Ref:      protocol.CreateRef(protocol.RefTypeCommit, editHash, editRepo, editBranch),
+		Ref:      protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, proposalCommit.Branch),
 		V:        "0.1.0",
 		Author:   proposalCommit.AuthorName,
 		Email:    proposalCommit.AuthorEmail,
@@ -122,11 +122,18 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 
 	// The mirror is now the canonical's latest same-repo edit; record its coords.
 	if res.Success {
-		if lv, lverr := cache.GetLatestVersion(ver.CanonicalRepoURL, ver.CanonicalHash, ver.CanonicalBranch); lverr == nil && lv.HasEdits {
-			res.Data.MirrorRepoURL, res.Data.MirrorHash, res.Data.MirrorBranch = lv.RepoURL, lv.Hash, lv.Branch
+		if lv, lverr := cache.GetLatestVersion(canonical); lverr == nil && lv.HasEdits {
+			if mirror, ok, err := cache.LiveRow(lv.CommitKey); err == nil && ok {
+				res.Data.MirrorRepoURL, res.Data.MirrorHash, res.Data.MirrorBranch = mirror.RepoURL, mirror.Hash, mirror.Branch
+			}
 		}
 	}
 	return res
+}
+
+// fullyQualified reports whether a proposal ref names a commit with a repository or a branch; a branch text is not needed when the repository is there.
+func fullyQualified(p protocol.ParsedRef) bool {
+	return p.Value != "" && (p.Repository != "" || p.Branch != "")
 }
 
 // parentMessage returns the message of the version the proposal edited (its
@@ -139,18 +146,14 @@ func parentMessage(pMsg *protocol.Message, ver *cache.Version) *protocol.Message
 			if repo == "" {
 				repo = ver.CanonicalRepoURL
 			}
-			br := p.Branch
-			if br == "" {
-				br = ver.CanonicalBranch
-			}
-			if c, err := cache.GetCommit(repo, p.Value, br); err == nil {
+			if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: repo, Hash: p.Value}); err == nil {
 				if m := protocol.ParseMessage(c.Message); m != nil {
 					return m
 				}
 			}
 		}
 	}
-	if c, err := cache.GetCommit(ver.CanonicalRepoURL, ver.CanonicalHash, ver.CanonicalBranch); err == nil {
+	if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}); err == nil {
 		if m := protocol.ParseMessage(c.Message); m != nil {
 			return m
 		}

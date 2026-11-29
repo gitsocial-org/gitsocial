@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // setGitUser points the repo's committer identity at one address.
@@ -64,7 +65,7 @@ func TestTrailerProcessor_endToEnd(t *testing.T) {
 				t.Fatalf("ProcessCommits(fix) error = %v", err)
 			}
 
-			refs, err := cache.GetTrailerRefsTo(repoURL, issueHash)
+			refs, err := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: issueHash})
 			if err != nil {
 				t.Fatalf("GetTrailerRefsTo() error = %v", err)
 			}
@@ -147,7 +148,7 @@ func TestTrailerProcessor_skipsGitMsgCommits(t *testing.T) {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
 
-	refs, err := cache.GetTrailerRefsTo(repoURL, targetHash)
+	refs, err := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: targetHash})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}
@@ -267,7 +268,7 @@ func TestTrailerProvider_oneEntryPerTrailer(t *testing.T) {
 	if count != 1 {
 		t.Errorf("unread count = %d, want 1", count)
 	}
-	refs, err := cache.GetTrailerRefsTo(repoURL, "c0de00000001")
+	refs, err := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: "c0de00000001"})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}

@@ -100,7 +100,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 		}
 	}
 	prRef := protocol.ParseRef(created.Data.ID)
-	reviews := GetFeedbackForPR(gitmsg.Workspace{}, prRef.Repository, prRef.Value, prRef.Branch)
+	reviews := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: prRef.Repository, Hash: prRef.Value})
 	if !reviews.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", reviews.Error.Message)
 	}
@@ -372,7 +372,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -392,7 +392,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitError", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", "nonexistenthash", "gitmsg/review")
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "nonexistenthash"}, Branch: "gitmsg/review"})
 		if err == nil {
 			t.Error("should fail with invalid hash")
 		}
@@ -406,7 +406,7 @@ func TestPROperations(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
+		err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
 		if err != nil {
 			t.Fatalf("cacheReviewFromCommit() error = %v", err)
 		}
@@ -477,7 +477,7 @@ func TestCacheReviewFromCommit_cacheError(t *testing.T) {
 		cache.Open(testCacheDir)
 	})
 
-	err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", hash, "gitmsg/review")
+	err = cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: hash}, Branch: "gitmsg/review"})
 	if err == nil {
 		t.Error("should fail with cache not open")
 	}
@@ -551,7 +551,7 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("CacheReviewFromCommit_gitGetCommitError", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), "https://github.com/test/repo", "abc123456789", "gitmsg/review")
+		err := cacheReviewFromCommit(gitmsg.ReadWorkspace(dir), cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "abc123456789"}, Branch: "gitmsg/review"})
 		if err == nil {
 			t.Error("should fail when workdir is not a git repo")
 		}
@@ -1028,7 +1028,7 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 		t.Fatalf("MergePR() failed: %s", merged.Error.Message)
 	}
 	ref := protocol.ParseRef(prID)
-	atMerge, err := GetStateChangeInfo(gitmsg.ResolveRepoURL(dir), ref.Value, ref.Branch, PRStateMerged)
+	atMerge, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ResolveRepoURL(dir), Hash: ref.Value}, PRStateMerged)
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() after the merge: %v", err)
 	}
@@ -1044,7 +1044,7 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 	if edited.Data.MergeBase == "" || edited.Data.MergeHead == "" {
 		t.Errorf("after the edit: merge-base %q, merge-head %q, want the merge record", edited.Data.MergeBase, edited.Data.MergeHead)
 	}
-	info, err := GetStateChangeInfo(gitmsg.ResolveRepoURL(dir), ref.Value, ref.Branch, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ResolveRepoURL(dir), Hash: ref.Value}, PRStateMerged)
 	if err != nil || info.MergeBase != edited.Data.MergeBase || info.MergeHead != edited.Data.MergeHead {
 		t.Errorf("GetStateChangeInfo() = %+v, %v, want the same merge record", info, err)
 	}

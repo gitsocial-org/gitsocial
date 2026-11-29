@@ -11,11 +11,11 @@ import (
 )
 
 // InsertLinks writes link rows for an issue, replacing any existing links.
-func InsertLinks(repoURL, hash, branch string, blocks, blockedBy, related []protocol.ResolvedRef) error {
+func InsertLinks(from cache.RowKey, blocks, blockedBy, related []protocol.ResolvedRef) error {
 	return cache.ExecLocked(func(db *sql.DB) error {
 		// Delete existing links from this issue
 		if _, err := db.Exec(`DELETE FROM pm_links WHERE from_repo_url = ? AND from_hash = ? AND from_branch = ?`,
-			repoURL, hash, branch); err != nil {
+			from.RepoURL, from.Hash, from.Branch); err != nil {
 			return err
 		}
 		stmt, err := db.Prepare(`INSERT OR IGNORE INTO pm_links (from_repo_url, from_hash, from_branch, to_repo_url, to_hash, to_branch, link_type) VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -24,17 +24,17 @@ func InsertLinks(repoURL, hash, branch string, blocks, blockedBy, related []prot
 		}
 		defer stmt.Close()
 		for _, ref := range blocks {
-			if _, err := stmt.Exec(repoURL, hash, branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeBlocks)); err != nil {
+			if _, err := stmt.Exec(from.RepoURL, from.Hash, from.Branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeBlocks)); err != nil {
 				return err
 			}
 		}
 		for _, ref := range blockedBy {
-			if _, err := stmt.Exec(repoURL, hash, branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeBlockedBy)); err != nil {
+			if _, err := stmt.Exec(from.RepoURL, from.Hash, from.Branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeBlockedBy)); err != nil {
 				return err
 			}
 		}
 		for _, ref := range related {
-			if _, err := stmt.Exec(repoURL, hash, branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeRelated)); err != nil {
+			if _, err := stmt.Exec(from.RepoURL, from.Hash, from.Branch, ref.RepoURL, ref.Hash, ref.Branch, string(LinkTypeRelated)); err != nil {
 				return err
 			}
 		}
@@ -42,15 +42,25 @@ func InsertLinks(repoURL, hash, branch string, blocks, blockedBy, related []prot
 	})
 }
 
-// GetLinks returns the links the latest version of an issue declares, with the issue as their source (forward lookup).
-func GetLinks(repoURL, hash, branch string) ([]Link, error) {
-	latest, err := cache.GetLatestVersion(repoURL, hash, branch)
+// GetLinks returns the links that the live row of the latest version of an issue declares, with the live row of the issue as their source (forward lookup).
+func GetLinks(key protocol.CommitKey) ([]Link, error) {
+	issue, ok, err := cache.LiveRow(key)
+	if err != nil || !ok {
+		return nil, err
+	}
+	latest, err := cache.GetLatestVersion(key)
 	if err != nil {
-		return nil, fmt.Errorf("resolve latest version of %s: %w", hash, err)
+		return nil, fmt.Errorf("resolve latest version of %s: %w", key.Hash, err)
+	}
+	source := issue
+	if latest.CommitKey != key {
+		if source, ok, err = cache.LiveRow(latest.CommitKey); err != nil || !ok {
+			return nil, err
+		}
 	}
 	links, err := cache.QueryLocked(func(db *sql.DB) ([]Link, error) {
 		rows, err := db.Query(`SELECT from_repo_url, from_hash, from_branch, to_repo_url, to_hash, to_branch, link_type FROM pm_links WHERE from_repo_url = ? AND from_hash = ? AND from_branch = ?`,
-			latest.RepoURL, latest.Hash, latest.Branch)
+			source.RepoURL, source.Hash, source.Branch)
 		if err != nil {
 			return nil, err
 		}
@@ -61,19 +71,19 @@ func GetLinks(repoURL, hash, branch string) ([]Link, error) {
 		return nil, err
 	}
 	for i := range links {
-		links[i].From = protocol.ResolvedRef{RepoURL: repoURL, Hash: hash, Branch: branch}
+		links[i].From = issue
 	}
 	return links, nil
 }
 
 // GetLinksTo returns the links to an issue from the latest version of each source that is not stale, with the canonical issue as their source (reverse lookup); a link names its target by repository and hash, and the branch after @ is not read (resolve.Links).
-func GetLinksTo(repoURL, hash string) ([]Link, error) {
+func GetLinksTo(target protocol.CommitKey) ([]Link, error) {
 	links, err := cache.QueryLocked(func(db *sql.DB) ([]Link, error) {
 		rows, err := db.Query(`SELECT l.from_repo_url, l.from_hash, l.from_branch, l.to_repo_url, l.to_hash, l.to_branch, l.link_type
 			FROM pm_links l
 			LEFT JOIN core_commits c ON c.repo_url = l.from_repo_url AND c.hash = l.from_hash AND c.branch = l.from_branch
 			WHERE l.to_repo_url = ? AND l.to_hash = ? AND c.stale_since IS NULL`,
-			repoURL, hash)
+			target.RepoURL, target.Hash)
 		if err != nil {
 			return nil, err
 		}
@@ -97,20 +107,29 @@ func GetLinksTo(repoURL, hash string) ([]Link, error) {
 	return current, nil
 }
 
-// currentSource returns the canonical issue of a link source, and false when the source is not the latest version of that issue.
-func currentSource(from protocol.ResolvedRef) (protocol.ResolvedRef, bool, error) {
-	repoURL, hash, branch, err := cache.ResolveToCanonical(from.RepoURL, from.Hash, from.Branch)
+// currentSource returns the live row of the canonical issue of a link source, and false when the source is not the latest version of that issue.
+func currentSource(from cache.RowKey) (cache.RowKey, bool, error) {
+	var none cache.RowKey
+	canonical, err := cache.ResolveToCanonical(from.CommitKey)
 	if err != nil {
-		return protocol.ResolvedRef{}, false, fmt.Errorf("resolve canonical of %s: %w", from.Hash, err)
+		return none, false, fmt.Errorf("resolve canonical of %s: %w", from.Hash, err)
 	}
-	latest, err := cache.GetLatestVersion(repoURL, hash, branch)
+	latest, err := cache.GetLatestVersion(canonical)
 	if err != nil {
-		return protocol.ResolvedRef{}, false, fmt.Errorf("resolve latest version of %s: %w", hash, err)
+		return none, false, fmt.Errorf("resolve latest version of %s: %w", canonical.Hash, err)
 	}
-	if latest.RepoURL != from.RepoURL || latest.Hash != from.Hash {
-		return protocol.ResolvedRef{}, false, nil
+	if latest.CommitKey != from.CommitKey {
+		return none, false, nil
 	}
-	return protocol.ResolvedRef{RepoURL: repoURL, Hash: hash, Branch: branch}, true, nil
+	if canonical == from.CommitKey {
+		return from, true, nil
+	}
+	return cache.LiveRow(canonical)
+}
+
+// linkSource returns the source row of a link as a reference.
+func linkSource(l Link) protocol.ResolvedRef {
+	return protocol.ResolvedRef{RepoURL: l.From.RepoURL, Hash: l.From.Hash, Branch: l.From.Branch}
 }
 
 // scanLinks reads issue link rows into links.

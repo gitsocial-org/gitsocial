@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -50,7 +51,7 @@ func GetStack(prRef string) Result[[]StackEntry] {
 
 	current := root
 	for {
-		dependents := getDependents(extractRefHash(current.ID))
+		dependents := getDependents(protocol.CommitKey{RepoURL: current.Repository, Hash: protocol.RefHash(current.ID)})
 		var next *PullRequest
 		for _, dep := range dependents {
 			if !visited[dep.ID] {
@@ -126,7 +127,7 @@ func RebaseStack(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 	current := start
 	visited := map[string]bool{current.ID: true}
 	for {
-		dependents := getDependents(extractRefHash(current.ID))
+		dependents := getDependents(protocol.CommitKey{RepoURL: current.Repository, Hash: protocol.RefHash(current.ID)})
 		var next *PullRequest
 		for _, dep := range dependents {
 			if !visited[dep.ID] && dep.State == PRStateOpen {
@@ -193,11 +194,12 @@ func qualifyRefWithRepo(ref, defaultRepo string) string {
 	return protocol.CreateRef(parsed.Type, parsed.Value, defaultRepo, parsed.Branch)
 }
 
-// getDependents finds the pull requests whose depends-on names the given hash.
-func getDependents(hash string) []PullRequest {
-	if hash == "" {
+// getDependents finds the pull requests whose depends-on names the given pull request by repository and hash, each reference read in the repository of its row.
+func getDependents(target protocol.CommitKey) []PullRequest {
+	if len(target.Hash) < 12 {
 		return nil
 	}
+	hash := target.Hash[:12]
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
 		query := baseSelectFromView + `
 			WHERE v.type = 'pull-request'
@@ -222,25 +224,42 @@ func getDependents(hash string) []PullRequest {
 		return nil
 	}
 	// A copy and the original it adopts both carry the depends-on, so the original collapses into its copy.
-	adopted := map[string]bool{}
+	adopted := map[protocol.CommitKey]bool{}
 	for _, item := range items {
 		if ref := protocol.ParseRef(item.Adopts); ref.Type == protocol.RefTypeCommit && ref.Value != "" {
-			adopted[adoptedPRKey(ref.Repository, ref.Value)] = true
+			adopted[adoptedPRKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value})] = true
 		}
 	}
 	prs := make([]PullRequest, 0, len(items))
 	for _, item := range items {
-		if adopted[adoptedPRKey(item.RepoURL, item.Hash)] {
+		if adopted[adoptedPRKey(rowKeyOf(item).CommitKey)] {
 			continue
 		}
-		pr := ReviewItemToPullRequest(item)
-		// The LIKE match is broad, so each candidate is checked against the parsed refs.
-		for _, dep := range pr.DependsOn {
-			if strings.Contains(dep, hash) {
-				prs = append(prs, pr)
-				break
-			}
+		// The LIKE match is broad, so each candidate is checked against the commit keys of its depends-on.
+		if dependsOnTarget(item, protocol.CommitKey{RepoURL: protocol.NormalizeURL(target.RepoURL), Hash: hash}) {
+			prs = append(prs, ReviewItemToPullRequest(item))
 		}
 	}
 	return prs
+}
+
+// dependsOnTarget reports whether a depends-on of a pull request row names the target, by the reference rule of resolve.RefTargets in the repository of the row; a copy reads a relative reference also in the repository of the original that it adopts, whose text it carries.
+func dependsOnTarget(item ReviewItem, target protocol.CommitKey) bool {
+	repos := []string{item.RepoURL}
+	if adopts := protocol.ParseRef(item.Adopts); adopts.Type == protocol.RefTypeCommit && adopts.Repository != "" {
+		repos = append(repos, adopts.Repository)
+	}
+	for _, repo := range repos {
+		for _, key := range resolve.RefTargets(item.DependsOn, repo) {
+			dep := protocol.CommitKey{RepoURL: protocol.NormalizeURL(repo), Hash: key}
+			if strings.Contains(key, "#") {
+				named := protocol.ParseRef(key).Repository
+				dep = protocol.CommitKey{RepoURL: protocol.NormalizeURL(named), Hash: resolve.RefTarget(key, named)}
+			}
+			if dep == target {
+				return true
+			}
+		}
+	}
+	return false
 }

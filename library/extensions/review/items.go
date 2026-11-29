@@ -62,6 +62,11 @@ type ReviewItem struct {
 	MergeHead  string
 }
 
+// rowKeyOf returns the key of the cache row that a review item was read from or is written to.
+func rowKeyOf(item ReviewItem) cache.RowKey {
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, Branch: item.Branch}
+}
+
 const reviewExtColumns = `v.type, v.state, v.draft, v.base, v.base_tip, v.head, v.head_tip, v.depends_on, v.closes, v.reviewers,
        v.pull_request_repo_url, v.pull_request_hash, v.pull_request_branch,
        v.commit_ref, v.file, v.old_line, v.new_line, v.old_line_end, v.new_line_end,
@@ -131,7 +136,7 @@ func insertReviewItems(items []ReviewItem) error {
 				return err
 			}
 			if err := cache.RebuildCSVLinkingTable(tx, "review_reviewers", "email",
-				item.RepoURL, item.Hash, item.Branch, item.Reviewers); err != nil {
+				rowKeyOf(item), item.Reviewers); err != nil {
 				return err
 			}
 		}
@@ -139,13 +144,14 @@ func insertReviewItems(items []ReviewItem) error {
 	})
 }
 
-// GetReviewItem retrieves a single review item by its composite key.
-func GetReviewItem(repoURL, hash, branch string) (*ReviewItem, error) {
+// GetReviewItem returns an item by its repository and hash, the live row first, then a virtual row, then a stale row.
+func GetReviewItem(key protocol.CommitKey) (*ReviewItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*ReviewItem, error) {
 		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		row := db.QueryRow(query, repoURL, hash, branch)
+			WHERE v.repo_url = ? AND v.hash = ?
+			  AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
+		row := db.QueryRow(query, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -163,7 +169,7 @@ func GetReviewItemByRef(refStr string, defaultRepoURL string) (*ReviewItem, erro
 	if parsed.Branch == "" || repoURL == "" {
 		return findByHash(parsed.Repository, parsed.Value)
 	}
-	return GetReviewItem(repoURL, parsed.Value, parsed.Branch)
+	return GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: parsed.Value})
 }
 
 // findByHash resolves a full or short commit hash to one review item, its live row first, refusing an ambiguous prefix.
@@ -512,14 +518,14 @@ func TargetsRepository(base, prRepo, repoURL string) bool {
 }
 
 // GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback: of the rows of one hash, the first that resolve.CanReview admits for the trusted repositories, else the first.
-func GetFeedbackForPR(ws gitmsg.Workspace, prRepoURL, prHash, prBranch string) Result[[]Feedback] {
-	return feedbackForPR(ws, prRepoURL, prHash, prBranch, prRepoURL)
+func GetFeedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey) Result[[]Feedback] {
+	return feedbackForPR(ws, pr, pr.RepoURL)
 }
 
 // feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
-func feedbackForPR(ws gitmsg.Workspace, prRepoURL, prHash, prBranch, reviewRepo string) Result[[]Feedback] {
+func feedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey, reviewRepo string) Result[[]Feedback] {
 	trusted := append([]string{ws.RepoURL}, ws.Forks...)
-	targets, err := pullRequestTargets([]PRKey{{RepoURL: prRepoURL, Hash: prHash, Branch: prBranch}})
+	targets, err := pullRequestTargets([]PRKey{{CommitKey: pr}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())
 	}
@@ -572,10 +578,10 @@ func feedbackCondition(targets []prTarget) (string, []interface{}) {
 	return "(" + strings.Join(conds, " OR ") + ")", args
 }
 
-// targetOf returns the pull request that a feedback row names among the targets, "" for none.
-func targetOf(targets []prTarget, hash, prRepo, repo string) string {
+// targetOf returns the pull request that the pull-request key of a feedback row of repo names among the targets, "" for none.
+func targetOf(targets []prTarget, named protocol.CommitKey, repo string) string {
 	for _, t := range targets {
-		if t.hash == hash && (prRepo == repo || prRepo == t.repo) {
+		if t.hash == named.Hash && (named.RepoURL == repo || named.RepoURL == t.repo) {
 			return t.pr
 		}
 	}
@@ -634,8 +640,8 @@ type StateChangeInfo struct {
 	MergeHead   string
 }
 
-// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it.
-func GetStateChangeInfo(repoURL, hash, branch string, state PRState) (*StateChangeInfo, error) {
+// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it, then the higher hash and the branch name.
+func GetStateChangeInfo(pr protocol.CommitKey, state PRState) (*StateChangeInfo, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*StateChangeInfo, error) {
 		var name, email, ts, message string
 		err := db.QueryRow(`
@@ -645,9 +651,9 @@ func GetStateChangeInfo(repoURL, hash, branch string, state PRState) (*StateChan
 			JOIN review_items ri ON v.edit_repo_url = ri.repo_url AND v.edit_hash = ri.hash AND v.edit_branch = ri.branch
 			WHERE v.canonical_repo_url = ? AND v.canonical_hash = ?
 			AND ri.state = ?
-			ORDER BY `+cache.LiveFirstOrder("c")+`, COALESCE(c.action = ri.state, 0) DESC, c.timestamp DESC, c.branch = ? DESC
+			ORDER BY `+cache.LiveFirstOrder("c")+`, COALESCE(c.action = ri.state, 0) DESC, c.timestamp DESC, c.hash DESC, c.branch
 			LIMIT 1`,
-			repoURL, hash, string(state), branch,
+			pr.RepoURL, pr.Hash, string(state),
 		).Scan(&name, &email, &ts, &message)
 		if err != nil {
 			return nil, err

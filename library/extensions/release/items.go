@@ -42,6 +42,11 @@ type ReleaseItem struct {
 	Comments int
 }
 
+// rowKeyOf returns the key of the cache row that a release item was read from or is written to.
+func rowKeyOf(item ReleaseItem) cache.RowKey {
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, Branch: item.Branch}
+}
+
 var baseSelectFromView = cache.ResolvedSelect("release_items_resolved", `v.tag, v.version, v.prerelease, v.artifacts, v.artifact_url,
        v.checksums, v.signed_by, v.sbom, v.labels`)
 
@@ -77,13 +82,14 @@ func InsertReleaseItem(item ReleaseItem) error {
 	})
 }
 
-// GetReleaseItem retrieves a single release item by its composite key.
-func GetReleaseItem(repoURL, hash, branch string) (*ReleaseItem, error) {
+// GetReleaseItem returns an item by its repository and hash, the live row first, then a virtual row, then a stale row.
+func GetReleaseItem(key protocol.CommitKey) (*ReleaseItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
 		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		row := db.QueryRow(query, repoURL, hash, branch)
+			WHERE v.repo_url = ? AND v.hash = ?
+			  AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
+		row := db.QueryRow(query, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -94,7 +100,7 @@ func GetReleaseItemByRef(refStr string, defaultRepoURL string) (*ReleaseItem, er
 		return nil, sql.ErrNoRows
 	}
 	if !strings.Contains(refStr, "#") && !strings.Contains(refStr, "://") {
-		if item, err := GetReleaseItem(defaultRepoURL, refStr, ReleaseBranch); err == nil {
+		if item, err := GetReleaseItem(protocol.CommitKey{RepoURL: defaultRepoURL, Hash: refStr}); err == nil {
 			return item, nil
 		}
 		return GetReleaseItemByHashPrefix(refStr)
@@ -103,7 +109,7 @@ func GetReleaseItemByRef(refStr string, defaultRepoURL string) (*ReleaseItem, er
 	if ref.Hash == "" {
 		return nil, sql.ErrNoRows
 	}
-	return GetReleaseItem(ref.RepoURL, ref.Hash, ref.Branch)
+	return GetReleaseItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash})
 }
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.

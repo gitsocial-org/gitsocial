@@ -60,7 +60,7 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	if got, err := GetPMItemByRef(original.ID, gitmsg.ResolveRepoURL(workdir)); err != nil || got.RepoURL != original.Repository {
 		t.Errorf("a lookup by the fork ref must still reach the fork original, got %+v, %v", got, err)
 	}
-	forkItem, err := GetPMItem(original.Repository, protocol.ParseRef(original.ID).Value, original.Branch)
+	forkItem, err := GetPMItem(protocol.CommitKey{RepoURL: original.Repository, Hash: protocol.ParseRef(original.ID).Value})
 	if err != nil || forkItem.State != string(StateOpen) {
 		t.Errorf("the fork's original must stay open, got %+v, %v", forkItem, err)
 	}
@@ -144,7 +144,7 @@ func TestRetractIssue_AdoptedForkRefStaysProposal(t *testing.T) {
 	if msg := headerOfLatest(t, workdir); msg.Header.Fields["edits"] != original.ID {
 		t.Errorf("retraction edits %q, want a proposal to %s", msg.Header.Fields["edits"], original.ID)
 	}
-	if retracted, err := IsItemRetracted(copied.Data.Repository, protocol.ParseRef(copied.Data.ID).Value, copied.Data.Branch); err != nil || retracted {
+	if retracted, err := IsItemRetracted(protocol.CommitKey{RepoURL: copied.Data.Repository, Hash: protocol.ParseRef(copied.Data.ID).Value}); err != nil || retracted {
 		t.Errorf("the adopted copy must survive a retraction of the fork original, retracted=%v err=%v", retracted, err)
 	}
 }

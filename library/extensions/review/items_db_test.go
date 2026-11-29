@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestInsertReviewItem(t *testing.T) {
@@ -57,7 +58,7 @@ func TestInsertReviewItem_upsert(t *testing.T) {
 
 func TestGetReviewItem_notFound(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetReviewItem(reviewTestRepoURL, "nonexistent12", reviewTestBranch)
+	_, err := GetReviewItem(protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: "nonexistent12"})
 	if err == nil {
 		t.Error("GetReviewItem() should return error for non-existent item")
 	}
@@ -411,7 +412,7 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 		ReviewStateField: "approved",
 	})
 
-	result := GetFeedbackForPR(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch)
+	result := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash})
 	if !result.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", result.Error.Message)
 	}
@@ -448,7 +449,7 @@ func TestGetStateChangeInfo(t *testing.T) {
 	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"})
 	cache.InsertVersion(repoURL, editHash, reviewTestBranch, repoURL, canonHash, reviewTestBranch, false)
 
-	info, err := GetStateChangeInfo(repoURL, canonHash, reviewTestBranch, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: canonHash}, PRStateMerged)
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() error = %v", err)
 	}
@@ -465,7 +466,7 @@ func TestGetStateChangeInfo(t *testing.T) {
 
 func TestGetStateChangeInfo_notFound(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetStateChangeInfo(reviewTestRepoURL, "nonexistent12", reviewTestBranch, PRStateMerged)
+	_, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: "nonexistent12"}, PRStateMerged)
 	if err == nil {
 		t.Error("GetStateChangeInfo() should return error when not found")
 	}
@@ -539,7 +540,7 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 func TestGetFeedbackForPR_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetFeedbackForPR(gitmsg.Workspace{}, "", "", "")
+	res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: "", Hash: ""})
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -655,7 +656,7 @@ func TestGetPRVersions_movedCanonical(t *testing.T) {
 	if res.Data[0].Branch != "main" || res.Data[1].Branch != "main" {
 		t.Errorf("version branches = %s, %s, want the live rows under main", res.Data[0].Branch, res.Data[1].Branch)
 	}
-	info, err := GetStateChangeInfo(repoURL, prHash, "main", PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, PRStateMerged)
 	if err != nil || info.AuthorEmail != "b@test.com" {
 		t.Errorf("GetStateChangeInfo() = %+v (%v), want the merge by the editor", info, err)
 	}
@@ -689,7 +690,7 @@ func TestGetStateChangeInfo_liveFirst(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	info, err := GetStateChangeInfo(repoURL, prHash, reviewTestBranch, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: prHash}, PRStateMerged)
 	if err != nil || info.AuthorEmail != "live@test.com" {
 		t.Errorf("GetStateChangeInfo() = %+v (%v), want the merge on the live row", info, err)
 	}
@@ -794,7 +795,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	if err != nil || storedState.Valid {
 		t.Fatalf("stored feedback state = %+v, %v, want NULL", storedState, err)
 	}
-	if item, err := GetReviewItem(repoURL, fbHash, reviewTestBranch); err != nil || item.State != "" {
+	if item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: fbHash}); err != nil || item.State != "" {
 		t.Errorf("GetReviewItem(feedback) = %+v, %v, want a row with an empty state", item, err)
 	}
 	if _, err := GetReviewItemByRef("#commit:"+fbHash, ""); err != nil {
@@ -812,7 +813,7 @@ func TestReviewState_nullScans(t *testing.T) {
 	if res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: []string{"https://github.com/fork/null-state"}}, reviewTestBranch, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the pull request", res)
 	}
-	if res := GetFeedbackForPR(gitmsg.Workspace{}, repoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback", res)
 	}
 	if notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: "owner@test.com"}, false); err != nil || len(notifs) != 1 {

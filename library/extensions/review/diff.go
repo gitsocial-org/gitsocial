@@ -351,7 +351,7 @@ func missingTipError(dirs []string, pr *PullRequest) string {
 func resolveMergedDiff(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest) {
 	workdir := ws.Dir
 	hash := protocol.ParseRef(pr.ID).Value
-	info, err := GetStateChangeInfo(pr.Repository, hash, pr.Branch, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, PRStateMerged)
 	if err != nil {
 		log.Debug("GetStateChangeInfo failed for merged PR", "hash", hash, "error", err)
 		return

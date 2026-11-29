@@ -215,7 +215,7 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 		card.Header.IsOwnRepo = true
 	}
 	if rel.Repository != "" && relEmail != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(rel.Repository, protocol.ParseRef(rel.ID).Value, relEmail)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}, relEmail)
 	}
 	return card
 }

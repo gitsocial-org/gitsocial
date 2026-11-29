@@ -2307,12 +2307,9 @@ func editNavTarget(editID string) tuicore.Location {
 	if parsed.Value == "" {
 		return tuicore.LocDetail(editID)
 	}
-	canonRepo, canonHash, canonBranch, err := cache.ResolveToCanonical(parsed.Repository, parsed.Value, parsed.Branch)
-	if err != nil {
-		return tuicore.LocDetail(editID)
-	}
-	canonRef := protocol.CreateRef(protocol.RefTypeCommit, canonHash, canonRepo, canonBranch)
-	commit, err := cache.GetCommit(canonRepo, canonHash, canonBranch)
+	canonRef := cache.ResolveRefToCanonical(editID)
+	canon := protocol.ParseRef(canonRef)
+	commit, err := cache.GetCommit(protocol.CommitKey{RepoURL: canon.Repository, Hash: canon.Value})
 	if err != nil {
 		return tuicore.LocDetail(canonRef)
 	}

@@ -78,11 +78,11 @@ func shownParents(posts []Post, parents map[string]string) {
 }
 
 // readEqualCounts reads the counts of each item from social_interactions.
-func readEqualCounts(t *testing.T, repo string, hashes, branches []string) map[string]resolve.Counts {
+func readEqualCounts(t *testing.T, repo string, hashes []string) map[string]resolve.Counts {
 	t.Helper()
 	out := map[string]resolve.Counts{}
-	for i, hash := range hashes {
-		counts, err := RefreshInteractionCounts(repo, hash, branches[i])
+	for _, hash := range hashes {
+		counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: hash})
 		if err != nil {
 			t.Fatalf("RefreshInteractionCounts(%s) error = %v", hash, err)
 		}
@@ -99,7 +99,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 	s := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Thread: map[string][]string{}}
 	for i, hash := range hashes {
 		root := protocol.CreateRef(protocol.RefTypeCommit, hash, repo, branches[i])
-		posts, err := GetComments(repo, hash, root)
+		posts, err := GetComments(protocol.CommitKey{RepoURL: repo, Hash: hash}, root)
 		if err != nil {
 			t.Fatalf("GetComments(%s) error = %v", hash, err)
 		}
@@ -131,7 +131,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 			}
 		}
 	}
-	s.Counts = readEqualCounts(t, repo, hashes, branches)
+	s.Counts = readEqualCounts(t, repo, hashes)
 	items, err := getTimeline(gitmsg.Workspace{RepoURL: repo}, nil, repo, 0, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
@@ -224,7 +224,7 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 				if _, err := cache.ReconcileVersions(); err != nil {
 					t.Fatalf("ReconcileVersions() error = %v", err)
 				}
-				if got := readEqualCounts(t, repo, hashes, itemBranches); !incrementalDiffers[c.Name+"/"+order] && fmt.Sprint(got) != fmt.Sprint(want.Counts) {
+				if got := readEqualCounts(t, repo, hashes); !incrementalDiffers[c.Name+"/"+order] && fmt.Sprint(got) != fmt.Sprint(want.Counts) {
 					t.Errorf("\nincremental counts %v\nresolve            %v", got, want.Counts)
 				}
 				if err := RecountAllInteractions(); err != nil {

@@ -10,7 +10,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -518,10 +517,10 @@ func handleCommentCreated(msg commentCreatedMsg, ctx tuicore.AppContext) (bool, 
 		},
 	}
 	if msg.Post.OriginalPostID != "" {
-		cmds = append(cmds, refreshInteractionCounts(ctx.Workdir(), msg.Post.OriginalPostID))
+		cmds = append(cmds, refreshInteractionCounts(msg.Post.OriginalPostID))
 	}
 	if msg.Post.ParentCommentID != "" && msg.Post.ParentCommentID != msg.Post.OriginalPostID {
-		cmds = append(cmds, refreshInteractionCounts(ctx.Workdir(), msg.Post.ParentCommentID))
+		cmds = append(cmds, refreshInteractionCounts(msg.Post.ParentCommentID))
 	}
 	return true, tea.Batch(cmds...)
 }
@@ -609,7 +608,7 @@ func handleInteractionCountsRefreshed(msg tuicore.InteractionCountsRefreshedMsg,
 }
 
 // refreshInteractionCounts recounts a post's comments, reposts and quotes in the background.
-func refreshInteractionCounts(workdir, postID string) tea.Cmd {
+func refreshInteractionCounts(postID string) tea.Cmd {
 	return func() tea.Msg {
 		parsed := protocol.ParseRef(postID)
 		if parsed.Value == "" {
@@ -618,11 +617,7 @@ func refreshInteractionCounts(workdir, postID string) tea.Cmd {
 				Err:    fmt.Errorf("invalid ref: %s", postID),
 			}
 		}
-		branch := parsed.Branch
-		if branch == "" {
-			branch = gitmsg.GetExtBranch(workdir, "social")
-		}
-		counts, err := social.RefreshInteractionCounts(parsed.Repository, parsed.Value, branch)
+		counts, err := social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 		return tuicore.InteractionCountsRefreshedMsg{
 			PostID:   postID,
 			Comments: counts.Comments,

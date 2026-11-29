@@ -58,6 +58,11 @@ type PMItem struct {
 	AdoptedRefs []protocol.Ref
 }
 
+// rowKeyOf returns the key of the cache row that a PM item was read from or is written to.
+func rowKeyOf(item PMItem) cache.RowKey {
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, Branch: item.Branch}
+}
+
 var baseSelectFromView = cache.ResolvedSelect("pm_items_resolved", `v.type, v.state,
        v.assignees, v.due, v.start_date, v.end_date,
        v.milestone_repo_url, v.milestone_hash, v.milestone_branch,
@@ -110,7 +115,7 @@ func InsertPMItem(item PMItem) error {
 			return err
 		}
 		if err := cache.RebuildCSVLinkingTable(tx, "pm_assignees", "email",
-			item.RepoURL, item.Hash, item.Branch, item.Assignees); err != nil {
+			rowKeyOf(item), item.Assignees); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -168,7 +173,7 @@ func InsertPMItems(items []PMItem) error {
 				return err
 			}
 			if err := cache.RebuildCSVLinkingTable(tx, "pm_assignees", "email",
-				item.RepoURL, item.Hash, item.Branch, item.Assignees); err != nil {
+				rowKeyOf(item), item.Assignees); err != nil {
 				return err
 			}
 		}
@@ -176,18 +181,19 @@ func InsertPMItems(items []PMItem) error {
 	})
 }
 
-// IsItemRetracted reports whether the canonical PM item at this composite
-// key has a retraction edit recorded. Bypasses the resolved view's
+// IsItemRetracted reports whether the canonical PM item of this repository
+// and hash has a retraction edit recorded, read from its live row first. Bypasses the resolved view's
 // is_retracted filter so callers (e.g., CloseIssue from auto-close) can
 // distinguish "issue retracted" from "issue not found" — both look the
 // same to GetPMItem.
-func IsItemRetracted(repoURL, hash, branch string) (bool, error) {
+func IsItemRetracted(key protocol.CommitKey) (bool, error) {
 	return cache.QueryLocked(func(db *sql.DB) (bool, error) {
 		var isRetracted int
 		err := db.QueryRow(`
-			SELECT is_retracted FROM core_commits
-			WHERE repo_url = ? AND hash = ? AND branch = ?`,
-			repoURL, hash, branch).Scan(&isRetracted)
+			SELECT c.is_retracted FROM core_commits c
+			WHERE c.repo_url = ? AND c.hash = ?
+			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch LIMIT 1`,
+			key.RepoURL, key.Hash).Scan(&isRetracted)
 		if err != nil {
 			return false, err
 		}
@@ -195,13 +201,14 @@ func IsItemRetracted(repoURL, hash, branch string) (bool, error) {
 	})
 }
 
-// GetPMItem retrieves a single PM item by its composite key.
-func GetPMItem(repoURL, hash, branch string) (*PMItem, error) {
+// GetPMItem returns an item by its repository and hash, the live row first, then a virtual row, then a stale row.
+func GetPMItem(key protocol.CommitKey) (*PMItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*PMItem, error) {
 		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		row := db.QueryRow(query, repoURL, hash, branch)
+			WHERE v.repo_url = ? AND v.hash = ?
+			  AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
+		row := db.QueryRow(query, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -212,7 +219,7 @@ func GetPMItemByRef(refStr string, defaultRepoURL string) (*PMItem, error) {
 		return nil, sql.ErrNoRows
 	}
 	if !strings.Contains(refStr, "#") && !strings.Contains(refStr, "://") {
-		if item, err := GetPMItem(defaultRepoURL, refStr, PMBranch); err == nil {
+		if item, err := GetPMItem(protocol.CommitKey{RepoURL: defaultRepoURL, Hash: refStr}); err == nil {
 			return item, nil
 		}
 		return GetPMItemByHashPrefix(refStr, "")
@@ -221,7 +228,7 @@ func GetPMItemByRef(refStr string, defaultRepoURL string) (*PMItem, error) {
 	if ref.Hash == "" {
 		return nil, sql.ErrNoRows
 	}
-	return GetPMItem(ref.RepoURL, ref.Hash, ref.Branch)
+	return GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash})
 }
 
 // GetPMItemByHashPrefix finds a PM item by hash prefix and type (empty for any), its live row first, refusing a prefix that several items share.
@@ -550,7 +557,7 @@ func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 	seen := make(map[string]bool, len(items))
 	issues := make([]Issue, 0, len(items))
 	for _, item := range items {
-		if item.RepoURL != workspaceURL && (inWorkspace[item.Hash] || adopted[adoptedKey(item.RepoURL, item.Hash)]) {
+		if item.RepoURL != workspaceURL && (inWorkspace[item.Hash] || adopted[adoptedKey(rowKeyOf(item).CommitKey)]) {
 			continue
 		}
 		if seen[item.Hash] {
@@ -598,7 +605,7 @@ func GetMilestones(repoURL, branch string, states []string, cursor string, limit
 	milestones := make([]Milestone, len(items))
 	for i, item := range items {
 		milestones[i] = PMItemToMilestone(item)
-		milestones[i].IssueCount, milestones[i].ClosedCount = progressOf(progress, item.RepoURL, item.Hash)
+		milestones[i].IssueCount, milestones[i].ClosedCount = progressOf(progress, rowKeyOf(item).CommitKey)
 	}
 	return result.Ok(milestones)
 }
@@ -623,22 +630,22 @@ func GetSprints(repoURL, branch string, states []string, cursor string, limit in
 	sprints := make([]Sprint, len(items))
 	for i, item := range items {
 		sprints[i] = PMItemToSprint(item)
-		sprints[i].IssueCount, sprints[i].ClosedCount = progressOf(progress, item.RepoURL, item.Hash)
+		sprints[i].IssueCount, sprints[i].ClosedCount = progressOf(progress, rowKeyOf(item).CommitKey)
 	}
 	return result.Ok(sprints)
 }
 
 // progressCounts maps the repository and the 12-character hash of a milestone or sprint to its member issues and those of them in state closed.
-type progressCounts map[string][2]int
+type progressCounts map[protocol.CommitKey][2]int
 
 // progressKey is the key of a milestone or sprint in progressCounts.
-func progressKey(repoURL, hash string) string {
-	return repoURL + "\x00" + hash[:min(len(hash), 12)]
+func progressKey(key protocol.CommitKey) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash[:min(len(key.Hash), 12)]}
 }
 
-// progressOf returns the member count and the closed count of the milestone or sprint of a repository and a hash.
-func progressOf(p progressCounts, repoURL, hash string) (int, int) {
-	c := p[progressKey(repoURL, hash)]
+// progressOf returns the member count and the closed count of the milestone or sprint of a commit key.
+func progressOf(p progressCounts, key protocol.CommitKey) (int, int) {
+	c := p[progressKey(key)]
 	return c[0], c[1]
 }
 
@@ -660,7 +667,7 @@ func memberProgress(field string) progressCounts {
 			if err := rows.Scan(&repoURL, &hash, &total, &closed); err != nil {
 				return nil, err
 			}
-			out[progressKey(repoURL, hash)] = [2]int{total, closed}
+			out[progressKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash})] = [2]int{total, closed}
 		}
 		return out, rows.Err()
 	})
@@ -684,7 +691,7 @@ func memberIssues(ref, field string, states []string) ([]Issue, error) {
 		if field == "sprint" {
 			repo, hash = item.SprintRepoURL, item.SprintHash
 		}
-		if hash != "" && repo == item.RepoURL && progressKey(repo, hash) == progressKey(item.RepoURL, parsed.Value) {
+		if hash != "" && repo == item.RepoURL && progressKey(protocol.CommitKey{RepoURL: repo, Hash: hash}) == progressKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
 			issues = append(issues, PMItemToIssue(item))
 		}
 	}
@@ -863,11 +870,13 @@ func PMItemToIssue(item PMItem) Issue {
 
 	// Each link type also takes the reverse links (resolve.Links): blocks and blocked-by are inverses, related goes both ways, and each target by repository and hash is one entry.
 	var blocks, blockedBy, related []protocol.ResolvedRef
-	seenBlocks := map[string]bool{}
-	seenBlockedBy := map[string]bool{}
-	seenRelated := map[string]bool{}
-	refKey := func(r protocol.ResolvedRef) string { return r.RepoURL + "\x00" + r.Hash }
-	if links, err := GetLinks(item.RepoURL, item.Hash, item.Branch); err == nil {
+	seenBlocks := map[protocol.CommitKey]bool{}
+	seenBlockedBy := map[protocol.CommitKey]bool{}
+	seenRelated := map[protocol.CommitKey]bool{}
+	refKey := func(r protocol.ResolvedRef) protocol.CommitKey {
+		return protocol.CommitKey{RepoURL: r.RepoURL, Hash: r.Hash}
+	}
+	if links, err := GetLinks(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}); err == nil {
 		for _, l := range links {
 			switch l.Type {
 			case LinkTypeBlocks:
@@ -888,23 +897,23 @@ func PMItemToIssue(item PMItem) Issue {
 			}
 		}
 	}
-	if reverse, err := GetLinksTo(item.RepoURL, item.Hash); err == nil {
+	if reverse, err := GetLinksTo(rowKeyOf(item).CommitKey); err == nil {
 		for _, l := range reverse {
 			switch l.Type {
 			case LinkTypeBlocks:
-				if k := refKey(l.From); !seenBlockedBy[k] {
+				if k := l.From.CommitKey; !seenBlockedBy[k] {
 					seenBlockedBy[k] = true
-					blockedBy = append(blockedBy, l.From)
+					blockedBy = append(blockedBy, linkSource(l))
 				}
 			case LinkTypeBlockedBy:
-				if k := refKey(l.From); !seenBlocks[k] {
+				if k := l.From.CommitKey; !seenBlocks[k] {
 					seenBlocks[k] = true
-					blocks = append(blocks, l.From)
+					blocks = append(blocks, linkSource(l))
 				}
 			case LinkTypeRelated:
-				if k := refKey(l.From); !seenRelated[k] {
+				if k := l.From.CommitKey; !seenRelated[k] {
 					seenRelated[k] = true
-					related = append(related, l.From)
+					related = append(related, linkSource(l))
 				}
 			}
 		}

@@ -24,7 +24,7 @@ func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	if existing.RepoURL == repoURL {
 		return result.Err[Issue]("NOT_FOREIGN", "the issue is already in this repository")
 	}
-	if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
+	if copied := findAdoptedCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
 		return result.Ok(PMItemToIssue(*copied))
 	}
 	if !IsRegisteredFork(ws, existing.RepoURL) {
@@ -60,38 +60,35 @@ func adoptedCopies(ws gitmsg.Workspace) ([]PMItem, error) {
 }
 
 // adoptedKey names an adopted original by repository identity and short hash, the form a copy's adopts ref and a cache row compare in.
-func adoptedKey(repoURL, hash string) string {
-	if len(hash) > 12 {
-		hash = hash[:12]
-	}
-	return protocol.NormalizeURL(repoURL) + "#" + hash
+func adoptedKey(original protocol.CommitKey) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: protocol.NormalizeURL(original.RepoURL), Hash: original.Hash[:min(len(original.Hash), 12)]}
 }
 
 // adoptedOriginals returns the key of every original the workspace has adopted.
-func adoptedOriginals(ws gitmsg.Workspace) map[string]bool {
+func adoptedOriginals(ws gitmsg.Workspace) map[protocol.CommitKey]bool {
 	copies, err := adoptedCopies(ws)
 	if err != nil {
 		return nil
 	}
-	out := make(map[string]bool, len(copies))
+	out := make(map[protocol.CommitKey]bool, len(copies))
 	for _, c := range copies {
 		if ref := protocol.ParseRef(c.Adopts); ref.Type == protocol.RefTypeCommit && ref.Value != "" {
-			out[adoptedKey(ref.Repository, ref.Value)] = true
+			out[adoptedKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value})] = true
 		}
 	}
 	return out
 }
 
 // findAdoptedCopy returns the workspace copy adopting the given original, or nil.
-func findAdoptedCopy(ws gitmsg.Workspace, repoURL, hash string) *PMItem {
+func findAdoptedCopy(ws gitmsg.Workspace, original protocol.CommitKey) *PMItem {
 	copies, err := adoptedCopies(ws)
 	if err != nil {
 		return nil
 	}
-	want := adoptedKey(repoURL, hash)
+	want := adoptedKey(original)
 	for i := range copies {
 		ref := protocol.ParseRef(copies[i].Adopts)
-		if ref.Type == protocol.RefTypeCommit && adoptedKey(ref.Repository, ref.Value) == want {
+		if ref.Type == protocol.RefTypeCommit && adoptedKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}) == want {
 			return &copies[i]
 		}
 	}

@@ -47,7 +47,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		return result.Err[[]PRVersion]("RESOLVE_FAILED", err.Error())
 	}
 
-	canonicalRepoURL, canonicalHash, canonicalBranch, err := cache.ResolveToCanonical(item.RepoURL, item.Hash, item.Branch)
+	canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash})
 	if err != nil {
 		return result.Err[[]PRVersion]("RESOLVE_FAILED", err.Error())
 	}
@@ -71,13 +71,13 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 				SELECT 0 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits
 				FROM core_commits c
 				WHERE c.repo_url = ? AND c.hash = ?
-				ORDER BY ` + cache.LiveFirstOrder("c") + `, c.branch = ? DESC, c.branch LIMIT 1)
+				ORDER BY ` + cache.LiveFirstOrder("c") + `, c.branch LIMIT 1)
 			UNION ALL
 			SELECT 1 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits
 			FROM core_commits c
 			WHERE c.rowid IN (` + cache.EditRowids() + `)
 			ORDER BY ord ASC, timestamp ASC, hash ASC`
-		dbRows, err := db.Query(query, canonicalRepoURL, canonicalHash, canonicalBranch, canonicalRepoURL, canonicalHash)
+		dbRows, err := db.Query(query, canonical.RepoURL, canonical.Hash, canonical.RepoURL, canonical.Hash)
 		if err != nil {
 			return nil, err
 		}
@@ -229,7 +229,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	}
 	pr := prRes.Data
 	trusted := TrustedRepositories(ws)
-	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, pr.Repository, extractHashFromID(pr.ID), pr.Branch)
+	feedbackRes := GetFeedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, protocol.CommitKey{RepoURL: pr.Repository, Hash: extractHashFromID(pr.ID)})
 	if !feedbackRes.Success {
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}

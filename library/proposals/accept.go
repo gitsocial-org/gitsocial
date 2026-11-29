@@ -16,14 +16,14 @@ import (
 // an already-accepted proposal returns ALREADY_ACCEPTED without re-mirroring.
 func Accept(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	parsed := protocol.ParseRef(proposalRef)
-	editRepo := protocol.NormalizeURL(parsed.Repository)
-	if accepted, derr := cache.HasAcceptance(editRepo, parsed.Value, parsed.Branch); derr == nil && accepted {
+	edit := protocol.CommitKey{RepoURL: protocol.NormalizeURL(parsed.Repository), Hash: parsed.Value}
+	if accepted, derr := cache.HasAcceptance(edit); derr == nil && accepted {
 		return result.Err[Outcome]("ALREADY_ACCEPTED", "this proposal has already been accepted")
 	}
 	out := applyProposal(ws, proposalRef)
 	if !out.Success {
 		return out
 	}
-	_ = cache.RecordAcceptance(editRepo, parsed.Value, parsed.Branch)
+	_ = cache.RecordAcceptance(edit)
 	return out
 }

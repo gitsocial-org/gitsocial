@@ -2,8 +2,10 @@
 package memo
 
 import (
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -60,10 +62,10 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, repoURL, hash, branch); err != nil {
+	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
-	item, err := GetMemoItem(repoURL, hash, branch)
+	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}

@@ -18,12 +18,6 @@ func labelStat(label string) tuicore.CardStat {
 	return tuicore.CardStat{Text: label, Link: &loc}
 }
 
-// hashFromRef extracts the commit hash from an item's ref-style ID.
-func hashFromRef(id string) string {
-	parsed := protocol.ParseRef(id)
-	return parsed.Value
-}
-
 // issueToCardOptions configures how an Issue is converted to a Card
 type issueToCardOptions struct {
 	ShowEmail        bool
@@ -125,7 +119,7 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		Stats: stats,
 	}
 	if issue.Repository != "" && issue.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(issue.Repository, hashFromRef(issue.ID), issue.Author.Email)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Author.Email)
 	}
 	return card
 }
@@ -252,7 +246,7 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 		card.Header.IsOwnRepo = true
 	}
 	if milestone.Repository != "" && milestone.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(milestone.Repository, hashFromRef(milestone.ID), milestone.Author.Email)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: milestone.Repository, Hash: protocol.RefHash(milestone.ID)}, milestone.Author.Email)
 	}
 	return card
 }
@@ -388,7 +382,7 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 		card.Header.IsOwnRepo = true
 	}
 	if sprint.Repository != "" && sprint.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(sprint.Repository, hashFromRef(sprint.ID), sprint.Author.Email)
+		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: sprint.Repository, Hash: protocol.RefHash(sprint.ID)}, sprint.Author.Email)
 	}
 	return card
 }

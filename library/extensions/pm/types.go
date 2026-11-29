@@ -4,6 +4,7 @@ package pm
 import (
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -133,7 +134,7 @@ const (
 )
 
 type Link struct {
-	From protocol.ResolvedRef
+	From cache.RowKey
 	To   protocol.ResolvedRef
 	Type LinkType
 }

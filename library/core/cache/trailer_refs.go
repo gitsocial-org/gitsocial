@@ -4,6 +4,8 @@ package cache
 import (
 	"database/sql"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // TrailerRef represents a commit that references a GitMsg item via a git trailer.
@@ -19,7 +21,7 @@ type TrailerRef struct {
 }
 
 // GetTrailerRefsTo returns the live commits whose git trailers reference the given item, on any branch that the trailer names.
-func GetTrailerRefsTo(refRepoURL, refHash string) ([]TrailerRef, error) {
+func GetTrailerRefsTo(target protocol.CommitKey) ([]TrailerRef, error) {
 	return QueryLocked(func(db *sql.DB) ([]TrailerRef, error) {
 		rows, err := db.Query(`
 			SELECT t.repo_url, t.hash, t.branch, t.trailer_key,
@@ -29,7 +31,7 @@ func GetTrailerRefsTo(refRepoURL, refHash string) ([]TrailerRef, error) {
 			WHERE t.ref_repo_url = ? AND t.ref_hash = ?
 			  AND c.stale_since IS NULL
 			ORDER BY c.timestamp DESC
-		`, refRepoURL, refHash)
+		`, target.RepoURL, target.Hash)
 		if err != nil {
 			return nil, err
 		}

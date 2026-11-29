@@ -494,7 +494,6 @@
 5 library/extensions/release.s3Remote git.PushRemote workdir
 5 library/extensions/release.s3Remote git.RemoteURL workdir
 5 library/extensions/release.setRecordArtifactURL gitmsg.ResolveRepoURL workdir
-5 library/extensions/review.AdoptPR gitmsg.GetExtBranch workdir
 5 library/extensions/review.AdoptPR gitmsg.ReadWorkspace workdir x2
 5 library/extensions/review.AdoptPR gitmsg.ResolveRepoURL workdir
 5 library/extensions/review.ClosePR gitmsg.ReadWorkspace workdir x2

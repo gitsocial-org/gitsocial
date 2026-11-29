@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const releaseTestBranch = "gitmsg/release"
@@ -71,7 +72,7 @@ func TestInsertReleaseItem_upsert(t *testing.T) {
 
 func TestGetReleaseItem_notFound(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetReleaseItem("https://github.com/test/repo", "nonexistent12", "gitmsg/release")
+	_, err := GetReleaseItem(protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "nonexistent12"})
 	if err == nil {
 		t.Error("GetReleaseItem() should return error for non-existent item")
 	}

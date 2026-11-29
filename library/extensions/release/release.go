@@ -81,7 +81,7 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReleaseItem(repoURL, hash, branch)
+	item, err := GetReleaseItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Release]("GET_FAILED", err.Error())
 	}
@@ -170,7 +170,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		return result.Err[Release]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReleaseItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetReleaseItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Release]("GET_FAILED", err.Error())
 	}

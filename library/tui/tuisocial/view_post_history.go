@@ -100,11 +100,7 @@ func loadPostHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, err
 	if parsed.Value == "" {
 		return nil, fmt.Errorf("invalid ref: %s", ctx.Ref)
 	}
-	branch := parsed.Branch
-	if branch == "" {
-		branch = gitmsg.GetExtBranch(ctx.Workdir, "social")
-	}
-	posts, err := social.GetEditHistoryPosts(gitmsg.Workspace{RepoURL: ctx.WorkspaceURL}, parsed.Repository, parsed.Value, branch)
+	posts, err := social.GetEditHistoryPosts(gitmsg.Workspace{RepoURL: ctx.WorkspaceURL}, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	if err != nil {
 		return nil, err
 	}

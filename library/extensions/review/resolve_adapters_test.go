@@ -40,11 +40,11 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	reviewers := []string{"alice@t.com", "bob@t.com", "carol@t.com"}
 	want := ReviewSummary{Approved: 1, ChangesRequested: 1, Pending: 1, IsBlocked: true}
 	for _, repo := range []string{reviewTestRepoURL, mirrorURL} {
-		if res := GetFeedbackForPR(gitmsg.Workspace{}, repo, prHash, reviewTestBranch); !res.Success || len(res.Data) != 2 {
+		if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: prHash}); !res.Success || len(res.Data) != 2 {
 			t.Errorf("GetFeedbackForPR(%s) = %d rows, want 2", repo, len(res.Data))
 		}
-		detail := GetReviewSummary(gitmsg.Workspace{}, repo, prHash, reviewTestBranch, reviewers)
-		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Reviewers: reviewers}})[prHash]
+		detail := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: prHash}, reviewers)
+		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: repo, Hash: prHash}, Reviewers: reviewers}})[prHash]
 		if detail != want || batch != want {
 			t.Errorf("%s: detail = %+v, batch = %+v, want %+v", repo, detail, batch, want)
 		}
@@ -57,12 +57,12 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	insertTestVerdict(t, forkURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
 	insertTestVerdict(t, followedURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
 	trusted := []string{reviewTestRepoURL, forkURL}
-	if res := GetFeedbackForPR(trustedWorkspace(trusted), reviewTestRepoURL, forkPR, reviewTestBranch); !res.Success || len(res.Data) != 1 || res.Data[0].Repository != forkURL {
+	if res := GetFeedbackForPR(trustedWorkspace(trusted), protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: forkPR}); !res.Success || len(res.Data) != 1 || res.Data[0].Repository != forkURL {
 		t.Errorf("GetFeedbackForPR() of a feedback under a trusted and a followed URL = %+v, want the row of %s", res.Data, forkURL)
 	}
 	want = ReviewSummary{Approved: 1, IsApproved: true}
-	detail := GetReviewSummary(trustedWorkspace(trusted), reviewTestRepoURL, forkPR, reviewTestBranch, nil)
-	batch := GetBatchReviewSummaries(trustedWorkspace(trusted), []PRKey{{RepoURL: reviewTestRepoURL, Hash: forkPR, Branch: reviewTestBranch}})[forkPR]
+	detail := GetReviewSummary(trustedWorkspace(trusted), protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: forkPR}, nil)
+	batch := GetBatchReviewSummaries(trustedWorkspace(trusted), []PRKey{{CommitKey: protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: forkPR}}})[forkPR]
 	if detail != want || batch != want {
 		t.Errorf("a feedback under a trusted and a followed URL: detail = %+v, batch = %+v, want %+v", detail, batch, want)
 	}
@@ -73,11 +73,11 @@ func TestMergePR_foreignFeedbackDoesNotApprove(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
 	repo, ref := gitmsg.ResolveRepoURL(dir), protocol.ParseRef(prID)
 	insertKeyFeedback(t, "https://github.com/test/foreign", "https://github.com/test/third", ref.Value, "0e0d00000001", "mallory@t.com", "approved")
-	if res := GetFeedbackForPR(gitmsg.Workspace{}, repo, ref.Value, ref.Branch); !res.Success || len(res.Data) != 0 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: ref.Value}); !res.Success || len(res.Data) != 0 {
 		t.Errorf("GetFeedbackForPR = %+v, want no feedback", res.Data)
 	}
-	detail := GetReviewSummary(gitmsg.Workspace{}, repo, ref.Value, ref.Branch, nil)
-	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{RepoURL: repo, Hash: ref.Value, Branch: ref.Branch}})[ref.Value]
+	detail := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: ref.Value}, nil)
+	batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: repo, Hash: ref.Value}}})[ref.Value]
 	if detail.Approved != 0 || batch.Approved != 0 {
 		t.Errorf("detail = %+v, batch = %+v, want no approval", detail, batch)
 	}
@@ -131,7 +131,7 @@ func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	}
 	ws := gitmsg.ResolveRepoURL(alice)
 	gate := func() bool {
-		feedback := feedbackForPR(gitmsg.ReadWorkspace(alice), pr.Repository, ref.Value, pr.Branch, ws)
+		feedback := feedbackForPR(gitmsg.ReadWorkspace(alice), protocol.CommitKey{RepoURL: pr.Repository, Hash: ref.Value}, ws)
 		return feedback.Success && ComputeReviewSummary(gitmsg.ReadWorkspace(alice), feedback.Data, ws, pr.Reviewers).IsApproved
 	}
 	if gate() {
@@ -152,14 +152,14 @@ func TestGetFeedbackForPR_ownURLCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertKeyFeedback(t, forkURL, reviewTestRepoURL, prHash, "0e0e00000002", "alice@t.com", "approved")
-	if res := GetFeedbackForPR(gitmsg.Workspace{}, reviewTestRepoURL, prHash, reviewTestBranch); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash}); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback that names the repository of the pull request", res.Data)
 	}
 	for _, c := range []struct {
 		trusted []string
 		want    int
 	}{{nil, 0}, {[]string{reviewTestRepoURL, forkURL}, 1}} {
-		if got := GetReviewSummary(trustedWorkspace(c.trusted), reviewTestRepoURL, prHash, reviewTestBranch, nil); got.Approved != c.want {
+		if got := GetReviewSummary(trustedWorkspace(c.trusted), protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash}, nil); got.Approved != c.want {
 			t.Errorf("trusted %v: summary = %+v, want %d approvals", c.trusted, got, c.want)
 		}
 	}
@@ -184,7 +184,7 @@ func TestProcessReviewCommit_typelessIsPullRequest(t *testing.T) {
 	if n, err := CountPullRequests(reviewTestRepoURL, []string{string(PRStateOpen)}); err != nil || n != 1 {
 		t.Errorf("CountPullRequests(open) = %d, %v, want 1", n, err)
 	}
-	if got := GetReviewSummary(gitmsg.Workspace{}, reviewTestRepoURL, pr, reviewTestBranch, nil); got.Approved != 1 {
+	if got := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: pr}, nil); got.Approved != 1 {
 		t.Errorf("summary = %+v, want the approval whose reference has a plus in its branch", got)
 	}
 }

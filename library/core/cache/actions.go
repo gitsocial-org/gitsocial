@@ -18,8 +18,8 @@ func headerFields(message string) map[string]string {
 }
 
 // writeEditActions writes the action of each same-repo edit of a canonical to each row of the edit's hash, in the order of the versions.
-func writeEditActions(tx sqlExecutor, canonicalRepoURL, canonicalHash, canonicalMessage string) error {
-	versions, err := editVersions(tx, canonicalRepoURL, canonicalHash, "")
+func writeEditActions(tx sqlExecutor, canonical protocol.CommitKey, canonicalMessage string) error {
+	versions, err := editVersions(tx, canonical, "")
 	if err != nil {
 		return fmt.Errorf("apply edit: %w", err)
 	}
@@ -32,7 +32,7 @@ func writeEditActions(tx sqlExecutor, canonicalRepoURL, canonicalHash, canonical
 	for i, version := range versions {
 		action := actions[i+1]
 		if _, err := tx.Exec(`UPDATE core_commits SET action = ? WHERE repo_url = ? AND hash = ?`,
-			sql.NullString{String: action, Valid: action != ""}, canonicalRepoURL, version.hash); err != nil {
+			sql.NullString{String: action, Valid: action != ""}, canonical.RepoURL, version.hash); err != nil {
 			return fmt.Errorf("apply edit: write action of %s: %w", version.hash, err)
 		}
 	}

@@ -88,7 +88,7 @@ func TestInsertPMItem_upsert(t *testing.T) {
 
 func TestGetPMItem_notFound(t *testing.T) {
 	setupTestDB(t)
-	_, err := GetPMItem("https://github.com/test/repo", "nonexistent12", "gitmsg/pm")
+	_, err := GetPMItem(protocol.CommitKey{RepoURL: "https://github.com/test/repo", Hash: "nonexistent12"})
 	if err == nil {
 		t.Error("GetPMItem() should return error for non-existent item")
 	}

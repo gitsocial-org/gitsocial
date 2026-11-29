@@ -96,7 +96,7 @@ func readEqualState(t *testing.T, workdir, repo string) equalState {
 		ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 		switch item.Type {
 		case string(ItemTypeIssue):
-			if children := GetChildIssues(item.RepoURL, item.Hash, item.Branch); !children.Success {
+			if children := GetChildIssues(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}); !children.Success {
 				t.Fatalf("GetChildIssues(%s) failed: %s", item.Hash, children.Error.Message)
 			} else if len(children.Data) > 0 {
 				for _, c := range children.Data {

@@ -35,6 +35,11 @@ type MemoItem struct {
 	IsStale     bool
 }
 
+// rowKeyOf returns the key of the cache row that a memo item was read from or is written to.
+func rowKeyOf(item MemoItem) cache.RowKey {
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, Branch: item.Branch}
+}
+
 // Memo doesn't fit cache.ResolvedSelect: it tracks stale_since and has no
 // comments/has_proposed columns, so it composes the shared snippets directly.
 const baseSelectFromView = `
@@ -78,13 +83,14 @@ func InsertMemoItem(item MemoItem) error {
 	})
 }
 
-// GetMemoItem retrieves a single memo item by composite key.
-func GetMemoItem(repoURL, hash, branch string) (*MemoItem, error) {
+// GetMemoItem returns an item by its repository and hash, the live row first, then a virtual row, then a stale row.
+func GetMemoItem(key protocol.CommitKey) (*MemoItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*MemoItem, error) {
 		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		row := db.QueryRow(query, repoURL, hash, branch)
+			WHERE v.repo_url = ? AND v.hash = ?
+			  AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
+		row := db.QueryRow(query, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -100,7 +106,7 @@ func GetMemoItemByRef(refStr, defaultRepoURL string) (*MemoItem, error) {
 		if ref.Hash == "" {
 			return nil, sql.ErrNoRows
 		}
-		return GetMemoItem(ExpandLocalURL(ref.RepoURL), ref.Hash, ref.Branch)
+		return GetMemoItem(protocol.CommitKey{RepoURL: ExpandLocalURL(ref.RepoURL), Hash: ref.Hash})
 	}
 	hash := parsed.Value
 	if hash == "" {

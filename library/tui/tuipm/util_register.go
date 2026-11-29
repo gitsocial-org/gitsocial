@@ -197,11 +197,10 @@ func stateChangeIssueNavTarget(id string) tuicore.Location {
 	if parsed.Value == "" {
 		return tuicore.LocPMIssueDetail(id)
 	}
-	canonRepo, canonHash, canonBranch, err := cache.ResolveToCanonical(parsed.Repository, parsed.Value, parsed.Branch)
-	if err != nil || canonHash == parsed.Value {
+	issueRef := cache.ResolveRefToCanonical(id)
+	if protocol.ParseRef(issueRef).Value == parsed.Value {
 		return tuicore.LocPMIssueDetail(id)
 	}
-	issueRef := protocol.CreateRef(protocol.RefTypeCommit, canonHash, canonRepo, canonBranch)
 	return tuicore.LocPMIssueDetail(issueRef)
 }
 

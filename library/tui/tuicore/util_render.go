@@ -773,7 +773,7 @@ func RenderCommitMessage(id, selectionBar string, wrapWidth int) []string {
 	if ref.Value == "" {
 		return []string{selectionBar + Dim.Render("commit message unavailable")}
 	}
-	c, err := cache.GetCommit(ref.Repository, ref.Value, ref.Branch)
+	c, err := cache.GetCommit(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value})
 	if err != nil || c.Message == "" {
 		return []string{selectionBar + Dim.Render("commit message unavailable")}
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const (
@@ -164,8 +165,8 @@ func FindUserSignerKey(repoURL, email string) string {
 // IsVerifiedCommit returns true when the commit's stored signer key is bound
 // to the author email via a positive verified record. The single SQL roundtrip
 // is suitable for per-card render lookups.
-func IsVerifiedCommit(repoURL, hash, email string) bool {
-	if repoURL == "" || hash == "" || email == "" {
+func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
+	if commit.RepoURL == "" || commit.Hash == "" || email == "" {
 		return false
 	}
 	email = NormalizeEmail(email)
@@ -175,7 +176,7 @@ func IsVerifiedCommit(repoURL, hash, email string) bool {
 	dnsFilter = strings.Replace(dnsFilter, " AND source", " AND b.source", 1)
 	found, err := cache.QueryLocked(func(db *sql.DB) (bool, error) {
 		var n int
-		args := []interface{}{email, repoURL, hash}
+		args := []interface{}{email, commit.RepoURL, commit.Hash}
 		// dnsArgs append after the WHERE positions; the filter applies inside the JOIN ON
 		// so we need to inject before the WHERE. Restructure:
 		query := `
@@ -191,7 +192,7 @@ func IsVerifiedCommit(repoURL, hash, email string) bool {
 		// dnsArgs slot in between b.email and c.repo_url
 		if len(dnsArgs) > 0 {
 			args = append([]interface{}{email}, dnsArgs...)
-			args = append(args, repoURL, hash)
+			args = append(args, commit.RepoURL, commit.Hash)
 		}
 		err := db.QueryRow(query, args...).Scan(&n)
 		if err != nil {

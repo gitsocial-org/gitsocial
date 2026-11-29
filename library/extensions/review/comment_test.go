@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -19,7 +20,7 @@ func TestGetCommentsByKey_feedbackNoComments(t *testing.T) {
 		ReviewStateField: "approved"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + reviewTestBranch
-	res := GetCommentsByKey(repoURL, hash, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, refStr)
 	if !res.Success {
 		t.Fatalf("GetCommentsByKey() failed: %s", res.Error.Message)
 	}
@@ -41,7 +42,7 @@ func TestGetCommentsByKey_feedbackQueryError(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + hash + "@" + reviewTestBranch
-	res := GetCommentsByKey(repoURL, hash, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, refStr)
 	if res.Success {
 		t.Error("should fail when the social item table is dropped")
 	}
@@ -73,7 +74,7 @@ func TestGetCommentsByKey_feedbackWithComments(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + fbHash + "@" + reviewTestBranch
-	res := GetCommentsByKey(repoURL, fbHash, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: fbHash}, refStr)
 	if !res.Success {
 		t.Fatalf("GetCommentsByKey() failed: %s", res.Error.Message)
 	}

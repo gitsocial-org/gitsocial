@@ -190,6 +190,17 @@ func parseInt(s string) (int, error) {
 	return strconv.Atoi(s)
 }
 
+// RefHash returns the value that ParseRef reads from a reference text: the hash of a commit reference, "" for a commit reference that it does not read.
+func RefHash(ref string) string {
+	return ParseRef(ref).Value
+}
+
+// CommitKey is the identity of a commit, and so of an item, a version and the target of a reference: its repository and its hash.
+type CommitKey struct {
+	RepoURL string
+	Hash    string
+}
+
 // ResolvedRef holds the repository, hash and branch that identify a commit: a resolved ref, a link target or a cache key.
 type ResolvedRef struct {
 	RepoURL string

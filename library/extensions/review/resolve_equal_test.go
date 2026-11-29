@@ -54,23 +54,23 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	out := map[string]equalPR{}
 	keys := make([]PRKey, 0, len(res.Data))
 	for _, pr := range res.Data {
-		hash := extractRefHash(pr.ID)
+		hash := protocol.RefHash(pr.ID)
 		detail := GetPRDetail(trustedWorkspace(trusted), pr.ID)
 		if !detail.Success {
 			t.Fatalf("GetPRDetail(%s) failed: %s", pr.ID, detail.Error.Message)
 		}
 		got := equalPR{State: string(pr.State), Draft: fmt.Sprint(pr.IsDraft), Feedback: []string{}, Summary: detail.Data.ReviewSummary,
 			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), repo), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), repo)}
-		feedback := GetFeedbackForPR(trustedWorkspace(trusted), pr.Repository, hash, pr.Branch)
+		feedback := GetFeedbackForPR(trustedWorkspace(trusted), protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if !feedback.Success {
 			t.Fatalf("GetFeedbackForPR(%s) failed: %s", hash, feedback.Error.Message)
 		}
 		for _, f := range feedback.Data {
-			got.Feedback = append(got.Feedback, extractRefHash(f.ID))
+			got.Feedback = append(got.Feedback, protocol.RefHash(f.ID))
 		}
 		slices.Sort(got.Feedback)
 		out[hash] = got
-		keys = append(keys, PRKey{RepoURL: pr.Repository, Hash: hash, Branch: pr.Branch, Reviewers: pr.Reviewers})
+		keys = append(keys, PRKey{CommitKey: protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, Reviewers: pr.Reviewers})
 	}
 	for hash, s := range GetBatchReviewSummaries(trustedWorkspace(trusted), keys) {
 		if s != out[hash].Summary {
@@ -83,7 +83,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	}
 	listed := map[string]bool{}
 	for _, pr := range open.Data {
-		listed[extractRefHash(pr.ID)] = true
+		listed[protocol.RefHash(pr.ID)] = true
 	}
 	for hash, pr := range out {
 		if listed[hash] != (pr.State == string(PRStateOpen)) {
@@ -228,7 +228,7 @@ func cacheEqualsMembership(t *testing.T) {
 			}
 			got := map[string]bool{}
 			for _, pr := range res.Data {
-				got[extractRefHash(pr.ID)] = true
+				got[protocol.RefHash(pr.ID)] = true
 			}
 			if fmt.Sprint(got) != fmt.Sprint(want) {
 				t.Errorf("\ncache   %v\nresolve %v", got, want)

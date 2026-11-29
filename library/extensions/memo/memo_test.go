@@ -1317,7 +1317,7 @@ func TestProcessors_populatesMemoItems(t *testing.T) {
 		proc(gc, msg, remoteURL, MemoBranch)
 	}
 
-	item, err := GetMemoItem(remoteURL, hash, MemoBranch)
+	item, err := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
 	if err != nil {
 		t.Fatalf("GetMemoItem after processor run: %v", err)
 	}
@@ -1360,7 +1360,7 @@ func TestProcessors_skipsNonMemoCommits(t *testing.T) {
 	}
 
 	// memo_items must remain untouched.
-	item, _ := GetMemoItem(remoteURL, hash, "gitmsg/social")
+	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
 	if item != nil {
 		t.Errorf("memo CommitProcessor created memo_items row for non-memo commit: %+v", item)
 	}
@@ -1391,7 +1391,7 @@ func TestProcessors_skipsOtherBranches(t *testing.T) {
 		proc(gc, protocol.ParseMessage(commitMsg), remoteURL, "main")
 	}
 
-	item, _ := GetMemoItem(remoteURL, hash, "main")
+	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
 	if item != nil {
 		t.Errorf("the memo processor made a row for a commit on main: %+v", item)
 	}

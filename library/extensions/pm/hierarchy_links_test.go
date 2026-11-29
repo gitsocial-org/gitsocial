@@ -8,6 +8,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // newIssue creates an issue and fails the test if creation did not succeed.
@@ -306,5 +307,54 @@ func TestGetLinks_editWithoutLinksClearsThem(t *testing.T) {
 	}
 	if res := GetIssue(target.ID); !res.Success || len(res.Data.Related) != 0 || len(res.Data.BlockedBy) != 0 {
 		t.Errorf("GetIssue(target) after the edit = %+v, want no related issue and no blocker", res.Data)
+	}
+}
+
+// TestGetLinks_byCommitKey checks that the links of an issue, edited or not, are found by its repository and hash, with the live row of the issue as their source.
+func TestGetLinks_byCommitKey(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/links-key"
+	const target, plain, edited, edit = "c1a2c3d4e5f6", "c2a2c3d4e5f6", "c3a2c3d4e5f6", "c4a2c3d4e5f6"
+	processPM(t, repo, target, 0, "Target\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	processPM(t, repo, plain, 1, "Plain\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; blocks="#commit:`+target+`@gitmsg/pm"; v="0.1.0"`)
+	processPM(t, repo, edited, 2, "Edited\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	processPM(t, repo, edit, 3, "Edited v2\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; related="#commit:`+target+`@gitmsg/pm"; edits="#commit:`+edited+`@gitmsg/pm"; v="0.1.0"`)
+	for _, hash := range []string{plain, edited} {
+		links, err := GetLinks(protocol.CommitKey{RepoURL: repo, Hash: hash})
+		if err != nil || len(links) != 1 {
+			t.Errorf("GetLinks(%s) = %+v, %v; want one link", hash, links, err)
+			continue
+		}
+		if links[0].From.Hash != hash || links[0].From.Branch != PMBranch || links[0].To.Hash != target {
+			t.Errorf("GetLinks(%s) link = %+v, want from the live row of the issue to the target", hash, links[0])
+		}
+	}
+}
+
+// TestDeriveHierarchy_cycleThroughAnotherBranchText checks that a parent whose root names the issue with another branch text is a cycle.
+func TestDeriveHierarchy_cycleThroughAnotherBranchText(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/cycle-key"
+	const top, child = "d1a2c3d4e5f6", "d2a2c3d4e5f6"
+	processPM(t, repo, top, 0, "Top\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	processPM(t, repo, child, 1, "Child\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; root="#commit:`+top+`@main"; v="0.1.0"`)
+	_, _, err := DeriveHierarchy("#commit:"+child+"@gitmsg/pm", repo, "#commit:"+top+"@gitmsg/pm")
+	if err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Errorf("DeriveHierarchy(child as the parent of its root) error = %v, want a hierarchy cycle", err)
+	}
+}
+
+// TestCloseIssue_retractedByAnotherBranchText checks that the close of a retracted issue that is named with another branch text, or with none, is refused as retracted.
+func TestCloseIssue_retractedByAnotherBranchText(t *testing.T) {
+	workdir := initWorkspace(t)
+	repo := gitmsg.ResolveRepoURL(workdir)
+	const issue = "e1a2c3d4e5f6"
+	processPM(t, repo, issue, 0, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	processPM(t, repo, "e2a2c3d4e5f6", 1, "\n\n"+`GitMsg: ext="pm"; type="issue"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)
+	for _, ref := range []string{"#commit:" + issue + "@main", repo + "#commit:" + issue + "@old"} {
+		res := CloseIssue(gitmsg.ReadWorkspace(workdir), ref)
+		if res.Success || res.Error.Code != "RETRACTED" {
+			t.Errorf("CloseIssue(%s) = %+v, want RETRACTED", ref, res.Error)
+		}
 	}
 }

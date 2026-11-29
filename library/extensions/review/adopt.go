@@ -12,7 +12,7 @@ import (
 )
 
 // adoptedPRCopy returns the workspace pull request adopting the given original, or nil.
-func adoptedPRCopy(ws gitmsg.Workspace, repoURL, hash string) *ReviewItem {
+func adoptedPRCopy(ws gitmsg.Workspace, original protocol.CommitKey) *ReviewItem {
 	workspaceURL := ws.RepoURL
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReviewItem, error) {
 		rows, err := db.Query(baseSelectFromView+`
@@ -36,10 +36,10 @@ func adoptedPRCopy(ws gitmsg.Workspace, repoURL, hash string) *ReviewItem {
 	if err != nil {
 		return nil
 	}
-	want := adoptedPRKey(repoURL, hash)
+	want := adoptedPRKey(original)
 	for i := range items {
 		ref := protocol.ParseRef(items[i].Adopts)
-		if ref.Type == protocol.RefTypeCommit && adoptedPRKey(ref.Repository, ref.Value) == want {
+		if ref.Type == protocol.RefTypeCommit && adoptedPRKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}) == want {
 			return &items[i]
 		}
 	}
@@ -47,11 +47,8 @@ func adoptedPRCopy(ws gitmsg.Workspace, repoURL, hash string) *ReviewItem {
 }
 
 // adoptedPRKey names an adopted original by repository identity and short hash.
-func adoptedPRKey(repoURL, hash string) string {
-	if len(hash) > 12 {
-		hash = hash[:12]
-	}
-	return protocol.NormalizeURL(repoURL) + "#" + hash
+func adoptedPRKey(original protocol.CommitKey) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: protocol.NormalizeURL(original.RepoURL), Hash: original.Hash[:min(len(original.Hash), 12)]}
 }
 
 // throughAdoptedCopy resolves a fork pull request the workspace has adopted to its copy, which carries the state a writer checks.
@@ -60,7 +57,7 @@ func throughAdoptedCopy(ws gitmsg.Workspace, existing *ReviewItem, prRef string)
 	if existing.RepoURL == workspaceURL {
 		return existing, prRef
 	}
-	if copied := adoptedPRCopy(ws, existing.RepoURL, existing.Hash); copied != nil {
+	if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 		return copied, protocol.CreateRef(protocol.RefTypeCommit, copied.Hash, copied.RepoURL, copied.Branch)
 	}
 	return existing, prRef
@@ -89,7 +86,7 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if existing.RepoURL == repoURL {
 		return result.Err[PullRequest]("NOT_FOREIGN", "the pull request is already in this repository")
 	}
-	if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
+	if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
 		return result.Ok(ReviewItemToPullRequest(*copied))
 	}
 	if !adoptablePR(gitmsg.ReadWorkspace(workdir), existing) {
@@ -99,7 +96,7 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
-	copied, err := GetReviewItem(repoURL, hash, gitmsg.GetExtBranch(workdir, "review"))
+	copied, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}

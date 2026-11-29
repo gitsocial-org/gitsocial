@@ -30,14 +30,14 @@ func SplitCSVField(s string) []string {
 //
 // Callers must invoke this in the same transaction as the comma-string
 // column write so search can never observe a stale linking-table state.
-func RebuildCSVLinkingTable(tx sqlExecutor, linkTable, valueCol, repoURL, hash, branch, csv string) error {
+func RebuildCSVLinkingTable(tx sqlExecutor, linkTable, valueCol string, row RowKey, csv string) error {
 	if _, err := tx.Exec(`DELETE FROM `+linkTable+` WHERE repo_url = ? AND hash = ? AND branch = ?`,
-		repoURL, hash, branch); err != nil {
+		row.RepoURL, row.Hash, row.Branch); err != nil {
 		return err
 	}
 	for _, v := range SplitCSVField(csv) {
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO `+linkTable+` (repo_url, hash, branch, `+valueCol+`) VALUES (?, ?, ?, ?)`,
-			repoURL, hash, branch, v); err != nil {
+			row.RepoURL, row.Hash, row.Branch, v); err != nil {
 			return err
 		}
 	}

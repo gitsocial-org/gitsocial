@@ -94,11 +94,11 @@ func compareVersions(aTime int64, aHash string, bTime int64, bHash string) int {
 }
 
 // editVersions returns the same-repo edits of a canonical that have a row in join, one per hash, from the earliest to the latest version.
-func editVersions(tx sqlExecutor, canonicalRepoURL, canonicalHash, join string) ([]editVersion, error) {
+func editVersions(tx sqlExecutor, canonical protocol.CommitKey, join string) ([]editVersion, error) {
 	rows, err := tx.Query(`SELECT v.edit_repo_url, v.edit_hash, c.branch, c.message, v.is_retracted, c.timestamp `+
-		sameRepoEdits(join)+` ORDER BY v.edit_hash, `+LiveFirstOrder("c")+`, c.branch`, canonicalRepoURL, canonicalHash)
+		sameRepoEdits(join)+` ORDER BY v.edit_hash, `+LiveFirstOrder("c")+`, c.branch`, canonical.RepoURL, canonical.Hash)
 	if err != nil {
-		return nil, fmt.Errorf("read edits of %s/%s: %w", canonicalRepoURL, canonicalHash, err)
+		return nil, fmt.Errorf("read edits of %s/%s: %w", canonical.RepoURL, canonical.Hash, err)
 	}
 	defer rows.Close()
 	var versions []editVersion
@@ -122,8 +122,8 @@ func editVersions(tx sqlExecutor, canonicalRepoURL, canonicalHash, join string) 
 }
 
 // latestEdit returns the latest same-repo edit of a canonical that has a row in join; ok is false when it has none.
-func latestEdit(tx sqlExecutor, canonicalRepoURL, canonicalHash, join string) (editVersion, bool, error) {
-	versions, err := editVersions(tx, canonicalRepoURL, canonicalHash, join)
+func latestEdit(tx sqlExecutor, canonical protocol.CommitKey, join string) (editVersion, bool, error) {
+	versions, err := editVersions(tx, canonical, join)
 	if err != nil || len(versions) == 0 {
 		return editVersion{}, false, err
 	}
@@ -159,8 +159,8 @@ func editCanonical(ref, repoURL, branch string) (canonicalRepoURL, hash, canonic
 }
 
 // applyEditToCanonical writes the resolved state of a canonical to each row of its hash from the latest same-repo edit; a field that the edit does not carry has no value.
-func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string) error {
-	edit, ok, err := latestEdit(tx, canonicalRepoURL, canonicalHash, "")
+func applyEditToCanonical(tx sqlExecutor, canonical protocol.CommitKey) error {
+	edit, ok, err := latestEdit(tx, canonical, "")
 	if err != nil {
 		return fmt.Errorf("apply edit: %w", err)
 	}
@@ -185,7 +185,7 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 		FROM core_commits c
 		WHERE c.repo_url = ? AND c.hash = ?
 		ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
-		canonicalRepoURL, canonicalHash,
+		canonical.RepoURL, canonical.Hash,
 	).Scan(&resolvedAuthorName, &resolvedAuthorEmail, &canonicalAuthorName, &canonicalAuthorEmail, &canonicalMessage); err != nil {
 		return fmt.Errorf("apply edit: read canonical author: %w", err)
 	}
@@ -210,7 +210,7 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 		editMessage, editorNameArg, editorEmailArg,
 		editRepoURL, editHash, editBranch,
 		edit.retracted, editLabels,
-		canonicalRepoURL, canonicalHash,
+		canonical.RepoURL, canonical.Hash,
 	); err != nil {
 		return fmt.Errorf("apply edit: update canonical: %w", err)
 	}
@@ -218,7 +218,7 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 	var rowids []int64
 	labelsByBranch := map[string]string{}
 	res, err := tx.Query(`SELECT rowid, branch, COALESCE(labels, '') FROM core_commits WHERE repo_url = ? AND hash = ?`,
-		canonicalRepoURL, canonicalHash)
+		canonical.RepoURL, canonical.Hash)
 	if err != nil {
 		return fmt.Errorf("apply edit: read canonical rows: %w", err)
 	}
@@ -238,7 +238,7 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 	}
 	for branch, labels := range labelsByBranch {
 		if err := RebuildCSVLinkingTable(tx, "core_labels", "label",
-			canonicalRepoURL, canonicalHash, branch, labels); err != nil {
+			RowKey{CommitKey: canonical, Branch: branch}, labels); err != nil {
 			return fmt.Errorf("apply edit: rebuild core_labels: %w", err)
 		}
 	}
@@ -250,12 +250,12 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 	}
 
 	for _, ext := range editableExtensionTables {
-		if err := propagateExtensionColumns(tx, ext.table, ext.cols, ext.csvLinks, canonicalRepoURL, canonicalHash); err != nil {
+		if err := propagateExtensionColumns(tx, ext.table, ext.cols, ext.csvLinks, canonical); err != nil {
 			return err
 		}
 	}
 
-	if err := writeEditActions(tx, canonicalRepoURL, canonicalHash, canonicalMessage); err != nil {
+	if err := writeEditActions(tx, canonical, canonicalMessage); err != nil {
 		return err
 	}
 
@@ -274,9 +274,9 @@ func applyEditToCanonical(tx sqlExecutor, canonicalRepoURL, canonicalHash string
 }
 
 // propagateExtensionColumns copies an extension's mutable columns from the latest same-repo edit that has a row in its table to each row of the canonical, and rebuilds the linking tables of those rows.
-func propagateExtensionColumns(tx sqlExecutor, table, cols string, links []csvLinkSpec, canonicalRepoURL, canonicalHash string) error {
+func propagateExtensionColumns(tx sqlExecutor, table, cols string, links []csvLinkSpec, canonical protocol.CommitKey) error {
 	// Any error skips the table: no edit has a row, or the extension's schema is not registered.
-	edit, ok, err := latestEdit(tx, canonicalRepoURL, canonicalHash,
+	edit, ok, err := latestEdit(tx, canonical,
 		`JOIN `+table+` x ON x.repo_url = c.repo_url AND x.hash = c.hash AND x.branch = c.branch`)
 	if err != nil || !ok {
 		return nil
@@ -288,12 +288,12 @@ func propagateExtensionColumns(tx sqlExecutor, table, cols string, links []csvLi
 		 WHERE repo_url = ? AND hash = ? AND branch = ?)
 		WHERE repo_url = ? AND hash = ?`,
 		editRepoURL, editHash, sourceBranch,
-		canonicalRepoURL, canonicalHash,
+		canonical.RepoURL, canonical.Hash,
 	); err != nil {
 		return fmt.Errorf("apply edit: propagate %s fields: %w", table, err)
 	}
 	for _, link := range links {
-		if err := rebuildExtensionLinks(tx, table, link, canonicalRepoURL, canonicalHash); err != nil {
+		if err := rebuildExtensionLinks(tx, table, link, canonical); err != nil {
 			return err
 		}
 	}
@@ -301,8 +301,8 @@ func propagateExtensionColumns(tx sqlExecutor, table, cols string, links []csvLi
 }
 
 // rebuildExtensionLinks rebuilds one linking table for each extension row of a hash from its CSV column.
-func rebuildExtensionLinks(tx sqlExecutor, table string, link csvLinkSpec, repoURL, hash string) error {
-	res, err := tx.Query(`SELECT branch, COALESCE(`+link.col+`, '') FROM `+table+` WHERE repo_url = ? AND hash = ?`, repoURL, hash)
+func rebuildExtensionLinks(tx sqlExecutor, table string, link csvLinkSpec, canonical protocol.CommitKey) error {
+	res, err := tx.Query(`SELECT branch, COALESCE(`+link.col+`, '') FROM `+table+` WHERE repo_url = ? AND hash = ?`, canonical.RepoURL, canonical.Hash)
 	if err != nil {
 		return fmt.Errorf("apply edit: read canonical %s.%s: %w", table, link.col, err)
 	}
@@ -320,7 +320,7 @@ func rebuildExtensionLinks(tx sqlExecutor, table string, link csvLinkSpec, repoU
 		return fmt.Errorf("apply edit: read canonical %s.%s: %w", table, link.col, err)
 	}
 	for branch, csv := range values {
-		if err := RebuildCSVLinkingTable(tx, link.linkTable, link.valueCol, repoURL, hash, branch, csv); err != nil {
+		if err := RebuildCSVLinkingTable(tx, link.linkTable, link.valueCol, RowKey{CommitKey: canonical, Branch: branch}, csv); err != nil {
 			return fmt.Errorf("apply edit: rebuild %s: %w", link.linkTable, err)
 		}
 	}
@@ -339,9 +339,7 @@ type Version struct {
 }
 
 type LatestVersionResult struct {
-	RepoURL     string
-	Hash        string
-	Branch      string
+	protocol.CommitKey
 	IsRetracted bool
 	HasEdits    bool
 }
@@ -375,7 +373,7 @@ func ProcessVersionFromHeader(msg *protocol.Message, commitHash, repoURL, branch
 	// without a separate published marker and gives accept idempotency.
 	if acceptsRef := msg.Header.Fields["accepts"]; acceptsRef != "" {
 		if p := protocol.ParseRef(acceptsRef); p.Value != "" {
-			_ = RecordAcceptance(protocol.NormalizeURL(p.Repository), p.Value, p.Branch)
+			_ = RecordAcceptance(protocol.CommitKey{RepoURL: protocol.NormalizeURL(p.Repository), Hash: p.Value})
 		}
 	}
 }
@@ -403,7 +401,7 @@ func InsertVersion(editRepoURL, editHash, editBranch, canonicalRepoURL, canonica
 			editRepoURL, editHash, editBranch, canonicalRepoURL, canonicalHash, canonicalBranch, retracted); err != nil {
 			return err
 		}
-		return applyEditToCanonical(db, canonicalRepoURL, canonicalHash)
+		return applyEditToCanonical(db, protocol.CommitKey{RepoURL: canonicalRepoURL, Hash: canonicalHash})
 	})
 }
 
@@ -420,18 +418,18 @@ func SyncEditExtensionFields(edits []protocol.ResolvedRef) {
 		return
 	}
 	_ = ExecLocked(func(db *sql.DB) error {
-		seen := make(map[[2]string]bool, len(edits))
+		seen := make(map[protocol.CommitKey]bool, len(edits))
 		for _, e := range edits {
-			var canonical [2]string
+			var canonical protocol.CommitKey
 			err := db.QueryRow(`SELECT canonical_repo_url, canonical_hash
 				FROM core_commits_version
 				WHERE edit_repo_url = ? AND edit_hash = ? LIMIT 1`,
-				e.RepoURL, e.Hash).Scan(&canonical[0], &canonical[1])
+				e.RepoURL, e.Hash).Scan(&canonical.RepoURL, &canonical.Hash)
 			if err != nil || seen[canonical] {
 				continue
 			}
 			seen[canonical] = true
-			_ = applyEditToCanonical(db, canonical[0], canonical[1])
+			_ = applyEditToCanonical(db, canonical)
 		}
 		return nil
 	})
@@ -445,23 +443,23 @@ func EditRowids() string {
 		WHERE v.canonical_repo_url = ? AND v.canonical_hash = ?`
 }
 
-// GetLatestVersion returns the live row of the latest same-repo edit of a canonical, matched by repository and hash.
-// If no edits exist, returns the canonical commit info with HasEdits=false.
-func GetLatestVersion(canonicalRepoURL, canonicalHash, canonicalBranch string) (LatestVersionResult, error) {
+// GetLatestVersion returns the commit key of the latest same-repo edit of a canonical, matched by repository and hash.
+// If no edits exist, returns the canonical with HasEdits=false.
+func GetLatestVersion(canonical protocol.CommitKey) (LatestVersionResult, error) {
 	return QueryLocked(func(db *sql.DB) (LatestVersionResult, error) {
-		edit, ok, err := latestEdit(db, canonicalRepoURL, canonicalHash, "")
+		edit, ok, err := latestEdit(db, canonical, "")
 		if err != nil {
 			return LatestVersionResult{}, err
 		}
 		if !ok {
-			return LatestVersionResult{RepoURL: canonicalRepoURL, Hash: canonicalHash, Branch: canonicalBranch, IsRetracted: false, HasEdits: false}, nil
+			return LatestVersionResult{CommitKey: canonical}, nil
 		}
-		return LatestVersionResult{RepoURL: edit.repoURL, Hash: edit.hash, Branch: edit.branch, IsRetracted: edit.retracted, HasEdits: true}, nil
+		return LatestVersionResult{CommitKey: protocol.CommitKey{RepoURL: edit.repoURL, Hash: edit.hash}, IsRetracted: edit.retracted, HasEdits: true}, nil
 	})
 }
 
 // GetVersionHistory returns the edits of a canonical, one per edit hash on its live row, from the latest to the earliest version.
-func GetVersionHistory(canonicalRepoURL, canonicalHash, canonicalBranch string) ([]Version, error) {
+func GetVersionHistory(canonical protocol.CommitKey) ([]Version, error) {
 	return QueryLocked(func(db *sql.DB) ([]Version, error) {
 		rows, err := db.Query(`
 			SELECT v.edit_repo_url, v.edit_hash, c.branch, v.canonical_repo_url, v.canonical_hash, `+CanonicalBranch("v")+`,
@@ -471,7 +469,7 @@ func GetVersionHistory(canonicalRepoURL, canonicalHash, canonicalBranch string) 
 			 AND c.branch = `+LiveBranch("v.edit_repo_url", "v.edit_hash")+`
 			WHERE v.canonical_repo_url = ? AND v.canonical_hash = ?
 			GROUP BY v.edit_repo_url, v.edit_hash`,
-			canonicalRepoURL, canonicalHash)
+			canonical.RepoURL, canonical.Hash)
 		if err != nil {
 			return nil, err
 		}
@@ -499,41 +497,42 @@ func GetVersionHistory(canonicalRepoURL, canonicalHash, canonicalBranch string) 
 }
 
 // HasEdits returns true if the canonical commit, matched by repository and hash, has any edits.
-func HasEdits(canonicalRepoURL, canonicalHash, canonicalBranch string) (bool, error) {
+func HasEdits(canonical protocol.CommitKey) (bool, error) {
 	return QueryLocked(func(db *sql.DB) (bool, error) {
 		var count int
 		err := db.QueryRow(`
 			SELECT COUNT(*) FROM core_commits_version
 			WHERE canonical_repo_url = ? AND canonical_hash = ?`,
-			canonicalRepoURL, canonicalHash).Scan(&count)
+			canonical.RepoURL, canonical.Hash).Scan(&count)
 		return count > 0, err
 	})
 }
 
 // IsEdit returns true if this commit, matched by repository and hash, is an edit (not a canonical).
-func IsEdit(repoURL, hash, branch string) (bool, error) {
+func IsEdit(key protocol.CommitKey) (bool, error) {
 	return QueryLocked(func(db *sql.DB) (bool, error) {
 		var count int
 		err := db.QueryRow(`
 			SELECT COUNT(*) FROM core_commits_version
 			WHERE edit_repo_url = ? AND edit_hash = ?`,
-			repoURL, hash).Scan(&count)
+			key.RepoURL, key.Hash).Scan(&count)
 		return count > 0, err
 	})
 }
 
-// GetCanonical returns the canonical of an edit matched by repository and hash, the version row of the given branch first; the canonical branch is that of its live row.
+// GetCanonical returns the canonical of an edit matched by repository and hash, the version row of the live row of the edit first; the edit branch and the canonical branch are those of their live rows.
 // Returns nil if the commit is not an edit.
-func GetCanonical(repoURL, hash, branch string) (*Version, error) {
+func GetCanonical(edit protocol.CommitKey) (*Version, error) {
+	editBranch := `COALESCE(` + LiveBranch("v.edit_repo_url", "v.edit_hash") + `, v.edit_branch)`
 	return QueryLocked(func(db *sql.DB) (*Version, error) {
 		var v Version
 		var isRetracted int
 		err := db.QueryRow(`
-			SELECT v.edit_repo_url, v.edit_hash, v.edit_branch, v.canonical_repo_url, v.canonical_hash, `+CanonicalBranch("v")+`, v.is_retracted
+			SELECT v.edit_repo_url, v.edit_hash, `+editBranch+`, v.canonical_repo_url, v.canonical_hash, `+CanonicalBranch("v")+`, v.is_retracted
 			FROM core_commits_version v
 			WHERE v.edit_repo_url = ? AND v.edit_hash = ?
-			ORDER BY v.edit_branch = ? DESC LIMIT 1`,
-			repoURL, hash, branch).Scan(&v.EditRepoURL, &v.EditHash, &v.EditBranch, &v.CanonicalRepoURL, &v.CanonicalHash, &v.CanonicalBranch, &isRetracted)
+			ORDER BY v.edit_branch = `+editBranch+` DESC, v.edit_branch LIMIT 1`,
+			edit.RepoURL, edit.Hash).Scan(&v.EditRepoURL, &v.EditHash, &v.EditBranch, &v.CanonicalRepoURL, &v.CanonicalHash, &v.CanonicalBranch, &isRetracted)
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}
@@ -545,17 +544,17 @@ func GetCanonical(repoURL, hash, branch string) (*Version, error) {
 	})
 }
 
-// ResolveToCanonical follows an edit, matched by repository and hash, to its canonical and the branch of the canonical's live row.
-// If the commit is already canonical, returns the same repo/hash/branch.
-func ResolveToCanonical(repoURL, hash, branch string) (string, string, string, error) {
-	v, err := GetCanonical(repoURL, hash, branch)
+// ResolveToCanonical follows an edit, matched by repository and hash, to the commit key of its canonical.
+// If the commit is already canonical, returns the same key.
+func ResolveToCanonical(key protocol.CommitKey) (protocol.CommitKey, error) {
+	v, err := GetCanonical(key)
 	if err != nil {
-		return "", "", "", err
+		return protocol.CommitKey{}, err
 	}
 	if v == nil {
-		return repoURL, hash, branch, nil
+		return key, nil
 	}
-	return v.CanonicalRepoURL, v.CanonicalHash, v.CanonicalBranch, nil
+	return protocol.CommitKey{RepoURL: v.CanonicalRepoURL, Hash: v.CanonicalHash}, nil
 }
 
 // ResolveRefToCanonical resolves a ref string to its canonical version.
@@ -566,28 +565,32 @@ func ResolveRefToCanonical(refString string) string {
 	if parsed.Value == "" {
 		return refString
 	}
-	canonicalRepoURL, canonicalHash, canonicalBranch, err := ResolveToCanonical(parsed.Repository, parsed.Value, parsed.Branch)
-	if err != nil || canonicalHash == "" {
+	given := protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}
+	canonical, err := ResolveToCanonical(given)
+	if err != nil || canonical.Hash == "" {
 		return refString
 	}
-	if canonicalRepoURL == "" {
-		canonicalRepoURL = parsed.Repository
+	branch := parsed.Branch
+	if canonical != given {
+		if row, ok, err := LiveRow(canonical); err == nil && ok {
+			branch = row.Branch
+		}
 	}
-	if canonicalBranch == "" {
-		canonicalBranch = parsed.Branch
+	if canonical.RepoURL == "" {
+		canonical.RepoURL = parsed.Repository
 	}
-	return protocol.CreateRef(protocol.RefTypeCommit, canonicalHash, canonicalRepoURL, canonicalBranch)
+	return protocol.CreateRef(protocol.RefTypeCommit, canonical.Hash, canonical.RepoURL, branch)
 }
 
-// GetLatestContent returns the message content of the latest version.
-// Resolves to canonical first, then finds latest edit's content.
-func GetLatestContent(repoURL, hash, branch string) (string, bool, error) {
-	canonicalRepoURL, canonicalHash, canonicalBranch, err := ResolveToCanonical(repoURL, hash, branch)
+// GetLatestContent returns the message content of the latest version of a commit, matched by repository and hash.
+// Resolves to canonical first, then finds latest edit's content, else the message of the live row of the canonical.
+func GetLatestContent(key protocol.CommitKey) (string, bool, error) {
+	canonical, err := ResolveToCanonical(key)
 	if err != nil {
 		return "", false, err
 	}
 	result, err := QueryLocked(func(db *sql.DB) (LatestContentResult, error) {
-		edit, ok, err := latestEdit(db, canonicalRepoURL, canonicalHash, "")
+		edit, ok, err := latestEdit(db, canonical, "")
 		if err != nil {
 			return LatestContentResult{}, err
 		}
@@ -598,8 +601,8 @@ func GetLatestContent(repoURL, hash, branch string) (string, bool, error) {
 		err = db.QueryRow(`
 			SELECT c.message FROM core_commits c
 			WHERE c.repo_url = ? AND c.hash = ?
-			ORDER BY `+LiveFirstOrder("c")+`, c.branch = ? DESC, c.branch LIMIT 1`,
-			canonicalRepoURL, canonicalHash, canonicalBranch).Scan(&latestMessage)
+			ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
+			canonical.RepoURL, canonical.Hash).Scan(&latestMessage)
 		return LatestContentResult{Message: latestMessage, HasEdits: false}, err
 	})
 	return result.Message, result.HasEdits, err
@@ -672,7 +675,7 @@ func ReconcileVersions() (int, error) {
 	// applyEditToCanonical call (which already picks the latest by timestamp).
 	created := 0
 	err = ExecLocked(func(db *sql.DB) error {
-		canonicals := make(map[[2]string]bool, len(pending))
+		canonicals := make(map[protocol.CommitKey]bool, len(pending))
 		for _, p := range pending {
 			var exists int
 			if err := db.QueryRow(`SELECT 1 FROM core_commits WHERE repo_url = ? AND hash = ? LIMIT 1`,
@@ -689,11 +692,11 @@ func ReconcileVersions() (int, error) {
 				VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				p.editRepoURL, p.editHash, p.editBranch, p.canonicalRepoURL, p.canonicalHash, p.canonicalBranch, retracted); err == nil {
 				created++
-				canonicals[[2]string{p.canonicalRepoURL, p.canonicalHash}] = true
+				canonicals[protocol.CommitKey{RepoURL: p.canonicalRepoURL, Hash: p.canonicalHash}] = true
 			}
 		}
 		for k := range canonicals {
-			if err := applyEditToCanonical(db, k[0], k[1]); err != nil {
+			if err := applyEditToCanonical(db, k); err != nil {
 				return fmt.Errorf("reconcile: %w", err)
 			}
 		}

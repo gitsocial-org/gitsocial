@@ -86,23 +86,23 @@ func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 // upgradeVirtualItem drops the virtual rows of a fetched commit under other branches; InsertCommits has taken over the row under its own branch.
 func upgradeVirtualItem(gc git.Commit, repoURL, branch string) {
 	if err := cache.ExecLocked(func(db *sql.DB) error {
-		return dropOtherVirtualRows(db, repoURL, gc.Hash, branch)
+		return dropOtherVirtualRows(db, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash}, Branch: branch})
 	}); err != nil {
 		log.Debug("upgrade virtual item failed", "hash", gc.Hash, "error", err)
 	}
 }
 
 // dropOtherVirtualRows deletes the virtual rows of a hash under other branches, with their social items, once a fetched row of it is under branch.
-func dropOtherVirtualRows(db *sql.DB, repoURL, hash, branch string) error {
+func dropOtherVirtualRows(db *sql.DB, row cache.RowKey) error {
 	// One seek on idx_core_commits_virtual; a hash with no other virtual row stops here.
 	var other bool
 	if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM core_commits WHERE is_virtual = 1 AND repo_url = ? AND hash = ? AND branch != ?)`,
-		repoURL, hash, branch).Scan(&other); err != nil || !other {
+		row.RepoURL, row.Hash, row.Branch).Scan(&other); err != nil || !other {
 		return err
 	}
 	others := `SELECT repo_url, hash, branch FROM core_commits WHERE is_virtual = 1 AND repo_url = ? AND hash = ? AND branch != ?
 		AND EXISTS (SELECT 1 FROM core_commits WHERE repo_url = ? AND hash = ? AND branch = ? AND is_virtual = 0)`
-	args := []interface{}{repoURL, hash, branch, repoURL, hash, branch}
+	args := []interface{}{row.RepoURL, row.Hash, row.Branch, row.RepoURL, row.Hash, row.Branch}
 	if _, err := db.Exec(`DELETE FROM social_items WHERE (repo_url, hash, branch) IN (`+others+`)`, args...); err != nil {
 		return fmt.Errorf("drop virtual social items: %w", err)
 	}
@@ -470,13 +470,13 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 	if isInFamily(ws, parsed.Repository, forks) {
 		forkURLs = append([]string{workspaceURL}, forks...)
 	}
-	items, err := getThread(gitmsg.Workspace{RepoURL: workspaceURL, Forks: forkURLs}, parsed.Repository, parsed.Value, branch)
+	items, err := getThread(gitmsg.Workspace{RepoURL: workspaceURL, Forks: forkURLs}, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read thread", err)
 	}
 
 	// A failed ancestor read drops the thread context, not the thread.
-	parentItems, _ := getParentChain(ws, parsed.Repository, parsed.Value, branch)
+	parentItems, _ := getParentChain(ws, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 
 	posts := make([]Post, 0, len(items))
 	var rootPost Post
@@ -495,7 +495,7 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 
 	// The view LEFT JOINs social_items, so a root with no social item still reads.
 	if rootPost.ID == "" {
-		item, err := GetSocialItem(ws, parsed.Repository, parsed.Value, branch)
+		item, err := GetSocialItem(ws, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 		if err == nil && item != nil {
 			rootPost = SocialItemToPost(*item)
 			rootPost.Depth = 0

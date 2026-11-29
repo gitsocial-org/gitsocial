@@ -791,7 +791,7 @@ func (v *postView) renderContent() string {
 		if v.showRaw {
 			ref := protocol.ParseRef(p.ID)
 			if ref.Value != "" {
-				if c, err := cache.GetCommit(ref.Repository, ref.Value, ref.Branch); err == nil && c.Message != "" {
+				if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); err == nil && c.Message != "" {
 					commitMsg = fmt.Sprintf("%s\n%s\n%s\n\n%s",
 						tuicore.Dim.Render("commit "+c.Hash),
 						tuicore.Dim.Render(fmt.Sprintf("Author: %s <%s>", c.AuthorName, c.AuthorEmail)),

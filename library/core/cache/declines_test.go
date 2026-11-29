@@ -1,14 +1,18 @@
 // declines_test.go - Tests for the decline predicate
 package cache
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
 
 // TestHasDecline asserts the predicate is false until RecordDecline, and only for the edit recorded.
 func TestHasDecline(t *testing.T) {
 	setupTestDB(t)
-	const repoURL, hash, branch = "https://github.com/test/repo", "abc123def456", "gitmsg/pm"
+	const repoURL, hash = "https://github.com/test/repo", "abc123def456"
 
-	has, err := HasDecline(repoURL, hash, branch)
+	has, err := HasDecline(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		t.Fatalf("HasDecline() error = %v", err)
 	}
@@ -16,10 +20,10 @@ func TestHasDecline(t *testing.T) {
 		t.Error("HasDecline() = true for an edit that was never declined")
 	}
 
-	if err := RecordDecline(repoURL, hash, branch); err != nil {
+	if err := RecordDecline(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
 		t.Fatalf("RecordDecline() error = %v", err)
 	}
-	has, err = HasDecline(repoURL, hash, branch)
+	has, err = HasDecline(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		t.Fatalf("HasDecline() error = %v", err)
 	}
@@ -27,7 +31,7 @@ func TestHasDecline(t *testing.T) {
 		t.Error("HasDecline() = false after RecordDecline")
 	}
 
-	other, err := HasDecline(repoURL, "999999999999", branch)
+	other, err := HasDecline(protocol.CommitKey{RepoURL: repoURL, Hash: "999999999999"})
 	if err != nil {
 		t.Fatalf("HasDecline() error = %v", err)
 	}

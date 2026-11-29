@@ -64,11 +64,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) *SocialItem {
 		}
 		return item
 	}
-	cacheBranch := parsed.Branch
-	if cacheBranch == "" {
-		cacheBranch = branch
-	}
-	item, _ := getCachedCommit(parsed.Repository, parsed.Value, cacheBranch)
+	item, _ := getCachedCommit(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	return item
 }
 
@@ -333,6 +329,15 @@ func localItemRef(ws gitmsg.Workspace, repoURL sql.NullString, hash, branch stri
 	return protocol.LocalizeRef(ref, workspaceURL)
 }
 
+// canonicalRef returns the reference of the canonical of a post under the branch of its live row, or under the given branch when it has no row.
+func canonicalRef(target protocol.CommitKey, branch string) string {
+	canonical, _ := cache.ResolveToCanonical(target) // a failed lookup leaves the empty key
+	if row, ok, err := cache.LiveRow(canonical); err == nil && ok {
+		branch = row.Branch
+	}
+	return protocol.CreateRef(protocol.RefTypeCommit, canonical.Hash, canonical.RepoURL, branch)
+}
+
 // EditPostOptions configures post edits; a nil Labels keeps the labels of the current version, and an empty one clears them.
 type EditPostOptions struct {
 	Labels *[]string
@@ -365,8 +370,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if targetRepoURL == "" {
 		targetRepoURL = repoURL
 	}
-	canonicalRepoURL, canonicalHash, canonicalBranch, _ := cache.ResolveToCanonical(targetRepoURL, targetItem.Hash, branch)
-	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, canonicalHash, canonicalRepoURL, canonicalBranch)
+	canonicalID := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 
@@ -453,8 +457,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	if targetRepoURL == "" {
 		targetRepoURL = repoURL
 	}
-	canonicalRepoURL, canonicalHash, canonicalBranch, _ := cache.ResolveToCanonical(targetRepoURL, targetItem.Hash, branch)
-	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, canonicalHash, canonicalRepoURL, canonicalBranch)
+	canonicalID := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 

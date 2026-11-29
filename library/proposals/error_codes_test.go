@@ -82,12 +82,12 @@ func TestApply_notAProposal(t *testing.T) {
 	if res := pm.CloseIssue(gitmsg.ReadWorkspace(bob), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
-	latest, err := cache.GetLatestVersion(protocol.NormalizeURL(protocol.ParseRef(issueRef).Repository),
-		protocol.ParseRef(issueRef).Value, protocol.ParseRef(issueRef).Branch)
+	latest, err := cache.GetLatestVersion(protocol.CommitKey{RepoURL: protocol.NormalizeURL(protocol.ParseRef(issueRef).Repository), Hash: protocol.ParseRef(issueRef).Value})
 	if err != nil || !latest.HasEdits {
 		t.Fatalf("GetLatestVersion: %+v err=%v", latest, err)
 	}
-	sameRepoEdit := protocol.CreateRef(protocol.RefTypeCommit, latest.Hash, latest.RepoURL, latest.Branch)
+	row, _, _ := cache.LiveRow(latest.CommitKey)
+	sameRepoEdit := protocol.CreateRef(protocol.RefTypeCommit, latest.Hash, latest.RepoURL, row.Branch)
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), sameRepoEdit); out.Success || out.Error.Code != "NOT_A_PROPOSAL" {
 		t.Errorf("applyProposal() on a same-repo edit = %+v, want NOT_A_PROPOSAL", out)
 	}

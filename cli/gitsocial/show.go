@@ -87,8 +87,8 @@ Examples:
 // ambiguousHashes returns the hashes of two hits of different items, or "" as the second when every hit is one item or its edits.
 func ambiguousHashes(hits []cache.ExtensionHit) (string, string) {
 	canonical := func(hit cache.ExtensionHit) string {
-		if _, hash, _, err := cache.ResolveToCanonical(hit.RepoURL, hit.Hash, hit.Branch); err == nil {
-			return hash
+		if canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash}); err == nil {
+			return canonical.Hash
 		}
 		return hit.Hash
 	}
@@ -118,7 +118,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 	case "pm":
 		return showPM(cmd, cfg, "#commit:"+hit.Hash, workspaceURL)
 	case "release":
-		item, err := release.GetReleaseItem(hit.RepoURL, hit.Hash, hit.Branch)
+		item, err := release.GetReleaseItem(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
 		if err != nil {
 			return false, nil
 		}
@@ -129,7 +129,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, workspaceURL string, hit c
 		printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, rel)
 		return true, nil
 	case "social":
-		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: workspaceURL}, hit.RepoURL, hit.Hash, hit.Branch)
+		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: workspaceURL}, protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
 		if err != nil {
 			return false, nil
 		}

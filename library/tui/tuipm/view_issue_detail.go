@@ -128,11 +128,11 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		parent := resolveParentIssue(&issue)
 		var children []pm.Issue
 		iref := protocol.ParseRef(issue.ID)
-		if res := pm.GetChildIssues(issue.Repository, iref.Value, issue.Branch); res.Success {
+		if res := pm.GetChildIssues(protocol.CommitKey{RepoURL: issue.Repository, Hash: iref.Value}); res.Success {
 			children = res.Data
 		}
 		contributorNames := buildContributorNameMap(workdir)
-		trailerRefs, _ := cache.GetTrailerRefsTo(iref.Repository, iref.Value) // no rows on a read error, as before the links
+		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: iref.Repository, Hash: iref.Value}) // no rows on a read error, as before the links
 		return issueDetailLoadedMsg{Issue: &issue, Comments: comments, Milestone: milestone, Sprint: sprint, Parent: parent, Children: children, ContributorNames: contributorNames, TrailerRefs: trailerRefs}
 	}
 }
@@ -165,7 +165,7 @@ func resolveParentIssue(issue *pm.Issue) *pm.Issue {
 	if ref == nil {
 		return nil
 	}
-	if it, err := pm.GetPMItem(ref.RepoURL, ref.Hash, ref.Branch); err == nil {
+	if it, err := pm.GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); err == nil {
 		p := pm.PMItemToIssue(*it)
 		return &p
 	}
@@ -725,7 +725,7 @@ func renderLinkRows(label string, refs []protocol.ResolvedRef, selectionBar stri
 		refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 		display := protocol.FormatShortRef(refID, "")
 		// Try to load the issue subject for a friendlier display
-		if item, err := pm.GetPMItem(ref.RepoURL, ref.Hash, ref.Branch); err == nil {
+		if item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); err == nil {
 			subject, _ := protocol.SplitSubjectBody(protocol.ExtractCleanContent(item.Content))
 			if subject != "" {
 				stateIndicator := ""

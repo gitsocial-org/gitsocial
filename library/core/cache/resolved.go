@@ -23,13 +23,13 @@ const ResolvedFlagColumns = `v.edits, v.is_virtual, v.is_retracted, v.has_edits`
 // whether an item has a pending cross-repo edit proposal: an edit from another
 // repo with neither an acceptance nor a decline recorded. Single source of
 // truth for the proposed-edit marker semantics. itemAlias is the table alias
-// carrying repo_url/hash, and the canonical matches by repository and hash.
+// carrying repo_url/hash; the canonical and each marker match by repository and hash.
 func HasProposedColumn(itemAlias string) string {
 	return `EXISTS(SELECT 1 FROM core_commits_version cve
               WHERE cve.canonical_repo_url = ` + itemAlias + `.repo_url AND cve.canonical_hash = ` + itemAlias + `.hash
                 AND cve.edit_repo_url != cve.canonical_repo_url
-                AND NOT EXISTS (SELECT 1 FROM core_edit_acceptances d WHERE d.edit_repo_url = cve.edit_repo_url AND d.edit_hash = cve.edit_hash AND d.edit_branch = cve.edit_branch)
-                AND NOT EXISTS (SELECT 1 FROM core_edit_declines dd WHERE dd.edit_repo_url = cve.edit_repo_url AND dd.edit_hash = cve.edit_hash AND dd.edit_branch = cve.edit_branch)) AS has_proposed`
+                AND NOT EXISTS (SELECT 1 FROM core_edit_acceptances d WHERE d.edit_repo_url = cve.edit_repo_url AND d.edit_hash = cve.edit_hash)
+                AND NOT EXISTS (SELECT 1 FROM core_edit_declines dd WHERE dd.edit_repo_url = cve.edit_repo_url AND dd.edit_hash = cve.edit_hash)) AS has_proposed`
 }
 
 // LiveFirstOrder is the ORDER BY terms that put the live row of a hash first, then a fetched row; a caller ends the order with its preferred branch, then the branch name.

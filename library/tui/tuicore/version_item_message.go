@@ -122,7 +122,7 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 		items[i] = wrap(MessageVersionItem{
 			Version:     version,
 			ShowEmail:   ctx.ShowEmail,
-			ProposalTag: ProposalTag(ctx.Owned, ctx.WorkspaceURL, version.RepoURL, version.CommitHash, version.Branch),
+			ProposalTag: ProposalTag(ctx.Owned, ctx.WorkspaceURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		})
 	}
 	return items, nil

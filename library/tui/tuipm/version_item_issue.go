@@ -34,14 +34,14 @@ func (i issueVersionItem) reconstruct() (*pm.Issue, *pm.Milestone, *pm.Sprint, *
 	issue.Related = pm.ParseRefList(i.Version.Fields["related"], repoURL, branch)
 	var milestone *pm.Milestone
 	if issue.Milestone != nil {
-		if it, err := pm.GetPMItem(issue.Milestone.RepoURL, issue.Milestone.Hash, issue.Milestone.Branch); err == nil {
+		if it, err := pm.GetPMItem(protocol.CommitKey{RepoURL: issue.Milestone.RepoURL, Hash: issue.Milestone.Hash}); err == nil {
 			m := pm.PMItemToMilestone(*it)
 			milestone = &m
 		}
 	}
 	var sprint *pm.Sprint
 	if issue.Sprint != nil {
-		if it, err := pm.GetPMItem(issue.Sprint.RepoURL, issue.Sprint.Hash, issue.Sprint.Branch); err == nil {
+		if it, err := pm.GetPMItem(protocol.CommitKey{RepoURL: issue.Sprint.RepoURL, Hash: issue.Sprint.Hash}); err == nil {
 			s := pm.PMItemToSprint(*it)
 			sprint = &s
 		}

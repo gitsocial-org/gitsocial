@@ -377,7 +377,7 @@ func newReviewPRShowCmd() *cobra.Command {
 				}
 
 				// Show feedback
-				feedbackResult := review.GetFeedbackForPR(gitmsg.ReadWorkspace(cfg.WorkDir), pr.Repository, extractHash(pr.ID), pr.Branch)
+				feedbackResult := review.GetFeedbackForPR(gitmsg.ReadWorkspace(cfg.WorkDir), protocol.CommitKey{RepoURL: pr.Repository, Hash: extractHash(pr.ID)})
 				if feedbackResult.Success && len(feedbackResult.Data) > 0 {
 					fmt.Fprintln(cmd.OutOrStdout())
 					fmt.Fprintln(cmd.OutOrStdout(), "Feedback:")
@@ -1322,7 +1322,7 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlw
 		}
 	}
 	authorName, authorEmail, created := ResolveDisplayIdentity(author.Name, author.Email, when, pr.Origin)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, verifyRepo, verifyHash))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: verifyRepo, Hash: verifyHash}))
 	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
 	if pr.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", pr.Adopts)
@@ -1384,7 +1384,7 @@ func printPRDetails(out io.Writer, workdir string, pr review.PullRequest, forAlw
 	}
 
 	ref := protocol.ParseRef(pr.ID)
-	if refs, err := cache.GetTrailerRefsTo(ref.Repository, ref.Value); err == nil && len(refs) > 0 {
+	if refs, err := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); err == nil && len(refs) > 0 {
 		fmt.Fprintf(out, "\nReferenced by:\n")
 		for _, r := range refs {
 			subject, _ := protocol.SplitSubjectBody(r.Message)

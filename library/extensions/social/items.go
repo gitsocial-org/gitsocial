@@ -64,6 +64,11 @@ type SocialItem struct {
 	Closes        []string
 }
 
+// rowKeyOf returns the key of the cache row that a social item was read from or is written to.
+func rowKeyOf(item SocialItem) cache.RowKey {
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash}, Branch: item.Branch}
+}
+
 // baseSelectFromView is the SELECT every social_items_resolved query builds on.
 var baseSelectFromView = `
 	SELECT ` + cache.ResolvedCommonColumns + `,
@@ -112,15 +117,15 @@ var baseDirectSelect = `
 	LEFT JOIN social_followers sf ON c.repo_url = sf.repo_url AND sf.workspace_url = ?
 `
 
-// getCachedCommit reads one row of a commit, live first and then the given branch, and parses it as a social item.
-func getCachedCommit(repoURL, hash, branch string) (*SocialItem, error) {
+// getCachedCommit reads one row of a commit by its repository and hash, the live row first, and parses it as a social item.
+func getCachedCommit(key protocol.CommitKey) (*SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*SocialItem, error) {
 		var item SocialItem
 		var ts string
 		err := db.QueryRow(`
 			SELECT c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp
 			FROM core_commits c WHERE c.repo_url = ? AND c.hash = ?
-			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch = ? DESC, c.branch LIMIT 1`, repoURL, hash, branch).Scan(
+			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch LIMIT 1`, key.RepoURL, key.Hash).Scan(
 			&item.RepoURL, &item.Hash, &item.Branch, &item.AuthorName, &item.AuthorEmail,
 			&item.Content, &ts,
 		)
@@ -282,7 +287,7 @@ func InsertSocialItem(item SocialItem) error {
 			item.RepoURL, item.Hash, item.Branch); err != nil {
 			return err
 		}
-		if err := dropOtherVirtualRows(db, item.RepoURL, item.Hash, item.Branch); err != nil {
+		if err := dropOtherVirtualRows(db, rowKeyOf(item)); err != nil {
 			return err
 		}
 
@@ -484,14 +489,15 @@ func nullKey(repoURL, hash, branch sql.NullString) protocol.ResolvedRef {
 	return protocol.ResolvedRef{RepoURL: repoURL.String, Hash: hash.String, Branch: branch.String}
 }
 
-// GetSocialItem retrieves a single social item by its composite key.
-func GetSocialItem(ws gitmsg.Workspace, repoURL, hash, branch string) (*SocialItem, error) {
+// GetSocialItem returns a social item by its repository and hash, the live row first, then a virtual row, then a stale row.
+func GetSocialItem(ws gitmsg.Workspace, key protocol.CommitKey) (*SocialItem, error) {
 	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) (*SocialItem, error) {
 		query := baseSelectFromView + `
-			WHERE v.repo_url = ? AND v.hash = ? AND v.branch = ?
-			  AND NOT v.is_edit_commit AND NOT v.is_retracted`
-		row := db.QueryRow(query, workspaceURL, repoURL, hash, branch)
+			WHERE v.repo_url = ? AND v.hash = ?
+			  AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.branch LIMIT 1`
+		row := db.QueryRow(query, workspaceURL, key.RepoURL, key.Hash)
 		return scanResolvedRow(row)
 	})
 }
@@ -731,7 +737,7 @@ func threadQuery(matchCount int) string {
 	// One matches CTE, not an OR: the OR made the outer query scan core_commits; the + keeps the planner off idx_social_type.
 	return `
 		WITH RECURSIVE descendants AS (
-			SELECT ? as repo_url, ? as hash, ? as branch
+			SELECT ? as repo_url, ? as hash, ` + cache.LiveBranch("?", "?") + ` as branch
 			UNION
 			SELECT si.repo_url, si.hash, si.branch FROM social_items si
 			INNER JOIN descendants d ON si.reply_to_repo_url = d.repo_url AND si.reply_to_hash = d.hash
@@ -750,15 +756,15 @@ func threadQuery(matchCount int) string {
 }
 
 // getThread returns the replies to a root post from its repository and from each fork of ws.
-func getThread(ws gitmsg.Workspace, rootRepoURL, rootHash, rootBranch string) ([]SocialItem, error) {
+func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, error) {
 	workspaceURL := ws.RepoURL
 	forkURLs := ws.Forks
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
-		matchURLs := uniqueURLs(rootRepoURL, forkURLs)
+		matchURLs := uniqueURLs(root.RepoURL, forkURLs)
 		query := threadQuery(len(matchURLs))
 
-		args := make([]interface{}, 0, 4+len(matchURLs)+1)
-		args = append(args, rootRepoURL, rootHash, rootBranch, rootHash)
+		args := make([]interface{}, 0, 5+len(matchURLs)+1)
+		args = append(args, root.RepoURL, root.Hash, root.RepoURL, root.Hash, root.Hash)
 		for _, u := range matchURLs {
 			args = append(args, u)
 		}
@@ -773,10 +779,10 @@ func getThread(ws gitmsg.Workspace, rootRepoURL, rootHash, rootBranch string) ([
 	})
 }
 
-// getEditHistory returns every version of a post, latest first.
-func getEditHistory(ws gitmsg.Workspace, repoURL, hash, branch string) ([]SocialItem, error) {
+// getEditHistory returns every version of a post, matched by repository and hash, latest first.
+func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, error) {
 	workspaceURL := ws.RepoURL
-	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, hash, repoURL, branch)
+	canonicalID := protocol.CreateRef(protocol.RefTypeCommit, key.Hash, key.RepoURL, "")
 	versions, err := gitmsg.GetHistory(canonicalID, workspaceURL)
 	if err != nil {
 		return nil, err
@@ -808,9 +814,9 @@ func getEditHistory(ws gitmsg.Workspace, repoURL, hash, branch string) ([]Social
 	return items, nil
 }
 
-// GetEditHistoryPosts returns all versions of a post as Post structs.
-func GetEditHistoryPosts(ws gitmsg.Workspace, repoURL, hash, branch string) ([]Post, error) {
-	items, err := getEditHistory(ws, repoURL, hash, branch)
+// GetEditHistoryPosts returns all versions of a post, matched by repository and hash, as Post structs.
+func GetEditHistoryPosts(ws gitmsg.Workspace, key protocol.CommitKey) ([]Post, error) {
+	items, err := getEditHistory(ws, key)
 	if err != nil {
 		return nil, err
 	}
@@ -1006,32 +1012,29 @@ func SocialItemToPost(item SocialItem) Post {
 	}
 }
 
-// getParentChain retrieves ancestor posts in a reply chain; the original step ends at the live row of the original.
-func getParentChain(ws gitmsg.Workspace, repoURL, hash, branch string) ([]SocialItem, error) {
+// getParentChain retrieves ancestor posts in a reply chain from a commit, each step to the live row of the reply-to or the original that it names by repository and hash.
+func getParentChain(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, error) {
 	workspaceURL := ws.RepoURL
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		// The CTE walks the reply-to chain up, then joins core_commits rather than the view.
 		query := `
 			WITH RECURSIVE ancestors AS (
-				SELECT ? as repo_url, ? as hash, ? as branch, 0 as depth
+				SELECT ? as repo_url, ? as hash, ` + cache.LiveBranch("?", "?") + ` as branch, 0 as depth
 				UNION ALL
 				SELECT p.repo_url, p.hash, p.branch, a.depth + 1 as depth
 				FROM ancestors a
 				JOIN social_items ai ON ai.repo_url = a.repo_url AND ai.hash = a.hash AND ai.branch = a.branch
 				JOIN core_commits p ON
-					(ai.reply_to_repo_url IS NOT NULL AND p.repo_url = ai.reply_to_repo_url AND p.hash = ai.reply_to_hash AND p.branch = ai.reply_to_branch)
+					(ai.reply_to_repo_url IS NOT NULL AND p.repo_url = ai.reply_to_repo_url AND p.hash = ai.reply_to_hash
+						AND p.branch = ` + cache.LiveBranch("ai.reply_to_repo_url", "ai.reply_to_hash") + `)
 					OR (ai.reply_to_repo_url IS NULL AND ai.original_repo_url IS NOT NULL AND p.repo_url = ai.original_repo_url AND p.hash = ai.original_hash
-						AND p.branch = COALESCE(
-							(SELECT o.branch FROM core_commits o WHERE o.repo_url = ai.original_repo_url AND o.hash = ai.original_hash AND o.branch = ai.original_branch
-								AND o.stale_since IS NULL AND o.is_virtual = 0),
-							(SELECT o.branch FROM core_commits o WHERE o.repo_url = ai.original_repo_url AND o.hash = ai.original_hash
-								ORDER BY ` + cache.LiveFirstOrder("o") + `, o.branch LIMIT 1)))
+						AND p.branch = ` + cache.LiveBranch("ai.original_repo_url", "ai.original_hash") + `)
 				WHERE a.depth < 50
 			)` + baseDirectSelect + `
 			WHERE (c.repo_url, c.hash, c.branch) IN (SELECT repo_url, hash, branch FROM ancestors WHERE depth > 0)
 			ORDER BY (SELECT depth FROM ancestors a2 WHERE a2.repo_url = c.repo_url AND a2.hash = c.hash AND a2.branch = c.branch) DESC`
 
-		rows, err := db.Query(query, repoURL, hash, branch, workspaceURL)
+		rows, err := db.Query(query, key.RepoURL, key.Hash, key.RepoURL, key.Hash, workspaceURL)
 		if err != nil {
 			return nil, err
 		}
@@ -1041,14 +1044,16 @@ func getParentChain(ws gitmsg.Workspace, repoURL, hash, branch string) ([]Social
 	})
 }
 
-// RefreshInteractionCounts retrieves current interaction counts for a post.
-func RefreshInteractionCounts(repoURL, hash, branch string) (Interactions, error) {
+// RefreshInteractionCounts returns the interaction counts of a post by its repository and hash, from the counts of its live row first.
+func RefreshInteractionCounts(key protocol.CommitKey) (Interactions, error) {
 	return cache.QueryLocked(func(db *sql.DB) (Interactions, error) {
 		var counts Interactions
 		err := db.QueryRow(`
 			SELECT COALESCE(comments, 0), COALESCE(reposts, 0), COALESCE(quotes, 0)
-			FROM social_interactions
-			WHERE repo_url = ? AND hash = ? AND branch = ?`, repoURL, hash, branch).Scan(&counts.Comments, &counts.Reposts, &counts.Quotes)
+			FROM social_interactions i
+			LEFT JOIN core_commits c ON c.repo_url = i.repo_url AND c.hash = i.hash AND c.branch = i.branch
+			WHERE i.repo_url = ? AND i.hash = ?
+			ORDER BY c.repo_url IS NULL, `+cache.LiveFirstOrder("c")+`, i.branch LIMIT 1`, key.RepoURL, key.Hash).Scan(&counts.Comments, &counts.Reposts, &counts.Quotes)
 		if err == sql.ErrNoRows {
 			return Interactions{}, nil
 		}

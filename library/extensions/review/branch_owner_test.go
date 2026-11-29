@@ -24,7 +24,7 @@ func workspaceList(t *testing.T, workdir string) []string {
 	}
 	hashes := make([]string, len(res.Data))
 	for i, pr := range res.Data {
-		hashes[i] = extractRefHash(pr.ID)
+		hashes[i] = protocol.RefHash(pr.ID)
 	}
 	return hashes
 }
@@ -98,7 +98,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if created.Data.BaseTip != upstreamMain[:12] {
 		t.Errorf("base-tip = %s, want the upstream main %s", created.Data.BaseTip, upstreamMain[:12])
 	}
-	if got := workspaceList(t, alice); len(got) != 1 || got[0] != extractRefHash(created.Data.ID) {
+	if got := workspaceList(t, alice); len(got) != 1 || got[0] != protocol.RefHash(created.Data.ID) {
 		t.Fatalf("the workspace lists %v, want the fork pull request", got)
 	}
 	adopted := AdoptPR(gitmsg.ReadWorkspace(alice), created.Data.ID)
@@ -239,8 +239,8 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	if edited.Data.BaseTip != upstreamMain[:12] {
 		t.Errorf("base-tip = %s, want the tip of the new base %s", edited.Data.BaseTip, upstreamMain[:12])
 	}
-	if got := workspaceList(t, alice); len(got) != 1 || got[0] != extractRefHash(created.Data.ID) {
-		t.Errorf("after the repair the workspace lists %v, want %s", got, extractRefHash(created.Data.ID))
+	if got := workspaceList(t, alice); len(got) != 1 || got[0] != protocol.RefHash(created.Data.ID) {
+		t.Errorf("after the repair the workspace lists %v, want %s", got, protocol.RefHash(created.Data.ID))
 	}
 	pushBranch(t, bob, "second")
 	nextSecond()
@@ -437,7 +437,7 @@ func TestFindPRByHead_repositoryOfTheWorkspace(t *testing.T) {
 		t.Errorf("FindPRByHead = %+v, want none: the head is a branch of the fork", got)
 	}
 	insertPRRow(t, ws, "a00000000000", "#branch:main", 1)
-	if got := FindPRByHead(ws, "#branch:feature"); len(got) != 1 || extractRefHash(got[0].ID) != "a00000000000" {
+	if got := FindPRByHead(ws, "#branch:feature"); len(got) != 1 || protocol.RefHash(got[0].ID) != "a00000000000" {
 		t.Errorf("FindPRByHead = %+v, want the pull request of the workspace", got)
 	}
 }
@@ -589,7 +589,7 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 		}
 	}
 	read := func(hash string) PullRequest {
-		got, err := GetReviewItem(forkRepo, hash, reviewTestBranch)
+		got, err := GetReviewItem(protocol.CommitKey{RepoURL: forkRepo, Hash: hash})
 		if err != nil {
 			t.Fatalf("GetReviewItem %s: %v", hash, err)
 		}
@@ -668,7 +668,7 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 		res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", limit)
 		var got []string
 		for _, pr := range res.Data {
-			got = append(got, extractRefHash(pr.ID))
+			got = append(got, protocol.RefHash(pr.ID))
 		}
 		if !res.Success || strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("limit %d: %v, want %v", limit, got, want)
@@ -677,7 +677,7 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 	first := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", 1).Data
 	if len(first) == 1 {
 		next := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
-		if len(next) != 1 || extractRefHash(next[0].ID) != "f00000000000" {
+		if len(next) != 1 || protocol.RefHash(next[0].ID) != "f00000000000" {
 			t.Errorf("the page after the cursor = %+v, want the fork pull request", next)
 		}
 	}

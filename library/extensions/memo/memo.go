@@ -55,10 +55,10 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, repoURL, hash, branch); err != nil {
+	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
-	item, err := GetMemoItem(repoURL, hash, branch)
+	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
@@ -129,10 +129,10 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, repoURL, hash, branch); err != nil {
+	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
-	item, err := GetMemoItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetMemoItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Memo]("GET_FAILED", err.Error())
 	}
@@ -179,7 +179,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoPath, repoURL, hash, branch); err != nil {
+	if err := cacheMemoFromCommit(repoPath, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -257,7 +257,8 @@ func joinLabels(labels []string) string {
 }
 
 // cacheMemoFromCommit reads a freshly-written commit and inserts it into cache.
-func cacheMemoFromCommit(workdir, repoURL, hash, branch string) error {
+func cacheMemoFromCommit(workdir string, row cache.RowKey) error {
+	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return fmt.Errorf("get commit: %w", err)

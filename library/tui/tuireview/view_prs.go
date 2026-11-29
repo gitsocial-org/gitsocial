@@ -415,15 +415,13 @@ func (v *prsView) loadPRs() tea.Cmd {
 		keys := make([]review.PRKey, len(prs))
 		for i, pr := range prs {
 			keys[i] = review.PRKey{
-				RepoURL:   pr.Repository,
-				Hash:      extractHashFromID(pr.ID),
-				Branch:    pr.Branch,
+				CommitKey: protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)},
 				Reviewers: pr.Reviewers,
 			}
 		}
 		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
 		for i := range prs {
-			hash := extractHashFromID(prs[i].ID)
+			hash := protocol.RefHash(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
 				prs[i].ReviewSummary = s
 			}
@@ -454,15 +452,13 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 		keys := make([]review.PRKey, len(prs))
 		for i, pr := range prs {
 			keys[i] = review.PRKey{
-				RepoURL:   pr.Repository,
-				Hash:      extractHashFromID(pr.ID),
-				Branch:    pr.Branch,
+				CommitKey: protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)},
 				Reviewers: pr.Reviewers,
 			}
 		}
 		summaries := review.GetBatchReviewSummaries(gitmsg.ReadWorkspace(workdir), keys)
 		for i := range prs {
-			hash := extractHashFromID(prs[i].ID)
+			hash := protocol.RefHash(prs[i].ID)
 			if s, ok := summaries[hash]; ok {
 				prs[i].ReviewSummary = s
 			}
@@ -475,12 +471,6 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 // LoadMorePosts implements the loadMoreHandler interface for infinite scroll.
 func (v *prsView) LoadMorePosts() tea.Cmd {
 	return v.pag.LoadMore(v.loadMorePRs)
-}
-
-// extractHashFromID returns the commit hash a ref points at.
-func extractHashFromID(id string) string {
-	parsed := protocol.ParseRef(id)
-	return parsed.Value
 }
 
 // stateFilter returns the PR states to query based on the showAll toggle.

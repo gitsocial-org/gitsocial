@@ -1472,7 +1472,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := pm.GetPMItem(repoURL, canonicalHash, branch)
+		item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}
@@ -1511,7 +1511,7 @@ func updatePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := pm.GetPMItem(repoURL, canonicalHash, branch)
+		item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}
@@ -1665,7 +1665,7 @@ func updateReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := review.GetReviewItem(repoURL, canonicalHash, branch)
+		item, err := review.GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}
@@ -1821,7 +1821,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := releasepkg.GetReleaseItem(repoURL, canonicalHash, branch)
+		item, err := releasepkg.GetReleaseItem(protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}
@@ -1927,7 +1927,7 @@ func updateSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			continue
 		}
 		canonicalHash := mapping.GetHash(key)
-		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: repoURL}, repoURL, canonicalHash, branch)
+		item, err := social.GetSocialItem(gitmsg.Workspace{RepoURL: repoURL}, protocol.CommitKey{RepoURL: repoURL, Hash: canonicalHash})
 		if err != nil {
 			continue
 		}

@@ -43,11 +43,11 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 		repoURL = workspaceURL
 	}
 	branch := parsed.Branch
-	canonicalRepoURL, canonicalHash, canonicalBranch, err := cache.ResolveToCanonical(repoURL, parsed.Value, branch)
+	canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: repoURL, Hash: parsed.Value})
 	if err != nil {
 		return nil, err
 	}
-	edits, err := cache.GetVersionHistory(canonicalRepoURL, canonicalHash, canonicalBranch)
+	edits, err := cache.GetVersionHistory(canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 			versions = append(versions, v)
 		}
 		original, err := readHistoryVersion(db, branch, historyColumns+`WHERE c.repo_url = ? AND c.hash = ?
-			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch = ? DESC, c.branch LIMIT 1`, canonicalRepoURL, canonicalHash, canonicalBranch)
+			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch LIMIT 1`, canonical.RepoURL, canonical.Hash)
 		if err == sql.ErrNoRows {
 			return versions, nil
 		}

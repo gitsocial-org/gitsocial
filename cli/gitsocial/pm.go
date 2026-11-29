@@ -1749,7 +1749,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 	fmt.Fprintf(out, "Issue: %s\n", issue.ID)
 	fmt.Fprintf(out, "State: %s\n", stateDisplay)
 	fmt.Fprintf(out, "Subject: %s\n", issue.Subject)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, verifyRepo, verifyHash))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: verifyRepo, Hash: verifyHash}))
 	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
 	if issue.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", issue.Adopts)
@@ -1793,7 +1793,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 	}
 
 	ref := protocol.ParseRef(issue.ID)
-	if refs, err := cache.GetTrailerRefsTo(ref.Repository, ref.Value); err == nil && len(refs) > 0 {
+	if refs, err := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); err == nil && len(refs) > 0 {
 		fmt.Fprintf(out, "\nReferenced by:\n")
 		for _, r := range refs {
 			subject, _ := protocol.SplitSubjectBody(r.Message)
@@ -1801,7 +1801,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 		}
 	}
 
-	if childRes := pm.GetChildIssues(ref.Repository, ref.Value, issue.Branch); childRes.Success && len(childRes.Data) > 0 {
+	if childRes := pm.GetChildIssues(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}); childRes.Success && len(childRes.Data) > 0 {
 		open, closed := 0, 0
 		for _, c := range childRes.Data {
 			if c.State == pm.StateClosed {
@@ -1831,7 +1831,7 @@ func printIssueDetails(out io.Writer, issue pm.Issue) {
 func formatParentDisplay(ref protocol.ResolvedRef) string {
 	refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 	shortRef := protocol.FormatShortRef(refID, "")
-	if item, err := pm.GetPMItem(ref.RepoURL, ref.Hash, ref.Branch); err == nil {
+	if item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); err == nil {
 		if subject, _ := protocol.SplitSubjectBody(protocol.ExtractCleanContent(item.Content)); subject != "" {
 			return subject + "  " + shortRef
 		}

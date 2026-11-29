@@ -672,7 +672,7 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
 	item := func(id string) *pm.PMItem {
 		t.Helper()
-		got, err := pm.GetPMItem(repoURL, mapping.GetHash(MappingKey("github", "issue", id)), "gitmsg/pm")
+		got, err := pm.GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: mapping.GetHash(MappingKey("github", "issue", id))})
 		if err != nil {
 			t.Fatalf("GetPMItem(%s) error = %v", id, err)
 		}

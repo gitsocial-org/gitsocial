@@ -124,14 +124,14 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 			return prDetailLoadedMsg{}
 		}
 		pr := res.Data
-		hash := extractHashFromID(pr.ID)
+		hash := protocol.RefHash(pr.ID)
 		// Feedback + comments
 		var (
 			reviews        []review.Feedback
 			reviewComments map[int][]social.Post
 			prComments     []social.Post
 		)
-		reviewsRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), pr.Repository, hash, pr.Branch)
+		reviewsRes := review.GetFeedbackForPR(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if reviewsRes.Success {
 			reviews = reviewsRes.Data
 		}
@@ -143,19 +143,19 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 				wgComments.Add(1)
 				go func(idx int, repo, h, id string) {
 					defer wgComments.Done()
-					res := review.GetCommentsByKey(repo, h, id)
+					res := review.GetCommentsByKey(protocol.CommitKey{RepoURL: repo, Hash: h}, id)
 					if res.Success {
 						mu.Lock()
 						reviewComments[idx] = res.Data
 						mu.Unlock()
 					}
-				}(i, r.Repository, extractHashFromID(r.ID), r.ID)
+				}(i, r.Repository, protocol.RefHash(r.ID), r.ID)
 			}
 		}
 		wgComments.Add(1)
 		go func() {
 			defer wgComments.Done()
-			commentsRes := review.GetCommentsByKey(pr.Repository, hash, pr.ID)
+			commentsRes := review.GetCommentsByKey(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, pr.ID)
 			if commentsRes.Success {
 				mu.Lock()
 				prComments = commentsRes.Data
@@ -182,7 +182,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		// row exists yet, we render no marker and the user picks up the
 		// state on their next `gitsocial fetch`.
 		observation := review.PRObservationFromCache(pr)
-		trailerRefs, _ := cache.GetTrailerRefsTo(pr.Repository, hash) // no rows on a read error, as before the links
+		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}) // no rows on a read error, as before the links
 		return prDetailLoadedMsg{pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, trailerRefs: trailerRefs}
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestResolveBranchTip_PrefersRemoteTracking(t *testing.T) {
@@ -243,7 +244,7 @@ func TestMergePR_writesMergedHeadRef(t *testing.T) {
 			if _, err := git.ExecGit(dir, []string{"rev-parse", "--verify", "--quiet", "refs/heads/_gitmsg-merge-tmp"}); err == nil {
 				t.Error("the temporary head branch remains after the merge")
 			}
-			ref := MergedHeadRefPrefix + extractRefHash(merged.Data.ID)
+			ref := MergedHeadRefPrefix + protocol.RefHash(merged.Data.ID)
 			if got := fullRef(t, dir, ref); got != headFull {
 				t.Errorf("%s = %s, want the full merge head %s", ref, got, headFull)
 			}
@@ -291,7 +292,7 @@ func TestMergePR_mergedHeadRef_crossRepo(t *testing.T) {
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
-	ref := MergedHeadRefPrefix + extractRefHash(merged.Data.ID)
+	ref := MergedHeadRefPrefix + protocol.RefHash(merged.Data.ID)
 	if got := fullRef(t, dir, ref); got != headFull {
 		t.Errorf("%s = %s, want the full merge head %s", ref, got, headFull)
 	}

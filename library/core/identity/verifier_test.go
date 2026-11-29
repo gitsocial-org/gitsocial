@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -280,7 +281,7 @@ func TestIsVerifiedCommit(t *testing.T) {
 	}
 
 	// Without a binding: not verified
-	if IsVerifiedCommit(repoURL, hash, email) {
+	if IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, email) {
 		t.Error("expected not verified before binding stored")
 	}
 
@@ -291,13 +292,13 @@ func TestIsVerifiedCommit(t *testing.T) {
 		ResolvedAt: time.Now(), Verified: true,
 	})
 
-	if !IsVerifiedCommit(repoURL, hash, email) {
+	if !IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, email) {
 		t.Error("expected verified after binding stored")
 	}
-	if IsVerifiedCommit(repoURL, "wronghash000", email) {
+	if IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: "wronghash000"}, email) {
 		t.Error("wrong hash should not verify")
 	}
-	if IsVerifiedCommit(repoURL, hash, "wrong@example.com") {
+	if IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, "wrong@example.com") {
 		t.Error("wrong email should not verify")
 	}
 }

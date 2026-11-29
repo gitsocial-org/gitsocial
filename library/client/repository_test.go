@@ -40,7 +40,7 @@ func TestRemoveRepository_recountsTheItemsItLeaves(t *testing.T) {
 	fetchSocialCommit(t, repoA, branch, "c66600000001", "Root post")
 	fetchSocialCommit(t, repoB, branch, "c66600000002",
 		"Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="`+repoA+`#commit:c66600000001@gitmsg/social"; v="0.1.0"`)
-	counts, err := social.RefreshInteractionCounts(repoA, "c66600000001", branch)
+	counts, err := social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: repoA, Hash: "c66600000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts(): %v", err)
 	}
@@ -51,7 +51,7 @@ func TestRemoveRepository_recountsTheItemsItLeaves(t *testing.T) {
 	if err := RemoveRepository(repoB, ""); err != nil {
 		t.Fatalf("RemoveRepository(): %v", err)
 	}
-	counts, err = social.RefreshInteractionCounts(repoA, "c66600000001", branch)
+	counts, err = social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: repoA, Hash: "c66600000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts(): %v", err)
 	}

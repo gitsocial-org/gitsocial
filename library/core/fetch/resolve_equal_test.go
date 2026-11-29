@@ -117,7 +117,7 @@ func readCacheState(t *testing.T, repo, branch string, versions []string) cacheS
 	if err != nil {
 		t.Fatalf("read the cache: %v", err)
 	}
-	history, err := cache.GetVersionHistory(repo, versions[0], branch)
+	history, err := cache.GetVersionHistory(protocol.CommitKey{RepoURL: repo, Hash: versions[0]})
 	if err != nil {
 		t.Fatalf("GetVersionHistory() error = %v", err)
 	}

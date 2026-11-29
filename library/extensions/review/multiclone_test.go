@@ -220,7 +220,7 @@ func mergeInClone(t *testing.T) (origin, clone, ref, head string) {
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
-	return origin, clone, MergedHeadRefPrefix + extractRefHash(merged.Data.ID), head
+	return origin, clone, MergedHeadRefPrefix + protocol.RefHash(merged.Data.ID), head
 }
 
 // TestPush_mergedHeadRef counts the merged ref as a state ref, sends it with the push and mirrors it into the tracking namespace.

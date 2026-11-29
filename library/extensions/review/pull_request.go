@@ -69,11 +69,11 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[PullRequest]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReviewItem(repoURL, hash, branch)
+	item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}
@@ -148,13 +148,13 @@ func GetPRDetail(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return res
 	}
 	pr := res.Data
-	hash := extractRefHash(pr.ID)
-	pr.ReviewSummary = GetReviewSummary(ws, pr.Repository, hash, pr.Branch, pr.Reviewers)
+	hash := protocol.RefHash(pr.ID)
+	pr.ReviewSummary = GetReviewSummary(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, pr.Reviewers)
 	if pr.State != PRStateMerged && pr.State != PRStateClosed {
 		return result.Ok(pr)
 	}
 	// A state with no edit that changed it, such as a first version written merged, has no author to show.
-	info, err := GetStateChangeInfo(pr.Repository, hash, pr.Branch, pr.State)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}, pr.State)
 	if err != nil {
 		return result.Ok(pr)
 	}
@@ -206,14 +206,14 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	branch := gitmsg.GetExtBranch(workdir, "review")
 	// A change to a registered fork's pull request lands on the workspace copy, adopting it first (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
-		if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), existing.RepoURL, existing.Hash); copied != nil {
+		if copied := adoptedPRCopy(gitmsg.ReadWorkspace(workdir), rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
 		} else if adoptablePR(gitmsg.ReadWorkspace(workdir), existing) {
 			hash, err := homeForkPR(ws, repoURL, prRef, existing, ReviewItemToPullRequest(*existing))
 			if err != nil {
 				return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 			}
-			if existing, err = GetReviewItem(repoURL, hash, branch); err != nil {
+			if existing, err = GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
 				return result.Err[PullRequest]("GET_FAILED", err.Error())
 			}
 		}
@@ -335,11 +335,11 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[PullRequest]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReviewItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetReviewItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[PullRequest]("GET_FAILED", err.Error())
 	}
@@ -362,7 +362,7 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 		return prRef, nil
 	}
 	// A repository adopts an original once (GITMSG.md 1.5); a later merge or close reuses the copy.
-	if copied := adoptedPRCopy(gitmsg.Workspace{RepoURL: repoURL}, existing.RepoURL, existing.Hash); copied != nil {
+	if copied := adoptedPRCopy(gitmsg.Workspace{RepoURL: repoURL}, rowKeyOf(*existing).CommitKey); copied != nil {
 		return copied.Hash, nil
 	}
 	branch := gitmsg.GetExtBranch(workdir, "review")
@@ -403,7 +403,7 @@ func homeForkPR(ws gitmsg.Workspace, repoURL, prRef string, existing *ReviewItem
 	if err != nil {
 		return "", fmt.Errorf("copy fork PR: %w", err)
 	}
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return "", fmt.Errorf("cache copied PR: %w", err)
 	}
 	return hash, nil
@@ -442,7 +442,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
 	if GetReviewConfig(ws).RequireReview {
 		trusted := TrustedRepositories(ws)
-		feedback := feedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, existing.RepoURL, existing.Hash, existing.Branch, repoURL)
+		feedback := feedbackForPR(gitmsg.Workspace{RepoURL: trusted[0], Forks: trusted[1:]}, rowKeyOf(*existing).CommitKey, repoURL)
 		if !feedback.Success {
 			return result.ErrFrom[PullRequest](feedback.Error)
 		}
@@ -556,7 +556,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return res
 	}
 	// The ref outlives the temporary branch, so the merged range stays reconstructable (GITREVIEW.md 1.5).
-	if err := git.WriteRef(workdir, MergedHeadRefPrefix+extractRefHash(res.Data.ID), mergeHeadFull); err != nil {
+	if err := git.WriteRef(workdir, MergedHeadRefPrefix+protocol.RefHash(res.Data.ID), mergeHeadFull); err != nil {
 		log.Warn("write merged head ref failed", "pr", res.Data.ID, "error", err)
 	}
 
@@ -799,7 +799,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -865,7 +865,7 @@ func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string
 // retargetDependents retargets open dependents onto the merged pull request's base and returns one error per failed edit.
 func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error {
 	var failures []*result.Error
-	for _, dep := range getDependents(extractRefHash(merged.ID)) {
+	for _, dep := range getDependents(protocol.CommitKey{RepoURL: merged.Repository, Hash: protocol.RefHash(merged.ID)}) {
 		if dep.State != PRStateOpen || dep.Base != merged.Head {
 			continue
 		}
@@ -882,12 +882,6 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 		log.Debug("auto-retarget dependent PR", "pr", dep.Subject, "new_base", newBase)
 	}
 	return failures
-}
-
-// extractRefHash extracts the hash from a ref string like "#commit:abc123@branch".
-func extractRefHash(ref string) string {
-	parsed := protocol.ParseRef(ref)
-	return parsed.Value
 }
 
 // buildPRContentWithState builds a pull request's commit message with the given state and references.
@@ -964,8 +958,9 @@ func buildRetractContent(editsRef string) string {
 }
 
 // cacheReviewFromCommit inserts the review item a freshly written commit carries.
-func cacheReviewFromCommit(ws gitmsg.Workspace, repoURL, hash, branch string) error {
+func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	workdir := ws.Dir
+	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(workdir, hash)
 	if err != nil {
 		return err

@@ -53,11 +53,11 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReviewItem(repoURL, hash, branch)
+	item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 	if err != nil {
 		return result.Err[Feedback]("GET_FAILED", err.Error())
 	}
@@ -123,11 +123,11 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
 	}
 
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[Feedback]("CACHE_FAILED", err.Error())
 	}
 
-	item, err := GetReviewItem(existing.RepoURL, existing.Hash, existing.Branch)
+	item, err := GetReviewItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	if err != nil {
 		return result.Err[Feedback]("GET_FAILED", err.Error())
 	}
@@ -155,7 +155,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheReviewFromCommit(ws, repoURL, hash, branch); err != nil {
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -168,12 +168,12 @@ func TrustedRepositories(ws gitmsg.Workspace) []string {
 }
 
 // GetReviewSummary computes the aggregate review state for a pull request, with the verdicts of the feedback that resolve.CanReview admits for the trusted repositories.
-func GetReviewSummary(ws gitmsg.Workspace, prRepoURL, prHash, prBranch string, reviewers []string) ReviewSummary {
-	res := GetFeedbackForPR(ws, prRepoURL, prHash, prBranch)
+func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []string) ReviewSummary {
+	res := GetFeedbackForPR(ws, pr)
 	if !res.Success {
 		return ReviewSummary{}
 	}
-	return ComputeReviewSummary(ws, res.Data, prRepoURL, reviewers)
+	return ComputeReviewSummary(ws, res.Data, pr.RepoURL, reviewers)
 }
 
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
@@ -196,11 +196,9 @@ func ComputeReviewSummary(ws gitmsg.Workspace, feedback []Feedback, prRepo strin
 	return ReviewSummary{Approved: s.Approved, ChangesRequested: s.ChangesRequested, Pending: s.Pending, IsBlocked: s.IsBlocked, IsApproved: s.IsApproved}
 }
 
-// PRKey identifies a pull request for batch operations.
+// PRKey identifies a pull request for batch operations: its commit key and its declared reviewers.
 type PRKey struct {
-	RepoURL   string
-	Hash      string
-	Branch    string
+	protocol.CommitKey
 	Reviewers []string
 }
 
@@ -236,7 +234,7 @@ func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]Revie
 			if ts.Valid {
 				f.Timestamp, _ = time.Parse(time.RFC3339, ts.String)
 			}
-			pr := targetOf(targets, target, prRepo, repo)
+			pr := targetOf(targets, protocol.CommitKey{RepoURL: prRepo, Hash: target}, repo)
 			grouped[pr] = append(grouped[pr], f)
 		}
 		return grouped, dbRows.Err()

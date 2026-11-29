@@ -16,7 +16,7 @@ func GetMemoComments(ws gitmsg.Workspace, memoRef string) Result[[]social.Post] 
 		return result.Err[[]social.Post]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))
 	}
 	itemID := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
-	posts, err := social.GetComments(item.RepoURL, item.Hash, itemID)
+	posts, err := social.GetComments(rowKeyOf(*item).CommitKey, itemID)
 	if err != nil {
 		return result.Err[[]social.Post]("QUERY_FAILED", err.Error())
 	}

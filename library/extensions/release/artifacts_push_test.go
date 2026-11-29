@@ -303,7 +303,7 @@ func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
 	if !res.Data.LatestAdvanced || res.Data.RecordUpdated {
 		t.Errorf("push = %+v, want latest.txt advanced and no record edited", res.Data)
 	}
-	if item, err := GetReleaseItem(followed, "f0220000000a", ReleaseBranch); err != nil || item.ArtifactURL != "" {
+	if item, err := GetReleaseItem(protocol.CommitKey{RepoURL: followed, Hash: "f0220000000a"}); err != nil || item.ArtifactURL != "" {
 		t.Errorf("record of the followed repository = %+v, %v, want no artifact-url", item, err)
 	}
 }

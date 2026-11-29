@@ -619,7 +619,7 @@ func printReleaseDetails(out io.Writer, workdir string, rel release.Release) {
 	}
 
 	authorName, authorEmail, created := ResolveDisplayIdentity(rel.Author.Name, rel.Author.Email, rel.Timestamp, rel.Origin)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, rel.Repository, protocol.ParseRef(rel.ID).Value))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}))
 	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
 
 	if len(rel.Labels) > 0 {

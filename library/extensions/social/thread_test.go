@@ -67,7 +67,7 @@ func TestGetThread_plan(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			matchURLs := uniqueURLs(itemsTestRepoURL, tc.forkURLs)
-			args := []interface{}{itemsTestRepoURL, "plan00000001", itemsTestBranch, "plan00000001"}
+			args := []interface{}{itemsTestRepoURL, "plan00000001", itemsTestRepoURL, "plan00000001", "plan00000001"}
 			for _, u := range matchURLs {
 				args = append(args, u)
 			}
@@ -101,7 +101,7 @@ func TestGetComments_writePath(t *testing.T) {
 		t.Fatalf("CreateComment(nested) failed: %s", nested.Error.Message)
 	}
 
-	posts, err := GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)
+	posts, err := GetComments(protocol.CommitKey{RepoURL: post.Data.Repository, Hash: post.Data.Display.CommitHash}, post.Data.ID)
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
@@ -118,7 +118,7 @@ func TestGetComments_writePath(t *testing.T) {
 	if r := RetractPost(gitmsg.ReadWorkspace(workdir), nested.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(nested) failed: %s", r.Error.Message)
 	}
-	posts, err = GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)
+	posts, err = GetComments(protocol.CommitKey{RepoURL: post.Data.Repository, Hash: post.Data.Display.CommitHash}, post.Data.ID)
 	if err != nil {
 		t.Fatalf("GetComments() after retraction error = %v", err)
 	}
@@ -145,7 +145,7 @@ func TestGetComments_withoutBranch(t *testing.T) {
 	})
 
 	for _, rootRef := range []string{origRepo + "#commit:" + origHash, origRepo + "#commit:" + origHash + "@" + itemsTestBranch} {
-		posts, err := GetComments(origRepo, origHash, rootRef)
+		posts, err := GetComments(protocol.CommitKey{RepoURL: origRepo, Hash: origHash}, rootRef)
 		if err != nil {
 			t.Fatalf("GetComments(%s) error = %v", rootRef, err)
 		}
@@ -202,7 +202,7 @@ func TestGetComments_movedCommit(t *testing.T) {
 	insertCommentOn(t, "c0de00000003", repo, "c0de00000001", itemsTestBranch)
 
 	liveRoot := protocol.CreateRef(protocol.RefTypeCommit, "c0de00000001", repo, itemsTestBranch)
-	posts, err := GetComments(repo, "c0de00000001", liveRoot)
+	posts, err := GetComments(protocol.CommitKey{RepoURL: repo, Hash: "c0de00000001"}, liveRoot)
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
@@ -226,7 +226,7 @@ func TestGetComments_sameHashTwoRepos(t *testing.T) {
 	insertCommentOn(t, "5a3e00000002", repoA, "5a3e00000001", itemsTestBranch)
 	insertCommentOn(t, "5a3e00000003", repoB, "5a3e00000001", itemsTestBranch)
 
-	posts, err := GetComments(repoA, "5a3e00000001", protocol.CreateRef(protocol.RefTypeCommit, "5a3e00000001", repoA, itemsTestBranch))
+	posts, err := GetComments(protocol.CommitKey{RepoURL: repoA, Hash: "5a3e00000001"}, protocol.CreateRef(protocol.RefTypeCommit, "5a3e00000001", repoA, itemsTestBranch))
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
@@ -273,7 +273,7 @@ func TestGetParentChain_movedOriginal(t *testing.T) {
 	insertMovedCommit(t, repo, "9a0000000001")
 	insertCommentOn(t, "9a0000000002", repo, "9a0000000001", movedFromBranch)
 
-	parents, err := getParentChain(gitmsg.Workspace{}, itemsTestRepoURL, "9a0000000002", itemsTestBranch)
+	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "9a0000000002"})
 	if err != nil {
 		t.Fatalf("getParentChain() error = %v", err)
 	}
@@ -387,25 +387,25 @@ func TestSortThreadTree_deduplicates(t *testing.T) {
 
 func TestNormalizedKey_plainID(t *testing.T) {
 	key := normalizedKey("some-plain-id")
-	// ParseRef returns {Type: unknown, Value: "some-plain-id"}, so normalizedKey returns "|some-plain-id"
-	if key != "|some-plain-id" {
-		t.Errorf("normalizedKey(plain) = %q, want %q", key, "|some-plain-id")
+	// ParseRef returns {Type: unknown, Value: "some-plain-id"}, so normalizedKey returns the value with no repository
+	if want := (protocol.CommitKey{Hash: "some-plain-id"}); key != want {
+		t.Errorf("normalizedKey(plain) = %+v, want %+v", key, want)
 	}
 }
 
 func TestNormalizedKey_refWithHash(t *testing.T) {
 	key := normalizedKey("#commit:abc123def456@gitmsg/social")
 	// ParseRef extracts the hash, truncated to 12 chars; the key drops the branch
-	want := "|abc123def456"
+	want := protocol.CommitKey{Hash: "abc123def456"}
 	if key != want {
-		t.Errorf("normalizedKey(local ref) = %q, want %q", key, want)
+		t.Errorf("normalizedKey(local ref) = %+v, want %+v", key, want)
 	}
 }
 
 func TestNormalizedKey_fullRef(t *testing.T) {
 	key := normalizedKey("https://github.com/user/repo#commit:abc123def456@gitmsg/social")
-	if want := "https://github.com/user/repo|abc123def456"; key != want {
-		t.Errorf("normalizedKey(full ref) = %q, want %q", key, want)
+	if want := (protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "abc123def456"}); key != want {
+		t.Errorf("normalizedKey(full ref) = %+v, want %+v", key, want)
 	}
 }
 
@@ -418,7 +418,7 @@ func TestNormalizedKey_samePostDifferentFormat(t *testing.T) {
 		t.Error("local and full refs should differ since they have different repo context")
 	}
 	if other := normalizedKey("https://github.com/user/repo#commit:abc123def456@main"); other != full {
-		t.Errorf("normalizedKey(@main) = %q, want %q: two branch values name one post", other, full)
+		t.Errorf("normalizedKey(@main) = %+v, want %+v: two branch values name one post", other, full)
 	}
 }
 
@@ -448,8 +448,8 @@ func TestSortThreadTree_branchAgnostic(t *testing.T) {
 func TestNormalizedKey_empty(t *testing.T) {
 	key := normalizedKey("")
 	// Empty string can't be parsed, returned as-is
-	if key != "" {
-		t.Errorf("normalizedKey('') = %q, want empty", key)
+	if key != (protocol.CommitKey{}) {
+		t.Errorf("normalizedKey('') = %+v, want empty", key)
 	}
 }
 
@@ -519,7 +519,7 @@ func TestGetComments_retractedParentKeepsReply(t *testing.T) {
 	if r := RetractPost(gitmsg.ReadWorkspace(workdir), comment.Data.ID); !r.Success {
 		t.Fatalf("RetractPost(comment) failed: %s", r.Error.Message)
 	}
-	posts, err := GetComments(post.Data.Repository, post.Data.Display.CommitHash, post.Data.ID)
+	posts, err := GetComments(protocol.CommitKey{RepoURL: post.Data.Repository, Hash: post.Data.Display.CommitHash}, post.Data.ID)
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
