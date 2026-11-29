@@ -58,7 +58,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 	if ws.RepoURL == "" {
 		return nil, nil
 	}
-	gitRoot := workspaceRoot(ws)
+	gitRoot := ws.Root
 
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]notificationRow, error) {
 		// Drive from social_items, indexed by type; the view scans core_commits.

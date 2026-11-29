@@ -63,6 +63,7 @@ func (v *exploreView) SetSize(width, height int) {}
 
 // Activate resolves the mode from the route and loads the repository list.
 func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
+	ws := gitmsg.ReadWorkspace(state.Workdir)
 	loc := state.Router.Location()
 	v.targetURL = ""
 	switch {
@@ -78,10 +79,10 @@ func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
 	v.loaded = false
 	v.rows = nil
 	v.lastClickIdx = -1
-	if listsResult := social.GetLists(gitmsg.ReadWorkspace(state.Workdir)); listsResult.Success {
+	if listsResult := social.GetLists(ws); listsResult.Success {
 		v.allLists = listsResult.Data
 	}
-	if set, err := social.GetFollowerSet(gitmsg.ReadWorkspace(state.Workdir)); err == nil {
+	if set, err := social.GetFollowerSet(ws); err == nil {
 		v.followerSet = set
 	} else {
 		log.Debug("explore: follower set", "error", err)
@@ -95,9 +96,10 @@ func (v *exploreView) load() tea.Cmd {
 	mode := v.mode
 	target := v.targetURL
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		switch mode {
 		case modeRelated:
-			res := social.GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), target)
+			res := social.GetRelatedRepositories(ws, target)
 			if !res.Success {
 				return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -112,7 +114,7 @@ func (v *exploreView) load() tea.Cmd {
 			}
 			return exploreLoadedMsg{rows: rows}
 		case modeFollowers:
-			urls, err := social.GetFollowers(gitmsg.ReadWorkspace(workdir))
+			urls, err := social.GetFollowers(ws)
 			if err != nil {
 				return exploreLoadedMsg{err: err}
 			}
@@ -122,7 +124,7 @@ func (v *exploreView) load() tea.Cmd {
 			}
 			return exploreLoadedMsg{rows: rows}
 		default:
-			res := social.GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
+			res := social.GetRepositories(ws, "all", 0)
 			if !res.Success {
 				return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 			}

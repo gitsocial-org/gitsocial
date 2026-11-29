@@ -267,8 +267,8 @@ func TestAddFork_afterRemoval(t *testing.T) {
 		t.Fatalf("second AddFork() error = %v", err)
 	}
 
-	if forks := GetForks(dir); len(forks) != 1 || forks[0] != testFork {
-		t.Errorf("GetForks() = %v, want [%s]", forks, testFork)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 1 || forks[0] != testFork {
+		t.Errorf("ReadWorkspace().Forks = %v, want [%s]", forks, testFork)
 	}
 	if msg := parentMessage(t, dir, forkRefPath(testFork)); msg != "" {
 		t.Errorf("parent of the second add = %q, want the tombstone", msg)
@@ -292,8 +292,8 @@ func TestAddForks_keepsRemoval(t *testing.T) {
 	if added != 0 {
 		t.Errorf("AddForks() added = %d, want 0", added)
 	}
-	if forks := GetForks(dir); len(forks) != 0 {
-		t.Errorf("GetForks() = %v, want none", forks)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 0 {
+		t.Errorf("ReadWorkspace().Forks = %v, want none", forks)
 	}
 }
 
@@ -311,8 +311,8 @@ func TestRemoveFork_survivesPushAndFetch(t *testing.T) {
 	pushState(t, work)
 	fetchState(t, work)
 
-	if forks := GetForks(work); len(forks) != 0 {
-		t.Errorf("GetForks() after push and fetch = %v, want none", forks)
+	if forks := ReadWorkspace(work).Forks; len(forks) != 0 {
+		t.Errorf("ReadWorkspace().Forks after push and fetch = %v, want none", forks)
 	}
 	if err := RemoveFork(work, testFork); !errors.Is(err, ErrForkNotRegistered) {
 		t.Errorf("RemoveFork() of a removed fork error = %v, want ErrForkNotRegistered", err)

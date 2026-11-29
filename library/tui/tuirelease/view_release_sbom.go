@@ -56,8 +56,7 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 		if rel.SBOM == "" || rel.Version == "" {
 			return releaseSBOMLoadedMsg{release: &rel}
 		}
-		repoURL := gitmsg.ResolveRepoURL(workdir)
-		summary, _ := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+		summary, _ := release.GetSBOMSummary(ws, ws.RepoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 		return releaseSBOMLoadedMsg{release: &rel, summary: summary}
 	}
 }

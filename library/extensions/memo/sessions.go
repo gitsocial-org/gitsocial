@@ -61,6 +61,11 @@ func InitSession(ws gitmsg.Workspace, id string) Result[string] {
 
 // ListSessions returns the session repos of the workspace, or every session for an empty identity, each synced to the cache before its stats are read on the date of the workspace.
 func ListSessions(ws gitmsg.Workspace) Result[[]SessionInfo] {
+	return listSessions(ws, listSessionReposForWorkspace(ws))
+}
+
+// listSessions returns the sessions of the session repository paths, the most recent first.
+func listSessions(ws gitmsg.Workspace, paths []string) Result[[]SessionInfo] {
 	dir, err := SessionDir()
 	if err != nil {
 		return result.Err[[]SessionInfo]("SESSION_DIR_FAILED", err.Error())
@@ -68,7 +73,6 @@ func ListSessions(ws gitmsg.Workspace) Result[[]SessionInfo] {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return result.Ok([]SessionInfo{})
 	}
-	paths := listSessionReposForWorkspace(ws)
 	sessions := make([]SessionInfo, 0, len(paths))
 	for _, path := range paths {
 		count, recents := sessionStats(ws, path)
@@ -111,15 +115,15 @@ func GCSession(id string) Result[bool] {
 }
 
 // GCSessionsOlderThan deletes session bare repos that haven't been touched
-// within the given duration. Operates across all workspaces (admin cleanup).
+// within the given duration before the time of the value. Operates across all workspaces (admin cleanup).
 // Cache rows for each deleted session are removed alongside the bare repo.
 // Returns the ids deleted.
-func GCSessionsOlderThan(d time.Duration) Result[[]string] {
-	listed := ListSessions(gitmsg.Workspace{})
+func GCSessionsOlderThan(ws gitmsg.Workspace, d time.Duration) Result[[]string] {
+	listed := listSessions(ws, listSessionRepos())
 	if !listed.Success {
 		return result.ErrFrom[[]string](listed.Error)
 	}
-	cutoff := time.Now().Add(-d)
+	cutoff := ws.Now.Add(-d)
 	var deleted []string
 	for _, s := range listed.Data {
 		if s.LastUsed.After(cutoff) {
@@ -322,12 +326,12 @@ func hasRemote(repoDir string) bool {
 	return out.Stdout != ""
 }
 
-// FormatAge produces a short human-readable age for a session timestamp.
-func FormatAge(t time.Time) string {
+// FormatAge produces a short age of a session timestamp at the time of the value.
+func FormatAge(ws gitmsg.Workspace, t time.Time) string {
 	if t.IsZero() {
 		return "?"
 	}
-	d := time.Since(t)
+	d := ws.Now.Sub(t)
 	switch {
 	case d < time.Minute:
 		return fmt.Sprintf("%ds", int(d.Seconds()))

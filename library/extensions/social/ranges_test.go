@@ -4,6 +4,8 @@ package social
 import (
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestGetMonthRange(t *testing.T) {
@@ -35,9 +37,9 @@ func TestGetMonthRange(t *testing.T) {
 }
 
 func TestInitialFetchMonths(t *testing.T) {
-	months := InitialFetchMonths()
+	months := InitialFetchMonths(gitmsg.Workspace{Now: testNow})
 	if len(months) == 0 {
-		t.Fatal("InitialFetchMonths() returned empty")
+		t.Fatal("InitialFetchMonths(gitmsg.Workspace{Now: testNow}) returned empty")
 	}
 	// Always includes current month
 	now := time.Now()
@@ -55,16 +57,16 @@ func TestInitialFetchMonths(t *testing.T) {
 }
 
 func TestPreviousMonthRange_invalidInput(t *testing.T) {
-	got := PreviousMonthRange("not-a-date")
+	got := PreviousMonthRange(gitmsg.Workspace{Now: testNow}, "not-a-date")
 	if got.Start == "" || got.End == "" {
-		t.Error("PreviousMonthRange(invalid) should fall back to current time, not return empty")
+		t.Error("PreviousMonthRange(gitmsg.Workspace{Now: testNow}, invalid) should fall back to current time, not return empty")
 	}
 }
 
 func TestNextMonthRange_invalidInput(t *testing.T) {
-	got := NextMonthRange("not-a-date")
+	got := NextMonthRange(gitmsg.Workspace{Now: testNow}, "not-a-date")
 	if got.Start == "" || got.End == "" {
-		t.Error("NextMonthRange(invalid) should fall back to current time, not return empty")
+		t.Error("NextMonthRange(gitmsg.Workspace{Now: testNow}, invalid) should fall back to current time, not return empty")
 	}
 }
 
@@ -81,7 +83,7 @@ func TestPreviousMonthRange(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got := PreviousMonthRange(tt.input)
+			got := PreviousMonthRange(gitmsg.Workspace{Now: testNow}, tt.input)
 			if got.Start != tt.wantStart {
 				t.Errorf("Start = %q, want %q", got.Start, tt.wantStart)
 			}
@@ -105,7 +107,7 @@ func TestNextMonthRange(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got := NextMonthRange(tt.input)
+			got := NextMonthRange(gitmsg.Workspace{Now: testNow}, tt.input)
 			if got.Start != tt.wantStart {
 				t.Errorf("Start = %q, want %q", got.Start, tt.wantStart)
 			}
@@ -160,12 +162,12 @@ func TestFormatMonthRangeDisplay(t *testing.T) {
 }
 
 func TestCurrentYearMonth(t *testing.T) {
-	got := CurrentYearMonth()
+	got := CurrentYearMonth(gitmsg.Workspace{Now: testNow})
 	if len(got) != 7 {
-		t.Errorf("CurrentYearMonth() = %q, want YYYY-MM format", got)
+		t.Errorf("CurrentYearMonth(gitmsg.Workspace{Now: testNow}) = %q, want YYYY-MM format", got)
 	}
 	if got[4] != '-' {
-		t.Errorf("CurrentYearMonth() = %q, missing dash at pos 4", got)
+		t.Errorf("CurrentYearMonth(gitmsg.Workspace{Now: testNow}) = %q, missing dash at pos 4", got)
 	}
 }
 
@@ -185,5 +187,22 @@ func TestYearMonthFromRange(t *testing.T) {
 				t.Errorf("YearMonthFromRange() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestMonthRanges_takeTheTimeOfTheValue: the first fetch months, the fallback of the month steps and the current month are those of ws.Now, not of the clock.
+func TestMonthRanges_takeTheTimeOfTheValue(t *testing.T) {
+	ws := gitmsg.Workspace{Now: time.Date(2020, 3, 10, 12, 0, 0, 0, time.UTC)}
+	if got := InitialFetchMonths(ws); len(got) != 2 || got[0].Start != "2020-03-01" || got[1].Start != "2020-02-01" {
+		t.Errorf("InitialFetchMonths = %v, want March and February 2020", got)
+	}
+	if got := PreviousMonthRange(ws, "not-a-date"); got.Start != "2020-02-01" {
+		t.Errorf("PreviousMonthRange(invalid) = %v, want February 2020", got)
+	}
+	if got := NextMonthRange(ws, "not-a-date"); got.Start != "2020-04-01" {
+		t.Errorf("NextMonthRange(invalid) = %v, want April 2020", got)
+	}
+	if got := CurrentYearMonth(ws); got != "2020-03" {
+		t.Errorf("CurrentYearMonth = %q, want 2020-03", got)
 	}
 }

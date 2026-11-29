@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -53,7 +54,7 @@ func TestPRsPaging_overRowsNotForTheWorkspace(t *testing.T) {
 	if err := gitmsg.AddFork(workspace, fork); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	ws := gitmsg.ResolveRepoURL(workspace)
+	ws := gitmsg.ReadWorkspace(workspace).RepoURL
 	insert := func(hash, base string, n int) {
 		when := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Second)
 		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: fork, Branch: "gitmsg/review", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "pull request " + hash, Timestamp: when}}); err != nil {
@@ -180,5 +181,32 @@ func TestPRsView_valueOfTheLoad(t *testing.T) {
 		if !item.(tuicore.Item).Data.(prItemData).HeadUnpushed {
 			t.Errorf("card %d has no unpushed head mark, want the mark of the load", i)
 		}
+	}
+}
+
+// TestPRsLoad_seesANewFork checks that a fork registered after the view starts, as from a second terminal, has its pull request in the next load.
+func TestPRsLoad_seesANewFork(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	workspace := formTestRepo(t, "https://forge.example/team/app.git")
+	const fork, hash = "https://forge.example/late/app", "fa11ed123456"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: fork, Branch: "gitmsg/review", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "pull request", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
+		State: "open", Base: "https://forge.example/team/app#branch:main", Head: "#branch:feature"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	view := newPRsView(workspace)
+	first, ok := view.loadPRs()().(prsLoadedMsg)
+	if !ok || first.err != nil || len(first.prs) != 0 {
+		t.Fatalf("load before the fork = %d pull requests, error %v; want none", len(first.prs), first.err)
+	}
+	view.Update(first, &tuicore.State{})
+	if err := gitmsg.AddFork(workspace, fork); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	next, ok := view.loadPRs()().(prsLoadedMsg)
+	if !ok || next.err != nil || len(next.prs) != 1 || !slices.Equal(next.ws.Forks, []string{fork}) {
+		t.Errorf("load after the fork = %d pull requests, forks %v, error %v; want the pull request of the new fork", len(next.prs), next.ws.Forks, next.err)
 	}
 }

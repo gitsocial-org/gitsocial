@@ -46,16 +46,13 @@ func ReadExtConfig(workdir, ext string) (map[string]interface{}, error) {
 
 // readExtConfigUncached reads an extension's config ref, skipping the cache.
 func readExtConfigUncached(workdir, ext string) map[string]interface{} {
-	ref := extConfigRef(ext)
-	hash, err := git.ReadRef(workdir, ref)
-	if err != nil {
-		return nil
-	}
-	msg, err := git.GetCommitMessage(workdir, hash)
+	// One git process: a missing ref fails the log as a missing hash did the rev-parse.
+	result, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", extConfigRef(ext), "--"})
 	if err != nil {
 		slog.Debug("read ext config message", "error", err, "ext", ext)
 		return nil
 	}
+	msg := result.Stdout
 	var config map[string]interface{}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(msg)), &config); err != nil {
 		slog.Warn("ext config JSON parse", "error", err, "ext", ext)

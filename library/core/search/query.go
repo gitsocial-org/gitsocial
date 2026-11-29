@@ -20,6 +20,8 @@ type searchQuery struct {
 	ListID    string
 	ListIDs   []string
 	ws        gitmsg.Workspace
+	ownRepo   bool       // the scope holds the repository of ws
+	forkRepos bool       // the scope holds the registered forks of ws
 	Types     []string   // social types (post, comment, etc.)
 	ExtFilter *ExtFilter // extension table filter
 	Since     *time.Time
@@ -339,7 +341,9 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		args = append(args, q.ListID)
 	}
 
-	if len(q.ListIDs) > 0 || q.ws.RepoURL != "" || len(q.ws.Forks) > 0 {
+	ownRepo := q.ownRepo && q.ws.RepoURL != ""
+	forkRepos := q.forkRepos && len(q.ws.Forks) > 0
+	if len(q.ListIDs) > 0 || ownRepo || forkRepos {
 		var orClauses []string
 		if len(q.ListIDs) > 0 {
 			ph := strings.Repeat("?,", len(q.ListIDs))
@@ -349,11 +353,11 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 				args = append(args, id)
 			}
 		}
-		if q.ws.RepoURL != "" {
+		if ownRepo {
 			orClauses = append(orClauses, "r.repo_url = ?")
 			args = append(args, q.ws.RepoURL)
 		}
-		if len(q.ws.Forks) > 0 {
+		if forkRepos {
 			ph := strings.Repeat("?,", len(q.ws.Forks))
 			ph = ph[:len(ph)-1]
 			orClauses = append(orClauses, "r.repo_url IN ("+ph+")")

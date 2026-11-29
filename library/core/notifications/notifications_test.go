@@ -327,14 +327,14 @@ func TestOnePerKey_activityRanksLast(t *testing.T) {
 func TestClaim_copyOfCommit(t *testing.T) {
 	setupTestDB(t)
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	if claimed, err := Claim([]Notification{{RepoURL: fork, Hash: "aaa111222333"}, {RepoURL: fork, Hash: "follow"}}); err != nil || len(claimed) != 2 {
+	if claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: fork, Hash: "aaa111222333"}, {RepoURL: fork, Hash: "follow"}}); err != nil || len(claimed) != 2 {
 		t.Fatalf("Claim() = %d, %v, want 2", len(claimed), err)
 	}
-	claimed, err := Claim([]Notification{{RepoURL: ws, Hash: "aaa111222333"}, {RepoURL: ws, Hash: "follow"}})
+	claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: ws, Hash: "aaa111222333"}, {RepoURL: ws, Hash: "follow"}})
 	if err != nil || len(claimed) != 1 || claimed[0].Hash != "follow" {
 		t.Errorf("Claim() of the copies = %+v, %v, want only the follow of the second repository", claimed, err)
 	}
-	if err := MarkAsRead(fork, "aaa111222333"); err != nil {
+	if err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, fork, "aaa111222333"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if err := MarkAsUnread(ws, "aaa111222333"); err != nil {
@@ -368,7 +368,7 @@ func TestCondition_noState(t *testing.T) {
 		t.Fatalf("MarkAllAsRead() error = %v", err)
 	}
 	items, _ := GetAll(gitmsg.Workspace{}, Filter{})
-	if claimed, err := Claim(items); err != nil || len(claimed) != 0 {
+	if claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, items); err != nil || len(claimed) != 0 {
 		t.Errorf("Claim() = %d, %v, want 0: the event is read and a condition is never claimed", len(claimed), err)
 	}
 	if rows, read := stateCounts(t); rows != 1 || read != 1 {
@@ -378,7 +378,7 @@ func TestCondition_noState(t *testing.T) {
 
 func TestMarkAsRead(t *testing.T) {
 	setupTestDB(t)
-	err := MarkAsRead("https://github.com/test/repo", "abc123456789")
+	err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/test/repo", "abc123456789")
 	if err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
@@ -399,11 +399,11 @@ func TestMarkAsRead(t *testing.T) {
 
 func TestMarkAsRead_idempotent(t *testing.T) {
 	setupTestDB(t)
-	err := MarkAsRead("https://github.com/test/repo", "abc123456789")
+	err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/test/repo", "abc123456789")
 	if err != nil {
 		t.Fatalf("first MarkAsRead() error = %v", err)
 	}
-	err = MarkAsRead("https://github.com/test/repo", "abc123456789")
+	err = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/test/repo", "abc123456789")
 	if err != nil {
 		t.Fatalf("second MarkAsRead() error = %v", err)
 	}
@@ -411,7 +411,7 @@ func TestMarkAsRead_idempotent(t *testing.T) {
 
 func TestMarkAsUnread(t *testing.T) {
 	setupTestDB(t)
-	_ = MarkAsRead("https://github.com/test/repo", "abc123456789")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/test/repo", "abc123456789")
 	err := MarkAsUnread("https://github.com/test/repo", "abc123456789")
 	if err != nil {
 		t.Fatalf("MarkAsUnread() error = %v", err)
@@ -495,8 +495,8 @@ func TestMarkAllAsUnread_withItems(t *testing.T) {
 	n2 := Notification{RepoURL: "https://github.com/a/b", Hash: "bbb111222333", Branch: "main", Timestamp: now}
 	mock := &mockProvider{notifications: []Notification{n1, n2}}
 	RegisterProvider("unreadmock", mock)
-	_ = MarkAsRead(n1.RepoURL, n1.Hash)
-	_ = MarkAsRead(n2.RepoURL, n2.Hash)
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, n1.RepoURL, n1.Hash)
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, n2.RepoURL, n2.Hash)
 	if err := MarkAllAsUnread(gitmsg.Workspace{}); err != nil {
 		t.Fatalf("MarkAllAsUnread() error = %v", err)
 	}
@@ -658,7 +658,7 @@ func TestMentionProvider_GetNotifications_unreadOnly(t *testing.T) {
 	now := time.Now()
 	seedMentionData(t, "aaa111222333", "Bob", "bob@example.com", now)
 	seedMentionData(t, "bbb111222333", "Carol", "carol@example.com", now)
-	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
 	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{UnreadOnly: true})
@@ -696,7 +696,7 @@ func TestMentionProvider_GetNotifications_isReadFlag(t *testing.T) {
 	workdir := setupGitRepo(t)
 	now := time.Now()
 	seedMentionData(t, "aaa111222333", "Bob", "bob@example.com", now)
-	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
 	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
@@ -738,7 +738,7 @@ func TestMentionProvider_GetUnreadCount(t *testing.T) {
 	now := time.Now()
 	seedMentionData(t, "aaa111222333", "Bob", "bob@example.com", now)
 	seedMentionData(t, "bbb111222333", "Carol", "carol@example.com", now)
-	_ = MarkAsRead("https://github.com/x/y", "aaa111222333")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/x/y", "aaa111222333")
 
 	p := &mentionProvider{}
 	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))
@@ -911,11 +911,11 @@ func TestClaim_staysUnread(t *testing.T) {
 		{RepoURL: "https://github.com/a/b", Hash: "bbb111222333"},
 		{RepoURL: "https://github.com/a/b", Type: "branch-diverged", Condition: true},
 	}
-	first, err := Claim(items)
+	first, err := Claim(gitmsg.Workspace{Now: time.Now()}, items)
 	if err != nil || len(first) != 2 {
 		t.Fatalf("Claim() = %d events, %v, want the 2 events and not the condition", len(first), err)
 	}
-	second, err := Claim(items)
+	second, err := Claim(gitmsg.Workspace{Now: time.Now()}, items)
 	if err != nil || len(second) != 0 {
 		t.Errorf("second Claim() = %d events, %v, want 0", len(second), err)
 	}
@@ -929,13 +929,13 @@ func TestClaim_staysUnread(t *testing.T) {
 func TestClaim_readThenUnread(t *testing.T) {
 	setupTestDB(t)
 	n := Notification{RepoURL: "https://github.com/a/b", Hash: "aaa111222333"}
-	if err := MarkAsRead(n.RepoURL, n.Hash); err != nil {
+	if err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, n.RepoURL, n.Hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if err := MarkAsUnread(n.RepoURL, n.Hash); err != nil {
 		t.Fatalf("MarkAsUnread() error = %v", err)
 	}
-	claimed, err := Claim([]Notification{n})
+	claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{n})
 	if err != nil || len(claimed) != 0 {
 		t.Errorf("Claim() = %d events, %v, want 0", len(claimed), err)
 	}
@@ -948,10 +948,10 @@ func TestClaim_readThenUnread(t *testing.T) {
 func TestMarkAsRead_claimedEvent(t *testing.T) {
 	setupTestDB(t)
 	n := Notification{RepoURL: "https://github.com/a/b", Hash: "aaa111222333"}
-	if _, err := Claim([]Notification{n}); err != nil {
+	if _, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{n}); err != nil {
 		t.Fatalf("Claim() error = %v", err)
 	}
-	if err := MarkAsRead(n.RepoURL, n.Hash); err != nil {
+	if err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, n.RepoURL, n.Hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if rows, read := stateCounts(t); rows != 1 || read != 1 {
@@ -1007,5 +1007,26 @@ func TestGetAll_opensNoWorkspace(t *testing.T) {
 	}
 	if len(reads) != 0 {
 		t.Errorf("workspace reads in one notifications call = %v, want none", reads)
+	}
+}
+
+// TestClaim_stampsTheTimeOfTheValue checks that a claim and a read mark store the time of the value, not of the clock.
+func TestClaim_stampsTheTimeOfTheValue(t *testing.T) {
+	setupTestDB(t)
+	ws := gitmsg.Workspace{Now: time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)}
+	if _, err := Claim(ws, []Notification{{RepoURL: "https://github.com/a/b", Hash: "aaa111222333"}}); err != nil {
+		t.Fatalf("Claim() error = %v", err)
+	}
+	if err := MarkAsRead(ws, "https://github.com/a/b", "aaa111222333"); err != nil {
+		t.Fatalf("MarkAsRead() error = %v", err)
+	}
+	var sentAt, readAt string
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		return db.QueryRow(`SELECT sent_at, read_at FROM core_notification_state`).Scan(&sentAt, &readAt)
+	}); err != nil {
+		t.Fatalf("read state: %v", err)
+	}
+	if sentAt != "2020-01-15T12:00:00Z" || readAt != "2020-01-15T12:00:00Z" {
+		t.Errorf("sent_at, read_at = %q, %q, want the time of the value", sentAt, readAt)
 	}
 }

@@ -128,6 +128,12 @@ func getRemoteGitMsgRefs(workdir, remote string) (map[string]string, error) {
 	return refs, nil
 }
 
+// FetchWorkspaceStateRefs fetches the state refs of remote into the workspace and returns the value read after them, since they can change the forks.
+func FetchWorkspaceStateRefs(ws Workspace, remote string) (Workspace, error) {
+	err := FetchStateRefs(ws.Dir, remote)
+	return ReadWorkspace(ws.Dir), err
+}
+
 // FetchStateRefs fetches the state refs of remote into its tracking namespace, applies them to refs/gitmsg/*, and clears the config memo of workdir.
 func FetchStateRefs(workdir, remote string) error {
 	if err := git.FetchRefspec(workdir, remote, TrackingRefspec(remote)); err != nil {

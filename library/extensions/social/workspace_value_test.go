@@ -115,7 +115,7 @@ func TestCountTimeline_subdirectoryReadsTheListsOfTheRoot(t *testing.T) {
 	const followedURL = "https://github.com/countroot/followed"
 	seedList(t, "root-list", workdir, followedURL)
 	seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: "c00000000001", Branch: itemsTestBranch, Type: "post"}, "a@example.com", time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC))
-	if n := CountTimeline(gitmsg.ReadWorkspace(sub), ""); n != 1 {
+	if n := CountTimeline(gitmsg.ReadWorkspace(sub)); n != 1 {
 		t.Errorf("CountTimeline from a subdirectory = %d, want the post of the list of the git root", n)
 	}
 }
@@ -128,7 +128,8 @@ func TestNotifications_ownCommentElsewhere(t *testing.T) {
 	seedSocialRow(t, SocialItem{RepoURL: workspaceURL, Hash: "0c0000000001", Branch: itemsTestBranch, Type: "post"}, me, at)
 	seedSocialRow(t, commentOn(otherURL, "0c0000000002", workspaceURL, "0c0000000001"), me, at.Add(time.Hour))
 	seedSocialRow(t, commentOn(otherURL, "0c0000000003", workspaceURL, "0c0000000001"), "b@example.com", at.Add(2*time.Hour))
-	notifs, err := getNotifications(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: workspaceURL, Email: me}, notificationFilter{})
+	dir := t.TempDir()
+	notifs, err := getNotifications(gitmsg.Workspace{Dir: dir, Root: dir, RepoURL: workspaceURL, Email: me}, notificationFilter{})
 	if err != nil {
 		t.Fatalf("getNotifications: %v", err)
 	}
@@ -143,11 +144,11 @@ func TestTimeline_followerMark(t *testing.T) {
 	const workspaceURL, followerURL = "https://github.com/tlfollow/ws", "https://github.com/tlfollow/follower"
 	seedList(t, "tl-list", "/tmp/tlfollow", followerURL)
 	seedSocialRow(t, SocialItem{RepoURL: followerURL, Hash: "f00000000001", Branch: itemsTestBranch, Type: "post"}, "a@example.com", time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC))
-	ws := gitmsg.Workspace{RepoURL: workspaceURL}
+	ws := gitmsg.Workspace{RepoURL: workspaceURL, Root: "/tmp/tlfollow"}
 	if err := insertFollower(ws, protocol.CommitKey{RepoURL: followerURL}, "tl-list", time.Now()); err != nil {
 		t.Fatalf("insertFollower: %v", err)
 	}
-	res := getTimelinePosts(ws, &GetPostsOptions{GitRoot: "/tmp/tlfollow", SkipUnpushed: true})
+	res := getTimelinePosts(ws, &GetPostsOptions{SkipUnpushed: true})
 	if !res.Success || len(res.Data) != 1 || !res.Data[0].Display.FollowsYou {
 		t.Errorf("timeline = %+v, want the post of the follower with the follower mark", res.Data)
 	}

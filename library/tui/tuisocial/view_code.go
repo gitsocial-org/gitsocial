@@ -70,7 +70,7 @@ func newCodeView() *codeView {
 // Activate resolves the repository directory and the branch the location names, then reads the tree or the file at its path.
 func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
-	v.url, v.name, v.repoDir, v.isWorkspace = localRepo(state, loc.Param("url"))
+	v.url, v.name, v.repoDir, v.isWorkspace = localRepo(gitmsg.ReadWorkspace(state.Workdir), state, loc.Param("url"))
 	v.branch = loc.Param("branch")
 	v.path = strings.Trim(loc.Param("path"), "/")
 	v.lineStart, _ = strconv.Atoi(loc.Param("line"))
@@ -109,11 +109,10 @@ func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 	}
 }
 
-// localRepo resolves a location's url to the workspace or to the local clone of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
-func localRepo(state *tuicore.State, url string) (keepURL, name, repoDir string, isWorkspace bool) {
-	originURL := git.GetOriginURL(state.Workdir)
-	if url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(originURL) {
-		return "", "My Repository", state.Workdir, true
+// localRepo resolves a location's url to the workspace of ws or to the local clone of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
+func localRepo(ws gitmsg.Workspace, state *tuicore.State, url string) (keepURL, name, repoDir string, isWorkspace bool) {
+	if url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(ws.Address) {
+		return "", "My Repository", ws.Dir, true
 	}
 	return url, protocol.GetDisplayName(url), storage.GetStorageDir(state.CacheDir, protocol.NormalizeURL(url)), false
 }

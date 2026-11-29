@@ -214,28 +214,6 @@ func TestGetRootDir(t *testing.T) {
 	}
 }
 
-func TestGetUserEmail(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	email := GetUserEmail(dir)
-	if email != "test@test.com" {
-		t.Errorf("GetUserEmail() = %q, want %q", email, "test@test.com")
-	}
-}
-
-func TestGetUserEmail_fromRepo(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	Init(dir, "main")
-	ExecGit(dir, []string{"config", "user.email", "local@test.com"})
-
-	email := GetUserEmail(dir)
-	if email != "local@test.com" {
-		t.Errorf("GetUserEmail() = %q, want %q", email, "local@test.com")
-	}
-}
-
 func TestGetCommits(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -1232,16 +1210,6 @@ func TestGetRootDir_notARepo(t *testing.T) {
 	if err == nil {
 		t.Error("GetRootDir should error for non-repo")
 	}
-}
-
-func TestGetUserEmail_notConfigured(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	Init(dir, "main")
-	// Don't configure email
-	email := GetUserEmail(dir)
-	// May return system-level email or empty
-	_ = email
 }
 
 func TestGetCommits_authorTime(t *testing.T) {

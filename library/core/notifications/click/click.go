@@ -80,9 +80,9 @@ func readLine(conn net.Conn) (string, error) {
 	return strings.TrimSuffix(line, "\n"), nil
 }
 
-// removeDeadSockets removes each socket in dir whose pid names no running process.
-func removeDeadSockets(dir string) {
-	entries, err := os.ReadDir(dir)
+// removeDeadSockets removes each socket in clickDir whose pid names no running process.
+func removeDeadSockets(clickDir string) {
+	entries, err := os.ReadDir(clickDir)
 	if err != nil {
 		return
 	}
@@ -93,7 +93,7 @@ func removeDeadSockets(dir string) {
 		if !found || !strings.HasSuffix(name, socketSuffix) || err != nil || processAlive(pid) {
 			continue
 		}
-		_ = os.Remove(filepath.Join(dir, name)) // another process can remove it first
+		_ = os.Remove(filepath.Join(clickDir, name)) // another process can remove it first
 	}
 }
 

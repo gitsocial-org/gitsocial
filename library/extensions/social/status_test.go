@@ -4,6 +4,8 @@ package social
 import (
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestFormatRelativeTime(t *testing.T) {
@@ -23,10 +25,20 @@ func TestFormatRelativeTime(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := FormatRelativeTime(tt.input)
+			got := FormatRelativeTime(gitmsg.Workspace{Now: now}, tt.input)
 			if got != tt.want {
 				t.Errorf("FormatRelativeTime() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestFormatRelativeTime_againstTheTimeOfTheValue(t *testing.T) {
+	at := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
+	if got := FormatRelativeTime(gitmsg.Workspace{Now: at}, at.Add(-5*time.Minute)); got != "5 minutes ago" {
+		t.Errorf("FormatRelativeTime(a value of 2020, 5 minutes before) = %q, want 5 minutes ago", got)
+	}
+	if got := CurrentYearMonth(gitmsg.Workspace{Now: at}); got != "2020-01" {
+		t.Errorf("CurrentYearMonth(a value of 2020-01) = %q, want 2020-01", got)
 	}
 }

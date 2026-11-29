@@ -238,12 +238,13 @@ func (f *releaseForm) updateReleaseFromForm() tea.Cmd {
 			Labels:      &labels,
 		}
 
-		before := latestStable(workdir)
-		result := release.EditRelease(gitmsg.ReadWorkspace(workdir), releaseID, opts)
+		ws := gitmsg.ReadWorkspace(workdir)
+		before := latestStable(ws)
+		result := release.EditRelease(ws, releaseID, opts)
 		if !result.Success {
 			return releaseUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return releaseUpdatedMsg{Release: result.Data, Notice: release.LatestNotice(before, latestStable(workdir))}
+		return releaseUpdatedMsg{Release: result.Data, Notice: release.LatestNotice(before, latestStable(ws))}
 	}
 }
 

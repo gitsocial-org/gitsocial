@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 )
 
@@ -40,7 +39,7 @@ Examples:
 			}
 			cfg := GetConfig(cmd)
 			// The records come from the cache, so a failed sync stops the command before it reads the bucket.
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				PrintError(cmd, "sync workspace: "+err.Error())
 				return exit(ExitError)

@@ -154,6 +154,7 @@ func TestSettingsLevelRowCyclesWorkspaceLevel(t *testing.T) {
 	}
 	v, state := loadedSettingsView(t)
 	v.workdir, state.Workdir = workdir, workdir
+	v.HandleLoaded(v.loadSettings()().(SettingsViewLoadedMsg))
 	for i, row := range v.rows {
 		if row.key == "notifications.level" {
 			v.cursor = i
@@ -164,7 +165,7 @@ func TestSettingsLevelRowCyclesWorkspaceLevel(t *testing.T) {
 		if v.err != "" {
 			t.Fatalf("set %s: %s", want, v.err)
 		}
-		if got := v.resolveNotificationLevel(state); got != want {
+		if got := v.resolveNotificationLevel(); got != want {
 			t.Errorf("level after an edit = %q, want %q", got, want)
 		}
 	}

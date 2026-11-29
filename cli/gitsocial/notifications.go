@@ -47,7 +47,8 @@ approved, changes-requested, issue-assigned, new-release, edit, activity`,
 				filter.Types = strings.Split(typeFilter, ",")
 			}
 
-			items, err := notifications.GetAll(gitmsg.ReadWorkspace(cfg.WorkDir), filter)
+			ws := cfg.Workspace
+			items, err := notifications.GetAll(ws, filter)
 			if err != nil {
 				PrintError(cmd, "read notifications: "+err.Error())
 				return exit(ExitError)
@@ -66,7 +67,7 @@ approved, changes-requested, issue-assigned, new-release, edit, activity`,
 				return nil
 			}
 
-			fmt.Fprintln(cmd.OutOrStdout(), formatNotifications(items))
+			fmt.Fprintln(cmd.OutOrStdout(), formatNotifications(ws, items))
 			return nil
 		},
 	}
@@ -98,7 +99,7 @@ func newNotificationsCountCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			count, err := notifications.GetUnreadCount(gitmsg.ReadWorkspace(cfg.WorkDir))
+			count, err := notifications.GetUnreadCount(cfg.Workspace)
 			if err != nil {
 				PrintError(cmd, "read the unread count: "+err.Error())
 				return exit(ExitError)
@@ -151,7 +152,7 @@ func newNotificationsReadCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
-			if err := notifications.MarkAsRead(repoURL, hash); err != nil {
+			if err := notifications.MarkAsRead(cfg.Workspace, repoURL, hash); err != nil {
 				PrintError(cmd, "mark as read: "+err.Error())
 				return exit(ExitError)
 			}
@@ -177,7 +178,7 @@ func newNotificationsReadAllCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			if err := notifications.MarkAllAsRead(cfg.Workspace); err != nil {
 				PrintError(cmd, "mark all as read: "+err.Error())
 				return exit(ExitError)
 			}
@@ -238,7 +239,7 @@ func newNotificationsUnreadAllCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			if err := notifications.MarkAllAsUnread(cfg.Workspace); err != nil {
 				PrintError(cmd, "mark all as unread: "+err.Error())
 				return exit(ExitError)
 			}
@@ -254,22 +255,22 @@ func newNotificationsUnreadAllCmd() *cobra.Command {
 }
 
 // formatNotifications formats a list of notifications for display.
-func formatNotifications(items []notifications.Notification) string {
+func formatNotifications(ws gitmsg.Workspace, items []notifications.Notification) string {
 	parts := make([]string, 0, len(items))
 	for _, n := range items {
-		parts = append(parts, formatNotification(n))
+		parts = append(parts, formatNotification(ws, n))
 	}
 	return strings.Join(parts, "\n\n---\n\n")
 }
 
 // formatNotification formats one notification: the type, the read state, the title and the time, then the body of its message and the detail of its type.
-func formatNotification(n notifications.Notification) string {
+func formatNotification(ws gitmsg.Workspace, n notifications.Notification) string {
 	readStatus := ""
 	if !n.IsRead {
 		readStatus = " [unread]"
 	}
 	title, body := notifications.MessageText(n)
-	lines := []string{fmt.Sprintf("[%s]%s %s · %s", n.Type, readStatus, title, social.FormatRelativeTime(n.Timestamp))}
+	lines := []string{fmt.Sprintf("[%s]%s %s · %s", n.Type, readStatus, title, social.FormatRelativeTime(ws, n.Timestamp))}
 	for _, line := range strings.Split(body, "\n") {
 		if line != "" {
 			lines = append(lines, "  "+line)

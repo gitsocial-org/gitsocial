@@ -30,7 +30,7 @@ func TestGCSessionsOlderThan_deletesOnlyStale(t *testing.T) {
 		t.Fatalf("Chtimes: %v", err)
 	}
 
-	res := GCSessionsOlderThan(7 * 24 * time.Hour)
+	res := GCSessionsOlderThan(gitmsg.Workspace{Now: time.Now()}, 7*24*time.Hour)
 	if !res.Success {
 		t.Fatalf("GCSessionsOlderThan: %s", res.Error.Message)
 	}
@@ -185,7 +185,8 @@ func TestSyncAllTierReposToCache_syncsSessionRepo(t *testing.T) {
 }
 
 func TestFormatAge(t *testing.T) {
-	if got := FormatAge(time.Time{}); got != "?" {
+	at := time.Date(2020, 1, 15, 12, 0, 0, 0, time.UTC)
+	if got := FormatAge(gitmsg.Workspace{Now: at}, time.Time{}); got != "?" {
 		t.Errorf("FormatAge(zero) = %q, want ?", got)
 	}
 	cases := []struct {
@@ -198,8 +199,29 @@ func TestFormatAge(t *testing.T) {
 		{49 * time.Hour, "2d"},
 	}
 	for _, c := range cases {
-		if got := FormatAge(time.Now().Add(-c.age)); got != c.want {
+		if got := FormatAge(gitmsg.Workspace{Now: at}, at.Add(-c.age)); got != c.want {
 			t.Errorf("FormatAge(-%v) = %q, want %q", c.age, got, c.want)
 		}
+	}
+}
+
+// TestGCSessionsOlderThan_cutoffOfTheValue: the age of a session counts from ws.Now, not from the clock.
+func TestGCSessionsOlderThan_cutoffOfTheValue(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	if res := InitSession(gitmsg.Workspace{}, "gc-value"); !res.Success {
+		t.Fatalf("InitSession: %s", res.Error.Message)
+	}
+	path, err := SessionRepoPath("gc-value")
+	if err != nil {
+		t.Fatalf("SessionRepoPath: %v", err)
+	}
+	stale := time.Now().Add(-30 * 24 * time.Hour)
+	if err := os.Chtimes(path, stale, stale); err != nil {
+		t.Fatalf("Chtimes: %v", err)
+	}
+	res := GCSessionsOlderThan(gitmsg.Workspace{Now: stale.Add(24 * time.Hour)}, 7*24*time.Hour)
+	if !res.Success || len(res.Data) != 0 || !git.BareRepoExists(path) {
+		t.Errorf("GCSessionsOlderThan a day after the last use = %+v, want no session deleted", res)
 	}
 }

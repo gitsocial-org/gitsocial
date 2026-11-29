@@ -8,7 +8,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
-	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
 // adoptedPRCopy returns the workspace pull request adopting the given original, or nil.
@@ -63,12 +62,7 @@ func throughAdoptedCopy(ws gitmsg.Workspace, existing *ReviewItem, prRef string)
 
 // adoptablePR reports whether a change from the workspace adopts this pull request: a registered fork's, targeting the workspace.
 func adoptablePR(ws gitmsg.Workspace, existing *ReviewItem) bool {
-	return existing.RepoURL != ws.RepoURL && RegisteredRepository(ws, existing.RepoURL) && forkPRTargetsWorkspace(ws, *existing)
-}
-
-// RegisteredRepository reports whether repoURL is the workspace or one of its registered forks, the repositories whose pull requests the workspace merges, closes and adopts.
-func RegisteredRepository(ws gitmsg.Workspace, repoURL string) bool {
-	return repoURL == ws.RepoURL || pm.IsRegisteredFork(ws, repoURL)
+	return existing.RepoURL != ws.RepoURL && gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL) && forkPRTargetsWorkspace(ws, *existing)
 }
 
 // AdoptPR adopts a registered fork's pull request as a workspace copy without changing it; a pull request adopted before returns its copy.

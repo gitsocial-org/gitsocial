@@ -4,7 +4,6 @@ package main
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -27,7 +26,7 @@ func newExploreCmd() *cobra.Command {
 				scope = "list:" + listName
 			}
 
-			result := social.GetRepositories(gitmsg.ReadWorkspace(cfg.WorkDir), scope, limit)
+			result := social.GetRepositories(cfg.Workspace, scope, limit)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))

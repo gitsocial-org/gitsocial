@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 )
 
@@ -33,7 +32,7 @@ overridable per remote).`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}

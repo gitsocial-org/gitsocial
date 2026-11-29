@@ -9,18 +9,13 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // UserRefGroups returns the standard order of the groups of repositories for a reference with no repository: the workspace, the registered forks in their order, then the followed repositories by identity, read from the lists of the root of the workspace; each other repository of the cache is the last group.
 func UserRefGroups(ws Workspace) [][]string {
-	root, err := git.GetRootDir(ws.Dir)
-	if err != nil || root == "" {
-		root = ws.Dir
-	}
-	lists, err := cache.GetLists(root)
+	lists, err := cache.GetLists(ws.Root)
 	if err != nil {
 		log.Debug("read the followed repositories", "error", err)
 	}

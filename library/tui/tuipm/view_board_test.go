@@ -3,11 +3,14 @@ package tuipm
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
 // TestBoardView_lanes asserts the lanes of the board view: resolve.LaneOrder gives a priority outside the known values after them and the lane none last, and resolve.LaneValue gives the display author, the handle of an origin email included.
@@ -26,5 +29,15 @@ func TestBoardView_lanes(t *testing.T) {
 	v.prefs.SwimlaneField = "author"
 	if got, want := v.getSwimlaneOrder(), []string{"@dave", "Ada", "Carol"}; !slices.Equal(got, want) {
 		t.Errorf("author lanes = %v, want %v", got, want)
+	}
+}
+
+// TestBoardView_keepsTheValueOfTheLoad: a board load sets the value and the framework that the title names.
+func TestBoardView_keepsTheValueOfTheLoad(t *testing.T) {
+	v := newBoardView("")
+	ws := gitmsg.Workspace{RepoURL: "https://example.com/owner/repo"}
+	v.Update(boardLoadedMsg{Workspace: ws, Framework: "kanban"}, &tuicore.State{})
+	if v.ws.RepoURL != ws.RepoURL || !strings.Contains(v.Title(), "Kanban") {
+		t.Errorf("after a load: RepoURL = %q, title = %q, want %q and the framework kanban", v.ws.RepoURL, v.Title(), ws.RepoURL)
 	}
 }

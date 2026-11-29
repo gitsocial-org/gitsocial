@@ -6,11 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // FormatResult formats search results for CLI text display.
-func FormatResult(result Result) string {
+func FormatResult(ws gitmsg.Workspace, result Result) string {
 	if len(result.Groups) > 0 {
 		return formatGroupedResult(result)
 	}
@@ -19,17 +20,17 @@ func FormatResult(result Result) string {
 	}
 	var parts []string
 	for _, item := range result.Results {
-		parts = append(parts, formatItem(item))
+		parts = append(parts, formatItem(ws, item))
 	}
 	parts = append(parts, fmt.Sprintf("\n%d results (%.2fms)", result.Total, float64(result.ExecutionTimeMs)))
 	return strings.Join(parts, "\n\n---\n\n")
 }
 
 // formatItem formats a single search result item for text display.
-func formatItem(item ScoredItem) string {
+func formatItem(ws gitmsg.Workspace, item ScoredItem) string {
 	lines := make([]string, 0, 3)
 
-	header := fmt.Sprintf("%s · %s", item.AuthorName, formatDate(item.Timestamp))
+	header := fmt.Sprintf("%s · %s", item.AuthorName, formatDate(ws, item.Timestamp))
 	if item.Extension != "social" && item.Extension != "unknown" {
 		header += fmt.Sprintf(" [%s/%s]", item.Extension, item.Type)
 	}
@@ -159,10 +160,9 @@ func truncateStrings(ss []string, n int) []string {
 	return result
 }
 
-// formatDate formats a timestamp as a human-readable relative time string.
-func formatDate(t time.Time) string {
-	now := time.Now()
-	diff := now.Sub(t)
+// formatDate formats a timestamp as a time relative to the time of the value.
+func formatDate(ws gitmsg.Workspace, t time.Time) string {
+	diff := ws.Now.Sub(t)
 
 	mins := int(diff.Minutes())
 	hours := int(diff.Hours())

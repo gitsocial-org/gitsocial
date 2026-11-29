@@ -221,7 +221,7 @@ func (v *NotificationsView) navigateToSelected() tea.Cmd {
 	}
 	m := v.meta[idx]
 	if v.markReadFn != nil && !m.IsRead && !m.Condition {
-		if err := v.markReadFn(m.RepoURL, m.Hash); err != nil {
+		if err := v.markReadFn(v.ws, m.RepoURL, m.Hash); err != nil {
 			log.Warn("failed to mark notification as read", "error", err)
 		}
 		v.meta[idx].IsRead = true
@@ -316,12 +316,13 @@ func (v *NotificationsView) markRead() tea.Cmd {
 		return nil
 	}
 	markFn := v.markReadFn
+	workdir := v.workdir
 	newCount := v.countUnread()
 	if !m.IsRead {
 		newCount--
 	}
 	return func() tea.Msg {
-		err := markFn(m.RepoURL, m.Hash)
+		err := markFn(gitmsg.ReadWorkspace(workdir), m.RepoURL, m.Hash)
 		return NotificationMarkedReadMsg{Index: idx, Err: err, UnreadCount: newCount}
 	}
 }
@@ -394,13 +395,15 @@ func (v *NotificationsView) markAllRead() tea.Cmd {
 	}
 	meta := v.meta
 	markFn := v.markReadFn
+	workdir := v.workdir
 	if markFn == nil {
 		return nil
 	}
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		for _, m := range meta {
 			if !m.IsRead && !m.Condition {
-				if err := markFn(m.RepoURL, m.Hash); err != nil {
+				if err := markFn(ws, m.RepoURL, m.Hash); err != nil {
 					log.Warn("failed to mark notification as read", "repo", m.RepoURL, "error", err)
 				}
 			}

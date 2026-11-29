@@ -6,30 +6,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const forksRefPrefix = "refs/gitmsg/core/forks/"
 
 // ErrForkNotRegistered reports a URL with no live ref under refs/gitmsg/core/forks/.
 var ErrForkNotRegistered = errors.New("fork not registered")
-
-// GetForks returns the identity of every fork registered in the workspace, one for each address of resolve.Forks.
-func GetForks(workdir string) []string {
-	forks, _ := forkIdentities(liveForkAddresses(workdir))
-	return forks
-}
-
-// ForkAddresses maps each registered fork's identity to the address of resolve.Forks it is fetched from.
-func ForkAddresses(workdir string) map[string]string {
-	_, addresses := forkIdentities(liveForkAddresses(workdir))
-	return addresses
-}
 
 // forkIdentities gives the identity of each fork address in its order, and the address of each identity.
 func forkIdentities(addresses []string) ([]string, map[string]string) {
@@ -41,16 +27,6 @@ func forkIdentities(addresses []string) ([]string, map[string]string) {
 		byIdentity[identity] = address
 	}
 	return forks, byIdentity
-}
-
-// liveForkAddresses returns the addresses of resolve.Forks for the fork refs; a read error is logged and gives no fork.
-func liveForkAddresses(workdir string) []string {
-	tips, err := ReadStateTips(workdir, forksRefPrefix)
-	if err != nil {
-		slog.Warn("read fork refs", "error", err)
-		return nil
-	}
-	return resolve.Forks(tips)
 }
 
 // AddFork registers a fork by its address, keyed by identity; a live fork under that key is left as it is.
@@ -83,6 +59,12 @@ func AddForks(workdir string, forkURLs []string) (int, error) {
 		added++
 	}
 	return added, nil
+}
+
+// AddWorkspaceForks registers the fork URLs in the workspace like AddForks, and returns the value read after them.
+func AddWorkspaceForks(ws Workspace, forkURLs []string) (Workspace, int, error) {
+	added, err := AddForks(ws.Dir, forkURLs)
+	return ReadWorkspace(ws.Dir), added, err
 }
 
 // RemoveFork tombstones every live fork ref whose address is a spelling of its identity.

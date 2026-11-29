@@ -101,7 +101,7 @@ func TestGetForkPRNotifications_unreadOnly(t *testing.T) {
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	if err := notifications.MarkAsRead(forkURL, hash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, forkURL, hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
@@ -590,7 +590,7 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	if err := notifications.MarkAsRead(wsURL, fbHash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, wsURL, fbHash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 

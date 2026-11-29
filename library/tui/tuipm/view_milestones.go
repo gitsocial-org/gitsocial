@@ -2,6 +2,7 @@
 package tuipm
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -19,7 +20,6 @@ import (
 // milestonesView displays a list of milestones.
 type milestonesView struct {
 	workdir        string
-	workspaceURL   string
 	repoURL        string
 	branch         string
 	isRemote       bool
@@ -27,8 +27,8 @@ type milestonesView struct {
 	height         int
 	loaded         bool
 	showAll        bool
-	assigneeFilter string // "" = all, "me" = created by me
-	userEmail      string
+	assigneeFilter string           // "" = all, "me" = created by me
+	ws             gitmsg.Workspace // the value of the last load
 	showEmail      bool
 	cardList       *tuicore.CardList
 	allMilestones  []pm.Milestone
@@ -48,7 +48,6 @@ func newMilestonesView(workdir string) *milestonesView {
 	tuicore.StyleTextInput(&searchInput, tuicore.Title, tuicore.Title, tuicore.Dim)
 	return &milestonesView{
 		workdir:     workdir,
-		userEmail:   git.GetUserEmail(workdir),
 		cardList:    tuicore.NewCardList(nil),
 		searchInput: searchInput,
 	}
@@ -70,13 +69,12 @@ func (v *milestonesView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	url := loc.Param("url")
 	branch := loc.Param("branch")
-	v.workspaceURL = gitmsg.ResolveRepoURL(v.workdir)
 	if url != "" {
 		v.repoURL = url
 		v.branch = branch
 		v.isRemote = true
 	} else {
-		v.repoURL = v.workspaceURL
+		v.repoURL = "" // the repository of the workspace, read by each load
 		v.branch = gitmsg.GetExtBranch(v.workdir, "pm")
 		v.isRemote = false
 	}
@@ -116,6 +114,8 @@ func (v *milestonesView) loadMilestones() tea.Cmd {
 	workdir := v.workdir
 	limit := v.pag.Limit()
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := cmp.Or(repoURL, ws.RepoURL)
 		var states []string
 		if showAll {
 			states = []string{string(pm.StateOpen), string(pm.StateClosed), string(pm.StateCancelled)}
@@ -134,8 +134,8 @@ func (v *milestonesView) loadMilestones() tea.Cmd {
 				milestones[i].IsUnpushed = true
 			}
 		}
-		total, _ := pm.GetPMItemsCount(gitmsg.ReadWorkspace(workdir), pm.PMQuery{Types: []string{string(pm.ItemTypeMilestone)}, States: states, RepoURL: repoURL, Branch: branch})
-		return milestonesLoadedMsg{Milestones: milestones, HasMore: hasMore, Total: total}
+		total, _ := pm.GetPMItemsCount(ws, pm.PMQuery{Types: []string{string(pm.ItemTypeMilestone)}, States: states, RepoURL: repoURL, Branch: branch})
+		return milestonesLoadedMsg{Workspace: ws, Milestones: milestones, HasMore: hasMore, Total: total}
 	}
 }
 
@@ -148,6 +148,8 @@ func (v *milestonesView) loadMoreMilestones() tea.Cmd {
 	workdir := v.workdir
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := cmp.Or(repoURL, ws.RepoURL)
 		var states []string
 		if showAll {
 			states = []string{string(pm.StateOpen), string(pm.StateClosed), string(pm.StateCancelled)}
@@ -166,7 +168,7 @@ func (v *milestonesView) loadMoreMilestones() tea.Cmd {
 				milestones[i].IsUnpushed = true
 			}
 		}
-		return milestonesLoadedMsg{Milestones: milestones, HasMore: hasMore, Append: true}
+		return milestonesLoadedMsg{Workspace: ws, Milestones: milestones, HasMore: hasMore, Append: true}
 	}
 }
 
@@ -177,6 +179,7 @@ func (v *milestonesView) LoadMorePosts() tea.Cmd {
 
 // milestonesLoadedMsg signals that milestones have been loaded.
 type milestonesLoadedMsg struct {
+	Workspace  gitmsg.Workspace
 	Milestones []pm.Milestone
 	HasMore    bool
 	Append     bool
@@ -196,11 +199,12 @@ func (v *milestonesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case milestonesLoadedMsg:
 		v.pag.Loading = false
 		if msg.Err == nil {
+			v.ws = msg.Workspace
 			v.pag.HasMore = msg.HasMore
 			v.pag.SetTotal(msg.Total)
 			if msg.Append {
 				v.allMilestones = append(v.allMilestones, msg.Milestones...)
-				newItems := milestonesToItems(msg.Milestones, v.userEmail, v.showEmail, v.workspaceURL)
+				newItems := milestonesToItems(msg.Milestones, v.ws.Email, v.showEmail, v.ws.RepoURL)
 				v.cardList.AppendItems(newItems)
 			} else {
 				v.allMilestones = msg.Milestones
@@ -366,10 +370,10 @@ func (v *milestonesView) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 // applyFilter filters milestones by author and search query, then updates the card list.
 func (v *milestonesView) applyFilter() {
 	filtered := v.allMilestones
-	if v.assigneeFilter == "me" && v.userEmail != "" {
+	if v.assigneeFilter == "me" && v.ws.Email != "" {
 		var mine []pm.Milestone
 		for _, ms := range filtered {
-			if strings.EqualFold(ms.Author.Email, v.userEmail) {
+			if strings.EqualFold(ms.Author.Email, v.ws.Email) {
 				mine = append(mine, ms)
 			}
 		}
@@ -391,7 +395,7 @@ func (v *milestonesView) applyFilter() {
 		Separator:     true,
 		HighlightText: v.searchQuery,
 	})
-	v.cardList.SetItems(milestonesToItems(filtered, v.userEmail, v.showEmail, v.workspaceURL))
+	v.cardList.SetItems(milestonesToItems(filtered, v.ws.Email, v.showEmail, v.ws.RepoURL))
 }
 
 // Render renders the milestones view.

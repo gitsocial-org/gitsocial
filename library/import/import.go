@@ -52,7 +52,7 @@ type Options struct {
 // flushMapping writes the mapping to disk if not a dry run.
 func flushMapping(opts Options, mapping *MappingFile) {
 	if !opts.DryRun {
-		if err := WriteMapping(opts.CacheDir, opts.RepoURL, opts.MapFile, mapping); err != nil {
+		if err := WriteMapping(opts.Workspace, opts.CacheDir, opts.RepoURL, opts.MapFile, mapping); err != nil {
 			log.Warn("failed to flush mapping file", "error", err)
 		}
 	}
@@ -74,8 +74,9 @@ func syncEditFields(repoURL, branch string, hashes []string) {
 	cache.SyncEditExtensionFields(keys)
 }
 
-// Run executes the full import pipeline for the requested extensions.
-func Run(adapter SourceAdapter, opts Options) (Stats, error) {
+// Run executes the full import pipeline for the requested extensions, and returns the workspace value after the forks that it registers.
+func Run(adapter SourceAdapter, opts Options) (Stats, gitmsg.Workspace, error) {
+	ws := opts.Workspace
 	progress := func(ext string, phase ProgressPhase, stats Stats, itemCount, itemTotal int, detail string) {
 		if opts.OnProgress != nil {
 			opts.OnProgress(ProgressEvent{
@@ -106,13 +107,13 @@ func Run(adapter SourceAdapter, opts Options) (Stats, error) {
 	if !opts.DryRun {
 		unlock, err := LockMapping(opts.CacheDir, opts.RepoURL, opts.MapFile)
 		if err != nil {
-			return Stats{}, err
+			return Stats{}, ws, err
 		}
 		defer unlock()
 	}
 	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, opts.MapFile)
 	if err != nil {
-		return Stats{}, err
+		return Stats{}, ws, err
 	}
 	if len(mapping.Items) == 0 {
 		if opts.Mapping != nil && len(opts.Mapping.Items) > 0 {
@@ -214,7 +215,8 @@ func Run(adapter SourceAdapter, opts Options) (Stats, error) {
 		} else if plan != nil {
 			stats.FilteredPRs += plan.Filtered
 			progress("review", PhaseCommit, stats, 0, 0, "")
-			s := executeReview(opts, plan, mapping)
+			var s Stats
+			s, ws = executeReview(opts, plan, mapping)
 			stats.Forks += s.Forks
 			stats.PRs += s.PRs
 			stats.Comments += s.Comments
@@ -263,11 +265,11 @@ func Run(adapter SourceAdapter, opts Options) (Stats, error) {
 		progress("social", PhaseDone, stats, 0, 0, "")
 	}
 	if !opts.DryRun {
-		if err := WriteMapping(opts.CacheDir, opts.RepoURL, opts.MapFile, mapping); err != nil {
-			return stats, fmt.Errorf("write mapping: %w", err)
+		if err := WriteMapping(opts.Workspace, opts.CacheDir, opts.RepoURL, opts.MapFile, mapping); err != nil {
+			return stats, ws, fmt.Errorf("write mapping: %w", err)
 		}
 	}
-	return stats, nil
+	return stats, gitmsg.ReadWorkspace(ws.Dir), nil
 }
 
 // countPM counts what executePM would write, for a dry run.
@@ -637,9 +639,10 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 	return stats
 }
 
-// executeReview writes the forks, pull requests and comments the review plan holds.
-func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
+// executeReview writes the forks, pull requests and comments the review plan holds, and returns the workspace value after the forks.
+func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats, gitmsg.Workspace) {
 	stats := Stats{}
+	ws := opts.Workspace
 	if len(plan.Forks) > 0 {
 		if opts.DryRun {
 			stats.Forks = len(plan.Forks)
@@ -649,7 +652,9 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 					fmt.Printf("  review  fork: %s\n", forkURL)
 				}
 			}
-			added, err := gitmsg.AddForks(opts.Workspace.Dir, plan.Forks)
+			var added int
+			var err error
+			ws, added, err = gitmsg.AddWorkspaceForks(opts.Workspace, plan.Forks)
 			if err != nil {
 				stats.Errors = append(stats.Errors, ImportError{Type: "fork", Message: err.Error()})
 			} else {
@@ -669,14 +674,14 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 		cs := executeItemComments(opts, plan.Comments, mapping, "pr", "pr-comment", "review", "pull-request", prContentByID(plan.PRs))
 		stats.Comments += cs.Comments
 		stats.Skipped += cs.Skipped
-		return stats
+		return stats, ws
 	}
 	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "review", Message: "get author: " + err.Error()})
-		return stats
+		return stats, ws
 	}
 	now := opts.Workspace.Now
 	type prEntry struct {
@@ -755,12 +760,12 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 	}
 	if len(prMessages) == 0 {
 		commentPhase()
-		return stats
+		return stats, ws
 	}
 	prHashes, err := git.FastImportCommits(opts.Workspace.Dir, branch, prMessages)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "pr", Message: "fast-import: " + err.Error()})
-		return stats
+		return stats, ws
 	}
 	for i, entry := range prEntries {
 		hash := prHashes[i]
@@ -874,7 +879,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) Stats {
 	}
 	// Comment phase: conversation comments ride their parent PRs
 	commentPhase()
-	return stats
+	return stats, ws
 }
 
 // shortSHA shortens a commit id to the 12 characters the protocol stores.

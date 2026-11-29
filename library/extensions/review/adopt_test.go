@@ -54,7 +54,7 @@ func TestUpdatePR_AdoptsForkPR(t *testing.T) {
 	if !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}
-	if res.Data.Repository != gitmsg.ResolveRepoURL(alice) || len(res.Data.Labels) != 1 {
+	if res.Data.Repository != gitmsg.ReadWorkspace(alice).RepoURL || len(res.Data.Labels) != 1 {
 		t.Errorf("result = %s with labels %v, want the copy with its label in the upstream", res.Data.Repository, res.Data.Labels)
 	}
 	if res.Data.OriginalAuthor == nil || res.Data.OriginalAuthor.Name != "bob" {
@@ -88,7 +88,7 @@ func TestClosePR_ReusesAdoptedCopy(t *testing.T) {
 func TestAdoptPR(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
 	first := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
-	if !first.Success || first.Data.Repository != gitmsg.ResolveRepoURL(alice) || first.Data.State != PRStateOpen || first.Data.Subject != pr.Subject {
+	if !first.Success || first.Data.Repository != gitmsg.ReadWorkspace(alice).RepoURL || first.Data.State != PRStateOpen || first.Data.Subject != pr.Subject {
 		t.Fatalf("AdoptPR = %+v, %+v, want an unchanged open copy in the upstream", first.Data, first.Error)
 	}
 	if again := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID); !again.Success || again.Data.ID != first.Data.ID {
@@ -106,7 +106,7 @@ func TestAdoptPR_Refusals(t *testing.T) {
 		t.Errorf("adopting an unregistered fork's pull request = %+v, want NOT_A_FORK", res.Error)
 	}
 	labels := []string{"kind/bug"}
-	if res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ResolveRepoURL(alice) {
+	if res := UpdatePR(gitmsg.ReadWorkspace(alice), pr.ID, UpdatePROptions{Labels: &labels}); !res.Success || res.Data.Repository == gitmsg.ReadWorkspace(alice).RepoURL {
 		t.Errorf("a change to an unregistered fork's pull request must stay a proposal, got %+v, %+v", res.Data, res.Error)
 	}
 	if n := adoptionCount(t, alice); n != 0 {
@@ -246,11 +246,11 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 	}
 	const forkURL, followedURL, trustPR = "https://github.com/test/trust-fork", "https://github.com/test/trust-followed", "5fb0bb000001"
 	dir := initTestRepo(t)
-	homeURL := gitmsg.ResolveRepoURL(dir)
+	homeURL := gitmsg.ReadWorkspace(dir).RepoURL
 	if err := gitmsg.AddFork(dir, forkURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	trusted := TrustedRepositories(gitmsg.ReadWorkspace(dir))
+	trusted := gitmsg.WorkspaceAndForks(gitmsg.ReadWorkspace(dir))
 	insertReviewTestCommit(t, homeURL, trustPR)
 	InsertReviewItem(ReviewItem{RepoURL: homeURL, Hash: trustPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertTestVerdict(t, forkURL, trustPR, "5fb0bb000002", "alice@t.com", "approved", ts)
@@ -269,7 +269,7 @@ func TestBatchSummary_equalsDetail(t *testing.T) {
 // TestBatchSummary_trustedForkCases asserts that the list and the detail summary are equal and count a verdict only with the fork in the trusted set: a feedback in the registered fork on the original of an adopted copy, and a feedback of the workspace on a pull request in the registered fork.
 func TestBatchSummary_trustedForkCases(t *testing.T) {
 	alice, pr := registeredForkPR(t, true)
-	homeURL, forkURL, orig := gitmsg.ResolveRepoURL(alice), pr.Repository, protocol.ParseRef(pr.ID)
+	homeURL, forkURL, orig := gitmsg.ReadWorkspace(alice).RepoURL, pr.Repository, protocol.ParseRef(pr.ID)
 	insertKeyFeedback(t, forkURL, forkURL, orig.Value, "5fb0cc000001", "bob@test.com", "approved")
 	copied := AdoptPR(gitmsg.ReadWorkspace(alice), pr.ID)
 	if !copied.Success {
@@ -284,7 +284,7 @@ func TestBatchSummary_trustedForkCases(t *testing.T) {
 		name string
 		key  PRKey
 	}{{"the fork feedback on the original of a copy", PRKey{CommitKey: protocol.CommitKey{RepoURL: copyRef.Repository, Hash: copyRef.Value}}}, {"the workspace feedback on a pull request in the fork", PRKey{CommitKey: protocol.CommitKey{RepoURL: forkURL, Hash: forkPR}}}} {
-		for _, trusted := range [][]string{TrustedRepositories(gitmsg.ReadWorkspace(alice)), {homeURL}, nil} {
+		for _, trusted := range [][]string{gitmsg.WorkspaceAndForks(gitmsg.ReadWorkspace(alice)), {homeURL}, nil} {
 			want := 0
 			if len(trusted) == 2 {
 				want = 1

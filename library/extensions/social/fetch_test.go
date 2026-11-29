@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
 func TestSocialProcessors_returnsSlice(t *testing.T) {
@@ -51,7 +52,7 @@ func TestSyncListToCache(t *testing.T) {
 		Repositories: []string{"https://github.com/a/b#branch:main"},
 	}
 	// syncListToCache logs warnings but doesn't fail
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), "/tmp/test", list)
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), list)
 }
 
 func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
@@ -187,7 +188,7 @@ func TestSyncListToCache_multipleRepos(t *testing.T) {
 			"https://github.com/c/d#branch:dev",
 		},
 	}
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), "/tmp/multi", list)
+	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), list)
 }
 
 func TestCacheExternalRepoLists_noLists(t *testing.T) {
@@ -225,8 +226,8 @@ func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
 
 // TestListReaders_subdirectoryReadsTheRoot: after a fetch stored the lists under the git root, the activity and the thread notifications in a subdirectory read them.
 func TestListReaders_subdirectoryReadsTheRoot(t *testing.T) {
-	root, sub, list := listsFromSubdirectory(t)
-	syncListToCache(sub, root, list)
+	_, sub, list := listsFromSubdirectory(t)
+	syncListToCache(sub, list)
 	repos, err := listRepositories(sub)
 	if err != nil || !slices.Equal(repos, []string{"https://github.com/sub/repo"}) {
 		t.Errorf("listRepositories(sub) = %v, %v, want the list repository", repos, err)
@@ -260,5 +261,30 @@ func insertListThreadCommit(t *testing.T, key protocol.CommitKey, email string, 
 	}
 	if err := InsertSocialItem(item); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestCacheExternalRepoLists_stampsTheTimeOfTheValue: a list of a repository that is not followed is stored with the time of the value.
+func TestCacheExternalRepoLists_stampsTheTimeOfTheValue(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/extstamp/repo"
+	cacheDir := t.TempDir()
+	storageDir := storage.GetStorageDir(cacheDir, repoURL)
+	if err := os.MkdirAll(storageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "--bare", "-q"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}} {
+		if _, err := git.ExecGit(storageDir, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := gitmsg.WriteList(storageDir, socialExtension, "ext-list", gitmsg.ListData{ID: "ext-list", Name: "Ext", Version: "0.1.0", Repositories: []string{"https://github.com/extstamp/member#branch:main"}}); err != nil {
+		t.Fatalf("WriteList: %v", err)
+	}
+	ws := gitmsg.Workspace{Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
+	CacheExternalRepoLists(ws, cacheDir, repoURL, "")
+	lists, err := cache.GetExternalRepoLists(repoURL)
+	if err != nil || len(lists) != 1 || !lists[0].CachedAt.Equal(ws.Now) {
+		t.Errorf("external lists = %+v, %v, want one list with the time %v", lists, err, ws.Now)
 	}
 }

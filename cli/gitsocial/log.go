@@ -7,7 +7,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -73,7 +72,8 @@ Examples:
 			}
 
 			cfg := GetConfig(cmd)
-			result := social.GetLogs(gitmsg.ReadWorkspace(cfg.WorkDir), scope, &social.GetLogsOptions{
+			ws := cfg.Workspace
+			result := social.GetLogs(ws, scope, &social.GetLogsOptions{
 				Limit:  limit,
 				Types:  types,
 				After:  afterTime,
@@ -88,7 +88,7 @@ Examples:
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
 			} else {
-				printWithPager(cmd, social.FormatLogs(result.Data))
+				printWithPager(cmd, social.FormatLogs(ws, result.Data))
 			}
 			return nil
 		},

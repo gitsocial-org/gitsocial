@@ -785,8 +785,8 @@ func threadQuery(matchCount int) string {
 func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, error) {
 	matchURLs := []string{root.RepoURL}
 	// A thread on the workspace or one of its forks is one conversation; a followed repo's is not.
-	if isInFamily(ws, root.RepoURL) {
-		matchURLs = uniqueURLs(root.RepoURL, familyURLs(ws))
+	if gitmsg.IsWorkspaceOrFork(ws, root.RepoURL) {
+		matchURLs = uniqueURLs(root.RepoURL, gitmsg.WorkspaceAndForks(ws))
 	}
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		query := threadQuery(len(matchURLs))

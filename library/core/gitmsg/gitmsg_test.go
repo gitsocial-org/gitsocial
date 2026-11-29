@@ -2,7 +2,10 @@
 package gitmsg
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -740,31 +743,6 @@ func TestGetUnpushedCounts_noRemote(t *testing.T) {
 	}
 }
 
-// --- URL tests ---
-
-func TestResolveRepoURL_withOrigin(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-	git.ExecGit(dir, []string{"remote", "add", "origin", "https://github.com/User/Repo.git"})
-
-	url := ResolveRepoURL(dir)
-	// NormalizeURL lowercases host, strips .git, but preserves path case
-	if url != "https://github.com/User/Repo" {
-		t.Errorf("ResolveRepoURL() = %q, want https://github.com/User/Repo", url)
-	}
-}
-
-func TestResolveRepoURL_noOrigin(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	url := ResolveRepoURL(dir)
-	expected := "local:" + dir
-	if url != expected {
-		t.Errorf("ResolveRepoURL() = %q, want %q", url, expected)
-	}
-}
-
 // --- History tests ---
 
 func TestFormatHistory_empty(t *testing.T) {
@@ -1306,5 +1284,39 @@ func TestGetHistory_orderAndFixedFields(t *testing.T) {
 		if strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("reverse=%v: GetHistory order = %v, want %v", reverse, got, want)
 		}
+	}
+}
+
+// TestReadExtConfig_missingRefLogsNoWarning: a git error of the read is no config and logs no warning, and a parse error of a config is one.
+func TestReadExtConfig_missingRefLogsNoWarning(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	defer slog.SetDefault(previous)
+	if config, err := ReadExtConfig(initTestRepo(t), "social"); config != nil || err != nil {
+		t.Errorf("ReadExtConfig(no ref) = %v, %v, want no config", config, err)
+	}
+	if logged.Len() != 0 {
+		t.Errorf("log of ReadExtConfig(no ref) = %q, want no warning", logged.String())
+	}
+}
+
+// TestReadExtConfig_refNameThatIsAlsoAPath: a file in the work tree with the path of the config ref does not hide the ref.
+func TestReadExtConfig_refNameThatIsAlsoAPath(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	if err := WriteExtConfig(dir, "social", map[string]interface{}{"branch": "gitmsg/social"}); err != nil {
+		t.Fatalf("WriteExtConfig() error = %v", err)
+	}
+	path := filepath.Join(dir, "refs", "gitmsg", "social", "config")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	InvalidateExtConfig(dir, "social")
+	if config, err := ReadExtConfig(dir, "social"); err != nil || config["branch"] != "gitmsg/social" {
+		t.Errorf("ReadExtConfig() = %v, %v, want the config of the ref", config, err)
 	}
 }

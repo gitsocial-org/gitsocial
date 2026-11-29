@@ -23,7 +23,6 @@ type diffView struct {
 	headCommit string
 	diffError  string
 	feedbacks  []review.Feedback
-	userEmail  string
 	showEmail  bool
 }
 
@@ -47,7 +46,6 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 	v.headCommit = ""
 	v.diffError = ""
 	v.feedbacks = nil
-	v.userEmail = state.UserEmail
 	v.showEmail = state.ShowEmailOnCards
 	workdir := v.core.Workdir()
 	prID := state.Router.Location().Param("prID")
@@ -61,20 +59,20 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 		}
 		pr := res.Data
 		diffCtx := review.ResolvePRDiff(ws, cacheDir, &pr, commit)
-		forkFetched := diffCtx.Workdir != workdir
+		forkFetched := diffCtx.DiffDir != workdir
 		if diffCtx.Base == "" || diffCtx.Head == "" {
 			return diffLoadedMsg{pr: &pr, diffError: diffCtx.Error}
 		}
-		diffs, _ := git.GetDiff(diffCtx.Workdir, diffCtx.Base, diffCtx.Head)
-		stats, _ := git.GetDiffStats(diffCtx.Workdir, diffCtx.Base, diffCtx.Head)
-		headCommit, _ := git.ReadRef(diffCtx.Workdir, diffCtx.Head)
+		diffs, _ := git.GetDiff(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
+		stats, _ := git.GetDiffStats(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
+		headCommit, _ := git.ReadRef(diffCtx.DiffDir, diffCtx.Head)
 		hash := protocol.RefHash(pr.ID)
 		var feedbacks []review.Feedback
 		fbRes := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if fbRes.Success {
 			feedbacks = fbRes.Data
 		}
-		return diffLoadedMsg{pr: &pr, headCommit: headCommit, diffs: diffs, stats: stats, feedbacks: feedbacks, forkFetched: forkFetched}
+		return diffLoadedMsg{ws: ws, pr: &pr, headCommit: headCommit, diffs: diffs, stats: stats, feedbacks: feedbacks, forkFetched: forkFetched}
 	}
 }
 
@@ -85,7 +83,7 @@ func (v *diffView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.headCommit = m.headCommit
 		v.feedbacks = m.feedbacks
 		v.diffError = m.diffError
-		v.core.SetLayers([]diff.Layer{newFeedbackLayer(v.feedbacks, v.userEmail, v.showEmail)})
+		v.core.SetLayers([]diff.Layer{newFeedbackLayer(v.feedbacks, m.ws.Email, v.showEmail)})
 		if m.diffError == "" && m.pr != nil {
 			v.core.LoadDiffs(m.diffs, m.stats)
 		}
@@ -162,6 +160,7 @@ func (v *diffView) Bindings() []tuicore.Binding {
 }
 
 type diffLoadedMsg struct {
+	ws          gitmsg.Workspace
 	pr          *review.PullRequest
 	headCommit  string
 	diffs       []git.FileDiff

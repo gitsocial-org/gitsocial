@@ -8,7 +8,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -18,8 +17,7 @@ import (
 // releasesView displays a list of releases.
 type releasesView struct {
 	workdir      string
-	workspaceURL string
-	userEmail    string
+	ws           gitmsg.Workspace // the value of the last load
 	width        int
 	height       int
 	loaded       bool
@@ -42,7 +40,6 @@ func newReleasesView(workdir string) *releasesView {
 	tuicore.StyleTextInput(&searchInput, tuicore.Title, tuicore.Title, tuicore.Dim)
 	return &releasesView{
 		workdir:     workdir,
-		userEmail:   git.GetUserEmail(workdir),
 		cardList:    tuicore.NewCardList(nil),
 		searchInput: searchInput,
 	}
@@ -131,6 +128,7 @@ func (v *releasesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(msg.err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
+		v.ws = msg.ws
 		v.pag.HasMore = msg.hasMore
 		v.pag.SetTotal(msg.total)
 		if msg.append {
@@ -140,8 +138,8 @@ func (v *releasesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				newItems[i] = tuicore.NewItem(rel.ID, "release", "release", rel.Timestamp, releaseItemData{
 					Release:      rel,
 					ShowEmail:    v.showEmail,
-					UserEmail:    v.userEmail,
-					WorkspaceURL: v.workspaceURL,
+					UserEmail:    v.ws.Email,
+					WorkspaceURL: v.ws.RepoURL,
 				})
 			}
 			v.cardList.AppendItems(newItems)
@@ -268,8 +266,8 @@ func (v *releasesView) applyFilter() {
 		items[i] = tuicore.NewItem(rel.ID, "release", "release", rel.Timestamp, releaseItemData{
 			Release:      rel,
 			ShowEmail:    v.showEmail,
-			UserEmail:    v.userEmail,
-			WorkspaceURL: v.workspaceURL,
+			UserEmail:    v.ws.Email,
+			WorkspaceURL: v.ws.RepoURL,
 		})
 	}
 	v.cardList.SetItems(items)
@@ -353,6 +351,7 @@ func (v *releasesView) Bindings() []tuicore.Binding {
 }
 
 type releasesLoadedMsg struct {
+	ws       gitmsg.Workspace
 	releases []release.Release
 	hasMore  bool
 	append   bool
@@ -366,8 +365,8 @@ func (v *releasesView) loadReleases() tea.Cmd {
 	workdir := v.workdir
 	limit := v.pag.Limit()
 	return func() tea.Msg {
-		repoURL := gitmsg.ResolveRepoURL(workdir)
-		v.workspaceURL = repoURL
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := ws.RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "release")
 
 		res := release.GetReleases(repoURL, branch, "", limit+1)
@@ -376,7 +375,7 @@ func (v *releasesView) loadReleases() tea.Cmd {
 		}
 		releases, hasMore := tuicore.TrimPage(res.Data, limit)
 		total, _ := release.CountReleases(repoURL, branch)
-		return releasesLoadedMsg{releases: releases, hasMore: hasMore, total: total}
+		return releasesLoadedMsg{ws: ws, releases: releases, hasMore: hasMore, total: total}
 	}
 }
 
@@ -386,7 +385,8 @@ func (v *releasesView) loadMoreReleases() tea.Cmd {
 	workdir := v.workdir
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
-		repoURL := gitmsg.ResolveRepoURL(workdir)
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := ws.RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "release")
 
 		res := release.GetReleases(repoURL, branch, cursor, tuicore.PageSize+1)
@@ -394,7 +394,7 @@ func (v *releasesView) loadMoreReleases() tea.Cmd {
 			return releasesLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
 		releases, hasMore := tuicore.TrimPage(res.Data, tuicore.PageSize)
-		return releasesLoadedMsg{releases: releases, hasMore: hasMore, append: true}
+		return releasesLoadedMsg{ws: ws, releases: releases, hasMore: hasMore, append: true}
 	}
 }
 

@@ -27,9 +27,9 @@ type issuesView struct {
 	loaded           bool
 	showAll          bool
 	showEmail        bool
-	assigneeFilter   string // "" = all, "me" = assigned to me
-	userEmail        string
-	allIssues        []pm.Issue // unfiltered issues for client-side filtering
+	assigneeFilter   string           // "" = all, "me" = assigned to me
+	ws               gitmsg.Workspace // the value of the last load
+	allIssues        []pm.Issue       // unfiltered issues for client-side filtering
 	contributorNames map[string]string
 	cardList         *tuicore.CardList
 	searchActive     bool
@@ -49,7 +49,6 @@ func newIssuesView(workdir string) *issuesView {
 	return &issuesView{
 		workdir:     workdir,
 		searchInput: searchInput,
-		userEmail:   git.GetUserEmail(workdir),
 		cardList:    tuicore.NewCardList(nil),
 	}
 }
@@ -145,7 +144,7 @@ func (v *issuesView) loadIssues() tea.Cmd {
 		}
 		contributorNames := buildContributorNameMap(ws.RepoURL)
 		total := pm.CountIssuesWithForks(scope, states)
-		return issuesLoadedMsg{Issues: issues, ContributorNames: contributorNames, HasMore: hasMore, Total: total}
+		return issuesLoadedMsg{Workspace: ws, Issues: issues, ContributorNames: contributorNames, HasMore: hasMore, Total: total}
 	}
 }
 
@@ -164,7 +163,8 @@ func (v *issuesView) loadMoreIssues() tea.Cmd {
 		} else {
 			states = []string{"open"}
 		}
-		result := pm.GetIssuesWithForks(issuesScope(gitmsg.ReadWorkspace(workdir), repoURL), states, cursor, tuicore.PageSize+1)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := pm.GetIssuesWithForks(issuesScope(ws, repoURL), states, cursor, tuicore.PageSize+1)
 		if !result.Success {
 			return issuesLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -176,7 +176,7 @@ func (v *issuesView) loadMoreIssues() tea.Cmd {
 				issues[i].IsUnpushed = true
 			}
 		}
-		return issuesLoadedMsg{Issues: issues, HasMore: hasMore, Append: true}
+		return issuesLoadedMsg{Workspace: ws, Issues: issues, HasMore: hasMore, Append: true}
 	}
 }
 
@@ -187,6 +187,7 @@ func (v *issuesView) LoadMorePosts() tea.Cmd {
 
 // issuesLoadedMsg signals that issues have been loaded.
 type issuesLoadedMsg struct {
+	Workspace        gitmsg.Workspace
 	Issues           []pm.Issue
 	ContributorNames map[string]string
 	HasMore          bool
@@ -201,11 +202,12 @@ func (v *issuesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case issuesLoadedMsg:
 		v.pag.Loading = false
 		if msg.Err == nil {
+			v.ws = msg.Workspace
 			v.pag.HasMore = msg.HasMore
 			v.pag.SetTotal(msg.Total)
 			if msg.Append {
 				v.allIssues = append(v.allIssues, msg.Issues...)
-				newItems := issuesToItems(msg.Issues, v.userEmail, v.contributorNames, v.showEmail)
+				newItems := issuesToItems(msg.Issues, v.ws.Email, v.contributorNames, v.showEmail)
 				v.cardList.AppendItems(newItems)
 			} else {
 				v.allIssues = msg.Issues
@@ -379,11 +381,11 @@ func (v *issuesView) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 // applyFilter filters allIssues by assignee and search query, then updates the card list.
 func (v *issuesView) applyFilter() {
 	filtered := v.allIssues
-	if v.assigneeFilter == "me" && v.userEmail != "" {
+	if v.assigneeFilter == "me" && v.ws.Email != "" {
 		var mine []pm.Issue
 		for _, issue := range v.allIssues {
 			for _, a := range issue.Assignees {
-				if strings.EqualFold(a, v.userEmail) {
+				if strings.EqualFold(a, v.ws.Email) {
 					mine = append(mine, issue)
 					break
 				}
@@ -407,7 +409,7 @@ func (v *issuesView) applyFilter() {
 		Separator:     true,
 		HighlightText: v.searchQuery,
 	})
-	v.cardList.SetItems(issuesToItems(filtered, v.userEmail, v.contributorNames, v.showEmail))
+	v.cardList.SetItems(issuesToItems(filtered, v.ws.Email, v.contributorNames, v.showEmail))
 }
 
 // Render renders the issues view.

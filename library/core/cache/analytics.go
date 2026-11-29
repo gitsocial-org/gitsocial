@@ -369,8 +369,8 @@ func listFilter(alias string, urls []string) (string, []any) {
 	return " AND " + col + " IN (" + placeholders + ")", args
 }
 
-// GetNetworkAnalytics returns cross-repo analytics scoped to repos in the workspace's lists.
-func GetNetworkAnalytics(workdir string) *NetworkAnalytics {
+// GetNetworkAnalytics returns cross-repo analytics scoped to repos in the workspace's lists, with the date windows before now.
+func GetNetworkAnalytics(workdir string, now time.Time) *NetworkAnalytics {
 	na := &NetworkAnalytics{}
 	db := dbPtr.Load()
 	if db == nil {
@@ -382,7 +382,7 @@ func GetNetworkAnalytics(workdir string) *NetworkAnalytics {
 		return na
 	}
 
-	now := time.Now().UTC()
+	now = now.UTC()
 	thirtyDaysAgo := now.AddDate(0, 0, -30).Format(time.RFC3339)
 	sixtyDaysAgo := now.AddDate(0, 0, -60).Format(time.RFC3339)
 

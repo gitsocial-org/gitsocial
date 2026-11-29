@@ -3,7 +3,6 @@ package pm
 
 import (
 	"database/sql"
-	"slices"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -26,7 +25,7 @@ func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	if copied := findAdoptedCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 		return result.Ok(PMItemToIssue(*copied))
 	}
-	if !IsRegisteredFork(ws, existing.RepoURL) {
+	if !gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL) {
 		return result.Err[Issue]("NOT_A_FORK", "only a registered fork's issue can be adopted: add the fork with gitsocial fork add")
 	}
 	return UpdateIssue(ws, issueRef, UpdateIssueOptions{})
@@ -92,11 +91,6 @@ func findAdoptedCopy(ws gitmsg.Workspace, original protocol.CommitKey) *PMItem {
 		}
 	}
 	return nil
-}
-
-// IsRegisteredFork reports whether the workspace registers the repository as a fork, whose issues a change adopts.
-func IsRegisteredFork(ws gitmsg.Workspace, repoURL string) bool {
-	return slices.Contains(ws.Forks, protocol.NormalizeURL(repoURL))
 }
 
 // adoptedRefSection snapshots the adopted original's author and content for the copy's GitMsg-Ref trailer.

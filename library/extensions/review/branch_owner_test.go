@@ -113,7 +113,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if ctx.Error != "" || ctx.Head != forkTip[:12] {
 		t.Fatalf("diff = %+v, want the head tip %s", ctx, forkTip[:12])
 	}
-	files, err := git.ExecGit(ctx.Workdir, []string{"diff", "--name-only", ctx.Base, ctx.Head})
+	files, err := git.ExecGit(ctx.DiffDir, []string{"diff", "--name-only", ctx.Base, ctx.Head})
 	if err != nil {
 		t.Fatalf("diff the range: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestForkPR_diffOfAPullRequestThatIsNotAdopted(t *testing.T) {
 	if ctx.Error != "" || ctx.Head != forkTip[:12] {
 		t.Fatalf("diff = %+v, want the head tip %s", ctx, forkTip[:12])
 	}
-	files, err := git.ExecGit(ctx.Workdir, []string{"diff", "--name-only", ctx.Base, ctx.Head})
+	files, err := git.ExecGit(ctx.DiffDir, []string{"diff", "--name-only", ctx.Base, ctx.Head})
 	if err != nil {
 		t.Fatalf("diff the range: %v", err)
 	}
@@ -637,7 +637,7 @@ func TestRemoteBranchRef_identityOfTheRemote(t *testing.T) {
 	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", plain}, {"ssh:main", ssh},
 		{"SSH:main", "SSH://git@forge.example/up/app.git"}, {"root:main", "https://forge.example"}, {"rootslash:main", "https://forge.example"}} {
 		res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), c.value)
-		if want := gitmsg.ResolveRepoURL(withRemotes("origin", c.address)) + "#branch:main"; !res.Success || res.Data != want {
+		if want := gitmsg.ReadWorkspace(withRemotes("origin", c.address)).RepoURL + "#branch:main"; !res.Success || res.Data != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", c.value, res, want)
 		}
 	}

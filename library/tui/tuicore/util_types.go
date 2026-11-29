@@ -159,8 +159,8 @@ type NotificationsResult struct {
 // GetNotificationsFunc loads notifications.
 type GetNotificationsFunc func(workdir string, unreadOnly bool) (NotificationsResult, error)
 
-// MarkReadFunc marks a notification as read.
-type MarkReadFunc func(repoURL, hash string) error
+// MarkReadFunc marks a notification as read at the time of the value.
+type MarkReadFunc func(ws gitmsg.Workspace, repoURL, hash string) error
 
 // MarkUnreadFunc marks a notification as unread.
 type MarkUnreadFunc func(repoURL, hash string) error

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -14,7 +15,7 @@ import (
 var mdImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)(?:\{[^}]*\})?`)
 
 // FormatPost formats a post for text display with author, content, and stats.
-func FormatPost(post Post) string {
+func FormatPost(ws gitmsg.Workspace, post Post) string {
 	var lines []string
 
 	displayName, displayTime := post.Author.Name, post.Timestamp
@@ -26,7 +27,7 @@ func FormatPost(post Post) string {
 			}
 		}
 	}
-	header := fmt.Sprintf("%s · %s", displayName, relativeTime(displayTime, true))
+	header := fmt.Sprintf("%s · %s", displayName, relativeTime(ws, displayTime, true))
 	if post.IsEdited {
 		header += " (edited)"
 	}
@@ -125,14 +126,14 @@ func ActionText(post Post) string {
 }
 
 // FormatTimeline formats a list of posts as a separated timeline.
-func FormatTimeline(posts []Post) string {
+func FormatTimeline(ws gitmsg.Workspace, posts []Post) string {
 	if len(posts) == 0 {
 		return "No posts found."
 	}
 
 	parts := make([]string, 0, len(posts))
 	for _, post := range posts {
-		parts = append(parts, FormatPost(post))
+		parts = append(parts, FormatPost(ws, post))
 	}
 	return strings.Join(parts, "\n\n---\n\n")
 }
@@ -220,23 +221,23 @@ func FormatRelatedRepositories(repos []RelatedRepository) string {
 }
 
 // formatLogEntry formats a single log entry as a compact line.
-func formatLogEntry(entry LogEntry) string {
+func formatLogEntry(ws gitmsg.Workspace, entry LogEntry) string {
 	hash := entry.Hash
 	if len(hash) > 7 {
 		hash = hash[:7]
 	}
-	date := relativeTime(entry.Timestamp, true)
+	date := relativeTime(ws, entry.Timestamp, true)
 	return fmt.Sprintf("%s %s %-18s %s: %s", hash, date, entry.Type, entry.Author.Name, entry.Details)
 }
 
 // FormatLogs formats multiple log entries for text display.
-func FormatLogs(entries []LogEntry) string {
+func FormatLogs(ws gitmsg.Workspace, entries []LogEntry) string {
 	if len(entries) == 0 {
 		return "No activity found."
 	}
 	var lines []string
 	for _, entry := range entries {
-		lines = append(lines, formatLogEntry(entry))
+		lines = append(lines, formatLogEntry(ws, entry))
 	}
 	return strings.Join(lines, "\n")
 }

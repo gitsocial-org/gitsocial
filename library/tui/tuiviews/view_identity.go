@@ -28,6 +28,7 @@ func init() {
 // (`r`) mirroring the `id resolve` CLI verb.
 type IdentityView struct {
 	workdir    string
+	ws         gitmsg.Workspace // the value of the last activation
 	input      textinput.Model
 	resolving  bool
 	resolved   *identity.ResolvedIdentity
@@ -46,8 +47,11 @@ func NewIdentityView(workdir string) *IdentityView {
 // SetSize is unused for this view.
 func (v *IdentityView) SetSize(width, height int) {}
 
-// Activate is a no-op — the view reads fresh state on each render.
-func (v *IdentityView) Activate(state *tuicore.State) tea.Cmd { return nil }
+// Activate reads the value of the workspace; the render reads the git config of the signing key.
+func (v *IdentityView) Activate(state *tuicore.State) tea.Cmd {
+	v.ws = gitmsg.ReadWorkspace(v.workdir)
+	return nil
+}
 
 // Update handles policy toggles and the on-demand email lookup.
 func (v *IdentityView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
@@ -154,7 +158,7 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 	b.WriteString("\n")
 
 	name := git.GetUserName(v.workdir)
-	email := git.GetUserEmail(v.workdir)
+	email := v.ws.Email
 	signingKey := git.GetGitConfig(v.workdir, "user.signingkey")
 	signingFormat := git.GetGitConfig(v.workdir, "gpg.format")
 	if signingFormat == "" {
@@ -191,8 +195,7 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 		b.WriteString(tuicore.Dim.Render("configure name, email, and signing key to enable verification"))
 		b.WriteString("\n")
 	} else {
-		repoURL := gitmsg.ResolveRepoURL(v.workdir)
-		signerKey := identity.FindUserSignerKey(repoURL, email)
+		signerKey := identity.FindUserSignerKey(v.ws.RepoURL, email)
 		if signerKey == "" {
 			gpgsign := git.GetGitConfig(v.workdir, "commit.gpgsign")
 			if gpgsign != "true" {

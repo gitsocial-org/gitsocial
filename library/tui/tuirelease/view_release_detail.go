@@ -28,9 +28,8 @@ type releaseDetailView struct {
 	sbomSummary   *release.SBOMSummary
 	sbomLoading   bool
 	artifactInfos map[string]release.ArtifactInfo
-	userEmail     string
 	showEmail     bool
-	workspaceURL  string
+	ws            gitmsg.Workspace // the value of the last load
 	focusID       string
 	showRaw       bool
 	confirm       tuicore.ConfirmDialog
@@ -42,10 +41,8 @@ type releaseDetailView struct {
 // newReleaseDetailView creates a new release detail view.
 func newReleaseDetailView(workdir string) *releaseDetailView {
 	return &releaseDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -99,7 +96,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 		if commentsRes.Success {
 			comments = commentsRes.Data
 		}
-		return releaseDetailLoadedMsg{release: &rel, comments: comments}
+		return releaseDetailLoadedMsg{ws: ws, release: &rel, comments: comments}
 	}
 }
 
@@ -108,9 +105,10 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
 	case releaseDetailLoadedMsg:
 		v.loaded = true
+		v.ws = msg.ws
 		v.rel = msg.release
 		for i := range msg.comments {
-			if msg.comments[i].Repository == v.workspaceURL {
+			if msg.comments[i].Repository == v.ws.RepoURL {
 				msg.comments[i].Display.IsWorkspacePost = true
 			}
 		}
@@ -128,19 +126,16 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		var cmds []tea.Cmd
 		if v.rel != nil && v.rel.SBOM != "" && v.rel.Version != "" {
 			v.sbomLoading = true
-			rel := v.rel
-			workdir := v.workdir
+			rel, ws := v.rel, msg.ws
 			cmds = append(cmds, func() tea.Msg {
-				repoURL := gitmsg.ResolveRepoURL(workdir)
-				s, _ := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+				s, _ := release.GetSBOMSummary(ws, ws.RepoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
 				return releaseDetailSBOMMsg{summary: s}
 			})
 		}
 		if v.rel != nil && len(v.rel.Artifacts) > 0 && v.rel.ArtifactURL == "" && v.rel.Version != "" {
-			rel := v.rel
-			workdir := v.workdir
+			rel, ws := v.rel, msg.ws
 			cmds = append(cmds, func() tea.Msg {
-				res := release.ListArtifacts(gitmsg.ReadWorkspace(workdir), rel.Version)
+				res := release.ListArtifacts(ws, rel.Version)
 				if !res.Success {
 					return releaseDetailArtifactInfoMsg{}
 				}
@@ -267,7 +262,7 @@ func (v *releaseDetailView) buildSections() {
 				})
 				if rel.HasProposedEdits {
 					banner := "✎  Proposed edits from another repo (press h to review)"
-					if rel.Repository != v.workspaceURL {
+					if rel.Repository != v.ws.RepoURL {
 						banner = "✎  Proposed edits not yet accepted by the owner (press h to view)"
 					}
 					lines = append([]string{
@@ -343,7 +338,7 @@ func (v *releaseDetailView) buildSections() {
 			}
 			items = append(items, tuicore.SectionItem{
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
+					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
 						lines = append(lines, "", tuicore.RenderItemSeparator(width, nextDepth), "")
 					}
@@ -351,7 +346,7 @@ func (v *releaseDetailView) buildSections() {
 				},
 				SearchText: func() string { return comment.Content },
 				Links: func() []tuicore.CardLink {
-					card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.userEmail, ShowEmail: v.showEmail})
+					card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.ws.Email, ShowEmail: v.showEmail})
 					return card.AllLinks()
 				},
 				OnActivate: func() tea.Cmd {
@@ -375,12 +370,13 @@ func (v *releaseDetailView) doRetract() tea.Cmd {
 	releaseID := v.rel.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		before := latestStable(workdir)
-		result := release.RetractRelease(gitmsg.ReadWorkspace(workdir), releaseID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		before := latestStable(ws)
+		result := release.RetractRelease(ws, releaseID)
 		if !result.Success {
 			return releaseRetractedMsg{ID: releaseID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return releaseRetractedMsg{ID: releaseID, Notice: release.LatestNotice(before, latestStable(workdir))}
+		return releaseRetractedMsg{ID: releaseID, Notice: release.LatestNotice(before, latestStable(ws))}
 	}
 }
 
@@ -568,7 +564,7 @@ func (v *releaseDetailView) Title() string {
 		return protocol.TypeGlyph("release", "") + "  Release"
 	}
 	rel := v.rel
-	id := protocol.FormatShortRef(rel.ID, v.workspaceURL)
+	id := protocol.FormatShortRef(rel.ID, v.ws.RepoURL)
 	icon := protocol.TypeGlyph("release", "")
 	if rel.IsUnpushed {
 		icon += "  ⇡"
@@ -624,6 +620,7 @@ func (v *releaseDetailView) Bindings() []tuicore.Binding {
 }
 
 type releaseDetailLoadedMsg struct {
+	ws       gitmsg.Workspace
 	release  *release.Release
 	comments []social.Post
 }

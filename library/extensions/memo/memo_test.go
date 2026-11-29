@@ -126,7 +126,7 @@ func TestTierPriority(t *testing.T) {
 func TestResolveSessionID_envVar(t *testing.T) {
 	os.Setenv("MEMO_SESSION_ID", "explicit-id")
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
-	if got := ResolveSessionID(); got != "explicit-id" {
+	if got := ResolveSessionID(gitmsg.Workspace{Now: time.Now()}); got != "explicit-id" {
 		t.Errorf("ResolveSessionID = %q, want explicit-id", got)
 	}
 }
@@ -134,13 +134,12 @@ func TestResolveSessionID_envVar(t *testing.T) {
 func TestResolveSessionID_generates(t *testing.T) {
 	os.Unsetenv("MEMO_SESSION_ID")
 	t.Cleanup(func() { os.Setenv("MEMO_SESSION_ID", "memo-test-session") })
-	id := ResolveSessionID()
+	id := ResolveSessionID(gitmsg.Workspace{Now: time.Date(2026, 3, 4, 23, 0, 0, 0, time.FixedZone("UTC-5", -5*60*60))})
 	if !strings.Contains(id, "-") {
 		t.Errorf("auto-generated id should contain -; got %q", id)
 	}
-	parts := strings.SplitN(id, "-", 2)
-	if len(parts[0]) != 8 {
-		t.Errorf("date prefix = %q, want 8 chars", parts[0])
+	if parts := strings.SplitN(id, "-", 2); parts[0] != "20260305" {
+		t.Errorf("date prefix = %q, want the UTC date of the value 20260305", parts[0])
 	}
 }
 
@@ -1102,7 +1101,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	// Marking the commit as read should drop it from UnreadOnly.
-	if err := notifications.MarkAsRead(inheritedURL, hash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, inheritedURL, hash); err != nil {
 		t.Fatalf("MarkAsRead: %v", err)
 	}
 	notes2, _ := provider.GetNotifications(gitmsg.ReadWorkspace(dir), notifications.Filter{UnreadOnly: true})

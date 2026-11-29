@@ -40,7 +40,7 @@ Examples:
 
 			cfg := GetConfig(cmd)
 			ref := args[0]
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 
 			key, others, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), ref, false, cache.AnyItemCandidates)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -108,7 +108,7 @@ func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit c
 		if cfg.JSONOutput {
 			return true, PrintJSON(cmd, rel)
 		}
-		printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, rel)
+		printReleaseDetails(cmd.OutOrStdout(), cfg.Workspace, rel)
 		return true, nil
 	case "social":
 		return showSocial(cmd, cfg, ws, protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
@@ -126,7 +126,7 @@ func showSocial(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, key protoc
 	if cfg.JSONOutput {
 		return true, PrintJSON(cmd, post)
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), social.FormatPost(post))
+	fmt.Fprintln(cmd.OutOrStdout(), social.FormatPost(ws, post))
 	return true, nil
 }
 
@@ -155,13 +155,13 @@ func hintSharedRef(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, ref str
 
 // showRelease displays a release if the ref matches.
 func showRelease(cmd *cobra.Command, cfg *Config, ref string) (bool, error) {
-	relResult := release.GetSingleRelease(gitmsg.ReadWorkspace(cfg.WorkDir), ref)
+	relResult := release.GetSingleRelease(cfg.Workspace, ref)
 	if !relResult.Success {
 		return false, nil
 	}
 	if cfg.JSONOutput {
 		return true, PrintJSON(cmd, relResult.Data)
 	}
-	printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, relResult.Data)
+	printReleaseDetails(cmd.OutOrStdout(), cfg.Workspace, relResult.Data)
 	return true, nil
 }

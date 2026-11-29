@@ -4,7 +4,6 @@ package social
 import (
 	"database/sql"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -61,9 +60,8 @@ func syncListsToCache(ws gitmsg.Workspace) {
 	if !result.Success {
 		return
 	}
-	gitRoot := workspaceRoot(ws)
 	for _, list := range result.Data {
-		syncListToCache(ws, gitRoot, list)
+		syncListToCache(ws, list)
 	}
 }
 
@@ -155,7 +153,6 @@ type GetPostsOptions struct {
 	Until        *time.Time
 	Limit        int
 	Cursor       string // RFC3339 timestamp for keyset pagination (items older than this)
-	GitRoot      string // pre-computed git root to avoid subprocess on hot path
 	SkipUnpushed bool   // skip unpushed decoration for fast initial load
 }
 
@@ -262,18 +259,13 @@ func recordSocialCommit(item SocialItem, message string, author resolve.Author, 
 
 // getTimelinePosts retrieves posts from all subscribed lists and workspace.
 func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post] {
-	gitRoot := opts.GitRoot
-	if gitRoot == "" {
-		gitRoot = workspaceRoot(ws)
-	}
-
 	// Every unpushed commit, so a cross-extension or feature-branch item gets the badge.
 	var unpushed map[string]struct{}
 	if !opts.SkipUnpushed {
 		unpushed, _ = git.GetAllUnpushedCommits(ws.Dir)
 	}
 
-	listIDs, _ := cache.GetListIDs(gitRoot)
+	listIDs, _ := cache.GetListIDs(ws.Root)
 	items, err := getTimeline(ws, listIDs, ws.RepoURL, opts.Limit, opts.Cursor)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read timeline", err)
@@ -293,11 +285,8 @@ func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post]
 }
 
 // CountTimeline returns the total number of timeline posts for the workspace.
-func CountTimeline(ws gitmsg.Workspace, gitRoot string) int {
-	if gitRoot == "" {
-		gitRoot = workspaceRoot(ws)
-	}
-	listIDs, _ := cache.GetListIDs(gitRoot)
+func CountTimeline(ws gitmsg.Workspace) int {
+	listIDs, _ := cache.GetListIDs(ws.Root)
 	count, _ := getTimelineCount(ws, listIDs)
 	return count
 }
@@ -411,16 +400,6 @@ func getSinglePost(ws gitmsg.Workspace, postID string) Result[[]Post] {
 		post.Display.IsWorkspacePost = true
 	}
 	return success([]Post{post})
-}
-
-// familyURLs returns the workspace and then each of its registered forks.
-func familyURLs(ws gitmsg.Workspace) []string {
-	return slices.Concat([]string{ws.RepoURL}, ws.Forks)
-}
-
-// isInFamily reports whether url is the workspace or one of its registered forks.
-func isInFamily(ws gitmsg.Workspace, url string) bool {
-	return slices.Contains(familyURLs(ws), url)
 }
 
 // getThreadPosts retrieves a post, its ancestors and all its replies as a thread.

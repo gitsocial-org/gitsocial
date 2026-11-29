@@ -276,7 +276,7 @@ func TestIssueCRUD(t *testing.T) {
 // with no fetch and no workspace sync.
 func TestPMRetract_readsRetractedWithoutSync(t *testing.T) {
 	workdir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 	issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "Retract me", "", CreateIssueOptions{})
 	if !issue.Success {

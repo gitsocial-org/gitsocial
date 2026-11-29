@@ -184,11 +184,12 @@ func (v *inheritsView) updateInput(msg tea.Msg) tea.Cmd {
 
 // doAdd registers the URL as an inherited source and puts the cursor on it.
 func (v *inheritsView) doAdd(url string) tea.Cmd {
-	res := memo.AddInherit(gitmsg.ReadWorkspace(v.workdir), url)
+	ws := gitmsg.ReadWorkspace(v.workdir)
+	res := memo.AddInherit(ws, url)
 	if !res.Success {
 		return func() tea.Msg { return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())} }
 	}
-	v.urls = memo.ListInherits(gitmsg.ReadWorkspace(v.workdir))
+	v.urls = memo.ListInherits(ws)
 	for i, u := range v.urls {
 		if u == url {
 			v.cursor = i

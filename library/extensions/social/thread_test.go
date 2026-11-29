@@ -288,7 +288,7 @@ func TestGetParentChain_movedOriginal(t *testing.T) {
 // TestCreateComment_namesLiveHome pins invariant 13: a comment through an old reference names the live home.
 func TestCreateComment_namesLiveHome(t *testing.T) {
 	workdir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	insertMovedCommit(t, repoURL, "e1e000000001")
 
 	res := CreateComment(gitmsg.ReadWorkspace(workdir), protocol.CreateRef(protocol.RefTypeCommit, "e1e000000001", repoURL, movedFromBranch), "Nice change", nil)

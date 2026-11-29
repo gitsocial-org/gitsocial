@@ -2,7 +2,6 @@
 package tuiviews
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -28,7 +27,6 @@ type AnalyticsView struct {
 	scroll      int
 	repoURL     string // a specific repo; empty for the workspace, which the load reads
 	workdir     string // workspace directory of the load
-	gitRoot     string // the root of the workspace, where the list rows are
 	showNetwork bool   // true when opened from nav panel (shows cross-repo rankings)
 	network     *cache.NetworkAnalytics
 }
@@ -63,7 +61,6 @@ func (v *AnalyticsView) Bindings() []tuicore.Binding {
 func (v *AnalyticsView) Activate(state *tuicore.State) tea.Cmd {
 	v.scroll = 0
 	v.workdir = state.Workdir
-	v.gitRoot = cmp.Or(state.GitRoot, state.Workdir)
 	v.repoURL = state.Router.Location().Param("url")
 	v.showNetwork = v.repoURL == ""
 	return v.loadAnalytics()
@@ -84,7 +81,7 @@ func (v *AnalyticsView) Title() string {
 // loadAnalytics loads analytics data from cache.
 func (v *AnalyticsView) loadAnalytics() tea.Cmd {
 	repoURL := v.repoURL
-	workdir, gitRoot := v.workdir, v.gitRoot
+	workdir := v.workdir
 	showNetwork := v.showNetwork
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
@@ -94,7 +91,7 @@ func (v *AnalyticsView) loadAnalytics() tea.Cmd {
 		data, err := cache.GetAnalytics(repoURL, ws.Now)
 		msg := AnalyticsLoadedMsg{Data: data, Err: err}
 		if showNetwork {
-			msg.Network = cache.GetNetworkAnalytics(gitRoot)
+			msg.Network = cache.GetNetworkAnalytics(ws.Root, ws.Now)
 		}
 		return msg
 	}

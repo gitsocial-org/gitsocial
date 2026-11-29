@@ -18,7 +18,6 @@ import (
 type interdiffView struct {
 	workdir       string
 	cacheDir      string
-	workspaceURL  string
 	prID          string
 	width         int
 	height        int
@@ -34,10 +33,7 @@ type interdiffView struct {
 
 // newInterdiffView creates a new interdiff view.
 func newInterdiffView(workdir string) *interdiffView {
-	return &interdiffView{
-		workdir:      workdir,
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-	}
+	return &interdiffView{workdir: workdir}
 }
 
 // SetSize sets the view dimensions.
@@ -68,9 +64,9 @@ func (v *interdiffView) Activate(state *tuicore.State) tea.Cmd {
 	v.cacheDir = state.CacheDir
 	workdir := v.workdir
 	cacheDir := v.cacheDir
-	workspaceURL := v.workspaceURL
 	return func() tea.Msg {
-		vRes := review.GetPRVersions(gitmsg.Workspace{RepoURL: workspaceURL}, prID)
+		ws := gitmsg.ReadWorkspace(workdir)
+		vRes := review.GetPRVersions(ws, prID)
 		if !vRes.Success {
 			return interdiffLoadedMsg{err: vRes.Error.Text()}
 		}
@@ -80,7 +76,7 @@ func (v *interdiffView) Activate(state *tuicore.State) tea.Cmd {
 		}
 		from := len(versions) - 2
 		to := len(versions) - 1
-		dRes := review.ComparePRVersions(gitmsg.ReadWorkspace(workdir), cacheDir, prID, versions[from].Number, versions[to].Number)
+		dRes := review.ComparePRVersions(ws, cacheDir, prID, versions[from].Number, versions[to].Number)
 		if !dRes.Success {
 			return interdiffLoadedMsg{versions: versions, from: from, to: to, err: dRes.Error.Text()}
 		}

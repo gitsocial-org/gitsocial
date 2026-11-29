@@ -17,11 +17,10 @@ type ProposalActionFn func(workdir, ref string) (ok bool, errMsg, canonicalRef s
 
 // HistoryLoadContext carries everything a loader needs to fetch and wrap versions.
 type HistoryLoadContext struct {
-	Workdir      string
-	WorkspaceURL string
-	Ref          string
-	ShowEmail    bool
-	Owned        bool
+	Workspace gitmsg.Workspace // the value of the load
+	Ref       string
+	ShowEmail bool
+	Owned     bool
 }
 
 // HistoryExtraKey is an extra keybinding a specific history view adds on top of
@@ -48,17 +47,18 @@ type HistoryConfig struct {
 
 // HistoryView is the shared version-history picker used by every extension.
 type HistoryView struct {
-	cfg          HistoryConfig
-	picker       *VersionPicker
-	workdir      string
-	workspaceURL string
-	showEmail    bool
+	cfg       HistoryConfig
+	picker    *VersionPicker
+	workdir   string
+	ws        gitmsg.Workspace // the value of the last load
+	showEmail bool
 }
 
 // historyLoadedMsg delivers loaded versions, tagged by param so a stale load
 // arriving after navigation is ignored by whatever history view is now active.
 type historyLoadedMsg struct {
 	param string
+	ws    gitmsg.Workspace
 	items []VersionItem
 	err   error
 }
@@ -66,10 +66,9 @@ type historyLoadedMsg struct {
 // NewHistoryView creates a history view from a config.
 func NewHistoryView(workdir string, cfg HistoryConfig) *HistoryView {
 	return &HistoryView{
-		cfg:          cfg,
-		workdir:      workdir,
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		picker:       NewVersionPicker(),
+		cfg:     cfg,
+		workdir: workdir,
+		picker:  NewVersionPicker(),
 	}
 }
 
@@ -87,17 +86,12 @@ func (v *HistoryView) Activate(state *State) tea.Cmd {
 	}
 	load := v.cfg.Load
 	param := v.cfg.ParamName
-	ctx := HistoryLoadContext{
-		Workdir:      v.workdir,
-		WorkspaceURL: v.workspaceURL,
-		Ref:          ref,
-		ShowEmail:    v.showEmail,
-		Owned:        ownsCanonical(ref, v.workspaceURL),
-	}
+	workdir, showEmail := v.workdir, v.showEmail
 	v.picker.SetLoading(true)
 	return func() tea.Msg {
-		items, err := load(ctx)
-		return historyLoadedMsg{param: param, items: items, err: err}
+		ws := gitmsg.ReadWorkspace(workdir)
+		items, err := load(HistoryLoadContext{Workspace: ws, Ref: ref, ShowEmail: showEmail, Owned: ownsCanonical(ref, ws.RepoURL)})
+		return historyLoadedMsg{param: param, ws: ws, items: items, err: err}
 	}
 }
 
@@ -133,6 +127,7 @@ func (v *HistoryView) Update(msg tea.Msg, state *State) tea.Cmd {
 		if msg.param != v.cfg.ParamName {
 			return nil
 		}
+		v.ws = msg.ws
 		if msg.err != nil {
 			v.picker.SetLoading(false)
 			state.SetMessage(msg.err.Error(), MessageTypeError)
@@ -152,7 +147,7 @@ func (v *HistoryView) runProposal(action ProposalActionFn, declined bool, verb s
 		return nil
 	}
 	row := sel.Row()
-	if row.RepoURL == v.workspaceURL {
+	if row.RepoURL == v.ws.RepoURL {
 		return func() tea.Msg {
 			return proposalAcceptedMsg{Err: fmt.Errorf("select a proposed edit from another repo to %s", verb)}
 		}
@@ -207,7 +202,7 @@ func (v *HistoryView) Title() string {
 	title := v.cfg.TitleLabel + " · " + canonical.AuthorDisplay(v.showEmail)
 	title += " · " + FormatFullTime(canonical.GetTimestamp())
 	row := canonical.Row()
-	if ref := buildRef(row.RepoURL, row.Hash, row.Branch, row.RepoURL == v.workspaceURL); ref != "" {
+	if ref := buildRef(row.RepoURL, row.Hash, row.Branch, row.RepoURL == v.ws.RepoURL); ref != "" {
 		title += " · " + ref
 	}
 	return title

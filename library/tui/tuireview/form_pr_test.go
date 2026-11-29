@@ -48,9 +48,9 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	workspace := formTestRepo(t, "https://forge.example/team/app.git")
 	fork := formTestRepo(t, "https://forge.example/fork/app.git")
-	forkURL := gitmsg.ResolveRepoURL(fork)
+	forkURL := gitmsg.ReadWorkspace(fork).RepoURL
 	created := review.CreatePR(gitmsg.ReadWorkspace(fork), "Fork work", "", review.CreatePROptions{
-		Base: gitmsg.ResolveRepoURL(workspace) + "#branch:main", BaseTip: "abcdef012345",
+		Base: gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main", BaseTip: "abcdef012345",
 		Head: "feature", HeadTip: "0123456789ab",
 	})
 	if !created.Success {
@@ -65,7 +65,7 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	if !ok || msg.Err != nil {
 		t.Fatalf("updatePRFromForm = %+v, want a pull request", msg)
 	}
-	if want := forkURL + "#branch:feature"; msg.PR.Head != want || msg.PR.Repository != gitmsg.ResolveRepoURL(workspace) {
+	if want := forkURL + "#branch:feature"; msg.PR.Head != want || msg.PR.Repository != gitmsg.ReadWorkspace(workspace).RepoURL {
 		t.Errorf("the copy has head %q in %s, want %q in the workspace", msg.PR.Head, msg.PR.Repository, want)
 	}
 	if msg.PR.Base != "#branch:main" || msg.PR.Subject != "Fork work, edited" {

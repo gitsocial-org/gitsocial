@@ -38,9 +38,8 @@ func loadPRHistoryVersions(workdir string, params map[string]string) ([]tuicore.
 	if branch == "" {
 		branch = gitmsg.GetExtBranch(workdir, "review")
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
-	versions, err := gitmsg.GetHistory(ref, workspaceURL)
+	versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)
 	if err != nil {
 		return nil, err
 	}

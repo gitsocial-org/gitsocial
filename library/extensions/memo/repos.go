@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -101,7 +100,7 @@ func SessionRepoPath(sessionID string) (string, error) {
 // originally-recorded URL.
 func EnsureSessionRepo(ws gitmsg.Workspace, sessionID string) (string, string, error) {
 	if sessionID == "" {
-		sessionID = ResolveSessionID()
+		sessionID = ResolveSessionID(ws)
 	}
 	repoDir, err := SessionRepoPath(sessionID)
 	if err != nil {
@@ -131,11 +130,11 @@ func SessionWorkspaceURL(repoDir string) string {
 
 // ResolveSessionID returns the active session id using the documented priority:
 // MEMO_SESSION_ID env var > generated.
-func ResolveSessionID() string {
+func ResolveSessionID(ws gitmsg.Workspace) string {
 	if v := strings.TrimSpace(os.Getenv("MEMO_SESSION_ID")); v != "" {
 		return v
 	}
-	return generateSessionID()
+	return generateSessionID(ws)
 }
 
 // ResolveTierTarget returns the repository path, the cache identity and the branch of a write at tier: those of ws for the project tier, else the bare repository of the personal or session tier, made when it is missing.
@@ -260,11 +259,11 @@ func samePath(a, b string) bool {
 	return ar == br
 }
 
-// generateSessionID returns a session id from today's date and random bytes.
-func generateSessionID() string {
+// generateSessionID returns a session id from the UTC date of the value and random bytes.
+func generateSessionID(ws gitmsg.Workspace) string {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return time.Now().UTC().Format("20060102") + "-" + fmt.Sprintf("%08x", time.Now().UnixNano()&0xFFFFFFFF)
+		return ws.Now.UTC().Format("20060102") + "-" + fmt.Sprintf("%08x", ws.Now.UnixNano()&0xFFFFFFFF)
 	}
-	return time.Now().UTC().Format("20060102") + "-" + hex.EncodeToString(b[:])
+	return ws.Now.UTC().Format("20060102") + "-" + hex.EncodeToString(b[:])
 }

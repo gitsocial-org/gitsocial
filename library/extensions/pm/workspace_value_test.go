@@ -6,7 +6,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const (
@@ -20,17 +19,6 @@ func seedForkIssue(t *testing.T) {
 	insertPMTestCommit(t, valueForkURL, "fe0000000001")
 	if err := InsertPMItem(PMItem{RepoURL: valueForkURL, Hash: "fe0000000001", Branch: pmTestBranch, Type: "issue", State: "open"}); err != nil {
 		t.Fatalf("InsertPMItem: %v", err)
-	}
-}
-
-// TestIsRegisteredFork_address: a fork is registered under any address whose identity is in the forks of the value.
-func TestIsRegisteredFork_address(t *testing.T) {
-	ws := gitmsg.Workspace{Forks: []string{protocol.NormalizeURL("https://github.com/value/fork.git")}}
-	if !IsRegisteredFork(ws, "https://github.com/value/fork.git") {
-		t.Error("IsRegisteredFork(an address of a registered fork) = false, want true")
-	}
-	if IsRegisteredFork(ws, "https://github.com/value/other") {
-		t.Error("IsRegisteredFork(another repository) = true, want false")
 	}
 }
 

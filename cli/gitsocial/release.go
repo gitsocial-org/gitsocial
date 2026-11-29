@@ -56,7 +56,7 @@ func newReleaseStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(cfg.WorkDir)); err != nil {
+			if _, err := client.SyncWorkspaceLocal(cfg.Workspace); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
 
@@ -97,7 +97,7 @@ func newReleaseInitCmd() *cobra.Command {
 			branch := release.ReleaseBranch
 			// An init of an initialized extension keeps its config.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "release") {
-				if err := release.SaveReleaseConfig(gitmsg.ReadWorkspace(cfg.WorkDir), release.ReleaseConfig{Version: "0.1.0"}); err != nil {
+				if err := release.SaveReleaseConfig(cfg.Workspace, release.ReleaseConfig{Version: "0.1.0"}); err != nil {
 					PrintError(cmd, "save release config: "+err.Error())
 					return exit(ExitError)
 				}
@@ -188,7 +188,7 @@ func newReleaseCreateCmd() *cobra.Command {
 				}
 			}
 
-			result := release.CreateRelease(gitmsg.ReadWorkspace(cfg.WorkDir), subject, body, opts)
+			result := release.CreateRelease(cfg.Workspace, subject, body, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -199,7 +199,7 @@ func newReleaseCreateCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Release created")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.Workspace, result.Data)
 			}
 			return nil
 		},
@@ -230,7 +230,7 @@ func newReleaseListCmd() *cobra.Command {
 		Short: "List releases",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if repoURL != "" {
 				fetchResult := release.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
@@ -286,7 +286,7 @@ func newReleaseShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -301,7 +301,7 @@ func newReleaseShowCmd() *cobra.Command {
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
 			} else {
-				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.Workspace, result.Data)
 			}
 			return nil
 		},
@@ -331,7 +331,7 @@ func newReleaseEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -384,7 +384,7 @@ func newReleaseEditCmd() *cobra.Command {
 			} else {
 				PrintSuccess(cmd, "Release updated")
 				fmt.Fprintln(cmd.OutOrStdout())
-				printReleaseDetails(cmd.OutOrStdout(), cfg.WorkDir, result.Data)
+				printReleaseDetails(cmd.OutOrStdout(), cfg.Workspace, result.Data)
 			}
 			return nil
 		},
@@ -416,7 +416,7 @@ func newReleaseRetractCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -481,7 +481,7 @@ uploads the files to the s3 push remote's bucket.`,
 			cfg := GetConfig(cmd)
 			version := args[0]
 			filePaths := args[1:]
-			result := release.AddArtifacts(gitmsg.ReadWorkspace(cfg.WorkDir), version, filePaths)
+			result := release.AddArtifacts(cfg.Workspace, version, filePaths)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -510,7 +510,7 @@ func newReleaseArtifactsListCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -556,7 +556,7 @@ func newReleaseArtifactsExportCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -611,8 +611,8 @@ func printReleaseLine(out io.Writer, rel release.Release) {
 	fmt.Fprintf(out, "%s %s  %s  %s\n", icon, versionStr, rel.Subject, dateStr)
 }
 
-// printReleaseDetails prints a release's fields and body, with the SBOM summary read in workdir.
-func printReleaseDetails(out io.Writer, workdir string, rel release.Release) {
+// printReleaseDetails prints a release's fields and body, with the SBOM summary read in the workspace.
+func printReleaseDetails(out io.Writer, ws gitmsg.Workspace, rel release.Release) {
 	fmt.Fprintf(out, "Release: %s\n", rel.ID)
 
 	if rel.Version != "" {
@@ -649,7 +649,7 @@ func printReleaseDetails(out io.Writer, workdir string, rel release.Release) {
 			if repoURL == "" {
 				repoURL = "."
 			}
-			if summary, err := release.GetSBOMSummary(gitmsg.ReadWorkspace(workdir), repoURL, rel.Version, rel.SBOM, rel.ArtifactURL); err == nil {
+			if summary, err := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL); err == nil {
 				sbomLine += fmt.Sprintf(" (%s) · %d packages", summary.Format, summary.Packages)
 				fmt.Fprintf(out, "SBOM: %s\n", sbomLine)
 				if summary.Generator != "" {
@@ -696,7 +696,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}

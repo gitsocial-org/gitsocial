@@ -2,10 +2,12 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -80,7 +82,7 @@ func mentionWorkspace(t *testing.T) string {
 			t.Fatalf("configure fork: %v", err)
 		}
 	}
-	message := "ping @" + git.GetUserEmail(workdir) + "\n\n" + `GitMsg: ext="social"; type="post"; v="0.1.0"`
+	message := "ping @" + gitmsg.ReadWorkspace(workdir).Email + "\n\n" + `GitMsg: ext="social"; type="post"; v="0.1.0"`
 	if _, err := git.CreateCommitOnBranch(forkDir, "gitmsg/social", message); err != nil {
 		t.Fatalf("create fork post: %v", err)
 	}
@@ -247,7 +249,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 	if err := settings.NewManager().Write("notifications.webhook", server.URL); err != nil {
 		t.Fatalf("write webhook: %v", err)
 	}
-	item := notifications.Notification{RepoURL: gitmsg.ResolveRepoURL(workdir), Hash: "0123456789abcdef0123", Branch: "gitmsg/social", Type: "mention"}
+	item := notifications.Notification{RepoURL: gitmsg.ReadWorkspace(workdir).RepoURL, Hash: "0123456789abcdef0123", Branch: "gitmsg/social", Type: "mention"}
 	follow := notifications.Notification{RepoURL: "https://example.com/other/repo", Hash: "follow", Type: "follow"}
 	var sent []notifications.DesktopMessage
 	send := func(messages []notifications.DesktopMessage) error {
@@ -285,7 +287,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 func TestDeliver_activityClaimedOnce(t *testing.T) {
 	isolateDesktopSetting(t)
 	workdir := mentionWorkspace(t)
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const hash = "ac7171717171"
 	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: workspaceURL, Branch: "gitmsg/social",
 		AuthorName: "Bea", AuthorEmail: "bea@example.com", Message: "Hello", Timestamp: time.Now()}}); err != nil {
@@ -300,7 +302,7 @@ func TestDeliver_activityClaimedOnce(t *testing.T) {
 	if want := "• Bea posted"; len(*sent) != 1 || (*sent)[0] != want {
 		t.Errorf("sent %q after two deliveries, want one %q", *sent, want)
 	}
-	if err := notifications.MarkAsRead(workspaceURL, hash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, workspaceURL, hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if unread, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(unread) != 0 {
@@ -316,7 +318,7 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 	if err := settings.NewManager().Write("notifications.webhook", server.URL); err != nil {
 		t.Fatalf("write webhook: %v", err)
 	}
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	if err := settings.WriteNotificationLevel(workspaceURL, settings.LevelOff, time.Now()); err != nil {
 		t.Fatalf("WriteNotificationLevel() error = %v", err)
 	}
@@ -342,5 +344,30 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 	posted := docs()
 	if len(*sent) != 1 || (*sent)[0] != "4 new notifications" || posted[len(posted)-1]["title"] != "6 new notifications" {
 		t.Errorf("desktop %q and last webhook post %v, want a desktop summary of the 4 events that are not off and a webhook summary of 6", *sent, posted[len(posted)-1]["title"])
+	}
+}
+
+// TestGetAll_opensNoWorkspace reads every notification, with the providers of each extension, of a workspace with a fork and a mention: no provider reads the user email, the forks or the origin again.
+func TestGetAll_opensNoWorkspace(t *testing.T) {
+	workdir := fetchedMention(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	var mu sync.Mutex
+	var reads []string
+	restore := git.SetExecutor(func(ctx context.Context, dir string, args []string) (*git.ExecResult, error) {
+		joined := strings.Join(args, " ")
+		if strings.Contains(joined, "user.email") || strings.Contains(joined, `user\.email`) || strings.Contains(joined, "refs/gitmsg/core/forks/") || joined == "remote -v" || strings.Contains(joined, "--show-toplevel") {
+			mu.Lock()
+			reads = append(reads, joined)
+			mu.Unlock()
+		}
+		return git.DefaultExec(ctx, dir, args)
+	})
+	defer restore()
+	all, err := notifications.GetAll(ws, notifications.Filter{})
+	if err != nil || len(all) == 0 {
+		t.Fatalf("GetAll() = %d, %v, want the mention", len(all), err)
+	}
+	if len(reads) != 0 {
+		t.Errorf("reads of the value in one notifications call = %v, want none", reads)
 	}
 }

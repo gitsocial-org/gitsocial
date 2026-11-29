@@ -15,7 +15,7 @@ import (
 // TestFormatNotification_divergedBranchNamesTheBranch checks the CLI line names the branch and its state.
 func TestFormatNotification_divergedBranchNamesTheBranch(t *testing.T) {
 	t.Parallel()
-	out := formatNotification(notifications.Notification{
+	out := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{
 		RepoURL:   "https://github.com/user/repo",
 		Branch:    "gitmsg/social",
 		Type:      "branch-diverged",
@@ -52,7 +52,7 @@ func TestFormatNotification_everyType(t *testing.T) {
 			n.Condition = true
 			n.Item = review.ReviewNotification{Content: "#branch:feature\x1b[31m: aaa → bbb"}
 		}
-		out := formatNotification(n)
+		out := formatNotification(gitmsg.Workspace{Now: time.Now()}, n)
 		title, body := notifications.MessageText(n)
 		if !strings.HasPrefix(out, "["+typ+"] [unread] "+title+" · ") {
 			t.Errorf("%s: output does not start with the label and the title %q:\n%s", typ, title, out)
@@ -72,11 +72,11 @@ func TestFormatNotification_everyType(t *testing.T) {
 			t.Errorf("%s: output holds a control character or a second line of a remote text:\n%q", typ, out)
 		}
 	}
-	edit := formatNotification(notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: "edit", Item: notifications.EditNotification{CanonicalRepoURL: repoURL, CanonicalHash: "def123456789"}})
+	edit := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Hash: "abc123456789", Type: "edit", Item: notifications.EditNotification{CanonicalRepoURL: repoURL, CanonicalHash: "def123456789"}})
 	if !strings.Contains(edit, "  item: "+repoURL+"#commit:def123456789") {
 		t.Errorf("an edit does not name its item:\n%s", edit)
 	}
-	branch := formatNotification(notifications.Notification{RepoURL: repoURL, Type: "head-advanced", Condition: true, Item: review.ReviewNotification{Content: "#branch:feature: aaa → bbb"}})
+	branch := formatNotification(gitmsg.Workspace{Now: time.Now()}, notifications.Notification{RepoURL: repoURL, Type: "head-advanced", Condition: true, Item: review.ReviewNotification{Content: "#branch:feature: aaa → bbb"}})
 	if !strings.Contains(branch, "  #branch:feature: aaa → bbb") {
 		t.Errorf("a branch condition does not name the branch and the tips:\n%s", branch)
 	}
@@ -157,5 +157,15 @@ func TestNotificationsLevel_forkTakesTheWorkspaceLevel(t *testing.T) {
 	}
 	if !strings.HasPrefix(strings.TrimSpace(stdout), fork+"  all") {
 		t.Errorf("level of the fork = %q, want the level all of the workspace", stdout)
+	}
+}
+
+// TestFormatNotification_timeOfTheValue: the relative time of a notification counts from ws.Now, not from the clock.
+func TestFormatNotification_timeOfTheValue(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2020, 1, 2, 12, 0, 0, 0, time.UTC)
+	out := formatNotification(gitmsg.Workspace{Now: now}, notifications.Notification{RepoURL: "https://github.com/user/repo", Type: "mention", Timestamp: now.Add(-2 * time.Hour)})
+	if !strings.Contains(out, "2 hours ago") {
+		t.Errorf("output has no time of the value:\n%s", out)
 	}
 }

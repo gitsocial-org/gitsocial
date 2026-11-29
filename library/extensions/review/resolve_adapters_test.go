@@ -71,7 +71,7 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 // TestMergePR_foreignFeedbackDoesNotApprove checks that a feedback of an unrelated repository whose pull-request reference names a third repository by URL with the same hash is in no feedback list, no summary and not in the merge gate.
 func TestMergePR_foreignFeedbackDoesNotApprove(t *testing.T) {
 	dir, prID := requireReviewPR(t, nil)
-	repo, ref := gitmsg.ResolveRepoURL(dir), protocol.ParseRef(prID)
+	repo, ref := gitmsg.ReadWorkspace(dir).RepoURL, protocol.ParseRef(prID)
 	insertKeyFeedback(t, "https://github.com/test/foreign", "https://github.com/test/third", ref.Value, "0e0d00000001", "mallory@t.com", "approved")
 	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: ref.Value}); !res.Success || len(res.Data) != 0 {
 		t.Errorf("GetFeedbackForPR = %+v, want no feedback", res.Data)
@@ -129,7 +129,7 @@ func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	if res := MergePR(gitmsg.ReadWorkspace(alice), pr.ID, MergeStrategyFF); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Fatalf("MergePR() of a pull request of an unregistered fork = %+v, want NOT_A_FORK", res)
 	}
-	ws := gitmsg.ResolveRepoURL(alice)
+	ws := gitmsg.ReadWorkspace(alice).RepoURL
 	gate := func() bool {
 		feedback := feedbackForPR(gitmsg.ReadWorkspace(alice), protocol.CommitKey{RepoURL: pr.Repository, Hash: ref.Value}, ws)
 		return feedback.Success && ComputeReviewSummary(gitmsg.ReadWorkspace(alice), feedback.Data, ws, pr.Reviewers).IsApproved

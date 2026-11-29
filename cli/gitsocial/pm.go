@@ -23,8 +23,7 @@ import (
 const pmExt = "pm"
 
 // warnIfFeatureHidden prints a warning if the feature is hidden by the current framework.
-func warnIfFeatureHidden(out io.Writer, workdir string, feature string) {
-	ws := gitmsg.ReadWorkspace(workdir)
+func warnIfFeatureHidden(out io.Writer, ws gitmsg.Workspace, feature string) {
 	hasMilestones, hasSprints := pm.FrameworkFeatures(ws)
 	config := pm.GetPMConfig(ws)
 	switch feature {
@@ -50,7 +49,7 @@ func runRootThenWarn(cmd *cobra.Command, args []string, feature string) error {
 		}
 	}
 	if cfg := GetConfig(cmd); cfg != nil {
-		warnIfFeatureHidden(cmd.ErrOrStderr(), cfg.WorkDir, feature)
+		warnIfFeatureHidden(cmd.ErrOrStderr(), cfg.Workspace, feature)
 	}
 	return nil
 }
@@ -85,7 +84,7 @@ func newPMStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -146,17 +145,17 @@ func newPMInitCmd() *cobra.Command {
 
 			// An init of an initialized extension writes only the framework, when given or absent.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "pm") {
-				if err := pm.SavePMConfig(gitmsg.ReadWorkspace(cfg.WorkDir), pm.PMConfig{Version: "0.1.0", Framework: framework}); err != nil {
+				if err := pm.SavePMConfig(cfg.Workspace, pm.PMConfig{Version: "0.1.0", Framework: framework}); err != nil {
 					PrintError(cmd, "save pm config: "+err.Error())
 					return exit(ExitError)
 				}
-			} else if cmd.Flags().Changed("framework") || pm.GetPMConfig(gitmsg.ReadWorkspace(cfg.WorkDir)).Framework == "" {
+			} else if cmd.Flags().Changed("framework") || pm.GetPMConfig(cfg.Workspace).Framework == "" {
 				if err := gitmsg.SetExtConfigValue(cfg.WorkDir, "pm", "framework", framework); err != nil {
 					PrintError(cmd, "save pm config: "+err.Error())
 					return exit(ExitError)
 				}
 			}
-			current := pm.GetPMConfig(gitmsg.ReadWorkspace(cfg.WorkDir)).Framework
+			current := pm.GetPMConfig(cfg.Workspace).Framework
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{
@@ -227,7 +226,7 @@ Filter syntax:
 Sort by created, due or priority, each with :asc or :desc.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if repoURL != "" {
 				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
@@ -332,7 +331,7 @@ func newPMIssueShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			result := pm.GetIssue(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -374,7 +373,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			subject := args[0]
 			body := ""
 
@@ -490,7 +489,7 @@ func newPMIssueEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -626,7 +625,7 @@ func newPMIssueCloseCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
-			result := pm.CloseIssue(gitmsg.ReadWorkspace(cfg.WorkDir), issueRef)
+			result := pm.CloseIssue(cfg.Workspace, issueRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -654,7 +653,7 @@ func newPMIssueAdoptCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			result := pm.AdoptIssue(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			result := pm.AdoptIssue(cfg.Workspace, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -682,7 +681,7 @@ func newPMIssueReopenCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
-			result := pm.ReopenIssue(gitmsg.ReadWorkspace(cfg.WorkDir), issueRef)
+			result := pm.ReopenIssue(cfg.Workspace, issueRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -734,7 +733,7 @@ func newPMIssueCommentCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
-			result := pm.CommentOnItem(gitmsg.ReadWorkspace(cfg.WorkDir), issueRef, content)
+			result := pm.CommentOnItem(cfg.Workspace, issueRef, content)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -765,7 +764,7 @@ func newPMIssueCommentsCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
-			result := pm.GetItemComments(gitmsg.ReadWorkspace(cfg.WorkDir), issueRef)
+			result := pm.GetItemComments(cfg.Workspace, issueRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -826,7 +825,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 		Short: "List milestones",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			listRepo := repoURL
 			if repoURL != "" {
 				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
@@ -896,7 +895,7 @@ func newPMMilestoneShowCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			result := pm.GetMilestone(ws, milestoneRef)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -978,7 +977,7 @@ func newPMMilestoneCreateCmd() *cobra.Command {
 				opts.Due = &t
 			}
 
-			result := pm.CreateMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), title, body, opts)
+			result := pm.CreateMilestone(cfg.Workspace, title, body, opts)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1017,7 +1016,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1090,7 +1089,7 @@ func newPMMilestoneCloseCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			result := pm.CloseMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), milestoneRef)
+			result := pm.CloseMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1121,7 +1120,7 @@ func newPMMilestoneReopenCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			result := pm.ReopenMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), milestoneRef)
+			result := pm.ReopenMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1152,7 +1151,7 @@ func newPMMilestoneCancelCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			result := pm.CancelMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), milestoneRef)
+			result := pm.CancelMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1183,7 +1182,7 @@ func newPMMilestoneDeleteCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
-			result := pm.RetractMilestone(gitmsg.ReadWorkspace(cfg.WorkDir), milestoneRef)
+			result := pm.RetractMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1236,7 +1235,7 @@ func newPMSprintListCmd() *cobra.Command {
 		Short: "List sprints",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			listRepo := repoURL
 			if repoURL != "" {
 				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
@@ -1311,7 +1310,7 @@ func newPMSprintShowCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			result := pm.GetSprint(ws, sprintRef)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1405,7 +1404,7 @@ func newPMSprintCreateCmd() *cobra.Command {
 				Labels: text.SplitCSV(labelsStr),
 			}
 
-			result := pm.CreateSprint(gitmsg.ReadWorkspace(cfg.WorkDir), title, body, opts)
+			result := pm.CreateSprint(cfg.Workspace, title, body, opts)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1444,7 +1443,7 @@ func newPMSprintEditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1522,7 +1521,7 @@ func newPMSprintStartCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			result := pm.ActivateSprint(gitmsg.ReadWorkspace(cfg.WorkDir), sprintRef)
+			result := pm.ActivateSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1553,7 +1552,7 @@ func newPMSprintCompleteCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			result := pm.CompleteSprint(gitmsg.ReadWorkspace(cfg.WorkDir), sprintRef)
+			result := pm.CompleteSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1584,7 +1583,7 @@ func newPMSprintCancelCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			result := pm.CancelSprint(gitmsg.ReadWorkspace(cfg.WorkDir), sprintRef)
+			result := pm.CancelSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1615,7 +1614,7 @@ func newPMSprintDeleteCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
-			result := pm.RetractSprint(gitmsg.ReadWorkspace(cfg.WorkDir), sprintRef)
+			result := pm.RetractSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -1872,7 +1871,7 @@ func newPMBoardCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}

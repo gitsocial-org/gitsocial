@@ -49,12 +49,13 @@ func newStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			status := getStatusData(cfg)
+			ws := cfg.Workspace
+			status := getStatusData(cfg, ws)
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, status)
 			} else {
-				printStatus(cmd.OutOrStdout(), status)
+				printStatus(cmd.OutOrStdout(), ws, status)
 			}
 			return nil
 		},
@@ -62,7 +63,7 @@ func newStatusCmd() *cobra.Command {
 }
 
 // getStatusData collects status information from cache and social extension.
-func getStatusData(cfg *Config) statusData {
+func getStatusData(cfg *Config, ws gitmsg.Workspace) statusData {
 	status := statusData{
 		Repository: getRemoteURL(cfg.WorkDir),
 		Thin:       getThinStatus(cfg.WorkDir),
@@ -78,7 +79,7 @@ func getStatusData(cfg *Config) statusData {
 	}
 
 	if gitmsg.IsExtInitialized(cfg.WorkDir, "social") {
-		result := social.Status(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir)
+		result := social.Status(ws, cfg.CacheDir)
 		if result.Success {
 			status.Social = &result.Data
 		}
@@ -120,7 +121,7 @@ func getThinStatus(workdir string) *thinStatus {
 }
 
 // printStatus writes the status data to out.
-func printStatus(out io.Writer, s statusData) {
+func printStatus(out io.Writer, ws gitmsg.Workspace, s statusData) {
 	fmt.Fprintf(out, "Repository: %s\n", s.Repository)
 	if s.Thin != nil {
 		fmt.Fprintf(out, "Thin fork of %s, pinned at %d tips\n", s.Thin.Upstream, s.Thin.Pins)
@@ -137,12 +138,12 @@ func printStatus(out io.Writer, s statusData) {
 
 	if s.Social != nil {
 		fmt.Fprintln(out)
-		printSocialSection(out, s.Social)
+		printSocialSection(out, ws, s.Social)
 	}
 }
 
 // printSocialSection prints the social extension portion of status.
-func printSocialSection(out io.Writer, s *social.StatusData) {
+func printSocialSection(out io.Writer, ws gitmsg.Workspace, s *social.StatusData) {
 	fmt.Fprintln(out, "Social:")
 	fmt.Fprintf(out, "  Branch: %s\n", s.Branch)
 
@@ -158,7 +159,7 @@ func printSocialSection(out io.Writer, s *social.StatusData) {
 	}
 
 	if !s.LastFetch.IsZero() {
-		fmt.Fprintf(out, "  Fetched: %s\n", social.FormatRelativeTime(s.LastFetch))
+		fmt.Fprintf(out, "  Fetched: %s\n", social.FormatRelativeTime(ws, s.LastFetch))
 	}
 
 	if len(s.Lists) > 0 {

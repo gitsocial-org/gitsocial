@@ -9,7 +9,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
 	ghimport "github.com/gitsocial-org/gitsocial/library/import/github"
@@ -48,7 +47,7 @@ Examples:
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			rawURL := ws.Address
 			if len(args) > 0 {
 				rawURL = args[0]

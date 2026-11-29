@@ -33,7 +33,9 @@ func TestUserRefGroups_subdirectory(t *testing.T) {
 		t.Fatalf("InsertList: %v", err)
 	}
 	for _, at := range []string{dir, sub} {
-		groups := UserRefGroups(Workspace{Dir: at, RepoURL: "https://example.com/team/ws"})
+		ws := ReadWorkspace(at)
+		ws.RepoURL = "https://example.com/team/ws"
+		groups := UserRefGroups(ws)
 		if got := groups[len(groups)-1]; !slices.Equal(got, []string{first, second}) {
 			t.Errorf("UserRefGroups(%s) followed = %q, want %q", at, got, []string{first, second})
 		}
@@ -52,7 +54,7 @@ func TestUserReference_order(t *testing.T) {
 	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", Workdir: dir, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: followed, Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}
-	groups := UserRefGroups(Workspace{Dir: dir, RepoURL: ws, Forks: []string{forkB, forkA}})
+	groups := UserRefGroups(Workspace{Dir: dir, Root: dir, RepoURL: ws, Forks: []string{forkB, forkA}})
 	if got := len(groups); got != 3 || groups[2][0] != followed {
 		t.Fatalf("UserRefGroups() = %q, want the workspace, the forks and the followed repository", groups)
 	}

@@ -176,6 +176,8 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 		return err
 	}
 	defer release()
+	// The workspace can be new here, so its value is read after the clone; each later step that changes it stores the new value.
+	wsCfg.Workspace = gitmsg.ReadWorkspace(wsDir)
 
 	if !wsCfg.JSONOutput {
 		fmt.Fprintln(cmd.OutOrStdout(), "Fetching latest updates...")
@@ -513,16 +515,17 @@ func plural(n int) string {
 	return "s"
 }
 
-// mirrorFetch refreshes the workspace: origin when fetchOrigin, and forks and lists under --full-fetch.
+// mirrorFetch refreshes the workspace: origin when fetchOrigin, and forks and lists under --full-fetch; it stores the value after the state refs in cfg.
 func mirrorFetch(cmd *cobra.Command, cfg *Config, f *mirrorFlags, fetchOrigin bool) {
 	if f.fullFetch {
-		runFullFetch(cmd, cfg, client.FetchOptions{}, true, !f.defaultBranchOnly)
+		cfg.Workspace, _, _ = runFullFetch(cmd, cfg, client.FetchOptions{}, true, !f.defaultBranchOnly)
 		return
 	}
-	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	ws := cfg.Workspace
 	if fetchOrigin {
 		opts := &fetch.Options{FetchAllBranches: !f.defaultBranchOnly}
 		ws, _, _ = client.SyncWorkspaceOrigin(ws, opts)
+		cfg.Workspace = ws
 	}
 	if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: workspace sync: %v\n", err)
@@ -602,7 +605,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 	if err != nil {
 		return importpkg.Stats{}, err
 	}
-	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	ws := cfg.Workspace
 	if len(mapping.Items) == 0 {
 		importpkg.RebuildMapping(ws, mapping)
 	}
@@ -616,7 +619,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		spinner = newImportSpinner(cmd.OutOrStdout(), cmd.ErrOrStderr())
 		spinner.Start()
 	}
-	stats, err := importpkg.Run(adapter, importpkg.Options{
+	stats, imported, err := importpkg.Run(adapter, importpkg.Options{
 		Workspace:  ws,
 		RepoURL:    repoURL,
 		CacheDir:   cfg.CacheDir,
@@ -639,6 +642,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 	if spinner != nil {
 		spinner.Stop()
 	}
+	cfg.Workspace = imported
 	if err != nil {
 		return stats, fmt.Errorf("import: %w", err)
 	}
@@ -796,7 +800,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 		if !cfg.JSONOutput {
 			fmt.Fprintf(cmd.OutOrStdout(), "Pushing to %s (%s) ...\n", t.name, t.url)
 		}
-		result, err := client.Push(gitmsg.ReadWorkspace(cfg.WorkDir), t.name, opts, onBranch, siteProgress)
+		result, err := client.Push(cfg.Workspace, t.name, opts, onBranch, siteProgress)
 		if err != nil {
 			failed = true
 			fmt.Fprintf(cmd.ErrOrStderr(), "error: push to %s: %v\n", t.name, err)
@@ -831,7 +835,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 // state is the one the run actually left behind.
 func drainMirrorSitePages(cfg *Config, remote string, progress objstore.Progress) (bool, error) {
 	for pass := 0; pass < mirrorSitePassCap; pass++ {
-		result, err := client.Push(gitmsg.ReadWorkspace(cfg.WorkDir), remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir}, nil, progress)
+		result, err := client.Push(cfg.Workspace, remote, client.Options{SiteOnly: true, CacheDir: cfg.CacheDir}, nil, progress)
 		if err != nil {
 			return false, err
 		}

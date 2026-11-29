@@ -253,8 +253,8 @@ type releaseRetractedMsg struct {
 }
 
 // latestStable returns the latest stable release of the workspace by its records.
-func latestStable(workdir string) release.Result[string] {
-	return release.LatestStableVersion(gitmsg.ResolveRepoURL(workdir))
+func latestStable(ws gitmsg.Workspace) release.Result[string] {
+	return release.LatestStableVersion(ws.RepoURL)
 }
 
 // resultMessage returns the toast of a release write and its type: a warning with the notice when the write changed the latest stable release.

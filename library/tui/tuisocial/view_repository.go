@@ -2,7 +2,6 @@
 package tuisocial
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -34,7 +32,6 @@ type repositoryView struct {
 	workdir     string
 	gitRoot     string           // the root of the workspace, where the list rows are
 	ws          gitmsg.Workspace // the value of the last load, for nested items
-	userEmail   string
 	showEmail   bool
 	cacheDir    string
 	restoreID   string // item ID to reselect after reload ("" = none)
@@ -151,15 +148,10 @@ func (v *repositoryView) resolveItem(itemID string) (tuicore.DisplayItem, bool) 
 	result := social.GetPosts(v.ws, "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
-		post.Display.UserEmail = v.userEmail
+		post.Display.UserEmail = v.ws.Email
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
 	return nil, false
-}
-
-// setUserEmail sets the user email for own-post highlighting.
-func (v *repositoryView) setUserEmail(email string) {
-	v.userEmail = email
 }
 
 // SetSize sets the view dimensions (receives inner content area).
@@ -175,7 +167,8 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	branch := loc.Param("branch")
 	v.cacheDir = state.CacheDir
 	v.workdir = state.Workdir
-	v.gitRoot = cmp.Or(state.GitRoot, state.Workdir)
+	ws := gitmsg.ReadWorkspace(state.Workdir)
+	v.gitRoot = ws.Root
 
 	// Restore cursor position when returning from detail view (by ID, so it
 	// survives reordering and newly-fetched posts).
@@ -187,7 +180,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if URL matches workspace origin
-	originURL := git.GetOriginURL(state.Workdir)
+	originURL := ws.Address
 	isOriginURL := url != "" && protocol.NormalizeURL(url) == protocol.NormalizeURL(originURL)
 
 	if url == "" || loc.Is("/social/repository/my") || isOriginURL {
@@ -218,13 +211,13 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Load all lists for follow status detection
-	if listsResult := social.GetLists(gitmsg.ReadWorkspace(state.Workdir)); listsResult.Success {
+	if listsResult := social.GetLists(ws); listsResult.Success {
 		v.allLists = listsResult.Data
 	}
 
 	// Load follower set for mutual follow detection
 	var followerErr error
-	v.followerSet, followerErr = social.GetFollowerSet(gitmsg.ReadWorkspace(state.Workdir))
+	v.followerSet, followerErr = social.GetFollowerSet(ws)
 	if followerErr != nil {
 		log.Debug("failed to get follower set", "error", followerErr)
 	}
@@ -328,18 +321,19 @@ func (v *repositoryView) fetchInitialMonths(state *tuicore.State) tea.Cmd {
 	url := v.url
 	branch := v.branch
 	return func() tea.Msg {
-		months := social.InitialFetchMonths()
+		ws := gitmsg.ReadWorkspace(workdir)
+		months := social.InitialFetchMonths(ws)
 		var totalPosts int
 		var fetchedMonths []string
 		for _, m := range months {
-			result := client.FetchRepositoryRange(gitmsg.ReadWorkspace(workdir), cacheDir, url, branch, m.Start, m.End)
+			result := client.FetchRepositoryRange(ws, cacheDir, url, branch, m.Start, m.End)
 			if result.Success {
 				totalPosts += result.Data.Items
 				fetchedMonths = append(fetchedMonths, social.YearMonthFromRange(m))
 			}
 		}
 		// Also fetch the repo's lists for exploration
-		social.CacheExternalRepoLists(cacheDir, url, branch)
+		social.CacheExternalRepoLists(ws, cacheDir, url, branch)
 		return repositoryFetchedMsg{Posts: totalPosts, Months: fetchedMonths}
 	}
 }
@@ -350,7 +344,7 @@ func (v *repositoryView) fetchOlderMonth(state *tuicore.State) tea.Cmd {
 		return nil
 	}
 	oldest := v.fetchedMonths[len(v.fetchedMonths)-1]
-	m := social.PreviousMonthRange(oldest)
+	m := social.PreviousMonthRange(v.ws, oldest)
 	v.isFetching = true
 	v.fetchingLabel = "Fetching " + social.FormatMonthDisplay(social.YearMonthFromRange(m)) + "..."
 	cacheDir := state.CacheDir
@@ -372,11 +366,11 @@ func (v *repositoryView) fetchNewerMonth(state *tuicore.State) tea.Cmd {
 		return nil
 	}
 	newest := v.fetchedMonths[0]
-	currentMonth := social.CurrentYearMonth()
+	currentMonth := social.CurrentYearMonth(v.ws)
 	if newest >= currentMonth {
 		return nil // Already at current month
 	}
-	m := social.NextMonthRange(newest)
+	m := social.NextMonthRange(v.ws, newest)
 	ym := social.YearMonthFromRange(m)
 	if ym > currentMonth {
 		return nil // Don't fetch future months
@@ -536,7 +530,7 @@ func (v *repositoryView) handleLoaded(msg repositoryLoadedMsg, state *tuicore.St
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
 	v.ws = msg.Workspace
-	items := postsToItems(msg.Posts, v.userEmail, v.showEmail)
+	items := postsToItems(msg.Posts, v.ws.Email, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
 	} else {

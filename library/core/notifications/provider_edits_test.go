@@ -125,7 +125,7 @@ func TestEditProvider_GetNotifications_unreadOnly(t *testing.T) {
 	now := time.Now()
 	seedEditPair(t, "ca0444444444", "alice@example.com", "ed0444444444", "Bob", "bob@example.com", now)
 	seedEditPair(t, "ca0555555555", "alice@example.com", "ed0555555555", "Carol", "carol@example.com", now)
-	_ = MarkAsRead(editTestRepoURL, "ed0444444444")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, editTestRepoURL, "ed0444444444")
 
 	p := &editProvider{}
 	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{UnreadOnly: true})
@@ -145,7 +145,7 @@ func TestEditProvider_GetNotifications_isReadFlag(t *testing.T) {
 	workdir := setupGitRepo(t)
 	now := time.Now()
 	seedEditPair(t, "ca0666666666", "alice@example.com", "ed0666666666", "Bob", "bob@example.com", now)
-	_ = MarkAsRead(editTestRepoURL, "ed0666666666")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, editTestRepoURL, "ed0666666666")
 
 	p := &editProvider{}
 	items, err := p.GetNotifications(gitmsg.ReadWorkspace(workdir), Filter{})
@@ -185,7 +185,7 @@ func TestEditProvider_GetUnreadCount(t *testing.T) {
 	seedEditPair(t, "ca0aaaaaaaaa", "alice@example.com", "ed0aaaaaaaaa", "Bob", "bob@example.com", now)
 	seedEditPair(t, "ca0bbbbbbbbb", "alice@example.com", "ed0bbbbbbbbb", "Carol", "carol@example.com", now)
 	// One read, one unread
-	_ = MarkAsRead(editTestRepoURL, "ed0aaaaaaaaa")
+	_ = MarkAsRead(gitmsg.Workspace{Now: time.Now()}, editTestRepoURL, "ed0aaaaaaaaa")
 
 	p := &editProvider{}
 	count, err := unreadOf(p, gitmsg.ReadWorkspace(workdir))

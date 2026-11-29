@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -35,7 +36,7 @@ func handleClick(msg tuicore.ClickMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		return true, navigateCmd(tuicore.LocNotifications)
 	}
 	showEmail := state.ShowEmailOnCards
-	getFn := makeGetNotificationsFunc(state.UserEmail, func() bool { return showEmail })
+	getFn := makeGetNotificationsFunc(func() bool { return showEmail })
 	workdir, ref := ctx.Workdir(), msg.Ref
 	return true, func() tea.Msg { return resolveClick(workdir, ref, getFn) }
 }
@@ -53,7 +54,7 @@ func resolveClick(workdir, ref string, getFn tuicore.GetNotificationsFunc) tea.M
 			continue
 		}
 		if !meta.IsRead {
-			if err := notifications.MarkAsRead(meta.RepoURL, meta.Hash); err != nil {
+			if err := notifications.MarkAsRead(gitmsg.ReadWorkspace(workdir), meta.RepoURL, meta.Hash); err != nil {
 				log.Warn("mark a clicked notification read", "error", err)
 			}
 		}

@@ -131,8 +131,8 @@ func TestFetchForks_byAddress(t *testing.T) {
 	if err := gitmsg.AddFork(wsDir, address); err != nil {
 		t.Fatalf("AddFork() error = %v", err)
 	}
-	if forks := gitmsg.GetForks(wsDir); len(forks) != 1 || forks[0] != identity {
-		t.Fatalf("GetForks() = %v, want [%s]", forks, identity)
+	if forks := gitmsg.ReadWorkspace(wsDir).Forks; len(forks) != 1 || forks[0] != identity {
+		t.Fatalf("ReadWorkspace().Forks = %v, want [%s]", forks, identity)
 	}
 
 	stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil)
@@ -144,7 +144,7 @@ func TestFetchForks_byAddress(t *testing.T) {
 	}
 
 	// The remote name hashes the identity; its URL is the address.
-	sharedDir, err := storage.EnsureForkRepository(cacheDir, gitmsg.ResolveRepoURL(wsDir))
+	sharedDir, err := storage.EnsureForkRepository(cacheDir, gitmsg.ReadWorkspace(wsDir).RepoURL)
 	if err != nil {
 		t.Fatalf("EnsureForkRepository() error = %v", err)
 	}

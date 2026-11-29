@@ -48,13 +48,9 @@ type State struct {
 	// Core paths
 	Workdir  string
 	CacheDir string
-	GitRoot  string // pre-computed git root to avoid subprocess on hot paths
 
 	// ClickSocket is the socket that a click on a desktop message of this TUI writes to
 	ClickSocket string
-
-	// User info
-	UserEmail string
 
 	// Display dimensions
 	Width  int

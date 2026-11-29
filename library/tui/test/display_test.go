@@ -144,7 +144,7 @@ func TestPRDetail_detailReader(t *testing.T) {
 	f := getFixture(t)
 	h := New(t, f.Workdir, f.CacheDir)
 	assertRendersItem(t, h, tuicore.LocReviewPRDetail(f.PRID), f.PRSubject, "1 approved, 0 changes requested, 0 pending")
-	merged := review.GetPullRequests(gitmsg.ResolveRepoURL(f.Workdir), gitmsg.GetExtBranch(f.Workdir, "review"), []string{string(review.PRStateMerged)}, "", 10)
+	merged := review.GetPullRequests(gitmsg.ReadWorkspace(f.Workdir).RepoURL, gitmsg.GetExtBranch(f.Workdir, "review"), []string{string(review.PRStateMerged)}, "", 10)
 	if !merged.Success || len(merged.Data) == 0 {
 		t.Fatalf("no merged pull request in the fixture")
 	}

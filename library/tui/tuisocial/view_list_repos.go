@@ -70,6 +70,7 @@ func (v *listReposView) SetSize(width, height int) {
 
 // Activate loads list repos when the view becomes active.
 func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
+	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.addMode = false
 	v.addForm = nil
 	v.addInput = ""
@@ -96,7 +97,7 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 		}
 	} else {
 		// Workspace list
-		result := social.GetLists(gitmsg.ReadWorkspace(state.Workdir))
+		result := social.GetLists(ws)
 		if result.Success {
 			for _, list := range result.Data {
 				if list.ID == listID {
@@ -109,13 +110,13 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Load all lists for follow status detection
-	if listsResult := social.GetLists(gitmsg.ReadWorkspace(state.Workdir)); listsResult.Success {
+	if listsResult := social.GetLists(ws); listsResult.Success {
 		v.allLists = listsResult.Data
 	}
 
 	// Load follower set for mutual follow detection
 	var err error
-	v.followerSet, err = social.GetFollowerSet(gitmsg.ReadWorkspace(state.Workdir))
+	v.followerSet, err = social.GetFollowerSet(ws)
 	if err != nil {
 		log.Debug("failed to get follower set", "error", err)
 	}

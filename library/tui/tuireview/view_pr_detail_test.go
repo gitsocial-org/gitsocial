@@ -1,13 +1,17 @@
-// view_pr_detail_test.go - The merge, close and adopt keys of the pull request detail
+// view_pr_detail_test.go - The merge, close and adopt keys and the stale marker of the pull request detail
 package tuireview
 
 import (
+	"database/sql"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -18,7 +22,7 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 	if err := gitmsg.AddFork(dir, fork); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	ws := gitmsg.ResolveRepoURL(dir)
+	ws := gitmsg.ReadWorkspace(dir).RepoURL
 	cases := []struct {
 		name, repo, base         string
 		merge, closes, adoptable bool
@@ -51,5 +55,25 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 		if got := press(pr, 'A').confirm.IsActive(); got != c.adoptable {
 			t.Errorf("%s: adopt key = %v, want %v", c.name, got, c.adoptable)
 		}
+	}
+}
+
+// TestPRDetailStaleMarker_headOfTheWorkspace: a head of the workspace whose tip is not ahead of its remote has the updated marker, not the push marker.
+func TestPRDetailStaleMarker_headOfTheWorkspace(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	dir := formTestRepo(t, "https://forge.example/team/app.git")
+	ws := gitmsg.ReadWorkspace(dir)
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, ?, ?, 1, ?)`, ws.RepoURL, "feature", "bbb222333444", "2025-10-21T12:00:00Z")
+		return err
+	}); err != nil {
+		t.Fatalf("insert observation: %v", err)
+	}
+	v := newPRDetailView(dir)
+	v.ws = ws
+	v.pr = &review.PullRequest{Repository: ws.RepoURL, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	v.observation = &review.PRObservation{HeadExists: true, HeadTip: "bbb222333444"}
+	if got := v.tipStaleMarker("head", v.pr.HeadTip); !strings.Contains(got, "updated to #bbb222333444") {
+		t.Errorf("marker = %q, want the updated marker", got)
 	}
 }

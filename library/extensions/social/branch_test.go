@@ -88,7 +88,7 @@ func TestEditOnSocialBranch(t *testing.T) {
 			t.Fatalf("syncWorkspace() error = %v", err)
 		}
 
-		ref := protocol.CreateRef(protocol.RefTypeCommit, hash, gitmsg.ResolveRepoURL(workdir), "main")
+		ref := protocol.CreateRef(protocol.RefTypeCommit, hash, gitmsg.ReadWorkspace(workdir).RepoURL, "main")
 		result := EditPost(gitmsg.ReadWorkspace(workdir), ref, "Rewritten", nil)
 		if result.Success {
 			t.Fatal("EditPost() should refuse a commit that is not on the social branch")

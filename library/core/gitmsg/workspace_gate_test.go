@@ -32,7 +32,7 @@ type gateFile struct {
 	imports   map[string]string
 }
 
-// TestLibrary_oneWorkspacePerCommand: each package has one level, each violation of the eight workspace rules is on the sorted list, and each line of the list is a violation; -update writes the list.
+// TestLibrary_oneWorkspacePerCommand: each package has one level, the workspace level reads the git root only from the value, each violation of the eight workspace rules is on the sorted list, and each line of the list is a violation; -update writes the list.
 func TestLibrary_oneWorkspacePerCommand(t *testing.T) {
 	files := parseGateFiles(t, moduleRoot(t), "library", "cli")
 	levels := map[string]string{}
@@ -63,6 +63,21 @@ func TestLibrary_oneWorkspacePerCommand(t *testing.T) {
 	for name := range otherDirNames() {
 		if !used[name] {
 			t.Errorf("a directory name on the allowed list is not in the code, remove it: %s", name)
+		}
+	}
+	for key := range readAllowed() {
+		if !used[key] {
+			t.Errorf("a read of the value on the allowed list is not in the code, remove it: %s", key)
+		}
+	}
+	for key := range readerAllowed() {
+		if !used[key] {
+			t.Errorf("a reader on the allowed list is not in the code, remove it: %s", key)
+		}
+	}
+	for key := range emptyDirAllowed() {
+		if !used[key] {
+			t.Errorf("an empty directory on the allowed list is not in the code, remove it: %s", key)
 		}
 	}
 	for key := range fieldAllowed() {
@@ -177,7 +192,7 @@ func packageLevels(pkg string) []string {
 
 // pieceNames holds the names of the pieces of the value, in lower case, that no parameter or field of the workspace level has.
 func pieceNames() []string {
-	return []string{"workdir", "workspacedir", "dir", "wd", "workspaceurl", "workspacerepourl", "forkurls", "trusted", "useremail", "today", "now"}
+	return []string{"workdir", "workspacedir", "dir", "wd", "workspaceurl", "workspacerepourl", "forkurls", "trusted", "useremail", "today", "now", "gitroot"}
 }
 
 // otherDirNames holds each name, in lower case, of a directory that is not the workspace, with its reason.
@@ -186,14 +201,46 @@ func otherDirNames() map[string]string {
 		"storagedir": "the bare clone of a followed repository",
 		"forkdir":    "the bare clone of a registered fork",
 		"repodir":    "the repository of the URL that the caller gives next to it",
+		"diffdir":    "the workspace or the fork clone that holds the commits of a diff",
+		"gitdir":     "the git directory that git gives the remote helper",
+		"storedir":   "the avatar store of an imported repository in the cache directory",
+		"treedir":    "a directory path inside the git tree of a site page",
+		"sharddir":   "the bucket key prefix of a shard corpus of the site",
+		"clickdir":   "the directory of the click sockets of the running TUIs",
 	}
 }
 
 // fieldAllowed holds each struct field of the workspace level whose name is a piece name but whose value is not the workspace, with its reason.
 func fieldAllowed() map[string]string {
 	return map[string]string{
-		"library/core/site.ForkPull.Dir":     "the bare clone that holds the head of a fork pull request",
-		"library/core/site.sitePageList.Dir": "the directory of a list page on the site",
+		"library/core/site.ForkPull.Dir":              "the bare clone that holds the head of a fork pull request",
+		"library/core/site.sitePageList.Dir":          "the directory of a list page on the site",
+		"library/extensions/social.Display.UserEmail": "a key of the --json output of a post, empty in the CLI; the TUI sets it from the value of its load",
+		"library/extensions/social.Display.Workdir":   "a key of the --json output of a post, no longer written",
+	}
+}
+
+// readAllowed holds each function of the workspace level that reads the value one time, with its reason.
+func readAllowed() map[string]string {
+	return map[string]string{
+		"library/import.Run": "the value at the end of a long import, for the fetch or the sync after it",
+	}
+}
+
+// readerAllowed holds each call of a reader of rule 1 that reads what the value does not hold, with its reason.
+func readerAllowed() map[string]string {
+	return map[string]string{
+		"library/extensions/review.findRemoteForURL git.ListRemotes": "the name of the git remote of a URL that is not the origin",
+		"library/client.AllRemotes git.ListRemotes":                  "the name of each git remote, the targets of a push to all",
+		"cli/gitsocial.findMatchingS3Remote git.ListRemotes":         "the git remote of an s3 identity that the mirror gives",
+		"cli/gitsocial.pickFreeRemoteName git.ListRemotes":           "the names of the git remotes, so that a new remote gets a free name",
+	}
+}
+
+// emptyDirAllowed holds each callee of the directory level that the workspace level can give "" as a directory, with its reason.
+func emptyDirAllowed() map[string]string {
+	return map[string]string{
+		"library/core/objstore.NewLocalCommitSource": "the source binds to the git directory of its first parameter",
 	}
 }
 
@@ -206,6 +253,7 @@ func directoryParamNames() []string {
 func clockAllowed() map[string]string {
 	return map[string]string{
 		"library/core/fetch.FetchAll time.Now":                   "a duration for a log line",
+		"library/core/site.siteItemChips time.Now":               "the overdue mark of a static page at its build, which the remote helper runs with no command value",
 		"library/core/fetch.FetchAll time.Since":                 "a duration for a log line",
 		"library/core/search.Search time.Now":                    "the execution time of the search",
 		"library/core/search.Search time.Since":                  "the execution time of the search",
@@ -264,7 +312,15 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 			add("7", f.name, "import . "+path)
 		}
 	}
-	readers := map[string][]string{gitmsgPkg: {"ResolveRepoURL", "GetForks", "ForkAddresses"}, gitPkg: {"GetOriginURL", "ReadOriginURL", "GetUserEmail"}}
+	readers := map[string][]string{gitmsgPkg: {"ResolveRepoURL", "GetForks", "ForkAddresses"}, gitPkg: {"GetOriginURL", "ReadOriginURL", "GetUserEmail", "ListRemotes"}}
+	reader := func(owner, detail string) {
+		key := f.pkg + "." + owner + " " + detail
+		if _, ok := readerAllowed()[key]; ok {
+			used[key] = true
+			return
+		}
+		add("1", owner, detail)
+	}
 	checkNames := func(owner string, fields *ast.FieldList, isStruct bool) {
 		if level != "workspace" || fields == nil {
 			return
@@ -311,6 +367,9 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 					}
 				}
 			case *ast.CallExpr:
+				if detail := pieceReaderCall(n, f.imports); detail != "" && f.pkg != gitmsgPkg && f.pkg != gitPkg {
+					reader(owner, detail)
+				}
 				if level == "workspace" {
 					for _, key := range directoryArgViolations(n, f.imports, dirFuncs, used) {
 						calls[owner+" "+key]++
@@ -322,8 +381,8 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 					return true
 				}
 				path := f.imports[x.Name]
-				if slices.Contains(readers[path], n.Sel.Name) && f.pkg != gitmsgPkg && f.pkg != gitPkg {
-					add("1", owner, x.Name+"."+n.Sel.Name)
+				if slices.Contains(readers[path], n.Sel.Name) && f.pkg != gitmsgPkg && f.pkg != gitPkg || path == gitPkg && n.Sel.Name == "GetRootDir" && level == "workspace" {
+					reader(owner, x.Name+"."+n.Sel.Name)
 				}
 				if path == gitmsgPkg && n.Sel.Name == "Workspace" && level == "directory" {
 					add("4", owner, "gitmsg.Workspace")
@@ -345,7 +404,7 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 		case *ast.FuncDecl:
 			owner := funcName(d, f.name)
 			walk(owner, d)
-			out = append(out, readWorkspaceViolations(f, level, owner, d)...)
+			out = append(out, readWorkspaceViolations(f, level, owner, d, used)...)
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
 				switch s := spec.(type) {
@@ -353,7 +412,7 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 					walk(s.Name.Name, s.Type)
 				case *ast.ValueSpec:
 					walk(s.Names[0].Name, s)
-					out = append(out, readWorkspaceViolations(f, level, s.Names[0].Name, s)...)
+					out = append(out, readWorkspaceViolations(f, level, s.Names[0].Name, s, used)...)
 				}
 			}
 		}
@@ -375,7 +434,29 @@ func fileViolations(f gateFile, level string, dirFuncs map[string]map[string][]i
 	return out
 }
 
-// directoryArgViolations returns "callee arg" for each directory argument of a call into the directory level that is not a Dir field or an allowed name.
+// pieceReaderCall returns the callee of a call that reads the user email or the forks of a directory by its literal key, else "".
+func pieceReaderCall(call *ast.CallExpr, imports map[string]string) string {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) < 2 {
+		return ""
+	}
+	x, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	lit, ok := call.Args[1].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return ""
+	}
+	value, _ := strconv.Unquote(lit.Value)
+	callee := imports[x.Name] + "." + sel.Sel.Name
+	if callee == gitPkg+".GetGitConfig" && value == "user.email" || callee == gitmsgPkg+".ReadStateTips" && strings.HasPrefix(value, "refs/gitmsg/core/forks") {
+		return x.Name + "." + sel.Sel.Name + " " + lit.Value
+	}
+	return ""
+}
+
+// directoryArgViolations returns "callee arg" for each directory argument of a call into the directory level that is not a Dir field, an allowed empty string or an allowed name.
 func directoryArgViolations(call *ast.CallExpr, imports map[string]string, dirFuncs map[string]map[string][]int, used map[string]bool) []string {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -394,6 +475,12 @@ func directoryArgViolations(call *ast.CallExpr, imports map[string]string, dirFu
 		arg := call.Args[i]
 		var last string
 		switch a := arg.(type) {
+		case *ast.BasicLit:
+			key := imports[x.Name] + "." + sel.Sel.Name
+			if _, ok := emptyDirAllowed()[key]; ok && a.Value == `""` {
+				used[key] = true
+				continue
+			}
 		case *ast.Ident:
 			last = a.Name
 		case *ast.SelectorExpr:
@@ -412,7 +499,7 @@ func directoryArgViolations(call *ast.CallExpr, imports map[string]string, dirFu
 }
 
 // readWorkspaceViolations checks rule 2 for one declaration: each function in it, a function literal included, has at most one gitmsg.ReadWorkspace, and only where the rule permits it.
-func readWorkspaceViolations(f gateFile, level, owner string, decl ast.Node) []string {
+func readWorkspaceViolations(f gateFile, level, owner string, decl ast.Node, used map[string]bool) []string {
 	returnsValue := false
 	if d, ok := decl.(*ast.FuncDecl); ok && f.pkg == gitmsgPkg && d.Type.Results != nil {
 		returnsValue = slices.ContainsFunc(d.Type.Results.List, func(field *ast.Field) bool {
@@ -458,8 +545,11 @@ func readWorkspaceViolations(f gateFile, level, owner string, decl ast.Node) []s
 			}
 			return true
 		})
-		if count > 0 && level != "entry" && !returnsValue {
-			out = append(out, "2 "+f.pkg+"."+owner+" gitmsg.ReadWorkspace")
+		key := f.pkg + "." + owner
+		if _, ok := readAllowed()[key]; ok && count == 1 {
+			used[key] = true
+		} else if count > 0 && level != "entry" && !returnsValue {
+			out = append(out, "2 "+key+" gitmsg.ReadWorkspace")
 		}
 		if count > 1 {
 			out = append(out, fmt.Sprintf("2 %s.%s gitmsg.ReadWorkspace x%d in one function", f.pkg, owner, count))

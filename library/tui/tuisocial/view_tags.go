@@ -61,10 +61,11 @@ func (v *tagsView) Activate(state *tuicore.State) tea.Cmd {
 	var isWorkspace bool
 	loc := state.Router.Location()
 	v.selectName = loc.Param("tag")
-	v.url, v.name, v.repoDir, isWorkspace = localRepo(state, loc.Param("url"))
+	ws := gitmsg.ReadWorkspace(state.Workdir)
+	v.url, v.name, v.repoDir, isWorkspace = localRepo(ws, state, loc.Param("url"))
 	repoDir, repoURL := v.repoDir, v.url
 	if isWorkspace {
-		repoURL = gitmsg.ResolveRepoURL(state.Workdir)
+		repoURL = ws.RepoURL
 	}
 	return func() tea.Msg {
 		if err := requireLocalClone(repoDir); err != nil {

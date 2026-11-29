@@ -46,7 +46,7 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 	address := "file://" + forkBare
 	alice := cloneAs(t, upstreamOrigin, "alice", "alice@test.com")
 	bob := cloneAs(t, address, "bob", "bob@test.com")
-	forkURL := gitmsg.ResolveRepoURL(bob)
+	forkURL := gitmsg.ReadWorkspace(bob).RepoURL
 	if forkURL == address {
 		t.Fatalf("the identity %q is the address", forkURL)
 	}
@@ -59,7 +59,7 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 		t.Fatalf("read the feature tip: %v", err)
 	}
 	want := tip.Stdout
-	createForkPR(t, bob, "Fix the bug", gitmsg.ResolveRepoURL(alice)+"#branch:main")
+	createForkPR(t, bob, "Fix the bug", gitmsg.ReadWorkspace(alice).RepoURL+"#branch:main")
 	if err := gitmsg.AddFork(alice, address); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
@@ -144,10 +144,10 @@ func TestResolvePRDiff_workspaceHoldsTheCommits(t *testing.T) {
 	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: prURL, Hash: editHash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: prURL, Hash: canonHash, Branch: reviewTestBranch}, false)
 	pr := &PullRequest{ID: protocol.CreateRef(protocol.RefTypeCommit, canonHash, prURL, reviewTestBranch), Repository: prURL, State: PRStateMerged, Base: "#branch:main", Head: "#branch:feature"}
 
-	if ctx := ResolvePRDiff(ws, t.TempDir(), pr, ""); ctx.Workdir != dir || ctx.Head != mHead || ctx.Error != "" {
+	if ctx := ResolvePRDiff(ws, t.TempDir(), pr, ""); ctx.DiffDir != dir || ctx.Head != mHead || ctx.Error != "" {
 		t.Errorf("merged diff = %+v, want the merge record in the workspace %s", ctx, dir)
 	}
-	if ctx := ResolvePRDiff(ws, t.TempDir(), pr, mHead); ctx.Workdir != dir {
+	if ctx := ResolvePRDiff(ws, t.TempDir(), pr, mHead); ctx.DiffDir != dir {
 		t.Errorf("commit diff = %+v, want the workspace %s that holds the commit", ctx, dir)
 	}
 }

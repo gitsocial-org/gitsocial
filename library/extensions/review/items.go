@@ -481,7 +481,7 @@ func GetFeedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey) Result[[]Feedb
 
 // feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
 func feedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey, reviewRepo string) Result[[]Feedback] {
-	trusted := TrustedRepositories(ws)
+	trusted := gitmsg.WorkspaceAndForks(ws)
 	targets, err := pullRequestTargets([]PRKey{{CommitKey: pr}})
 	if err != nil {
 		return result.Err[[]Feedback]("QUERY_FAILED", err.Error())

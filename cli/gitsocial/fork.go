@@ -96,7 +96,7 @@ func newForkListCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			forks := gitmsg.ReadWorkspace(cfg.WorkDir).Forks
+			forks := cfg.Workspace.Forks
 			if cfg.JSONOutput {
 				out := make([]map[string]interface{}, 0, len(forks))
 				for _, f := range forks {

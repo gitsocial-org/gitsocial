@@ -38,8 +38,8 @@ func forkPRFixture(t *testing.T) (upstream, fork, upstreamURL, forkURL string) {
 	}
 	upstream = cloneAs(t, upstreamOrigin, "alice", "alice@test.com")
 	fork = cloneAs(t, forkOrigin, "bob", "bob@test.com")
-	upstreamURL = gitmsg.ResolveRepoURL(upstream)
-	forkURL = gitmsg.ResolveRepoURL(fork)
+	upstreamURL = gitmsg.ReadWorkspace(upstream).RepoURL
+	forkURL = gitmsg.ReadWorkspace(fork).RepoURL
 	if upstreamURL == forkURL {
 		t.Fatalf("upstream and fork must have distinct repo_urls: %q", upstreamURL)
 	}

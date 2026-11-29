@@ -24,7 +24,7 @@ func newIssue(t *testing.T, workdir, subject string, opts CreateIssueOptions) Is
 func TestDeriveHierarchy(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 	// Mirror the real callers (CLI, TUI): derive the parent/root header refs
 	// first, then create the issue carrying them.
@@ -177,7 +177,7 @@ func TestCreateIssueDerivesHierarchy(t *testing.T) {
 func TestCreateIssueKeepsExplicitRoot(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 	top := newIssue(t, workdir, "Top", CreateIssueOptions{})
 	child := newIssue(t, workdir, "Child", CreateIssueOptions{Parent: top.ID})
@@ -248,7 +248,7 @@ func TestCreateIssueRejectsUnknownParent(t *testing.T) {
 func TestGetLinksTo_excludesStaleSource(t *testing.T) {
 	setupTestDB(t)
 	workdir := cloneFixture(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 	target := newIssue(t, workdir, "Target", CreateIssueOptions{})
 	newIssue(t, workdir, "Source", CreateIssueOptions{Blocks: []string{target.ID}, Related: []string{target.ID}})
@@ -347,7 +347,7 @@ func TestDeriveHierarchy_cycleThroughAnotherBranchText(t *testing.T) {
 // TestCloseIssue_retractedByAnotherBranchText checks that the close of a retracted issue that is named with another branch text, or with none, is refused as retracted.
 func TestCloseIssue_retractedByAnotherBranchText(t *testing.T) {
 	workdir := initWorkspace(t)
-	repo := gitmsg.ResolveRepoURL(workdir)
+	repo := gitmsg.ReadWorkspace(workdir).RepoURL
 	const issue = "e1a2c3d4e5f6"
 	processPM(t, repo, issue, 0, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
 	processPM(t, repo, "e2a2c3d4e5f6", 1, "\n\n"+`GitMsg: ext="pm"; type="issue"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)

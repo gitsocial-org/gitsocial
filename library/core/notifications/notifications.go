@@ -183,8 +183,8 @@ func GetUnreadCount(ws gitmsg.Workspace) (int, error) {
 }
 
 // MarkAsRead marks one event as read; an event with no state row gets one, so it is never sent after.
-func MarkAsRead(repoURL, hash string) error {
-	return markRead([]Notification{{RepoURL: repoURL, Hash: hash}})
+func MarkAsRead(ws gitmsg.Workspace, repoURL, hash string) error {
+	return markRead(ws, []Notification{{RepoURL: repoURL, Hash: hash}})
 }
 
 // MarkAsUnread marks one event as unread; the state row stays, so the event is not sent again.
@@ -195,7 +195,7 @@ func MarkAsUnread(repoURL, hash string) error {
 // MarkAllAsRead marks each unread event as read; a condition has no read state.
 func MarkAllAsRead(ws gitmsg.Workspace) error {
 	items, _ := GetAll(ws, Filter{UnreadOnly: true}) // GetAll returns no error
-	return markRead(events(items))
+	return markRead(ws, events(items))
 }
 
 // MarkAllAsUnread marks each event as unread.
@@ -205,14 +205,14 @@ func MarkAllAsUnread(ws gitmsg.Workspace) error {
 }
 
 // Claim writes a state row for each event that has none and returns the events whose row this call wrote, so one process sends each event.
-func Claim(items []Notification) ([]Notification, error) {
-	now := time.Now().UTC().Format(time.RFC3339)
+func Claim(ws gitmsg.Workspace, items []Notification) ([]Notification, error) {
+	sentAt := ws.Now.UTC().Format(time.RFC3339)
 	var claimed []Notification
 	err := cache.ExecLocked(func(db *sql.DB) error {
 		for _, n := range events(items) {
 			res, err := db.Exec(`INSERT INTO core_notification_state (repo_url, hash, sent_at)
 				SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM core_notification_state WHERE `+cache.EventStateMatch("?1", "?2")+`)
-				ON CONFLICT(repo_url, hash) DO NOTHING`, n.RepoURL, n.Hash, now)
+				ON CONFLICT(repo_url, hash) DO NOTHING`, n.RepoURL, n.Hash, sentAt)
 			if err != nil {
 				return fmt.Errorf("claim %s: %w", n.Hash, err)
 			}
@@ -236,17 +236,17 @@ func events(items []Notification) []Notification {
 	return out
 }
 
-// markRead writes the read time of each event, with a state row for an event that has none.
-func markRead(items []Notification) error {
+// markRead writes the time of the value as the read time of each event, with a state row for an event that has none.
+func markRead(ws gitmsg.Workspace, items []Notification) error {
 	if len(items) == 0 {
 		return nil
 	}
-	now := time.Now().UTC().Format(time.RFC3339)
+	readAt := ws.Now.UTC().Format(time.RFC3339)
 	return cache.ExecLocked(func(db *sql.DB) error {
 		for _, n := range items {
 			if _, err := db.Exec(`INSERT INTO core_notification_state (repo_url, hash, sent_at, read_at) VALUES (?, ?, ?, ?)
 				ON CONFLICT(repo_url, hash) DO UPDATE SET read_at = excluded.read_at WHERE read_at IS NULL`,
-				n.RepoURL, n.Hash, now, now); err != nil {
+				n.RepoURL, n.Hash, readAt, readAt); err != nil {
 				return fmt.Errorf("mark read %s: %w", n.Hash, err)
 			}
 		}

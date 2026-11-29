@@ -43,7 +43,7 @@ func deliver(ws gitmsg.Workspace, cacheDir, socket string, onDesktop bool, send 
 		return len(unread)
 	}
 	// The claim is before the send: a send before it lets two processes send one event.
-	claimed, err := notifications.Claim(unread)
+	claimed, err := notifications.Claim(ws, unread)
 	if err != nil {
 		log.Debug("notification claim failed", "error", err)
 	}

@@ -55,8 +55,8 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "#branch:main", "#branch:feature")
-		if ctx.Workdir != dir {
-			t.Errorf("Workdir = %q, want workspace dir", ctx.Workdir)
+		if ctx.DiffDir != dir {
+			t.Errorf("DiffDir = %q, want workspace dir", ctx.DiffDir)
 		}
 		if ctx.Base != "main" {
 			t.Errorf("Base = %q, want main", ctx.Base)
@@ -70,7 +70,7 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "https://github.com/test/repo#branch:main", "#branch:feature")
-		if ctx.Workdir != dir {
+		if ctx.DiffDir != dir {
 			t.Errorf("Workdir should be workspace dir when URL matches")
 		}
 		if ctx.Base != "main" {
@@ -82,7 +82,7 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), t.TempDir(), "#branch:main", "https://github.com/test/repo#branch:feature")
-		if ctx.Workdir != dir {
+		if ctx.DiffDir != dir {
 			t.Errorf("Workdir should be workspace dir when head URL matches")
 		}
 	})

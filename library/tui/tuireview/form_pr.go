@@ -68,7 +68,7 @@ type prForkBranchesMsg struct {
 // loadPRFormData loads contributors, branches, and issues asynchronously.
 func loadPRFormData(workdir string) tea.Cmd {
 	return func() tea.Msg {
-		repoURL := gitmsg.ResolveRepoURL(workdir)
+		repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		var contributors []cache.Contributor
 		if c, err := cache.GetContributors(repoURL); err == nil {
 			contributors = c
@@ -111,7 +111,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 func loadForkBranches(workdir string) tea.Cmd {
 	return func() tea.Msg {
 		forkBranches := make(map[string][]string)
-		for identity, address := range gitmsg.ForkAddresses(workdir) {
+		for identity, address := range gitmsg.ReadWorkspace(workdir).ForkAddresses {
 			if fb, err := git.ListRemoteBranches(workdir, address); err == nil && len(fb) > 0 {
 				forkBranches[identity] = fb
 				continue

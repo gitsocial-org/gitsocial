@@ -21,7 +21,7 @@ func TestClickTarget_precedence(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(template) })
 	workdir, cacheDir := testutil.CopyRepo(t, template), t.TempDir()
-	own := notifications.Notification{RepoURL: gitmsg.ResolveRepoURL(workdir), Hash: "0123456789abcdef0123", Type: "mention"}
+	own := notifications.Notification{RepoURL: gitmsg.ReadWorkspace(workdir).RepoURL, Hash: "0123456789abcdef0123", Type: "mention"}
 	other := notifications.Notification{RepoURL: "https://example.com/other/repo", Hash: "fedcba9876543210fedc", Type: "mention"}
 	urls := func() []string {
 		all := messages(gitmsg.ReadWorkspace(workdir), cacheDir, []notifications.Notification{own, other})

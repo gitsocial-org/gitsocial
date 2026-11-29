@@ -15,7 +15,7 @@ func forkWithIssue(t *testing.T, workdir string) Issue {
 	t.Helper()
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	issue := newIssue(t, fork, "Crash on startup", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ResolveRepoURL(fork)); err != nil {
+	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	return issue
@@ -44,7 +44,7 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	if !res.Success {
 		t.Fatalf("UpdateIssue: %s", res.Error.Message)
 	}
-	if res.Data.Repository != gitmsg.ResolveRepoURL(workdir) || res.Data.State != StateClosed {
+	if res.Data.Repository != gitmsg.ReadWorkspace(workdir).RepoURL || res.Data.State != StateClosed {
 		t.Errorf("result = %s in %s, want the closed copy in the workspace", res.Data.State, res.Data.Repository)
 	}
 	msg := headerOfLatest(t, workdir)
@@ -57,7 +57,7 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	if res.Data.OriginalAuthor == nil || res.Data.OriginalAuthor.Name != "Forker" || res.Data.Adopts != original.ID {
 		t.Errorf("copy original author = %+v adopts = %q, want Forker and %q", res.Data.OriginalAuthor, res.Data.Adopts, original.ID)
 	}
-	if got, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: gitmsg.ResolveRepoURL(workdir)}, original.ID); err != nil || got.RepoURL != original.Repository {
+	if got, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: gitmsg.ReadWorkspace(workdir).RepoURL}, original.ID); err != nil || got.RepoURL != original.Repository {
 		t.Errorf("a lookup by the fork ref must still reach the fork original, got %+v, %v", got, err)
 	}
 	forkItem, err := GetPMItem(protocol.CommitKey{RepoURL: original.Repository, Hash: protocol.ParseRef(original.ID).Value})
@@ -157,7 +157,7 @@ func TestAdoptIssue(t *testing.T) {
 	if !first.Success {
 		t.Fatalf("AdoptIssue: %s", first.Error.Message)
 	}
-	if first.Data.Repository != gitmsg.ResolveRepoURL(workdir) || first.Data.State != original.State || first.Data.Subject != original.Subject {
+	if first.Data.Repository != gitmsg.ReadWorkspace(workdir).RepoURL || first.Data.State != original.State || first.Data.Subject != original.Subject {
 		t.Errorf("copy = %+v, want an unchanged copy in the workspace", first.Data)
 	}
 	again := AdoptIssue(gitmsg.ReadWorkspace(workdir), original.ID)

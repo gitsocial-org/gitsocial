@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -151,12 +152,13 @@ func ensureUpstreamRemote(repoDir, remoteURL string) {
 // ensureWorkspaceS3Alias best-effort applies the local alias when the current
 // workspace's origin is an s3:// remote (covers repos pointed at a bucket by
 // hand). Never fails a command.
-func ensureWorkspaceS3Alias(workdir string) {
-	if _, err := os.Stat(filepath.Join(workdir, ".git")); err != nil {
+func ensureWorkspaceS3Alias(ws gitmsg.Workspace) {
+	if _, err := os.Stat(filepath.Join(ws.Dir, ".git")); err != nil {
 		return
 	}
-	if !strings.HasPrefix(git.GetGitConfig(workdir, "remote.origin.url"), "s3://") {
+	// The address of the value is the first check, so a workspace with no s3:// remote starts no git process here.
+	if !strings.HasPrefix(ws.Address, "s3://") || !strings.HasPrefix(git.GetGitConfig(ws.Dir, "remote.origin.url"), "s3://") {
 		return
 	}
-	_ = ensureLocalS3Alias(workdir)
+	_ = ensureLocalS3Alias(ws.Dir)
 }

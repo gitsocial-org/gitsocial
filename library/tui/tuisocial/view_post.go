@@ -51,7 +51,7 @@ type postView struct {
 	loadErr           error
 	requestedPostID   string
 	workdir           string
-	userEmail         string
+	ws                gitmsg.Workspace // the value of the last load
 	sourceIndex       int
 	sourceTotal       int
 	searchActive      bool
@@ -164,11 +164,6 @@ func newPostView(workdir string) *postView {
 	}
 }
 
-// setUserEmail sets the user email for display.
-func (v *postView) setUserEmail(email string) {
-	v.userEmail = email
-}
-
 // SetSize sets the view dimensions.
 func (v *postView) SetSize(width, height int) {
 	v.width = width
@@ -224,11 +219,12 @@ func (v *postView) Activate(state *tuicore.State) tea.Cmd {
 func (v *postView) loadThread(postID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := social.GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+postID, nil)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.GetPosts(ws, "thread:"+postID, nil)
 		if !result.Success {
 			return threadLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return threadLoadedMsg{Posts: result.Data}
+		return threadLoadedMsg{Workspace: ws, Posts: result.Data}
 	}
 }
 
@@ -648,6 +644,7 @@ func (v *postView) handleThreadLoaded(msg threadLoadedMsg) {
 		v.loadErr = msg.Err
 		return
 	}
+	v.ws = msg.Workspace
 	v.thread = msg.Posts
 	v.scrollOffset = 0
 	v.prevSelectedIndex = -1 // Force auto-scroll on first render
@@ -760,7 +757,7 @@ func (v *postView) renderContent() string {
 		}
 		card := PostToCardWithOptions(p, resolver, PostToCardOptions{
 			SkipNested: skipNested,
-			UserEmail:  v.userEmail,
+			UserEmail:  v.ws.Email,
 			ShowEmail:  v.showEmail,
 		})
 		if isAnchor && v.diffStats != nil && (v.diffStats.Added > 0 || v.diffStats.Removed > 0) {
@@ -933,7 +930,7 @@ func (v *postView) selectedPostLinks() []tuicore.CardLink {
 	}
 	card := PostToCardWithOptions(p, resolver, PostToCardOptions{
 		SkipNested: true,
-		UserEmail:  v.userEmail,
+		UserEmail:  v.ws.Email,
 		ShowEmail:  v.showEmail,
 	})
 	return card.AllLinks()

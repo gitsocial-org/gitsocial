@@ -2,6 +2,7 @@
 package tuipm
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -19,7 +20,6 @@ import (
 // sprintsView displays a list of sprints.
 type sprintsView struct {
 	workdir        string
-	workspaceURL   string
 	repoURL        string
 	branch         string
 	isRemote       bool
@@ -27,8 +27,8 @@ type sprintsView struct {
 	height         int
 	loaded         bool
 	showAll        bool
-	assigneeFilter string // "" = all, "me" = created by me
-	userEmail      string
+	assigneeFilter string           // "" = all, "me" = created by me
+	ws             gitmsg.Workspace // the value of the last load
 	showEmail      bool
 	cardList       *tuicore.CardList
 	allSprints     []pm.Sprint
@@ -48,7 +48,6 @@ func newSprintsView(workdir string) *sprintsView {
 	tuicore.StyleTextInput(&searchInput, tuicore.Title, tuicore.Title, tuicore.Dim)
 	return &sprintsView{
 		workdir:     workdir,
-		userEmail:   git.GetUserEmail(workdir),
 		cardList:    tuicore.NewCardList(nil),
 		searchInput: searchInput,
 	}
@@ -70,13 +69,12 @@ func (v *sprintsView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	url := loc.Param("url")
 	branch := loc.Param("branch")
-	v.workspaceURL = gitmsg.ResolveRepoURL(v.workdir)
 	if url != "" {
 		v.repoURL = url
 		v.branch = branch
 		v.isRemote = true
 	} else {
-		v.repoURL = v.workspaceURL
+		v.repoURL = "" // the repository of the workspace, read by each load
 		v.branch = gitmsg.GetExtBranch(v.workdir, "pm")
 		v.isRemote = false
 	}
@@ -116,6 +114,8 @@ func (v *sprintsView) loadSprints() tea.Cmd {
 	workdir := v.workdir
 	limit := v.pag.Limit()
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := cmp.Or(repoURL, ws.RepoURL)
 		var states []string
 		if showAll {
 			states = []string{
@@ -139,8 +139,8 @@ func (v *sprintsView) loadSprints() tea.Cmd {
 				sprints[i].IsUnpushed = true
 			}
 		}
-		total, _ := pm.GetPMItemsCount(gitmsg.ReadWorkspace(workdir), pm.PMQuery{Types: []string{string(pm.ItemTypeSprint)}, States: states, RepoURL: repoURL, Branch: branch})
-		return sprintsLoadedMsg{Sprints: sprints, HasMore: hasMore, Total: total}
+		total, _ := pm.GetPMItemsCount(ws, pm.PMQuery{Types: []string{string(pm.ItemTypeSprint)}, States: states, RepoURL: repoURL, Branch: branch})
+		return sprintsLoadedMsg{Workspace: ws, Sprints: sprints, HasMore: hasMore, Total: total}
 	}
 }
 
@@ -153,6 +153,8 @@ func (v *sprintsView) loadMoreSprints() tea.Cmd {
 	workdir := v.workdir
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := cmp.Or(repoURL, ws.RepoURL)
 		var states []string
 		if showAll {
 			states = []string{
@@ -176,7 +178,7 @@ func (v *sprintsView) loadMoreSprints() tea.Cmd {
 				sprints[i].IsUnpushed = true
 			}
 		}
-		return sprintsLoadedMsg{Sprints: sprints, HasMore: hasMore, Append: true}
+		return sprintsLoadedMsg{Workspace: ws, Sprints: sprints, HasMore: hasMore, Append: true}
 	}
 }
 
@@ -187,11 +189,12 @@ func (v *sprintsView) LoadMorePosts() tea.Cmd {
 
 // sprintsLoadedMsg signals that sprints have been loaded.
 type sprintsLoadedMsg struct {
-	Sprints []pm.Sprint
-	HasMore bool
-	Append  bool
-	Total   int
-	Err     error
+	Workspace gitmsg.Workspace
+	Sprints   []pm.Sprint
+	HasMore   bool
+	Append    bool
+	Total     int
+	Err       error
 }
 
 // Update handles messages.
@@ -200,11 +203,12 @@ func (v *sprintsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case sprintsLoadedMsg:
 		v.pag.Loading = false
 		if msg.Err == nil {
+			v.ws = msg.Workspace
 			v.pag.HasMore = msg.HasMore
 			v.pag.SetTotal(msg.Total)
 			if msg.Append {
 				v.allSprints = append(v.allSprints, msg.Sprints...)
-				newItems := sprintsToItems(msg.Sprints, v.userEmail, v.showEmail, v.workspaceURL)
+				newItems := sprintsToItems(msg.Sprints, v.ws.Email, v.showEmail, v.ws.RepoURL)
 				v.cardList.AppendItems(newItems)
 			} else {
 				v.allSprints = msg.Sprints
@@ -370,10 +374,10 @@ func (v *sprintsView) handleSearchKey(msg tea.KeyPressMsg) tea.Cmd {
 // applyFilter filters sprints by author and search query, then updates the card list.
 func (v *sprintsView) applyFilter() {
 	filtered := v.allSprints
-	if v.assigneeFilter == "me" && v.userEmail != "" {
+	if v.assigneeFilter == "me" && v.ws.Email != "" {
 		var mine []pm.Sprint
 		for _, sp := range filtered {
-			if strings.EqualFold(sp.Author.Email, v.userEmail) {
+			if strings.EqualFold(sp.Author.Email, v.ws.Email) {
 				mine = append(mine, sp)
 			}
 		}
@@ -395,7 +399,7 @@ func (v *sprintsView) applyFilter() {
 		Separator:     true,
 		HighlightText: v.searchQuery,
 	})
-	v.cardList.SetItems(sprintsToItems(filtered, v.userEmail, v.showEmail, v.workspaceURL))
+	v.cardList.SetItems(sprintsToItems(filtered, v.ws.Email, v.showEmail, v.ws.RepoURL))
 }
 
 // Render renders the sprints view.

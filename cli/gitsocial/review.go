@@ -54,7 +54,7 @@ func newReviewStatusCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -101,7 +101,7 @@ func newReviewInitCmd() *cobra.Command {
 			branch := review.ReviewBranch
 			// An init of an initialized extension keeps its config.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "review") {
-				if err := review.SaveReviewConfig(gitmsg.ReadWorkspace(cfg.WorkDir), review.ReviewConfig{Version: "0.1.0"}); err != nil {
+				if err := review.SaveReviewConfig(cfg.Workspace, review.ReviewConfig{Version: "0.1.0"}); err != nil {
 					PrintError(cmd, "save review config: "+err.Error())
 					return exit(ExitError)
 				}
@@ -175,12 +175,12 @@ func newReviewPRCreateCmd() *cobra.Command {
 				PrintError(cmd, "pull request subject cannot be empty")
 				return exit(ExitInvalidArgs)
 			}
-			if !expandRemoteBranches(cmd, cfg.WorkDir, &base, &head) {
+			if !expandRemoteBranches(cmd, cfg.Workspace, &base, &head) {
 				return exit(ExitInvalidArgs)
 			}
 
 			// Auto-detect stack relationship from base branch matching
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if stack && dependsOnStr == "" && base != "" {
 				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
@@ -271,7 +271,7 @@ func newReviewPRListCmd() *cobra.Command {
 		Short: "List pull requests",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if repoURL != "" {
 				fetchResult := review.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
 				if !fetchResult.Success {
@@ -341,7 +341,7 @@ func newReviewPRShowCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -437,10 +437,10 @@ func newReviewPREditCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			if !expandRemoteBranches(cmd, cfg.WorkDir, &base, &head) {
+			if !expandRemoteBranches(cmd, cfg.Workspace, &base, &head) {
 				return exit(ExitInvalidArgs)
 			}
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -521,7 +521,7 @@ branches, which signals that new code is ready for review.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -554,7 +554,7 @@ func newReviewPRMergeCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -599,7 +599,7 @@ func newReviewPRCloseCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -631,7 +631,7 @@ func newReviewPRAdoptCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -661,7 +661,7 @@ func newReviewPRRetractCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -696,7 +696,7 @@ func newReviewPRDiffCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -759,7 +759,7 @@ func newReviewPRSyncCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -794,7 +794,7 @@ func newReviewPRReadyCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -824,7 +824,7 @@ func newReviewPRDraftCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -854,7 +854,7 @@ func newReviewPRStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -904,7 +904,7 @@ func newReviewPRRebaseStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -937,7 +937,7 @@ func newReviewPRSyncStackCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -985,7 +985,7 @@ func newFeedbackApproveCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1030,7 +1030,7 @@ func newFeedbackRequestChangesCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1078,7 +1078,7 @@ func newFeedbackCommentCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1162,7 +1162,7 @@ Examples:
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -1261,7 +1261,7 @@ func newReviewForkListCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			forks := gitmsg.ReadWorkspace(cfg.WorkDir).Forks
+			forks := cfg.Workspace.Forks
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, forks)
 			} else {
@@ -1293,9 +1293,9 @@ func printPRLine(out io.Writer, pr review.PullRequest) {
 }
 
 // expandRemoteBranches rewrites each <remote>:<branch> value to its branch reference, and prints the error of the first that names no git remote.
-func expandRemoteBranches(cmd *cobra.Command, workdir string, values ...*string) bool {
+func expandRemoteBranches(cmd *cobra.Command, ws gitmsg.Workspace, values ...*string) bool {
 	for _, value := range values {
-		res := review.RemoteBranchRef(gitmsg.ReadWorkspace(workdir), *value)
+		res := review.RemoteBranchRef(ws, *value)
 		if !res.Success {
 			PrintError(cmd, res.Error.Text())
 			return false

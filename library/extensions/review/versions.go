@@ -169,29 +169,29 @@ func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion,
 		return result.Ok("")
 	}
 	// A fork pull request's head commits live in the fork, so both sides resolve there.
-	rd := ws.Dir
+	diffDir := ws.Dir
 	if !tipsPresent(ws.Dir, from, to) {
 		if pr := GetPR(ws, prRef); pr.Success {
 			baseRef, headRef := qualifyPRRefs(ws, &pr.Data)
-			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.Workdir != "" {
-				rd = ctx.Workdir
+			if ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef); ctx.DiffDir != "" {
+				diffDir = ctx.DiffDir
 			}
 		}
 	}
-	if !tipsPresent(rd, from, to) {
+	if !tipsPresent(diffDir, from, to) {
 		return result.Err[string]("TIPS_UNAVAILABLE", "version tips are not available locally: open the files-changed view with d")
 	}
-	output, err := git.RangeDiff(rd, from.BaseTip, from.HeadTip, to.BaseTip, to.HeadTip)
+	output, err := git.RangeDiff(diffDir, from.BaseTip, from.HeadTip, to.BaseTip, to.HeadTip)
 	if err != nil {
 		return result.Err[string]("RANGE_DIFF_FAILED", err.Error())
 	}
 	return result.Ok(output)
 }
 
-// tipsPresent reports whether all four version tips resolve as commits in repo.
-func tipsPresent(repo string, from, to PRVersion) bool {
-	return git.CommitExists(repo, from.BaseTip) && git.CommitExists(repo, from.HeadTip) &&
-		git.CommitExists(repo, to.BaseTip) && git.CommitExists(repo, to.HeadTip)
+// tipsPresent reports whether all four version tips resolve as commits in diffDir.
+func tipsPresent(diffDir string, from, to PRVersion) bool {
+	return git.CommitExists(diffDir, from.BaseTip) && git.CommitExists(diffDir, from.HeadTip) &&
+		git.CommitExists(diffDir, to.BaseTip) && git.CommitExists(diffDir, to.HeadTip)
 }
 
 type VersionAwareReview struct {

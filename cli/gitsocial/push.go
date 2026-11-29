@@ -62,7 +62,7 @@ Examples:
 
 			var remotes []string
 			resolution := git.PushConfigured
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if allRemotes {
 				if len(args) > 0 {
 					PrintError(cmd, "--all-remotes takes no remote arguments")

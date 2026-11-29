@@ -211,7 +211,7 @@ func TestCacheEqualsResolve_pm(t *testing.T) {
 	if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), equalBoard); err != nil {
 		t.Fatalf("SetBoardConfig() error = %v", err)
 	}
-	repo := gitmsg.ResolveRepoURL(workdir)
+	repo := gitmsg.ReadWorkspace(workdir).RepoURL
 	for _, c := range readEqualCases(t) {
 		entries := make([]resolve.Entry, len(c.In.Commits))
 		for i, commit := range c.In.Commits {

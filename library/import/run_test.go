@@ -182,7 +182,7 @@ func TestRun_CreatesItems(t *testing.T) {
 		}
 	}
 	adapter := newFakeAdapter()
-	stats, err := Run(adapter, opts)
+	stats, _, err := Run(adapter, opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -252,7 +252,7 @@ func TestRun_CreatesItems(t *testing.T) {
 	}
 
 	// The extensions read the imported items back.
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
 	issues := pm.GetIssues(repoURL, "gitmsg/pm", nil, "", 100)
 	if !issues.Success {
 		t.Fatalf("GetIssues() failed: %s", issues.Error.Message)
@@ -343,7 +343,7 @@ func TestRun_PRTipsComeFromTheForge(t *testing.T) {
 	adapter := newFakeAdapter()
 	adapter.revPlan.PRs[0].BaseSHA = "1234567890abcdef1234567890abcdef12345678"
 	adapter.revPlan.PRs[0].HeadSHA = "fedcba0987654321fedcba0987654321fedcba09"
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	msg := findCommit(t, opts.Workspace.Dir, "gitmsg/review", "Add widget")
@@ -386,14 +386,14 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 	adapter := newFakeAdapter()
 	adapter.revPlan.PRs[0].BaseSHA = "1111111111111111"
 	adapter.revPlan.PRs[0].HeadSHA = "2222222222222222"
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("first Run() error = %v", err)
 	}
 	before := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/review"))
 
 	updateOpts := opts
 	updateOpts.Update = true
-	stats, err := Run(adapter, updateOpts)
+	stats, _, err := Run(adapter, updateOpts)
 	if err != nil {
 		t.Fatalf("matching Run() error = %v", err)
 	}
@@ -406,7 +406,7 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 
 	adapter.revPlan.PRs[0].BaseSHA = "3333333333333333"
 	adapter.revPlan.PRs[0].HeadSHA = "4444444444444444"
-	stats, err = Run(adapter, updateOpts)
+	stats, _, err = Run(adapter, updateOpts)
 	if err != nil {
 		t.Fatalf("correcting Run() error = %v", err)
 	}
@@ -422,7 +422,7 @@ func TestRun_UpdateRestampsCorrectedTips(t *testing.T) {
 func TestRun_SkipsAlreadyImported(t *testing.T) {
 	opts := newRunOptions(t)
 	adapter := newFakeAdapter()
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("first Run() error = %v", err)
 	}
 	before := map[string]int{}
@@ -430,7 +430,7 @@ func TestRun_SkipsAlreadyImported(t *testing.T) {
 		before[branch] = len(branchCommits(t, opts.Workspace.Dir, branch))
 	}
 
-	stats, err := Run(adapter, opts)
+	stats, _, err := Run(adapter, opts)
 	if err != nil {
 		t.Fatalf("second Run() error = %v", err)
 	}
@@ -458,12 +458,12 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 	seeded := &MappingFile{Items: map[string]MappedItem{
 		MappingKey("github", "issue", "1"): {Hash: "abcdef123456", Branch: "gitmsg/pm", Type: "issue"},
 	}}
-	if err := WriteMapping(opts.CacheDir, opts.RepoURL, "", seeded); err != nil {
+	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, opts.CacheDir, opts.RepoURL, "", seeded); err != nil {
 		t.Fatalf("WriteMapping() error = %v", err)
 	}
 
 	adapter := newFakeAdapter()
-	stats, err := Run(adapter, Options{
+	stats, _, err := Run(adapter, Options{
 		Workspace: gitmsg.ReadWorkspace(opts.Workspace.Dir), RepoURL: opts.RepoURL, CacheDir: opts.CacheDir,
 		Extensions: []string{"pm"},
 	})
@@ -508,7 +508,7 @@ func TestRun_SocialMappingRecordsConfiguredBranch(t *testing.T) {
 		t.Fatalf("SetExtConfigValue() error = %v", err)
 	}
 	adapter := newFakeAdapter()
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/custom-social")); n != 3 {
@@ -531,7 +531,7 @@ func TestRun_SocialMappingRecordsConfiguredBranch(t *testing.T) {
 func TestRun_DryRunWritesNothing(t *testing.T) {
 	opts := newRunOptions(t)
 	opts.DryRun = true
-	stats, err := Run(newFakeAdapter(), opts)
+	stats, _, err := Run(newFakeAdapter(), opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -559,7 +559,7 @@ func TestRun_FetchErrorIsReportedAndOtherExtensionsContinue(t *testing.T) {
 	opts := newRunOptions(t)
 	adapter := newFakeAdapter()
 	adapter.pmErr = fmt.Errorf("gh api: boom")
-	stats, err := Run(adapter, opts)
+	stats, _, err := Run(adapter, opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -585,11 +585,11 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 		BaseBranch: "main", HeadBranch: "feature/merged", MergedAt: fakeClosedAt,
 		AuthorName: "Bob", AuthorEmail: "bob@example.com", CreatedAt: fakeCreatedAt,
 	})
-	stats, err := Run(adapter, opts)
+	stats, _, err := Run(adapter, opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
 
 	milestones := pm.GetMilestones(repoURL, "gitmsg/pm", nil, "", 100)
 	if !milestones.Success {
@@ -637,7 +637,7 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 func TestRun_SelectedExtensionsOnly(t *testing.T) {
 	opts := newRunOptions(t)
 	opts.Extensions = []string{"release"}
-	stats, err := Run(newFakeAdapter(), opts)
+	stats, _, err := Run(newFakeAdapter(), opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -658,7 +658,7 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 		{ExternalID: "2", Number: 2, Title: "Child", State: "open", ParentID: "1", CreatedAt: fakeCreatedAt},
 		{ExternalID: "1", Number: 1, Title: "Root", State: "open", CreatedAt: fakeCreatedAt},
 	}}}
-	stats, err := Run(adapter, opts)
+	stats, _, err := Run(adapter, opts)
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
@@ -669,7 +669,7 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}
-	repoURL := gitmsg.ResolveRepoURL(opts.Workspace.Dir)
+	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
 	item := func(id string) *pm.PMItem {
 		t.Helper()
 		got, err := pm.GetPMItem(protocol.CommitKey{RepoURL: repoURL, Hash: mapping.GetHash(MappingKey("github", "issue", id))})
@@ -690,7 +690,7 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	}
 
 	before := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm"))
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("second Run() error = %v", err)
 	}
 	if got := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm")); got != before {
@@ -824,7 +824,7 @@ func TestRun_rowStampIsTheTimeOfTheValue(t *testing.T) {
 	adapter.relPlan.Releases[0].CreatedAt = time.Time{}
 	adapter.revPlan.PRs[0].CreatedAt, adapter.revPlan.PRs[0].State = time.Time{}, "closed"
 	socPlan.Posts[0].CreatedAt, socPlan.Comments[0].CreatedAt = time.Time{}, time.Time{}
-	if _, err := Run(adapter, opts); err != nil {
+	if _, _, err := Run(adapter, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
 	pmPlan.Milestones[0].Title += " (new)"
@@ -834,7 +834,7 @@ func TestRun_rowStampIsTheTimeOfTheValue(t *testing.T) {
 	socPlan.Posts[0].Content += " (new)"
 	update := opts
 	update.Update = true
-	if _, err := Run(adapter, update); err != nil {
+	if _, _, err := Run(adapter, update); err != nil {
 		t.Fatalf("update Run() error = %v", err)
 	}
 	stamps, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
@@ -863,5 +863,43 @@ func TestRun_rowStampIsTheTimeOfTheValue(t *testing.T) {
 				t.Errorf("row of %s on %s has the time %q, want the time of the value %q", c.Hash, branch, got, want)
 			}
 		}
+	}
+}
+
+// TestRun_returnsTheValueAfterTheForks checks that the import returns the workspace value that holds the forks it registers, so the fetch after it fetches them.
+func TestRun_returnsTheValueAfterTheForks(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	adapter.revPlan.Forks = []string{"https://github.com/alice/widgets-fork"}
+	_, ws, err := Run(adapter, opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if !slices.Equal(ws.Forks, []string{"https://github.com/alice/widgets-fork"}) {
+		t.Errorf("Forks of the returned value = %v, want the registered fork", ws.Forks)
+	}
+	if len(opts.Workspace.Forks) != 0 {
+		t.Errorf("Forks of the value before the import = %v, want none", opts.Workspace.Forks)
+	}
+}
+
+// TestRun_returnsTheValueReadAtItsEnd: with no fork to register, the returned value is read after the last step, so the fetch after a long import has its time.
+func TestRun_returnsTheValueReadAtItsEnd(t *testing.T) {
+	opts := newRunOptions(t)
+	opts.Workspace.Now = time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	var end time.Time
+	opts.OnProgress = func(ev ProgressEvent) {
+		if ev.Phase == PhaseDone {
+			end = time.Now()
+		}
+	}
+	adapter := newFakeAdapter()
+	adapter.revPlan.Forks = nil
+	_, ws, err := Run(adapter, opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if end.IsZero() || ws.Now.Before(end) || ws.Today != ws.Now.UTC().Format(time.DateOnly) {
+		t.Errorf("Now of the returned value = %v, Today %q, want the time after the last step %v", ws.Now, ws.Today, end)
 	}
 }

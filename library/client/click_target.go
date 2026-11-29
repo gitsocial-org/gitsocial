@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -37,11 +36,9 @@ func ServeURLEntry(pid int, url string) string {
 
 // clickBase returns the base URL a click opens: the URL of a serve that answers, else the site URL of the workspace, else "".
 func clickBase(ws gitmsg.Workspace, cacheDir string) string {
-	if root, err := git.GetRootDir(ws.Dir); err == nil {
-		if data, err := os.ReadFile(ServeURLPath(cacheDir, root)); err == nil {
-			if _, url, ok := strings.Cut(strings.TrimSpace(string(data)), " "); ok && serveAnswers(url) {
-				return url
-			}
+	if data, err := os.ReadFile(ServeURLPath(cacheDir, ws.Root)); err == nil {
+		if _, url, ok := strings.Cut(strings.TrimSpace(string(data)), " "); ok && serveAnswers(url) {
+			return url
 		}
 	}
 	custom, err := site.ReadWorkspaceSiteCustomization(ws)

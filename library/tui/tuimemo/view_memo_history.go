@@ -86,7 +86,7 @@ func (m memoVersionItem) RenderDetail(width int) string {
 
 // loadMemoHistory fetches and wraps the edit chain for a memo.
 func loadMemoHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error) {
-	versions, err := gitmsg.GetHistory(ctx.Ref, ctx.WorkspaceURL)
+	versions, err := gitmsg.GetHistory(ctx.Ref, ctx.Workspace.RepoURL)
 	if err != nil {
 		return nil, err
 	}

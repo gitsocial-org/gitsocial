@@ -8,7 +8,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
@@ -49,7 +48,7 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 		return exit(ExitNotRepo)
 	}
 	cfg := GetConfig(cmd)
-	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	ws := cfg.Workspace
 	workspaceURL := ws.RepoURL
 	levels := settings.NotificationLevels()
 	if len(args) == 0 {

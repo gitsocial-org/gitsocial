@@ -22,8 +22,8 @@ func TestApplyPM_crossRepoClose(t *testing.T) {
 	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 
-	bobURL := gitmsg.ResolveRepoURL(bob)
-	if bobURL == gitmsg.ResolveRepoURL(alice) {
+	bobURL := gitmsg.ReadWorkspace(bob).RepoURL
+	if bobURL == gitmsg.ReadWorkspace(alice).RepoURL {
 		t.Fatal("upstream and fork must have distinct repo_urls")
 	}
 

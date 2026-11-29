@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // fiveMinutesAgo returns a timestamp that formatDate renders as "5m ago", so a
@@ -17,14 +19,14 @@ func fiveMinutesAgo() time.Time {
 
 // TestFormatResultNoResults pins the empty-result line, which names the query.
 func TestFormatResultNoResults(t *testing.T) {
-	got := FormatResult(Result{Query: "parser bug"})
+	got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Result{Query: "parser bug"})
 	want := "No results for 'parser bug'."
 	if got != want {
 		t.Errorf("FormatResult() = %q, want %q", got, want)
 	}
 
 	t.Run("empty query", func(t *testing.T) {
-		if got := FormatResult(Result{}); got != "No results for ''." {
+		if got := FormatResult(gitmsg.Workspace{Now: time.Now()}, Result{}); got != "No results for ''." {
 			t.Errorf("FormatResult() = %q", got)
 		}
 	})
@@ -46,7 +48,7 @@ func TestFormatResultSingleItem(t *testing.T) {
 		ExecutionTimeMs: 12,
 	}
 	want := "Alice · 5m ago [pm/issue]\nFix the parser\n\n---\n\n\n1 results (12.00ms)"
-	if got := FormatResult(result); got != want {
+	if got := FormatResult(gitmsg.Workspace{Now: time.Now()}, result); got != want {
 		t.Errorf("FormatResult() =\n%q\nwant\n%q", got, want)
 	}
 }
@@ -63,7 +65,7 @@ func TestFormatResultMultipleItems(t *testing.T) {
 		Total:           7,
 		ExecutionTimeMs: 3,
 	}
-	got := FormatResult(result)
+	got := FormatResult(gitmsg.Workspace{Now: time.Now()}, result)
 	if strings.Count(got, "\n---\n") != 2 {
 		t.Errorf("got %d separators, want 2 (one between items, one before the count line):\n%s", strings.Count(got, "\n---\n"), got)
 	}
@@ -85,7 +87,7 @@ func TestFormatResultPrefersGroups(t *testing.T) {
 		Results: []ScoredItem{{Item: Item{AuthorName: "Alice", Content: "First", Timestamp: fiveMinutesAgo()}}},
 		Total:   2,
 	}
-	got := FormatResult(result)
+	got := FormatResult(gitmsg.Workspace{Now: time.Now()}, result)
 	if !strings.HasPrefix(got, "## open (2)") {
 		t.Errorf("grouped result did not render as groups:\n%s", got)
 	}
@@ -124,7 +126,7 @@ func TestFormatItem(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			first := strings.Split(formatItem(tt.item), "\n")[0]
+			first := strings.Split(formatItem(gitmsg.Workspace{Now: time.Now()}, tt.item), "\n")[0]
 			if first != tt.wantFirst {
 				t.Errorf("header = %q, want %q", first, tt.wantFirst)
 			}
@@ -133,7 +135,7 @@ func TestFormatItem(t *testing.T) {
 
 	t.Run("content is trimmed", func(t *testing.T) {
 		item := ScoredItem{Item: Item{AuthorName: "Alice", Extension: "social", Timestamp: fiveMinutesAgo(), Content: "  spaced out  \n"}}
-		lines := strings.Split(formatItem(item), "\n")
+		lines := strings.Split(formatItem(gitmsg.Workspace{Now: time.Now()}, item), "\n")
 		if lines[1] != "spaced out" {
 			t.Errorf("content = %q, want %q", lines[1], "spaced out")
 		}
@@ -142,7 +144,7 @@ func TestFormatItem(t *testing.T) {
 	t.Run("content truncation boundary", func(t *testing.T) {
 		for _, n := range []int{199, 200, 201} {
 			item := ScoredItem{Item: Item{AuthorName: "A", Extension: "social", Timestamp: fiveMinutesAgo(), Content: strings.Repeat("x", n)}}
-			content := strings.Split(formatItem(item), "\n")[1]
+			content := strings.Split(formatItem(gitmsg.Workspace{Now: time.Now()}, item), "\n")[1]
 			if n <= 200 {
 				if content != strings.Repeat("x", n) {
 					t.Errorf("len %d: content len = %d, want %d untruncated", n, len(content), n)
@@ -157,7 +159,7 @@ func TestFormatItem(t *testing.T) {
 
 	t.Run("meta line appended when present", func(t *testing.T) {
 		item := ScoredItem{Item: Item{AuthorName: "Alice", Extension: "pm", Type: "issue", Timestamp: fiveMinutesAgo(), Content: "Body", State: "open"}}
-		lines := strings.Split(formatItem(item), "\n")
+		lines := strings.Split(formatItem(gitmsg.Workspace{Now: time.Now()}, item), "\n")
 		if len(lines) != 3 || lines[2] != "open" {
 			t.Errorf("lines = %q, want a third meta line %q", lines, "open")
 		}
@@ -165,7 +167,7 @@ func TestFormatItem(t *testing.T) {
 
 	t.Run("no meta line when there is nothing to show", func(t *testing.T) {
 		item := ScoredItem{Item: Item{AuthorName: "Alice", Extension: "social", Timestamp: fiveMinutesAgo(), Content: "Body"}}
-		if lines := strings.Split(formatItem(item), "\n"); len(lines) != 2 {
+		if lines := strings.Split(formatItem(gitmsg.Workspace{Now: time.Now()}, item), "\n"); len(lines) != 2 {
 			t.Errorf("lines = %q, want header and content alone", lines)
 		}
 	})
@@ -362,7 +364,7 @@ func TestFormatDate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := formatDate(tt.at); got != tt.want {
+			if got := formatDate(gitmsg.Workspace{Now: time.Now()}, tt.at); got != tt.want {
 				t.Errorf("formatDate() = %q, want %q", got, tt.want)
 			}
 		})
@@ -370,13 +372,13 @@ func TestFormatDate(t *testing.T) {
 
 	t.Run("a week or older switches to an absolute date", func(t *testing.T) {
 		at := time.Date(2020, 6, 5, 12, 0, 0, 0, time.UTC)
-		if got := formatDate(at); got != "Jun 5, 2020" {
+		if got := formatDate(gitmsg.Workspace{Now: time.Now()}, at); got != "Jun 5, 2020" {
 			t.Errorf("formatDate() = %q, want %q", got, "Jun 5, 2020")
 		}
 	})
 	t.Run("the seven-day boundary is absolute", func(t *testing.T) {
 		at := now.Add(-7 * 24 * time.Hour)
-		if got := formatDate(at); got != at.Format("Jan 2, 2006") {
+		if got := formatDate(gitmsg.Workspace{Now: time.Now()}, at); got != at.Format("Jan 2, 2006") {
 			t.Errorf("formatDate() = %q, want the absolute date %q", got, at.Format("Jan 2, 2006"))
 		}
 	})
@@ -400,7 +402,7 @@ func TestFormatGroupedResultFromCorpus(t *testing.T) {
 		"",
 		"Total: 6 (grouped by label)",
 	}, "\n")
-	if got := FormatResult(result); got != want {
+	if got := FormatResult(gitmsg.Workspace{Now: time.Now()}, result); got != want {
 		t.Errorf("FormatResult() =\n%s\nwant\n%s", got, want)
 	}
 }
@@ -457,4 +459,12 @@ func TestFormatResultJSONShape(t *testing.T) {
 			t.Errorf("count-only output carries items: %s", encoded)
 		}
 	})
+}
+
+// TestFormatDate_againstTheTimeOfTheValue: the relative date of a result counts from ws.Now, not from the clock.
+func TestFormatDate_againstTheTimeOfTheValue(t *testing.T) {
+	now := time.Date(2020, 1, 2, 12, 0, 0, 0, time.UTC)
+	if got := formatDate(gitmsg.Workspace{Now: now}, now.Add(-2*time.Hour)); got != "2h ago" {
+		t.Errorf("formatDate() = %q, want 2h ago", got)
+	}
 }

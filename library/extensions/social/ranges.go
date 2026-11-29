@@ -4,6 +4,8 @@ package social
 import (
 	"fmt"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 type MonthRange struct {
@@ -21,11 +23,10 @@ func getMonthRange(year int, month time.Month) MonthRange {
 	}
 }
 
-// InitialFetchMonths returns month ranges for initial unfollowed repo fetch.
+// InitialFetchMonths returns the month ranges of the first fetch of a repository that is not followed, from the time of the value.
 // Returns current month, plus previous month if today is before the 15th.
-func InitialFetchMonths() []MonthRange {
-	now := time.Now()
-	year, month, day := now.Year(), now.Month(), now.Day()
+func InitialFetchMonths(ws gitmsg.Workspace) []MonthRange {
+	year, month, day := ws.Now.Year(), ws.Now.Month(), ws.Now.Day()
 	var months []MonthRange
 	months = append(months, getMonthRange(year, month))
 	if day < 15 {
@@ -40,10 +41,10 @@ func InitialFetchMonths() []MonthRange {
 }
 
 // PreviousMonthRange returns the month range before the given YYYY-MM string.
-func PreviousMonthRange(yearMonth string) MonthRange {
+func PreviousMonthRange(ws gitmsg.Workspace, yearMonth string) MonthRange {
 	t, err := time.Parse("2006-01", yearMonth)
 	if err != nil {
-		t = time.Now()
+		t = ws.Now
 	}
 	prevYear, prevMonth := t.Year(), t.Month()-1
 	if prevMonth < 1 {
@@ -54,10 +55,10 @@ func PreviousMonthRange(yearMonth string) MonthRange {
 }
 
 // NextMonthRange returns the month range after the given YYYY-MM string.
-func NextMonthRange(yearMonth string) MonthRange {
+func NextMonthRange(ws gitmsg.Workspace, yearMonth string) MonthRange {
 	t, err := time.Parse("2006-01", yearMonth)
 	if err != nil {
-		t = time.Now()
+		t = ws.Now
 	}
 	nextYear, nextMonth := t.Year(), t.Month()+1
 	if nextMonth > 12 {
@@ -91,9 +92,9 @@ func FormatMonthRangeDisplay(months []string) string {
 	return fmt.Sprintf("%s – %s", FormatMonthDisplay(oldest), FormatMonthDisplay(newest))
 }
 
-// CurrentYearMonth returns the current month formatted as "2006-01".
-func CurrentYearMonth() string {
-	return time.Now().Format("2006-01")
+// CurrentYearMonth returns the month of the time of the value as "2006-01".
+func CurrentYearMonth(ws gitmsg.Workspace) string {
+	return ws.Now.Format("2006-01")
 }
 
 // YearMonthFromRange extracts the year-month string from a MonthRange start date.

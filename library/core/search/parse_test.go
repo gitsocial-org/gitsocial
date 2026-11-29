@@ -233,7 +233,7 @@ func seedTextCommit(t *testing.T, repoURL, hash, subject string) {
 func TestSearch_unknownKeySearchesAsText(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	workdir := t.TempDir()
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const carriesTokens = "aaaaaaaaaaaa1111"
 	seedTextCommit(t, repoURL, carriesTokens, "Filters state:open and priority:high read as text")
 	seedTextCommit(t, repoURL, "bbbbbbbbbbbb2222", "Nothing to filter here")
@@ -298,7 +298,8 @@ func TestSearch_timelineHasTheForksOfTheValue(t *testing.T) {
 		{"with no fork", nil, []string{workspace}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			result, err := Search(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: workspace, Forks: tt.forks}, Params{Query: "needle"})
+			dir := t.TempDir()
+			result, err := Search(gitmsg.Workspace{Dir: dir, Root: dir, RepoURL: workspace, Forks: tt.forks}, Params{Query: "needle"})
 			if err != nil {
 				t.Fatalf("Search: %v", err)
 			}

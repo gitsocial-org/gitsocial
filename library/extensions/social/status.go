@@ -10,14 +10,14 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
-// FormatRelativeTime formats a time as a human-readable relative string.
-func FormatRelativeTime(t time.Time) string {
-	return relativeTime(t, false)
+// FormatRelativeTime formats a time as a human-readable string relative to the time of the workspace value.
+func FormatRelativeTime(ws gitmsg.Workspace, t time.Time) string {
+	return relativeTime(ws, t, false)
 }
 
-// relativeTime renders an elapsed time, short for the CLI log line and long as a sentence.
-func relativeTime(t time.Time, short bool) string {
-	d := time.Since(t)
+// relativeTime renders the time from t to the time of the value, short for the CLI log line and long as a sentence.
+func relativeTime(ws gitmsg.Workspace, t time.Time, short bool) string {
+	d := ws.Now.Sub(t)
 	unit := func(n int, abbrev, name string) string {
 		if short {
 			return fmt.Sprintf("%d%s ago", n, abbrev)

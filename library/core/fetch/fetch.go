@@ -61,11 +61,10 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 	if originURL != "" {
 		// Always fetch default refspec (configured tracking branches)
 		fetchErr := git.FetchRemote(ws.Dir, "origin", nil)
-		if err := gitmsg.FetchStateRefs(ws.Dir, "origin"); err != nil {
+		var err error
+		if ws, err = gitmsg.FetchWorkspaceStateRefs(ws, "origin"); err != nil {
 			log.Debug("fetch gitmsg refs", "error", err)
 		}
-		// The state refs can change the forks, so the value is read again; FetchStateRefs gives no new value yet.
-		ws = gitmsg.ReadWorkspace(ws.Dir)
 		// No leading "+": git creates missing gitmsg branches, fast-forwards the
 		// rest, and leaves a diverged local branch alone.
 		if err := git.FetchRefspec(ws.Dir, "origin", "refs/heads/gitmsg/*:refs/heads/gitmsg/*"); err != nil {

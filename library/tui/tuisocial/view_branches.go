@@ -10,7 +10,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -54,17 +53,16 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 	v.branches = nil
 	v.defaultBranch = ""
 	url := state.Router.Location().Param("url")
-	originURL := git.GetOriginURL(state.Workdir)
-	v.isWorkspace = url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(originURL)
+	ws := gitmsg.ReadWorkspace(state.Workdir)
+	v.isWorkspace = url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(ws.Address)
 	v.url = url
 	v.name = protocol.GetDisplayName(url)
 	repoURL := url
 	if v.isWorkspace {
 		v.url = ""
 		v.name = "My Repository"
-		repoURL = gitmsg.ResolveRepoURL(state.Workdir)
+		repoURL = ws.RepoURL
 	}
-	workdir := state.Workdir
 	isWorkspace := v.isWorkspace
 	return func() tea.Msg {
 		branches, err := cache.GetRepositoryBranches(repoURL)
@@ -72,7 +70,7 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 		if !isWorkspace {
 			return msg
 		}
-		if msg.Default, err = fetch.DefaultBranch(gitmsg.ReadWorkspace(workdir)); err != nil {
+		if msg.Default, err = fetch.DefaultBranch(ws); err != nil {
 			log.Debug("read the default branch", "error", err)
 		}
 		return msg

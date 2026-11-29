@@ -91,7 +91,7 @@ func (v *CacheView) Activate(state *tuicore.State) tea.Cmd {
 	v.cacheDir = state.CacheDir
 	v.scroll = 0
 	v.cursor = 0
-	v.workspaceURL = gitmsg.ResolveRepoURL(state.Workdir)
+	v.workspaceURL = gitmsg.ReadWorkspace(state.Workdir).RepoURL
 	return v.loadCache(state.CacheDir)
 }
 

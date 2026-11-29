@@ -210,7 +210,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	subject := issue.Subject
 	body := issue.Body
 	// The first change to a registered fork's issue adopts it; any other repository's issue gets a proposal.
-	adopt := existing.RepoURL != repoURL && IsRegisteredFork(ws, existing.RepoURL)
+	adopt := existing.RepoURL != repoURL && gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL)
 	forkRef := protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch)
 	var adoptedRef protocol.Ref
 	if adopt {

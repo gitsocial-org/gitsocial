@@ -231,18 +231,10 @@ func NewModel(workdir, cacheDir string) Model {
 	// Initialize keybinding registry
 	registry := tuicore.NewRegistry()
 
-	// Pre-compute git root once to avoid repeated subprocess calls
-	gitRoot, _ := git.GetRootDir(workdir)
-	if gitRoot == "" {
-		gitRoot = workdir
-	}
-
 	// Initialize shared state
 	state := &tuicore.State{
 		Workdir:     workdir,
 		CacheDir:    cacheDir,
-		GitRoot:     gitRoot,
-		UserEmail:   git.GetUserEmail(workdir),
 		Registry:    registry,
 		NavRegistry: navRegistry,
 		Router:      r,
@@ -471,17 +463,18 @@ func (m Model) initWorkspace() tea.Cmd {
 	workdir := m.workdir
 	ch := m.bgSyncCh
 	return func() tea.Msg {
-		quickErr := client.SyncWorkspaceQuick(gitmsg.ReadWorkspace(workdir))
+		ws := gitmsg.ReadWorkspace(workdir)
+		quickErr := client.SyncWorkspaceQuick(ws)
 		go func() {
 			defer close(ch)
-			err := client.SyncWorkspaceContinue(gitmsg.ReadWorkspace(workdir), func(p fetch.SyncProgress) {
+			err := client.SyncWorkspaceContinue(ws, func(p fetch.SyncProgress) {
 				select {
 				case ch <- bgSyncProgressMsg{Processed: p.Processed, Total: p.Total}:
 				default:
 					// Channel full — drop progress update; final completion still arrives.
 				}
 			})
-			client.BackfillWorkspaceIdentity(gitmsg.ReadWorkspace(workdir))
+			client.BackfillWorkspaceIdentity(ws)
 			ch <- bgSyncCompletedMsg{Err: err}
 		}()
 		return tuicore.WorkspaceInitializedMsg{Err: quickErr}
@@ -827,10 +820,11 @@ func (m *Model) showFetchModeChoice(branchCount int) {
 func (m *Model) startFetch(msg startFetchMsg) tea.Cmd {
 	m.SetFetching(true)
 	repos, lists := 0, 0
-	if git.GetOriginURL(m.workdir) != "" {
+	ws := gitmsg.ReadWorkspace(m.workdir)
+	if ws.Address != "" {
 		repos = 1
 	}
-	if result := social.GetLists(gitmsg.ReadWorkspace(m.workdir)); result.Success {
+	if result := social.GetLists(ws); result.Success {
 		lists = len(result.Data)
 		for _, l := range result.Data {
 			repos += len(l.Repositories)
@@ -1121,7 +1115,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 			// LFS objects go to origin unconditionally (git.PushLFS runs
 			// `git lfs push origin --all`, independent of the gitsocial push
 			// remote), so the status URL is origin's, not the publish remote's.
-			m.host.SetPushingInfo(git.GetOriginURL(m.workdir))
+			m.host.SetPushingInfo(gitmsg.ReadWorkspace(m.workdir).Address)
 			return m.startLFSPush()
 		},
 		CheckLFS: func() tea.Cmd {
@@ -1448,7 +1442,7 @@ type lfsCheckCompletedMsg struct{ count int }
 func (m Model) checkWorkspaceMode() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(git.GetOriginURL(workdir))
+		originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address)
 		if originURL == "" {
 			return m.triggerFetchDirectly(false)
 		}
@@ -1478,12 +1472,9 @@ func (m Model) exportArtifact(msg tuicore.ExportArtifactMsg) tea.Cmd {
 	cacheDir := m.cacheDir
 	return func() tea.Msg {
 		repoDir := workdir
-		repoURL := msg.RepoURL
-		if repoURL == "" {
-			repoURL = gitmsg.ResolveRepoURL(workdir)
-		}
-		wsURL := gitmsg.ResolveRepoURL(workdir)
-		if repoURL != wsURL {
+		ws := gitmsg.ReadWorkspace(workdir)
+		repoURL := cmp.Or(msg.RepoURL, ws.RepoURL)
+		if repoURL != ws.RepoURL {
 			repoDir = storage.GetStorageDir(cacheDir, repoURL)
 		}
 		destDir := git.DownloadsDir()
@@ -1516,7 +1507,7 @@ type startFetchMsg struct {
 func (m Model) saveWorkspaceModeAndFetch(mode string) tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(git.GetOriginURL(workdir))
+		originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address)
 		if originURL != "" {
 			if err := settings.WriteWorkspaceMode(originURL, mode); err != nil {
 				log.Warn("failed to save workspace fetch mode", "error", err)
@@ -1571,7 +1562,7 @@ func (m Model) autoFetchCmd() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
 		allBranches := false
-		if originURL := protocol.NormalizeURL(git.GetOriginURL(workdir)); originURL != "" {
+		if originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address); originURL != "" {
 			allBranches = settings.GetWorkspaceMode(originURL) == "*"
 		}
 		return startFetchMsg{allBranches: allBranches, auto: true}
@@ -1609,10 +1600,9 @@ func (m Model) handleAutoFetchTick() tea.Cmd {
 // COUNT(*).
 func (m Model) refreshTimeline() tea.Cmd {
 	workdir := m.workdir
-	gitRoot := m.host.State().GitRoot
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, GitRoot: gitRoot})
+		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1})
 		if !result.Success {
 			return tuisocial.TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1621,7 +1611,8 @@ func (m Model) refreshTimeline() tea.Cmd {
 		return tuisocial.TimelineLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
-		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(gitmsg.ReadWorkspace(workdir), gitRoot)}
+		ws := gitmsg.ReadWorkspace(workdir)
+		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(ws)}
 	}
 	return tea.Batch(pageCmd, countCmd)
 }
@@ -1804,7 +1795,7 @@ var importExtensionLabels = map[string]string{
 // importCountedMsg; while it's running the same Importing footer + spinner
 // the actual import uses is shown with phase="counting".
 func (m *Model) beginImport() tea.Cmd {
-	rawURL := git.GetOriginURL(m.workdir)
+	rawURL := gitmsg.ReadWorkspace(m.workdir).Address
 	if rawURL == "" {
 		return m.host.SetMessageWithTimeout("Import needs an origin remote — none found", tuicore.MessageTypeError, 5*time.Second)
 	}
@@ -1969,12 +1960,12 @@ func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL string, cou
 				}
 			},
 		}
-		stats, err := importpkg.Run(adapter, opts)
+		stats, ws, err := importpkg.Run(adapter, opts)
 		// Re-sync workspace extension branches so newly imported commits show
 		// up in the cache-backed views without waiting for a manual fetch.
 		var syncErr error
 		if err == nil {
-			syncErr = client.SyncWorkspace(gitmsg.ReadWorkspace(workdir))
+			syncErr = client.SyncWorkspace(ws)
 		}
 		// Stop the spinner ticker and wait for it to exit before closing
 		// the channel — prevents the ticker from sending on a closed chan.

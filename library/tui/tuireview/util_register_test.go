@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -517,7 +518,7 @@ func TestPRLinks_relativeBranchOfTheRow(t *testing.T) {
 		pr   review.PullRequest
 		want bool
 	}{{pr, true}, {oldForm, false}} {
-		v := &prDetailView{pr: &c.pr, workspaceURL: ws}
+		v := &prDetailView{pr: &c.pr, ws: gitmsg.Workspace{RepoURL: ws}}
 		if got := v.targetsWorkspace(); got != c.want {
 			t.Errorf("targetsWorkspace of base %q = %v, want %v", c.pr.Base, got, c.want)
 		}

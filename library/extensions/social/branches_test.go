@@ -101,7 +101,7 @@ func TestGetRepositoryBranches(t *testing.T) {
 	}
 	fullSync(t, workdir)
 
-	branches, err := cache.GetRepositoryBranches(gitmsg.ResolveRepoURL(workdir))
+	branches, err := cache.GetRepositoryBranches(gitmsg.ReadWorkspace(workdir).RepoURL)
 	if err != nil {
 		t.Fatalf("GetRepositoryBranches() error = %v", err)
 	}

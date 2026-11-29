@@ -52,7 +52,7 @@ type shardCorpus[E shardEntry] struct {
 	headKey     func(ext string) string
 	shardName   func(hash string) string
 	shardKey    func(ext, hash string) string
-	dir         func(ext string) string
+	shardDir    func(ext string) string
 	version     func(ext string) int
 	marshalDoc  func(ext, tip string, entries []E) any
 }

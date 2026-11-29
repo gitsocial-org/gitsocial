@@ -19,6 +19,7 @@ import (
 // "current" session — selecting a row navigates to that session's memos.
 type sessionsView struct {
 	workdir   string
+	ws        gitmsg.Workspace // the value of the last load, for the ages
 	sessions  []memo.SessionInfo
 	cursor    int
 	width     int
@@ -65,7 +66,8 @@ func (v *sessionsView) Activate(state *tuicore.State) tea.Cmd {
 // the previous selection across data reloads (activation, push/fetch, gc).
 func (v *sessionsView) reload() {
 	prev := v.cursor
-	res := memo.ListSessions(gitmsg.ReadWorkspace(v.workdir))
+	v.ws = gitmsg.ReadWorkspace(v.workdir)
+	res := memo.ListSessions(v.ws)
 	if res.Success {
 		v.sessions = res.Data
 	}
@@ -273,7 +275,7 @@ func (v *sessionsView) Render(state *tuicore.State) string {
 			if s.MemoCount == 1 {
 				count = "1 memo"
 			}
-			meta := []string{count, memo.FormatAge(s.LastUsed)}
+			meta := []string{count, memo.FormatAge(v.ws, s.LastUsed)}
 			if s.HasRemote {
 				meta = append(meta, "remote")
 			}
@@ -295,7 +297,7 @@ func (v *sessionsView) Render(state *tuicore.State) string {
 						continue
 					}
 					subj = truncateSubject(subj, maxSubjectWidth)
-					age := memo.FormatAge(rec.Timestamp)
+					age := memo.FormatAge(v.ws, rec.Timestamp)
 					author := truncateSubject(rec.Author, authorCol)
 					lines = append(lines, fmt.Sprintf("%s   %s",
 						bar,

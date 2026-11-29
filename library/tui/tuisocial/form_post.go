@@ -131,13 +131,14 @@ func (f *postForm) Submit() tea.Cmd {
 	mode := f.mode
 	targetID := f.targetID
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		body := strings.TrimSpace(data.Body)
 		switch mode {
 		case postFormNew:
 			if body == "" {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("post cannot be empty")}
 			}
-			res := social.CreatePost(gitmsg.ReadWorkspace(workdir), body, &social.CreatePostOptions{Labels: data.Labels})
+			res := social.CreatePost(ws, body, &social.CreatePostOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -146,7 +147,7 @@ func (f *postForm) Submit() tea.Cmd {
 			if body == "" {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("comment cannot be empty")}
 			}
-			res := social.CreateComment(gitmsg.ReadWorkspace(workdir), targetID, body, &social.CreateCommentOptions{Labels: data.Labels})
+			res := social.CreateComment(ws, targetID, body, &social.CreateCommentOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -154,13 +155,13 @@ func (f *postForm) Submit() tea.Cmd {
 		case postFormQuote:
 			// Empty body in quote mode collapses to a plain repost (current convention).
 			if body == "" {
-				res := social.CreateRepost(gitmsg.ReadWorkspace(workdir), targetID, &social.CreateRepostOptions{Labels: data.Labels})
+				res := social.CreateRepost(ws, targetID, &social.CreateRepostOptions{Labels: data.Labels})
 				if !res.Success {
 					return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 				}
 				return postSubmittedMsg{Mode: mode, Post: res.Data, TargetID: targetID}
 			}
-			res := social.CreateQuote(gitmsg.ReadWorkspace(workdir), targetID, body, &social.CreateQuoteOptions{Labels: data.Labels})
+			res := social.CreateQuote(ws, targetID, body, &social.CreateQuoteOptions{Labels: data.Labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}
@@ -170,7 +171,7 @@ func (f *postForm) Submit() tea.Cmd {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("post cannot be empty")}
 			}
 			labels := data.Labels
-			res := social.EditPost(gitmsg.ReadWorkspace(workdir), targetID, body, &social.EditPostOptions{Labels: &labels})
+			res := social.EditPost(ws, targetID, body, &social.EditPostOptions{Labels: &labels})
 			if !res.Success {
 				return postSubmittedMsg{Mode: mode, Err: fmt.Errorf("%s", res.Error.Text())}
 			}

@@ -155,7 +155,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		return exit(ExitNotRepo)
 	}
 	cfg := GetConfig(cmd)
-	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	ws := cfg.Workspace
 	var rawURL string
 	if len(args) > 0 {
 		rawURL = args[0]
@@ -267,8 +267,9 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		spinner.Start()
 	}
 	// The import stamps its commits with the time after the prompt, so the workspace is read again here.
+	cfg.Workspace = gitmsg.ReadWorkspace(cfg.WorkDir)
 	opts := importpkg.Options{
-		Workspace:  gitmsg.ReadWorkspace(cfg.WorkDir),
+		Workspace:  cfg.Workspace,
 		RepoURL:    repoURL,
 		CacheDir:   cfg.CacheDir,
 		Extensions: extensions,
@@ -291,7 +292,8 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 			}
 		},
 	}
-	stats, err := importpkg.Run(adapter, opts)
+	stats, ws, err := importpkg.Run(adapter, opts)
+	cfg.Workspace = ws
 	if spinner != nil {
 		spinner.Stop()
 	}

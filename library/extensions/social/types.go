@@ -43,7 +43,7 @@ type Display struct {
 	Badge            string
 	UserEmail        string // Current user's email for own-post detection in rendering
 	ShowEmail        bool   // Whether to show email in card header
-	Workdir          string // For cross-extension lookups (e.g., PR head-pushed check)
+	Workdir          string // a key of the --json output of a post, no longer written
 }
 
 type Post struct {

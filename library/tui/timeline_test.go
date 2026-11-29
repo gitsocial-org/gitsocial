@@ -39,7 +39,7 @@ func TestRefreshTimeline_marksTheUnpushedHead(t *testing.T) {
 		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: repo, Branch: "*"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}
-	m := Model{workdir: root, host: NewHost(&tuicore.State{Workdir: root, GitRoot: root})}
+	m := Model{workdir: root, host: NewHost(&tuicore.State{Workdir: root})}
 	batch, ok := m.refreshTimeline()().(tea.BatchMsg)
 	if !ok || len(batch) == 0 {
 		t.Fatalf("refreshTimeline() gives %T, want a batch", batch)

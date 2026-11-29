@@ -113,7 +113,7 @@ func RemoteBranchRef(ws gitmsg.Workspace, value string) Result[string] {
 	return result.Ok(protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeBranch, branch, identity, ""), repoURL))
 }
 
-// remoteIdentity returns the identity of a git remote URL with its user information removed, so a token in the URL reaches no message; an ssh:// URL keeps its user, a login name, as gitmsg.ResolveRepoURL does.
+// remoteIdentity returns the identity of a git remote URL with its user information removed, so a token in the URL reaches no message; an ssh:// URL keeps its user, a login name, as the identity of gitmsg.ReadWorkspace does.
 func remoteIdentity(remoteURL string) string {
 	if scheme, rest, ok := strings.Cut(strings.TrimSpace(remoteURL), "://"); ok && !strings.EqualFold(scheme, "ssh") {
 		host, path, _ := strings.Cut(rest, "/")

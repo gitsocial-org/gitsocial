@@ -663,7 +663,7 @@ func TestSearch_stateFilterReadsResolvedState(t *testing.T) {
 	cache.RegisterSchema("review", reviewSchemaForSearchTest)
 	testutil.OpenTempCache(t, "")
 	workdir := t.TempDir()
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const issue, closing = "abcabcabcabc", "bcdbcdbcdbcd"
 	for _, c := range []cache.Commit{
 		{Hash: issue, Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)},
@@ -699,7 +699,7 @@ func TestSearch_stateCanceledMatchesBothSpellings(t *testing.T) {
 	cache.RegisterSchema("review", reviewSchemaForSearchTest)
 	testutil.OpenTempCache(t, "")
 	workdir := t.TempDir()
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	states := map[string]string{"abcabcabca01": "canceled", "abcabcabca02": "cancel" + "led", "abcabcabca03": "closed"}
 	for hash, state := range states {
 		c := cache.Commit{Hash: hash, Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"" + state + "\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)}
@@ -726,7 +726,7 @@ func TestSearch_stateOpenMatchesPullRequestWithNoState(t *testing.T) {
 	cache.RegisterSchema("review", reviewSchemaForSearchTest)
 	testutil.OpenTempCache(t, "")
 	workdir := t.TempDir()
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	for hash, typ := range map[string]string{"abcabcabcb01": "pull-request", "abcabcabcb02": "feedback"} {
 		c := cache.Commit{Hash: hash, Message: "Change\n\nGitMsg: ext=\"review\"; type=\"" + typ + "\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)}
 		c.RepoURL, c.Branch, c.AuthorName, c.AuthorEmail = repoURL, "main", "Alice", "alice@test.com"

@@ -27,7 +27,8 @@ const (
 // boardView displays issues in a kanban board layout.
 type boardView struct {
 	workdir        string
-	userEmail      string
+	ws             gitmsg.Workspace // the value of the last load
+	framework      string           // the pm framework of the last load
 	width          int
 	height         int
 	board          pm.BoardView // filtered view used for rendering
@@ -47,7 +48,6 @@ type boardView struct {
 func newBoardView(workdir string) *boardView {
 	return &boardView{
 		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
 		zonePrefix:   zone.NewPrefix(),
 		lastClickCol: -1,
 		lastClickRow: -1,
@@ -69,7 +69,8 @@ func (v *boardView) Activate(state *tuicore.State) tea.Cmd {
 func (v *boardView) loadBoard() tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := pm.GetBoardView(gitmsg.ReadWorkspace(workdir))
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := pm.GetBoardView(ws)
 		if !result.Success {
 			return boardLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -83,14 +84,16 @@ func (v *boardView) loadBoard() tea.Cmd {
 				}
 			}
 		}
-		return boardLoadedMsg{Board: result.Data}
+		return boardLoadedMsg{Workspace: ws, Framework: pm.GetPMConfig(ws).Framework, Board: result.Data}
 	}
 }
 
 // boardLoadedMsg signals that the board has been loaded.
 type boardLoadedMsg struct {
-	Board pm.BoardView
-	Err   error
+	Workspace gitmsg.Workspace
+	Framework string
+	Board     pm.BoardView
+	Err       error
 }
 
 // Update handles messages.
@@ -98,6 +101,7 @@ func (v *boardView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
 	case boardLoadedMsg:
 		if msg.Err == nil {
+			v.ws, v.framework = msg.Workspace, msg.Framework
 			v.allBoard = msg.Board
 			v.loaded = true
 			v.applyFilter()
@@ -347,7 +351,7 @@ func buildColumnMoveOpts(issue pm.Issue, sourceFilter, destFilter string) (pm.Up
 // applyFilter rebuilds v.board from v.allBoard based on the active filters.
 // Currently only assigneeFilter ("me") is supported; column structure is preserved.
 func (v *boardView) applyFilter() {
-	if v.assigneeFilter == "" || v.userEmail == "" {
+	if v.assigneeFilter == "" || v.ws.Email == "" {
 		v.board = v.allBoard
 		return
 	}
@@ -359,7 +363,7 @@ func (v *boardView) applyFilter() {
 	for i, col := range v.allBoard.Columns {
 		var mine []pm.Issue
 		for _, issue := range col.Issues {
-			if isIssueMine(issue, v.userEmail) {
+			if isIssueMine(issue, v.ws.Email) {
 				mine = append(mine, issue)
 			}
 		}
@@ -755,7 +759,7 @@ func (v *boardView) groupIssuesBySwimlane(swimlanes []string) map[string]map[str
 
 // Title returns the view title.
 func (v *boardView) Title() string {
-	framework := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir)).Framework
+	framework := v.framework
 	if framework == "" {
 		framework = "minimal"
 	}

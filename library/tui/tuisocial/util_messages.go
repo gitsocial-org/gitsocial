@@ -12,8 +12,9 @@ import (
 
 // threadLoadedMsg is sent when thread data is loaded
 type threadLoadedMsg struct {
-	Posts []social.Post
-	Err   error
+	Workspace gitmsg.Workspace // the value of the load
+	Posts     []social.Post
+	Err       error
 }
 
 // repositoryLoadedMsg is sent when repository posts are loaded
@@ -80,7 +81,8 @@ type repoRemovedMsg struct {
 
 // commentCreatedMsg is sent when a comment is created
 type commentCreatedMsg struct {
-	Post social.Post
+	Workspace gitmsg.Workspace // the value of the write
+	Post      social.Post
 }
 
 // retractStartedMsg is sent when retraction begins

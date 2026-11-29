@@ -13,6 +13,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -50,9 +51,10 @@ func newRootCmd() *cobra.Command {
 			initLogging(cmd.ErrOrStderr(), cfg.JSONOutput)
 			applyGitTimeout()
 			// The remote-helper command is itself spawned by git; skip the
-			// workspace alias check there to keep helper invocations lean.
+			// workspace read and the alias check there to keep helper invocations lean.
 			if cmd.Name() != "__git-remote-s3" {
-				ensureWorkspaceS3Alias(cfg.WorkDir)
+				cfg.Workspace = gitmsg.ReadWorkspace(cfg.WorkDir)
+				ensureWorkspaceS3Alias(cfg.Workspace)
 			}
 
 			cmd.SetContext(WithConfig(context.Background(), cfg))

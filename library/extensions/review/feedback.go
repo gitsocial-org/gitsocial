@@ -163,11 +163,6 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	return result.Ok(true)
 }
 
-// TrustedRepositories returns the repositories that resolve.CanReview trusts for the workspace: its own repository and each registered fork (GITMSG.md 3.1).
-func TrustedRepositories(ws gitmsg.Workspace) []string {
-	return append([]string{ws.RepoURL}, ws.Forks...)
-}
-
 // GetReviewSummary computes the aggregate review state for a pull request, with the verdicts of the feedback that resolve.CanReview admits for the trusted repositories.
 func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []string) ReviewSummary {
 	res := GetFeedbackForPR(ws, pr)
@@ -180,7 +175,7 @@ func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []st
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
 func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Verdict {
 	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: protocol.RefHash(f.ID)}
-	if !resolve.CanReview(f.Repository, prRepo, TrustedRepositories(ws)) {
+	if !resolve.CanReview(f.Repository, prRepo, gitmsg.WorkspaceAndForks(ws)) {
 		v.State = ""
 	}
 	return v

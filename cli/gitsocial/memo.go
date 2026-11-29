@@ -53,7 +53,7 @@ func newMemoStatusCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -95,7 +95,7 @@ func newMemoStatusCmd() *cobra.Command {
 				fmt.Fprintf(cmd.OutOrStdout(), "  Active sessions: %d\n", len(sessions.Data))
 			}
 			if len(inherits) > 0 {
-				fmt.Fprintf(cmd.OutOrStdout(), "  Inherited: %s\n", formatInheritsLine(inherits))
+				fmt.Fprintf(cmd.OutOrStdout(), "  Inherited: %s\n", formatInheritsLine(ws, inherits))
 			}
 			return nil
 		},
@@ -103,7 +103,7 @@ func newMemoStatusCmd() *cobra.Command {
 }
 
 // formatInheritsLine summarizes inherited sources for memo status: the count, then the sources not yet fetched or the oldest fetch age.
-func formatInheritsLine(statuses []memo.InheritStatus) string {
+func formatInheritsLine(ws gitmsg.Workspace, statuses []memo.InheritStatus) string {
 	neverFetched := 0
 	var oldest time.Time
 	for _, s := range statuses {
@@ -120,7 +120,7 @@ func formatInheritsLine(statuses []memo.InheritStatus) string {
 	case neverFetched > 0:
 		line += fmt.Sprintf(", %d not yet fetched — run `gitsocial fetch`", neverFetched)
 	case !oldest.IsZero():
-		line += fmt.Sprintf(", oldest fetch %s ago", memo.FormatAge(oldest))
+		line += fmt.Sprintf(", oldest fetch %s ago", memo.FormatAge(ws, oldest))
 	}
 	return line
 }
@@ -140,7 +140,7 @@ func newMemoProjectCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.InitProject(gitmsg.ReadWorkspace(cfg.WorkDir))
+			res := memo.InitProject(cfg.Workspace)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -176,11 +176,11 @@ again changes nothing.`,
 	return cmd
 }
 
-// sessionWorkspace reads the workspace of a session command; a command with no config has the zero value.
+// sessionWorkspace gives the value of a session command; a command with no config has the zero value.
 func sessionWorkspace(cfg *Config) gitmsg.Workspace {
 	var ws gitmsg.Workspace
 	if cfg != nil {
-		ws = gitmsg.ReadWorkspace(cfg.WorkDir)
+		ws = cfg.Workspace
 	}
 	return ws
 }
@@ -221,7 +221,8 @@ printed.`,
 		Short: "List active sessions with ages",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			res := memo.ListSessions(sessionWorkspace(cfg))
+			ws := sessionWorkspace(cfg)
+			res := memo.ListSessions(ws)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -238,7 +239,7 @@ printed.`,
 				if s.HasRemote {
 					remote = " (remote)"
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s%s\n", s.ID, memo.FormatAge(s.LastUsed), remote)
+				fmt.Fprintf(cmd.OutOrStdout(), "%s  %s%s\n", s.ID, memo.FormatAge(ws, s.LastUsed), remote)
 			}
 			return nil
 		},
@@ -293,7 +294,7 @@ printed.`,
 				PrintError(cmd, err.Error())
 				return exit(1)
 			}
-			res := memo.GCSessionsOlderThan(d)
+			res := memo.GCSessionsOlderThan(sessionWorkspace(GetConfig(cmd)), d)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -338,7 +339,7 @@ is followed through the memo-inherits list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.AddInherit(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			res := memo.AddInherit(cfg.Workspace, args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -359,7 +360,7 @@ is followed through the memo-inherits list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			urls := memo.ListInherits(gitmsg.ReadWorkspace(cfg.WorkDir))
+			urls := memo.ListInherits(cfg.Workspace)
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, urls)
 			}
@@ -384,7 +385,7 @@ list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.RemoveInherit(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			res := memo.RemoveInherit(cfg.Workspace, args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -421,7 +422,7 @@ $GITSOCIAL_EDITOR, then $EDITOR, $VISUAL, vi.`,
 				PrintError(cmd, err.Error())
 				return exit(1)
 			}
-			res := memo.CreateMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], resolvedBody, memo.CreateMemoOptions{
+			res := memo.CreateMemo(cfg.Workspace, args[0], resolvedBody, memo.CreateMemoOptions{
 				Tier:   tier,
 				Labels: text.SplitCSV(labels),
 			})
@@ -494,7 +495,7 @@ the memo, and the earlier versions stay in history.`,
 				ls := text.SplitCSV(labels)
 				opts.Labels = &ls
 			}
-			res := memo.EditMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], opts)
+			res := memo.EditMemo(cfg.Workspace, args[0], opts)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -524,7 +525,7 @@ memo stays in history, marked as removed.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			res := memo.RetractMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0])
+			res := memo.RetractMemo(cfg.Workspace, args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -551,7 +552,7 @@ the target tier and the source memo stays where it is.`,
 				PrintError(cmd, "--to <tier> is required")
 				return exit(1)
 			}
-			res := memo.PromoteMemo(gitmsg.ReadWorkspace(cfg.WorkDir), args[0], tier)
+			res := memo.PromoteMemo(cfg.Workspace, args[0], tier)
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
@@ -580,7 +581,7 @@ show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
@@ -635,7 +636,7 @@ func newMemoShowCmd() *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			res := memo.GetSingleMemo(ws, args[0], memo.ListInherits(ws))
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())

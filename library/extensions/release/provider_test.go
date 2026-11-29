@@ -32,7 +32,7 @@ func TestNewReleaseNotifications_excludesStaleCommit(t *testing.T) {
 	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1.0.0"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
-	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, Root: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
 		t.Fatalf("getNewReleaseNotifications() before the stale mark = %d, %v, want 1", len(got), err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -41,10 +41,10 @@ func TestNewReleaseNotifications_excludesStaleCommit(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("mark stale: %v", err)
 	}
-	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 0 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, Root: workdir, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 0 {
 		t.Errorf("getNewReleaseNotifications() after the stale mark = %d, %v, want 0", len(got), err)
 	}
-	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, true, 0); err != nil || len(got) != 0 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, Root: workdir, RepoURL: workspaceURL}, true, 0); err != nil || len(got) != 0 {
 		t.Errorf("getNewReleaseNotifications(unread) after the stale mark = %d, %v, want 0", len(got), err)
 	}
 }
@@ -81,7 +81,7 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
-	items, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, RepoURL: workspaceURL}, false, 0)
+	items, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, Root: workdir, RepoURL: workspaceURL}, false, 0)
 	if err != nil {
 		t.Fatalf("getNewReleaseNotifications() error = %v", err)
 	}
@@ -96,7 +96,7 @@ func TestNotificationText_fields(t *testing.T) {
 	}
 }
 
-// TestNewReleaseNotifications_subdirectoryReadsListsOfRoot: a workspace value whose Dir is a subdirectory finds the lists that the writers store under the git root.
+// TestNewReleaseNotifications_subdirectoryReadsListsOfRoot: a workspace value whose Dir is a subdirectory finds, by its Root, the lists that the writers store under the git root.
 func TestNewReleaseNotifications_subdirectoryReadsListsOfRoot(t *testing.T) {
 	setupTestDB(t)
 	root, err := git.GetRootDir(initTestRepo(t))
@@ -121,7 +121,7 @@ func TestNewReleaseNotifications_subdirectoryReadsListsOfRoot(t *testing.T) {
 	if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1.0.0"}); err != nil {
 		t.Fatalf("InsertReleaseItem() error = %v", err)
 	}
-	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: sub, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
+	if got, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: sub, Root: root, RepoURL: workspaceURL}, false, 0); err != nil || len(got) != 1 {
 		t.Errorf("getNewReleaseNotifications() from a subdirectory = %d, %v, want 1", len(got), err)
 	}
 }

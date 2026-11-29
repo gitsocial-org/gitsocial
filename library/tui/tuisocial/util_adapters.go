@@ -341,7 +341,7 @@ func itemToPost(item tuicore.DisplayItem) (social.Post, bool) {
 }
 
 // makeSearchFunc creates a SearchFunc that wraps core/search.Search.
-func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFunc {
+func makeSearchFunc(showEmailFn func() bool) tuicore.SearchFunc {
 	return func(workdir, query, scope string, limit, offset int) (tuicore.SearchResult, error) {
 		ws := gitmsg.ReadWorkspace(workdir)
 		result, err := search.Search(ws, search.Params{
@@ -357,7 +357,7 @@ func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFun
 		memoInherits := memo.ListInherits(ws)
 		items := make([]tuicore.DisplayItem, len(result.Results))
 		for i, si := range result.Results {
-			items[i] = searchItemToDisplayItem(ws, si.Item, userEmail, showEmail, memoInherits)
+			items[i] = searchItemToDisplayItem(ws, si.Item, showEmail, memoInherits)
 		}
 		return tuicore.SearchResult{
 			Workspace:     ws,
@@ -370,8 +370,8 @@ func makeSearchFunc(userEmail string, showEmailFn func() bool) tuicore.SearchFun
 }
 
 // searchItemToDisplayItem converts a search.Item to the appropriate extension-specific DisplayItem.
-// ws and memoInherits are used only by the memo case for tier resolution.
-func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, userEmail string, showEmail bool, memoInherits []string) tuicore.DisplayItem {
+// ws gives the user of a post and the tier of a memo.
+func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, showEmail bool, memoInherits []string) tuicore.DisplayItem {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	subject, body := protocol.SplitSubjectBody(item.Content)
 
@@ -390,7 +390,7 @@ func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, userEmail st
 
 	// Default: social post
 	post := searchItemToPost(item)
-	post.Display.UserEmail = userEmail
+	post.Display.UserEmail = ws.Email
 	post.Display.ShowEmail = showEmail
 	di := tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post)
 	if post.HeaderExt != "" && post.HeaderExt != "social" {
@@ -554,7 +554,7 @@ func parseSearchLabels(labelsStr string) []pm.Label {
 }
 
 // makeGetNotificationsFunc creates a GetNotificationsFunc that wraps core notifications.GetAll.
-func makeGetNotificationsFunc(userEmail string, showEmailFn func() bool) tuicore.GetNotificationsFunc {
+func makeGetNotificationsFunc(showEmailFn func() bool) tuicore.GetNotificationsFunc {
 	return func(workdir string, unreadOnly bool) (tuicore.NotificationsResult, error) {
 		filter := notifications.Filter{UnreadOnly: unreadOnly}
 		ws := gitmsg.ReadWorkspace(workdir)
@@ -586,7 +586,7 @@ func makeGetNotificationsFunc(userEmail string, showEmailFn func() bool) tuicore
 				} else {
 					post := *sn.Item
 					post.Display.IsNotificationRead = n.IsRead
-					post.Display.UserEmail = userEmail
+					post.Display.UserEmail = ws.Email
 					post.Display.ShowEmail = showEmail
 					item := tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post)
 					if sn.Type == social.NotificationTypeActivity {
@@ -693,12 +693,12 @@ func makeMarkAllUnreadFunc() tuicore.MarkAllUnreadFunc {
 }
 
 // makeResolveItemFunc creates a ResolveItemFunc that wraps social.GetPosts.
-func makeResolveItemFunc(userEmail string) tuicore.ResolveItemFunc {
+func makeResolveItemFunc() tuicore.ResolveItemFunc {
 	return func(ws gitmsg.Workspace, itemID string) (tuicore.DisplayItem, bool) {
 		result := social.GetPosts(ws, "post:"+itemID, nil)
 		if result.Success && len(result.Data) > 0 {
 			post := result.Data[0]
-			post.Display.UserEmail = userEmail
+			post.Display.UserEmail = ws.Email
 			return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 		}
 		return nil, false

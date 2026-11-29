@@ -20,7 +20,6 @@ type listPostsView struct {
 	externalListOwner string
 	workdir           string
 	ws                gitmsg.Workspace // the value of the last load, for nested items
-	userEmail         string
 	showEmail         bool
 	restoreID         string // item ID to reselect after reload ("" = none)
 	pag               tuicore.Pagination
@@ -68,16 +67,11 @@ func (v *listPostsView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
 	result := social.GetPosts(v.ws, "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
-		post.Display.UserEmail = v.userEmail
+		post.Display.UserEmail = v.ws.Email
 		post.Display.ShowEmail = v.showEmail
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
 	return nil, false
-}
-
-// setUserEmail sets the user email for own-post highlighting.
-func (v *listPostsView) setUserEmail(email string) {
-	v.userEmail = email
 }
 
 // setShowEmail sets whether to show emails on cards.
@@ -288,7 +282,7 @@ func (v *listPostsView) handleLoaded(msg listPostsLoadedMsg, state *tuicore.Stat
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
 	v.ws = msg.Workspace
-	items := postsToItems(msg.Posts, v.userEmail, v.showEmail)
+	items := postsToItems(msg.Posts, v.ws.Email, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
 	} else {

@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -25,7 +24,7 @@ func newRelatedCmd() *cobra.Command {
 
 			cfg := GetConfig(cmd)
 			repoURL := normalizeRepoURL(args[0])
-			result := social.GetRelatedRepositories(gitmsg.ReadWorkspace(cfg.WorkDir), repoURL)
+			result := social.GetRelatedRepositories(cfg.Workspace, repoURL)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))

@@ -17,7 +17,7 @@ import (
 
 // DiffContext holds resolved parameters for git diff operations.
 type DiffContext struct {
-	Workdir  string // git repo to run operations in (workspace or fork bare repo)
+	DiffDir  string // git repo to run operations in (workspace or fork bare repo)
 	Base     string // resolved git ref for base
 	Head     string // resolved git ref for head
 	LiveBase string // the base branch before the pin and the merge base; the behind count reads it
@@ -43,7 +43,7 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 	baseBranch := branchValue(baseParsed, baseRef)
 	headBranch := branchValue(headParsed, headRef)
 	if baseLocal && headLocal {
-		return DiffContext{Workdir: ws.Dir, Base: resolveLocalRef(ws, baseBranch), Head: resolveLocalRef(ws, headBranch)}
+		return DiffContext{DiffDir: ws.Dir, Base: resolveLocalRef(ws, baseBranch), Head: resolveLocalRef(ws, headBranch)}
 	}
 	// One side is remote, so a fork bare repo keyed by the base repository holds both.
 	forkKey := wsURL
@@ -52,7 +52,7 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 	}
 	forkDir, err := storage.EnsureForkRepository(cacheDir, forkKey)
 	if err != nil {
-		return DiffContext{Workdir: ws.Dir, Base: baseBranch, Head: headBranch}
+		return DiffContext{DiffDir: ws.Dir, Base: baseBranch, Head: headBranch}
 	}
 	// A registered fork is fetched from its address; an unregistered one from its identity.
 	addresses := ws.ForkAddresses
@@ -82,7 +82,7 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 			}
 		}()
 		wg.Wait()
-		ctx := DiffContext{Workdir: forkDir}
+		ctx := DiffContext{DiffDir: forkDir}
 		broken := storage.IsMissingObjectError(errors.Join(errs...))
 		if baseLocal {
 			ctx.Base = "refs/workspace/" + baseBranch
@@ -249,22 +249,22 @@ func ResolvePRDiff(ws gitmsg.Workspace, cacheDir string, pr *PullRequest, commit
 	ctx := ResolveDiffContext(ws, cacheDir, baseRef, headRef)
 	ctx.LiveBase = ctx.Base
 	if commit != "" {
-		dir := ctx.Workdir
-		if _, err := git.ReadRef(dir, commit); err != nil {
-			dir = ws.Dir
+		diffDir := ctx.DiffDir
+		if _, err := git.ReadRef(diffDir, commit); err != nil {
+			diffDir = ws.Dir
 		}
-		return DiffContext{Workdir: dir, Base: commit + "^", Head: commit}
+		return DiffContext{DiffDir: diffDir, Base: commit + "^", Head: commit}
 	}
 	if pr.State == PRStateMerged {
 		resolveMergedDiff(ws, &ctx, pr)
 	} else {
-		isForkPR := ctx.Workdir != ws.Dir
+		isForkPR := ctx.DiffDir != ws.Dir
 		applyPinPolicy(ws, &ctx, pr, isForkPR)
 	}
 	if ctx.Base == "" || ctx.Head == "" {
 		return ctx
 	}
-	if mb, err := git.GetMergeBase(ctx.Workdir, ctx.Base, ctx.Head); err == nil {
+	if mb, err := git.GetMergeBase(ctx.DiffDir, ctx.Base, ctx.Head); err == nil {
 		ctx.Base = mb
 	}
 	return ctx
@@ -276,7 +276,7 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 		return
 	}
 	// A fork pull request resolves only in the fork bare repo.
-	dirs := []string{ctx.Workdir}
+	dirs := []string{ctx.DiffDir}
 	if !isForkPR {
 		dirs = append(dirs, ws.Dir)
 	}
@@ -286,23 +286,23 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 		return
 	}
 	if pr.BaseTip != "" {
-		for _, dir := range dirs {
-			if _, err := git.ReadRef(dir, pr.BaseTip); err != nil {
+		for _, diffDir := range dirs {
+			if _, err := git.ReadRef(diffDir, pr.BaseTip); err != nil {
 				continue
 			}
-			if _, err := git.ReadRef(dir, pr.HeadTip); err != nil {
+			if _, err := git.ReadRef(diffDir, pr.HeadTip); err != nil {
 				continue
 			}
 			ctx.Base = pr.BaseTip
 			ctx.Head = pr.HeadTip
-			ctx.Workdir = dir
+			ctx.DiffDir = diffDir
 			return
 		}
 	}
-	for _, dir := range dirs {
-		if _, err := git.ReadRef(dir, pr.HeadTip); err == nil {
+	for _, diffDir := range dirs {
+		if _, err := git.ReadRef(diffDir, pr.HeadTip); err == nil {
 			ctx.Head = pr.HeadTip
-			ctx.Workdir = dir
+			ctx.DiffDir = diffDir
 			return
 		}
 	}
@@ -310,18 +310,18 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 
 // pinImportedTips pins an imported pull request to its stored tips, or reports the commit it needs.
 func pinImportedTips(ctx *DiffContext, dirs []string, pr *PullRequest) {
-	for _, dir := range dirs {
-		if _, err := git.ReadRef(dir, pr.HeadTip); err != nil {
+	for _, diffDir := range dirs {
+		if _, err := git.ReadRef(diffDir, pr.HeadTip); err != nil {
 			continue
 		}
 		if pr.BaseTip != "" {
-			if _, err := git.ReadRef(dir, pr.BaseTip); err != nil {
+			if _, err := git.ReadRef(diffDir, pr.BaseTip); err != nil {
 				continue
 			}
 			ctx.Base = pr.BaseTip
 		}
 		ctx.Head = pr.HeadTip
-		ctx.Workdir = dir
+		ctx.DiffDir = diffDir
 		return
 	}
 	ctx.Base, ctx.Head = "", ""
@@ -331,8 +331,8 @@ func pinImportedTips(ctx *DiffContext, dirs []string, pr *PullRequest) {
 // missingTipError names the stored tip no candidate repository holds, and the fetch that brings it.
 func missingTipError(dirs []string, pr *PullRequest) string {
 	missing := pr.HeadTip
-	for _, dir := range dirs {
-		if _, err := git.ReadRef(dir, pr.HeadTip); err == nil {
+	for _, diffDir := range dirs {
+		if _, err := git.ReadRef(diffDir, pr.HeadTip); err == nil {
 			missing = pr.BaseTip
 			break
 		}
@@ -358,16 +358,16 @@ func resolveMergedDiff(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest) {
 	if mBase == "" || mHead == "" {
 		return
 	}
-	for _, dir := range []string{ws.Dir, ctx.Workdir} {
-		if _, err := git.ReadRef(dir, mBase); err != nil {
+	for _, diffDir := range []string{ws.Dir, ctx.DiffDir} {
+		if _, err := git.ReadRef(diffDir, mBase); err != nil {
 			continue
 		}
-		if _, err := git.ReadRef(dir, mHead); err != nil {
+		if _, err := git.ReadRef(diffDir, mHead); err != nil {
 			continue
 		}
 		ctx.Base = mBase
 		ctx.Head = mHead
-		ctx.Workdir = dir
+		ctx.DiffDir = diffDir
 		ctx.Error = ""
 		return
 	}

@@ -75,7 +75,7 @@ func TestFlows(t *testing.T) {
 		if got := h.CurrentPath(); got != "/social/detail" {
 			t.Errorf("enter on the review: path = %q, want /social/detail", got)
 		}
-		res := review.GetPullRequests(gitmsg.ResolveRepoURL(f.Workdir), gitmsg.GetExtBranch(f.Workdir, "review"), []string{string(review.PRStateMerged)}, "", 10)
+		res := review.GetPullRequests(gitmsg.ReadWorkspace(f.Workdir).RepoURL, gitmsg.GetExtBranch(f.Workdir, "review"), []string{string(review.PRStateMerged)}, "", 10)
 		if !res.Success || len(res.Data) == 0 {
 			t.Fatalf("no merged pull request in the fixture")
 		}
@@ -435,7 +435,7 @@ func TestFlows(t *testing.T) {
 	})
 	t.Run("IssueDetailCardRows", func(t *testing.T) {
 		iso := SetupFixture(t)
-		repoURL, branch := gitmsg.ResolveRepoURL(iso.Workdir), gitmsg.GetExtBranch(iso.Workdir, "pm")
+		repoURL, branch := gitmsg.ReadWorkspace(iso.Workdir).RepoURL, gitmsg.GetExtBranch(iso.Workdir, "pm")
 		closed := pm.GetIssues(repoURL, branch, []string{string(pm.StateClosed)}, "", 10)
 		dropped := pm.GetIssues(repoURL, branch, []string{string(pm.StateCancelled)}, "", 10)
 		if !closed.Success || len(closed.Data) == 0 || !dropped.Success || len(dropped.Data) == 0 {
@@ -707,7 +707,7 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys(strings.Split("ftp://example.com/x", "")...)
 		ih.SendKeys("enter", "enter")
 		assertContains(t, rendered(ih), "invalid fork URL")
-		if forks := gitmsg.GetForks(iso.Workdir); len(forks) != 1 || !strings.HasSuffix(forks[0], "carol/quill") {
+		if forks := gitmsg.ReadWorkspace(iso.Workdir).Forks; len(forks) != 1 || !strings.HasSuffix(forks[0], "carol/quill") {
 			t.Errorf("forks after the add = %v, want the one file:// fork", forks)
 		}
 	})
@@ -822,7 +822,7 @@ func TestFlows(t *testing.T) {
 		home := bare("repositories", "user-repo")
 		bare("forks", "bob-"+strings.Repeat("r", 72))
 		fetched := sql.NullString{String: time.Now().UTC().Format(time.RFC3339), Valid: true}
-		for _, repo := range []cache.Repository{{URL: "https://github.com/carol/atlas", Branch: "main", StoragePath: atlas, LastFetch: fetched}, {URL: gitmsg.ResolveRepoURL(iso.Workdir), Branch: "main", StoragePath: home}} {
+		for _, repo := range []cache.Repository{{URL: "https://github.com/carol/atlas", Branch: "main", StoragePath: atlas, LastFetch: fetched}, {URL: gitmsg.ReadWorkspace(iso.Workdir).RepoURL, Branch: "main", StoragePath: home}} {
 			if err := cache.InsertRepository(repo); err != nil {
 				t.Fatalf("InsertRepository %s: %v", repo.URL, err)
 			}

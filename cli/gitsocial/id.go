@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -54,7 +53,7 @@ documentation/IDENTITY.md.`,
 				return nil
 			}
 			email, _ := getCommitEmail(cfg.WorkDir, hash)
-			repoURL := gitmsg.ReadWorkspace(cfg.WorkDir).RepoURL
+			repoURL := cfg.Workspace.RepoURL
 			signerKey = identity.NormalizeSignerKey(signerKey)
 
 			binding, vErr := identity.VerifyBinding(signerKey, email, repoURL, hash)

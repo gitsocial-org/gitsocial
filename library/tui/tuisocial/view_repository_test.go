@@ -13,6 +13,7 @@ import (
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -116,7 +117,7 @@ func TestRepositoryBranchParam(t *testing.T) {
 			workdir := t.TempDir()
 			repo := tt.url
 			if repo == "" {
-				repo = gitmsg.ResolveRepoURL(workdir)
+				repo = gitmsg.ReadWorkspace(workdir).RepoURL
 			}
 			seedBranches(t, workdir, repo)
 			view := newRepositoryView(workdir)
@@ -159,14 +160,20 @@ func TestRepositoryTitleBranch(t *testing.T) {
 // TestRepositoryFollowed_listUnderTheGitRoot opens a followed repository from a subdirectory of the workspace: the list row is under the git root, so the view loads the posts and fetches no month.
 func TestRepositoryFollowed_listUnderTheGitRoot(t *testing.T) {
 	const remote = "https://github.com/user/followed"
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.ExecGit(root, []string{"init", "-q"}); err != nil {
+		t.Fatal(err)
+	}
 	sub := filepath.Join(root, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	seedBranches(t, root, remote)
 	view := newRepositoryView(sub)
-	state := &tuicore.State{Workdir: sub, GitRoot: root, Router: tuicore.NewRouter(tuicore.LocRepository(remote, ""))}
+	state := &tuicore.State{Workdir: sub, Router: tuicore.NewRouter(tuicore.LocRepository(remote, ""))}
 	view.Activate(state)
 	if view.isFetching {
 		t.Errorf("the view fetches months of %s, want the posts of a followed repository", remote)

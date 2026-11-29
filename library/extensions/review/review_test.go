@@ -827,7 +827,7 @@ func TestReviewConfig(t *testing.T) {
 	t.Run("GetForks_empty", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		forks := gitmsg.GetForks(dir)
+		forks := gitmsg.ReadWorkspace(dir).Forks
 		if len(forks) != 0 {
 			t.Errorf("len(Forks) = %d, want 0", len(forks))
 		}
@@ -875,12 +875,12 @@ func TestReviewConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("GetForks", func(t *testing.T) {
+	t.Run("ForksOfTheValue", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		gitmsg.AddFork(dir, "https://github.com/fork1/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork2/repo")
-		forks := gitmsg.GetForks(dir)
+		forks := gitmsg.ReadWorkspace(dir).Forks
 		if len(forks) != 2 {
 			t.Errorf("len(Forks) = %d, want 2", len(forks))
 		}
@@ -893,7 +893,7 @@ func TestReviewConfig(t *testing.T) {
 		if err := gitmsg.AddFork(dir, "https://github.com/fork/repo"); err != nil {
 			t.Fatalf("AddFork() error = %v", err)
 		}
-		forks := gitmsg.GetForks(dir)
+		forks := gitmsg.ReadWorkspace(dir).Forks
 		if len(forks) != 1 {
 			t.Errorf("len(Forks) = %d, want 1", len(forks))
 		}
@@ -905,7 +905,7 @@ func TestReviewConfig(t *testing.T) {
 		SaveReviewConfig(gitmsg.ReadWorkspace(dir), ReviewConfig{Version: "0.1.0"})
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
 		gitmsg.AddFork(dir, "https://github.com/fork/repo")
-		forks := gitmsg.GetForks(dir)
+		forks := gitmsg.ReadWorkspace(dir).Forks
 		if len(forks) != 1 {
 			t.Errorf("len(Forks) = %d after duplicate add, want 1", len(forks))
 		}
@@ -920,7 +920,7 @@ func TestReviewConfig(t *testing.T) {
 		if err := gitmsg.RemoveFork(dir, "https://github.com/fork1/repo"); err != nil {
 			t.Fatalf("RemoveFork() error = %v", err)
 		}
-		forks := gitmsg.GetForks(dir)
+		forks := gitmsg.ReadWorkspace(dir).Forks
 		if len(forks) != 1 {
 			t.Errorf("len(Forks) = %d, want 1", len(forks))
 		}
@@ -1029,7 +1029,7 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 		t.Fatalf("MergePR() failed: %s", merged.Error.Message)
 	}
 	ref := protocol.ParseRef(prID)
-	atMerge, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ResolveRepoURL(dir), Hash: ref.Value}, PRStateMerged)
+	atMerge, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ReadWorkspace(dir).RepoURL, Hash: ref.Value}, PRStateMerged)
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() after the merge: %v", err)
 	}
@@ -1045,7 +1045,7 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 	if edited.Data.MergeBase == "" || edited.Data.MergeHead == "" {
 		t.Errorf("after the edit: merge-base %q, merge-head %q, want the merge record", edited.Data.MergeBase, edited.Data.MergeHead)
 	}
-	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ResolveRepoURL(dir), Hash: ref.Value}, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: gitmsg.ReadWorkspace(dir).RepoURL, Hash: ref.Value}, PRStateMerged)
 	if err != nil || info.MergeBase != edited.Data.MergeBase || info.MergeHead != edited.Data.MergeHead {
 		t.Errorf("GetStateChangeInfo() = %+v, %v, want the same merge record", info, err)
 	}

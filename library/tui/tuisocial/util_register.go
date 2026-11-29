@@ -148,28 +148,25 @@ func followIsDimmed(data any) bool {
 // Register registers all social views with the host.
 func Register(host tuicore.ViewHost) {
 	state := host.State()
-	timeline := newTimelineView(state.Workdir, state.UserEmail, state.ShowEmailOnCards)
+	timeline := newTimelineView(state.Workdir, state.ShowEmailOnCards)
 	post := newPostView(state.Workdir)
-	post.setUserEmail(state.UserEmail)
 	showEmailFn := func() bool { return state.ShowEmailOnCards }
 	search := tuiviews.NewSearchView(
 		state.Workdir,
-		makeSearchFunc(state.UserEmail, showEmailFn),
-		makeResolveItemFunc(state.UserEmail),
+		makeSearchFunc(showEmailFn),
+		makeResolveItemFunc(),
 	)
 	notifications := tuiviews.NewNotificationsView(
 		state.Workdir,
-		makeGetNotificationsFunc(state.UserEmail, showEmailFn),
+		makeGetNotificationsFunc(showEmailFn),
 		makeMarkReadFunc(),
 		makeMarkUnreadFunc(),
-		makeResolveItemFunc(state.UserEmail),
+		makeResolveItemFunc(),
 		tuiviews.WithBulkMarkFuncs(makeMarkAllReadFunc(), makeMarkAllUnreadFunc()),
 	)
 	repository := newRepositoryView(state.Workdir)
-	repository.setUserEmail(state.UserEmail)
 	listPicker := newListPickerView(state.Workdir)
 	listPosts := newListPostsView(state.Workdir)
-	listPosts.setUserEmail(state.UserEmail)
 	listPosts.setShowEmail(state.ShowEmailOnCards)
 	listRepos := newListReposView(state.Workdir)
 	history := newHistoryView(state.Workdir)
@@ -489,7 +486,7 @@ func handleTimelineLoaded(msg TimelineLoadedMsg, ctx tuicore.AppContext) (bool, 
 	if msg.Err == nil && !msg.Append {
 		if sh, ok := ctx.Host().(socialHost); ok {
 			state := ctx.Host().State()
-			items := postsToItems(msg.Posts, state.UserEmail, state.ShowEmailOnCards)
+			items := postsToItems(msg.Posts, msg.Workspace.Email, state.ShowEmailOnCards)
 			sh.SetDisplayItems(items)
 		}
 	}
@@ -501,7 +498,7 @@ func handleCommentCreated(msg commentCreatedMsg, ctx tuicore.AppContext) (bool, 
 	if sh, ok := ctx.Host().(socialHost); ok {
 		state := ctx.Host().State()
 		post := msg.Post
-		post.Display.UserEmail = state.UserEmail
+		post.Display.UserEmail = msg.Workspace.Email
 		post.Display.ShowEmail = state.ShowEmailOnCards
 		newItem := tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post)
 		items := append([]tuicore.DisplayItem{newItem}, sh.DisplayItems()...)

@@ -2,46 +2,51 @@
 package social
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
+// testNow is one time for each relative time test, so the value and the time of the item agree.
+var testNow = time.Now()
+
 func TestRelativeTimeShort_justNow(t *testing.T) {
-	got := relativeTime(time.Now(), true)
+	got := relativeTime(gitmsg.Workspace{Now: testNow}, testNow, true)
 	if got != "just now" {
-		t.Errorf("relativeTime(now) = %q, want %q", got, "just now")
+		t.Errorf("relativeTime(gitmsg.Workspace{Now: testNow}, now) = %q, want %q", got, "just now")
 	}
 }
 
 func TestRelativeTimeShort_minutes(t *testing.T) {
-	got := relativeTime(time.Now().Add(-5*time.Minute), true)
+	got := relativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-5*time.Minute), true)
 	if got != "5m ago" {
-		t.Errorf("relativeTime(-5m) = %q, want %q", got, "5m ago")
+		t.Errorf("relativeTime(gitmsg.Workspace{Now: testNow}, -5m) = %q, want %q", got, "5m ago")
 	}
 }
 
 func TestRelativeTimeShort_hours(t *testing.T) {
-	got := relativeTime(time.Now().Add(-3*time.Hour), true)
+	got := relativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-3*time.Hour), true)
 	if got != "3h ago" {
-		t.Errorf("relativeTime(-3h) = %q, want %q", got, "3h ago")
+		t.Errorf("relativeTime(gitmsg.Workspace{Now: testNow}, -3h) = %q, want %q", got, "3h ago")
 	}
 }
 
 func TestRelativeTimeShort_days(t *testing.T) {
-	got := relativeTime(time.Now().Add(-3*24*time.Hour), true)
+	got := relativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-3*24*time.Hour), true)
 	if got != "3d ago" {
-		t.Errorf("relativeTime(-3d) = %q, want %q", got, "3d ago")
+		t.Errorf("relativeTime(gitmsg.Workspace{Now: testNow}, -3d) = %q, want %q", got, "3d ago")
 	}
 }
 
 func TestRelativeTimeShort_oldDate(t *testing.T) {
 	ts := time.Date(2020, 1, 15, 0, 0, 0, 0, time.UTC)
-	got := relativeTime(ts, true)
+	got := relativeTime(gitmsg.Workspace{Now: testNow}, ts, true)
 	if got != "Jan 15, 2020" {
-		t.Errorf("relativeTime(old) = %q, want %q", got, "Jan 15, 2020")
+		t.Errorf("relativeTime(gitmsg.Workspace{Now: testNow}, old) = %q, want %q", got, "Jan 15, 2020")
 	}
 }
 
@@ -54,7 +59,7 @@ func TestFormatPost_quotes(t *testing.T) {
 			Quotes: 3,
 		},
 	}
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "3 quotes") {
 		t.Error("FormatPost should contain quote count")
 	}
@@ -77,7 +82,7 @@ func TestFormatPost(t *testing.T) {
 		},
 	}
 
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "Alice") {
 		t.Error("FormatPost should contain author name")
 	}
@@ -103,7 +108,7 @@ func TestFormatPost_edited(t *testing.T) {
 		IsEdited:  true,
 	}
 
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "(edited)") {
 		t.Error("FormatPost should show (edited) marker")
 	}
@@ -117,7 +122,7 @@ func TestFormatPost_retracted(t *testing.T) {
 		IsRetracted: true,
 	}
 
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "[retracted]") {
 		t.Error("FormatPost should show [retracted]")
 	}
@@ -134,7 +139,7 @@ func TestFormatPost_longContent(t *testing.T) {
 		Content:   long,
 	}
 
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "...") {
 		t.Error("FormatPost should truncate long content with ellipsis")
 	}
@@ -149,7 +154,7 @@ func TestFormatPost_fallbackDisplay(t *testing.T) {
 		Content:    "Test",
 	}
 
-	got := FormatPost(post)
+	got := FormatPost(gitmsg.Workspace{Now: testNow}, post)
 	if !strings.Contains(got, "https://github.com/user/repo") {
 		t.Error("FormatPost should fall back to Repository when Display.RepositoryName is empty")
 	}
@@ -164,7 +169,7 @@ func TestFormatTimeline(t *testing.T) {
 		{Author: resolve.Author{Name: "Bob"}, Timestamp: time.Now(), Content: "Second"},
 	}
 
-	got := FormatTimeline(posts)
+	got := FormatTimeline(gitmsg.Workspace{Now: testNow}, posts)
 	if !strings.Contains(got, "Alice") {
 		t.Error("FormatTimeline should contain first author")
 	}
@@ -177,9 +182,9 @@ func TestFormatTimeline(t *testing.T) {
 }
 
 func TestFormatTimeline_empty(t *testing.T) {
-	got := FormatTimeline(nil)
+	got := FormatTimeline(gitmsg.Workspace{Now: testNow}, nil)
 	if got != "No posts found." {
-		t.Errorf("FormatTimeline(nil) = %q, want %q", got, "No posts found.")
+		t.Errorf("FormatTimeline(gitmsg.Workspace{Now: testNow}, nil) = %q, want %q", got, "No posts found.")
 	}
 }
 
@@ -365,7 +370,7 @@ func TestFormatLogEntry(t *testing.T) {
 		Details:   "Created a post",
 	}
 
-	got := formatLogEntry(entry)
+	got := formatLogEntry(gitmsg.Workspace{Now: testNow}, entry)
 	if !strings.Contains(got, "abc123d") {
 		t.Error("formatLogEntry should truncate hash to 7 chars")
 	}
@@ -378,9 +383,9 @@ func TestFormatLogEntry(t *testing.T) {
 }
 
 func TestFormatLogs_empty(t *testing.T) {
-	got := FormatLogs(nil)
+	got := FormatLogs(gitmsg.Workspace{Now: testNow}, nil)
 	if got != "No activity found." {
-		t.Errorf("FormatLogs(nil) = %q", got)
+		t.Errorf("FormatLogs(gitmsg.Workspace{Now: testNow}, nil) = %q", got)
 	}
 }
 
@@ -390,9 +395,22 @@ func TestFormatLogs(t *testing.T) {
 		{Hash: "def456abc123", Timestamp: time.Now(), Author: resolve.Author{Name: "Bob"}, Type: logTypeComment, Details: "Comment 1"},
 	}
 
-	got := FormatLogs(entries)
+	got := FormatLogs(gitmsg.Workspace{Now: testNow}, entries)
 	lines := strings.Split(got, "\n")
 	if len(lines) != 2 {
 		t.Errorf("FormatLogs should produce 2 lines, got %d", len(lines))
+	}
+}
+
+// TestPostJSON_keepsTheDisplayKeys checks that the --json output of a post keeps the keys UserEmail and Workdir of its display, as main gives them.
+func TestPostJSON_keepsTheDisplayKeys(t *testing.T) {
+	data, err := json.Marshal(Post{})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	for _, key := range []string{`"UserEmail":""`, `"Workdir":""`} {
+		if !strings.Contains(string(data), key) {
+			t.Errorf("JSON of a post = %s, want the display key %s", data, key)
+		}
 	}
 }

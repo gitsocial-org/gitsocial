@@ -37,7 +37,7 @@ func notifTypeCounts(ns []notifications.Notification) map[string]int {
 // TestGetNotifications_everySource asserts one notification from each of the fork, assigned and state-change sources.
 func TestGetNotifications_everySource(t *testing.T) {
 	workdir := initWorkspace(t)
-	me := git.GetUserEmail(workdir)
+	me := gitmsg.ReadWorkspace(workdir).Email
 	if me == "" {
 		t.Fatal("the workspace has no committer email")
 	}
@@ -45,7 +45,7 @@ func TestGetNotifications_everySource(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 
 	newIssue(t, fork, "Filed from the fork", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ResolveRepoURL(fork)); err != nil {
+	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
@@ -78,7 +78,7 @@ func TestGetNotifications_everySource(t *testing.T) {
 // TestGetNotifications_unreadOnly asserts a read notification leaves the unread filter and the count.
 func TestGetNotifications_unreadOnly(t *testing.T) {
 	workdir := initWorkspace(t)
-	me := git.GetUserEmail(workdir)
+	me := gitmsg.ReadWorkspace(workdir).Email
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
@@ -90,7 +90,7 @@ func TestGetNotifications_unreadOnly(t *testing.T) {
 	if len(notifs) != 1 {
 		t.Fatalf("GetNotifications(unread) = %d notifications, want 1", len(notifs))
 	}
-	if err := notifications.MarkAsRead(notifs[0].RepoURL, notifs[0].Hash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, notifs[0].RepoURL, notifs[0].Hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
@@ -217,10 +217,10 @@ func TestIssueStateChange_actionOnly(t *testing.T) {
 // TestGetNotifications_assignedForkIssueIsOneEvent checks that an issue of a fork that is assigned to the user is one issue-assigned notification in the feed.
 func TestGetNotifications_assignedForkIssueIsOneEvent(t *testing.T) {
 	workdir := initWorkspace(t)
-	me := git.GetUserEmail(workdir)
+	me := gitmsg.ReadWorkspace(workdir).Email
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	newIssue(t, fork, "Filed from the fork for me", CreateIssueOptions{Assignees: []string{me}})
-	if err := gitmsg.AddFork(workdir, gitmsg.ResolveRepoURL(fork)); err != nil {
+	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	raw, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
@@ -242,7 +242,7 @@ func TestGetNotifications_assignedForkIssueIsOneEvent(t *testing.T) {
 // TestGetNotifications_assignActionAddsNothing checks that an edit that assigns an issue has the assigned action and gives only the one issue-assigned notification.
 func TestGetNotifications_assignActionAddsNothing(t *testing.T) {
 	workdir := initWorkspace(t)
-	me := git.GetUserEmail(workdir)
+	me := gitmsg.ReadWorkspace(workdir).Email
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	issue := newIssue(t, other, "Assigned later", CreateIssueOptions{})
 	assignees := []string{me}
@@ -274,11 +274,11 @@ func unreadOf(p notifications.Provider, workdir string) (int, error) {
 
 func TestNotificationText_fields(t *testing.T) {
 	workdir := initWorkspace(t)
-	me := git.GetUserEmail(workdir)
+	me := gitmsg.ReadWorkspace(workdir).Email
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	newIssue(t, fork, "Filed from the fork", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ResolveRepoURL(fork)); err != nil {
+	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	newIssue(t, other, "Still open", CreateIssueOptions{Assignees: []string{me}})

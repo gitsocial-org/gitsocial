@@ -59,10 +59,11 @@ type issueForm struct {
 
 // newIssueForm creates a new issue form based on the current framework.
 func newIssueForm(workdir string) *issueForm {
-	pmConfig := pm.GetPMConfig(gitmsg.ReadWorkspace(workdir))
+	ws := gitmsg.ReadWorkspace(workdir)
+	pmConfig := pm.GetPMConfig(ws)
 	fw := pm.GetFramework(pmConfig.Framework)
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 
 	var milestones []pm.Milestone
 	if res := pm.GetMilestones(repoURL, "", []string{"open"}, "", 100); res.Success {
@@ -80,7 +81,7 @@ func newIssueForm(workdir string) *issueForm {
 	}
 
 	var issues []pm.Issue
-	if res := pm.GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), []string{"open"}, "", 200); res.Success {
+	if res := pm.GetIssuesWithForks(ws, []string{"open"}, "", 200); res.Success {
 		issues = res.Data
 	}
 
@@ -99,7 +100,8 @@ func newIssueForm(workdir string) *issueForm {
 
 // newIssueEditForm creates an edit form pre-populated with issue data.
 func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
-	pmConfig := pm.GetPMConfig(gitmsg.ReadWorkspace(workdir))
+	ws := gitmsg.ReadWorkspace(workdir)
+	pmConfig := pm.GetPMConfig(ws)
 	fw := pm.GetFramework(pmConfig.Framework)
 
 	// Split labels: structured scopes (status/priority/kind) feed dedicated
@@ -119,7 +121,7 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 		}
 	}
 
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := ws.RepoURL
 
 	// Resolve milestone/sprint refs as single-element slices for TagField
 	var milestone []string
@@ -147,7 +149,7 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	}
 
 	var issues []pm.Issue
-	if res := pm.GetIssuesWithForks(gitmsg.ReadWorkspace(workdir), []string{"open"}, "", 200); res.Success {
+	if res := pm.GetIssuesWithForks(ws, []string{"open"}, "", 200); res.Success {
 		issues = res.Data
 	}
 

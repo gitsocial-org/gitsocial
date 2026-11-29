@@ -33,8 +33,6 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 		opts = &FetchOptions{}
 	}
 
-	gitRoot := workspaceRoot(ws)
-
 	result := GetLists(ws)
 	if !result.Success {
 		return ws, failureWithDetails[fetch.Stats](result.Error.Code, result.Error.Message, result.Error.Details)
@@ -46,7 +44,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 			continue
 		}
 
-		syncListToCache(ws, gitRoot, list)
+		syncListToCache(ws, list)
 
 		for _, repoRef := range list.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
@@ -83,12 +81,12 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 }
 
 // CacheExternalRepoLists fetches and caches lists defined by an external repository.
-func CacheExternalRepoLists(cacheDir, repoURL, branch string) {
+func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir, repoURL, branch string) {
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, "", branch, nil)
 	if err != nil {
 		return
 	}
-	storeExternalRepoLists(storageDir, repoURL, time.Now())
+	storeExternalRepoLists(storageDir, repoURL, ws.Now)
 }
 
 // Processors returns the commit processors for the social extension.
@@ -139,16 +137,8 @@ func parseSocialRefField(fieldValue, repoURL, branch string) protocol.ResolvedRe
 	return protocol.ResolvedRef{RepoURL: parsed.Repository, Hash: parsed.Value, Branch: cmp.Or(parsed.Branch, branch)}
 }
 
-// workspaceRoot returns the git root of the workspace, or its directory when git gives none.
-func workspaceRoot(ws gitmsg.Workspace) string {
-	if gitRoot, err := git.GetRootDir(ws.Dir); err == nil && gitRoot != "" {
-		return gitRoot
-	}
-	return ws.Dir
-}
-
-// syncListToCache persists a list and its repositories to the cache database, keyed by gitRoot.
-func syncListToCache(ws gitmsg.Workspace, gitRoot string, list List) {
+// syncListToCache persists a list and its repositories to the cache database, keyed by the git root.
+func syncListToCache(ws gitmsg.Workspace, list List) {
 	repos := make([]cache.ListRepository, 0, len(list.Repositories))
 	for _, repoRef := range list.Repositories {
 		id := protocol.ParseRepositoryID(repoRef)
@@ -166,7 +156,7 @@ func syncListToCache(ws gitmsg.Workspace, gitRoot string, list List) {
 		Version:      list.Version,
 		CreatedAt:    ws.Now,
 		UpdatedAt:    ws.Now,
-		Workdir:      gitRoot,
+		Workdir:      ws.Root,
 		Repositories: repos,
 	}); err != nil {
 		log.Warn("insert list to cache failed", "list", list.ID, "error", err)

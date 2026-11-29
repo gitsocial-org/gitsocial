@@ -676,11 +676,11 @@ func siteMDSlug(s string) string {
 	return siteMDSlugSpaceRE.ReplaceAllString(s, "-")
 }
 
-// siteMDJoinPath resolves a relative path against the document's directory, honoring ./, ../ and a leading /, as the reader's joinPath does.
-func siteMDJoinPath(dir, rel string) string {
+// siteMDJoinPath resolves a relative path against treeDir, the directory of the document in the tree, honoring ./, ../ and a leading /, as the reader's joinPath does.
+func siteMDJoinPath(treeDir, rel string) string {
 	rel = strings.TrimPrefix(rel, "./")
 	var parts []string
-	for _, seg := range strings.Split(dir, "/") {
+	for _, seg := range strings.Split(treeDir, "/") {
 		if seg != "" {
 			parts = append(parts, seg)
 		}

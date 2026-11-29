@@ -192,8 +192,8 @@ func TestBackfillReposListsWorkspaceThenForks(t *testing.T) {
 	}
 	workdir := testutil.CopyRepo(t, template)
 
-	if repos := backfillRepos(gitmsg.ReadWorkspace(workdir)); len(repos) != 1 || repos[0] != gitmsg.ResolveRepoURL(workdir) {
-		t.Fatalf("backfillRepos without forks = %v, want just the workspace URL %q", repos, gitmsg.ResolveRepoURL(workdir))
+	if repos := backfillRepos(gitmsg.ReadWorkspace(workdir)); len(repos) != 1 || repos[0] != gitmsg.ReadWorkspace(workdir).RepoURL {
+		t.Fatalf("backfillRepos without forks = %v, want just the workspace URL %q", repos, gitmsg.ReadWorkspace(workdir).RepoURL)
 	}
 	for _, fork := range []string{"https://example.com/a/fork", "https://example.com/b/fork"} {
 		if err := gitmsg.AddFork(workdir, fork); err != nil {
@@ -204,8 +204,8 @@ func TestBackfillReposListsWorkspaceThenForks(t *testing.T) {
 	if len(repos) != 3 {
 		t.Fatalf("backfillRepos = %v, want the workspace plus 2 forks", repos)
 	}
-	if repos[0] != gitmsg.ResolveRepoURL(workdir) {
-		t.Errorf("backfillRepos[0] = %q, want the workspace URL %q", repos[0], gitmsg.ResolveRepoURL(workdir))
+	if repos[0] != gitmsg.ReadWorkspace(workdir).RepoURL {
+		t.Errorf("backfillRepos[0] = %q, want the workspace URL %q", repos[0], gitmsg.ReadWorkspace(workdir).RepoURL)
 	}
 	found := map[string]bool{repos[1]: true, repos[2]: true}
 	for _, fork := range []string{"https://example.com/a/fork", "https://example.com/b/fork"} {
@@ -270,7 +270,7 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 
 	Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), FetchOptions{})
 
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	for _, item := range items {
 		if n := rowCountForRepo(t, item.table, workspaceURL, hashes[item.ext]); n != 1 {
 			t.Errorf("Fetch wrote %d %s rows for the workspace %s item, want 1", n, item.table, item.ext)
@@ -318,7 +318,7 @@ func TestFetch_forkThatTheFetchBrings(t *testing.T) {
 	alice := cloneAs(t, origin, "alice")
 	carol := cloneAs(t, origin, "carol")
 	bob := cloneAs(t, forkOrigin, "bob")
-	upstreamURL, forkURL := gitmsg.ResolveRepoURL(alice), gitmsg.ResolveRepoURL(bob)
+	upstreamURL, forkURL := gitmsg.ReadWorkspace(alice).RepoURL, gitmsg.ReadWorkspace(bob).RepoURL
 	if _, err := git.ExecGit(bob, []string{"checkout", "-b", "feature"}); err != nil {
 		t.Fatalf("checkout feature: %v", err)
 	}

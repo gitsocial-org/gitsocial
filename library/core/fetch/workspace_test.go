@@ -89,7 +89,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 	middle := datedCommit(t, dir, "middle", now.AddDate(0, 0, -20))
 	datedCommit(t, dir, "newest cached", now)
 
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	var walked []string
 	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
 		for _, c := range commits {
@@ -153,7 +153,7 @@ func TestSyncWindow_itemInsertDoesNotStarve(t *testing.T) {
 	git.ExecGit(dir, []string{"config", "user.name", "T"})
 	now := time.Now()
 	datedCommit(t, dir, "base", now.Add(-time.Hour))
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
@@ -193,7 +193,7 @@ func syncTestRepo(t *testing.T) (dir, repoURL string) {
 	git.ExecGit(dir, []string{"config", "user.email", "t@t.com"})
 	git.ExecGit(dir, []string{"config", "user.name", "T"})
 	datedCommit(t, dir, "base", time.Now().Add(-time.Hour))
-	repoURL = gitmsg.ResolveRepoURL(dir)
+	repoURL = gitmsg.ReadWorkspace(dir).RepoURL
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
@@ -448,13 +448,13 @@ func TestWorkspaceSync_rebuildEqualsIncremental(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	compare := func(step string) {
 		t.Helper()
 		syncLocal(t, dir)
 		rebuilt := testutil.CopyRepo(t, dir)
 		syncLocal(t, rebuilt)
-		got, want := liveRows(t, repoURL), liveRows(t, gitmsg.ResolveRepoURL(rebuilt))
+		got, want := liveRows(t, repoURL), liveRows(t, gitmsg.ReadWorkspace(rebuilt).RepoURL)
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: live rows\n  %v\na rebuild has\n  %v", step, got, want)
 		}
@@ -488,7 +488,7 @@ func TestWorkspaceSync_mergeMovesHome(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	mustGit(t, dir, "checkout", "-q", "-b", "feature/x")
 	commit := datedCommit(t, dir, "on the feature", time.Now())
 	syncLocal(t, dir)
@@ -513,7 +513,7 @@ func TestWorkspaceSync_contentBranchHome(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	mustGit(t, dir, "checkout", "-q", "-b", "gitmsg/pm")
 	item := datedCommit(t, dir, "an issue", time.Now())
 	mustGit(t, dir, "checkout", "-q", "main")
@@ -548,7 +548,7 @@ func TestWorkspaceSync_otherRemoteAddsNothing(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	other := t.TempDir()
 	mustGit(t, other, "init", "-q", "--bare")
 	mustGit(t, dir, "remote", "add", "aaa", other)
@@ -570,7 +570,7 @@ func TestHomeBranch_precedence(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	datedCommit(t, dir, "second", time.Now())
 	datedCommit(t, dir, "third", time.Now())
 	mustGit(t, dir, "checkout", "-q", "-b", "aaa", "HEAD~1")
@@ -602,7 +602,7 @@ func TestHomeBranch_stackAncestorFirst(t *testing.T) {
 		t.Run(lower, func(t *testing.T) {
 			testutil.OpenTempCache(t, sharedCacheDir)
 			dir := initWorkspace(t)
-			repoURL := gitmsg.ResolveRepoURL(dir)
+			repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 			mustGit(t, dir, "checkout", "-q", "-b", lower)
 			first := datedCommit(t, dir, "lower one", time.Now())
 			second := datedCommit(t, dir, "lower two", time.Now())
@@ -653,7 +653,7 @@ func TestWorkspaceSync_skipsStateRefs(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	tree := mustGit(t, dir, "rev-parse", "HEAD^{tree}")
 	stateRefs := []string{"refs/gitmsg/social/config", "refs/gitmsg/review/merged/0123456789ab", "refs/gitsocial/tracking/origin/gitmsg/social/config", "refs/tags/v1"}
 	hidden := make([]string, 0, len(stateRefs))
@@ -680,7 +680,7 @@ func TestWorkspaceSync_selfHeals(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := initWorkspace(t)
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	mustGit(t, dir, "checkout", "-q", "-b", "gitmsg/pm")
 	item := datedCommit(t, dir, "an issue", time.Now())
 	mustGit(t, dir, "checkout", "-q", "main")
@@ -719,7 +719,7 @@ func TestWorkspaceSync_failedListingKeepsRows(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir := t.TempDir()
-	repoURL := gitmsg.ResolveRepoURL(dir)
+	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: "abcabcabcabc", RepoURL: repoURL, Branch: "main",
 		AuthorName: "T", AuthorEmail: "t@t.com", Message: "cached before", Timestamp: time.Now(),

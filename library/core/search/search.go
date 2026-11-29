@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -55,25 +54,18 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		params.Labels = parsed.Labels
 	}
 
-	gitRoot, err := git.GetRootDir(ws.Dir)
-	if err != nil {
-		gitRoot = ws.Dir
-	}
+	listIDs, _ := cache.GetListIDs(ws.Root)
 
-	listIDs, _ := cache.GetListIDs(gitRoot)
-
-	q := searchQuery{
-		ws: gitmsg.Workspace{RepoURL: ws.RepoURL},
-	}
+	q := searchQuery{ws: ws, ownRepo: true}
 
 	// Apply scope
 	switch {
 	case params.Scope == "" || params.Scope == "timeline":
 		q.ListIDs = listIDs
-		q.ws.Forks = ws.Forks
+		q.forkRepos = true
 	case strings.HasPrefix(params.Scope, "list:"):
 		q.ListID = strings.TrimPrefix(params.Scope, "list:")
-		q.ws.RepoURL = ""
+		q.ownRepo = false
 	case strings.HasPrefix(params.Scope, "repository:"):
 		repoURL := strings.TrimPrefix(params.Scope, "repository:")
 		if repoURL == "my" || repoURL == "workspace" {
@@ -81,11 +73,11 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		} else {
 			q.RepoURL = repoURL
 		}
-		q.ws.RepoURL = ""
+		q.ownRepo = false
 	case strings.HasPrefix(params.Scope, "repos:"):
 		urls := strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",")
 		q.RepoURLs = urls
-		q.ws.RepoURL = ""
+		q.ownRepo = false
 		q.ListIDs = nil
 	}
 
@@ -93,7 +85,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	if parsed.List != "" && len(q.RepoURLs) == 0 {
 		q.ListID = resolveListID(parsed.List)
 		q.ListIDs = nil
-		q.ws.RepoURL = ""
+		q.ownRepo = false
 	}
 
 	// Apply repo filter (from param or parsed) — overrides timeline scope
@@ -104,7 +96,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 			q.RepoURL = params.Repo
 		}
 		q.ListIDs = nil
-		q.ws.RepoURL = ""
+		q.ownRepo = false
 	}
 	// Type inference: extension-specific filters imply their type
 	if params.Type == "" {
@@ -162,6 +154,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	// When SQL LIMIT is active, get the true total count for pagination
 	var trueTotal int
 	if q.SQLLimit > 0 {
+		var err error
 		trueTotal, err = queryCount(q)
 		if err != nil {
 			return Result{}, fmt.Errorf("count results: %w", err)

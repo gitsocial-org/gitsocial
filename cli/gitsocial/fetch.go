@@ -52,7 +52,7 @@ For extension-specific options, use the extension's fetch command directly:
 			if len(args) == 1 {
 				repoURL := args[0]
 				// A fetch of one repository changes no field of the value, so the delivery reads the same one.
-				ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+				ws := cfg.Workspace
 				result := client.FetchRepository(ws, cfg.CacheDir, repoURL, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
@@ -168,7 +168,7 @@ func resolveWorkspaceMode(cmd *cobra.Command, ws gitmsg.Workspace, jsonOutput, a
 
 // runFullFetch fetches the subscribed repos, the registered forks and the workspace, and returns the workspace value after the state refs.
 func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, assumeYes, allBranches bool) (gitmsg.Workspace, fetch.Result, fetch.Stats) {
-	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+	ws := cfg.Workspace
 	opts.FetchAllBranches = resolveWorkspaceMode(cmd, ws, cfg.JSONOutput, assumeYes, allBranches)
 	return client.Fetch(ws, cfg.CacheDir, opts)
 }

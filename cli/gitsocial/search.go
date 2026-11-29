@@ -135,7 +135,7 @@ Examples:
 
 			// Tier scoping is memo-specific; resolve to a `repos:<csv>` scope
 			// so core/search stays generic. Only meaningful for --type memo.
-			ws := gitmsg.ReadWorkspace(cfg.WorkDir)
+			ws := cfg.Workspace
 			if tier != "" {
 				if !strings.EqualFold(typeFilter, "memo") {
 					PrintError(cmd, "--tier is only valid with --type memo")
@@ -188,7 +188,7 @@ Examples:
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result)
 			} else {
-				printWithPager(cmd, search.FormatResult(result))
+				printWithPager(cmd, search.FormatResult(ws, result))
 			}
 			return nil
 		},

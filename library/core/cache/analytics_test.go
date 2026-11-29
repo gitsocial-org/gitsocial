@@ -305,7 +305,7 @@ func TestGetAnalytics_withReleaseData(t *testing.T) {
 
 func TestGetNetworkAnalytics_dbNotOpen(t *testing.T) {
 	Reset()
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na == nil {
 		t.Fatal("GetNetworkAnalytics() returned nil")
 	}
@@ -314,7 +314,7 @@ func TestGetNetworkAnalytics_dbNotOpen(t *testing.T) {
 func TestGetNetworkAnalytics_empty(t *testing.T) {
 	setupTestDBWithAllSchemas(t)
 
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na == nil {
 		t.Fatal("GetNetworkAnalytics() returned nil")
 	}
@@ -334,7 +334,7 @@ func TestGetNetworkAnalytics_withData(t *testing.T) {
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
 	AddRepositoryToList("list-1", repoURL, "main")
 
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na == nil {
 		t.Fatal("GetNetworkAnalytics() returned nil")
 	}
@@ -361,7 +361,7 @@ func TestGetNetworkAnalytics_withSocialData(t *testing.T) {
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
 	AddRepositoryToList("list-1", repoURL, "main")
 
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Social == nil {
 		t.Fatal("Social should not be nil")
 	}
@@ -385,7 +385,7 @@ func TestGetNetworkAnalytics_withPMData(t *testing.T) {
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
 	AddRepositoryToList("list-1", repoURL, "main")
 
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.PM == nil {
 		t.Fatal("PM should not be nil")
 	}
@@ -409,7 +409,7 @@ func TestGetNetworkAnalytics_withReleaseData(t *testing.T) {
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
 	AddRepositoryToList("list-1", repoURL, "main")
 
-	na := GetNetworkAnalytics("/tmp/test")
+	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Release == nil {
 		t.Fatal("Release should not be nil")
 	}
@@ -674,7 +674,7 @@ func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
 	}
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
 	AddRepositoryToList("list-1", repoURL, "main")
-	if na := GetNetworkAnalytics("/tmp/test"); na.Review == nil || na.Review.TotalOpen != 1 {
+	if na := GetNetworkAnalytics("/tmp/test", time.Now()); na.Review == nil || na.Review.TotalOpen != 1 {
 		t.Errorf("network review = %+v, want 1 open", na.Review)
 	}
 }

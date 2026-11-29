@@ -80,11 +80,11 @@ func workspaceAvatarStore(ws gitmsg.Workspace, cacheDir string) string {
 }
 
 // ListAvatarStore lists the avatar keys the store holds a file for; an absent store is empty.
-func ListAvatarStore(dir string) ([]string, error) {
-	if dir == "" {
+func ListAvatarStore(storeDir string) ([]string, error) {
+	if storeDir == "" {
 		return nil, nil
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := os.ReadDir(storeDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -126,8 +126,8 @@ func PutAvatar(client *objstore.Client, prefix, key string, data []byte, content
 }
 
 // syncAvatarStore uploads each store picture the manifest lacks, then writes the manifest with the union; an empty store reads no bucket key.
-func syncAvatarStore(client *objstore.Client, prefix, dir string, progress objstore.Progress) error {
-	stored, err := ListAvatarStore(dir)
+func syncAvatarStore(client *objstore.Client, prefix, storeDir string, progress objstore.Progress) error {
+	stored, err := ListAvatarStore(storeDir)
 	if err != nil || len(stored) == 0 {
 		return err
 	}
@@ -140,7 +140,7 @@ func syncAvatarStore(client *objstore.Client, prefix, dir string, progress objst
 		if listed[key] {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, key))
+		raw, err := os.ReadFile(filepath.Join(storeDir, key))
 		if err != nil {
 			return fmt.Errorf("read avatar store: %w", err)
 		}

@@ -207,7 +207,7 @@ func activityAssignPost() social.Post {
 
 // TestActivityRow_timelineTarget checks that the activity row of an assign opens what the timeline row opens: the issue, not the edit commit.
 func TestActivityRow_timelineTarget(t *testing.T) {
-	result, err := makeGetNotificationsFunc("", func() bool { return false })(activityRowWorkdir, false)
+	result, err := makeGetNotificationsFunc(func() bool { return false })(activityRowWorkdir, false)
 	if err != nil || len(result.Items) != 1 {
 		t.Fatalf("notifications = %+v, %v, want the one activity row", result.Items, err)
 	}

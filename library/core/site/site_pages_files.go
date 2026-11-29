@@ -247,15 +247,15 @@ func siteFileWalk(src *objstore.LocalCommitSource, tip string) (files []siteFile
 	if !ok {
 		return nil, false
 	}
-	var walk func(rows []siteTreeRow, dir string)
-	walk = func(rows []siteTreeRow, dir string) {
+	var walk func(rows []siteTreeRow, treeDir string)
+	walk = func(rows []siteTreeRow, treeDir string) {
 		for _, row := range rows {
 			if strings.HasPrefix(row.Name, ".") {
 				continue
 			}
 			p := row.Name
-			if dir != "" {
-				p = dir + "/" + row.Name
+			if treeDir != "" {
+				p = treeDir + "/" + row.Name
 			}
 			switch row.Mode {
 			case siteTreeDirMode:

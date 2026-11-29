@@ -185,7 +185,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		if msg.Err == nil {
 			v.ws, v.userEmail, v.workspaceURL = msg.Workspace, msg.Workspace.Email, msg.Workspace.RepoURL
 			v.issue = msg.Issue
-			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && pm.IsRegisteredFork(v.ws, v.issue.Repository)
+			v.adoptable = v.issue != nil && v.issue.Repository != v.workspaceURL && gitmsg.IsWorkspaceOrFork(v.ws, v.issue.Repository)
 			v.milestone = msg.Milestone
 			v.sprint = msg.Sprint
 			v.parent = msg.Parent
@@ -282,7 +282,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				if v.issue != nil && v.issue.State == pm.StateOpen {
 					// A registered fork's issue is adopted by the close; any other repository's gets a proposal.
 					foreign := v.issue.Repository != v.workspaceURL
-					proposed := foreign && !pm.IsRegisteredFork(v.ws, v.issue.Repository)
+					proposed := foreign && !gitmsg.IsWorkspaceOrFork(v.ws, v.issue.Repository)
 					prompt := "Close this issue?"
 					if proposed {
 						prompt = "Propose closing this issue on " + protocol.GetDisplayName(v.issue.Repository) + "?"

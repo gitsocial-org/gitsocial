@@ -161,9 +161,10 @@ func (v *configView) selectFramework() tea.Cmd {
 		return nil // No change
 	}
 	return func() tea.Msg {
-		config := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir))
+		ws := gitmsg.ReadWorkspace(v.workdir)
+		config := pm.GetPMConfig(ws)
 		config.Framework = selected
-		if err := pm.SavePMConfig(gitmsg.ReadWorkspace(v.workdir), config); err != nil {
+		if err := pm.SavePMConfig(ws, config); err != nil {
 			return pmConfigSavedMsg{Err: err.Error()}
 		}
 		return pmConfigSavedMsg{Framework: selected}

@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -19,21 +18,20 @@ import (
 // memoDetailView displays a single memo plus its comments, mirroring the post
 // detail layout so navigation, search, and key handling stay consistent.
 type memoDetailView struct {
-	workdir      string
-	workspaceURL string
-	userEmail    string
-	width        int
-	height       int
-	loaded       bool
-	memo         *memo.Memo
-	comments     []social.Post
-	showEmail    bool
-	showRaw      bool
-	confirm      tuicore.ConfirmDialog
-	promote      tuicore.ChoiceDialog
-	sectionList  *tuicore.SectionList
-	sourceIndex  int
-	sourceTotal  int
+	workdir     string
+	ws          gitmsg.Workspace // the value of the last load
+	width       int
+	height      int
+	loaded      bool
+	memo        *memo.Memo
+	comments    []social.Post
+	showEmail   bool
+	showRaw     bool
+	confirm     tuicore.ConfirmDialog
+	promote     tuicore.ChoiceDialog
+	sectionList *tuicore.SectionList
+	sourceIndex int
+	sourceTotal int
 }
 
 // ShowRawView toggles between rendered body and the full commit message.
@@ -46,10 +44,8 @@ func (v *memoDetailView) ShowRawView() tea.Cmd {
 // newMemoDetailView creates a new memo detail view.
 func newMemoDetailView(workdir string) *memoDetailView {
 	return &memoDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -73,7 +69,7 @@ func (v *memoDetailView) Title() string {
 	if m.Tier != "" {
 		title += " · [" + string(m.Tier) + "]"
 	}
-	isWorkspace := v.workspaceURL != "" && m.Repository == v.workspaceURL
+	isWorkspace := v.ws.RepoURL != "" && m.Repository == v.ws.RepoURL
 	if ref := tuicore.BuildRef(m.ID, m.Repository, m.Branch, isWorkspace); ref != "" {
 		title += " · " + ref
 	}
@@ -98,7 +94,6 @@ func (v *memoDetailView) SetSize(w, h int) {
 // Activate (re)loads the memo and its comments for the current route.
 func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.showEmail = state.ShowEmailOnCards
-	v.workspaceURL = gitmsg.ResolveRepoURL(v.workdir)
 	v.loaded = false
 	v.memo = nil
 	v.comments = nil
@@ -113,19 +108,19 @@ func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 	if id == "" {
 		return nil
 	}
-	workspaceURL := v.workspaceURL
 	workdir := v.workdir
 	return func() tea.Msg {
-		res := memo.GetSingleMemo(gitmsg.Workspace{RepoURL: workspaceURL}, id, memo.ListInherits(gitmsg.ReadWorkspace(workdir)))
+		ws := gitmsg.ReadWorkspace(workdir)
+		res := memo.GetSingleMemo(ws, id, memo.ListInherits(ws))
 		if !res.Success {
 			return memoDetailLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
 		m := res.Data
 		var comments []social.Post
-		if c := memo.GetMemoComments(gitmsg.Workspace{RepoURL: workspaceURL}, m.ID); c.Success {
+		if c := memo.GetMemoComments(ws, m.ID); c.Success {
 			comments = c.Data
 		}
-		return memoDetailLoadedMsg{memo: &m, comments: comments}
+		return memoDetailLoadedMsg{ws: ws, memo: &m, comments: comments}
 	}
 }
 
@@ -143,6 +138,7 @@ func (v *memoDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(msg.err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
+		v.ws = msg.ws
 		v.memo = msg.memo
 		v.comments = msg.comments
 		v.buildSections()
@@ -302,7 +298,7 @@ func (v *memoDetailView) buildSections() {
 			}
 			items = append(items, tuicore.SectionItem{
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-					lines := tuisocial.RenderCommentCard(c, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
+					lines := tuisocial.RenderCommentCard(c, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
 						lines = append(lines, "", tuicore.RenderItemSeparator(width, nextDepth), "")
 					}
@@ -310,7 +306,7 @@ func (v *memoDetailView) buildSections() {
 				},
 				SearchText: func() string { return c.Content },
 				Links: func() []tuicore.CardLink {
-					card := tuisocial.PostToCardWithOptions(c, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.userEmail, ShowEmail: v.showEmail})
+					card := tuisocial.PostToCardWithOptions(c, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.ws.Email, ShowEmail: v.showEmail})
 					return card.AllLinks()
 				},
 				OnActivate: func() tea.Cmd {
@@ -453,6 +449,7 @@ func (v *memoDetailView) doRetract() tea.Cmd {
 }
 
 type memoDetailLoadedMsg struct {
+	ws       gitmsg.Workspace
 	memo     *memo.Memo
 	comments []social.Post
 	err      error

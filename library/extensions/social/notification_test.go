@@ -62,7 +62,7 @@ func TestSortNotificationsByTime_unsorted(t *testing.T) {
 
 func TestMarkAsRead_viaCoreNotifications(t *testing.T) {
 	setupTestDB(t)
-	if err := notifications.MarkAsRead("https://github.com/a/b", "abc123"); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/a/b", "abc123"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -81,7 +81,7 @@ func TestMarkAsRead_viaCoreNotifications(t *testing.T) {
 
 func TestMarkAsUnread_viaCoreNotifications(t *testing.T) {
 	setupTestDB(t)
-	notifications.MarkAsRead("https://github.com/a/b", "abc123")
+	notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/a/b", "abc123")
 	if err := notifications.MarkAsUnread("https://github.com/a/b", "abc123"); err != nil {
 		t.Fatalf("MarkAsUnread() error = %v", err)
 	}
@@ -98,8 +98,8 @@ func TestMarkAsUnread_viaCoreNotifications(t *testing.T) {
 
 func TestMarkAsRead_idempotent_viaCoreNotifications(t *testing.T) {
 	setupTestDB(t)
-	notifications.MarkAsRead("https://github.com/a/b", "abc123")
-	if err := notifications.MarkAsRead("https://github.com/a/b", "abc123"); err != nil {
+	notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/a/b", "abc123")
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, "https://github.com/a/b", "abc123"); err != nil {
 		t.Fatalf("second MarkAsRead() error = %v", err)
 	}
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -160,7 +160,7 @@ func TestGetFollowNotifications_unreadOnly(t *testing.T) {
 	followerURL := "https://github.com/fol-unread/repo"
 	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: ""}, "list1", time.Now())
 	// Mark as read
-	_ = notifications.MarkAsRead(followerURL, "follow")
+	_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, followerURL, "follow")
 	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestFollow_markByKey(t *testing.T) {
 		sort.Strings(repos)
 		return repos
 	}
-	if err := notifications.MarkAsRead(first, "follow"); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, first, "follow"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if got := unreadRepos(); len(got) != 1 || got[0] != second {
@@ -224,8 +224,8 @@ func TestGetFollowNotifications_noAuthor(t *testing.T) {
 // TestUserThreads_movedOriginal pins invariant 6: a comment under the new branch of a thread the user joined under the old one notifies the user.
 func TestUserThreads_movedOriginal(t *testing.T) {
 	workdir := initWorkspace(t)
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
-	userEmail := git.GetUserEmail(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
+	userEmail := gitmsg.ReadWorkspace(workdir).Email
 	followed := "https://github.com/moved/followed"
 	other := "https://github.com/moved/other"
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -277,11 +277,11 @@ func TestUserThreads_movedOriginal(t *testing.T) {
 // TestNotifications_excludesStaleComment pins invariant 3: a stale comment on a workspace post does not notify and does not count.
 func TestNotifications_excludesStaleComment(t *testing.T) {
 	workdir := initWorkspace(t)
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const other, post, comment = "https://github.com/stale/other", "57a1e0000001", "57a1e0000002"
 	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
 	if err := cache.InsertCommits([]cache.Commit{
-		{Hash: post, RepoURL: workspaceURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: git.GetUserEmail(workdir), Message: "Mine", Timestamp: at},
+		{Hash: post, RepoURL: workspaceURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: gitmsg.ReadWorkspace(workdir).Email, Message: "Mine", Timestamp: at},
 		{Hash: comment, RepoURL: other, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@test.com", Message: "Theirs", Timestamp: at.Add(time.Hour)},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -315,12 +315,12 @@ func unreadOf(p notifications.Provider, workdir string) (int, error) {
 
 func TestNotificationText_fields(t *testing.T) {
 	workdir := initWorkspace(t)
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const other, follower = "https://github.com/text/other", "https://github.com/text/follower"
 	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
 	texts := []string{"Looks good\n\nMore", "", "Read this first", "An answer"}
 	commits := make([]cache.Commit, 0, 1+len(texts))
-	commits = append(commits, cache.Commit{Hash: "7e0000000001", RepoURL: workspaceURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: git.GetUserEmail(workdir), Message: "Release notes for v1.2\n\nThe body", Timestamp: at})
+	commits = append(commits, cache.Commit{Hash: "7e0000000001", RepoURL: workspaceURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: gitmsg.ReadWorkspace(workdir).Email, Message: "Release notes for v1.2\n\nThe body", Timestamp: at})
 	for i, text := range texts {
 		commits = append(commits, cache.Commit{Hash: fmt.Sprintf("7e000000001%d", i), RepoURL: other, Branch: "gitmsg/social", AuthorName: "Bob", AuthorEmail: "bob@test.com", Message: text, Timestamp: at.Add(time.Duration(i+1) * time.Hour)})
 	}
@@ -372,7 +372,7 @@ func TestGetNotifications_workspaceWithNoOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := gitmsg.ReadWorkspace(dir)
-	if want := gitmsg.ResolveRepoURL(dir); ws.RepoURL != want || ws.RepoURL != "local:"+dir {
+	if want := gitmsg.ReadWorkspace(dir).RepoURL; ws.RepoURL != want || ws.RepoURL != "local:"+dir {
 		t.Fatalf("RepoURL = %q, want %q", ws.RepoURL, want)
 	}
 	insertItemsTestCommit(t, ws.RepoURL, "a0a000000001")

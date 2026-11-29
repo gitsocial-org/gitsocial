@@ -25,9 +25,8 @@ func loadPMHistoryVersionsKey(paramKey string) tuicore.LoadDiffVersionsFunc {
 		if branch == "" {
 			branch = gitmsg.GetExtBranch(workdir, "pm")
 		}
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
 		ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
-		versions, err := gitmsg.GetHistory(ref, workspaceURL)
+		versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)
 		if err != nil {
 			return nil, err
 		}

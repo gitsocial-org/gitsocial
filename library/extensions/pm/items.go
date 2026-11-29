@@ -510,10 +510,9 @@ func GetIssues(repoURL, branch string, states []string, cursor string, limit int
 // GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks; an adopted fork original collapses into its copy.
 func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 	workspaceURL := ws.RepoURL
-	forkURLs := ws.Forks
 	q.Types = []string{string(ItemTypeIssue)}
 	q.RepoURL = ""
-	q.RepoURLs = append([]string{workspaceURL}, forkURLs...)
+	q.RepoURLs = gitmsg.WorkspaceAndForks(ws)
 	items, err := GetPMItems(ws, q)
 	if err != nil {
 		return nil, err

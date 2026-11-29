@@ -14,7 +14,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -52,6 +52,7 @@ type Config struct {
 	WorkDir    string
 	CacheDir   string
 	JSONOutput bool
+	Workspace  gitmsg.Workspace // the value of the command, read one time by the root hook
 }
 
 type ctxKey struct{}
@@ -76,7 +77,7 @@ func GetConfig(cmd *cobra.Command) *Config {
 // EnsureGitRepo verifies the working directory is a git repository.
 func EnsureGitRepo(cmd *cobra.Command) bool {
 	cfg := GetConfig(cmd)
-	if cfg == nil || !git.IsRepository(cfg.WorkDir) {
+	if cfg == nil || !cfg.Workspace.Repository {
 		PrintError(cmd, "not a git repository")
 		return false
 	}

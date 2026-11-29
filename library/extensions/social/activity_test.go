@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -23,7 +22,7 @@ func activityWorkspace(t *testing.T) (string, string, string) {
 	t.Helper()
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", filepath.Join(t.TempDir(), "personal"))
 	workdir := initWorkspace(t)
-	return workdir, gitmsg.ResolveRepoURL(workdir), git.GetUserEmail(workdir)
+	return workdir, gitmsg.ReadWorkspace(workdir).RepoURL, gitmsg.ReadWorkspace(workdir).Email
 }
 
 // activityCommit builds a commit of a repository by the given author at the given second after activityBase.
@@ -196,7 +195,7 @@ func TestLevel_assignAfterReadGivesEvent(t *testing.T) {
 	workdir, workspaceURL, _ := activityWorkspace(t)
 	insertActivity(t, activityCommit(workspaceURL, "ac0000000001", "gitmsg/pm", "b@example.com", 0, "Fix the build", `ext="pm"; type="issue"; state="open"`))
 	setAll(t, workspaceURL, -10)
-	if err := notifications.MarkAsRead(workspaceURL, "ac0000000001"); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, workspaceURL, "ac0000000001"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if activity, _ := activityHashes(t, workdir, true); len(activity) != 0 {

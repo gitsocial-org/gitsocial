@@ -10,7 +10,7 @@ import (
 
 // TestTimelineLoadFailureSurfaces checks that a failed timeline load reaches the status bar.
 func TestTimelineLoadFailureSurfaces(t *testing.T) {
-	view := newTimelineView(t.TempDir(), "", false)
+	view := newTimelineView(t.TempDir(), false)
 	view.pag.StartLoading()
 	state := &tuicore.State{}
 	view.Update(TimelineLoadedMsg{Err: errors.New("get posts: cache closed")}, state)

@@ -373,7 +373,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		if !post.Success {
 			t.Fatalf("CreatePost() failed: %s", post.Error.Message)
 		}
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		if err := cache.InsertCommits([]cache.Commit{{
 			Hash: "d44400000001", RepoURL: workspaceURL, Branch: "refs/gitmsg/social/config",
 			AuthorName: "Test User", AuthorEmail: "test@test.com", Message: "config", Timestamp: time.Now(),
@@ -461,7 +461,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "External repo test post", nil)
 		_ = syncWorkspace(workdir)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+workspaceURL, nil)
 		if !result.Success {
@@ -503,7 +503,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Branch scope post", nil)
 		_ = syncWorkspace(workdir)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+wsURL+"@"+branch, nil)
 		if !result.Success {
@@ -598,7 +598,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadRootNotInResults", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 
 		// Create a post via direct cache insertion (no social_items entry for it, only core_commits)
@@ -656,7 +656,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_timelineWithListPosts", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 		// Create a list and add an external repo to it
 		CreateList(gitmsg.ReadWorkspace(workdir), "tl-list", "Timeline List")
@@ -724,7 +724,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadBranchDefault", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread branch default target", nil)
 		if !post.Success {
@@ -765,7 +765,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_threadRootNotInThread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert a post into core_commits but NOT into social_items
 		// This tests the fallback in getThreadPosts (lines 482-490)
@@ -795,7 +795,7 @@ func TestGetPostsIntegration(t *testing.T) {
 	t.Run("GetPosts_repositoryExternalMatchingWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		_ = syncWorkspace(workdir)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "WS repo post", nil)
 		_ = syncWorkspace(workdir)
@@ -866,7 +866,7 @@ func TestSyncWorkspace(t *testing.T) {
 	}
 
 	// Verify items are queryable
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	items, err := getSocialItems(socialQuery{RepoURL: workspaceURL, Limit: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -956,7 +956,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_nestedCommentNoOriginalRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert a "comment" in DB without OriginalRepoURL/Hash (12 hex chars)
 		commentHash := "aac011223344"
@@ -982,7 +982,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_nestedCommentRootNotFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert a comment that references a non-existent root (all hex, 12 chars)
 		commentHash := "aac022334455"
@@ -1010,7 +1010,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_nestedCommentRootIsComment", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert a "comment" that is the supposed root
 		rootHash := "aac033001122"
@@ -1048,7 +1048,7 @@ func TestCommentOps(t *testing.T) {
 	t.Run("CreateComment_onRemotePost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert an external post (different repo, unique per -count run)
 		suffix := fmt.Sprintf("%06d", atomic.AddInt64(&extInteractionCounter, 1))
@@ -1820,7 +1820,7 @@ func TestSearchIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Repos scope test", nil)
 		_ = syncWorkspace(workdir)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: "repos:" + wsURL})
 		if err != nil {
 			t.Fatalf("error: %s", err)
@@ -1926,7 +1926,7 @@ func TestSearchIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Repo filter test", nil)
 		_ = syncWorkspace(workdir)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repo: wsURL, Scope: "repository:my"})
 		if err != nil {
 			t.Fatal(err)
@@ -2215,14 +2215,14 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("CheckIfRepoFollowsWorkspace_withLists", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
 		// Create a separate workspace that has us in a list
 		remoteDir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(remoteDir), "follows-us", "Follows Us")
 		AddRepositoryToList(gitmsg.ReadWorkspace(remoteDir), "follows-us", workspaceURL, "main", false)
 
-		remoteURL := gitmsg.ResolveRepoURL(remoteDir)
+		remoteURL := gitmsg.ReadWorkspace(remoteDir).RepoURL
 		// Call checkIfRepoFollowsWorkspace with the remote workspace as storage
 		checkIfRepoFollowsWorkspace(gitmsg.ReadWorkspace(workdir), remoteDir, remoteURL, "")
 
@@ -2242,7 +2242,7 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("CacheExternalRepoLists_withLists", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		repoURL := gitmsg.ResolveRepoURL(workdir)
+		repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		CreateList(gitmsg.ReadWorkspace(workdir), "ext-cache-list", "External Cache")
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "ext-cache-list", "https://github.com/ext/repo", "main", false)
 
@@ -2647,7 +2647,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("GetNotifications_withLimit", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		// Create 3 external comments
 		for i := 0; i < 3; i++ {
 			setupExternalInteraction(t, workdir, "comment")
@@ -2737,7 +2737,7 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		extRepo, extHash := setupExternalInteraction(t, workdir, "comment")
-		_ = notifications.MarkAsRead(extRepo, extHash)
+		_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, extRepo, extHash)
 		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{UnreadOnly: true})
 		if err != nil {
 			t.Fatal(err)
@@ -2752,7 +2752,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Notifications_withLimit", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Multi notification target", nil)
 		if !post.Success {
@@ -2865,7 +2865,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("Provider_withNotificationData", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create a workspace post to be the target of external comment
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Provider test target", nil)
@@ -2990,7 +2990,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("GetNotifications_limitTruncatesWithFollowers", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create workspace post as target
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Limit truncation target", nil)
@@ -3072,7 +3072,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("GetUnreadCount_withWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create a post in workspace
 		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "My unread test post", nil)
@@ -3108,7 +3108,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("MarkAllAsRead_withWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create post + external comment
 		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "mark-all-read post", nil)
@@ -3142,7 +3142,7 @@ func TestNotificationIntegration(t *testing.T) {
 	t.Run("MarkAllAsUnread_withWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		wsURL := gitmsg.ResolveRepoURL(workdir)
+		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Create post + external comment
 		postResult := CreatePost(gitmsg.ReadWorkspace(workdir), "mark-all-unread post", nil)
@@ -3287,7 +3287,7 @@ func TestRelatedRepos(t *testing.T) {
 	t.Run("GetRelatedRepositories_sharedAuthorsOnly", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		workspaceURL := gitmsg.ResolveRepoURL(workdir)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 
 		// Create post in workspace
@@ -3364,7 +3364,7 @@ var extInteractionCounter int64
 
 func setupExternalInteraction(t *testing.T, workdir, interactionType string) (externalRepo, externalHash string) {
 	t.Helper()
-	workspaceURL := gitmsg.ResolveRepoURL(workdir)
+	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	branch := gitmsg.GetExtBranch(workdir, "social")
 	post := CreatePost(gitmsg.ReadWorkspace(workdir), "Target for "+interactionType, nil)
 	if !post.Success {
@@ -3663,49 +3663,49 @@ func TestResolveItem_fromWorkspaceCommitWithOriginal(t *testing.T) {
 // --- FormatRelativeTime edge cases ---
 
 func TestFormatRelativeTime_minutesSingular(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-1 * time.Minute))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-1*time.Minute))
 	if got != "1 minute ago" {
 		t.Errorf("FormatRelativeTime(-1m) = %q, want %q", got, "1 minute ago")
 	}
 }
 
 func TestFormatRelativeTime_hoursSingular(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-1 * time.Hour))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-1*time.Hour))
 	if got != "1 hour ago" {
 		t.Errorf("FormatRelativeTime(-1h) = %q, want %q", got, "1 hour ago")
 	}
 }
 
 func TestFormatRelativeTime_daysSingular(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-24 * time.Hour))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-24*time.Hour))
 	if got != "1 day ago" {
 		t.Errorf("FormatRelativeTime(-1d) = %q, want %q", got, "1 day ago")
 	}
 }
 
 func TestFormatRelativeTime_daysPlural(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-3 * 24 * time.Hour))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-3*24*time.Hour))
 	if got != "3 days ago" {
 		t.Errorf("FormatRelativeTime(-3d) = %q, want %q", got, "3 days ago")
 	}
 }
 
 func TestFormatRelativeTime_minutesPlural(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-10 * time.Minute))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-10*time.Minute))
 	if got != "10 minutes ago" {
 		t.Errorf("FormatRelativeTime(-10m) = %q, want %q", got, "10 minutes ago")
 	}
 }
 
 func TestFormatRelativeTime_hoursPlural(t *testing.T) {
-	got := FormatRelativeTime(time.Now().Add(-5 * time.Hour))
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow.Add(-5*time.Hour))
 	if got != "5 hours ago" {
 		t.Errorf("FormatRelativeTime(-5h) = %q, want %q", got, "5 hours ago")
 	}
 }
 
 func TestFormatRelativeTime_justNow(t *testing.T) {
-	got := FormatRelativeTime(time.Now())
+	got := FormatRelativeTime(gitmsg.Workspace{Now: testNow}, testNow)
 	if got != "just now" {
 		t.Errorf("FormatRelativeTime(now) = %q, want %q", got, "just now")
 	}

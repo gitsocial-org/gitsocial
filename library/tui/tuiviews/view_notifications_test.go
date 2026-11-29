@@ -2,10 +2,13 @@
 package tuiviews
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -29,8 +32,9 @@ func TestNotificationsLoadFailureSurfaces(t *testing.T) {
 // TestNotificationsConditionKeepsItsState checks that a click, "read all" and the mark keys leave a condition row unread.
 func TestNotificationsConditionKeepsItsState(t *testing.T) {
 	marked := 0
-	mark := func(string, string) error { marked++; return nil }
-	view := NewNotificationsView(t.TempDir(), nil, mark, mark, nil)
+	mark := func(gitmsg.Workspace, string, string) error { marked++; return nil }
+	unmark := func(string, string) error { marked++; return nil }
+	view := NewNotificationsView(t.TempDir(), nil, mark, unmark, nil)
 	repo, hash := "https://example.com/owner/repo", "abc123456789"
 	now := time.Now()
 	view.Update(NotificationsLoadedMsg{Result: tuicore.NotificationsResult{
@@ -60,5 +64,28 @@ func TestNotificationsConditionKeepsItsState(t *testing.T) {
 	}
 	if marked != 0 {
 		t.Errorf("the mark function ran %d times, want 0", marked)
+	}
+}
+
+// TestNotificationsOpen_marksWithTheValueOfTheLoad checks that the open key marks the row read with the value of the last load and starts no git process.
+func TestNotificationsOpen_marksWithTheValueOfTheLoad(t *testing.T) {
+	loaded := gitmsg.Workspace{Dir: t.TempDir(), Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
+	var got gitmsg.Workspace
+	mark := func(ws gitmsg.Workspace, _, _ string) error { got = ws; return nil }
+	view := NewNotificationsView(loaded.Dir, nil, mark, nil, nil)
+	view.Update(NotificationsLoadedMsg{Result: tuicore.NotificationsResult{
+		Workspace: loaded,
+		Items:     []tuicore.DisplayItem{tuicore.NewItem("event", "review", "review-requested", time.Now(), nil)},
+		Meta:      []tuicore.NotificationMeta{{RepoURL: "https://example.com/owner/repo", Hash: "abc123456789", Type: "review-requested"}},
+	}}, &tuicore.State{})
+	calls := 0
+	restore := git.SetExecutor(func(ctx context.Context, dir string, args []string) (*git.ExecResult, error) {
+		calls++
+		return git.DefaultExec(ctx, dir, args)
+	})
+	defer restore()
+	view.navigateToSelected()
+	if calls != 0 || !got.Now.Equal(loaded.Now) || !view.meta[0].IsRead {
+		t.Errorf("open: git processes = %d, Now of the mark = %v, read = %v, want 0, the time of the load %v and true", calls, got.Now, view.meta[0].IsRead, loaded.Now)
 	}
 }

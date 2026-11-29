@@ -17,8 +17,6 @@ type timelineView struct {
 	cardlist    *tuicore.CardList
 	workdir     string
 	ws          gitmsg.Workspace // the value of the last load, for nested items
-	gitRoot     string
-	userEmail   string
 	showEmail   bool
 	pag         tuicore.Pagination
 	identityGen int // tracks State.IdentityGeneration to detect verified badge staleness
@@ -67,10 +65,9 @@ func (v *timelineView) Bindings() []tuicore.Binding {
 }
 
 // newTimelineView creates a new timeline view.
-func newTimelineView(workdir string, userEmail string, showEmail bool) *timelineView {
+func newTimelineView(workdir string, showEmail bool) *timelineView {
 	v := &timelineView{
 		workdir:   workdir,
-		userEmail: userEmail,
 		showEmail: showEmail,
 	}
 	v.cardlist = tuicore.NewCardList(nil)
@@ -83,7 +80,7 @@ func (v *timelineView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
 	result := social.GetPosts(v.ws, "post:"+itemID, nil)
 	if result.Success && len(result.Data) > 0 {
 		post := result.Data[0]
-		post.Display.UserEmail = v.userEmail
+		post.Display.UserEmail = v.ws.Email
 		post.Display.ShowEmail = v.showEmail
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
@@ -107,9 +104,6 @@ func (v *timelineView) Activate(state *tuicore.State) tea.Cmd {
 			backFromDetail = true
 		}
 	}
-	if v.gitRoot == "" {
-		v.gitRoot = state.GitRoot
-	}
 	// Identity changed: reload so verified badges update (ReloadItems keeps cursor)
 	if v.identityGen != state.IdentityGeneration {
 		v.identityGen = state.IdentityGeneration
@@ -123,11 +117,11 @@ func (v *timelineView) Activate(state *tuicore.State) tea.Cmd {
 	if len(v.cardlist.Items()) == 0 {
 		v.ws = gitmsg.ReadWorkspace(v.workdir)
 		result := social.GetPosts(v.ws, "timeline", &social.GetPostsOptions{
-			Limit: 10, GitRoot: v.gitRoot, SkipUnpushed: true,
+			Limit: 10, SkipUnpushed: true,
 		})
 		if result.Success && len(result.Data) > 0 {
 			MarkUnpushedHeads(v.ws, result.Data)
-			v.cardlist.SetItems(postsToItems(result.Data, v.userEmail, v.showEmail))
+			v.cardlist.SetItems(postsToItems(result.Data, v.ws.Email, v.showEmail))
 		}
 	}
 	return v.loadPosts()
@@ -144,13 +138,11 @@ func (v *timelineView) Refresh(state *tuicore.State) tea.Cmd {
 func (v *timelineView) loadPosts() tea.Cmd {
 	v.pag.StartLoading()
 	workdir := v.workdir
-	gitRoot := v.gitRoot
 	limit := v.pag.Limit()
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{
-			Limit:   limit + 1,
-			GitRoot: gitRoot,
+			Limit: limit + 1,
 		})
 		if !result.Success {
 			return TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
@@ -160,7 +152,8 @@ func (v *timelineView) loadPosts() tea.Cmd {
 		return TimelineLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
-		return TimelineCountLoadedMsg{Total: social.CountTimeline(gitmsg.ReadWorkspace(workdir), gitRoot)}
+		ws := gitmsg.ReadWorkspace(workdir)
+		return TimelineCountLoadedMsg{Total: social.CountTimeline(ws)}
 	}
 	return tea.Batch(pageCmd, countCmd)
 }
@@ -258,7 +251,7 @@ func (v *timelineView) handleLoaded(msg TimelineLoadedMsg, state *tuicore.State)
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
 	v.ws = msg.Workspace
-	items := postsToItems(msg.Posts, v.userEmail, v.showEmail)
+	items := postsToItems(msg.Posts, v.ws.Email, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
 	} else {

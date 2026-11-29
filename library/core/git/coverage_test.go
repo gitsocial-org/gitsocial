@@ -60,22 +60,6 @@ func TestSetExecutor(t *testing.T) {
 
 // --- operations.go ---
 
-func TestGetUserEmail_error(t *testing.T) {
-	dir := initTestRepo(t)
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) >= 2 && args[0] == "config" && args[1] == "user.email" {
-			return nil, errMock, true
-		}
-		return nil, nil, false
-	}))
-	defer restore()
-
-	email := GetUserEmail(dir)
-	if email != "" {
-		t.Errorf("GetUserEmail() = %q, want empty on error", email)
-	}
-}
-
 func TestInit_execError(t *testing.T) {
 	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
 		if len(args) > 0 && args[0] == "init" {

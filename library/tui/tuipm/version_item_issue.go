@@ -67,6 +67,6 @@ func (i issueVersionItem) RenderDetail(width int) string {
 // detail render reconstructs the real issue hero card (list entries stay generic).
 func loadIssueHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error) {
 	return tuicore.LoadMessageHistory(ctx, "pm", func(base tuicore.MessageVersionItem) tuicore.VersionItem {
-		return issueVersionItem{MessageVersionItem: base, workspaceURL: ctx.WorkspaceURL}
+		return issueVersionItem{MessageVersionItem: base, workspaceURL: ctx.Workspace.RepoURL}
 	})
 }

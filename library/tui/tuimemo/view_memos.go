@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -20,17 +19,16 @@ import (
 // memosView displays memos using the shared CardList. The variant determines
 // the filter applied (all merged tiers, project only, inherited only, etc.).
 type memosView struct {
-	workdir      string
-	workspaceURL string
-	userEmail    string
-	width        int
-	height       int
-	loaded       bool
-	showEmail    bool
-	cardList     *tuicore.CardList
-	variant      memosVariant
-	sessionID    string // populated from route params for variantSessionItems
-	restoreID    string // item ID to reselect after Activate's data load ("" = none)
+	workdir   string
+	ws        gitmsg.Workspace // the value of the last load
+	width     int
+	height    int
+	loaded    bool
+	showEmail bool
+	cardList  *tuicore.CardList
+	variant   memosVariant
+	sessionID string // populated from route params for variantSessionItems
+	restoreID string // item ID to reselect after Activate's data load ("" = none)
 }
 
 type memosVariant int
@@ -70,10 +68,9 @@ func newSessionItemsView(workdir string) *memosView {
 // newMemosViewVariant builds a memos view for one tier filter.
 func newMemosViewVariant(workdir string, v memosVariant) *memosView {
 	return &memosView{
-		workdir:   workdir,
-		userEmail: git.GetUserEmail(workdir),
-		cardList:  tuicore.NewCardList(nil),
-		variant:   v,
+		workdir:  workdir,
+		cardList: tuicore.NewCardList(nil),
+		variant:  v,
 	}
 }
 
@@ -133,15 +130,15 @@ func (v *memosView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(m.err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
-		v.workspaceURL = m.workspaceURL
+		v.ws = m.ws
 		items := make([]tuicore.DisplayItem, len(m.memos))
 		for i, mm := range m.memos {
 			items[i] = tuicore.NewItem(mm.ID, "memo", "memo", mm.Timestamp, memoItemData{
 				Memo:         mm,
 				ShowEmail:    v.showEmail,
-				UserEmail:    v.userEmail,
-				WorkspaceURL: m.workspaceURL,
-				Today:        m.today,
+				UserEmail:    m.ws.Email,
+				WorkspaceURL: m.ws.RepoURL,
+				Today:        m.ws.Today,
 			})
 		}
 		v.cardList.SetItems(items)
@@ -422,10 +419,9 @@ func (v *memosView) defaultCreateTier() string {
 }
 
 type memosLoadedMsg struct {
-	memos        []memo.Memo
-	workspaceURL string
-	today        string
-	err          error
+	memos []memo.Memo
+	ws    gitmsg.Workspace
+	err   error
 }
 
 // memoSyncMsg carries the result of an async personal-tier push/fetch.
@@ -439,9 +435,9 @@ func (v *memosView) loadMemos() tea.Cmd {
 	workdir := v.workdir
 	variant := v.variant
 	return func() tea.Msg {
-		_, _ = client.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir))
-		_ = memo.SyncAllTierReposToCache(gitmsg.ReadWorkspace(workdir))
 		ws := gitmsg.ReadWorkspace(workdir)
+		_, _ = client.SyncWorkspaceLocal(ws)
+		_ = memo.SyncAllTierReposToCache(ws)
 		opts := memo.ListOptions{IncludeSessions: "all"}
 		switch variant {
 		case variantProject:
@@ -458,10 +454,6 @@ func (v *memosView) loadMemos() tea.Cmd {
 		if !res.Success {
 			return memosLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
-		return memosLoadedMsg{
-			memos:        res.Data,
-			workspaceURL: gitmsg.ResolveRepoURL(workdir),
-			today:        ws.Today,
-		}
+		return memosLoadedMsg{memos: res.Data, ws: ws}
 	}
 }

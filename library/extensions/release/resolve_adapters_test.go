@@ -86,7 +86,7 @@ func TestGetArtifactURL_assetRule(t *testing.T) {
 func TestCacheReleaseFromCommit_typeRule(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	for _, fields := range []string{`tag="v1.0.0"`, `type="note"; tag="v9.0.0"`} {
 		hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "subject\n\nGitMsg: ext=\"release\"; "+fields+"; v=\"0.1.0\"")
 		if err != nil {

@@ -233,7 +233,7 @@ func TestMergePR_foreignBase(t *testing.T) {
 
 	upstream := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 	fork := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
-	upstreamURL := gitmsg.ResolveRepoURL(upstream)
+	upstreamURL := gitmsg.ReadWorkspace(upstream).RepoURL
 
 	if _, err := git.ExecGit(fork, []string{"checkout", "-b", "feature"}); err != nil {
 		t.Fatalf("checkout feature: %v", err)

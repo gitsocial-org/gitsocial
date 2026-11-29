@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -107,7 +106,7 @@ func loadPostHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, err
 	if parsed.Value == "" {
 		return nil, fmt.Errorf("invalid ref: %s", ctx.Ref)
 	}
-	posts, err := social.GetEditHistoryPosts(gitmsg.Workspace{RepoURL: ctx.WorkspaceURL}, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
+	posts, err := social.GetEditHistoryPosts(ctx.Workspace, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
 	if err != nil {
 		return nil, err
 	}

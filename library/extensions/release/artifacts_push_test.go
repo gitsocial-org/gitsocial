@@ -293,7 +293,7 @@ func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
 	if list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "3.0.0"); list.Success {
 		t.Errorf("ListArtifacts() = %+v, want no artifacts: the record of another repository is not read", list.Data)
 	}
-	if exp := ExportArtifact(workdir, gitmsg.ResolveRepoURL(workdir), "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
+	if exp := ExportArtifact(workdir, gitmsg.ReadWorkspace(workdir).RepoURL, "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
 		t.Errorf("ExportArtifact() = %+v, want NOT_FOUND: the record of another repository is not read", exp)
 	}
 	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")}, "site")

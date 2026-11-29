@@ -33,15 +33,6 @@ func GetRootDir(workdir string) (string, error) {
 	return strings.TrimSpace(result.Stdout), nil
 }
 
-// GetUserEmail returns the configured git user email.
-func GetUserEmail(workdir string) string {
-	result, err := ExecGit(workdir, []string{"config", "user.email"})
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(result.Stdout)
-}
-
 // GetUserName returns the configured git user name.
 func GetUserName(workdir string) string {
 	result, err := ExecGit(workdir, []string{"config", "user.name"})

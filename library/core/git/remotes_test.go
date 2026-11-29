@@ -53,38 +53,6 @@ func TestListRemotes_multiple(t *testing.T) {
 	}
 }
 
-func TestGetOriginURL(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-	ExecGit(dir, []string{"remote", "add", "origin", "https://github.com/user/repo.git"})
-
-	url := GetOriginURL(dir)
-	if url != "https://github.com/user/repo.git" {
-		t.Errorf("GetOriginURL() = %q", url)
-	}
-}
-
-func TestGetOriginURL_noOrigin(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-	ExecGit(dir, []string{"remote", "add", "upstream", "https://github.com/org/repo.git"})
-
-	url := GetOriginURL(dir)
-	if url != "https://github.com/org/repo.git" {
-		t.Errorf("GetOriginURL() should fallback to first remote, got %q", url)
-	}
-}
-
-func TestGetOriginURL_noRemotes(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	url := GetOriginURL(dir)
-	if url != "" {
-		t.Errorf("GetOriginURL() = %q, want empty", url)
-	}
-}
-
 func TestPushRemote_configOverHeuristic(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

@@ -5,6 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestMappingKey(t *testing.T) {
@@ -72,7 +75,7 @@ func TestReadWriteMapping(t *testing.T) {
 	m.Source = "github"
 	m.RepoURL = repoURL
 	m.Record("github:issue:1", MappedItem{Hash: "abc123", Branch: "gitmsg/pm", Type: "issue"})
-	if err := WriteMapping(dir, repoURL, "", m); err != nil {
+	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "", m); err != nil {
 		t.Fatalf("WriteMapping: %v", err)
 	}
 	loaded, err := ReadMapping(dir, repoURL, "")
@@ -184,5 +187,23 @@ func TestParseRefComponents_refKey(t *testing.T) {
 		if got := key.RepoURL + " " + key.Hash + " " + key.Branch; got != want {
 			t.Errorf("parseRefComponents(%q) = %q, want %q", ref, got, want)
 		}
+	}
+}
+
+// TestWriteMapping_stampsTheTimeOfTheValue: the import time of the mapping file is ws.Now.
+func TestWriteMapping_stampsTheTimeOfTheValue(t *testing.T) {
+	dir := t.TempDir()
+	const repoURL = "https://github.com/test/stamp"
+	m, err := ReadMapping(dir, repoURL, "")
+	if err != nil {
+		t.Fatalf("ReadMapping: %v", err)
+	}
+	ws := gitmsg.Workspace{Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
+	if err := WriteMapping(ws, dir, repoURL, "", m); err != nil {
+		t.Fatalf("WriteMapping: %v", err)
+	}
+	loaded, err := ReadMapping(dir, repoURL, "")
+	if err != nil || !loaded.ImportedAt.Equal(ws.Now) {
+		t.Errorf("ImportedAt = %v, %v, want %v", loaded.ImportedAt, err, ws.Now)
 	}
 }

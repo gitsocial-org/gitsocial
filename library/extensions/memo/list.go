@@ -41,7 +41,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 
 	switch opts.IncludeSessions {
 	case "":
-		q.SessionID = ResolveSessionID()
+		q.SessionID = ResolveSessionID(ws)
 	case "all":
 		q.IncludeAllSessions = true
 	default:
@@ -113,7 +113,7 @@ func repoURLsForTier(ws gitmsg.Workspace, t Tier, personalURL string, inheritedU
 			return urls
 		}
 		if sessionID == "" {
-			sessionID = ResolveSessionID()
+			sessionID = ResolveSessionID(ws)
 		}
 		if path, err := SessionRepoPath(sessionID); err == nil && git.BareRepoExists(path) {
 			urls = append(urls, LocalRepoURL(path))

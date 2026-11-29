@@ -48,7 +48,7 @@ func newImportWorkspace(t *testing.T) string {
 func runSocialImport(t *testing.T, workdir, cacheDir string) importpkg.Stats {
 	t.Helper()
 	counts := importpkg.ItemCounts{Issues: -1, PRs: -1, Releases: -1, Discussions: 1}
-	stats, err := importpkg.Run(New("acme", "widgets"), importpkg.Options{
+	stats, _, err := importpkg.Run(New("acme", "widgets"), importpkg.Options{
 		Workspace:  gitmsg.ReadWorkspace(workdir),
 		RepoURL:    "https://github.com/acme/widgets",
 		CacheDir:   cacheDir,
@@ -64,7 +64,7 @@ func runSocialImport(t *testing.T, workdir, cacheDir string) importpkg.Stats {
 // commentsByContent reads the imported thread and keys its comments by content.
 func commentsByContent(t *testing.T, workdir, postHash string) map[string]social.Post {
 	t.Helper()
-	repoURL := gitmsg.ResolveRepoURL(workdir)
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	branch := gitmsg.GetExtBranch(workdir, "social")
 	postRef := protocol.CreateRef(protocol.RefTypeCommit, postHash, repoURL, branch)
 	comments, err := social.GetComments(protocol.CommitKey{RepoURL: repoURL, Hash: postHash}, postRef)

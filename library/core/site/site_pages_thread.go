@@ -399,7 +399,7 @@ func readBodiesBySHAs(client *objstore.Client, prefix, ext string, need map[stri
 	}
 	take(head)
 	for i := len(manifest.Shards) - 1; i >= 0 && len(need) > 0; i-- {
-		entries, err := readBodyDocItems(client, prefix+bodiesCorpus.dir(ext)+manifest.Shards[i].Key)
+		entries, err := readBodyDocItems(client, prefix+bodiesCorpus.shardDir(ext)+manifest.Shards[i].Key)
 		if err != nil {
 			return nil, err
 		}
@@ -412,7 +412,7 @@ func readBodiesBySHAs(client *objstore.Client, prefix, ext string, need map[stri
 func readAllShardEntries[E shardEntry](client *objstore.Client, prefix, ext string, corpus shardCorpus[E], manifest *siteShardManifest) ([]E, error) {
 	var out []E
 	for _, s := range manifest.Shards {
-		entries, err := readDocItems[E](client, prefix+corpus.dir(ext)+s.Key)
+		entries, err := readDocItems[E](client, prefix+corpus.shardDir(ext)+s.Key)
 		if err != nil {
 			return nil, err
 		}

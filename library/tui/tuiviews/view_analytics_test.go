@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -16,7 +17,13 @@ import (
 func TestAnalyticsNetwork_listUnderTheGitRoot(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	const followed = "https://github.com/user/followed"
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git.ExecGit(root, []string{"init", "-q"}); err != nil {
+		t.Fatal(err)
+	}
 	sub := filepath.Join(root, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -29,7 +36,7 @@ func TestAnalyticsNetwork_listUnderTheGitRoot(t *testing.T) {
 		t.Fatalf("InsertList() error = %v", err)
 	}
 	view := NewAnalyticsView()
-	cmd := view.Activate(&tuicore.State{Workdir: sub, GitRoot: root, Router: tuicore.NewRouter(tuicore.LocAnalytics)})
+	cmd := view.Activate(&tuicore.State{Workdir: sub, Router: tuicore.NewRouter(tuicore.LocAnalytics)})
 	msg, ok := cmd().(AnalyticsLoadedMsg)
 	if !ok || msg.Network == nil || len(msg.Network.Repos) != 1 || msg.Network.Repos[0].URL != followed {
 		t.Errorf("network analytics = %+v, want the followed repository", msg.Network)

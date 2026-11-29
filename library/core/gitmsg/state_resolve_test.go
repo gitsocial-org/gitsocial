@@ -34,7 +34,7 @@ func writeStateShapes(t *testing.T, dir string) {
 	commitStateRef(t, dir, forksRefPrefix+"444444444444", "https://example.com/two/repo\nfrom the import\n", "")
 }
 
-// TestStateReaders_equalResolve: EnumerateLists, ReadList, GetForks and ForkAddresses give the lists, the members and the forks of resolve.Lists and resolve.Forks for the tips of the repository.
+// TestStateReaders_equalResolve: EnumerateLists, ReadList and the forks of ReadWorkspace give the lists, the members and the forks of resolve.Lists and resolve.Forks for the tips of the repository.
 func TestStateReaders_equalResolve(t *testing.T) {
 	dir := initTestRepo(t)
 	writeStateShapes(t, dir)
@@ -72,15 +72,15 @@ func TestStateReaders_equalResolve(t *testing.T) {
 	if !slices.Equal(forks, []string{"https://Example.com/one/repo.git", "https://example.com/two/repo"}) {
 		t.Errorf("resolve.Forks() = %v", forks)
 	}
-	identities := GetForks(dir)
-	addresses := ForkAddresses(dir)
+	identities := ReadWorkspace(dir).Forks
+	addresses := ReadWorkspace(dir).ForkAddresses
 	for i, address := range forks {
 		if identities[i] != protocol.NormalizeURL(address) || addresses[identities[i]] != address {
-			t.Errorf("fork %d: GetForks %v, ForkAddresses %v, resolve.Forks %v", i, identities, addresses, forks)
+			t.Errorf("fork %d: ReadWorkspace().Forks %v, ForkAddresses %v, resolve.Forks %v", i, identities, addresses, forks)
 		}
 	}
 	if len(identities) != len(forks) || len(addresses) != len(forks) {
-		t.Errorf("GetForks() = %v, ForkAddresses() = %v, want the %d forks of resolve.Forks", identities, addresses, len(forks))
+		t.Errorf("ReadWorkspace().Forks = %v, ReadWorkspace().ForkAddresses = %v, want the %d forks of resolve.Forks", identities, addresses, len(forks))
 	}
 }
 

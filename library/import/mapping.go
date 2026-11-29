@@ -69,9 +69,9 @@ func ReadMapping(cacheDir, repoURL, mapFile string) (*MappingFile, error) {
 
 // WriteMapping saves the mapping file to disk atomically (temp file + rename)
 // so a crash or concurrent reader never sees a torn file.
-func WriteMapping(cacheDir, repoURL, mapFile string, m *MappingFile) error {
+func WriteMapping(ws gitmsg.Workspace, cacheDir, repoURL, mapFile string, m *MappingFile) error {
 	m.Version = mappingSchemaVersion
-	m.ImportedAt = time.Now()
+	m.ImportedAt = ws.Now
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal mapping: %w", err)

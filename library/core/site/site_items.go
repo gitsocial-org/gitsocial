@@ -378,7 +378,7 @@ var itemsCorpus = shardCorpus[siteMetaEntry]{
 	headKey:     siteItemsHeadKey,
 	shardName:   shardObjectName,
 	shardKey:    siteItemsShardKey,
-	dir:         siteItemsDir,
+	shardDir:    siteItemsDir,
 	version:     itemsDocVersion,
 	marshalDoc: func(ext, tip string, entries []siteMetaEntry) any {
 		return &siteItemsDoc{Version: itemsDocVersion(ext), Tip: tip, Items: entries}

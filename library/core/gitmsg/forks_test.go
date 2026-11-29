@@ -21,8 +21,8 @@ func TestRemoveFork_registered(t *testing.T) {
 	if err := RemoveFork(dir, forkURL); err != nil {
 		t.Fatalf("RemoveFork() error = %v", err)
 	}
-	if forks := GetForks(dir); len(forks) != 0 {
-		t.Errorf("GetForks() = %v, want none", forks)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 0 {
+		t.Errorf("ReadWorkspace().Forks = %v, want none", forks)
 	}
 }
 
@@ -37,8 +37,8 @@ func TestRemoveFork_bySpelling(t *testing.T) {
 	if err := RemoveFork(dir, "git@example.com:alice/repo"); err != nil {
 		t.Fatalf("RemoveFork() by another spelling: %v", err)
 	}
-	if forks := GetForks(dir); len(forks) != 0 {
-		t.Errorf("GetForks() = %v, want none", forks)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 0 {
+		t.Errorf("ReadWorkspace().Forks = %v, want none", forks)
 	}
 }
 
@@ -56,12 +56,12 @@ func TestAddFork_keepsTheAddress(t *testing.T) {
 	if err := AddFork(dir, "git@example.com:alice/repo"); err != nil {
 		t.Fatalf("AddFork() second spelling: %v", err)
 	}
-	forks := GetForks(dir)
+	forks := ReadWorkspace(dir).Forks
 	if len(forks) != 1 || forks[0] != identity {
-		t.Fatalf("GetForks() = %v, want [%s]", forks, identity)
+		t.Fatalf("ReadWorkspace().Forks = %v, want [%s]", forks, identity)
 	}
-	if got := ForkAddresses(dir)[identity]; got != address {
-		t.Errorf("ForkAddresses()[%s] = %q, want %q", identity, got, address)
+	if got := ReadWorkspace(dir).ForkAddresses[identity]; got != address {
+		t.Errorf("ReadWorkspace().ForkAddresses[%s] = %q, want %q", identity, got, address)
 	}
 }
 
@@ -105,19 +105,19 @@ func TestRemoveFork_reKeyed(t *testing.T) {
 	if err := git.WriteRef(dir, forkRefPath(address), hash); err != nil {
 		t.Fatalf("write fork ref: %v", err)
 	}
-	if forks := GetForks(dir); len(forks) != 1 || forks[0] != identity {
-		t.Fatalf("GetForks() = %v, want [%s]", forks, identity)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 1 || forks[0] != identity {
+		t.Fatalf("ReadWorkspace().Forks = %v, want [%s]", forks, identity)
 	}
 	if err := AddFork(dir, identity); err != nil {
 		t.Fatalf("AddFork() error = %v", err)
 	}
-	if forks := GetForks(dir); len(forks) != 1 {
-		t.Fatalf("GetForks() after a re-add = %v, want the identity once", forks)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 1 {
+		t.Fatalf("ReadWorkspace().Forks after a re-add = %v, want the identity once", forks)
 	}
 	if err := RemoveFork(dir, address); err != nil {
 		t.Fatalf("RemoveFork() error = %v", err)
 	}
-	if forks := GetForks(dir); len(forks) != 0 {
-		t.Errorf("GetForks() = %v, want none", forks)
+	if forks := ReadWorkspace(dir).Forks; len(forks) != 0 {
+		t.Errorf("ReadWorkspace().Forks = %v, want none", forks)
 	}
 }

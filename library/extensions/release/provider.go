@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -46,10 +45,6 @@ func (p *releaseNotificationProvider) GetNotifications(ws gitmsg.Workspace, filt
 
 // getNewReleaseNotifications returns notifications for releases from repos in user's lists, read under the git root of the workspace as the list writers store them.
 func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
-	root, err := git.GetRootDir(ws.Dir)
-	if err != nil || root == "" {
-		root = ws.Dir
-	}
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
@@ -62,7 +57,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 			  AND v.repo_url IN (SELECT lr.repo_url FROM core_list_repositories lr
 			                     JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?)
 			  AND ` + cache.LiveItemFilter
-		args := []interface{}{ws.RepoURL, root}
+		args := []interface{}{ws.RepoURL, ws.Root}
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

@@ -39,9 +39,7 @@ type prDetailView struct {
 	diffStats      git.DiffStats
 	commits        []git.Commit
 	diffCtx        review.DiffContext
-	userEmail      string
 	showEmail      bool
-	workspaceURL   string
 	focusID        string
 	reviewComments map[int][]social.Post
 	stack          []review.StackEntry
@@ -63,10 +61,8 @@ type prDetailView struct {
 // newPRDetailView creates a new PR detail view.
 func newPRDetailView(workdir string) *prDetailView {
 	return &prDetailView{
-		workdir:      workdir,
-		userEmail:    git.GetUserEmail(workdir),
-		workspaceURL: gitmsg.ResolveRepoURL(workdir),
-		sectionList:  tuicore.NewSectionList(),
+		workdir:     workdir,
+		sectionList: tuicore.NewSectionList(),
 	}
 }
 
@@ -199,11 +195,11 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		if msg.pr != nil {
 			v.ws = msg.ws
 		}
-		v.adoptable = v.pr != nil && v.pr.Repository != v.workspaceURL && v.canMerge()
+		v.adoptable = v.pr != nil && v.pr.Repository != v.ws.RepoURL && v.canMerge()
 		v.reviews = msg.reviews
 		for idx, comments := range msg.reviewComments {
 			for i := range comments {
-				if comments[i].Repository == v.workspaceURL {
+				if comments[i].Repository == v.ws.RepoURL {
 					comments[i].Display.IsWorkspacePost = true
 				}
 			}
@@ -211,7 +207,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		}
 		v.reviewComments = msg.reviewComments
 		for i := range msg.comments {
-			if msg.comments[i].Repository == v.workspaceURL {
+			if msg.comments[i].Repository == v.ws.RepoURL {
 				msg.comments[i].Display.IsWorkspacePost = true
 			}
 		}
@@ -300,7 +296,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			case "C":
 				if v.pr != nil && v.pr.State == review.PRStateOpen && v.canClose() {
 					prompt := "Close this pull request?"
-					if v.pr.Repository != v.workspaceURL {
+					if v.pr.Repository != v.ws.RepoURL {
 						prompt = "Close this fork pull request? (recorded on your repo)"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doClose() })
@@ -535,7 +531,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 			go func() {
 				defer wg.Done()
 				var err error
-				diffStats, err = git.GetDiffStats(diffCtx.Workdir, diffCtx.Base, diffCtx.Head)
+				diffStats, err = git.GetDiffStats(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
 				if err != nil {
 					log.Debug("failed to get diff stats", "error", err)
 				}
@@ -543,7 +539,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 			go func() {
 				defer wg.Done()
 				var err error
-				commits, err = git.GetCommitRange(diffCtx.Workdir, diffCtx.Base, diffCtx.Head)
+				commits, err = git.GetCommitRange(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
 				if err != nil {
 					log.Debug("failed to get commit range", "error", err)
 				}
@@ -554,7 +550,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 					return
 				}
 				var err error
-				behindCount, err = git.GetBehindCount(diffCtx.Workdir, diffCtx.LiveBase, diffCtx.Head)
+				behindCount, err = git.GetBehindCount(diffCtx.DiffDir, diffCtx.LiveBase, diffCtx.Head)
 				if err != nil {
 					log.Debug("failed to get behind count", "error", err)
 				}
@@ -569,7 +565,7 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 			}
 		}()
 		wg.Wait()
-		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, diffCtx: diffCtx, forkFetched: diffCtx.Workdir != workdir, behindCount: behindCount, versionReviews: versionReviews}
+		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, diffCtx: diffCtx, forkFetched: diffCtx.DiffDir != workdir, behindCount: behindCount, versionReviews: versionReviews}
 	}
 }
 
@@ -589,8 +585,8 @@ func (v *prDetailView) buildSections() {
 				lines := renderPRCard(pr, width, selected, searchQuery, anchors, prCardOptions{
 					showRaw:        v.showRaw,
 					showEmail:      v.showEmail,
-					userEmail:      v.userEmail,
-					workspaceURL:   v.workspaceURL,
+					userEmail:      v.ws.Email,
+					workspaceURL:   v.ws.RepoURL,
 					behindCount:    v.behindCount,
 					trailerRefs:    v.trailerRefs,
 					tipStaleMarker: v.tipStaleMarker,
@@ -613,7 +609,7 @@ func (v *prDetailView) buildSections() {
 				})
 				if pr.HasProposedEdits {
 					banner := "✎  Proposed edits from another repo (press h to review)"
-					if pr.Repository != v.workspaceURL {
+					if pr.Repository != v.ws.RepoURL {
 						banner = "✎  Proposed edits not yet accepted by the owner (press h to view)"
 					}
 					lines = append([]string{
@@ -647,7 +643,7 @@ func (v *prDetailView) buildSections() {
 					links = append(links, tuicore.CardLink{Label: "#" + pr.HeadTip, Location: tipLocation(pr.Head, pr.HeadTip, pr.Repository)})
 				}
 				for _, ref := range pr.DependsOn {
-					links = append(links, tuicore.CardLink{Label: protocol.FormatShortRef(ref, v.workspaceURL), Location: dependencyLocation(ref, pr.Repository)})
+					links = append(links, tuicore.CardLink{Label: protocol.FormatShortRef(ref, v.ws.RepoURL), Location: dependencyLocation(ref, pr.Repository)})
 				}
 				for _, r := range pr.Reviewers {
 					links = append(links, tuicore.CardLink{Label: r, Location: tuicore.LocFacet("reviewer", r)})
@@ -656,9 +652,9 @@ func (v *prDetailView) buildSections() {
 					links = append(links, tuicore.CardLink{Label: l, Location: tuicore.LocFacet("label", l)})
 				}
 				for _, ref := range pr.Closes {
-					fullRef := protocol.NormalizeRefWithContext(ref, v.workspaceURL, "")
+					fullRef := protocol.NormalizeRefWithContext(ref, v.ws.RepoURL, "")
 					links = append(links, tuicore.CardLink{
-						Label:    protocol.FormatShortRef(ref, v.workspaceURL),
+						Label:    protocol.FormatShortRef(ref, v.ws.RepoURL),
 						Location: tuicore.LocPMIssueDetail(fullRef),
 					})
 				}
@@ -755,8 +751,8 @@ func (v *prDetailView) buildSections() {
 				},
 				SearchText: func() string { return r.Content },
 				Links: func() []tuicore.CardLink {
-					isWorkspace := r.Repository == v.workspaceURL
-					card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
+					isWorkspace := r.Repository == v.ws.RepoURL
+					card := feedbackToCard(r, v.ws.Email, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
 					return card.AllLinks()
 				},
 				OnActivate: func() tea.Cmd {
@@ -776,7 +772,7 @@ func (v *prDetailView) buildSections() {
 					v.reviewFlatMap = append(v.reviewFlatMap, [2]int{i, j})
 					items = append(items, tuicore.SectionItem{
 						Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-							lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
+							lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 							if isLastComment && !isLastReview {
 								lines = append(lines, "", tuicore.RenderItemSeparator(width, 0), "")
 							} else if !isLastComment {
@@ -786,7 +782,7 @@ func (v *prDetailView) buildSections() {
 						},
 						SearchText: func() string { return comment.Content },
 						Links: func() []tuicore.CardLink {
-							card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.userEmail, ShowEmail: v.showEmail})
+							card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.ws.Email, ShowEmail: v.showEmail})
 							return card.AllLinks()
 						},
 						OnActivate: func() tea.Cmd {
@@ -817,7 +813,7 @@ func (v *prDetailView) buildSections() {
 			}
 			items = append(items, tuicore.SectionItem{
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
+					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
 						lines = append(lines, "", tuicore.RenderItemSeparator(width, nextDepth), "")
 					}
@@ -825,7 +821,7 @@ func (v *prDetailView) buildSections() {
 				},
 				SearchText: func() string { return comment.Content },
 				Links: func() []tuicore.CardLink {
-					card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.userEmail, ShowEmail: v.showEmail})
+					card := tuisocial.PostToCardWithOptions(comment, nil, tuisocial.PostToCardOptions{SkipNested: true, UserEmail: v.ws.Email, ShowEmail: v.showEmail})
 					return card.AllLinks()
 				},
 				OnActivate: func() tea.Cmd {
@@ -860,13 +856,14 @@ func (v *prDetailView) doMerge(strategy review.MergeStrategy) tea.Cmd {
 	prID := v.pr.ID
 	workdir := v.workdir
 	return func() tea.Msg {
-		result := review.MergePR(gitmsg.ReadWorkspace(workdir), prID, strategy)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := review.MergePR(ws, prID, strategy)
 		if !result.Success {
 			return prUpdatedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		// Publish the merged base so origin's code agrees with the merged
 		// state on gitmsg/review. Failure is a warning: the merge succeeded.
-		if err := review.PushMergedBase(gitmsg.ReadWorkspace(workdir), result.Data); err != nil {
+		if err := review.PushMergedBase(ws, result.Data); err != nil {
 			return prUpdatedMsg{PR: result.Data, Warn: fmt.Sprintf("base push failed, push it manually: %s", err)}
 		}
 		return prUpdatedMsg{PR: result.Data}
@@ -1003,9 +1000,9 @@ func (v *prDetailView) tipStaleMarker(side, storedTip string) string {
 	if observedTip == "" || observedTip == storedTip {
 		return ""
 	}
-	if side == "head" && review.IsHeadUnpushed(gitmsg.ReadWorkspace(v.workdir), *v.pr) {
+	if side == "head" && review.IsHeadUnpushed(v.ws, *v.pr) {
 		repoURL, branch := resolve.BranchTarget(v.pr.Head, v.pr.Repository)
-		if repoURL == v.workspaceURL {
+		if repoURL == v.ws.RepoURL {
 			return "  " + tuicore.Warning.Render("⚠ tip not on remote — push "+branch)
 		}
 		return "  " + tuicore.Warning.Render("⚠ author hasn't pushed head")
@@ -1037,7 +1034,7 @@ func (v *prDetailView) buildActionChoices() []tuicore.Choice {
 	// PR's own repo — so these are gated on ownPR (the PR is mine), not on
 	// targetsWorkspace (the base is mine). A base owner reviewing a fork PR only
 	// merges/closes it; the fork author syncs and retracts from their workspace.
-	ownPR := v.pr.Repository == v.workspaceURL
+	ownPR := v.pr.Repository == v.ws.RepoURL
 	var choices []tuicore.Choice
 	if open && ownPR {
 		// Readiness (draft/mark-ready) is the author's to set.
@@ -1483,8 +1480,8 @@ func (v *prDetailView) renderCommitRow(c git.Commit, _ int, selected bool, searc
 
 // renderReviewRow renders one feedback card, its review-age note and, for inline feedback, its code context.
 func (v *prDetailView) renderReviewRow(r review.Feedback, width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector, vr *review.VersionAwareReview) []string {
-	isWorkspace := r.Repository == v.workspaceURL
-	card := feedbackToCard(r, v.userEmail, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
+	isWorkspace := r.Repository == v.ws.RepoURL
+	card := feedbackToCard(r, v.ws.Email, isWorkspace, v.showEmail, feedbackCodeLocation(r, v.pr))
 	opts := tuicore.CardOptions{
 		MaxLines:      -1,
 		ShowStats:     true,
@@ -1542,7 +1539,7 @@ func (v *prDetailView) renderSuggestionPreview(r review.Feedback, width int, sel
 	if targetLine <= 0 || ref == "" {
 		return nil
 	}
-	content, err := git.GetFileContent(v.diffCtx.Workdir, ref, r.File)
+	content, err := git.GetFileContent(v.diffCtx.DiffDir, ref, r.File)
 	if err != nil {
 		return nil
 	}
@@ -1602,7 +1599,7 @@ func (v *prDetailView) renderCodeContextLines(r review.Feedback, width int, sele
 	if targetLine <= 0 || ref == "" {
 		return nil
 	}
-	content, err := git.GetFileContent(v.diffCtx.Workdir, ref, r.File)
+	content, err := git.GetFileContent(v.diffCtx.DiffDir, ref, r.File)
 	if err != nil {
 		return nil
 	}
@@ -1639,7 +1636,7 @@ func (v *prDetailView) renderCodeContextLines(r review.Feedback, width int, sele
 
 // targetsWorkspace reports whether the pull request is for the workspace, as the list of the workspace reads it.
 func (v *prDetailView) targetsWorkspace() bool {
-	return v.pr != nil && review.TargetsRepository(v.pr.Base, v.pr.Repository, v.workspaceURL)
+	return v.pr != nil && review.TargetsRepository(v.pr.Base, v.pr.Repository, v.ws.RepoURL)
 }
 
 // canMerge reports whether the workspace merges the pull request, as pr merge does: it is for the workspace and of the workspace or a registered fork.
@@ -1649,12 +1646,12 @@ func (v *prDetailView) canMerge() bool {
 
 // canClose reports whether the workspace closes the pull request, as pr close does: the own one, or one that it merges.
 func (v *prDetailView) canClose() bool {
-	return v.pr != nil && v.pr.Repository == v.workspaceURL || v.canMerge()
+	return v.pr != nil && v.pr.Repository == v.ws.RepoURL || v.canMerge()
 }
 
-// isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks, as review.RegisteredRepository reads it.
+// isLocalPR returns true if the PR belongs to the workspace repo or one of its registered forks.
 func (v *prDetailView) isLocalPR() bool {
-	return v.pr != nil && (v.pr.Repository == "" || review.RegisteredRepository(v.ws, v.pr.Repository))
+	return v.pr != nil && (v.pr.Repository == "" || gitmsg.IsWorkspaceOrFork(v.ws, v.pr.Repository))
 }
 
 // ShowRawView toggles between rendered body and full commit message.
@@ -1669,7 +1666,7 @@ func (v *prDetailView) Title() string {
 		return protocol.TypeGlyph("pull-request", "") + "  Pull Request"
 	}
 	pr := v.pr
-	id := protocol.FormatShortRef(pr.ID, v.workspaceURL)
+	id := protocol.FormatShortRef(pr.ID, v.ws.RepoURL)
 	icon := protocol.TypeGlyph("pull-request", string(pr.State))
 	if pr.IsUnpushed {
 		icon += "  ⇡"

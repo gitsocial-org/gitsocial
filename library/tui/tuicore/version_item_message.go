@@ -117,10 +117,10 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 	}
 	branch := parsed.Branch
 	if branch == "" {
-		branch = gitmsg.GetExtBranch(ctx.Workdir, extBranch)
+		branch = gitmsg.GetExtBranch(ctx.Workspace.Dir, extBranch)
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
-	versions, err := gitmsg.GetHistory(ref, ctx.WorkspaceURL)
+	versions, err := gitmsg.GetHistory(ref, ctx.Workspace.RepoURL)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 		items[i] = wrap(MessageVersionItem{
 			Version:     version,
 			ShowEmail:   ctx.ShowEmail,
-			ProposalTag: ProposalTag(ctx.Owned, ctx.WorkspaceURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
+			ProposalTag: ProposalTag(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		})
 	}
 	return items, nil

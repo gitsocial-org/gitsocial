@@ -6,12 +6,15 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestReadWorkspace_identityOfEachOriginForm(t *testing.T) {
@@ -64,9 +67,6 @@ func TestReadWorkspace_noRemoteNamesTheRoot(t *testing.T) {
 	}
 	if got := ReadWorkspace(root).RepoURL; got != "local:"+root {
 		t.Errorf("RepoURL of the root = %q, want %q", got, "local:"+root)
-	}
-	if got := ResolveRepoURL(sub); got != "local:"+root {
-		t.Errorf("ResolveRepoURL of a subdirectory = %q, want %q", got, "local:"+root)
 	}
 }
 
@@ -188,5 +188,241 @@ func TestReadWorkspace_noRepositoryLogsNothing(t *testing.T) {
 	}
 	if logged.Len() != 0 {
 		t.Errorf("log of ReadWorkspace(no repository) = %q, want none", logged.String())
+	}
+}
+
+func TestReadWorkspace_addressAndEmailEqualThePresentReaders(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		setup [][]string
+		want  string
+	}{
+		{"origin and another remote", [][]string{{"remote", "add", "alpha", "https://example.com/a"}, {"remote", "add", "origin", "https://example.com/o.git"}}, "https://example.com/o.git"},
+		{"no remote", nil, ""},
+		{"insteadOf", [][]string{{"config", "url.https://example.com/.insteadOf", "ex:"}, {"remote", "add", "origin", "ex:owner/repo.git"}}, "https://example.com/owner/repo.git"},
+		{"longest insteadOf", [][]string{{"config", "url.https://a.example.com/.insteadOf", "ex:"}, {"config", "url.https://b.example.com/.insteadOf", "ex:owner/"}, {"remote", "add", "origin", "ex:owner/repo"}}, "https://b.example.com/repo"},
+		{"pushurl", [][]string{{"remote", "add", "origin", "https://example.com/fetch"}, {"config", "remote.origin.pushurl", "https://example.com/push"}}, "https://example.com/fetch"},
+		{"two url values", [][]string{{"remote", "add", "origin", "https://example.com/one"}, {"config", "--add", "remote.origin.url", "https://example.com/two"}}, "https://example.com/one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := initTestRepo(t)
+			for _, args := range tt.setup {
+				mustGit(t, dir, args...)
+			}
+			ws := ReadWorkspace(dir)
+			if present := remoteVURL(t, dir); ws.Address != tt.want || ws.Address != present {
+				t.Errorf("Address = %q, want %q, git remote -v gives %q", ws.Address, tt.want, present)
+			}
+			if ws.Email != git.GetGitConfig(dir, "user.email") || ws.Email != "test@test.com" {
+				t.Errorf("Email = %q, want %q", ws.Email, git.GetGitConfig(dir, "user.email"))
+			}
+		})
+	}
+}
+
+// remoteVURL gives the fetch URL that git remote -v lists for origin, else for the first remote, as the reader before the batched read did.
+func remoteVURL(t *testing.T, dir string) string {
+	t.Helper()
+	remotes, err := git.ListRemotes(dir)
+	if err != nil || len(remotes) == 0 {
+		return ""
+	}
+	for _, r := range remotes {
+		if r.Name == "origin" {
+			return r.URL
+		}
+	}
+	return remotes[0].URL
+}
+
+func TestReadWorkspace_firstRemoteByNameWithNoOrigin(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	mustGit(t, dir, "remote", "add", "zeta", "https://example.com/z")
+	mustGit(t, dir, "remote", "add", "alpha", "https://example.com/a")
+	if got := ReadWorkspace(dir).Address; got != "https://example.com/a" {
+		t.Errorf("Address = %q, want the remote alpha", got)
+	}
+}
+
+func TestReadWorkspace_addressEqualsGit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		config string
+		setup  [][]string
+		remote string
+		want   string
+	}{
+		{"insteadOf tie of a base with an earlier line", "[url \"https://a.example.com/\"]\n\tinsteadOf = zzz:\n[url \"https://b.example.com/\"]\n\tinsteadOf = short:\n[url \"https://a.example.com/\"]\n\tinsteadOf = short:\n", [][]string{{"remote", "add", "origin", "short:owner/repo"}}, "origin", "https://a.example.com/owner/repo"},
+		{"insteadOf tie of two bases", "", [][]string{{"config", "url.https://a.example.com/.insteadOf", "short:"}, {"config", "url.https://b.example.com/.insteadOf", "short:"}, {"remote", "add", "origin", "short:owner/repo"}}, "origin", "https://a.example.com/owner/repo"},
+		{"origin with an empty url", "", [][]string{{"config", "remote.origin.url", ""}, {"remote", "add", "other", "https://example.com/a/other"}}, "other", "https://example.com/a/other"},
+		{"origin url with a space", "", [][]string{{"remote", "add", "origin", "/srv/my repo/x.git"}}, "origin", "/srv/my repo/x.git"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := initTestRepo(t)
+			if tt.config != "" {
+				f, err := os.OpenFile(filepath.Join(dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0o644)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.WriteString(tt.config); err != nil {
+					t.Fatal(err)
+				}
+				f.Close()
+			}
+			for _, args := range tt.setup {
+				mustGit(t, dir, args...)
+			}
+			got := ReadWorkspace(dir).Address
+			out, err := git.ExecGit(dir, []string{"ls-remote", "--get-url", tt.remote})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want || got != out.Stdout {
+				t.Errorf("Address = %q, want %q, git ls-remote --get-url %s gives %q", got, tt.want, tt.remote, out.Stdout)
+			}
+		})
+	}
+}
+
+func TestReadWorkspace_repositoryWithAForkRefThatGitCannotRead(t *testing.T) {
+	bare := t.TempDir()
+	mustGit(t, bare, "init", "--bare", "-q")
+	tests := []struct {
+		name, dir, gitDir string
+	}{
+		{"bare", bare, bare},
+		{"work tree", initTestRepo(t), ""},
+	}
+	for _, tt := range tests {
+		gitDir := tt.gitDir
+		if gitDir == "" {
+			gitDir = filepath.Join(tt.dir, ".git")
+		}
+		ref := filepath.Join(gitDir, "refs", "gitmsg", "core", "forks", "broken")
+		if err := os.MkdirAll(filepath.Dir(ref), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ref, []byte(strings.Repeat("12", 20)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if ws := ReadWorkspace(tt.dir); !ws.Repository || len(ws.Forks) != 0 {
+			t.Errorf("%s: Repository = %v, Forks = %v, want a repository with no fork", tt.name, ws.Repository, ws.Forks)
+		}
+	}
+	if ws := ReadWorkspace(t.TempDir()); ws.Repository {
+		t.Errorf("Repository of a directory that is no repository = true, want false")
+	}
+}
+
+func TestReadWorkspace_emailOfEachConfigScope(t *testing.T) {
+	global := filepath.Join(t.TempDir(), "global")
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = workdir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+global, "GIT_CONFIG_SYSTEM=/dev/null")
+		out, err := cmd.Output()
+		if err != nil {
+			return nil, err
+		}
+		return &git.ExecResult{Stdout: strings.TrimSpace(string(out))}, nil
+	})
+	defer restore()
+	dir := initTestRepo(t)
+	mustGit(t, dir, "config", "--unset", "user.email")
+	if err := os.WriteFile(global, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadWorkspace(dir).Email; got != "" || got != git.GetGitConfig(dir, "user.email") {
+		t.Errorf("Email with none = %q, want empty", got)
+	}
+	if err := os.WriteFile(global, []byte("[user]\n\temail = global@example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadWorkspace(dir).Email; got != "global@example.com" || got != git.GetGitConfig(dir, "user.email") {
+		t.Errorf("Email only in the global config = %q, want global@example.com", got)
+	}
+	included := filepath.Join(t.TempDir(), "included")
+	if err := os.WriteFile(included, []byte("[user]\n\temail = included@example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, dir, "config", "include.path", included)
+	if got := ReadWorkspace(dir).Email; got != "included@example.com" || got != git.GetGitConfig(dir, "user.email") {
+		t.Errorf("Email of an include = %q, want included@example.com", got)
+	}
+}
+
+func TestReadWorkspace_rootOfTheWorkTree(t *testing.T) {
+	t.Parallel()
+	root := initTestRepo(t)
+	sub := filepath.Join(root, "a")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	want, err := git.GetRootDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws := ReadWorkspace(sub); ws.Root != want || !ws.Repository {
+		t.Errorf("ReadWorkspace(subdirectory) = Root %q, Repository %v, want %q, true", ws.Root, ws.Repository, want)
+	}
+	bare := t.TempDir()
+	mustGit(t, bare, "init", "--bare", "-q")
+	if ws := ReadWorkspace(bare); ws.Root != bare || !ws.Repository {
+		t.Errorf("ReadWorkspace(bare) = Root %q, Repository %v, want the directory, true", ws.Root, ws.Repository)
+	}
+	outside := t.TempDir()
+	if ws := ReadWorkspace(outside); ws.Root != outside || ws.Repository {
+		t.Errorf("ReadWorkspace(no repository) = Root %q, Repository %v, want the directory, false", ws.Root, ws.Repository)
+	}
+}
+
+func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
+	t.Parallel()
+	registered := func(ws Workspace, u string) bool {
+		return u == ws.RepoURL || slices.Contains(ws.Forks, protocol.NormalizeURL(u))
+	}
+	inFamily := func(ws Workspace, u string) bool { return slices.Contains([]string{ws.RepoURL, ws.Forks[0]}, u) }
+	hook := func(ws Workspace, u string) bool {
+		identity := protocol.NormalizeURL(u)
+		return identity == ws.RepoURL || slices.Contains(ws.Forks, identity)
+	}
+	remote := Workspace{RepoURL: "https://example.com/owner/repo", Forks: []string{"https://example.com/alice/fork"}}
+	local := Workspace{RepoURL: "local:/work/repo.git", Forks: []string{"local:/work/fork"}}
+	tests := []struct {
+		name     string
+		ws       Workspace
+		url      string
+		identity bool
+		want     bool
+	}{
+		{"the workspace", remote, "https://example.com/owner/repo", true, true},
+		{"a fork", remote, "https://example.com/alice/fork", true, true},
+		{"another repository", remote, "https://example.com/bob/other", true, false},
+		{"a local workspace with .git", local, "local:/work/repo.git", true, true},
+		{"a local fork", local, "local:/work/fork", true, true},
+		{"another local repository", local, "local:/work/repo", true, false},
+		{"an address of a fork with .git and another case", remote, "https://Example.com/alice/fork.git", false, true},
+		{"an address of the workspace with .git", remote, "https://example.com/owner/repo.git/", false, true},
+		{"an address of another repository", remote, "https://example.com/bob/other.git", false, false},
+	}
+	for _, tt := range tests {
+		got := IsWorkspaceOrFork(tt.ws, tt.url)
+		// The hook runs only for a workspace with an origin, so it never gets a local identity.
+		if got != tt.want || !strings.HasPrefix(tt.url, "local:") && got != hook(tt.ws, tt.url) {
+			t.Errorf("%s: IsWorkspaceOrFork = %v, want %v, the hook form gives %v", tt.name, got, tt.want, hook(tt.ws, tt.url))
+		}
+		if tt.identity && (got != registered(tt.ws, tt.url) || got != inFamily(tt.ws, tt.url)) {
+			t.Errorf("%s: IsWorkspaceOrFork = %v, the registered form gives %v, the family form %v", tt.name, got, registered(tt.ws, tt.url), inFamily(tt.ws, tt.url))
+		}
+	}
+	if got := WorkspaceAndForks(remote); !slices.Equal(got, []string{remote.RepoURL, remote.Forks[0]}) {
+		t.Errorf("WorkspaceAndForks = %v, want the workspace, then the forks", got)
 	}
 }

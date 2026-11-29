@@ -20,6 +20,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -455,7 +456,7 @@ func TestServe_avatars(t *testing.T) {
 	dir, cacheDir := serveRepo(t)
 	_, body := avatarTestPNG(t)
 	key := site.AvatarKey("cli-test@test.com")
-	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(git.GetOriginURL(dir)))
+	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(gitmsg.ReadWorkspace(dir).Address))
 	if err := os.MkdirAll(storeDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -25,7 +25,7 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 	}
 	var out []Notification
 	seen := make(map[string]bool)
-	for _, repoURL := range slices.Concat(familyURLs(ws), listRepos) {
+	for _, repoURL := range slices.Concat(gitmsg.WorkspaceAndForks(ws), listRepos) {
 		if seen[repoURL] {
 			continue
 		}
@@ -45,7 +45,7 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 
 // listRepositories returns the repositories of the lists of the workspace, which the cache keeps under its git root.
 func listRepositories(ws gitmsg.Workspace) ([]string, error) {
-	gitRoot := workspaceRoot(ws)
+	gitRoot := ws.Root
 	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
 		rows, err := db.Query(`SELECT DISTINCT lr.repo_url FROM core_list_repositories lr
 			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, gitRoot)

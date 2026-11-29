@@ -10,7 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -28,6 +28,7 @@ type SettingsView struct {
 	err          string
 	zonePrefix   string
 	workdir      string
+	ws           gitmsg.Workspace // the value of the last load
 
 	// Callback to apply display settings
 	onDisplayChange   func(showEmail bool)
@@ -92,7 +93,9 @@ func (v *SettingsView) Activate(state *tuicore.State) tea.Cmd {
 
 // loadSettings loads settings from disk.
 func (v *SettingsView) loadSettings() tea.Cmd {
+	workdir := v.workdir
 	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
 		path, err := settings.DefaultPath()
 		if err != nil {
 			return SettingsViewLoadedMsg{Err: err}
@@ -102,15 +105,16 @@ func (v *SettingsView) loadSettings() tea.Cmd {
 			return SettingsViewLoadedMsg{Err: err}
 		}
 		keys := settings.ListAll(s)
-		return SettingsViewLoadedMsg{Settings: s, Keys: keys}
+		return SettingsViewLoadedMsg{Workspace: ws, Settings: s, Keys: keys}
 	}
 }
 
 // SettingsViewLoadedMsg is sent when settings are loaded.
 type SettingsViewLoadedMsg struct {
-	Settings *settings.Settings
-	Keys     []settings.KeyValue
-	Err      error
+	Workspace gitmsg.Workspace
+	Settings  *settings.Settings
+	Keys      []settings.KeyValue
+	Err       error
 }
 
 // HandleLoaded handles the loaded message.
@@ -119,6 +123,7 @@ func (v *SettingsView) HandleLoaded(msg SettingsViewLoadedMsg) {
 		v.err = msg.Err.Error()
 		return
 	}
+	v.ws = msg.Workspace
 	v.data = msg.Settings
 	v.rows = buildSettingsRows(msg.Keys)
 	if v.cursor >= len(v.rows) {
@@ -242,7 +247,7 @@ func (v *SettingsView) editOrCycleSetting() tea.Cmd {
 	}
 	key := row.key
 	if key == "notifications.level" {
-		originURL := protocol.NormalizeURL(git.GetOriginURL(v.workdir))
+		originURL := protocol.NormalizeURL(v.ws.Address)
 		if originURL == "" {
 			return nil
 		}
@@ -254,7 +259,7 @@ func (v *SettingsView) editOrCycleSetting() tea.Cmd {
 		return v.loadSettings()
 	}
 	if key == "fetch.workspace_mode" {
-		originURL := protocol.NormalizeURL(git.GetOriginURL(v.workdir))
+		originURL := protocol.NormalizeURL(v.ws.Address)
 		if originURL == "" {
 			return nil
 		}
@@ -463,9 +468,9 @@ func (v *SettingsView) notifyExtensionChange() {
 	}
 }
 
-// resolveWorkspaceMode returns the workspace mode for the current workdir.
-func (v *SettingsView) resolveWorkspaceMode(state *tuicore.State) string {
-	originURL := protocol.NormalizeURL(git.GetOriginURL(state.Workdir))
+// resolveWorkspaceMode returns the workspace mode of the origin of the last load.
+func (v *SettingsView) resolveWorkspaceMode() string {
+	originURL := protocol.NormalizeURL(v.ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}
@@ -476,9 +481,9 @@ func (v *SettingsView) resolveWorkspaceMode(state *tuicore.State) string {
 	return mode
 }
 
-// resolveNotificationLevel returns the notification level of the current workdir.
-func (v *SettingsView) resolveNotificationLevel(state *tuicore.State) string {
-	originURL := protocol.NormalizeURL(git.GetOriginURL(state.Workdir))
+// resolveNotificationLevel returns the notification level of the origin of the last load.
+func (v *SettingsView) resolveNotificationLevel() string {
+	originURL := protocol.NormalizeURL(v.ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}
@@ -524,9 +529,9 @@ func (v *SettingsView) Render(state *tuicore.State) string {
 		value := row.value
 		switch row.key {
 		case "fetch.workspace_mode":
-			value = v.resolveWorkspaceMode(state)
+			value = v.resolveWorkspaceMode()
 		case "notifications.level":
-			value = v.resolveNotificationLevel(state)
+			value = v.resolveNotificationLevel()
 		}
 		if value == "" {
 			value = "(not set)"

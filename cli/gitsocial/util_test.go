@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 func TestExitCode(t *testing.T) {
@@ -146,13 +148,13 @@ func TestOpenInEditor(t *testing.T) {
 	}
 }
 
-// TestSessionWorkspace_nilConfig checks that a session command with no config has no workspace, so it lists every session, and that a config gives the workspace of its directory.
+// TestSessionWorkspace_nilConfig checks that a session command with no config has no workspace, so it lists every session, and that a config gives the value of its command.
 func TestSessionWorkspace_nilConfig(t *testing.T) {
 	if ws := sessionWorkspace(nil); ws.RepoURL != "" || ws.Dir != "" {
 		t.Errorf("sessionWorkspace(nil) = %+v, want the zero value", ws)
 	}
 	dir := initCLITestRepo(t)
-	if ws := sessionWorkspace(&Config{WorkDir: dir}); ws.RepoURL != "https://github.com/test/cli-repo" {
+	if ws := sessionWorkspace(&Config{WorkDir: dir, Workspace: gitmsg.ReadWorkspace(dir)}); ws.RepoURL != "https://github.com/test/cli-repo" {
 		t.Errorf("RepoURL = %q, want the identity of the origin", ws.RepoURL)
 	}
 }

@@ -92,7 +92,7 @@ func (v *ForksView) Activate(state *tuicore.State) tea.Cmd {
 	v.choice.Reset()
 	v.cursor = 0
 	v.scroll = 0
-	v.forks = gitmsg.GetForks(v.workdir)
+	v.forks = gitmsg.ReadWorkspace(v.workdir).Forks
 	v.sortForks()
 	return nil
 }
@@ -421,7 +421,7 @@ func (v *ForksView) sortForks() {
 func (v *ForksView) addFork(forkURL string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		forks := gitmsg.GetForks(workdir)
+		forks := gitmsg.ReadWorkspace(workdir).Forks
 		normalized := protocol.NormalizeURL(forkURL)
 		for _, f := range forks {
 			if protocol.NormalizeURL(f) == normalized {
