@@ -22,9 +22,9 @@ type FetchOptions struct {
 	OnProgress       func(repoURL string, processed, total int)
 }
 
-// Fetch runs the one sequence: subscribed repositories, registered forks, the workspace, then the memo tiers; the caller delivers the new events with Deliver.
-func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (fetch.Result, fetch.Stats) {
-	result := social.Fetch(ws, cacheDir, &social.FetchOptions{
+// Fetch runs the one sequence: subscribed repositories, registered forks, the workspace, then the memo tiers; it returns the workspace value after the state refs, with which the caller delivers the new events.
+func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Workspace, fetch.Result, fetch.Stats) {
+	ws, result := social.Fetch(ws, cacheDir, &social.FetchOptions{
 		ListID:           opts.ListID,
 		Parallel:         opts.Parallel,
 		FetchAllBranches: opts.FetchAllBranches,
@@ -40,7 +40,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (fetch.Resul
 	if err := memo.SyncAllTierReposToCache(ws); err != nil {
 		log.Debug("memo tier sync failed", "error", err)
 	}
-	return result, forkStats
+	return ws, result, forkStats
 }
 
 // FetchRepository fetches one repository's history with every processor and hook.
@@ -57,7 +57,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since,
 	return res
 }
 
-// FetchForks fetches every registered fork with the full processor set, then
+// FetchForks fetches every registered fork of the value with the full processor set, then
 // backfills any extension items row dedup missed. They are paired in one call:
 // dedup skips a fork commit already in core_commits, so its extension row would
 // never be written.
@@ -174,6 +174,5 @@ func backfillRepos(ws gitmsg.Workspace) []string {
 	if ws.RepoURL != "" {
 		repos = append(repos, ws.RepoURL)
 	}
-	// The forks are read again for the reason of fetch.FetchForks.
-	return append(repos, gitmsg.GetForks(ws.Dir)...)
+	return append(repos, ws.Forks...)
 }

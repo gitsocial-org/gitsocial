@@ -26,8 +26,7 @@ const ForkCodeRefPrefix = "refs/fork/"
 // FetchForks fetches all gitmsg branches from registered forks concurrently, and the code branches that heads names per fork,
 // processing commits through all registered extension processors.
 func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcessor, heads map[string][]string) Stats {
-	// A fetch of the state refs before this call can add a fork, so the forks are read again.
-	addresses := gitmsg.ForkAddresses(ws.Dir)
+	addresses := ws.ForkAddresses
 	if len(addresses) == 0 {
 		return Stats{}
 	}

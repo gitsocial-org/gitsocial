@@ -27,8 +27,8 @@ type FetchOptions struct {
 	OnProgress       func(repoURL string, processed, total int)
 }
 
-// Fetch retrieves updates from all subscribed repositories and syncs to cache.
-func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) fetch.Result {
+// Fetch retrieves updates from all subscribed repositories and syncs to cache, and returns the workspace value after the state refs of the origin.
+func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Workspace, fetch.Result) {
 	if opts == nil {
 		opts = &FetchOptions{}
 	}
@@ -37,7 +37,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) fetch.Resul
 
 	result := GetLists(ws)
 	if !result.Success {
-		return failureWithDetails[fetch.Stats](result.Error.Code, result.Error.Message, result.Error.Details)
+		return ws, failureWithDetails[fetch.Stats](result.Error.Code, result.Error.Message, result.Error.Details)
 	}
 
 	var repos []fetch.RepoInfo

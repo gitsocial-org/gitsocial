@@ -51,7 +51,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 
 	wsDir, _ := initTestRepo(t, 1)
 	cacheDir := t.TempDir()
-	res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
+	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
 		{URL: identity, Address: address, Branch: "main", ListID: "address-list"},
 	}, nil, nil)
 	if !res.Success {

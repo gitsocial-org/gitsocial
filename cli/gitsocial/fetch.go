@@ -77,7 +77,7 @@ For extension-specific options, use the extension's fetch command directly:
 				}
 			}
 
-			result, forkStats := runFullFetch(cmd, cfg, client.FetchOptions{
+			ws, result, forkStats := runFullFetch(cmd, cfg, client.FetchOptions{
 				ListID:   listID,
 				Parallel: parallel,
 			}, false, allBranches)
@@ -104,8 +104,7 @@ For extension-specific options, use the extension's fetch command directly:
 				if len(stats.Errors) > 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "Failed: %d repositories\n", len(stats.Errors))
 				}
-				// The fetch can change the forks, so the delivery reads the workspace again.
-				printUnread(cmd.OutOrStdout(), client.Deliver(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, "", true))
+				printUnread(cmd.OutOrStdout(), client.Deliver(ws, cfg.CacheDir, "", true))
 			}
 			return nil
 		},
@@ -167,8 +166,8 @@ func resolveWorkspaceMode(cmd *cobra.Command, ws gitmsg.Workspace, jsonOutput, a
 	return mode == "*"
 }
 
-// runFullFetch fetches the subscribed repos, the registered forks and the workspace.
-func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, assumeYes, allBranches bool) (fetch.Result, fetch.Stats) {
+// runFullFetch fetches the subscribed repos, the registered forks and the workspace, and returns the workspace value after the state refs.
+func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, assumeYes, allBranches bool) (gitmsg.Workspace, fetch.Result, fetch.Stats) {
 	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 	opts.FetchAllBranches = resolveWorkspaceMode(cmd, ws, cfg.JSONOutput, assumeYes, allBranches)
 	return client.Fetch(ws, cfg.CacheDir, opts)

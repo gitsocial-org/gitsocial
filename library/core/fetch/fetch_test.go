@@ -652,7 +652,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			_, err := db.Exec(`CREATE TRIGGER block_repo_insert BEFORE INSERT ON core_repositories BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 			return err
 		})
-		res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
+		_, res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
 		if !res.Success {
 			t.Errorf("FetchAll() should succeed: %v", res.Error)
 		}
@@ -672,7 +672,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			_, err := db.Exec(`CREATE TRIGGER block_repo_update BEFORE UPDATE ON core_repositories BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 			return err
 		})
-		res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
+		_, res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
 		if !res.Success {
 			t.Errorf("FetchAll() should succeed: %v", res.Error)
 		}
@@ -932,7 +932,7 @@ func TestFetchAll_nilOpts(t *testing.T) {
 	git.Init(dir, "main")
 
 	// Should not panic with nil opts
-	res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), nil, nil, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), nil, nil, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -943,7 +943,7 @@ func TestFetchAll_emptyRepos(t *testing.T) {
 	dir := t.TempDir()
 	git.Init(dir, "main")
 
-	res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, []RepoInfo{}, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, []RepoInfo{}, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -991,7 +991,7 @@ func TestFetchAll_reconcileVersions(t *testing.T) {
 	git.Init(dir, "main")
 
 	// FetchAll with empty repos should still run ReconcileVersions without error
-	res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, nil, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, nil, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -1272,7 +1272,7 @@ func TestFetchAll_workspaceSync(t *testing.T) {
 	pushToBare(t, repoDir, false)
 
 	// Workspace with valid origin exercises the origin sync block
-	res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(repoDir), t.TempDir(), &Options{}, nil, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -1431,7 +1431,7 @@ func TestFetchAll_repoFetchError(t *testing.T) {
 
 	// Invalid repo triggers error accumulation in the goroutine
 	repos := []RepoInfo{{URL: "/nonexistent/repo.git", Branch: "main"}}
-	res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Error("FetchAll should succeed even with individual repo errors")
 	}
@@ -1456,7 +1456,7 @@ func TestFetchAll_withRealRepos(t *testing.T) {
 
 	repos := []RepoInfo{{URL: bareDir, Branch: "main"}}
 	cacheDir := t.TempDir()
-	res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -1477,7 +1477,7 @@ func TestFetchAll_followedViaListID(t *testing.T) {
 	// ListID makes isFollowed=true, exercising the followed fetch strategy in goroutine
 	repos := []RepoInfo{{URL: bareDir, Branch: "main", ListID: "test-list"}}
 	cacheDir := t.TempDir()
-	res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}
@@ -1524,7 +1524,7 @@ func TestFetchAll_reconcilesVersions(t *testing.T) {
 	// FetchAll returns early if repos is empty (before ReconcileVersions).
 	// Pass a dummy repo so the goroutine loop runs, then ReconcileVersions executes.
 	repos := []RepoInfo{{URL: "/nonexistent/repo.git", Branch: "main"}}
-	res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
 	}

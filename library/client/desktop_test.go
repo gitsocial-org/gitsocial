@@ -97,7 +97,7 @@ func mentionWorkspace(t *testing.T) string {
 func fetchedMention(t *testing.T) string {
 	t.Helper()
 	workdir := mentionWorkspace(t)
-	if result, _ := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), FetchOptions{}); !result.Success {
+	if _, result, _ := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), FetchOptions{}); !result.Success {
 		t.Fatalf("Fetch() error = %v", result.Error)
 	}
 	if unread, _ := notifications.GetAll(gitmsg.ReadWorkspace(workdir), notifications.Filter{UnreadOnly: true}); len(unread) != 1 || unread[0].Type != "mention" {

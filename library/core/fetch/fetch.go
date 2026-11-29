@@ -105,9 +105,9 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 	return ws, originURL, stats
 }
 
-// FetchAll fetches multiple repositories in parallel with commit processing and post-fetch hooks.
+// FetchAll fetches multiple repositories in parallel with commit processing and post-fetch hooks, and returns the workspace value after the state refs of the origin.
 // The caller provides the repo list — this function handles workspace sync, parallelism, and version reconciliation.
-func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoInfo, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoInfo, processors []CommitProcessor, hooks []PostFetchHook) (gitmsg.Workspace, result.Result[Stats]) {
 	if opts == nil {
 		opts = &Options{}
 	}
@@ -129,7 +129,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 
 	if len(repos) == 0 {
 		log.Info("fetch complete", "repos", stats.Repositories, "items", stats.Items, "duration_ms", time.Since(start).Milliseconds())
-		return result.Ok(stats)
+		return ws, result.Ok(stats)
 	}
 
 	var mu sync.Mutex
@@ -184,7 +184,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	}
 
 	log.Info("fetch complete", "repos", stats.Repositories, "items", stats.Items, "errors", len(stats.Errors), "duration_ms", time.Since(start).Milliseconds())
-	return result.Ok(stats)
+	return ws, result.Ok(stats)
 }
 
 // FetchRepository fetches a followed repository's history.

@@ -1239,7 +1239,7 @@ func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 		// this fetch brought in across all sources (followed repos, forks, and
 		// the workspace re-sync) rather than just the social total.
 		before, _ := cache.CountCommitsByBranch()
-		result, forkStats := client.Fetch(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+		ws, result, forkStats := client.Fetch(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 		if !result.Success {
 			return tuisocial.FetchCompletedMsg{Err: fmt.Errorf("%s", result.Error.Text()), Auto: auto}
 		}
@@ -1249,7 +1249,7 @@ func (m Model) startFetchWithMode(allBranches, auto bool) tea.Cmd {
 		stats.Items = breakdownTotal(breakdown)
 		stats.Errors = append(stats.Errors, forkStats.Errors...)
 		// A manual fetch has the footer toast, so it claims its events and shows no desktop message.
-		unread := client.Deliver(gitmsg.ReadWorkspace(m.workdir), m.cacheDir, m.host.State().ClickSocket, auto)
+		unread := client.Deliver(ws, m.cacheDir, m.host.State().ClickSocket, auto)
 		return tuisocial.FetchCompletedMsg{Stats: stats, Breakdown: breakdown, Auto: auto, Unread: unread}
 	}
 }

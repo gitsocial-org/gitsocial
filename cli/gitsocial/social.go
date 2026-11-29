@@ -806,7 +806,7 @@ Examples:
 				}
 			}
 
-			result, _ := client.Fetch(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, opts)
+			_, result, _ := client.Fetch(gitmsg.ReadWorkspace(cfg.WorkDir), cfg.CacheDir, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))

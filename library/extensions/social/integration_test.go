@@ -3510,7 +3510,7 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, nil)
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, nil)
 		// Should succeed with 0 repos (no lists with repos)
 		if result.Success {
 			if result.Data.Repositories != 0 {
@@ -3523,7 +3523,7 @@ func TestFetchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
-		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{Parallel: 2})
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{Parallel: 2})
 		// May succeed or fail depending on fetch infrastructure, but exercises the code path
 		_ = result
 	})
@@ -3533,7 +3533,7 @@ func TestFetchIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "fetch-list", "Fetch List")
 		cacheDir := t.TempDir()
-		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{ListID: "fetch-list"})
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{ListID: "fetch-list"})
 		_ = result
 	})
 
@@ -3545,7 +3545,7 @@ func TestFetchIntegration(t *testing.T) {
 		extra := func(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
 			called = true
 		}
-		result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{
 			ExtraProcessors: []fetch.CommitProcessor{extra},
 		})
 		if !result.Success {
@@ -3566,7 +3566,7 @@ func TestFetchIntegration(t *testing.T) {
 		})
 		_ = syncWorkspace(workdir)
 		// Fetch should skip malformed refs without crashing
-		result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "malformed-list"})
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "malformed-list"})
 		// May succeed with 0 repos or fail for other reasons, but shouldn't panic
 		_ = result
 	})
@@ -3580,7 +3580,7 @@ func TestFetchIntegration(t *testing.T) {
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "fetch-b", "https://github.com/fetch-b/repo", "main", false)
 		_ = syncWorkspace(workdir)
 		// Only fetch list "fetch-a", should skip "fetch-b"
-		result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "fetch-a"})
+		_, result := Fetch(gitmsg.ReadWorkspace(workdir), t.TempDir(), &FetchOptions{ListID: "fetch-a"})
 		_ = result // Just verify no panic
 	})
 }

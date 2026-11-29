@@ -208,7 +208,7 @@ func serveFetch(root, cacheDir string, errOut io.Writer) {
 	if originURL := protocol.NormalizeURL(ws.Address); originURL != "" {
 		allBranches = settings.GetWorkspaceMode(originURL) == "*"
 	}
-	res, _ := client.Fetch(ws, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
+	_, res, _ := client.Fetch(ws, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 	if !res.Success && res.Error != nil {
 		fmt.Fprintf(errOut, "gitsocial: fetch: %s\n", res.Error.Message)
 	}

@@ -12,6 +12,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/storage"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -276,5 +278,87 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 	}
 	if n := rowCountForRepo(t, "pm_items", forkDir, forkHash); n != 1 {
 		t.Errorf("Fetch wrote %d pm_items rows for the fork issue, want 1", n)
+	}
+}
+
+// cloneAs clones origin into a new directory with the given user.
+func cloneAs(t *testing.T, origin, name string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{{"clone", origin, "."}, {"config", "user.email", name + "@example.com"}, {"config", "user.name", name}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("%s %v: %v", name, args, err)
+		}
+	}
+	return dir
+}
+
+// TestFetch_forkThatTheFetchBrings: a fork that the origin registers after the value was read gets the head of its open pull request in one pass.
+func TestFetch_forkThatTheFetchBrings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	testutil.OpenTempCache(t, "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	origin := t.TempDir()
+	if _, err := git.ExecGit(origin, []string{"init", "--bare", "--initial-branch=main"}); err != nil {
+		t.Fatalf("init origin: %v", err)
+	}
+	seed := cloneAs(t, origin, "seed")
+	if _, err := git.CreateCommit(seed, git.CommitOptions{Message: "seed", AllowEmpty: true}); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
+	if _, err := git.ExecGit(seed, []string{"push", "origin", "HEAD:main"}); err != nil {
+		t.Fatalf("seed push: %v", err)
+	}
+	forkOrigin := t.TempDir()
+	if _, err := git.ExecGit(forkOrigin, []string{"clone", "--bare", origin, "."}); err != nil {
+		t.Fatalf("clone the fork origin: %v", err)
+	}
+	alice := cloneAs(t, origin, "alice")
+	carol := cloneAs(t, origin, "carol")
+	bob := cloneAs(t, forkOrigin, "bob")
+	upstreamURL, forkURL := gitmsg.ResolveRepoURL(alice), gitmsg.ResolveRepoURL(bob)
+	if _, err := git.ExecGit(bob, []string{"checkout", "-b", "feature"}); err != nil {
+		t.Fatalf("checkout feature: %v", err)
+	}
+	if _, err := git.CreateCommit(bob, git.CommitOptions{Message: "feature work", AllowEmpty: true}); err != nil {
+		t.Fatalf("feature commit: %v", err)
+	}
+	if _, err := git.ExecGit(bob, []string{"push", "origin", "feature"}); err != nil {
+		t.Fatalf("push feature: %v", err)
+	}
+	if created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", review.CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"}); !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	if _, err := git.ExecGit(bob, []string{"push", "origin", "gitmsg/review"}); err != nil {
+		t.Fatalf("push the pull request: %v", err)
+	}
+	want, err := git.ExecGit(bob, []string{"rev-parse", "refs/heads/feature"})
+	if err != nil {
+		t.Fatalf("read the feature tip: %v", err)
+	}
+
+	ws := gitmsg.ReadWorkspace(alice)
+	if err := gitmsg.AddFork(carol, forkOrigin); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	if _, err := git.ExecGit(carol, []string{"push", "origin", "refs/gitmsg/*:refs/gitmsg/*"}); err != nil {
+		t.Fatalf("push the fork registration: %v", err)
+	}
+
+	cacheDir := t.TempDir()
+	after, _, _ := Fetch(ws, cacheDir, FetchOptions{})
+	if heads := review.OpenForkHeads(after); len(heads[forkURL]) != 1 || heads[forkURL][0] != "feature" {
+		t.Errorf("OpenForkHeads of the returned value = %v, want the feature branch of %s", heads, forkURL)
+	}
+
+	forkDir, err := storage.EnsureForkRepository(cacheDir, upstreamURL)
+	if err != nil {
+		t.Fatalf("EnsureForkRepository: %v", err)
+	}
+	headRef := fetch.ForkCodeRefPrefix + fetch.URLHash(forkURL) + "/feature"
+	if got, err := git.ExecGit(forkDir, []string{"rev-parse", "--verify", "--quiet", headRef}); err != nil || got.Stdout != want.Stdout {
+		t.Errorf("%s after one fetch: %v, want %s", headRef, err, want.Stdout)
 	}
 }
