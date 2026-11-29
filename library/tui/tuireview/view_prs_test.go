@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -126,5 +127,58 @@ func TestPRsCards_renderRunsNoGit(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(subtitle, " "), "⚠ unpushed head") {
 		t.Errorf("subtitle = %q, want the unpushed head", subtitle)
+	}
+}
+
+// TestPRsView_valueOfTheLoad checks that the list takes the user from the load and marks the unpushed head on the next page too; a key and a render before the load do nothing.
+func TestPRsView_valueOfTheLoad(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	workspace := formTestRepo(t, "https://forge.example/team/app.git")
+	const fork = "https://forge.example/fork/app"
+	if err := gitmsg.AddFork(workspace, fork); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	base := gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main"
+	for i := 0; i <= tuicore.PageSize; i++ {
+		hash, email := fmt.Sprintf("a%011d", i), "bob@example.com"
+		if i == tuicore.PageSize {
+			email = "form-test@example.com"
+		}
+		when := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC).Add(time.Duration(i) * time.Second)
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: fork, Branch: "gitmsg/review", AuthorName: "Author", AuthorEmail: email, Message: "pull request " + hash, Timestamp: when}}); err != nil {
+			t.Fatalf("InsertCommits: %v", err)
+		}
+		if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
+			State: "open", Base: base, Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+			t.Fatalf("InsertReviewItem: %v", err)
+		}
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, 'feature', 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, fork)
+		return err
+	}); err != nil {
+		t.Fatalf("insert observation: %v", err)
+	}
+	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
+	view := newPRsView(workspace)
+	view.SetSize(100, 40)
+	_ = view.Render(state)
+	if cmd := view.Update(tea.KeyPressMsg{Code: 'm', Text: "m"}, state); cmd != nil || len(view.cardList.Items()) != 0 {
+		t.Fatalf("the filter key before the load gives a command %v and %d cards, want none", cmd != nil, len(view.cardList.Items()))
+	}
+	view.Update(view.loadPRs()(), state)
+	if items := view.cardList.Items(); len(items) != 1 || items[0].(tuicore.Item).Data.(prItemData).PR.Author.Email != "form-test@example.com" {
+		t.Errorf("own pull requests of the first page = %d cards, want the one of the user of the load", len(items))
+	}
+	view.Update(tea.KeyPressMsg{Code: 'm', Text: "m"}, state)
+	view.Update(view.loadMorePRs()(), state)
+	items := view.cardList.Items()
+	if len(items) != tuicore.PageSize+1 {
+		t.Fatalf("cards after the next page = %d, want %d", len(items), tuicore.PageSize+1)
+	}
+	for i, item := range items {
+		if !item.(tuicore.Item).Data.(prItemData).HeadUnpushed {
+			t.Errorf("card %d has no unpushed head mark, want the mark of the load", i)
+		}
 	}
 }

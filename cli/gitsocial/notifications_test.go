@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -136,5 +137,25 @@ func TestNotificationsLevel_setAndList(t *testing.T) {
 	}
 	if _, _, code := runInProcess(t, dir, cacheDir, "notifications", "level", other, "loud"); code != ExitInvalidArgs {
 		t.Errorf("an invalid level gave exit %d, want %d", code, ExitInvalidArgs)
+	}
+}
+
+// TestNotificationsLevel_forkTakesTheWorkspaceLevel checks that a registered fork with no level prints the level of the workspace.
+func TestNotificationsLevel_forkTakesTheWorkspaceLevel(t *testing.T) {
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	const fork = "https://github.com/fork/cli-repo"
+	if err := gitmsg.AddFork(dir, fork); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "notifications", "level", "all"); code != 0 {
+		t.Fatalf("notifications level all: exit %d\n%s", code, stderr)
+	}
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "notifications", "level", fork)
+	if code != 0 {
+		t.Fatalf("notifications level %s: exit %d\n%s", fork, code, stderr)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(stdout), fork+"  all") {
+		t.Errorf("level of the fork = %q, want the level all of the workspace", stdout)
 	}
 }

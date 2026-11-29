@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -261,4 +263,54 @@ func TestPostCards_renderRunsNoGit(t *testing.T) {
 	if len(comment.Nested) != 1 || comment.Nested[0].Card.Header.Badge != "" {
 		t.Errorf("nested cards = %+v, want the pull request with no badge", comment.Nested)
 	}
+}
+
+// seedFollowedPullRequest stores an open pull request of a followed repository whose head moved, with the list row under root, and returns its ID.
+func seedFollowedPullRequest(t *testing.T, root string) string {
+	t.Helper()
+	testutil.OpenTempCache(t, "")
+	const repo, hash = "https://forge.example/other/app", "c0ffee123456"
+	message := "Add the widget\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\"#branch:main\"; head=\"#branch:feature\"; head-tip=\"aaaaaaaaaaaa\"; v=\"0.1.0\""
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "gitmsg/review", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: message, Timestamp: time.Now().UTC().Add(-time.Hour)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
+		State: "open", Base: "#branch:main", Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, 'feature', 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, repo)
+		return err
+	}); err != nil {
+		t.Fatalf("insert observation: %v", err)
+	}
+	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", Workdir: root,
+		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: repo, Branch: "*"}}}); err != nil {
+		t.Fatalf("InsertList: %v", err)
+	}
+	return protocol.CreateRef(protocol.RefTypeCommit, hash, repo, "gitmsg/review")
+}
+
+// TestListPosts_loadMarksTheUnpushedHead loads a list with a pull request whose head moved: the post of the load has the unpushed head badge.
+func TestListPosts_loadMarksTheUnpushedHead(t *testing.T) {
+	root := t.TempDir()
+	prID := seedFollowedPullRequest(t, root)
+	view := newListPostsView(root)
+	batch, ok := view.loadListPosts("following")().(tea.BatchMsg)
+	if !ok || len(batch) == 0 {
+		t.Fatalf("loadListPosts() gives %T, want a batch", batch)
+	}
+	msg, ok := batch[0]().(listPostsLoadedMsg)
+	if !ok || msg.Err != nil {
+		t.Fatalf("page of the list = %+v, want the posts", msg)
+	}
+	for _, post := range msg.Posts {
+		if post.ID == prID {
+			if post.Display.Badge != unpushedHeadBadge {
+				t.Errorf("badge of the pull request = %q, want the unpushed head", post.Display.Badge)
+			}
+			return
+		}
+	}
+	t.Errorf("posts of the list = %d, want the pull request %s", len(msg.Posts), prID)
 }

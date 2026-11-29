@@ -307,3 +307,16 @@ func TestPRList_notForThisRepository(t *testing.T) {
 		t.Errorf("pr list counts the pull requests of the repository of the upstream remote:\n%s", stderr)
 	}
 }
+
+// TestReviewStatus_countsOfTheWorkspace checks that review status counts the pull requests of the workspace and its registered forks.
+func TestReviewStatus_countsOfTheWorkspace(t *testing.T) {
+	dir, cacheDir := destructiveRepo(t), t.TempDir()
+	if err := gitmsg.AddFork(dir, "https://example.com/fork/cli-repo"); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	createdPR(t, dir, cacheDir, "Own work", "--base", "main", "--head", "feature-merge")
+	out := mustRunCLI(t, dir, cacheDir, "review", "status")
+	if !strings.Contains(out, "Pull Requests: 1 (1 open)") || !strings.Contains(out, "Forks: 1") {
+		t.Errorf("review status:\n%s\nwant one open pull request and one fork", out)
+	}
+}

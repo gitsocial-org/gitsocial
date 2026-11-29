@@ -2,11 +2,13 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -466,5 +468,25 @@ func TestPMInit_keepsConfig(t *testing.T) {
 	}
 	if got := pm.GetPMConfig(gitmsg.ReadWorkspace(dir)); got.Framework != "kanban" || len(got.Boards) != 1 || got.Boards[0].ID != "team" {
 		t.Errorf("config after init --framework = %+v, want kanban and the board team", got)
+	}
+}
+
+// TestSocialFollowers_ofTheWorkspace checks that social followers lists a repository that follows the workspace.
+func TestSocialFollowers_ofTheWorkspace(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	const follower = "https://github.com/test/follower"
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO social_followers (repo_url, workspace_url, detected_at) VALUES (?, ?, '2025-10-21T12:00:00Z')`, follower, "https://github.com/test/cli-repo")
+		return err
+	}); err != nil {
+		t.Fatalf("insert follower: %v", err)
+	}
+	out := mustRunCLI(t, dir, cacheDir, "social", "followers")
+	if !strings.Contains(out, "  "+follower+"\n") || !strings.Contains(out, "Total: 1") {
+		t.Errorf("social followers:\n%s\nwant the follower %s", out, follower)
 	}
 }

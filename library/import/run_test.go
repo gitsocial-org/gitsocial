@@ -809,3 +809,59 @@ func TestInsertItems_storedNullColumns(t *testing.T) {
 		}
 	}
 }
+
+// TestRun_rowStampIsTheTimeOfTheValue: an imported row with no forge time, and each update row, has the time of the value, not the zero time.
+func TestRun_rowStampIsTheTimeOfTheValue(t *testing.T) {
+	opts := newRunOptions(t)
+	opts.Workspace.Now = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	adapter := newFakeAdapter()
+	pmPlan, socPlan := adapter.pmPlan, adapter.socPlan
+	pmPlan.Milestones[0].CreatedAt, pmPlan.Milestones[0].State = time.Time{}, "closed"
+	for i := range pmPlan.Issues {
+		pmPlan.Issues[i].CreatedAt, pmPlan.Issues[i].ClosedAt = time.Time{}, time.Time{}
+	}
+	pmPlan.Comments[0].CreatedAt = time.Time{}
+	adapter.relPlan.Releases[0].CreatedAt = time.Time{}
+	adapter.revPlan.PRs[0].CreatedAt, adapter.revPlan.PRs[0].State = time.Time{}, "closed"
+	socPlan.Posts[0].CreatedAt, socPlan.Comments[0].CreatedAt = time.Time{}, time.Time{}
+	if _, err := Run(adapter, opts); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	pmPlan.Milestones[0].Title += " (new)"
+	pmPlan.Issues[0].Title += " (new)"
+	adapter.relPlan.Releases[0].Body += " (new)"
+	adapter.revPlan.PRs[0].Title += " (new)"
+	socPlan.Posts[0].Content += " (new)"
+	update := opts
+	update.Update = true
+	if _, err := Run(adapter, update); err != nil {
+		t.Fatalf("update Run() error = %v", err)
+	}
+	stamps, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
+		rows, err := db.Query(`SELECT hash, timestamp FROM core_commits WHERE repo_url = ?`, opts.Workspace.RepoURL)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[string]string{}
+		for rows.Next() {
+			var hash, stamp string
+			if err := rows.Scan(&hash, &stamp); err != nil {
+				return nil, err
+			}
+			out[hash] = stamp
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("read the stamps: %v", err)
+	}
+	want := opts.Workspace.Now.Format(time.RFC3339)
+	for _, branch := range []string{"gitmsg/pm", "gitmsg/release", "gitmsg/review", "gitmsg/social"} {
+		for _, c := range branchCommits(t, opts.Workspace.Dir, branch) {
+			if got := stamps[c.Hash]; got != want {
+				t.Errorf("row of %s on %s has the time %q, want the time of the value %q", c.Hash, branch, got, want)
+			}
+		}
+	}
+}

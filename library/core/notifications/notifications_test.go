@@ -285,6 +285,22 @@ func TestOnePerKey_workspaceRowWins(t *testing.T) {
 	}
 }
 
+// TestGather_workspaceRowOfTheValueWins checks that the gather gives the one-per-key rule the identity of its value, so the row of the workspace wins over a fork row of the commit.
+func TestGather_workspaceRowOfTheValueWins(t *testing.T) {
+	setupTestDB(t)
+	resetProviders(t)
+	mu.Lock()
+	providers = nil
+	mu.Unlock()
+	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
+	RegisterProvider("pm", &mockProvider{notifications: []Notification{{RepoURL: fork, Hash: "aaa111222333", Type: "issue-assigned", Source: "pm", Timestamp: time.Now()}}})
+	RegisterProvider("core", &mockProvider{notifications: []Notification{{RepoURL: ws, Hash: "aaa111222333", Type: "mention", Source: "core", Timestamp: time.Now()}}})
+	items, err := GetAll(gitmsg.Workspace{RepoURL: ws}, Filter{})
+	if err != nil || len(items) != 1 || items[0].RepoURL != ws {
+		t.Errorf("GetAll() = %+v, %v, want the one row of the workspace", items, err)
+	}
+}
+
 // TestOnePerKey_activityRanksLast checks that a commit with a type of the default level keeps that type, also when only a fork row has it.
 func TestOnePerKey_activityRanksLast(t *testing.T) {
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"

@@ -2,6 +2,7 @@
 package search
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -278,5 +279,37 @@ func TestParseSearchQuery_resolveGrammar(t *testing.T) {
 	}
 	if q.Hash != "abc1234" || q.Labels != "a,b" || q.Type != "" {
 		t.Errorf("Hash = %q, Labels = %q, Type = %q", q.Hash, q.Labels, q.Type)
+	}
+}
+
+// TestSearch_timelineHasTheForksOfTheValue: the timeline search holds the workspace and the forks of the value, and no other repository.
+func TestSearch_timelineHasTheForksOfTheValue(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const workspace, fork, other = "https://example.com/team/app", "https://example.com/bob/app", "https://example.com/carol/lib"
+	seedTextCommit(t, workspace, "aaaaaaaaaaaa1111", "A needle of the workspace")
+	seedTextCommit(t, fork, "bbbbbbbbbbbb2222", "A needle of the fork")
+	seedTextCommit(t, other, "cccccccccccc3333", "A needle of another repository")
+	for _, tt := range []struct {
+		name  string
+		forks []string
+		want  []string
+	}{
+		{"with a fork", []string{fork}, []string{fork, workspace}},
+		{"with no fork", nil, []string{workspace}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := Search(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: workspace, Forks: tt.forks}, Params{Query: "needle"})
+			if err != nil {
+				t.Fatalf("Search: %v", err)
+			}
+			var got []string
+			for _, r := range result.Results {
+				got = append(got, r.RepoURL)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("repositories of the timeline search = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

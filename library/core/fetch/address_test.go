@@ -156,3 +156,38 @@ func TestFetchForks_byAddress(t *testing.T) {
 		t.Errorf("fork remote URL = %q, want the address %q", got, address)
 	}
 }
+
+// TestFetchForks_takesTheForksOfTheValue: the fork fetch reads the addresses of the value and not the fork refs, so a fork whose address differs from its identity is fetched from the address.
+func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	forkDir, _ := initTestRepo(t, 1)
+	if _, err := git.ExecGit(forkDir, []string{"checkout", "-b", "gitmsg/social"}); err != nil {
+		t.Fatalf("create the fork's gitmsg branch: %v", err)
+	}
+	if _, err := git.CreateCommit(forkDir, git.CommitOptions{Message: "fork post", AllowEmpty: true}); err != nil {
+		t.Fatalf("commit on the fork's gitmsg branch: %v", err)
+	}
+	address := pushToNamedBare(t, forkDir, "fork.git.git")
+	identity := protocol.NormalizeURL(address)
+
+	notRegistered, _ := initTestRepo(t, 1)
+	ws := gitmsg.ReadWorkspace(notRegistered)
+	ws.Forks, ws.ForkAddresses = []string{identity}, map[string]string{identity: address}
+	stats := FetchForks(ws, t.TempDir(), nil, nil)
+	if len(stats.Errors) > 0 || stats.Items < 1 {
+		t.Errorf("FetchForks() of a value with the fork = %+v, want its items from the address", stats)
+	}
+
+	registered, _ := initTestRepo(t, 1)
+	if err := gitmsg.AddFork(registered, address); err != nil {
+		t.Fatalf("AddFork() error = %v", err)
+	}
+	stale := gitmsg.ReadWorkspace(registered)
+	stale.Forks, stale.ForkAddresses = nil, nil
+	if stats := FetchForks(stale, t.TempDir(), nil, nil); stats.Repositories != 0 || stats.Items != 0 {
+		t.Errorf("FetchForks() of a value with no fork = %+v, want nothing", stats)
+	}
+}

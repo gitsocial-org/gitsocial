@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1418,6 +1419,37 @@ func TestSyncWorkspaceOrigin_divergedStateRefTakesRemote(t *testing.T) {
 	}
 	if line := logs.String(); !strings.Contains(line, ref) || !strings.Contains(line, local) {
 		t.Errorf("log = %q, want the ref %s and the dropped tip %s", line, ref, local)
+	}
+}
+
+// TestSyncWorkspaceOrigin_returnsTheForksOfTheStateRefs: a fork that the state refs of origin bring is in the returned value.
+func TestSyncWorkspaceOrigin_returnsTheForksOfTheStateRefs(t *testing.T) {
+	t.Parallel()
+	ws, bare := stateRefOrigin(t)
+	const fork = "https://example.com/bob/fork"
+	if err := gitmsg.AddFork(bare, fork); err != nil {
+		t.Fatalf("AddFork() in the origin error = %v", err)
+	}
+	before := gitmsg.ReadWorkspace(ws)
+	if len(before.Forks) != 0 {
+		t.Fatalf("Forks before the fetch = %v, want none", before.Forks)
+	}
+	after, _, _ := SyncWorkspaceOrigin(before, nil, nil)
+	if !slices.Equal(after.Forks, []string{fork}) {
+		t.Errorf("Forks of the returned value = %v, want [%s]", after.Forks, fork)
+	}
+}
+
+// TestSyncWorkspaceOrigin_noRemoteHasNoOrigin: a workspace with no remote has the identity local:<root>, and the sync gives no origin URL.
+func TestSyncWorkspaceOrigin_noRemoteHasNoOrigin(t *testing.T) {
+	t.Parallel()
+	dir, _ := initTestRepo(t, 1)
+	ws := gitmsg.ReadWorkspace(dir)
+	if ws.RepoURL == "" {
+		t.Fatal("RepoURL is empty, want local:<root>")
+	}
+	if _, originURL, stats := SyncWorkspaceOrigin(ws, nil, nil); originURL != "" || stats.Repositories != 0 {
+		t.Errorf("SyncWorkspaceOrigin() = %q, %d repositories, want no origin", originURL, stats.Repositories)
 	}
 }
 

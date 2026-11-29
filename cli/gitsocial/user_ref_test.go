@@ -307,3 +307,14 @@ func TestCLI_issueEditKeepsStoredHints(t *testing.T) {
 		t.Errorf("the edit is %q, want no field from a value that is no commit reference", edit)
 	}
 }
+
+// TestHistory_relativeRefOfTheWorkspace checks that history reads a relative reference in the repository of the workspace.
+func TestHistory_relativeRefOfTheWorkspace(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	id := createdID(t, dir, cacheDir, "pm", "issue", "create", "First title")
+	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", id, "--subject", "Second title")
+	out := mustRunCLI(t, dir, cacheDir, "history", "#commit:"+protocol.RefHash(id))
+	if !strings.Contains(out, "First title") || !strings.Contains(out, "Second title") {
+		t.Errorf("history of a relative reference:\n%s\nwant both versions", out)
+	}
+}

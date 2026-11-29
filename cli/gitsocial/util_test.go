@@ -145,3 +145,14 @@ func TestOpenInEditor(t *testing.T) {
 		t.Errorf("got %q, want \"actual body content\" (comment stripped)", got)
 	}
 }
+
+// TestSessionWorkspace_nilConfig checks that a session command with no config has no workspace, so it lists every session, and that a config gives the workspace of its directory.
+func TestSessionWorkspace_nilConfig(t *testing.T) {
+	if ws := sessionWorkspace(nil); ws.RepoURL != "" || ws.Dir != "" {
+		t.Errorf("sessionWorkspace(nil) = %+v, want the zero value", ws)
+	}
+	dir := initCLITestRepo(t)
+	if ws := sessionWorkspace(&Config{WorkDir: dir}); ws.RepoURL != "https://github.com/test/cli-repo" {
+		t.Errorf("RepoURL = %q, want the identity of the origin", ws.RepoURL)
+	}
+}
