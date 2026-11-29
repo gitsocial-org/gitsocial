@@ -2,6 +2,9 @@
 package review
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
@@ -108,6 +111,12 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	FetchMissingForkHeads(gitmsg.ReadWorkspace(alice), later)
 	if got := forkHeadSHA(laterDir, forkURL, "feature"); got != want.Stdout {
 		t.Errorf("head after FetchMissingForkHeads = %q, want %s", got, want.Stdout)
+	}
+	if _, err := os.Stat(filepath.Join(alice, ".git", "objects", "info", "alternates")); !os.IsNotExist(err) {
+		t.Errorf("the workspace has an alternates file (%v), want only the fork repository to borrow", err)
+	}
+	if alternates, err := os.ReadFile(filepath.Join(laterDir, "objects", "info", "alternates")); err != nil || !strings.Contains(string(alternates), filepath.Join(alice, ".git", "objects")) {
+		t.Errorf("the fork repository alternates = %q, %v; want the objects of the workspace", alternates, err)
 	}
 }
 
