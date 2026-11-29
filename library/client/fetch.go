@@ -109,16 +109,16 @@ func recountSocialInteractions() {
 	}
 }
 
-// SyncWorkspaceOrigin refreshes the workspace from its own origin and ingests its commits.
-func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (string, fetch.Stats) {
+// SyncWorkspaceOrigin refreshes the workspace from its own origin, ingests its commits, and returns the workspace value after the state refs.
+func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (gitmsg.Workspace, string, fetch.Stats) {
 	withSyncs := fetch.Options{}
 	if opts != nil {
 		withSyncs = *opts
 	}
 	withSyncs.WorkspaceSyncs = workspaceSyncs()
-	_, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
+	ws, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	recountSocialInteractions()
-	return originURL, stats
+	return ws, originURL, stats
 }
 
 // BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.

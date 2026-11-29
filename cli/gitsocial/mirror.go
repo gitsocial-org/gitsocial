@@ -522,7 +522,7 @@ func mirrorFetch(cmd *cobra.Command, cfg *Config, f *mirrorFlags, fetchOrigin bo
 	ws := gitmsg.ReadWorkspace(cfg.WorkDir)
 	if fetchOrigin {
 		opts := &fetch.Options{FetchAllBranches: !f.defaultBranchOnly}
-		client.SyncWorkspaceOrigin(ws, opts)
+		ws, _, _ = client.SyncWorkspaceOrigin(ws, opts)
 	}
 	if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: workspace sync: %v\n", err)
