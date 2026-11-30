@@ -36,6 +36,7 @@ type ProgressEvent struct {
 type Options struct {
 	Workspace  gitmsg.Workspace
 	RepoURL    string
+	Address    protocol.Address // the address of the source repository, which git fetches a merge commit from
 	CacheDir   string
 	Extensions []string // "pm", "release", "review", "social"
 	MapFile    string
@@ -723,7 +724,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 			// A normal clone already has it; a shallow/partial clone doesn't, so
 			// fetch just that one commit (merged PRs only — never fork heads) so the
 			// tips below resolve to real objects instead of a truncated SHA.
-			ensureCommitPresent(opts.Workspace, opts.RepoURL, pr.MergeCommit)
+			ensureCommitPresent(opts.Workspace, opts.Address, pr.MergeCommit)
 			if b, err := git.ReadRef(opts.Workspace.Dir, pr.MergeCommit+"^1"); err == nil {
 				mBase = b
 			}
@@ -900,15 +901,15 @@ func localBranchTip(ws gitmsg.Workspace, branch string) string {
 	return ""
 }
 
-// ensureCommitPresent fetches the commit sha and its missing ancestors from repoURL into the directory of ws under a local ref; a failed fetch changes nothing.
-func ensureCommitPresent(ws gitmsg.Workspace, repoURL, sha string) {
-	if ws.Dir == "" || repoURL == "" || sha == "" {
+// ensureCommitPresent fetches the commit sha and its missing ancestors from address into the directory of ws under a local ref; a failed fetch changes nothing.
+func ensureCommitPresent(ws gitmsg.Workspace, address protocol.Address, sha string) {
+	if ws.Dir == "" || address == "" || sha == "" {
 		return
 	}
 	if _, err := git.ReadRef(ws.Dir, sha); err == nil {
 		return
 	}
-	if err := git.FetchRefspec(ws.Dir, repoURL, sha); err != nil {
+	if err := git.FetchRefspecFrom(ws.Dir, address, sha); err != nil {
 		return
 	}
 	_ = git.WriteRef(ws.Dir, "refs/gitsocial/import/merge/"+sha, sha)

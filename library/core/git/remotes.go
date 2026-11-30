@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // FetchRemote fetches updates from a remote repository.
@@ -62,8 +64,8 @@ func ListRemotes(workdir string) ([]Remote, error) {
 }
 
 // GetRemoteDefaultBranch detects the default branch of a remote repository.
-func GetRemoteDefaultBranch(workdir, remoteURL string) string {
-	result, err := ExecGit(workdir, []string{"ls-remote", "--symref", remoteURL, "HEAD"})
+func GetRemoteDefaultBranch(workdir string, address protocol.Address) string {
+	result, err := ExecGit(workdir, []string{"ls-remote", "--symref", string(address), "HEAD"})
 	if err != nil {
 		return "main"
 	}
@@ -83,15 +85,35 @@ func GetRemoteDefaultBranch(workdir, remoteURL string) string {
 	return "main"
 }
 
-// FetchRefspec fetches a specific refspec from a remote.
+// FetchRefspec fetches a specific refspec from a named remote.
 func FetchRefspec(workdir, remoteName, refspec string) error {
-	_, err := ExecGit(workdir, []string{"fetch", remoteName, refspec, "--no-tags"})
+	return fetchRefspec(workdir, remoteName, refspec)
+}
+
+// FetchRefspecFrom fetches a specific refspec from a remote address.
+func FetchRefspecFrom(workdir string, address protocol.Address, refspec string) error {
+	return fetchRefspec(workdir, string(address), refspec)
+}
+
+// fetchRefspec fetches a refspec from a remote name or URL, with no tags.
+func fetchRefspec(workdir, repository, refspec string) error {
+	_, err := ExecGit(workdir, []string{"fetch", repository, refspec, "--no-tags"})
 	return err
 }
 
-// ListRemoteBranches returns the branch names available on a remote.
+// ListRemoteBranches returns the branch names available on a named remote.
 func ListRemoteBranches(workdir, remoteName string) ([]string, error) {
-	result, err := ExecGit(workdir, []string{"ls-remote", "--heads", remoteName})
+	return listRemoteBranches(workdir, remoteName)
+}
+
+// ListRemoteBranchesAt returns the branch names available at a remote address.
+func ListRemoteBranchesAt(workdir string, address protocol.Address) ([]string, error) {
+	return listRemoteBranches(workdir, string(address))
+}
+
+// listRemoteBranches returns the branch names of a remote name or URL.
+func listRemoteBranches(workdir, repository string) ([]string, error) {
+	result, err := ExecGit(workdir, []string{"ls-remote", "--heads", repository})
 	if err != nil {
 		return nil, fmt.Errorf("ls-remote: %w", err)
 	}
@@ -176,9 +198,9 @@ func BranchDiverged(workdir, remoteName, branch string) (bool, error) {
 	return behind > 0 && ahead > 0, nil
 }
 
-// ReadRemoteRef reads a branch tip hash from a remote URL using ls-remote.
-func ReadRemoteRef(workdir, remoteURL, branch string) (string, error) {
-	result, err := ExecGit(workdir, []string{"ls-remote", remoteURL, "refs/heads/" + branch})
+// ReadRemoteRef reads a branch tip hash from a remote address using ls-remote.
+func ReadRemoteRef(workdir string, address protocol.Address, branch string) (string, error) {
+	result, err := ExecGit(workdir, []string{"ls-remote", string(address), "refs/heads/" + branch})
 	if err != nil {
 		return "", fmt.Errorf("ls-remote %s: %w", branch, err)
 	}
@@ -354,8 +376,9 @@ func RemoteURL(workdir, name string) string {
 	return ""
 }
 
-// EnsureRemote points the named remote at url: it adds a missing remote, re-points one whose URL differs and leaves a matching one alone.
-func EnsureRemote(workdir, name, url string) error {
+// EnsureRemote points the named remote at address: it adds a missing remote, re-points one whose URL differs and leaves a matching one alone.
+func EnsureRemote(workdir, name string, address protocol.Address) error {
+	url := string(address)
 	current, err := ExecGit(workdir, []string{"remote", "get-url", name})
 	if err != nil {
 		if _, err := ExecGit(workdir, []string{"remote", "add", name, url}); err != nil {

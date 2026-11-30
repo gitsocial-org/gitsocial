@@ -456,7 +456,7 @@ func TestServe_avatars(t *testing.T) {
 	dir, cacheDir := serveRepo(t)
 	_, body := avatarTestPNG(t)
 	key := site.AvatarKey("cli-test@test.com")
-	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(gitmsg.ReadWorkspace(dir).Address))
+	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(string(gitmsg.ReadWorkspace(dir).Address)))
 	if err := os.MkdirAll(storeDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

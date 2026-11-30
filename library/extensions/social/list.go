@@ -107,7 +107,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, al
 	if allBranches {
 		branch = "*"
 	} else if branch == "" {
-		branch = git.GetRemoteDefaultBranch(ws.Dir, address)
+		branch = git.GetRemoteDefaultBranch(ws.Dir, protocol.Address(address))
 	}
 	repoRef := address + "#branch:" + branch
 

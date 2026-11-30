@@ -146,6 +146,24 @@ func validateImportFlags(f *importFlags) error {
 	return nil
 }
 
+// importSource gives the address that git fetches from and the URL of the source: the argument, else the origin of the workspace.
+func importSource(ws gitmsg.Workspace, args []string) (protocol.Address, string, error) {
+	if len(args) == 0 && ws.Address == "" {
+		return "", "", fmt.Errorf("no URL given and no origin remote: pass the repository URL")
+	}
+	rawURL := string(ws.Address)
+	if len(args) > 0 {
+		rawURL = args[0]
+	}
+	if !strings.Contains(rawURL, "://") && !strings.HasPrefix(rawURL, "git@") {
+		rawURL = "https://" + rawURL
+	}
+	if len(args) > 0 {
+		return protocol.Address(rawURL), rawURL, nil
+	}
+	return ws.Address, rawURL, nil
+}
+
 // runImport is the shared import logic for both the parent command and subcommands.
 func runImport(cmd *cobra.Command, args []string, label string, extensions []string, f *importFlags) error {
 	if err := validateImportFlags(f); err != nil {
@@ -156,17 +174,9 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	}
 	cfg := GetConfig(cmd)
 	ws := cfg.Workspace
-	var rawURL string
-	if len(args) > 0 {
-		rawURL = args[0]
-	} else {
-		rawURL = ws.Address
-		if rawURL == "" {
-			return fmt.Errorf("no URL given and no origin remote: pass the repository URL")
-		}
-	}
-	if !strings.Contains(rawURL, "://") && !strings.HasPrefix(rawURL, "git@") {
-		rawURL = "https://" + rawURL
+	address, rawURL, err := importSource(ws, args)
+	if err != nil {
+		return err
 	}
 	repoURL := protocol.NormalizeURL(rawURL)
 	repoInfo := protocol.ParseRepo(repoURL)
@@ -271,6 +281,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	opts := importpkg.Options{
 		Workspace:  cfg.Workspace,
 		RepoURL:    repoURL,
+		Address:    address,
 		CacheDir:   cfg.CacheDir,
 		Extensions: extensions,
 		MapFile:    f.mapFile,

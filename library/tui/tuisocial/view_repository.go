@@ -180,7 +180,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if URL matches workspace origin
-	originURL := ws.Address
+	originURL := string(ws.Address)
 	isOriginURL := url != "" && protocol.NormalizeURL(url) == protocol.NormalizeURL(originURL)
 
 	if url == "" || loc.Is("/social/repository/my") || isOriginURL {
@@ -322,18 +322,19 @@ func (v *repositoryView) fetchInitialMonths(state *tuicore.State) tea.Cmd {
 	branch := v.branch
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
+		address := social.RepositoryAddress(ws, url)
 		months := social.InitialFetchMonths(ws)
 		var totalPosts int
 		var fetchedMonths []string
 		for _, m := range months {
-			result := client.FetchRepositoryRange(ws, cacheDir, url, branch, m.Start, m.End)
+			result := client.FetchRepositoryRange(ws, cacheDir, address, branch, m.Start, m.End)
 			if result.Success {
 				totalPosts += result.Data.Items
 				fetchedMonths = append(fetchedMonths, social.YearMonthFromRange(m))
 			}
 		}
 		// Also fetch the repo's lists for exploration
-		social.CacheExternalRepoLists(ws, cacheDir, url, branch)
+		social.CacheExternalRepoLists(ws, cacheDir, address, branch)
 		return repositoryFetchedMsg{Posts: totalPosts, Months: fetchedMonths}
 	}
 }
@@ -352,7 +353,8 @@ func (v *repositoryView) fetchOlderMonth(state *tuicore.State) tea.Cmd {
 	url := v.url
 	branch := v.branch
 	return func() tea.Msg {
-		result := client.FetchRepositoryRange(gitmsg.ReadWorkspace(workdir), cacheDir, url, branch, m.Start, m.End)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, url), branch, m.Start, m.End)
 		if !result.Success {
 			return repositoryFetchedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -388,7 +390,8 @@ func (v *repositoryView) fetchNewerMonth(state *tuicore.State) tea.Cmd {
 	url := v.url
 	branch := v.branch
 	return func() tea.Msg {
-		result := client.FetchRepositoryRange(gitmsg.ReadWorkspace(workdir), cacheDir, url, branch, m.Start, m.End)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, url), branch, m.Start, m.End)
 		if !result.Success {
 			return repositoryFetchedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

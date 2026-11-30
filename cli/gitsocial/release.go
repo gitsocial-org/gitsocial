@@ -232,7 +232,7 @@ func newReleaseListCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
-				fetchResult := release.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
+				fetchResult := release.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -246,7 +246,7 @@ func newReleaseListCmd() *cobra.Command {
 				}
 			}
 
-			result := release.GetReleases(repoURL, branch, "", limit)
+			result := release.GetReleases(protocol.NormalizeURL(repoURL), branch, "", limit)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)
@@ -580,7 +580,7 @@ func newReleaseArtifactsExportCmd() *cobra.Command {
 			}
 			for _, filename := range filenames {
 				destPath := filepath.Join(destDir, filename)
-				res := release.ExportArtifact(cfg.WorkDir, repoURL, version, filename, destPath)
+				res := release.ExportArtifact(cfg.WorkDir, repoURL, ws.Address, version, filename, destPath)
 				if !res.Success {
 					PrintError(cmd, fmt.Sprintf("%s: %s", filename, res.Error.Text()))
 					continue

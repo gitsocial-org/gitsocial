@@ -75,7 +75,7 @@ func TestStateReaders_equalResolve(t *testing.T) {
 	identities := ReadWorkspace(dir).Forks
 	addresses := ReadWorkspace(dir).ForkAddresses
 	for i, address := range forks {
-		if identities[i] != protocol.NormalizeURL(address) || addresses[identities[i]] != address {
+		if identities[i] != protocol.NormalizeURL(address) || addresses[identities[i]] != protocol.Address(address) {
 			t.Errorf("fork %d: ReadWorkspace().Forks %v, ForkAddresses %v, resolve.Forks %v", i, identities, addresses, forks)
 		}
 	}

@@ -51,11 +51,9 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 			if id.Repository == "" {
 				continue
 			}
-			// The member ref's URL part is the address; ParseRepositoryID canonicalized it.
-			address, _, _ := strings.Cut(repoRef, "#branch:")
 			repos = append(repos, fetch.RepoInfo{
 				URL:     id.Repository,
-				Address: strings.TrimSpace(address),
+				Address: MemberAddress(repoRef),
 				Branch:  id.Branch,
 				ListID:  list.ID,
 			})
@@ -80,9 +78,43 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 	return fetch.FetchAll(ws, cacheDir, coreOpts, repos, processors, hooks)
 }
 
-// CacheExternalRepoLists fetches and caches lists defined by an external repository.
-func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir, repoURL, branch string) {
-	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, "", branch, nil)
+// MemberAddress returns the address of a list member ref: its URL part as the member stores it.
+func MemberAddress(repoRef string) protocol.Address {
+	address, _, _ := strings.Cut(repoRef, "#branch:")
+	return protocol.Address(strings.TrimSpace(address))
+}
+
+// RepositoryAddress returns the stored address of an identity: the origin of the workspace, a registered fork, a git remote, a list member, else the fallback of a repository with no stored address.
+func RepositoryAddress(ws gitmsg.Workspace, identity string) protocol.Address {
+	if identity == ws.RepoURL && ws.Address != "" {
+		return ws.Address
+	}
+	if address, ok := fetch.ForkAddress(ws.ForkAddresses, identity); ok {
+		return address
+	}
+	if remotes, err := git.ListRemotes(ws.Dir); err == nil {
+		for _, remote := range remotes {
+			if protocol.NormalizeURL(remote.URL) == identity {
+				return protocol.Address(remote.URL)
+			}
+		}
+	}
+	if lists := GetLists(ws); lists.Success {
+		for _, list := range lists.Data {
+			for _, repoRef := range list.Repositories {
+				if protocol.ParseRepositoryID(repoRef).Repository == identity {
+					return MemberAddress(repoRef)
+				}
+			}
+		}
+	}
+	return protocol.AddressOfIdentity(identity)
+}
+
+// CacheExternalRepoLists fetches and caches lists defined by an external repository, from its address and keyed by the identity of the address.
+func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) {
+	repoURL := protocol.NormalizeURL(string(address))
+	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, nil)
 	if err != nil {
 		return
 	}

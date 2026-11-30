@@ -18,13 +18,13 @@ const forksRefPrefix = "refs/gitmsg/core/forks/"
 var ErrForkNotRegistered = errors.New("fork not registered")
 
 // forkIdentities gives the identity of each fork address in its order, and the address of each identity.
-func forkIdentities(addresses []string) ([]string, map[string]string) {
+func forkIdentities(addresses []string) ([]string, map[string]protocol.Address) {
 	forks := make([]string, 0, len(addresses))
-	byIdentity := make(map[string]string, len(addresses))
+	byIdentity := make(map[string]protocol.Address, len(addresses))
 	for _, address := range addresses {
 		identity := protocol.NormalizeURL(address)
 		forks = append(forks, identity)
-		byIdentity[identity] = address
+		byIdentity[identity] = protocol.Address(address)
 	}
 	return forks, byIdentity
 }

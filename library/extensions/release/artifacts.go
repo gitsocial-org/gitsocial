@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -118,12 +119,8 @@ func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
 // threeColumnSize matches the size that an older SHA256SUMS has as a third column.
 var threeColumnSize = regexp.MustCompile(`  \d+$`)
 
-// ExportArtifact reads an artifact from the release ref and writes it to destPath.
-// It resolves LFS pointers locally first, then falls back to remote fetch via the
-// Batch API. When the ref has no such file but the release record carries an
-// artifact-url (GITRELEASE.md §3.2), the artifact is downloaded from
-// `<artifact-url>/<filename>` instead.
-func ExportArtifact(repoDir, repoURL, version, filename, destPath string) Result[string] {
+// ExportArtifact writes an artifact of the release ref to destPath: an LFS object from the local store, else from address, and a file the ref lacks from the artifact-url of the record (GITRELEASE.md §3.2).
+func ExportArtifact(repoDir, repoURL string, address protocol.Address, version, filename, destPath string) Result[string] {
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	content, err := git.GetFileContent(repoDir, ref, filename)
 	if err != nil {
@@ -136,8 +133,8 @@ func ExportArtifact(repoDir, repoURL, version, filename, destPath string) Result
 	if oid, size, ok := git.ParseLFSPointer(data); ok {
 		if lfsData, lfsErr := git.ReadLFSObject(repoDir, oid); lfsErr == nil {
 			data = lfsData
-		} else if repoURL != "" {
-			lfsData, fetchErr := git.FetchLFSObject(repoURL, oid, size)
+		} else if address != "" {
+			lfsData, fetchErr := git.FetchLFSObject(address, oid, size)
 			if fetchErr != nil {
 				return result.Err[string]("LFS_UNAVAILABLE", fmt.Sprintf("artifact %s is stored in LFS but could not be downloaded: %s", filename, fetchErr))
 			}

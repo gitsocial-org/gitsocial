@@ -48,7 +48,7 @@ Examples:
 			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			rawURL := ws.Address
+			rawURL := string(ws.Address)
 			if len(args) > 0 {
 				rawURL = args[0]
 			}

@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestProcessors(t *testing.T) {
@@ -73,7 +74,7 @@ func TestFetchRepository_success(t *testing.T) {
 	git.ExecGit(bareDir, []string{"init", "--bare"})
 	git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/review"})
 
-	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, bareDir, "gitmsg/review")
+	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, protocol.Address(bareDir), "gitmsg/review")
 	if !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}
@@ -236,7 +237,7 @@ func TestPostFetchHook_getsTheWorkspace(t *testing.T) {
 		if err := gitmsg.AddFork(dir, forkDir); err != nil {
 			t.Fatalf("AddFork: %v", err)
 		}
-		res := fetch.FetchRepository(gitmsg.ReadWorkspace(dir), t.TempDir(), forkDir, "gitmsg/review", Processors(), PostFetchHooks())
+		res := fetch.FetchRepository(gitmsg.ReadWorkspace(dir), t.TempDir(), protocol.Address(forkDir), "gitmsg/review", Processors(), PostFetchHooks())
 		if !res.Success {
 			t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 		}
@@ -248,7 +249,7 @@ func TestPostFetchHook_getsTheWorkspace(t *testing.T) {
 func TestPostFetchHook_followedRepositoryRefreshesNothing(t *testing.T) {
 	setupTestDB(t)
 	dir, _ := workspaceWithMovedHead(t)
-	res := fetch.FetchRepository(gitmsg.ReadWorkspace(dir), t.TempDir(), reviewRemote(t), "gitmsg/review", Processors(), PostFetchHooks())
+	res := fetch.FetchRepository(gitmsg.ReadWorkspace(dir), t.TempDir(), protocol.Address(reviewRemote(t)), "gitmsg/review", Processors(), PostFetchHooks())
 	if !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}

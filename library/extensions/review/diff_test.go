@@ -336,7 +336,7 @@ func TestFetchHelpers(t *testing.T) {
 		forkDir := t.TempDir()
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
-		fetchFromUpstream(forkDir, bareDir, bareDir, "main")
+		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main")
 	})
 
 	t.Run("FetchFromUpstream_multipleRemotes", func(t *testing.T) {
@@ -350,8 +350,8 @@ func TestFetchHelpers(t *testing.T) {
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
 		// Fetch from two different URLs into same bare repo
-		fetchFromUpstream(forkDir, bareDir, bareDir, "main")
-		fetchFromUpstream(forkDir, bareDir, bareDir, "main") // idempotent
+		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main")
+		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main") // idempotent
 	})
 
 	t.Run("FetchFromWorkspace", func(t *testing.T) {

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // TestFormatLFSPointer pins the exact bytes written, which are the three lines
@@ -282,7 +284,7 @@ func TestFetchLFSObject(t *testing.T) {
 		}}}
 	}, payload)
 
-	got, err := FetchLFSObject(server.URL+"/user/repo", "abc", int64(len(payload)))
+	got, err := FetchLFSObject(protocol.Address(server.URL+"/user/repo"), "abc", int64(len(payload)))
 	if err != nil {
 		t.Fatalf("FetchLFSObject() error = %v", err)
 	}
@@ -326,7 +328,7 @@ func TestFetchLFSObject_serverFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			server := lfsBatchServer(t, tt.batch, nil)
-			_, err := FetchLFSObject(server.URL+"/user/repo", "abc", 3)
+			_, err := FetchLFSObject(protocol.Address(server.URL+"/user/repo"), "abc", 3)
 			if err == nil {
 				t.Fatal("FetchLFSObject() error = nil, want an error")
 			}
@@ -344,7 +346,7 @@ func TestFetchLFSObject_batchStatus(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := FetchLFSObject(server.URL+"/user/repo", "abc", 3)
+	_, err := FetchLFSObject(protocol.Address(server.URL+"/user/repo"), "abc", 3)
 	if err == nil || !strings.Contains(err.Error(), "410") {
 		t.Errorf("FetchLFSObject() error = %v, want it to report status 410", err)
 	}
@@ -362,7 +364,7 @@ func TestFetchLFSObject_downloadStatus(t *testing.T) {
 		_, _ = w.Write([]byte(`{"objects":[{"oid":"abc","actions":{"download":{"href":"` + server.URL + `/download"}}}]}`))
 	})
 
-	_, err := FetchLFSObject(server.URL+"/user/repo", "abc", 3)
+	_, err := FetchLFSObject(protocol.Address(server.URL+"/user/repo"), "abc", 3)
 	if err == nil || !strings.Contains(err.Error(), "500") {
 		t.Errorf("FetchLFSObject() error = %v, want it to report status 500", err)
 	}
@@ -374,7 +376,7 @@ func TestFetchLFSObject_unreachable(t *testing.T) {
 	url := server.URL
 	server.Close()
 
-	if _, err := FetchLFSObject(url+"/user/repo", "abc", 3); err == nil {
+	if _, err := FetchLFSObject(protocol.Address(url+"/user/repo"), "abc", 3); err == nil {
 		t.Error("FetchLFSObject() error = nil against a closed server")
 	}
 }

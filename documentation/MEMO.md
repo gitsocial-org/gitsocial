@@ -63,7 +63,7 @@ gitsocial memo inherit remove <url>
 gitsocial memo list --tier inherited | --tier external | --include-external
 ```
 
-`inherit add` records the repository at `refs/gitmsg/memo/inherits/<urlHash>` and adds it, with all branches, to the social list `memo-inherits`, which GitSocial manages. Each fetch then gets its memo branch. `inherit remove` reverses both steps.
+`inherit add` records the repository at `refs/gitmsg/memo/inherits/<urlHash>`, the hash of its identity, with the address as typed in the message, and adds it, with all branches, to the social list `memo-inherits`, which GitSocial manages. Each fetch then gets its memo branch. `inherit remove` reverses both steps.
 
 ## Labels
 

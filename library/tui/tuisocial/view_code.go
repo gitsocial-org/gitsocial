@@ -111,7 +111,7 @@ func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 
 // localRepo resolves a location's url to the workspace of ws or to the local clone of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
 func localRepo(ws gitmsg.Workspace, state *tuicore.State, url string) (keepURL, name, repoDir string, isWorkspace bool) {
-	if url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(ws.Address) {
+	if url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(string(ws.Address)) {
 		return "", "My Repository", ws.Dir, true
 	}
 	return url, protocol.GetDisplayName(url), storage.GetStorageDir(state.CacheDir, protocol.NormalizeURL(url)), false

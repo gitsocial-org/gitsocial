@@ -293,7 +293,7 @@ func TestPushArtifacts_recordOfAnotherRepository(t *testing.T) {
 	if list := ListArtifacts(gitmsg.ReadWorkspace(workdir), "3.0.0"); list.Success {
 		t.Errorf("ListArtifacts() = %+v, want no artifacts: the record of another repository is not read", list.Data)
 	}
-	if exp := ExportArtifact(workdir, gitmsg.ReadWorkspace(workdir).RepoURL, "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
+	if exp := ExportArtifact(workdir, gitmsg.ReadWorkspace(workdir).RepoURL, "", "3.0.0", "other.tar.gz", filepath.Join(t.TempDir(), "other.tar.gz")); exp.Success || exp.Error.Code != "NOT_FOUND" {
 		t.Errorf("ExportArtifact() = %+v, want NOT_FOUND: the record of another repository is not read", exp)
 	}
 	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")}, "site")
@@ -335,7 +335,7 @@ func TestArtifacts_externalStorageFallback(t *testing.T) {
 	}
 
 	dest := filepath.Join(t.TempDir(), "app.tar.gz")
-	exp := ExportArtifact(workdir, "", "2.0.0", "app.tar.gz", dest)
+	exp := ExportArtifact(workdir, "", "", "2.0.0", "app.tar.gz", dest)
 	if !exp.Success {
 		t.Fatalf("ExportArtifact: %s", exp.Error.Message)
 	}
@@ -344,7 +344,7 @@ func TestArtifacts_externalStorageFallback(t *testing.T) {
 		t.Fatalf("exported content = %q err=%v", data, err)
 	}
 
-	if missing := ExportArtifact(workdir, "", "2.0.0", "nope.tar.gz", dest); missing.Success || missing.Error.Code != "DOWNLOAD_FAILED" {
+	if missing := ExportArtifact(workdir, "", "", "2.0.0", "nope.tar.gz", dest); missing.Success || missing.Error.Code != "DOWNLOAD_FAILED" {
 		t.Fatalf("missing external artifact = %+v, want DOWNLOAD_FAILED", missing)
 	}
 }

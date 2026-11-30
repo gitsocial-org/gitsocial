@@ -788,7 +788,11 @@ Examples:
 
 			if len(args) == 1 {
 				repoURL := args[0]
-				result := client.FetchRepository(cfg.Workspace, cfg.CacheDir, repoURL, "")
+				address, err := repositoryArgument(cmd, repoURL)
+				if err != nil {
+					return err
+				}
+				result := client.FetchRepository(cfg.Workspace, cfg.CacheDir, address, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -866,7 +870,7 @@ This is detected during fetch when parsing remote repository lists.`,
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			workspaceURL := protocol.NormalizeURL(ws.Address)
+			workspaceURL := protocol.NormalizeURL(string(ws.Address))
 
 			if workspaceURL == "" {
 				PrintError(cmd, "no origin remote: add one with git remote add origin <url>")
@@ -924,7 +928,7 @@ Examples:
 			repoURL := protocol.NormalizeURL(args[0])
 
 			originURL := cfg.Workspace.Address
-			isWorkspace := originURL != "" && protocol.NormalizeURL(originURL) == repoURL
+			isWorkspace := originURL != "" && protocol.NormalizeURL(string(originURL)) == repoURL
 
 			type listView struct {
 				ID        string `json:"id"`

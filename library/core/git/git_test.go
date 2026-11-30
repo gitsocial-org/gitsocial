@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 var baseRepoDir string
@@ -1093,7 +1095,7 @@ func TestGetRemoteDefaultBranch_localRepo(t *testing.T) {
 	ExecGit(dir, []string{"push", "origin", "main"})
 
 	// Should detect the default branch from the bare repo
-	branch := GetRemoteDefaultBranch(dir, bareDir)
+	branch := GetRemoteDefaultBranch(dir, protocol.Address(bareDir))
 	if branch != "main" {
 		t.Errorf("GetRemoteDefaultBranch() = %q, want main", branch)
 	}

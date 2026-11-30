@@ -63,7 +63,7 @@ func TestExportArtifact_lfsUnavailable(t *testing.T) {
 	}
 
 	dest := filepath.Join(t.TempDir(), "app.tar.gz")
-	res := ExportArtifact(workdir, "", "1.0.0", "app.tar.gz", dest)
+	res := ExportArtifact(workdir, "", "", "1.0.0", "app.tar.gz", dest)
 	if res.Success || res.Error.Code != "LFS_UNAVAILABLE" {
 		t.Errorf("ExportArtifact() of an unresolvable pointer = %+v, want LFS_UNAVAILABLE", res)
 	}
@@ -79,7 +79,7 @@ func TestExportArtifact_writeFailed(t *testing.T) {
 	}
 
 	dest := filepath.Join(t.TempDir(), "no-such-dir", "app.tar.gz")
-	res := ExportArtifact(workdir, "", "1.0.0", "app.tar.gz", dest)
+	res := ExportArtifact(workdir, "", "", "1.0.0", "app.tar.gz", dest)
 	if res.Success || res.Error.Code != "WRITE_FAILED" {
 		t.Errorf("ExportArtifact() into a missing directory = %+v, want WRITE_FAILED", res)
 	}

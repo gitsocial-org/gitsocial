@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 type CreatePROptions struct {
@@ -758,7 +759,7 @@ const syncBaseBranch = "_gitmsg-sync-base"
 
 // remoteBaseTip returns the tip of branch in the tracking ref of the git remote whose identity is repoURL, with the name <remote>/<branch> of that ref.
 func remoteBaseTip(ws gitmsg.Workspace, repoURL, branch string) (string, string, error) {
-	remote := findRemoteForURL(ws, repoURL)
+	remote := findRemoteForURL(ws, repoURL).Name
 	if remote == "" {
 		return "", "", fmt.Errorf("no git remote has the base repository %s: run git remote add upstream %s", repoURL, repoURL)
 	}
@@ -834,10 +835,10 @@ func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
 	return config
 }
 
-// fetchHeadIntoTemp points refs/heads/<tempBranch> at branch's tip on sourceURL.
+// fetchHeadIntoTemp points refs/heads/<tempBranch> at branch's tip on sourceURL, fetched from its stored address when no git remote has it.
 func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string) error {
 	normalized := protocol.NormalizeURL(sourceURL)
-	if remoteName := findRemoteForURL(ws, normalized); remoteName != "" {
+	if remoteName := findRemoteForURL(ws, normalized).Name; remoteName != "" {
 		// The data is already local, so the tracking ref is copied, or the local branch.
 		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
 			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
@@ -848,8 +849,7 @@ func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string
 		return fmt.Errorf("branch %q not found locally", branch)
 	}
 	refspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, tempBranch)
-	_, err := git.ExecGit(ws.Dir, []string{"fetch", sourceURL, refspec, "--no-tags"})
-	return err
+	return git.FetchRefspecFrom(ws.Dir, social.RepositoryAddress(ws, normalized), refspec)
 }
 
 // retargetDependents retargets open dependents onto the merged pull request's base and returns one error per failed edit.

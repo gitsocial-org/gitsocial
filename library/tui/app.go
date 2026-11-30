@@ -1115,7 +1115,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 			// LFS objects go to origin unconditionally (git.PushLFS runs
 			// `git lfs push origin --all`, independent of the gitsocial push
 			// remote), so the status URL is origin's, not the publish remote's.
-			m.host.SetPushingInfo(gitmsg.ReadWorkspace(m.workdir).Address)
+			m.host.SetPushingInfo(string(gitmsg.ReadWorkspace(m.workdir).Address))
 			return m.startLFSPush()
 		},
 		CheckLFS: func() tea.Cmd {
@@ -1442,7 +1442,7 @@ type lfsCheckCompletedMsg struct{ count int }
 func (m Model) checkWorkspaceMode() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address)
+		originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address))
 		if originURL == "" {
 			return m.triggerFetchDirectly(false)
 		}
@@ -1474,12 +1474,14 @@ func (m Model) exportArtifact(msg tuicore.ExportArtifactMsg) tea.Cmd {
 		repoDir := workdir
 		ws := gitmsg.ReadWorkspace(workdir)
 		repoURL := cmp.Or(msg.RepoURL, ws.RepoURL)
+		address := ws.Address
 		if repoURL != ws.RepoURL {
 			repoDir = storage.GetStorageDir(cacheDir, repoURL)
+			address = protocol.Address(git.RemoteURL(repoDir, "upstream"))
 		}
 		destDir := git.DownloadsDir()
 		destPath := filepath.Join(destDir, msg.Filename)
-		res := release.ExportArtifact(repoDir, repoURL, msg.Version, msg.Filename, destPath)
+		res := release.ExportArtifact(repoDir, repoURL, address, msg.Version, msg.Filename, destPath)
 		if !res.Success {
 			return exportArtifactDoneMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -1507,7 +1509,7 @@ type startFetchMsg struct {
 func (m Model) saveWorkspaceModeAndFetch(mode string) tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address)
+		originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address))
 		if originURL != "" {
 			if err := settings.WriteWorkspaceMode(originURL, mode); err != nil {
 				log.Warn("failed to save workspace fetch mode", "error", err)
@@ -1562,7 +1564,7 @@ func (m Model) autoFetchCmd() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
 		allBranches := false
-		if originURL := protocol.NormalizeURL(gitmsg.ReadWorkspace(workdir).Address); originURL != "" {
+		if originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address)); originURL != "" {
 			allBranches = settings.GetWorkspaceMode(originURL) == "*"
 		}
 		return startFetchMsg{allBranches: allBranches, auto: true}
@@ -1628,7 +1630,7 @@ func (m Model) fetchAddedRepo(repoRef string) tea.Cmd {
 		// Parse repo URL to extract base URL and branch
 		id := protocol.ParseRepositoryID(repoRef)
 		// Fetch complete history (regardless of what's already cached)
-		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, id.Repository, id.Branch)
+		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, social.MemberAddress(repoRef), id.Branch)
 		if !result.Success {
 			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: repoRef, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -1795,7 +1797,7 @@ var importExtensionLabels = map[string]string{
 // importCountedMsg; while it's running the same Importing footer + spinner
 // the actual import uses is shown with phase="counting".
 func (m *Model) beginImport() tea.Cmd {
-	rawURL := gitmsg.ReadWorkspace(m.workdir).Address
+	rawURL := string(gitmsg.ReadWorkspace(m.workdir).Address)
 	if rawURL == "" {
 		return m.host.SetMessageWithTimeout("Import needs an origin remote — none found", tuicore.MessageTypeError, 5*time.Second)
 	}
@@ -1942,9 +1944,11 @@ func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL string, cou
 			SkipBots: true,
 			State:    "all",
 		}
+		ws := gitmsg.ReadWorkspace(workdir)
 		opts := importpkg.Options{
-			Workspace:  gitmsg.ReadWorkspace(workdir),
+			Workspace:  ws,
 			RepoURL:    repoURL,
+			Address:    ws.Address,
 			CacheDir:   cacheDir,
 			Extensions: []string{"pm", "release", "review", "social"},
 			LabelMode:  "auto",

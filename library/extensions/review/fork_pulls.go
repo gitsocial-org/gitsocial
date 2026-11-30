@@ -94,7 +94,12 @@ func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
 		missing[pr.Repository] = append(missing[pr.Repository], branch)
 	}
 	for forkURL, branches := range missing {
-		if err := fetch.FetchForkBranches(forkDir, forkURL, fetch.ForkAddress(ws.ForkAddresses, forkURL), branches); err != nil {
+		address, ok := fetch.ForkAddress(ws.ForkAddresses, forkURL)
+		if !ok {
+			log.Debug("fetch fork heads: no registered address", "fork", forkURL)
+			continue
+		}
+		if err := fetch.FetchForkBranches(forkDir, forkURL, address, branches); err != nil {
 			log.Debug("fetch fork heads", "fork", forkURL, "error", err)
 		}
 	}

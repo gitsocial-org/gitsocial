@@ -205,7 +205,7 @@ func fetchLoop(ctx context.Context, interval time.Duration, fetch func()) {
 func serveFetch(root, cacheDir string, errOut io.Writer) {
 	allBranches := false
 	ws := gitmsg.ReadWorkspace(root)
-	if originURL := protocol.NormalizeURL(ws.Address); originURL != "" {
+	if originURL := protocol.NormalizeURL(string(ws.Address)); originURL != "" {
 		allBranches = settings.GetWorkspaceMode(originURL) == "*"
 	}
 	_, res, _ := client.Fetch(ws, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})

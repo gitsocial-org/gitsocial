@@ -8,6 +8,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestProcessors(t *testing.T) {
@@ -43,7 +44,7 @@ func TestFetchRepository_success(t *testing.T) {
 	git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/release"})
 
 	cacheDir := t.TempDir()
-	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, bareDir, "gitmsg/release")
+	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, protocol.Address(bareDir), "gitmsg/release")
 	if !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}
@@ -62,7 +63,7 @@ func TestFetchRepository_rangeHasTheDateOfTheCommand(t *testing.T) {
 	git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/release"})
 	now := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 	ws := gitmsg.Workspace{Dir: srcDir, Now: now, Today: "2026-06-15"}
-	if res := FetchRepository(ws, t.TempDir(), bareDir, "gitmsg/release"); !res.Success {
+	if res := FetchRepository(ws, t.TempDir(), protocol.Address(bareDir), "gitmsg/release"); !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}
 	ranges, err := cache.GetFetchRanges(bareDir)

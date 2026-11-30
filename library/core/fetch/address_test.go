@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -52,7 +53,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 	wsDir, _ := initTestRepo(t, 1)
 	cacheDir := t.TempDir()
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
-		{URL: identity, Address: address, Branch: "main", ListID: "address-list"},
+		{URL: identity, Address: protocol.Address(address), Branch: "main", ListID: "address-list"},
 	}, nil, nil)
 	if !res.Success {
 		t.Fatalf("FetchAll() failed: %v", res.Error)
@@ -87,17 +88,29 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 		t.Errorf("remote.upstream.url = %q, want the address %q", got, address)
 	}
 
-	// A re-fetch that knows only the identity leaves the address alone.
-	if res := FetchRepository(gitmsg.Workspace{}, cacheDir, identity, "main", nil, nil); !res.Success {
-		t.Fatalf("FetchRepository() by identity failed: %v", res.Error)
+	// A re-fetch that knows only the identity, as a read argument, leaves the address of the member alone.
+	FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(identity), "main", nil, nil)
+	if got := upstreamURL(t, storageDir); got != address {
+		t.Errorf("remote.upstream.url after a fetch of the identity = %q, want the address %q", got, address)
 	}
-	upstream, err = git.ExecGit(storageDir, []string{"config", "--get", "remote.upstream.url"})
+
+	// The fetch of a member is the owner of its address, so a new address of the member replaces the remote.
+	FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
+		{URL: identity, Address: protocol.Address(identity), Branch: "main", ListID: "address-list"},
+	}, nil, nil)
+	if got := upstreamURL(t, storageDir); got != identity {
+		t.Errorf("remote.upstream.url after a member fetch at %q = %q, want that address", identity, got)
+	}
+}
+
+// upstreamURL returns the URL of the upstream remote of a storage clone.
+func upstreamURL(t *testing.T, storageDir string) string {
+	t.Helper()
+	out, err := git.ExecGit(storageDir, []string{"config", "--get", "remote.upstream.url"})
 	if err != nil {
 		t.Fatalf("read remote.upstream.url: %v", err)
 	}
-	if got := strings.TrimSpace(upstream.Stdout); got != address {
-		t.Errorf("remote.upstream.url after an identity re-fetch = %q, want the address %q", got, address)
-	}
+	return strings.TrimSpace(out.Stdout)
 }
 
 // TestFetchForks_byAddress fetches a registered fork from the spelling the user gave.
@@ -175,7 +188,7 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 
 	notRegistered, _ := initTestRepo(t, 1)
 	ws := gitmsg.ReadWorkspace(notRegistered)
-	ws.Forks, ws.ForkAddresses = []string{identity}, map[string]string{identity: address}
+	ws.Forks, ws.ForkAddresses = []string{identity}, map[string]protocol.Address{identity: protocol.Address(address)}
 	stats := FetchForks(ws, t.TempDir(), nil, nil)
 	if len(stats.Errors) > 0 || stats.Items < 1 {
 		t.Errorf("FetchForks() of a value with the fork = %+v, want its items from the address", stats)
@@ -189,5 +202,83 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 	stale.Forks, stale.ForkAddresses = nil, nil
 	if stats := FetchForks(stale, t.TempDir(), nil, nil); stats.Repositories != 0 || stats.Items != 0 {
 		t.Errorf("FetchForks() of a value with no fork = %+v, want nothing", stats)
+	}
+}
+
+// TestFetchRepository_keysByIdentity fetches a repository at an address with a .git suffix, with and without a date window: the storage directory, the repository row and the fetch range are those of its identity.
+func TestFetchRepository_keysByIdentity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+	fetches := map[string]func(cacheDir string, address protocol.Address) Result{
+		"keyed.git": func(cacheDir string, address protocol.Address) Result {
+			return FetchRepository(gitmsg.Workspace{}, cacheDir, address, "main", nil, nil)
+		},
+		"ranged.git": func(cacheDir string, address protocol.Address) Result {
+			return FetchRepositoryRange(gitmsg.Workspace{}, cacheDir, address, "main", since, "", nil, nil)
+		},
+	}
+	for name, fetchAt := range fetches {
+		repoDir, _ := initTestRepo(t, 2)
+		// The window fetch needs a gitmsg branch.
+		git.ExecGit(repoDir, []string{"branch", "gitmsg/social/posts"})
+		address := pushToNamedBare(t, repoDir, name)
+		identity := protocol.NormalizeURL(address)
+		if identity == address {
+			t.Fatalf("identity %q should differ from the address %q", identity, address)
+		}
+		cacheDir := t.TempDir()
+		if res := fetchAt(cacheDir, protocol.Address(address)); !res.Success {
+			t.Fatalf("fetch of %s failed: %v", name, res.Error)
+		}
+		if _, err := os.Stat(storage.GetStorageDir(cacheDir, identity)); err != nil {
+			t.Errorf("%s: storage of the identity: %v", name, err)
+		}
+		if _, err := os.Stat(storage.GetStorageDir(cacheDir, address)); err == nil {
+			t.Errorf("%s: a storage directory is keyed by the address, want the identity only", name)
+		}
+		for _, query := range []string{"SELECT COUNT(*) FROM core_repositories WHERE url = ?", "SELECT COUNT(*) FROM core_fetch_ranges WHERE repo_url = ?"} {
+			for key, want := range map[string]bool{identity: true, address: false} {
+				count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+					var c int
+					err := db.QueryRow(query, key).Scan(&c)
+					return c, err
+				})
+				if err != nil {
+					t.Fatalf("%s: %v", query, err)
+				}
+				if (count > 0) != want {
+					t.Errorf("%s: %s with %q = %d rows, want rows: %v", name, query, key, count, want)
+				}
+			}
+		}
+	}
+}
+
+// TestFetchAll_entryWithNoAddress: a list entry with no address is an error of that repository alone, and the other entries are fetched.
+func TestFetchAll_entryWithNoAddress(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	missingDir, _ := initTestRepo(t, 1)
+	missing := pushToBare(t, missingDir, false)
+	presentDir, _ := initTestRepo(t, 2)
+	present := pushToBare(t, presentDir, false)
+	wsDir, _ := initTestRepo(t, 1)
+	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), t.TempDir(), &Options{}, []RepoInfo{
+		{URL: missing, Branch: "main", ListID: "address-list"},
+		{URL: present, Address: protocol.Address(present), Branch: "main", ListID: "address-list"},
+	}, nil, nil)
+	if !res.Success {
+		t.Fatalf("FetchAll() failed: %v", res.Error)
+	}
+	if len(res.Data.Errors) != 1 || res.Data.Errors[0].Repository != missing || !strings.Contains(res.Data.Errors[0].Error, "no address") {
+		t.Errorf("FetchAll() errors = %+v, want one no address error for %s", res.Data.Errors, missing)
+	}
+	if res.Data.Items < 2 {
+		t.Errorf("items = %d, want the items of the entry with an address", res.Data.Items)
 	}
 }

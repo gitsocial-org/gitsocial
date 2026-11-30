@@ -110,7 +110,7 @@ Examples:
 // the mirror steps: workspace, credentials, target remote, import, site
 // config, push, report.
 func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
-	forgeURL, s3URL, err := classifyMirrorArgs(args)
+	forgeAddress, forgeURL, s3URL, err := classifyMirrorArgs(args)
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 		}
 		ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 		defer cancel()
-		if _, err := git.ExecGitContext(ctx, cfg.WorkDir, []string{"clone", forgeURL, wsDir}); err != nil {
+		if _, err := git.ExecGitContext(ctx, cfg.WorkDir, []string{"clone", string(forgeAddress), wsDir}); err != nil {
 			return fmt.Errorf("clone %s: %w", forgeURL, err)
 		}
 	}
@@ -257,30 +257,27 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 	return nil
 }
 
-// classifyMirrorArgs assigns the positionals to forge and s3 roles by scheme,
-// in either order. Anything that is neither is refused: the failure mode to
-// design against is a mistyped bucket target force-pushing imported gitmsg
-// branches at the upstream forge repo.
-func classifyMirrorArgs(args []string) (forgeURL, s3URL string, err error) {
+// classifyMirrorArgs gives the forge argument as typed, its identity and the s3 argument, in either order, and refuses any other, so a mistyped bucket never gets a push of the forge.
+func classifyMirrorArgs(args []string) (forgeAddress protocol.Address, forgeURL, s3URL string, err error) {
 	for _, arg := range args {
 		kind, value, err := classifyMirrorTarget(arg)
 		if err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		switch kind {
 		case "forge":
 			if forgeURL != "" {
-				return "", "", fmt.Errorf("two forge URLs given, %s and %s: pass at most one forge URL and one s3 URL", forgeURL, value)
+				return "", "", "", fmt.Errorf("two forge URLs given, %s and %s: pass at most one forge URL and one s3 URL", forgeURL, value)
 			}
-			forgeURL = value
+			forgeAddress, forgeURL = protocol.Address(strings.TrimSpace(arg)), value
 		case "s3":
 			if s3URL != "" {
-				return "", "", fmt.Errorf("two s3 URLs given, %s and %s: pass at most one forge URL and one s3 URL", s3URL, value)
+				return "", "", "", fmt.Errorf("two s3 URLs given, %s and %s: pass at most one forge URL and one s3 URL", s3URL, value)
 			}
 			s3URL = value
 		}
 	}
-	return forgeURL, s3URL, nil
+	return forgeAddress, forgeURL, s3URL, nil
 }
 
 // classifyMirrorTarget identifies one positional as a forge URL (https, with
@@ -334,7 +331,7 @@ func resolveMirrorWorkspace(baseDir, dirFlag, forgeURL string) (wsDir, action st
 	if !info.IsDir() || !git.IsRepository(dir) {
 		return "", "", fmt.Errorf("%s is not a git repository: choose another --dir", dir)
 	}
-	origin := gitmsg.ReadWorkspace(dir).Address
+	origin := string(gitmsg.ReadWorkspace(dir).Address)
 	if !normalizedRepoURLEqual(origin, forgeURL) {
 		return "", "", fmt.Errorf("%s has origin %q, not %q: choose another --dir", dir, origin, forgeURL)
 	}
@@ -348,7 +345,7 @@ func resolveMirroredWorkspace(workdir string) (wsDir, forgeURL string, err error
 	if !git.IsRepository(workdir) {
 		return "", "", fmt.Errorf("not a git repository: run inside a mirrored workspace or pass the forge URL")
 	}
-	origin := gitmsg.ReadWorkspace(workdir).Address
+	origin := string(gitmsg.ReadWorkspace(workdir).Address)
 	if origin == "" {
 		return "", "", fmt.Errorf("no origin remote: add one for the forge repository")
 	}

@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // MergedHeadRefPrefix is the namespace of the refs that keep each merged pull request's merge head reachable, keyed by its 12-character hash (GITREVIEW.md 1.5).
@@ -28,15 +28,13 @@ func resolveBranchTip(ws gitmsg.Workspace, repoURL, branch string) (string, erro
 		}
 		return "", fmt.Errorf("branch %q is not in refs/remotes/origin: run git fetch", branch)
 	}
-	if remoteName := findRemoteForURL(ws, normalizedURL); remoteName != "" {
-		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
+	if remote := findRemoteForURL(ws, normalizedURL); remote.Name != "" {
+		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remote.Name+"/"+branch); err == nil && tip != "" {
 			return tip, nil
 		}
 	}
 	if normalizedURL != "" {
-		// A registered fork is reached at its address, which may be the only URL that serves it.
-		address := fetch.ForkAddress(ws.ForkAddresses, normalizedURL)
-		if tip, err := git.ReadRemoteRef(ws.Dir, address, branch); err == nil && tip != "" {
+		if tip, err := git.ReadRemoteRef(ws.Dir, social.RepositoryAddress(ws, normalizedURL), branch); err == nil && tip != "" {
 			return tip, nil
 		}
 	}
@@ -69,21 +67,21 @@ func resolveTipForAuthor(ws gitmsg.Workspace, repoURL, branch string) (string, e
 	return resolveBranchTip(ws, repoURL, branch)
 }
 
-// findRemoteForURL returns the remote whose URL matches normalizedURL, or the empty string.
-func findRemoteForURL(ws gitmsg.Workspace, normalizedURL string) string {
+// findRemoteForURL returns the git remote whose URL matches normalizedURL, or a remote with no name.
+func findRemoteForURL(ws gitmsg.Workspace, normalizedURL string) git.Remote {
 	if normalizedURL == "" {
-		return ""
+		return git.Remote{}
 	}
 	remotes, err := git.ListRemotes(ws.Dir)
 	if err != nil {
-		return ""
+		return git.Remote{}
 	}
 	for _, r := range remotes {
 		if protocol.NormalizeURL(r.URL) == normalizedURL || remoteIdentity(r.URL) == normalizedURL {
-			return r.Name
+			return r
 		}
 	}
-	return ""
+	return git.Remote{}
 }
 
 // RemoteBranchRef rewrites a base or head value <remote>:<branch> to a branch reference of that git remote: the relative form for the repository of the workspace, else the identity of the remote; a value with a # or with no : is returned as it is.

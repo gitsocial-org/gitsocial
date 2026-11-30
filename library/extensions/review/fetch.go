@@ -5,14 +5,15 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// FetchRepository fetches review data from a remote repository.
-func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string) fetch.Result {
+// FetchRepository fetches review data from the address of a remote repository.
+func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) fetch.Result {
 	if branch == "" {
 		branch = ReviewBranch
 	}
-	return fetch.FetchRepository(ws, cacheDir, repoURL, branch, Processors(), nil)
+	return fetch.FetchRepository(ws, cacheDir, address, branch, Processors(), nil)
 }
 
 // Processors returns the commit processors for the review extension.

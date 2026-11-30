@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // initMirrorTestRepo creates a git repo with an origin remote.
@@ -66,24 +67,24 @@ func TestClassifyMirrorTarget(t *testing.T) {
 
 func TestClassifyMirrorArgs_orderFree(t *testing.T) {
 	t.Parallel()
-	forge, s3 := "https://github.com/octocat/Hello-World", "s3://127.0.0.1:9111/demo/hello"
+	forge, s3 := "https://github.com/octocat/Hello-World.git", "s3://127.0.0.1:9111/demo/hello"
 	for _, args := range [][]string{{forge, s3}, {s3, forge}} {
-		gotForge, gotS3, err := classifyMirrorArgs(args)
+		gotAddress, gotForge, gotS3, err := classifyMirrorArgs(args)
 		if err != nil {
 			t.Fatalf("classifyMirrorArgs(%v): %v", args, err)
 		}
-		if gotForge != forge || gotS3 != s3 {
-			t.Errorf("classifyMirrorArgs(%v) = %q, %q", args, gotForge, gotS3)
+		if string(gotAddress) != forge || gotForge != protocol.NormalizeURL(forge) || gotS3 != s3 {
+			t.Errorf("classifyMirrorArgs(%v) = %q, %q, %q", args, gotAddress, gotForge, gotS3)
 		}
 	}
 }
 
 func TestClassifyMirrorArgs_duplicateKindRefused(t *testing.T) {
 	t.Parallel()
-	if _, _, err := classifyMirrorArgs([]string{"https://github.com/a/b", "https://github.com/c/d"}); err == nil {
+	if _, _, _, err := classifyMirrorArgs([]string{"https://github.com/a/b", "https://github.com/c/d"}); err == nil {
 		t.Error("two forge URLs should be refused")
 	}
-	if _, _, err := classifyMirrorArgs([]string{"s3://h:1/b/p", "s3://h:2/b/p"}); err == nil {
+	if _, _, _, err := classifyMirrorArgs([]string{"s3://h:1/b/p", "s3://h:2/b/p"}); err == nil {
 		t.Error("two s3 URLs should be refused")
 	}
 }

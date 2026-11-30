@@ -39,7 +39,7 @@ type Options struct {
 // RepoInfo identifies a repository to fetch.
 type RepoInfo struct {
 	URL     string
-	Address string // the spelling git is handed; URL is the identity
+	Address protocol.Address // the spelling git is handed; URL is the identity
 	Branch  string
 	ListID  string
 }
@@ -57,7 +57,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 		opts = &Options{}
 	}
 	stats := Stats{}
-	originURL := protocol.NormalizeURL(ws.Address)
+	originURL := protocol.NormalizeURL(string(ws.Address))
 	if originURL != "" {
 		// Always fetch default refspec (configured tracking branches)
 		fetchErr := git.FetchRemote(ws.Dir, "origin", nil)
@@ -147,7 +147,7 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 			defer func() { <-sem }()
 
 			// Every repo here comes from a list, so it takes the followed path.
-			count, err := fetchRepository(ws, cacheDir, r.URL, r.Address, r.Branch, true, "", "", processors, hooks)
+			count, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
 
 			mu.Lock()
 			if err != nil {
@@ -186,13 +186,13 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	return ws, result.Ok(stats)
 }
 
-// FetchRepository fetches a followed repository's history.
-func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+// FetchRepository fetches a followed repository's history, keyed by the identity of the address; the address serves a new clone only.
+func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if branch == "" {
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, repoURL, "", branch, true, "", "", processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, protocol.NormalizeURL(string(address)), address, false, branch, true, "", "", processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -203,13 +203,13 @@ func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string, proc
 	})
 }
 
-// FetchRepositoryRange fetches a repository within a date range (for pagination).
-func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since, before string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
+// FetchRepositoryRange fetches a repository within a date range (for pagination), keyed by the identity of the address; the address serves a new clone only.
+func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch, since, before string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if branch == "" {
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, repoURL, "", branch, false, since, before, processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, protocol.NormalizeURL(string(address)), address, false, branch, false, since, before, processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -220,10 +220,11 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since,
 	})
 }
 
-// fetchRepository clones or updates a repository and processes its commits.
-func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, address, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
+// fetchRepository clones or updates a repository and processes its commits; setRemote is true when the caller owns the address.
+func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL string, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, &storage.EnsureOptions{
 		IsPersistent: isFollowed,
+		SetRemote:    setRemote,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("ensure repository: %w", err)

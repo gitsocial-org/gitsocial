@@ -112,7 +112,7 @@ func loadForkBranches(workdir string) tea.Cmd {
 	return func() tea.Msg {
 		forkBranches := make(map[string][]string)
 		for identity, address := range gitmsg.ReadWorkspace(workdir).ForkAddresses {
-			if fb, err := git.ListRemoteBranches(workdir, address); err == nil && len(fb) > 0 {
+			if fb, err := git.ListRemoteBranchesAt(workdir, address); err == nil && len(fb) > 0 {
 				forkBranches[identity] = fb
 				continue
 			}

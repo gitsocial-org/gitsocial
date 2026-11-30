@@ -19,9 +19,9 @@ type Workspace struct {
 	Root          string // the root of the work tree as git rev-parse --show-toplevel gives it, else Dir
 	Repository    bool   // Dir is in a git repository, bare or not
 	RepoURL       string
-	Address       string   // the URL of the origin as git has it, else of the first remote by name
-	Forks         []string // the identities of the registered forks, in the order of resolve.Forks
-	ForkAddresses map[string]string
+	Address       protocol.Address // the URL of the origin as git has it, else of the first remote by name
+	Forks         []string         // the identities of the registered forks, in the order of resolve.Forks
+	ForkAddresses map[string]protocol.Address
 	Email         string
 	Now           time.Time
 	Today         string // the UTC date of Now as YYYY-MM-DD
@@ -37,7 +37,7 @@ func ReadWorkspace(dir string) Workspace {
 		slog.Warn("read fork refs", "error", err)
 	}
 	forks, addresses := forkIdentities(resolve.Forks(tips))
-	identity := protocol.NormalizeURL(address)
+	identity := protocol.NormalizeURL(string(address))
 	if identity == "" {
 		identity = "local:" + localRoot(dir, cdup)
 	}
@@ -78,7 +78,7 @@ func localRoot(dir, cdup string) string {
 }
 
 // readRemotesAndEmail gives, from one git config read, the first fetch URL of the remote origin, else of the first remote by name, with url.<base>.insteadOf applied, user.email, and whether core.bare is set, a key that git writes in each repository; an empty url clears the list of its remote, as in git.
-func readRemotesAndEmail(dir string) (string, string, bool) {
+func readRemotesAndEmail(dir string) (protocol.Address, string, bool) {
 	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(remote\..+\.url|url\..+\.insteadof|user\.email|core\.bare)$`})
 	if err != nil {
 		return "", "", false
@@ -116,7 +116,7 @@ func readRemotesAndEmail(dir string) (string, string, bool) {
 		}
 		name = slices.Min(names)
 	}
-	return rewriteURL(remotes[name], rewrites), email, repoConfig
+	return protocol.Address(rewriteURL(remotes[name], rewrites)), email, repoConfig
 }
 
 // rewriteURL applies the longest url.<base>.insteadOf prefix that matches, on a tie that of the base with the first line, as git does for a fetch URL.

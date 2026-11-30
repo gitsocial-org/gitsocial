@@ -213,7 +213,7 @@ func TestReadWorkspace_addressAndEmailEqualThePresentReaders(t *testing.T) {
 				mustGit(t, dir, args...)
 			}
 			ws := ReadWorkspace(dir)
-			if present := remoteVURL(t, dir); ws.Address != tt.want || ws.Address != present {
+			if present := remoteVURL(t, dir); string(ws.Address) != tt.want || string(ws.Address) != present {
 				t.Errorf("Address = %q, want %q, git remote -v gives %q", ws.Address, tt.want, present)
 			}
 			if ws.Email != git.GetGitConfig(dir, "user.email") || ws.Email != "test@test.com" {
@@ -279,7 +279,7 @@ func TestReadWorkspace_addressEqualsGit(t *testing.T) {
 			for _, args := range tt.setup {
 				mustGit(t, dir, args...)
 			}
-			got := ReadWorkspace(dir).Address
+			got := string(ReadWorkspace(dir).Address)
 			out, err := git.ExecGit(dir, []string{"ls-remote", "--get-url", tt.remote})
 			if err != nil {
 				t.Fatal(err)

@@ -76,7 +76,7 @@ func workspaceAvatarStore(ws gitmsg.Workspace, cacheDir string) string {
 	if cacheDir == "" || origin == "" {
 		return ""
 	}
-	return AvatarStoreDir(cacheDir, protocol.NormalizeURL(origin))
+	return AvatarStoreDir(cacheDir, protocol.NormalizeURL(string(origin)))
 }
 
 // ListAvatarStore lists the avatar keys the store holds a file for; an absent store is empty.

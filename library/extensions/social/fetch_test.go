@@ -288,3 +288,27 @@ func TestCacheExternalRepoLists_stampsTheTimeOfTheValue(t *testing.T) {
 		t.Errorf("external lists = %+v, %v, want one list with the time %v", lists, err, ws.Now)
 	}
 }
+
+// TestCacheExternalRepoLists_keysByIdentity: the lists of an address with a .git suffix are read from the storage of its identity and cached under the identity.
+func TestCacheExternalRepoLists_keysByIdentity(t *testing.T) {
+	setupTestDB(t)
+	const address = "https://github.com/extkey/repo.git"
+	identity := protocol.NormalizeURL(address)
+	cacheDir := t.TempDir()
+	storageDir := storage.GetStorageDir(cacheDir, identity)
+	if err := os.MkdirAll(storageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "--bare", "-q"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}} {
+		if _, err := git.ExecGit(storageDir, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := gitmsg.WriteList(storageDir, socialExtension, "key-list", gitmsg.ListData{ID: "key-list", Name: "Key", Version: "0.1.0", Repositories: []string{"https://github.com/extkey/member#branch:main"}}); err != nil {
+		t.Fatalf("WriteList: %v", err)
+	}
+	CacheExternalRepoLists(gitmsg.Workspace{}, cacheDir, address, "")
+	if lists, err := cache.GetExternalRepoLists(identity); err != nil || len(lists) != 1 {
+		t.Errorf("external lists of %s = %+v, %v, want the one list", identity, lists, err)
+	}
+}

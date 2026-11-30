@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // GetStorageDir returns the storage directory path for a repository.
@@ -37,19 +38,18 @@ func urlToDirectoryName(url string) string {
 type EnsureOptions struct {
 	IsPersistent bool
 	Force        bool
+	SetRemote    bool // the owner of the address calls, so it replaces the remote of an existing clone
 }
 
-// EnsureRepository creates a bare clone if it doesn't exist: the directory is named from
-// repoURL, the identity, and git fetches from address, the spelling the user gave.
-// An empty address serves on create alone and leaves an existing remote as it was set.
-func EnsureRepository(baseDir, repoURL, address, branch string, opts *EnsureOptions) (string, error) {
+// EnsureRepository creates the bare clone of the identity repoURL with its upstream at address, and sets that remote of an existing clone only with SetRemote.
+func EnsureRepository(baseDir, repoURL string, address protocol.Address, branch string, opts *EnsureOptions) (string, error) {
 	if opts == nil {
 		opts = &EnsureOptions{}
 	}
 
 	storageDir := GetStorageDir(baseDir, repoURL)
 	if _, err := os.Stat(storageDir); err == nil && !opts.Force {
-		if address != "" {
+		if opts.SetRemote && address != "" {
 			if err := git.EnsureRemote(storageDir, "upstream", address); err != nil {
 				slog.Debug("set upstream url", "dir", storageDir, "address", address, "error", err)
 			}
@@ -57,7 +57,7 @@ func EnsureRepository(baseDir, repoURL, address, branch string, opts *EnsureOpti
 		return storageDir, nil
 	}
 	if address == "" {
-		address = repoURL
+		return "", fmt.Errorf("no address for %s", repoURL)
 	}
 
 	if err := os.MkdirAll(storageDir, 0755); err != nil {
@@ -70,7 +70,7 @@ func EnsureRepository(baseDir, repoURL, address, branch string, opts *EnsureOpti
 		return "", fmt.Errorf("init bare repo: %w", err)
 	}
 
-	_, err = git.ExecGit(storageDir, []string{"remote", "add", "upstream", address})
+	_, err = git.ExecGit(storageDir, []string{"remote", "add", "upstream", string(address)})
 	if err != nil {
 		os.RemoveAll(storageDir)
 		return "", fmt.Errorf("add remote: %w", err)

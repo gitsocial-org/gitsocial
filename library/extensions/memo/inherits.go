@@ -1,4 +1,4 @@
-// inherits.go - Memo sources a workspace inherits from: one state ref per URL at refs/gitmsg/memo/inherits/<hash>, plus the managed list that fetches them
+// inherits.go - Memo sources a workspace inherits from: one state ref per identity at refs/gitmsg/memo/inherits/<hash>, whose message is the address, plus the managed list that fetches them
 package memo
 
 import (
@@ -32,7 +32,7 @@ func inheritRefPath(normalizedURL string) string {
 	return inheritsRefPrefix + hex.EncodeToString(h[:6])
 }
 
-// ListInherits returns the URLs of every memo source the workspace inherits from: the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
+// ListInherits returns the identity of every memo source the workspace inherits from: of the address in the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
 func ListInherits(ws gitmsg.Workspace) []string {
 	tips, err := gitmsg.ReadStateTips(ws.Dir, inheritsRefPrefix)
 	if err != nil {
@@ -42,23 +42,24 @@ func ListInherits(ws gitmsg.Workspace) []string {
 	var out []string
 	for _, tip := range tips {
 		if resolve.StateRef(tip.Ref).Kind == "inherit" && resolve.StateLive(tip.Message) {
-			out = append(out, strings.TrimSpace(tip.Message))
+			out = append(out, protocol.NormalizeURL(strings.TrimSpace(tip.Message)))
 		}
 	}
 	return out
 }
 
-// AddInherit registers a memo source URL, true when it was not live, and adds it to the managed `memo-inherits` list; a list error is only logged.
+// AddInherit registers a memo source by its address, keyed by its identity, true when it was not live, and adds the address to the managed `memo-inherits` list; a list error is only logged.
 func AddInherit(ws gitmsg.Workspace, url string) Result[bool] {
-	normalized := protocol.NormalizeURL(url)
+	address := strings.TrimSpace(url)
+	normalized := protocol.NormalizeURL(address)
 	if normalized == "" {
 		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+url)
 	}
-	added, err := gitmsg.AddStateRef(ws.Dir, inheritRefPath(normalized), normalized+"\n")
+	added, err := gitmsg.AddStateRef(ws.Dir, inheritRefPath(normalized), address+"\n")
 	if err != nil {
 		return result.Err[bool]("REF_WRITE_FAILED", fmt.Sprintf("add inherit: %s", err))
 	}
-	ensureInheritsListMember(ws, normalized)
+	ensureInheritsListMember(ws, address)
 	return result.Ok(added)
 }
 
@@ -77,19 +78,19 @@ func RemoveInherit(ws gitmsg.Workspace, url string) Result[bool] {
 	return result.Ok(removed)
 }
 
-// ensureInheritsListMember adds the URL to the memo-inherits social list with
+// ensureInheritsListMember adds the address to the memo-inherits social list with
 // --all-branches, creating the list on first use. Best-effort: failures are
 // logged but don't abort the caller.
-func ensureInheritsListMember(ws gitmsg.Workspace, normalizedURL string) {
+func ensureInheritsListMember(ws gitmsg.Workspace, address string) {
 	if existing := social.GetList(ws, InheritsListID); !existing.Success || existing.Data == nil {
 		if res := social.CreateList(ws, InheritsListID, inheritsListName); !res.Success {
 			log.Debug("memo inherits list create failed", "error", res.Error.Message)
 			return
 		}
 	}
-	res := social.AddRepositoryToList(ws, InheritsListID, normalizedURL, "", true)
+	res := social.AddRepositoryToList(ws, InheritsListID, address, "", true)
 	if !res.Success && res.Error.Code != "REPOSITORY_EXISTS" {
-		log.Debug("memo inherits list add failed", "url", normalizedURL, "error", res.Error.Message)
+		log.Debug("memo inherits list add failed", "url", address, "error", res.Error.Message)
 	}
 }
 

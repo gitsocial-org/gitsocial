@@ -273,7 +273,7 @@ func newReviewPRListCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
-				fetchResult := review.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
+				fetchResult := review.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -296,7 +296,7 @@ func newReviewPRListCmd() *cobra.Command {
 				workspaceBranch := gitmsg.GetExtBranch(cfg.WorkDir, "review")
 				result = review.GetPullRequestsWithForks(ws, workspaceBranch, states, "", limit)
 			} else {
-				result = review.GetPullRequests(repoURL, branch, states, "", limit)
+				result = review.GetPullRequests(protocol.NormalizeURL(repoURL), branch, states, "", limit)
 			}
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())

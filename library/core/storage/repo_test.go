@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -148,7 +149,7 @@ func TestEnsureRepository_createsBareRepo(t *testing.T) {
 	baseDir := t.TempDir()
 	repoURL := "https://github.com/test/repo"
 
-	storageDir, err := EnsureRepository(baseDir, repoURL, repoURL, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -176,7 +177,7 @@ func TestEnsureRepository_setsConfigs(t *testing.T) {
 	baseDir := t.TempDir()
 	repoURL := "https://github.com/test/config-repo"
 
-	storageDir, err := EnsureRepository(baseDir, repoURL, repoURL, "develop", &EnsureOptions{IsPersistent: true})
+	storageDir, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "develop", &EnsureOptions{IsPersistent: true})
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -242,13 +243,13 @@ func TestEnsureRepository_existingDirSkipsInit(t *testing.T) {
 	baseDir := t.TempDir()
 	repoURL := "https://github.com/test/existing"
 
-	first, err := EnsureRepository(baseDir, repoURL, repoURL, "main", nil)
+	first, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", nil)
 	if err != nil {
 		t.Fatalf("first EnsureRepository() error = %v", err)
 	}
 
 	// Second call should return the same dir without re-initializing
-	second, err := EnsureRepository(baseDir, repoURL, repoURL, "main", nil)
+	second, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", nil)
 	if err != nil {
 		t.Fatalf("second EnsureRepository() error = %v", err)
 	}
@@ -263,7 +264,7 @@ func TestEnsureRepository_forceReInitializes(t *testing.T) {
 	repoURL := "https://github.com/test/force"
 
 	// Force on a non-existing dir should create it normally
-	storageDir, err := EnsureRepository(baseDir, repoURL, repoURL, "main", &EnsureOptions{Force: true})
+	storageDir, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", &EnsureOptions{Force: true})
 	if err != nil {
 		t.Fatalf("EnsureRepository(Force) error = %v", err)
 	}
@@ -273,7 +274,7 @@ func TestEnsureRepository_forceReInitializes(t *testing.T) {
 
 	// Verify Force=true doesn't short-circuit on existing dir
 	// (it attempts re-init, which fails on remote add — this is expected behavior)
-	_, err = EnsureRepository(baseDir, repoURL, repoURL, "main", &EnsureOptions{Force: true})
+	_, err = EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", &EnsureOptions{Force: true})
 	if err == nil {
 		t.Error("expected error when forcing re-init on existing repo (remote already exists)")
 	}
@@ -284,7 +285,7 @@ func TestEnsureRepository_storageDirMatchesGetStorageDir(t *testing.T) {
 	baseDir := t.TempDir()
 	repoURL := "https://github.com/test/path"
 
-	storageDir, err := EnsureRepository(baseDir, repoURL, repoURL, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -305,7 +306,7 @@ func TestEnsureRepository_gitInitFails(t *testing.T) {
 	os.Chmod(storagePath, 0444)
 	t.Cleanup(func() { os.Chmod(storagePath, 0755) })
 
-	_, err := EnsureRepository(baseDir, repoURL, repoURL, "main", &EnsureOptions{Force: true})
+	_, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", &EnsureOptions{Force: true})
 	if err == nil {
 		t.Error("expected error when git init fails on read-only dir")
 	}
@@ -323,7 +324,7 @@ func TestEnsureRepository_mkdirFails(t *testing.T) {
 	os.MkdirAll(filepath.Dir(storagePath), 0755)
 	os.WriteFile(storagePath, []byte("blocker"), 0644)
 
-	_, err := EnsureRepository(baseDir, repoURL, repoURL, "main", &EnsureOptions{Force: true})
+	_, err := EnsureRepository(baseDir, repoURL, protocol.Address(repoURL), "main", &EnsureOptions{Force: true})
 	if err == nil {
 		t.Error("expected error when MkdirAll fails")
 	}
@@ -343,7 +344,7 @@ func TestFetchRepository_fetchesGitmsgBranches(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -372,7 +373,7 @@ func TestFetchRepository_fetchesDefaultBranch(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -401,7 +402,7 @@ func TestFetchRepository_skipsDefaultBranchFetchForGitmsgPrefix(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "gitmsg/social/posts", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "gitmsg/social/posts", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -422,7 +423,7 @@ func TestFetchRepository_nilOpts(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -443,7 +444,7 @@ func TestFetchRepository_withDepth(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -463,7 +464,7 @@ func TestFetchRepository_withSince(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -484,7 +485,7 @@ func TestFetchRepository_emptyBranch(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -505,7 +506,7 @@ func TestFetchRepository_withSinceAndDefaultBranch(t *testing.T) {
 	bare := pushToBare(t, source)
 	baseDir := t.TempDir()
 
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -544,7 +545,7 @@ func TestFetchRepository_ignoresConfiguredBranch(t *testing.T) {
 	git.ExecGit(source, []string{"push", "origin", "refs/gitmsg/release/config:refs/gitmsg/release/config"})
 
 	baseDir := t.TempDir()
-	storageDir, err := EnsureRepository(baseDir, bare, bare, "main", nil)
+	storageDir, err := EnsureRepository(baseDir, bare, protocol.Address(bare), "main", nil)
 	if err != nil {
 		t.Fatalf("EnsureRepository() error = %v", err)
 	}
@@ -906,5 +907,18 @@ func TestEnsureForkRepository_gitInitFails(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "init fork repo") {
 		t.Errorf("unexpected error: %v", err)
+	}
+}
+
+// TestEnsureRepository_noAddressOnCreate: a create with no address is an error and leaves no directory, and the identity is never the remote.
+func TestEnsureRepository_noAddressOnCreate(t *testing.T) {
+	t.Parallel()
+	baseDir := t.TempDir()
+	repoURL := "https://github.com/test/no-address"
+	if _, err := EnsureRepository(baseDir, repoURL, "", "main", nil); err == nil || !strings.Contains(err.Error(), "no address") {
+		t.Errorf("EnsureRepository() with no address error = %v, want no address", err)
+	}
+	if _, err := os.Stat(GetStorageDir(baseDir, repoURL)); err == nil {
+		t.Error("EnsureRepository() with no address left a storage directory")
 	}
 }

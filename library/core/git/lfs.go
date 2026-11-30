@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const lfsPointerPrefix = "version https://git-lfs.github.com/spec/v1\n"
@@ -130,8 +132,9 @@ func ParseLFSPointer(data []byte) (oid string, size int64, ok bool) {
 	return oid, size, oid != "" && size > 0
 }
 
-// FetchLFSObject downloads an LFS object from the remote using the Batch API.
-func FetchLFSObject(repoURL, oid string, size int64) ([]byte, error) {
+// FetchLFSObject downloads an LFS object from the remote address using the Batch API.
+func FetchLFSObject(address protocol.Address, oid string, size int64) ([]byte, error) {
+	repoURL := string(address)
 	lfsURL := buildLFSBatchURL(repoURL)
 	reqBody, _ := json.Marshal(map[string]interface{}{
 		"operation": "download",

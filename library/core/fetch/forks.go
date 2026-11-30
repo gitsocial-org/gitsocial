@@ -54,7 +54,7 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcess
 
 // fetchForksInto fetches every fork into one bare repo, reporting whether any
 // failure named a missing or bad object.
-func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, addresses map[string]string, processors []CommitProcessor, heads map[string][]string) (Stats, bool) {
+func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, addresses map[string]protocol.Address, processors []CommitProcessor, heads map[string][]string) (Stats, bool) {
 	stats := Stats{Repositories: len(forks)}
 	missingObject := false
 	// A head fetch negotiates against the borrowed workspace objects, so it brings only the commits the workspace lacks.
@@ -72,7 +72,7 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, address
 		go func(url string) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			count, fetchErr := fetchFork(forkDir, url, ForkAddress(addresses, url), processors, heads[url])
+			count, fetchErr := fetchFork(forkDir, url, addresses[url], processors, heads[url])
 			mu.Lock()
 			if fetchErr != nil {
 				log.Debug("fork fetch failed", "fork", url, "error", fetchErr)
@@ -88,18 +88,16 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []string, address
 	return stats, missingObject
 }
 
-// ForkAddress returns the address registered for a fork identity, or the identity itself.
-func ForkAddress(addresses map[string]string, identity string) string {
-	if address := addresses[identity]; address != "" {
-		return address
-	}
-	return identity
+// ForkAddress returns the address registered for a fork identity, and false when the identity is no registered fork.
+func ForkAddress(addresses map[string]protocol.Address, identity string) (protocol.Address, bool) {
+	address := addresses[identity]
+	return address, address != ""
 }
 
 // fetchFork adds a remote for a fork in the shared bare repo and fetches all
 // gitmsg data and the named code branches in one fetch. The remote name hashes
 // the identity, so it is stable across spellings; the remote URL is the address.
-func fetchFork(forkDir, forkURL, address string, processors []CommitProcessor, branches []string) (int, error) {
+func fetchFork(forkDir, forkURL string, address protocol.Address, processors []CommitProcessor, branches []string) (int, error) {
 	hash := URLHash(forkURL)
 	remoteName := "remote-" + hash
 	if err := git.EnsureRemote(forkDir, remoteName, address); err != nil {
@@ -169,7 +167,7 @@ func fetchFork(forkDir, forkURL, address string, processors []CommitProcessor, b
 }
 
 // FetchForkBranches fetches the named code branches of a registered fork into refs/fork/<urlHash>/<branch>, in one fetch.
-func FetchForkBranches(forkDir, forkURL, address string, branches []string) error {
+func FetchForkBranches(forkDir, forkURL string, address protocol.Address, branches []string) error {
 	if len(branches) == 0 {
 		return nil
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // DiffContext holds resolved parameters for git diff operations.
@@ -54,8 +55,6 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 	if err != nil {
 		return DiffContext{DiffDir: ws.Dir, Base: baseBranch, Head: headBranch}
 	}
-	// A registered fork is fetched from its address; an unregistered one from its identity.
-	addresses := ws.ForkAddresses
 	// Populate and read as a unit, so a repo whose borrowed objects went missing can be retried.
 	resolve := func(forkDir string) (DiffContext, bool) {
 		errs := make([]error, 2)
@@ -65,12 +64,12 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 			defer wg.Done()
 			if baseLocal {
 				errs[0] = lendWorkspaceBranch(ws, forkDir, baseBranch)
-				if !headLocal {
-					// An unreachable upstream leaves the base on the borrowed workspace branch.
-					errs[0] = errors.Join(errs[0], fetchFromUpstream(forkDir, wsURL, fetch.ForkAddress(addresses, wsURL), baseBranch))
+				if !headLocal && ws.Address != "" {
+					// An unreachable upstream, or a workspace with no address, leaves the base on the borrowed workspace branch.
+					errs[0] = errors.Join(errs[0], fetchFromUpstream(forkDir, wsURL, ws.Address, baseBranch))
 				}
 			} else {
-				errs[0] = fetchFromUpstream(forkDir, baseParsed.Repository, fetch.ForkAddress(addresses, baseParsed.Repository), baseBranch)
+				errs[0] = fetchFromUpstream(forkDir, baseParsed.Repository, social.RepositoryAddress(ws, baseParsed.Repository), baseBranch)
 			}
 		}()
 		go func() {
@@ -78,7 +77,7 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 			if headLocal {
 				errs[1] = lendWorkspaceBranch(ws, forkDir, headBranch)
 			} else {
-				errs[1] = fetchFromUpstream(forkDir, headParsed.Repository, fetch.ForkAddress(addresses, headParsed.Repository), headBranch)
+				errs[1] = fetchFromUpstream(forkDir, headParsed.Repository, social.RepositoryAddress(ws, headParsed.Repository), headBranch)
 			}
 		}()
 		wg.Wait()
@@ -176,7 +175,7 @@ func branchValue(parsed protocol.ParsedRef, raw string) string {
 
 // fetchFromUpstream fetches a branch into namespaced refs, from the address; the
 // remote name hashes the identity, so it is stable across spellings.
-func fetchFromUpstream(forkDir, repoURL, address, branch string) error {
+func fetchFromUpstream(forkDir, repoURL string, address protocol.Address, branch string) error {
 	key := forkDir + "\x00" + repoURL + "\x00" + branch
 	if _, ok := fetchedRefs.Load(key); ok {
 		return nil

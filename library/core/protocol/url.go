@@ -32,6 +32,12 @@ type RepoInfo struct {
 
 var sshPattern = regexp.MustCompile(`^git@([^:]+):([^/]+)/(.+)`)
 
+// Address is a URL that git can contact, as it is stored; NormalizeURL of it is the identity.
+type Address string
+
+// AddressOfIdentity is the fallback address of a repository with no stored address: the identity as a URL.
+func AddressOfIdentity(identity string) Address { return Address(identity) }
+
 // NormalizeURL returns a repository URL's identity: one repository has one identity.
 // s3 URLs fold through the grammar in s3.go. NormalizeURL(NormalizeURL(x)) == NormalizeURL(x).
 func NormalizeURL(rawURL string) string {

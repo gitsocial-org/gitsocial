@@ -7,6 +7,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -43,16 +44,16 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 	return ws, result, forkStats
 }
 
-// FetchRepository fetches one repository's history with every processor and hook.
-func FetchRepository(ws gitmsg.Workspace, cacheDir, repoURL, branch string) fetch.Result {
-	res := fetch.FetchRepository(ws, cacheDir, repoURL, branch, processors(), hooks())
+// FetchRepository fetches one repository's history from its address with every processor and hook.
+func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) fetch.Result {
+	res := fetch.FetchRepository(ws, cacheDir, address, branch, processors(), hooks())
 	recountSocialInteractions()
 	return res
 }
 
-// FetchRepositoryRange fetches one repository inside a date window, for pagination.
-func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir, repoURL, branch, since, before string) fetch.Result {
-	res := fetch.FetchRepositoryRange(ws, cacheDir, repoURL, branch, since, before, processors(), hooks())
+// FetchRepositoryRange fetches one repository from its address inside a date window, for pagination.
+func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch, since, before string) fetch.Result {
+	res := fetch.FetchRepositoryRange(ws, cacheDir, address, branch, since, before, processors(), hooks())
 	recountSocialInteractions()
 	return res
 }

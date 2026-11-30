@@ -359,12 +359,13 @@ func (v *listPickerView) deleteList(id string) tea.Cmd {
 	}
 }
 
-// addRepoToList adds the follow repo URL to the specified list.
+// addRepoToList adds the follow repo to the specified list at its stored address.
 func (v *listPickerView) addRepoToList(listID, listName string) tea.Cmd {
 	workdir := v.workdir
 	repoURL := v.followRepoURL
 	return func() tea.Msg {
-		result := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, "", false)
+		ws := gitmsg.ReadWorkspace(workdir)
+		result := social.AddRepositoryToList(ws, listID, string(social.RepositoryAddress(ws, repoURL)), "", false)
 		if !result.Success {
 			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

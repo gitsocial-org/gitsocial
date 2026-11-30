@@ -228,7 +228,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -244,7 +244,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 
 			q := pm.PMQuery{
 				Types:   []string{string(pm.ItemTypeIssue)},
-				RepoURL: repoURL,
+				RepoURL: protocol.NormalizeURL(repoURL),
 				Branch:  branch,
 				Limit:   limit,
 			}
@@ -826,9 +826,9 @@ func newPMMilestoneListCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			listRepo := repoURL
+			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -1236,9 +1236,9 @@ func newPMSprintListCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			listRepo := repoURL
+			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, repoURL, branch)
+				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)

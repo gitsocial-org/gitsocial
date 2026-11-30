@@ -53,7 +53,11 @@ For extension-specific options, use the extension's fetch command directly:
 				repoURL := args[0]
 				// A fetch of one repository changes no field of the value, so the delivery reads the same one.
 				ws := cfg.Workspace
-				result := client.FetchRepository(ws, cfg.CacheDir, repoURL, "")
+				address, err := repositoryArgument(cmd, repoURL)
+				if err != nil {
+					return err
+				}
+				result := client.FetchRepository(ws, cfg.CacheDir, address, "")
 				if !result.Success {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
@@ -117,11 +121,20 @@ For extension-specific options, use the extension's fetch command directly:
 	return cmd
 }
 
+// repositoryArgument gives the argument of a fetch of one repository as its address, and a usage error for an empty one.
+func repositoryArgument(cmd *cobra.Command, arg string) (protocol.Address, error) {
+	if strings.TrimSpace(arg) == "" {
+		PrintError(cmd, "no repository URL: pass a URL, or no argument to fetch each followed repository")
+		return "", exit(ExitInvalidArgs)
+	}
+	return protocol.Address(arg), nil
+}
+
 // resolveWorkspaceMode checks the saved workspace fetch mode and prompts on first use.
 // A saved mode always wins. On first use, allBranches selects all-branch mode explicitly;
 // assumeYes, JSON output, or a non-interactive stdin selects the default without prompting.
 func resolveWorkspaceMode(cmd *cobra.Command, ws gitmsg.Workspace, jsonOutput, assumeYes, allBranches bool) bool {
-	originURL := protocol.NormalizeURL(ws.Address)
+	originURL := protocol.NormalizeURL(string(ws.Address))
 	if originURL == "" {
 		return false
 	}

@@ -54,7 +54,7 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 	v.defaultBranch = ""
 	url := state.Router.Location().Param("url")
 	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.isWorkspace = url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(ws.Address)
+	v.isWorkspace = url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(string(ws.Address))
 	v.url = url
 	v.name = protocol.GetDisplayName(url)
 	repoURL := url

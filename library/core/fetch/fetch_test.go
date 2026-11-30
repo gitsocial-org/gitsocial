@@ -557,7 +557,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		repoDir, _ := initTestRepo(t, 1)
 		bareDir := pushToBare(t, repoDir, false)
 		cacheDir := t.TempDir()
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", false, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", false, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error from GetRepositoryFetchMeta")
 		}
@@ -576,7 +576,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true, no prior commits → full history → processCommits → InsertCommits fails
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error propagated from processCommits")
 		}
@@ -594,7 +594,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		cacheDir := t.TempDir()
-		res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "main", nil, nil)
+		res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", nil, nil)
 		if res.Success {
 			t.Error("expected failure")
 		}
@@ -616,7 +616,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		cacheDir := t.TempDir()
-		res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "main", nil, nil)
+		res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", nil, nil)
 		if !res.Success {
 			t.Errorf("FetchRepository() should succeed despite cache log errors: %v", res.Error)
 		}
@@ -636,7 +636,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (uses nil fetch options, avoids --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed despite cache log errors: %v", err)
 		}
@@ -691,7 +691,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		cacheDir := t.TempDir()
-		res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "main", nil, nil)
+		res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", nil, nil)
 		if !res.Success {
 			t.Errorf("FetchRepository() should succeed: %v", res.Error)
 		}
@@ -710,7 +710,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (nil fetch options, no --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed: %v", err)
 		}
@@ -975,7 +975,7 @@ func TestFetchAll_progressCallback(t *testing.T) {
 	repoDir, _ := initTestRepo(t, 2)
 	bareDir := pushToBare(t, repoDir, false)
 
-	repos := []RepoInfo{{URL: bareDir, Branch: "main"}}
+	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main"}}
 	cacheDir := t.TempDir()
 	FetchAll(gitmsg.ReadWorkspace(dir), cacheDir, opts, repos, nil, nil)
 
@@ -1018,7 +1018,7 @@ func TestFetchRepositoryRange_defaultBranch(t *testing.T) {
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
 
 	// Empty branch should default to "main"
-	res := FetchRepositoryRange(gitmsg.Workspace{}, cacheDir, bareDir, "", since, "", nil, nil)
+	res := FetchRepositoryRange(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "", since, "", nil, nil)
 	if !res.Success {
 		t.Errorf("FetchRepositoryRange() failed: %v", res.Error)
 	}
@@ -1039,7 +1039,7 @@ func TestFetchRepository_defaultBranch(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, false)
 
 	cacheDir := t.TempDir()
-	res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "", nil, nil)
+	res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "", nil, nil)
 	if !res.Success {
 		t.Errorf("FetchRepository() failed: %v", res.Error)
 	}
@@ -1066,7 +1066,7 @@ func TestFetchRepository_runsHooks(t *testing.T) {
 	}
 
 	cacheDir := t.TempDir()
-	res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "main", nil, []PostFetchHook{hook})
+	res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", nil, []PostFetchHook{hook})
 	if !res.Success {
 		t.Errorf("FetchRepository() failed: %v", res.Error)
 	}
@@ -1088,7 +1088,7 @@ func TestFetchRepository_runsProcessors(t *testing.T) {
 	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) { processed++ }
 
 	cacheDir := t.TempDir()
-	res := FetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, "main", []CommitProcessor{proc}, nil)
+	res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", []CommitProcessor{proc}, nil)
 	if !res.Success {
 		t.Errorf("FetchRepository() failed: %v", res.Error)
 	}
@@ -1139,7 +1139,7 @@ func TestFetchRepository_followedNoCommits(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// isFollowed=true, no commits in cache → takes full history path
-	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1163,7 +1163,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// First fetch: full history (populates cache, meta.HasCommits becomes true)
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
@@ -1176,7 +1176,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 	git.ExecGit(repoDir, []string{"push", "origin", "main"})
 
 	// Second fetch: exercises incremental path (meta.HasCommits is true).
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetch error = %v", err)
 	}
@@ -1198,7 +1198,7 @@ func TestFetchRepository_ensureError(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	t.Parallel()
-	_, err := fetchRepository(gitmsg.Workspace{}, "/dev/null/impossible", "https://invalid.example.com/repo", "https://invalid.example.com/repo", "main", false, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, "/dev/null/impossible", "https://invalid.example.com/repo", "https://invalid.example.com/repo", false, "main", false, "", "", nil, nil)
 	if err == nil {
 		t.Error("expected error for invalid cache dir")
 	}
@@ -1211,7 +1211,7 @@ func TestFetchRepository_followedFullFetchError(t *testing.T) {
 	t.Parallel()
 	cacheDir := t.TempDir()
 	// EnsureRepository succeeds (creates bare repo), but storage.FetchRepository fails (bad upstream)
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", "main", true, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", true, "", "", nil, nil)
 	if err == nil {
 		t.Error("expected error for nonexistent remote")
 	}
@@ -1224,7 +1224,7 @@ func TestFetchRepository_notFollowedFetchError(t *testing.T) {
 	t.Parallel()
 	cacheDir := t.TempDir()
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", "main", false, since, "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", false, since, "", nil, nil)
 	if err == nil {
 		t.Error("expected error for nonexistent remote")
 	}
@@ -1250,7 +1250,7 @@ func TestFetchRepository_withHooksAndProcessors(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	_, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, bareDir, bareDir, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
+	_, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1462,7 +1462,7 @@ func TestFetchAll_repoFetchError(t *testing.T) {
 	git.Init(dir, "main")
 
 	// Invalid repo triggers error accumulation in the goroutine
-	repos := []RepoInfo{{URL: "/nonexistent/repo.git", Branch: "main"}}
+	repos := []RepoInfo{{URL: "/nonexistent/repo", Address: "/nonexistent/repo.git", Branch: "main"}}
 	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Error("FetchAll should succeed even with individual repo errors")
@@ -1486,7 +1486,7 @@ func TestFetchAll_withRealRepos(t *testing.T) {
 
 	bareDir := pushToBare(t, repoDir, true)
 
-	repos := []RepoInfo{{URL: bareDir, Branch: "main"}}
+	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main"}}
 	cacheDir := t.TempDir()
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
@@ -1507,7 +1507,7 @@ func TestFetchAll_followedViaListID(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, false)
 
 	// ListID makes isFollowed=true, exercising the followed fetch strategy in goroutine
-	repos := []RepoInfo{{URL: bareDir, Branch: "main", ListID: "test-list"}}
+	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main", ListID: "test-list"}}
 	cacheDir := t.TempDir()
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
@@ -1555,7 +1555,7 @@ func TestFetchAll_reconcilesVersions(t *testing.T) {
 
 	// FetchAll returns early if repos is empty (before ReconcileVersions).
 	// Pass a dummy repo so the goroutine loop runs, then ReconcileVersions executes.
-	repos := []RepoInfo{{URL: "/nonexistent/repo.git", Branch: "main"}}
+	repos := []RepoInfo{{URL: "/nonexistent/repo", Address: "/nonexistent/repo.git", Branch: "main"}}
 	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), &Options{}, repos, nil, nil)
 	if !res.Success {
 		t.Errorf("FetchAll() failed: %v", res.Error)
@@ -1574,14 +1574,14 @@ func TestFetchRepository_followedIncrementalFetchFail(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, true)
 	cacheDir := t.TempDir()
 	// First fetch: full history
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
 	// Delete remote to make storage.FetchRepository fail on second call
 	os.RemoveAll(bareDir)
 	// Second fetch: incremental path, storage.FetchRepository fails → logged, continues with cached data
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, bareDir, "main", true, "", "", nil, nil)
+	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetch should succeed with cached data: %v", err)
 	}
