@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // ForkDataRefPrefix is where a registered fork's gitmsg branches and decline markers land, under <prefix><urlHash>/.
@@ -210,11 +211,7 @@ func syncForkDeclines(forkDir, hash string) {
 	}
 }
 
-// URLHash returns a short hash for differentiating fork remote names.
+// URLHash returns a short hash of an identity for differentiating fork remote names.
 func URLHash(url protocol.RepoID) string {
-	h := uint32(0)
-	for _, c := range url {
-		h = h*31 + uint32(c)
-	}
-	return fmt.Sprintf("%08x", h)
+	return text.ShortHash(string(url))
 }

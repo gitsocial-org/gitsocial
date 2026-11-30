@@ -9,16 +9,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // ServeDir returns the directory of the serve bucket of a workspace root.
 func ServeDir(cacheDir, root string) string {
-	return filepath.Join(cacheDir, "serve", fetch.URLHash(protocol.RepoID(root)))
+	return filepath.Join(cacheDir, "serve", text.ShortHash(root))
 }
 
 // ServeURLPath returns the file in which a running serve keeps the base URL it serves for a workspace root.

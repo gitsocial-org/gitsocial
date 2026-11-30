@@ -118,7 +118,8 @@ func newNotificationsCountCmd() *cobra.Command {
 // notificationKey parses a notification id, <repo>#commit:<hash> or <repo>#follow, into the key of its event.
 func notificationKey(id string) (repoURL protocol.RepoID, hash string, ok bool) {
 	if repo, found := strings.CutSuffix(id, "#follow"); found {
-		return protocol.NormalizeURL(repo), "follow", repo != ""
+		repoURL = protocol.NormalizeURL(repo)
+		return repoURL, "follow", repoURL != ""
 	}
 	ref := protocol.ParseRef(id)
 	return ref.Repository, ref.Value, ref.Type == "commit" && ref.Repository != "" && ref.Value != ""

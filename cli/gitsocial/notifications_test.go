@@ -2,10 +2,12 @@
 package main
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -98,6 +100,53 @@ func TestNotificationKey_roundTrip(t *testing.T) {
 			t.Errorf("notificationKey(%q) is valid, want an error for an id with no repository or no commit", id)
 		}
 	}
+}
+
+// TestNotificationsRead_idOfAnIdentity: read and unread mark the event of the identity of a typed repository, and refuse an id whose repository has no identity with the usage exit code and no state row.
+func TestNotificationsRead_idOfAnIdentity(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	for _, verb := range []string{"read", "unread"} {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, "notifications", verb, "ftp://host.example/x#follow"); code != ExitInvalidArgs {
+			t.Errorf("notifications %s of an id with no identity: exit %d, want %d\n%s%s", verb, code, ExitInvalidArgs, stdout, stderr)
+		}
+	}
+	if rows := notificationStateRepos(t, cacheDir); len(rows) != 0 {
+		t.Fatalf("the state rows after a refused id = %v, want none", rows)
+	}
+	mustRunCLI(t, dir, cacheDir, "notifications", "read", "https://GitHub.com/a/b.git#follow")
+	if rows := notificationStateRepos(t, cacheDir); len(rows) != 1 || rows[0] != "https://github.com/a/b" {
+		t.Errorf("the state rows after a read of a typed URL = %v, want the identity https://github.com/a/b", rows)
+	}
+}
+
+// notificationStateRepos returns the repository of each row of core_notification_state.
+func notificationStateRepos(t *testing.T, cacheDir string) []string {
+	t.Helper()
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	defer cache.Reset()
+	repos, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT repo_url FROM core_notification_state`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var repo string
+			if err := rows.Scan(&repo); err != nil {
+				return nil, err
+			}
+			out = append(out, repo)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("read core_notification_state: %v", err)
+	}
+	return repos
 }
 
 // TestNotificationsLevel_setAndList checks that the command sets the level of the workspace and of a repository, prints them, and removes one with default.

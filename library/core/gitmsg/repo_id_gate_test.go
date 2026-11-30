@@ -203,10 +203,8 @@ func repoIDExcludedOwners() map[string]string {
 // repoIDReaders holds each function that converts a text to protocol.RepoID, with the store of identities that the text comes from.
 func repoIDReaders() map[string]string {
 	return map[string]string{
-		"library/client.ServeDir":                     "the hash of fetch.URLHash on the path of a workspace root, not on an identity",
 		"library/core/gitmsg.ReadWorkspace":           "the identity local:<root> of a workspace with no remote",
 		"library/core/protocol.NormalizeURL":          "the one maker of an identity from a text",
-		"library/core/search.Search":                  "the repos: scope, a list of identities that its writer joins",
 		"library/core/settings.oldIdentityRule":       "the identity by the rule before the user information left it, for the one-time move",
 		"library/core/settings.personalObject":        "a key of a settings map, an identity by its writer, after identityKeys",
 		"library/extensions/memo.LocalRepoURL":        "the identity local:<path> of a memo tier repository",
@@ -274,6 +272,7 @@ func repoIDCall(f gateFile, expr ast.Expr, name string) bool {
 }
 
 // repoIDViolations returns one line for each violation of the identity rules in one parsed file, and marks each allowed entry that it uses.
+// Not seen: an unnamed result, a nested slice, a map value, a local variable; an alias, a generic or pointer conversion, a parse into the type; rules 3 and 4 through a variable.
 func repoIDViolations(f gateFile, used map[string]bool) []string {
 	_, excluded := repoIDExcludedPackages()[f.pkg]
 	var out []string

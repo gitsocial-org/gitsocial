@@ -105,7 +105,7 @@ func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	v.cardlist.SetItems(nil)
 
 	if owner != "" {
-		return v.loadExternalListPosts(string(owner), listID)
+		return v.loadExternalListPosts(owner, listID)
 	}
 	return v.loadListPosts(listID)
 }
@@ -160,11 +160,11 @@ func (v *listPostsView) LoadMorePosts() tea.Cmd {
 }
 
 // loadExternalListPosts fetches posts for an external list.
-func (v *listPostsView) loadExternalListPosts(owner, listID string) tea.Cmd {
+func (v *listPostsView) loadExternalListPosts(owner protocol.RepoID, listID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "list:"+owner+"#list:"+listID, nil)
+		result := social.GetPosts(ws, "list:"+string(owner)+"#list:"+listID, nil)
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -230,7 +230,7 @@ func (v *listPostsView) Refresh(_ *tuicore.State) tea.Cmd {
 		v.restoreID = id
 	}
 	if v.externalListOwner != "" {
-		return v.loadExternalListPosts(string(v.externalListOwner), v.list.ID)
+		return v.loadExternalListPosts(v.externalListOwner, v.list.ID)
 	}
 	return v.loadListPosts(v.list.ID)
 }

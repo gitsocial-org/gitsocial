@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -86,5 +87,12 @@ func TestClickTarget_staleServe(t *testing.T) {
 	}
 	if got := clickBase(gitmsg.ReadWorkspace(workdir), cacheDir); got != "https://site.example/" {
 		t.Errorf("a serve file of a closed port gave %q, want the site URL", got)
+	}
+}
+
+// TestServeDir_value: the serve directory of a workspace root keeps its name.
+func TestServeDir_value(t *testing.T) {
+	if got, want := ServeDir("/cache", "/work/my-repo"), filepath.Join("/cache", "serve", "17a2afa4"); got != want {
+		t.Errorf("ServeDir = %q, want %q", got, want)
 	}
 }

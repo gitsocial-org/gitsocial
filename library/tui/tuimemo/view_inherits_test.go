@@ -118,3 +118,15 @@ func TestInheritsRemovedMsgClampsCursor(t *testing.T) {
 		t.Errorf("cursor = %d on an empty list, want 0", view.cursor)
 	}
 }
+
+// TestInheritsAddPutsCursorOnTypedURL checks that an add of a URL in another spelling puts the cursor on the row of its identity.
+func TestInheritsAddPutsCursorOnTypedURL(t *testing.T) {
+	view, _ := newInheritsFixture(t, "https://example.com/one.git", "https://example.com/two.git")
+	view.cursor = 1
+	if cmd := view.doAdd("https://Example.com/three.git/"); cmd != nil {
+		t.Fatalf("doAdd() returned %T, want no message", cmd())
+	}
+	if len(view.urls) != 3 || view.urls[view.cursor] != "https://example.com/three" {
+		t.Errorf("urls = %v, cursor = %d, want the cursor on https://example.com/three", view.urls, view.cursor)
+	}
+}

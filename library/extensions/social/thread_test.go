@@ -409,6 +409,14 @@ func TestNormalizedKey_fullRef(t *testing.T) {
 	}
 }
 
+// TestNormalizedKey_repositoryPartNotNormalized: a full reference with another spelling of the repository and a branch that ParseRef does not read keys the identity and the hash.
+func TestNormalizedKey_repositoryPartNotNormalized(t *testing.T) {
+	key := normalizedKey("https://GitHub.com/user/repo.git#commit:abc123def4567890@feat+x")
+	if want := (protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "abc123def456"}); key != want {
+		t.Errorf("normalizedKey = %+v, want %+v", key, want)
+	}
+}
+
 func TestNormalizedKey_samePostDifferentFormat(t *testing.T) {
 	// Two refs pointing to the same commit should produce the same key
 	local := normalizedKey("#commit:abc123def456@gitmsg/social")

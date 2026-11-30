@@ -69,6 +69,26 @@ func TestNotificationsConditionKeepsItsState(t *testing.T) {
 	}
 }
 
+// TestMarkReadByHash_repositoryOfTheEvent checks that a click marks read only the row of its repository when two repositories hold one hash.
+func TestMarkReadByHash_repositoryOfTheEvent(t *testing.T) {
+	view := NewNotificationsView(t.TempDir(), nil, nil, nil, nil)
+	hash, now := "abc123456789", time.Now()
+	view.Update(NotificationsLoadedMsg{Result: tuicore.NotificationsResult{
+		Items: []tuicore.DisplayItem{
+			tuicore.NewItem("a", "social", "comment", now, nil),
+			tuicore.NewItem("b", "social", "comment", now, nil),
+		},
+		Meta: []tuicore.NotificationMeta{
+			{RepoURL: "https://example.com/a/repo", Hash: hash, Type: "comment"},
+			{RepoURL: "https://example.com/b/repo", Hash: hash, Type: "comment"},
+		},
+	}}, &tuicore.State{})
+	view.MarkReadByHash("https://example.com/b/repo", hash)
+	if view.meta[0].IsRead || !view.meta[1].IsRead {
+		t.Errorf("read of a = %v, of b = %v, want false and true", view.meta[0].IsRead, view.meta[1].IsRead)
+	}
+}
+
 // TestNotificationsOpen_marksWithTheValueOfTheLoad checks that the open key marks the row read with the value of the last load and starts no git process.
 func TestNotificationsOpen_marksWithTheValueOfTheLoad(t *testing.T) {
 	loaded := gitmsg.Workspace{Dir: t.TempDir(), Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}

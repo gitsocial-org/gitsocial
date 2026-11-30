@@ -72,8 +72,8 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		}
 		q.ownRepo = false
 	case strings.HasPrefix(params.Scope, "repos:"):
-		for _, url := range strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",") {
-			q.RepoURLs = append(q.RepoURLs, protocol.RepoID(url))
+		for _, typed := range strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",") {
+			q.RepoURLs = append(q.RepoURLs, protocol.NormalizeURL(typed))
 		}
 		q.ownRepo = false
 		q.ListIDs = nil

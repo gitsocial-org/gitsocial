@@ -25,7 +25,7 @@ type listReposView struct {
 	repos             []string
 	cursor            int
 	lastClickIdx      int
-	externalListOwner string
+	externalListOwner protocol.RepoID
 	workdir           string
 	allLists          []social.List
 	followerSet       map[protocol.RepoID]bool
@@ -79,7 +79,7 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	listID := loc.Param("listID")
 	owner := loc.RepoParam("owner")
 
-	v.externalListOwner = string(owner)
+	v.externalListOwner = owner
 	v.cursor = 0
 
 	if owner != "" {
@@ -451,7 +451,7 @@ func (v *listReposView) IsExternalList() bool {
 // another repo's list.
 func (v *listReposView) Title() string {
 	if v.externalListOwner != "" {
-		return protocol.TypeGlyph("list", "") + "  " + v.list.Name + " · " + protocol.GetDisplayName(v.externalListOwner)
+		return protocol.TypeGlyph("list", "") + "  " + v.list.Name + " · " + protocol.GetDisplayName(string(v.externalListOwner))
 	}
 	return protocol.TypeGlyph("list", "") + "  " + v.list.Name
 }

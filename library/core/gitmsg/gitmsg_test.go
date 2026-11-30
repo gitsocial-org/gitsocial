@@ -625,6 +625,19 @@ func TestFindListAdditionTime(t *testing.T) {
 	}
 }
 
+// TestFindListAdditionTime_memberTextNotNormalized: a member stored with another spelling of the repository and a branch is found by the identity.
+func TestFindListAdditionTime_memberTextNotNormalized(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	WriteList(dir, "social", "following", ListData{Version: "0.1.0", ID: "list1", Name: "Following"})
+	if err := AddListMember(dir, "social", "following", "https://GitHub.com/user/repo.git#branch:main"); err != nil {
+		t.Fatalf("AddListMember: %v", err)
+	}
+	if _, hash, found := FindListAdditionTime(dir, "social", "following", "https://github.com/user/repo"); !found || hash == "" {
+		t.Errorf("FindListAdditionTime of the identity = %q, %v, want the commit of the add", hash, found)
+	}
+}
+
 func TestFindListAdditionTime_notFound(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -84,5 +85,20 @@ func TestBranchesEnterReplacesLocation(t *testing.T) {
 	}
 	if loc := open(0).Location; loc.Param("branch") != "" || protocol.RepoID(loc.Param("url")) != view.url {
 		t.Errorf("row 0 opens %+v, want the repository on every branch", loc)
+	}
+}
+
+// TestBranchesActivate_workspaceByIdentity checks that the branches of the identity of an origin with .git are the branches of the workspace.
+func TestBranchesActivate_workspaceByIdentity(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", "https://github.com/user/repo.git"}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	view := newBranchesView()
+	view.Activate(&tuicore.State{Workdir: dir, Router: tuicore.NewRouter(tuicore.LocRepoBranches("https://github.com/user/repo"))})
+	if !view.isWorkspace || view.name != "My Repository" {
+		t.Errorf("isWorkspace = %v, name = %q, want the workspace", view.isWorkspace, view.name)
 	}
 }
