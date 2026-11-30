@@ -288,3 +288,10 @@ func TestResolveRefLocation(t *testing.T) {
 		t.Errorf("tag ref of another repository = %+v, want the tag, not the release of the workspace", other)
 	}
 }
+
+// TestLFSPushingInfo_noUserInformation: the status line of an LFS push names the origin with no user information.
+func TestLFSPushingInfo_noUserInformation(t *testing.T) {
+	if got := lfsPushingInfo(gitmsg.Workspace{Address: "https://user:tok@example.invalid/o/r.git"}); got != "https://example.invalid/o/r.git" {
+		t.Errorf("lfsPushingInfo() = %q, want the origin with no user information", got)
+	}
+}

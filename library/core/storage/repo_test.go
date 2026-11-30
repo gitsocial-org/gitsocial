@@ -4,6 +4,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -920,5 +921,24 @@ func TestEnsureRepository_noAddressOnCreate(t *testing.T) {
 	}
 	if _, err := os.Stat(GetStorageDir(baseDir, repoURL)); err == nil {
 		t.Error("EnsureRepository() with no address left a storage directory")
+	}
+}
+
+// TestEnsureRepository_debugLineHasNoUserInformation: the debug line of a remote that cannot be set prints the address with no user information.
+func TestEnsureRepository_debugLineHasNoUserInformation(t *testing.T) {
+	var out strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	defer slog.SetDefault(prev)
+	base := t.TempDir()
+	const identity = "https://example.invalid/o/r"
+	if err := os.MkdirAll(GetStorageDir(base, identity), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureRepository(base, identity, "https://user:tok@example.invalid/o/r.git", "", &EnsureOptions{SetRemote: true}); err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	if text := out.String(); !strings.Contains(text, "set upstream url") || strings.Contains(text, "tok") {
+		t.Errorf("the debug line = %q, want it with no user information", text)
 	}
 }

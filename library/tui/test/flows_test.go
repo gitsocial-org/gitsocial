@@ -385,7 +385,7 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("CreateList: %s", res.Error.Message)
 		}
 		for _, url := range []string{"https://github.com/carol/atlas", "https://github.com/carol/zephyr"} {
-			if res := social.AddRepositoryToList(gitmsg.ReadWorkspace(iso.Workdir), "reading", url, "main", false); !res.Success {
+			if res, _ := social.AddRepositoryToList(gitmsg.ReadWorkspace(iso.Workdir), "reading", url, "main", false); !res.Success {
 				t.Fatalf("AddRepositoryToList %s: %s", url, res.Error.Message)
 			}
 		}

@@ -1510,7 +1510,7 @@ func TestListManagement(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "repo-list", "Repo List")
 
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-list", "https://github.com/test/repo", "main", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-list", "https://github.com/test/repo", "main", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList() failed: %s", result.Error.Message)
 		}
@@ -1528,7 +1528,7 @@ func TestListManagement(t *testing.T) {
 	t.Run("AddRepositoryToList_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "nonexistent", "https://github.com/a/b", "main", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "nonexistent", "https://github.com/a/b", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should fail for non-existent list")
 		}
@@ -1543,7 +1543,7 @@ func TestListManagement(t *testing.T) {
 		CreateList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "DupRepo")
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "https://github.com/a/b", "main", false)
 
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "https://github.com/a/b", "main", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "dup-repo-list", "https://github.com/a/b", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should fail for duplicate repository")
 		}
@@ -1558,7 +1558,7 @@ func TestListManagement(t *testing.T) {
 		CreateList(gitmsg.ReadWorkspace(workdir), "spelling-list", "Spelling")
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "spelling-list", "https://github.com/a/b", "main", false)
 
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "spelling-list", "git@github.com:a/b.git", "main", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "spelling-list", "git@github.com:a/b.git", "main", false)
 		if result.Success {
 			t.Error("AddRepositoryToList() should refuse another spelling of a member")
 		}
@@ -1572,7 +1572,7 @@ func TestListManagement(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "address-list", "Address")
 
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "address-list", "https://github.com/a/b.git", "main", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "address-list", "https://github.com/a/b.git", "main", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList() failed: %s", result.Error.Message)
 		}
@@ -1620,7 +1620,7 @@ func TestListManagement(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "branch-list", "Branch")
-		result := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "branch-list", "https://github.com/a/b", "", false)
+		result, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "branch-list", "https://github.com/a/b", "", false)
 		if !result.Success {
 			t.Fatalf("AddRepositoryToList failed: %s", result.Error.Message)
 		}

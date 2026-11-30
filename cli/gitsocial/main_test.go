@@ -2,7 +2,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -119,12 +118,7 @@ func runInProcessStdin(t *testing.T, dir, cacheDir, stdin string, args ...string
 	root.SetIn(strings.NewReader(stdin))
 	root.SetArgs(append([]string{"-C", dir, "--cache-dir", cacheDir}, args...))
 	cmd, err := root.ExecuteC()
-	// main prints what a command did not: cobra's own errors carry no exit code.
-	var coded exitError
-	if err != nil && !errors.As(err, &coded) {
-		fmt.Fprintln(&errBuf, cmd.ErrPrefix(), err)
-		fmt.Fprintln(&errBuf, cmd.UsageString())
-	}
+	printUnprintedError(&errBuf, cmd, err)
 
 	return outBuf.String(), errBuf.String(), exitCode(err)
 }

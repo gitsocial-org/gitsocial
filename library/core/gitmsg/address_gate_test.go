@@ -48,6 +48,8 @@ func TestLibrary_addressAtTheGitBoundary(t *testing.T) {
 func addressEntries() map[string]string {
 	return map[string]string{
 		"library/core/gitmsg.forkIdentities":            "the message of a fork state ref",
+		"library/core/gitmsg.RegisterFork":              "the user argument of a new fork",
+		"library/extensions/memo.AddInherit":            "the user argument of a new memo inherit",
 		"library/core/gitmsg.readRemotesAndEmail":       "the URL of a git remote of the workspace",
 		"library/extensions/social.AddRepositoryToList": "the user argument of a new list member",
 		"library/extensions/social.MemberAddress":       "the repository part of a list member",

@@ -94,31 +94,42 @@ func DeleteList(ws gitmsg.Workspace, listID string) Result[struct{}] {
 	return success(struct{}{})
 }
 
-// AddRepositoryToList adds a repository to a list and returns the saved ref; allBranches stores "*".
-func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, allBranches bool) Result[string] {
+// AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it stored a member and removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it.
+func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, allBranches bool) (Result[string], bool) {
 	data, _ := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if data == nil {
-		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found")
+		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found"), false
 	}
 
-	// The member ref keeps the address, the spelling git is handed; the cache keeps the identity.
-	address := strings.TrimSpace(repoURL)
-	identity := protocol.NormalizeURL(address)
+	// The member ref keeps the address with no user information, the spelling git is handed; the cache keeps the identity.
+	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(repoURL)))
+	identity := protocol.NormalizeURL(string(address))
 	if allBranches {
 		branch = "*"
 	} else if branch == "" {
-		branch = git.GetRemoteDefaultBranch(ws.Dir, protocol.Address(address))
+		branch = git.GetRemoteDefaultBranch(ws.Dir, protocol.Address(strings.TrimSpace(repoURL)))
 	}
-	repoRef := address + "#branch:" + branch
+	repoRef := string(address) + "#branch:" + branch
 
 	for _, repo := range data.Repositories {
-		if protocol.ParseRepositoryID(repo).Repository == identity {
-			return failure[string]("REPOSITORY_EXISTS", "repository already in the list: use --all-branches to follow every branch")
+		if protocol.ParseRepositoryID(repo).Repository != identity {
+			continue
 		}
+		part, _, _ := strings.Cut(repo, "#branch:")
+		clean, removed := protocol.StripUserInformation(protocol.Address(part))
+		if !removed {
+			return failure[string]("REPOSITORY_EXISTS", "repository already in the list: use --all-branches to follow every branch"), false
+		}
+		// A member stored with user information is written again without it, on its own branch.
+		if err := gitmsg.RemoveListMember(ws.Dir, socialExtension, listID, repo); err != nil {
+			return failureWithDetails[string]("GIT_ERROR", "update list", err), false
+		}
+		branch, stripped = protocol.ParseRepositoryID(repo).Branch, true
+		repoRef = string(clean) + "#branch:" + branch
 	}
 
 	if err := gitmsg.AddListMember(ws.Dir, socialExtension, listID, repoRef); err != nil {
-		return failureWithDetails[string]("GIT_ERROR", "update list", err)
+		return failureWithDetails[string]("GIT_ERROR", "update list", err), false
 	}
 
 	// Sync to cache for immediate visibility
@@ -126,7 +137,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, al
 		log.Warn("cache sync for list add failed", "list", listID, "repo", identity, "error", err)
 	}
 
-	return success(repoRef)
+	return success(repoRef), stripped
 }
 
 // RemoveRepositoryFromList removes a repository from a list.

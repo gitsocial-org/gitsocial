@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // newForkCmd creates the top-level fork command for managing registered forks.
@@ -46,14 +47,16 @@ A list follows a repo without entangling its items with your own.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			if err := gitmsg.AddFork(cfg.WorkDir, args[0]); err != nil {
+			removed, err := gitmsg.RegisterFork(cfg.WorkDir, args[0])
+			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}
+			PrintCredentialsNotStored(cmd, removed)
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, map[string]interface{}{"added": args[0]})
+				return PrintJSON(cmd, map[string]interface{}{"added": protocol.WithoutUserInformation(args[0])})
 			} else {
-				PrintSuccess(cmd, fmt.Sprintf("Fork added: %s", args[0]))
+				PrintSuccess(cmd, fmt.Sprintf("Fork added: %s", protocol.WithoutUserInformation(args[0])))
 			}
 			return nil
 		},
@@ -76,9 +79,9 @@ func newForkRemoveCmd() *cobra.Command {
 				return exit(ExitError)
 			}
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, map[string]string{"removed": args[0]})
+				return PrintJSON(cmd, map[string]string{"removed": protocol.WithoutUserInformation(args[0])})
 			} else {
-				PrintSuccess(cmd, fmt.Sprintf("Fork removed: %s", args[0]))
+				PrintSuccess(cmd, fmt.Sprintf("Fork removed: %s", protocol.WithoutUserInformation(args[0])))
 			}
 			return nil
 		},

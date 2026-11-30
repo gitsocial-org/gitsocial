@@ -181,7 +181,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	repoURL := protocol.NormalizeURL(rawURL)
 	repoInfo := protocol.ParseRepo(repoURL)
 	if repoInfo == nil {
-		return fmt.Errorf("no owner/repo in %s", rawURL)
+		return fmt.Errorf("no owner/repo in %s", protocol.WithoutUserInformation(rawURL))
 	}
 	hostType, err := importpkg.ResolveHost(repoURL, f.host)
 	if err != nil {

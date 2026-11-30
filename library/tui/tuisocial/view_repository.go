@@ -180,7 +180,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if URL matches workspace origin
-	originURL := string(ws.Address)
+	originURL := protocol.WithoutUserInformation(string(ws.Address))
 	isOriginURL := url != "" && protocol.NormalizeURL(url) == protocol.NormalizeURL(originURL)
 
 	if url == "" || loc.Is("/social/repository/my") || isOriginURL {

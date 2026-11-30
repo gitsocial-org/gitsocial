@@ -1,4 +1,5 @@
 [
+  {"name":"a full reference with user information names the identity with no user information","fn":"BranchTarget","in":{"ref":"https://user:tok@example.com/team/app.git#branch:main","repo":"https://example.com/fork/app"},"want":{"branch":"main","repo":"https://example.com/team/app"}},
   {"name":"a relative reference names a branch of the repository of the message","fn":"BranchTarget","in":{"ref":"#branch:main","repo":"https://example.com/fork/app"},"want":{"branch":"main","repo":"https://example.com/fork/app"}},
   {"name":"a full reference names the identity of its repository","fn":"BranchTarget","in":{"ref":"https://example.com/team/app#branch:main","repo":"https://example.com/fork/app"},"want":{"branch":"main","repo":"https://example.com/team/app"}},
   {"name":"a full reference with .git and another case of the host names the identity","fn":"BranchTarget","in":{"ref":"https://EXAMPLE.com/team/app.git#branch:main","repo":"https://example.com/fork/app"},"want":{"branch":"main","repo":"https://example.com/team/app"}},

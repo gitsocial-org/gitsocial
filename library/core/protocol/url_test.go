@@ -116,6 +116,35 @@ func TestNormalizeURL(t *testing.T) {
 	}
 }
 
+// TestNormalizeURL_noUserInformation drops the user information of each scheme:// URL other than ssh://.
+func TestNormalizeURL_noUserInformation(t *testing.T) {
+	cases := map[string]string{
+		"https://User:ToK@Host.example/o/r.git":  "https://host.example/o/r",
+		"https://user@host.example/o/r":          "https://host.example/o/r",
+		"HTTP://user:tok@host.example:8080/o/r/": "http://host.example:8080/o/r",
+		"https://a@b:tok@host.example/o/r":       "https://host.example/o/r",
+		"https://user:tok@host.example":          "https://host.example",
+		"https://host.example/o/r@x":             "https://host.example/o/r@x",
+		"ssh://git@host.example/o/r.git":         "ssh://git@host.example/o/r",
+		"SSH://Git@Host.example:22/o/r":          "ssh://git@host.example:22/o/r",
+		"git@host.example:o/r.git":               "https://host.example/o/r",
+		"git+ssh://git@host.example/o/r.git":     "git+ssh://git@host.example/o/r",
+		"SSH+GIT://Git@Host.example/o/r":         "ssh+git://git@host.example/o/r",
+		"https://user:tok@":                      "",
+		"https://host.example?x=a@other/o/r":     "https://host.example?x=a@other/o/r",
+		"https://host.example#a@other/o/r":       "https://host.example#a@other/o/r",
+	}
+	for input, want := range cases {
+		got := NormalizeURL(input)
+		if got != want {
+			t.Errorf("NormalizeURL(%q) = %q, want %q", input, got, want)
+		}
+		if again := NormalizeURL(got); again != got {
+			t.Errorf("NormalizeURL(%q) = %q, want the fixed point %q", got, again, got)
+		}
+	}
+}
+
 // TestNormalizeURL_spellings folds every spelling of one repository to one identity.
 func TestNormalizeURL_spellings(t *testing.T) {
 	want := "https://github.com/user/repo"
@@ -394,5 +423,22 @@ func TestParseRepo_singlePathSegment(t *testing.T) {
 	got := ParseRepo("https://github.com/solo")
 	if got != nil {
 		t.Errorf("ParseRepo() = %+v, want nil for single path segment", got)
+	}
+}
+
+// TestTextWithoutUserInformation removes the user information of each URL in a text, and keeps each other text.
+func TestTextWithoutUserInformation(t *testing.T) {
+	cases := map[string]string{
+		"target post not found: https://user:tok@host.example/o/r#commit:abc": "target post not found: https://host.example/o/r#commit:abc",
+		`origin "https://u:tok@host.example/o/r.git", not "x"`:                `origin "https://host.example/o/r.git", not "x"`,
+		"a https://a:t1@h.example/r and http://b:t2@h.example":                "a https://h.example/r and http://h.example",
+		"ssh://git@host.example/o/r keeps its user":                           "ssh://git@host.example/o/r keeps its user",
+		"mail a@b.example, see https://host.example/o/r@x":                    "mail a@b.example, see https://host.example/o/r@x",
+		"no URL": "no URL",
+	}
+	for text, want := range cases {
+		if got := TextWithoutUserInformation(text); got != want {
+			t.Errorf("TextWithoutUserInformation(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

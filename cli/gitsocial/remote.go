@@ -62,7 +62,7 @@ the key's mutability, so a root key like install.sh is stored no-cache.`,
 				return exit(ExitError)
 			}
 			if !strings.HasPrefix(remoteURL, "s3://") {
-				PrintError(cmd, fmt.Sprintf("remote %q is %s, not an s3 remote", remote, remoteURL))
+				PrintError(cmd, fmt.Sprintf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL)))
 				return exit(ExitError)
 			}
 			data, err := os.ReadFile(file)
@@ -192,7 +192,7 @@ Examples:
 					return exit(ExitError)
 				}
 			}
-			PrintSuccess(cmd, fmt.Sprintf("Added remote %q → %s", name, remoteURL))
+			PrintSuccess(cmd, fmt.Sprintf("Added remote %q → %s", name, protocol.WithoutUserInformation(remoteURL)))
 			if makeDefault {
 				if err := git.AppendConfiguredPushRemote(cfg.WorkDir, name); err != nil {
 					PrintError(cmd, err.Error())

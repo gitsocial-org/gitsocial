@@ -353,11 +353,11 @@ func (v *listReposView) addRepo(repoURL, branch string, allBranches bool) tea.Cm
 	listID := v.list.ID
 	listName := v.list.Name
 	return func() tea.Msg {
-		result := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, branch, allBranches)
+		result, stripped := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, branch, allBranches)
 		if !result.Success {
 			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data}
+		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data, CredentialsRemoved: stripped}
 	}
 }
 

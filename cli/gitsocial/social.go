@@ -542,6 +542,7 @@ func newSocialListShowCmd() *cobra.Command {
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
 				}
+				result.Data = listsForOutput(result.Data)
 
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, result.Data); err != nil {
@@ -564,6 +565,7 @@ func newSocialListShowCmd() *cobra.Command {
 				PrintError(cmd, "list not found: "+listID)
 				return exit(ExitError)
 			}
+			result.Data = &listsForOutput([]social.List{*result.Data})[0]
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -579,6 +581,20 @@ func newSocialListShowCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// listsForOutput returns copies of lists whose members hold no user information, for an output.
+func listsForOutput(lists []social.List) []social.List {
+	out := make([]social.List, len(lists))
+	for i, list := range lists {
+		members := make([]string, len(list.Repositories))
+		for j, member := range list.Repositories {
+			members[j] = protocol.WithoutUserInformation(member)
+		}
+		list.Repositories = members
+		out[i] = list
+	}
+	return out
 }
 
 // newSocialListLsCmd creates the command to list all lists.
@@ -598,6 +614,7 @@ func newSocialListLsCmd() *cobra.Command {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
 			}
+			result.Data = listsForOutput(result.Data)
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -701,12 +718,13 @@ func newSocialListAddCmd() *cobra.Command {
 			repoURL := args[1]
 
 			ws := cfg.Workspace
-			result := social.AddRepositoryToList(ws, listID, repoURL, branch, allBranches)
+			result, removed := social.AddRepositoryToList(ws, listID, repoURL, branch, allBranches)
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
 			}
+			PrintCredentialsNotStored(cmd, removed)
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{
@@ -754,10 +772,10 @@ func newSocialListRemoveCmd() *cobra.Command {
 				return PrintJSON(cmd, map[string]string{
 					"status":     "removed",
 					"list":       listID,
-					"repository": repoURL,
+					"repository": protocol.WithoutUserInformation(repoURL),
 				})
 			} else {
-				PrintSuccess(cmd, fmt.Sprintf("Removed %s from list %s", repoURL, listID))
+				PrintSuccess(cmd, fmt.Sprintf("Removed %s from list %s", protocol.WithoutUserInformation(repoURL), listID))
 			}
 			return nil
 		},
@@ -803,7 +821,7 @@ Examples:
 						return err
 					}
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", repoURL, result.Data.Items)
+					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", protocol.WithoutUserInformation(repoURL), result.Data.Items)
 				}
 				return nil
 			}

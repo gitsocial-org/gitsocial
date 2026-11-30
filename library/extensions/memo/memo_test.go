@@ -698,7 +698,7 @@ func TestInherits_lifecycle(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
@@ -716,7 +716,7 @@ func TestInherits_lifecycle(t *testing.T) {
 	}
 
 	// Re-add is idempotent and reports already-present.
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true data=false)", r.Success, r.Data)
 	}
 
@@ -762,7 +762,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 	dir := initTestRepo(t)
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -983,7 +983,7 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
 		t.Fatalf("AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 
@@ -1006,7 +1006,7 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	}
 
 	// Idempotent re-add — list should not grow and no error.
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true, data=false)", r.Success, r.Data)
 	}
 	listRes2 := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID)
@@ -1029,7 +1029,7 @@ func TestRemoveInherit_removesFromList(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
@@ -1060,7 +1060,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -1252,7 +1252,7 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 	urlNotFetched := protocol.NormalizeURL("https://example.com/unfetched.git")
 
 	for _, u := range []string{urlFollowed, urlNotFetched} {
-		if r := AddInherit(gitmsg.ReadWorkspace(dir), u); !r.Success {
+		if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), u); !r.Success {
 			t.Fatalf("AddInherit(%s): %s", u, r.Error.Message)
 		}
 	}

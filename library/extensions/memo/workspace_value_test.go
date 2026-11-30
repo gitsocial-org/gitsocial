@@ -93,7 +93,7 @@ func TestMemoNotifications_noEmail(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 	inheritedURL := protocol.NormalizeURL("https://example.com/value-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	message := buildMemoContent("Encrypt at rest", "", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")

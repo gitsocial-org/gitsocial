@@ -421,15 +421,17 @@ func (v *ForksView) sortForks() {
 func (v *ForksView) addFork(forkURL string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		forks := gitmsg.ReadWorkspace(workdir).Forks
+		ws := gitmsg.ReadWorkspace(workdir)
+		forks := ws.Forks
 		normalized := protocol.NormalizeURL(forkURL)
 		for _, f := range forks {
-			if protocol.NormalizeURL(f) == normalized {
+			// A fork stored with user information is written again by the add.
+			if _, credentials := protocol.StripUserInformation(ws.ForkAddresses[f]); protocol.NormalizeURL(f) == normalized && !credentials {
 				return ForkAddedMsg{ForkURL: normalized, Err: fmt.Errorf("fork already registered: %s", normalized)}
 			}
 		}
-		err := gitmsg.AddFork(workdir, forkURL)
-		return ForkAddedMsg{ForkURL: normalized, Err: err, IsFirst: len(forks) == 0}
+		stripped, err := gitmsg.RegisterFork(workdir, forkURL)
+		return ForkAddedMsg{ForkURL: normalized, Err: err, IsFirst: len(forks) == 0, CredentialsRemoved: stripped}
 	}
 }
 
@@ -630,9 +632,10 @@ func (v *ForksView) Bindings() []tuicore.Binding {
 // ForkAddedMsg is sent when a fork is added. IsFirst is set when this was the
 // first registered fork, so the handler can nudge soft-fork users toward lists.
 type ForkAddedMsg struct {
-	ForkURL string
-	Err     error
-	IsFirst bool
+	ForkURL            string
+	Err                error
+	IsFirst            bool
+	CredentialsRemoved bool
 }
 
 // ForkRemovedMsg is sent when a fork is removed.
@@ -705,6 +708,10 @@ func handleForkAdded(msg ForkAddedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	}
 	text := fmt.Sprintf("Fork added: %s", protocol.GetDisplayName(msg.ForkURL))
 	timeout := 5 * time.Second
+	if msg.CredentialsRemoved {
+		msgCmd := ctx.Host().SetMessageWithTimeout(protocol.CredentialsNotStored, tuicore.MessageTypeWarning, 9*time.Second)
+		return true, tea.Batch(msgCmd, ctx.Host().Update(msg))
+	}
 	if msg.IsFirst {
 		text += ". For a soft/packaging fork, a list may fit better (Timeline → My Lists)"
 		timeout = 9 * time.Second

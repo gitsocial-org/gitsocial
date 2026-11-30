@@ -77,7 +77,7 @@ func findRemoteForURL(ws gitmsg.Workspace, normalizedURL string) git.Remote {
 		return git.Remote{}
 	}
 	for _, r := range remotes {
-		if protocol.NormalizeURL(r.URL) == normalizedURL || remoteIdentity(r.URL) == normalizedURL {
+		if protocol.NormalizeURL(r.URL) == normalizedURL {
 			return r
 		}
 	}
@@ -101,26 +101,11 @@ func RemoteBranchRef(ws gitmsg.Workspace, value string) Result[string] {
 		return result.Err[string]("INVALID_REF", fmt.Sprintf("no git remote %q: write the full reference <url>#branch:%s", name, branch))
 	}
 	repoURL := ws.RepoURL
-	identity := remoteIdentity(remoteURL)
-	if protocol.NormalizeURL(remoteURL) == repoURL {
-		identity = repoURL
-	}
+	identity := protocol.NormalizeURL(remoteURL)
 	if identity == "" {
 		return result.Err[string]("INVALID_REF", fmt.Sprintf("git remote %q has no repository URL: write the full reference <url>#branch:%s", name, branch))
 	}
 	return result.Ok(protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeBranch, branch, identity, ""), repoURL))
-}
-
-// remoteIdentity returns the identity of a git remote URL with its user information removed, so a token in the URL reaches no message; an ssh:// URL keeps its user, a login name, as the identity of gitmsg.ReadWorkspace does.
-func remoteIdentity(remoteURL string) string {
-	if scheme, rest, ok := strings.Cut(strings.TrimSpace(remoteURL), "://"); ok && !strings.EqualFold(scheme, "ssh") {
-		host, path, _ := strings.Cut(rest, "/")
-		if at := strings.LastIndex(host, "@"); at >= 0 {
-			host = host[at+1:]
-		}
-		remoteURL = scheme + "://" + host + "/" + path
-	}
-	return protocol.NormalizeURL(remoteURL)
 }
 
 // isWorkspaceURL reports whether normalizedURL, or the empty shorthand, names the origin of the workspace.

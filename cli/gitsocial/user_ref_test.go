@@ -318,3 +318,27 @@ func TestHistory_relativeRefOfTheWorkspace(t *testing.T) {
 		t.Errorf("history of a relative reference:\n%s\nwant both versions", out)
 	}
 }
+
+// TestUserRef_noUserInformationInTheMessage: a reference that the user types with user information in its repository part is written with the identity, in each reference field of pm, review and social; git may use no network protocol.
+func TestUserRef_noUserInformationInTheMessage(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	dir, cacheDir := destructiveRepo(t), t.TempDir()
+	runGit(t, dir, "remote", "set-url", "origin", "https://example.invalid/o/r.git")
+	for _, ext := range []string{"pm", "review"} {
+		mustRunCLI(t, dir, cacheDir, ext, "init")
+	}
+	post := protocol.RefHash(createdID(t, dir, cacheDir, "social", "post", "a post"))
+	other := "https://user:tok@example.invalid/other/r.git#commit:abcdef012345"
+	own := "https://User:ToK@example.invalid/o/r.git"
+	mustRunCLI(t, dir, cacheDir, "pm", "issue", "create", "an issue", "--blocks", other, "--blocked-by", other, "--related", other, "--milestone", other, "--sprint", other)
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "create", "a pull request", "--base", own+"#branch:main", "--head", "feature-merge", "--depends-on", other, "--closes", other)
+	mustRunCLI(t, dir, cacheDir, "social", "comment", own+"#commit:"+post, "a comment")
+	mustRunCLI(t, dir, cacheDir, "social", "repost", own+"#commit:"+post)
+	out, err := exec.Command("git", "-C", dir, "log", "--all", "--format=%B").CombinedOutput()
+	if err != nil || strings.Contains(strings.ToLower(string(out)), "tok@") {
+		t.Errorf("a message holds the user information: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "https://example.invalid/other/r#commit:abcdef012345") {
+		t.Errorf("no message names the identity of the other repository:\n%s", out)
+	}
+}

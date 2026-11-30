@@ -549,7 +549,11 @@ func handleRepoAdded(msg repoAddedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		ctx.Host().SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 		return true, nil
 	}
-	ctx.Host().SetMessage("Fetching "+msg.RepoURL+"...", tuicore.MessageTypeNone)
+	if msg.CredentialsRemoved {
+		ctx.Host().SetMessage(protocol.CredentialsNotStored, tuicore.MessageTypeWarning)
+	} else {
+		ctx.Host().SetMessage("Fetching "+msg.RepoURL+"...", tuicore.MessageTypeNone)
+	}
 	cmd := ctx.Host().Update(msg)
 	fetchCmd := ctx.FetchRepo(msg.RepoURL)
 	return true, tea.Batch(cmd, fetchCmd)

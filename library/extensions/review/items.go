@@ -405,7 +405,7 @@ func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
 	upstream := git.RemoteURL(ws.Dir, "upstream")
 	var forks []string
 	for _, fork := range ws.Forks {
-		if fork == ws.RepoURL || upstream != "" && (fork == protocol.NormalizeURL(upstream) || fork == remoteIdentity(upstream)) {
+		if fork == ws.RepoURL || upstream != "" && fork == protocol.NormalizeURL(upstream) {
 			continue
 		}
 		forks = append(forks, fork)

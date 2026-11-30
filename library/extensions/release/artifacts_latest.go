@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -149,7 +150,7 @@ func s3Remote(ws gitmsg.Workspace, remote string) (string, string, *result.Error
 		return "", "", &result.Error{Code: "NOT_FOUND", Message: fmt.Sprintf("remote %q is not configured", remote)}
 	}
 	if !strings.HasPrefix(remoteURL, "s3://") {
-		return "", "", &result.Error{Code: "NOT_S3", Message: fmt.Sprintf("remote %q is %s, not an s3 remote", remote, remoteURL)}
+		return "", "", &result.Error{Code: "NOT_S3", Message: fmt.Sprintf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))}
 	}
 	return remote, remoteURL, nil
 }

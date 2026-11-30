@@ -22,7 +22,7 @@ func newInheritsFixture(t *testing.T, urls ...string) (*inheritsView, *tuicore.S
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	for _, url := range urls {
-		if res := memo.AddInherit(gitmsg.ReadWorkspace(dir), url); !res.Success {
+		if res, _ := memo.AddInherit(gitmsg.ReadWorkspace(dir), url); !res.Success {
 			t.Fatalf("AddInherit(%s) error = %s", url, res.Error.Message)
 		}
 	}

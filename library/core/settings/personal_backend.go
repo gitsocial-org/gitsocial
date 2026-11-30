@@ -200,7 +200,74 @@ func NotificationLevel(levels map[string]string, repoURL, workspaceURL string, f
 	return LevelDefault, time.Time{}
 }
 
-// personalObject returns the string entries of the object under key in the personal config, or nil.
+// MoveOldWorkspaceKeys gives each key of the notification levels and the fetch modes that has user information its identity, one time, for a workspace whose address has user information; a value under the identity wins. It returns the identity of the workspace by the old rule when that differs, so the caller can remove the cache rows of it, and true when it removed a key with user information, which stays in the history of the settings ref.
+func MoveOldWorkspaceKeys(address protocol.Address) (string, bool, error) {
+	old := oldIdentityRule(address)
+	if old == protocol.NormalizeURL(string(address)) {
+		return "", false, nil
+	}
+	path, err := PersonalRepoPath()
+	if err != nil || !git.BareRepoExists(path) {
+		return old, false, nil
+	}
+	gitmsg.InvalidateExtConfig(path, PersonalConfigExt)
+	config, err := gitmsg.ReadExtConfig(path, PersonalConfigExt)
+	if err != nil || config == nil {
+		return old, false, err
+	}
+	moved := false
+	for _, key := range []string{notificationLevelsKey, workspaceModesKey} {
+		if object, ok := config[key].(map[string]interface{}); ok {
+			if identities, changed := identityKeys(object); changed {
+				config[key], moved = identities, true
+			}
+		}
+	}
+	if !moved {
+		return old, false, nil
+	}
+	if err := gitmsg.WriteExtConfig(path, PersonalConfigExt, config); err != nil {
+		return old, false, fmt.Errorf("move the settings of the workspace: %w", err)
+	}
+	return old, true, nil
+}
+
+// identityKeys returns a copy of an object whose keys are repositories, with the identity in place of each key that has user information, and true when it changed a key; a value under the identity wins, else the value of the first such key in sorted order.
+func identityKeys(object map[string]interface{}) (map[string]interface{}, bool) {
+	out := make(map[string]interface{}, len(object))
+	var moved []string
+	for key, value := range object {
+		if protocol.WithoutUserInformation(key) != key {
+			moved = append(moved, key)
+		} else {
+			out[key] = value
+		}
+	}
+	slices.Sort(moved)
+	for _, key := range moved {
+		if identity := protocol.NormalizeURL(key); identity != "" {
+			if _, has := out[identity]; !has {
+				out[identity] = object[key]
+			}
+		}
+	}
+	return out, len(moved) > 0
+}
+
+// oldIdentityRule returns the identity of an address by the rule before the identity lost its user information; it serves only MoveOldWorkspaceKeys.
+func oldIdentityRule(address protocol.Address) string {
+	identity := protocol.NormalizeURL(string(address))
+	stripped, removed := protocol.StripUserInformation(address)
+	scheme, rest, ok := strings.Cut(identity, "://")
+	if !removed || !ok {
+		return identity
+	}
+	_, textRest, _ := strings.Cut(string(address), "://")
+	_, strippedRest, _ := strings.Cut(string(stripped), "://")
+	return scheme + "://" + strings.ToLower(textRest[:len(textRest)-len(strippedRest)]) + rest
+}
+
+// personalObject returns the string entries of the object under key in the personal config, each key with user information as its identity, or nil.
 func personalObject(key string) map[string]string {
 	path, err := PersonalRepoPath()
 	if err != nil || !git.BareRepoExists(path) {
@@ -214,6 +281,7 @@ func personalObject(key string) map[string]string {
 	if !ok {
 		return nil
 	}
+	raw, _ = identityKeys(raw)
 	out := make(map[string]string, len(raw))
 	for k, v := range raw {
 		if s, ok := v.(string); ok {
@@ -223,7 +291,7 @@ func personalObject(key string) map[string]string {
 	return out
 }
 
-// writePersonalObjectEntry sets one entry of the object under key in the personal config, or removes it for an empty value; an empty object is removed.
+// writePersonalObjectEntry sets one entry of the object under key in the personal config, or removes it for an empty value, and gives each key with user information its identity; an empty object is removed.
 func writePersonalObjectEntry(key, entry, value string) error {
 	path, err := EnsurePersonalRepo()
 	if err != nil {
@@ -237,9 +305,7 @@ func writePersonalObjectEntry(key, entry, value string) error {
 		config = make(map[string]interface{})
 	}
 	object, _ := config[key].(map[string]interface{})
-	if object == nil {
-		object = make(map[string]interface{})
-	}
+	object, _ = identityKeys(object)
 	if value == "" {
 		delete(object, entry)
 	} else {

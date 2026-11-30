@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // pushTimeout bounds git invocations that transfer objects over the network.
@@ -195,7 +196,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	if err != nil {
 		return nil, err
 	}
-	result := &PushResult{Refs: preview.Refs, Remote: remote, RemoteURL: git.RemoteURL(workdir, remote)}
+	result := &PushResult{Refs: preview.Refs, Remote: remote, RemoteURL: protocol.WithoutUserInformation(git.RemoteURL(workdir, remote))}
 
 	// One coarse step per branch push plus the tags push and, when state refs
 	// have moved, the refs/gitmsg/* push.

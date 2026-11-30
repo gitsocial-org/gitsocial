@@ -101,7 +101,7 @@ func runForkCreate(cmd *cobra.Command, args []string, f *forkCreateFlags) error 
 	defer cancel()
 	repoDir, err := cloneRepo(ctx, cfg.WorkDir, upstreamURL, dir, cloneArgs...)
 	if err != nil {
-		return fmt.Errorf("clone %s: %w", upstreamURL, err)
+		return fmt.Errorf("clone %s: %w", protocol.WithoutUserInformation(upstreamURL), err)
 	}
 
 	if err := wireForkRemotes(repoDir, destURL); err != nil {
@@ -116,16 +116,18 @@ func runForkCreate(cmd *cobra.Command, args []string, f *forkCreateFlags) error 
 	} else if f.full && !cfg.JSONOutput {
 		// Thinness is moot on a forge: its fork already shares upstream's
 		// objects server-side, so a push only ever transfers new commits.
-		fmt.Fprintf(out, "--full has no effect on %s: a forge fork already shares upstream's objects.\n", destURL)
+		fmt.Fprintf(out, "--full has no effect on %s: a forge fork already shares upstream's objects.\n", protocol.WithoutUserInformation(destURL))
 	}
-	if err := gitmsg.AddFork(repoDir, upstreamURL); err != nil {
-		return fmt.Errorf("register %s as a fork: %w", upstreamURL, err)
+	removed, err := gitmsg.RegisterFork(repoDir, upstreamURL)
+	if err != nil {
+		return fmt.Errorf("register %s as a fork: %w", protocol.WithoutUserInformation(upstreamURL), err)
 	}
+	PrintCredentialsNotStored(cmd, removed)
 
 	if cfg.JSONOutput {
 		return PrintJSON(cmd, map[string]interface{}{
-			"upstream":  upstreamURL,
-			"origin":    destURL,
+			"upstream":  protocol.WithoutUserInformation(upstreamURL),
+			"origin":    protocol.WithoutUserInformation(destURL),
 			"directory": dir,
 			"blobless":  !f.noFilter,
 			"thin":      thin,
@@ -135,10 +137,10 @@ func runForkCreate(cmd *cobra.Command, args []string, f *forkCreateFlags) error 
 	if !f.noFilter {
 		blobless = " (blobless: blobs fetch on demand)"
 	}
-	fmt.Fprintf(out, "Forked %s\n", upstreamURL)
+	fmt.Fprintf(out, "Forked %s\n", protocol.WithoutUserInformation(upstreamURL))
 	fmt.Fprintf(out, "  cloned into '%s'%s\n", dir, blobless)
-	fmt.Fprintf(out, "  origin   %s\n", destURL)
-	fmt.Fprintf(out, "  upstream %s\n", upstreamURL)
+	fmt.Fprintf(out, "  origin   %s\n", protocol.WithoutUserInformation(destURL))
+	fmt.Fprintf(out, "  upstream %s\n", protocol.WithoutUserInformation(upstreamURL))
 	if thin {
 		fmt.Fprintln(out, "  pushes to origin are thin against upstream")
 	}
@@ -166,7 +168,7 @@ func resolveForkDestination(cmd *cobra.Command, upstreamURL, to string) (string,
 	upstreamHost := protocol.DetectHost(upstreamURL)
 	if to == "" {
 		if !canForkOnForge(upstreamHost) {
-			return "", fmt.Errorf("cannot fork %s automatically: pass --to <fork-url> or s3://<endpoint-host>/<bucket>/<prefix>", upstreamURL)
+			return "", fmt.Errorf("cannot fork %s automatically: pass --to <fork-url> or s3://<endpoint-host>/<bucket>/<prefix>", protocol.WithoutUserInformation(upstreamURL))
 		}
 		return forkOnForge(cmd, upstreamURL, "")
 	}
@@ -185,10 +187,10 @@ func resolveForkDestination(cmd *cobra.Command, upstreamURL, to string) (string,
 	case destHost != upstreamHost:
 		// Cross-forge: no shared object pool and no fork API that reaches
 		// across, so say it before the clone rather than mid-upload.
-		fmt.Fprintf(out, "%s and %s are not on the same host: no fork API applies and the first push transfers the full history.\n", upstreamURL, destURL)
-		fmt.Fprintf(out, "Create %s first if it does not exist yet.\n", destURL)
+		fmt.Fprintf(out, "%s and %s are not on the same host: no fork API applies and the first push transfers the full history.\n", protocol.WithoutUserInformation(upstreamURL), protocol.WithoutUserInformation(destURL))
+		fmt.Fprintf(out, "Create %s first if it does not exist yet.\n", protocol.WithoutUserInformation(destURL))
 	default:
-		fmt.Fprintf(out, "Creating a fork on %s is not automated: create %s there first if it does not exist yet.\n", protocol.ExtractDomain(destURL), destURL)
+		fmt.Fprintf(out, "Creating a fork on %s is not automated: create %s there first if it does not exist yet.\n", protocol.ExtractDomain(destURL), protocol.WithoutUserInformation(destURL))
 	}
 	return destURL, nil
 }
@@ -296,7 +298,7 @@ func forkOnGitLab(cmd *cobra.Command, upstreamURL, destURL string) (string, erro
 	}
 	up := protocol.ParseRepo(upstreamURL)
 	if up == nil {
-		return "", fmt.Errorf("no owner/repo in %s", upstreamURL)
+		return "", fmt.Errorf("no owner/repo in %s", protocol.WithoutUserInformation(upstreamURL))
 	}
 	body := map[string]string{}
 	if dest := protocol.ParseRepo(destURL); dest != nil {
@@ -357,7 +359,7 @@ func printManualForkInstructions(cmd *cobra.Command, upstreamURL, reason string)
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "Cannot create the fork automatically: %s\n", reason)
 	fmt.Fprintf(out, "  create it here: %s\n", forkWebURL(upstreamURL))
-	fmt.Fprintf(out, "  then re-run:    gitsocial fork create %s --to <fork-url>\n", upstreamURL)
+	fmt.Fprintf(out, "  then re-run:    gitsocial fork create %s --to <fork-url>\n", protocol.WithoutUserInformation(upstreamURL))
 }
 
 // forkWebURL returns the forge's own "create a fork" page for a repo URL.
@@ -389,7 +391,7 @@ func wireForkRemotes(repoDir, destURL string) error {
 		}
 	}
 	if _, err := git.ExecGit(repoDir, []string{"remote", "add", "origin", destURL}); err != nil {
-		return fmt.Errorf("add origin %s: %w", destURL, err)
+		return fmt.Errorf("add origin %s: %w", protocol.WithoutUserInformation(destURL), err)
 	}
 	if strings.HasPrefix(destURL, "s3://") {
 		if err := ensureLocalS3Alias(repoDir); err != nil {
@@ -408,7 +410,8 @@ func recordThinRelationship(repoDir, upstreamURL string, thin bool) error {
 			return fmt.Errorf("record the thin push relationship: %w", err)
 		}
 	}
-	if _, err := git.ExecGit(repoDir, []string{"config", "--local", "remote.origin.gitsocial-upstream", upstreamURL}); err != nil {
+	// A push publishes the upstream in the bucket, so it is stored with no user information.
+	if _, err := git.ExecGit(repoDir, []string{"config", "--local", "remote.origin.gitsocial-upstream", protocol.WithoutUserInformation(upstreamURL)}); err != nil {
 		return fmt.Errorf("record the fork's upstream: %w", err)
 	}
 	return nil

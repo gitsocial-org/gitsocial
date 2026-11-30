@@ -103,6 +103,16 @@
     }
   }
 
+  // withoutUserInformation returns a URL with the user information of a scheme:// URL other than an ssh or s3 one removed, as protocol.WithoutUserInformation does; the last @ before the first /, ? or # ends it.
+  function withoutUserInformation(url) {
+    const idx = url.indexOf("://");
+    if (idx === -1 || ["ssh", "git+ssh", "ssh+git", "s3"].includes(url.slice(0, idx).trim().toLowerCase())) return url;
+    const rest = url.slice(idx + 3);
+    const end = rest.search(/[/?#]/);
+    const at = (end < 0 ? rest : rest.slice(0, end)).lastIndexOf("@");
+    return at < 0 ? url : url.slice(0, idx + 3) + rest.slice(at + 1);
+  }
+
   // normalizeURL returns the identity of a repository URL as protocol.NormalizeURL does.
   function normalizeURL(raw) {
     if (!raw) return "";
@@ -115,6 +125,9 @@
       return "s3://" + host + (trail ? "/" + trail : "");
     }
     if (url.startsWith("git@")) url = url.replace(/^git@([^:]+):([^/]+)\/(.+)/, "https://$1/$2/$3");
+    const stripped = withoutUserInformation(url);
+    if (stripped !== url && stripped.endsWith("://")) return "";
+    url = stripped;
     const idx = url.indexOf("://");
     if (idx === -1) return trimRepoSuffixes(url);
     const scheme = url.slice(0, idx).toLowerCase();
@@ -832,7 +845,7 @@
     return q;
   }
 
-  const GSR = { fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

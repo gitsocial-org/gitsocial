@@ -153,7 +153,7 @@ func TestAddInherit_lockedRef(t *testing.T) {
 	url := protocol.NormalizeURL("https://example.com/locked-policies.git")
 	lockInheritRef(t, dir, url)
 
-	res := AddInherit(gitmsg.ReadWorkspace(dir), url)
+	res, _ := AddInherit(gitmsg.ReadWorkspace(dir), url)
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("AddInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
@@ -170,7 +170,7 @@ func TestRemoveInherit_lockedRef(t *testing.T) {
 	testutil.SkipWithoutFilesRefBackend(t, dir)
 
 	url := protocol.NormalizeURL("https://example.com/stuck-policies.git")
-	if added := AddInherit(gitmsg.ReadWorkspace(dir), url); !added.Success {
+	if added, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !added.Success {
 		t.Fatalf("AddInherit() failed: %s", added.Error.Message)
 	}
 	lockInheritRef(t, dir, url)

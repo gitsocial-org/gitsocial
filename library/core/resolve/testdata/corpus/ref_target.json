@@ -1,4 +1,5 @@
 [
+  {"name":"the own URL with user information names the own repository","fn":"RefTarget","in":{"ref":"https://user:tok@example.com/team/repo#commit:abcdef012345","repo":"https://example.com/team/repo"},"want":"abcdef012345"},
   {"name":"a relative reference with a branch","fn":"RefTarget","in":{"ref":"#commit:abcdef012345@gitmsg/social"},"want":"abcdef012345"},
   {"name":"a relative reference with no branch","fn":"RefTarget","in":{"ref":"#commit:abcdef012345"},"want":"abcdef012345"},
   {"name":"a branch with + and a letter that is not ASCII is not read","fn":"RefTarget","in":{"ref":"#commit:abcdef012345@feat+x/café"},"want":"abcdef012345"},

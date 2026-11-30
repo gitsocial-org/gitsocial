@@ -3910,8 +3910,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     wrap.append(head);
     const forkRow = (f) => {
       const row = el("div", { class: "tree-row" }, []);
-      const shown = f.url.replace(/^https?:\/\//, "");
-      if (/^https?:\/\//.test(f.url)) row.append(el("a", { class: "mono", href: f.url }, [shown]));
+      const url = GSR.withoutUserInformation(f.url);
+      const shown = url.replace(/^https?:\/\//, "");
+      if (/^https?:\/\//.test(url)) row.append(el("a", { class: "mono", href: url }, [shown]));
       else row.append(el("span", { class: "mono selectable" }, [shown]));
       return row;
     };

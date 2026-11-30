@@ -37,6 +37,8 @@ GitSocial reads an environment-scoped key from the environment and any other key
 
 `notifications.levels` is a map from each repository to its [notification level](NOTIFICATIONS.md#levels). `gitsocial notifications level` writes it, and `settings set` refuses it. The settings view of the TUI shows the level of the workspace as `notifications.level` and changes it.
 
+The key of a repository in these two maps is its identity, with no user information. Older code wrote a key with the user information of its URL. A read finds a value by the identity of each key, and `notifications level` prints the identity one time. The first command in a workspace whose origin has user information gives each key of the two maps its identity, and each write of a map does the same for that map; a value under the identity wins (`TestSettings_readTheOldKeyOneTime`, `TestSettings_eachKeyByIdentity`). The parent commits of `refs/gitmsg/core/config` keep the old key, and `personal sync` pushes them, so the token can be on the remote of the personal repository: when the first command removes such a key, it prints `the old settings key held the credentials of a URL; they stay in the history of the personal repository: change the token`.
+
 The registry in `library/core/settings/scopes.go` defines the core keys. Each extension keeps its user state in `refs/gitmsg/<ext>/config` of the same repository.
 
 ## Cross-machine sync

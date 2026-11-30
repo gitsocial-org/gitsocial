@@ -365,11 +365,11 @@ func (v *listPickerView) addRepoToList(listID, listName string) tea.Cmd {
 	repoURL := v.followRepoURL
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.AddRepositoryToList(ws, listID, string(social.RepositoryAddress(ws, repoURL)), "", false)
+		result, stripped := social.AddRepositoryToList(ws, listID, string(social.RepositoryAddress(ws, repoURL)), "", false)
 		if !result.Success {
 			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data}
+		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data, CredentialsRemoved: stripped}
 	}
 }
 

@@ -2,8 +2,12 @@
 package git
 
 import (
+	"context"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
 // An ambient GIT_DIR/GIT_WORK_TREE overrides cmd.Dir, so without the test-time
@@ -47,5 +51,24 @@ func TestWriteRefIgnoresAmbientGitDir(t *testing.T) {
 	}
 	if _, err := ExecGit(bystander, []string{"rev-parse", "--verify", "refs/gitmsg/social/config"}); err == nil {
 		t.Error("bystander gained refs/gitmsg/social/config (ambient GIT_DIR redirected the write)")
+	}
+}
+
+// TestDefaultExec_noUserInformationInTheLog: the debug line of a git command and of a failed one, and the text of its error, print a URL argument with no user information.
+func TestDefaultExec_noUserInformationInTheLog(t *testing.T) {
+	var out strings.Builder
+	log.Init(log.Config{Level: log.LevelDebug, Output: &out})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	file := filepath.Join(t.TempDir(), "config")
+	const url = "https://user:tok@example.invalid/o/r"
+	if _, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "remote.o.url", url}); err != nil {
+		t.Fatalf("git config: %v", err)
+	}
+	_, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "--get", "remote.none.url", url})
+	if err == nil {
+		t.Fatal("git config --get of no key: want an error")
+	}
+	if text := out.String() + err.Error(); strings.Contains(text, "tok") || strings.Count(text, "https://example.invalid/o/r") != 3 {
+		t.Errorf("the log and the error = %q, want the URL three times with no user information", text)
 	}
 }

@@ -38,7 +38,64 @@ type Address string
 // AddressOfIdentity is the fallback address of a repository with no stored address: the identity as a URL.
 func AddressOfIdentity(identity string) Address { return Address(identity) }
 
-// NormalizeURL returns a repository URL's identity: one repository has one identity.
+// CredentialsNotStored is the line to the user when a writer removed the user information of an address.
+const CredentialsNotStored = "credentials in the URL are not stored: use a git credential helper"
+
+// StripUserInformation returns an address with the user information of a scheme:// URL other than ssh://, git+ssh://, ssh+git:// and s3:// removed, and true when it removed some; the last @ before the first /, ? or # ends the user information.
+func StripUserInformation(address Address) (Address, bool) {
+	text := string(address)
+	idx := strings.Index(text, "://")
+	if idx == -1 {
+		return address, false
+	}
+	switch strings.ToLower(strings.TrimSpace(text[:idx])) {
+	case "ssh", "git+ssh", "ssh+git", "s3":
+		return address, false
+	}
+	rest := text[idx+3:]
+	authority := rest
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		authority = rest[:end]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at == -1 {
+		return address, false
+	}
+	return Address(text[:idx+3] + rest[at+1:]), true
+}
+
+// WithoutUserInformation returns a URL for an output or a log line, with the user information that StripUserInformation removes removed.
+func WithoutUserInformation(url string) string {
+	address, _ := StripUserInformation(Address(url))
+	return string(address)
+}
+
+// TextWithoutUserInformation returns a text for an output, such as an error that quotes a typed URL or reference, with each scheme:// URL in it as WithoutUserInformation gives it; a URL ends at a space.
+func TextWithoutUserInformation(text string) string {
+	var b strings.Builder
+	for {
+		idx := strings.Index(text, "://")
+		if idx == -1 {
+			b.WriteString(text)
+			return b.String()
+		}
+		start := strings.LastIndexFunc(text[:idx], func(r rune) bool { return !isSchemeRune(r) }) + 1
+		end := len(text)
+		if space := strings.IndexFunc(text[idx+3:], unicode.IsSpace); space >= 0 {
+			end = idx + 3 + space
+		}
+		b.WriteString(text[:start])
+		b.WriteString(WithoutUserInformation(text[start:end]))
+		text = text[end:]
+	}
+}
+
+// isSchemeRune reports whether a rune can be part of a URL scheme.
+func isSchemeRune(r rune) bool {
+	return r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r) || r == '+' || r == '-' || r == '.')
+}
+
+// NormalizeURL returns a repository URL's identity: one repository has one identity, with no user information for a scheme:// URL other than an ssh one; a URL with nothing after its user information has none.
 // s3 URLs fold through the grammar in s3.go. NormalizeURL(NormalizeURL(x)) == NormalizeURL(x).
 func NormalizeURL(rawURL string) string {
 	if rawURL == "" {
@@ -51,6 +108,11 @@ func NormalizeURL(rawURL string) string {
 
 	if strings.HasPrefix(normalized, "git@") {
 		normalized = sshPattern.ReplaceAllString(normalized, "https://$1/$2/$3")
+	}
+	stripped, removed := StripUserInformation(Address(normalized))
+	normalized = string(stripped)
+	if removed && strings.HasSuffix(normalized, "://") {
+		return ""
 	}
 
 	idx := strings.Index(normalized, "://")

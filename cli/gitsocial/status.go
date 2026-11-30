@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -94,7 +95,7 @@ func getRemoteURL(workdir string) string {
 	if err != nil {
 		return "(no remote)"
 	}
-	return result.Stdout
+	return protocol.WithoutUserInformation(result.Stdout)
 }
 
 // getThinStatus reports the resolved push remote's thin fork relationship, so
@@ -117,6 +118,7 @@ func getThinStatus(workdir string) *thinStatus {
 			st.Upstream, st.Pins = upstream, pins
 		}
 	}
+	st.Upstream = protocol.WithoutUserInformation(st.Upstream)
 	return st
 }
 

@@ -333,7 +333,7 @@ func resolveMirrorWorkspace(baseDir, dirFlag, forgeURL string) (wsDir, action st
 	}
 	origin := string(gitmsg.ReadWorkspace(dir).Address)
 	if !normalizedRepoURLEqual(origin, forgeURL) {
-		return "", "", fmt.Errorf("%s has origin %q, not %q: choose another --dir", dir, origin, forgeURL)
+		return "", "", fmt.Errorf("%s has origin %q, not %q: choose another --dir", dir, protocol.WithoutUserInformation(origin), protocol.WithoutUserInformation(forgeURL))
 	}
 	return dir, "fetch", nil
 }
@@ -351,7 +351,7 @@ func resolveMirroredWorkspace(workdir string) (wsDir, forgeURL string, err error
 	}
 	kind, value, err := classifyMirrorTarget(origin)
 	if err != nil || kind != "forge" {
-		return "", "", fmt.Errorf("origin %q is not an https forge URL: point origin at the forge repository", origin)
+		return "", "", fmt.Errorf("origin %q is not an https forge URL: point origin at the forge repository", protocol.WithoutUserInformation(origin))
 	}
 	return workdir, value, nil
 }

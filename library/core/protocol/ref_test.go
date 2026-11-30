@@ -441,6 +441,24 @@ func TestLocalizeRef(t *testing.T) {
 			ref:  "",
 			want: "",
 		},
+		{
+			name:         "external ref with user information gets its identity",
+			ref:          "https://User:ToK@Example.com/other/repo.git#commit:abc123456789@main",
+			workspaceURL: "https://github.com/user/repo",
+			want:         "https://example.com/other/repo#commit:abc123456789@main",
+		},
+		{
+			name:         "workspace ref with user information gets stripped",
+			ref:          "https://user:tok@github.com/user/repo.git#commit:abc123456789",
+			workspaceURL: "https://github.com/user/repo",
+			want:         "#commit:abc123456789",
+		},
+		{
+			name:         "external ssh ref keeps its user and its spelling",
+			ref:          "ssh://git@example.com/other/repo.git#commit:abc123456789",
+			workspaceURL: "https://github.com/user/repo",
+			want:         "ssh://git@example.com/other/repo.git#commit:abc123456789",
+		},
 	}
 
 	for _, tt := range tests {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -339,15 +340,16 @@ is followed through the memo-inherits list.`,
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			res := memo.AddInherit(cfg.Workspace, args[0])
+			res, removed := memo.AddInherit(cfg.Workspace, args[0])
 			if !res.Success {
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
 			}
+			PrintCredentialsNotStored(cmd, removed)
 			if res.Data {
-				PrintSuccess(cmd, "added inherit: "+args[0]+" (followed via '"+memo.InheritsListID+"' list — run `gitsocial fetch` to pull memos)")
+				PrintSuccess(cmd, "added inherit: "+protocol.WithoutUserInformation(args[0])+" (followed via '"+memo.InheritsListID+"' list — run `gitsocial fetch` to pull memos)")
 			} else {
-				PrintSuccess(cmd, "already inherited: "+args[0])
+				PrintSuccess(cmd, "already inherited: "+protocol.WithoutUserInformation(args[0]))
 			}
 			return nil
 		},
@@ -390,7 +392,7 @@ list.`,
 				PrintError(cmd, res.Error.Text())
 				return exit(1)
 			}
-			PrintSuccess(cmd, "removed inherit: "+args[0])
+			PrintSuccess(cmd, "removed inherit: "+protocol.WithoutUserInformation(args[0]))
 			return nil
 		},
 	})

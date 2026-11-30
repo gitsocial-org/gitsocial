@@ -4,6 +4,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui"
 )
 
@@ -103,13 +105,17 @@ func main() {
 	cmd, err := buildRootCmd().ExecuteC()
 	stop()
 
-	// A command that failed has printed its own error; cobra's own errors have not.
+	printUnprintedError(os.Stderr, cmd, err)
+	os.Exit(exitCode(err))
+}
+
+// printUnprintedError prints an error that no command printed, such as one of cobra or one that RunE returns, each URL in it with no user information.
+func printUnprintedError(w io.Writer, cmd *cobra.Command, err error) {
 	var coded exitError
 	if err != nil && !errors.As(err, &coded) {
-		fmt.Fprintln(os.Stderr, cmd.ErrPrefix(), err)
-		fmt.Fprintln(os.Stderr, cmd.UsageString())
+		fmt.Fprintln(w, cmd.ErrPrefix(), protocol.TextWithoutUserInformation(err.Error()))
+		fmt.Fprintln(w, cmd.UsageString())
 	}
-	os.Exit(exitCode(err))
 }
 
 // buildRootCmd assembles the full command tree: root, core commands, and every

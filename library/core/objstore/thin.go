@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // thinUpstreamKey records which upstream a thin fork is thin against, and the frontier its last push excluded.
@@ -61,7 +63,7 @@ func isGitmsgRef(name string) bool {
 	return strings.HasPrefix(name, "refs/heads/gitmsg/") || strings.HasPrefix(name, "refs/gitmsg/")
 }
 
-// thinRelationship reads a remote's push relationship from git config; a thin flag with an unusable upstream degrades to a full push with a note.
+// thinRelationship reads a remote's push relationship from git config, the upstream with no user information; a thin flag with an unusable upstream degrades to a full push with a note.
 func thinRelationship(remoteName string) (thin bool, upstreamURL string) {
 	if remoteName == "" {
 		return false, "" // anonymous-URL invocation: no per-remote config to read
@@ -76,7 +78,8 @@ func thinRelationship(remoteName string) (thin bool, upstreamURL string) {
 	if get(ThinConfigKey, "--bool") != "true" {
 		return false, ""
 	}
-	url := get(UpstreamConfigKey)
+	// Older code stored the upstream as typed, and each push publishes it in the bucket.
+	url := protocol.WithoutUserInformation(get(UpstreamConfigKey))
 	if url == "" {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: remote %s is marked thin but remote.%s.%s is unset; pushing the full history\n", remoteName, remoteName, UpstreamConfigKey)
 		return false, ""

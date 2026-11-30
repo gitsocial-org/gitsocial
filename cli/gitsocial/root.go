@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -59,7 +60,13 @@ func newRootCmd() *cobra.Command {
 
 			cmd.SetContext(WithConfig(context.Background(), cfg))
 
-			return cache.Open(cfg.CacheDir)
+			if err := cache.Open(cfg.CacheDir); err != nil {
+				return err
+			}
+			if cmd.Name() != "__git-remote-s3" {
+				moveOldWorkspaceIdentity(cmd, cfg)
+			}
+			return nil
 		},
 	}
 
@@ -70,6 +77,26 @@ func newRootCmd() *cobra.Command {
 	cmd.CompletionOptions.HiddenDefaultCmd = true
 
 	return cmd
+}
+
+// settingsHistoryLine is the line to the user when the settings move removed a key with user information.
+const settingsHistoryLine = "the old settings key held the credentials of a URL; they stay in the history of the personal repository: change the token"
+
+// moveOldWorkspaceIdentity moves the settings keys and deletes the cache rows that older code keyed by an identity with the user information of the workspace address; a workspace with none does nothing.
+func moveOldWorkspaceIdentity(cmd *cobra.Command, cfg *Config) {
+	old, credentials, err := settings.MoveOldWorkspaceKeys(cfg.Workspace.Address)
+	if err != nil {
+		log.Warn("move the settings of the workspace", "error", err)
+	}
+	if credentials && !cfg.JSONOutput {
+		fmt.Fprintln(cmd.ErrOrStderr(), settingsHistoryLine)
+	}
+	if old == "" {
+		return
+	}
+	if err := cache.DeleteOldIdentity(old, cfg.Workspace.RepoURL); err != nil {
+		log.Warn("delete the cache rows of the old identity of the workspace", "error", err)
+	}
 }
 
 // cacheDirEnv carries --cache-dir to the remote helper that git execs; the flag has priority over it.

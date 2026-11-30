@@ -95,8 +95,9 @@ func PrintJSON(cmd *cobra.Command, v interface{}) error {
 	return nil
 }
 
-// PrintError outputs an error message in text or JSON format.
+// PrintError outputs an error message in text or JSON format, each URL in it with no user information.
 func PrintError(cmd *cobra.Command, msg string) {
+	msg = protocol.TextWithoutUserInformation(msg)
 	cfg := GetConfig(cmd)
 	if cfg != nil && cfg.JSONOutput {
 		_ = PrintJSON(cmd, map[string]string{"error": msg}) // a string map always marshals
@@ -105,8 +106,16 @@ func PrintError(cmd *cobra.Command, msg string) {
 	}
 }
 
-// PrintSuccess outputs a success message in text or JSON format.
+// PrintCredentialsNotStored prints one line on stderr, not with --json, when a writer removed the user information of an address.
+func PrintCredentialsNotStored(cmd *cobra.Command, removed bool) {
+	if cfg := GetConfig(cmd); removed && (cfg == nil || !cfg.JSONOutput) {
+		fmt.Fprintln(cmd.ErrOrStderr(), protocol.CredentialsNotStored)
+	}
+}
+
+// PrintSuccess outputs a success message in text or JSON format, each URL in it with no user information.
 func PrintSuccess(cmd *cobra.Command, msg string) {
+	msg = protocol.TextWithoutUserInformation(msg)
 	cfg := GetConfig(cmd)
 	if cfg != nil && cfg.JSONOutput {
 		_ = PrintJSON(cmd, map[string]string{"status": "success", "message": msg}) // a string map always marshals

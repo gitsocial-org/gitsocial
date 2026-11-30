@@ -97,6 +97,9 @@ func (v *inheritsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case inheritsErrMsg:
 		state.SetMessage(m.err.Error(), tuicore.MessageTypeError)
 		return nil
+	case inheritsNoticeMsg:
+		state.SetMessage(m.text, tuicore.MessageTypeWarning)
+		return nil
 	case inheritsRemovedMsg:
 		state.SetMessage("Removed "+m.url, tuicore.MessageTypeSuccess)
 		v.reload()
@@ -185,7 +188,7 @@ func (v *inheritsView) updateInput(msg tea.Msg) tea.Cmd {
 // doAdd registers the URL as an inherited source and puts the cursor on it.
 func (v *inheritsView) doAdd(url string) tea.Cmd {
 	ws := gitmsg.ReadWorkspace(v.workdir)
-	res := memo.AddInherit(ws, url)
+	res, stripped := memo.AddInherit(ws, url)
 	if !res.Success {
 		return func() tea.Msg { return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())} }
 	}
@@ -195,6 +198,9 @@ func (v *inheritsView) doAdd(url string) tea.Cmd {
 			v.cursor = i
 			break
 		}
+	}
+	if stripped {
+		return func() tea.Msg { return inheritsNoticeMsg{text: protocol.CredentialsNotStored} }
 	}
 	return nil
 }
@@ -248,4 +254,5 @@ func (v *inheritsView) Render(state *tuicore.State) string {
 }
 
 type inheritsErrMsg struct{ err error }
+type inheritsNoticeMsg struct{ text string }
 type inheritsRemovedMsg struct{ url string }

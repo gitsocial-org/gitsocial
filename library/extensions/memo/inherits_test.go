@@ -25,7 +25,7 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 		}
 	}
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
@@ -61,14 +61,14 @@ func TestAddInherit_afterRemoval(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
 		t.Fatalf("RemoveInherit: %s", r.Error.Message)
 	}
 
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
 		t.Fatalf("second AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
@@ -90,7 +90,7 @@ func TestInherit_fetchesAtItsAddress(t *testing.T) {
 	dir := initTestRepo(t)
 	const address = "git@example.invalid:m/r.git"
 	identity := protocol.NormalizeURL(address)
-	if r := AddInherit(gitmsg.ReadWorkspace(dir), address); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), address); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if got := ListInherits(gitmsg.ReadWorkspace(dir)); len(got) != 1 || got[0] != identity {
@@ -118,5 +118,119 @@ func TestInherit_fetchesAtItsAddress(t *testing.T) {
 	}
 	if got := strings.TrimSpace(upstream.Stdout); got != address {
 		t.Errorf("remote.upstream.url = %q, want the address %q", got, address)
+	}
+}
+
+// TestAddInherit_removesUserInformation stores an inherit and its list member with no user information, and gives the caller the fact.
+func TestAddInherit_removesUserInformation(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	const identity = "https://example.invalid/m/r"
+	r, removed := AddInherit(gitmsg.ReadWorkspace(dir), "https://user:tok@example.invalid/m/r.git")
+	if !r.Success || !removed {
+		t.Fatalf("AddInherit() = %+v, removed %v", r, removed)
+	}
+	if got := ListInherits(gitmsg.ReadWorkspace(dir)); len(got) != 1 || got[0] != identity {
+		t.Errorf("ListInherits() = %v, want [%s]", got, identity)
+	}
+	out, err := git.ExecGit(dir, []string{"for-each-ref", "--format=%(contents)", "refs/gitmsg/"})
+	if err != nil || strings.Contains(out.Stdout, "tok") {
+		t.Errorf("a state ref holds the token: %q, %v", out.Stdout, err)
+	}
+	if r, removed := AddInherit(gitmsg.ReadWorkspace(dir), "https://example.invalid/m/other"); !r.Success || removed {
+		t.Errorf("AddInherit() of an address with no user information = %+v, removed %v", r, removed)
+	}
+	if r, removed := AddInherit(gitmsg.ReadWorkspace(dir), "https://user:tok@example.invalid/m/r.git"); !r.Success || r.Data || removed {
+		t.Errorf("AddInherit() with a token of an inherit stored with none = %+v, removed %v, want no write and no fact", r, removed)
+	}
+}
+
+// TestAddInherit_repairsTheListMember: an add of a live inherit whose list member was removed makes the member live again, as before the user information rule.
+func TestAddInherit_repairsTheListMember(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	const url = "https://example.invalid/m/r"
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+		t.Fatalf("AddInherit() = %+v", r)
+	}
+	if r := social.RemoveRepositoryFromList(gitmsg.ReadWorkspace(dir), InheritsListID, url); !r.Success {
+		t.Fatalf("RemoveRepositoryFromList() = %+v", r)
+	}
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+		t.Errorf("AddInherit() of a live inherit = %+v, want no new inherit", r)
+	}
+	if list := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID); !list.Success || list.Data == nil || len(list.Data.Repositories) != 1 {
+		t.Errorf("the list %s after the add = %+v, want the member live again", InheritsListID, list)
+	}
+}
+
+// TestInherits_oldIdentityRule: an inherit ref and its list member that the code before the user information rule wrote with a token are listed one time, an add of each spelling writes both again with no user information and gives the fact, and a remove of each spelling removes them.
+func TestInherits_oldIdentityRule(t *testing.T) {
+	const old = "https://user:tok@example.invalid/m/r"
+	const identity = "https://example.invalid/m/r"
+	for _, spelling := range []string{old + ".git", identity, "git@example.invalid:m/r.git"} {
+		setupTestDB(t)
+		freshHome(t)
+		dir := initTestRepo(t)
+		ws := gitmsg.ReadWorkspace(dir)
+		if _, err := gitmsg.AddStateRef(dir, inheritRefPath(old), old+"\n"); err != nil {
+			t.Fatalf("write the old inherit ref: %v", err)
+		}
+		if res := social.CreateList(ws, InheritsListID, inheritsListName); !res.Success {
+			t.Fatalf("CreateList() failed: %v", res.Error)
+		}
+		if err := gitmsg.AddListMember(dir, "social", InheritsListID, old+"#branch:*"); err != nil {
+			t.Fatalf("AddListMember() error = %v", err)
+		}
+		if got := ListInherits(ws); len(got) != 1 || got[0] != identity {
+			t.Errorf("ListInherits() before the add = %v, want [%s]", got, identity)
+		}
+		if r, removed := AddInherit(ws, spelling); !r.Success || !r.Data || !removed {
+			t.Errorf("AddInherit(%s) = %+v, removed %v, want the inherit written again and the fact", spelling, r, removed)
+		}
+		if got := ListInherits(ws); len(got) != 1 || got[0] != identity {
+			t.Errorf("ListInherits() after AddInherit(%s) = %v, want [%s]", spelling, got, identity)
+		}
+		if _, live := gitmsg.ReadStateRef(dir, inheritRefPath(old)); live {
+			t.Errorf("after AddInherit(%s): the old ref is live, want a tombstone", spelling)
+		}
+		if out, err := git.ExecGit(dir, []string{"for-each-ref", "--format=%(contents)", "refs/gitmsg/"}); err != nil || strings.Contains(out.Stdout, "tok") {
+			t.Errorf("after AddInherit(%s): a live state ref holds the token: %q, %v", spelling, out.Stdout, err)
+		}
+		if got := social.RepositoryAddress(ws, identity); got != identity {
+			t.Errorf("RepositoryAddress(%s) = %q, want %q", identity, got, identity)
+		}
+		if r, removed := AddInherit(ws, spelling); !r.Success || r.Data || removed {
+			t.Errorf("a second AddInherit(%s) = %+v, removed %v, want no write and no fact", spelling, r, removed)
+		}
+		if !IsInherited(ws, spelling) {
+			t.Errorf("IsInherited(%s) = false", spelling)
+		}
+		if r := RemoveInherit(ws, spelling); !r.Success || !r.Data {
+			t.Errorf("RemoveInherit(%s) = %+v, want removed", spelling, r)
+		}
+		if got := ListInherits(ws); len(got) != 0 {
+			t.Errorf("ListInherits() after RemoveInherit(%s) = %v, want none", spelling, got)
+		}
+		if list := social.GetList(ws, InheritsListID); !list.Success || list.Data == nil || len(list.Data.Repositories) != 0 {
+			t.Errorf("the list %s after RemoveInherit(%s) = %+v, want no member", InheritsListID, spelling, list)
+		}
+	}
+}
+
+// TestListInherits_oneTimeForEachIdentity: two live inherit refs of one identity are listed one time.
+func TestListInherits_oneTimeForEachIdentity(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	for _, address := range []string{"https://user:tok@example.invalid/m/r", "https://example.invalid/m/r.git"} {
+		if _, err := gitmsg.AddStateRef(dir, inheritRefPath(address), address+"\n"); err != nil {
+			t.Fatalf("write the inherit ref: %v", err)
+		}
+	}
+	if got := ListInherits(gitmsg.ReadWorkspace(dir)); len(got) != 1 || got[0] != "https://example.invalid/m/r" {
+		t.Errorf("ListInherits() = %v, want the identity one time", got)
 	}
 }

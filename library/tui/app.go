@@ -1115,7 +1115,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 			// LFS objects go to origin unconditionally (git.PushLFS runs
 			// `git lfs push origin --all`, independent of the gitsocial push
 			// remote), so the status URL is origin's, not the publish remote's.
-			m.host.SetPushingInfo(string(gitmsg.ReadWorkspace(m.workdir).Address))
+			m.host.SetPushingInfo(lfsPushingInfo(gitmsg.ReadWorkspace(m.workdir)))
 			return m.startLFSPush()
 		},
 		CheckLFS: func() tea.Cmd {
@@ -1408,6 +1408,11 @@ func (m *Model) pushStep(msg pushProgressMsg) string {
 		return step
 	}
 	return m.pushRemote + " " + step
+}
+
+// lfsPushingInfo returns the status text of an LFS push: the origin address with no user information.
+func lfsPushingInfo(ws gitmsg.Workspace) string {
+	return protocol.WithoutUserInformation(string(ws.Address))
 }
 
 // pushProgressMsg carries one coarse push step: a remote starting, a branch, or a site phase.
@@ -1807,7 +1812,7 @@ func (m *Model) beginImport() tea.Cmd {
 	repoURL := protocol.NormalizeURL(rawURL)
 	repoInfo := protocol.ParseRepo(repoURL)
 	if repoInfo == nil {
-		return m.host.SetMessageWithTimeout("Import: no owner/repo in "+rawURL, tuicore.MessageTypeError, 5*time.Second)
+		return m.host.SetMessageWithTimeout("Import: no owner/repo in "+protocol.WithoutUserInformation(rawURL), tuicore.MessageTypeError, 5*time.Second)
 	}
 	hostType, err := importpkg.ResolveHost(repoURL, "")
 	if err != nil {

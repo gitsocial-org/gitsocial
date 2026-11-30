@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // gitRedirectEnv are the variables that point git at a repository other than
@@ -176,9 +177,9 @@ func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResul
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			exitCode = exitErr.ExitCode()
 		}
-		log.Debug("git command failed", "args", args, "duration_ms", duration.Milliseconds(), "exit_code", exitCode)
+		log.Debug("git command failed", "args", argsForOutput(args), "duration_ms", duration.Milliseconds(), "exit_code", exitCode)
 		return nil, &GitError{
-			Op:     "git " + strings.Join(args, " "),
+			Op:     "git " + strings.Join(argsForOutput(args), " "),
 			Args:   args,
 			Err:    ErrGitExec,
 			Stderr: strings.TrimSpace(stderr.String()),
@@ -186,11 +187,20 @@ func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResul
 		}
 	}
 
-	log.Debug("git command", "args", args, "duration_ms", duration.Milliseconds())
+	log.Debug("git command", "args", argsForOutput(args), "duration_ms", duration.Milliseconds())
 	return &ExecResult{
 		Stdout: strings.TrimSpace(stdout.String()),
 		Stderr: strings.TrimSpace(stderr.String()),
 	}, nil
+}
+
+// argsForOutput returns a copy of the arguments of a git command for a log line or an error text, each URL with no user information.
+func argsForOutput(args []string) []string {
+	out := make([]string, len(args))
+	for i, arg := range args {
+		out[i] = protocol.WithoutUserInformation(arg)
+	}
+	return out
 }
 
 // DeferMaintenanceEnv tells the s3 remote helper to skip its end-of-push bucket
@@ -227,16 +237,16 @@ func ExecGitTransferContext(ctx context.Context, workdir string, args []string, 
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			exitCode = exitErr.ExitCode()
 		}
-		log.Debug("git transfer failed", "args", args, "duration_ms", duration.Milliseconds(), "exit_code", exitCode)
+		log.Debug("git transfer failed", "args", argsForOutput(args), "duration_ms", duration.Milliseconds(), "exit_code", exitCode)
 		return nil, &GitError{
-			Op:     "git " + strings.Join(args, " "),
+			Op:     "git " + strings.Join(argsForOutput(args), " "),
 			Args:   args,
 			Err:    ErrGitExec,
 			Stderr: strings.TrimSpace(stderr.String()),
 			Code:   exitCode,
 		}
 	}
-	log.Debug("git transfer", "args", args, "duration_ms", duration.Milliseconds())
+	log.Debug("git transfer", "args", argsForOutput(args), "duration_ms", duration.Milliseconds())
 	return &ExecResult{Stdout: strings.TrimSpace(stdout.String()), Stderr: strings.TrimSpace(stderr.String())}, nil
 }
 
@@ -283,7 +293,7 @@ func execGitWithStdin(workdir string, args []string, stdin string) (string, erro
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return "", &GitError{
-			Op:     "git " + strings.Join(args, " "),
+			Op:     "git " + strings.Join(argsForOutput(args), " "),
 			Args:   args,
 			Err:    ErrGitExec,
 			Stderr: strings.TrimSpace(stderr.String()),

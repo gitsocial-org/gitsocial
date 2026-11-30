@@ -57,7 +57,7 @@ gitsocial fork add <fork-url>       # also `gitsocial review fork add|list|remov
 gitsocial fetch
 ```
 
-`fork add` fetches the URL that you type; `fork remove` accepts each form of it, because GitSocial compares URLs by identity. `fork remove` reaches the remote on the next `gitsocial push`.
+`fork add` stores the URL that you type, and each fetch of the fork uses the stored URL. A push sends the stored URL, so its user information is removed, except for an ssh URL, and the command prints `credentials in the URL are not stored: use a git credential helper`. An add of a fork that older code stored with user information stores it again without it. `fork remove` accepts each form of the URL, because GitSocial compares URLs by identity, and reaches the remote on the next `gitsocial push`.
 
 Pull requests from a registered fork whose `base` names this repository show in `pr list` and create a `fork-pr` notification. When you merge or close a pull request of a fork, GitSocial adopts it into this repository and keeps the identity of its author. `pr merge` and `pr close` refuse a pull request of a repository that is not a registered fork with `NOT_A_FORK`.
 

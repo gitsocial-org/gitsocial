@@ -413,7 +413,7 @@ func (f *Fixture) seedMemoPanic(workdir string) {
 	edited := memo.EditMemo(ws, second.Data.ID, memo.EditMemoOptions{Subject: &f.EditedMemoSubj})
 	mustSucceed("memo.EditMemo", edited.Success, resultErrMsg(edited.Error))
 	f.InheritURL = fixtureInheritURL
-	inherit := memo.AddInherit(ws, f.InheritURL)
+	inherit, _ := memo.AddInherit(ws, f.InheritURL)
 	mustSucceed("memo.AddInherit", inherit.Success, resultErrMsg(inherit.Error))
 }
 

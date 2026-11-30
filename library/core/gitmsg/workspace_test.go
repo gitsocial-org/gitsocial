@@ -426,3 +426,28 @@ func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
 		t.Errorf("WorkspaceAndForks = %v, want the workspace, then the forks", got)
 	}
 }
+
+// TestReadWorkspace_addressKeepsUserInformation keeps the origin as git gives it in the address, drops its user information from the identity and from the push result, and pushes by the remote name.
+func TestReadWorkspace_addressKeepsUserInformation(t *testing.T) {
+	t.Parallel()
+	const origin = "https://user:tok@example.invalid/o/r.git"
+	dir := initTestRepo(t)
+	bare := t.TempDir()
+	mustGit(t, bare, "init", "--bare")
+	mustGit(t, dir, "remote", "add", "origin", origin)
+	mustGit(t, dir, "config", "url."+bare+".pushInsteadOf", origin)
+	ws := ReadWorkspace(dir)
+	if ws.Address != origin || ws.RepoURL != "https://example.invalid/o/r" {
+		t.Fatalf("ReadWorkspace() = address %q, identity %q", ws.Address, ws.RepoURL)
+	}
+	if err := AddFork(dir, "https://example.invalid/f/r"); err != nil {
+		t.Fatalf("AddFork() error = %v", err)
+	}
+	res, err := Push(dir, false, nil, "", false)
+	if err != nil || res.Remote != "origin" || res.RemoteURL != "https://example.invalid/o/r.git" {
+		t.Fatalf("Push() = %+v, %v, want a push to origin with no user information in its URL", res, err)
+	}
+	if out, err := git.ExecGit(bare, []string{"for-each-ref", "refs/gitmsg/core/forks/"}); err != nil || out.Stdout == "" {
+		t.Errorf("the bare repository of the push has no fork ref: %v", err)
+	}
+}

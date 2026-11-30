@@ -51,7 +51,7 @@ func EnsureRepository(baseDir, repoURL string, address protocol.Address, branch 
 	if _, err := os.Stat(storageDir); err == nil && !opts.Force {
 		if opts.SetRemote && address != "" {
 			if err := git.EnsureRemote(storageDir, "upstream", address); err != nil {
-				slog.Debug("set upstream url", "dir", storageDir, "address", address, "error", err)
+				slog.Debug("set upstream url", "dir", storageDir, "address", protocol.WithoutUserInformation(string(address)), "error", err)
 			}
 		}
 		return storageDir, nil

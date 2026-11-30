@@ -550,6 +550,12 @@ async function main() {
   ok(text(config).indexOf("Repository configuration") !== -1, "the repository configuration section renders", text(config));
   eq(findClass(config, "config-ext-head").map(textOf), ["social", "pm", "review", "release", "memo"], "every extension gets a config card");
   eq(findClass(config, "meta").map(textOf).filter((t) => t === "defaults").length, 5, "an extension with no pushed config reads as defaults");
+  const tokenForkCtx = Object.assign(GS.newContext("http://seeded/"), { manifest: Promise.resolve({ "refs/gitmsg/core/forks/111111111111": sha("fa") }) });
+  tokenForkCtx.objects.set(sha("fa"), { type: "commit", body: enc.encode("tree " + sha("a1") + "\nauthor Ada <ada@example.com> 1750000000 +0000\n\nhttps://user:tok@example.com/team/fork.git\n") });
+  const forkPage = (await GS.configView(tokenForkCtx))[0];
+  const forkLinks = findTag(forkPage, "a").filter((a) => String(a.getAttribute("href")).indexOf("example.com/team/fork") !== -1);
+  eq([forkLinks.map((a) => a.getAttribute("href")), text(forkPage).indexOf("tok") === -1], [["https://example.com/team/fork.git"], true], "a stored fork address shows with no user information, in its text and its link");
+  eq([GSR.withoutUserInformation("https://user:tok@example.com/o/r"), GSR.withoutUserInformation("ssh://git@example.com/o/r"), GSR.withoutUserInformation("https://example.com?x=a@b/o/r")], ["https://example.com/o/r", "ssh://git@example.com/o/r", "https://example.com?x=a@b/o/r"], "withoutUserInformation removes the user information of a scheme:// URL other than an ssh one, as the Go function does");
 
   console.log("=== the tip rows of a pull request of the fork area ===");
   const forkRows = GS.trailerRows({ type: "pull-request", base: "https://example.com/team/app#branch:main", head: "#branch:feature", "merge-base": "b".repeat(12), "merge-head": "c".repeat(12) }, [], null, "https://example.com/fork/app");

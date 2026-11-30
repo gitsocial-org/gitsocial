@@ -166,9 +166,12 @@ func detectLogEntryType(commit git.Commit, msg *protocol.Message, refMap map[str
 	return logTypePost
 }
 
-// formatLogDetails creates a summary string for a log entry.
+// formatLogDetails creates a summary string for a log entry; the address of a state ref, such as a fork, has no user information.
 func formatLogDetails(commit git.Commit, _ *protocol.Message, entryType LogEntryType) string {
 	content := protocol.ExtractCleanContent(commit.Message)
+	if strings.HasPrefix(commit.Refname, "refs/gitmsg/") {
+		content = protocol.TextWithoutUserInformation(content)
+	}
 	content = text.Truncate(content, 77)
 	content = strings.ReplaceAll(content, "\n", " ")
 

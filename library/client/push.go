@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -208,13 +209,13 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 	if remoteURL == "" {
 		return nil, fmt.Errorf("remote %q is not configured", remote)
 	}
-	res := &Result{Push: &gitmsg.PushResult{Remote: remote, RemoteURL: remoteURL}}
+	res := &Result{Push: &gitmsg.PushResult{Remote: remote, RemoteURL: protocol.WithoutUserInformation(remoteURL)}}
 	if opts.DryRun {
 		res.Site = SiteOutcome{Skipped: "dry-run"}
 		return res, nil
 	}
 	if !strings.HasPrefix(remoteURL, "s3://") {
-		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, remoteURL)
+		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))
 	}
 	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, ResolveSiteOverride(ws, remote), progress, forkPullSource(ws, opts.CacheDir))
 	if err != nil {

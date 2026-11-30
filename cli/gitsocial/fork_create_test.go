@@ -260,3 +260,26 @@ func TestParseGitHubForkSlug(t *testing.T) {
 		}
 	}
 }
+
+// TestRecordThinRelationship_noUserInformation: the upstream of a thin fork is stored with no user information, because each push publishes it in the bucket.
+func TestRecordThinRelationship_noUserInformation(t *testing.T) {
+	dir := initForkUpstream(t)
+	if err := recordThinRelationship(dir, "https://user:tok@example.invalid/o/r.git", true); err != nil {
+		t.Fatalf("recordThinRelationship() error = %v", err)
+	}
+	if got := gitConfigValue(t, dir, "remote.origin.gitsocial-upstream"); got != "https://example.invalid/o/r.git" {
+		t.Errorf("remote.origin.gitsocial-upstream = %q, want the upstream with no user information", got)
+	}
+}
+
+// TestStatus_thinUpstreamWithNoUserInformation: status prints the upstream of a thin fork that older code stored with user information without it.
+func TestStatus_thinUpstreamWithNoUserInformation(t *testing.T) {
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "config", "remote.origin.gitsocial-thin", "true")
+	runGit(t, dir, "config", "remote.origin.gitsocial-upstream", "https://user:tok@example.invalid/o/r.git")
+	for _, args := range [][]string{{"status"}, {"--json", "status"}} {
+		if stdout := mustRunCLI(t, dir, t.TempDir(), args...); !strings.Contains(stdout, "https://example.invalid/o/r.git") || strings.Contains(stdout, "tok") {
+			t.Errorf("%v = %q, want the upstream with no user information", args, stdout)
+		}
+	}
+}

@@ -111,7 +111,7 @@ func cloneDir(remoteURL string) (string, error) {
 	}
 	name := path.Base(strings.ReplaceAll(trimmed, ":", "/"))
 	if name == "" || name == "." || name == "/" {
-		return "", fmt.Errorf("no directory name in %q: pass one explicitly", remoteURL)
+		return "", fmt.Errorf("no directory name in %q: pass one explicitly", protocol.WithoutUserInformation(remoteURL))
 	}
 	return name, nil
 }

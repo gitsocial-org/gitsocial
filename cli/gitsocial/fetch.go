@@ -67,7 +67,7 @@ For extension-specific options, use the extension's fetch command directly:
 						return err
 					}
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", repoURL, result.Data.Items)
+					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", protocol.WithoutUserInformation(repoURL), result.Data.Items)
 					printUnread(cmd.OutOrStdout(), client.Deliver(ws, cfg.CacheDir, "", true))
 				}
 				return nil

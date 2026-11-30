@@ -633,15 +633,15 @@ func TestRemoteBranchRef_identityOfTheRemote(t *testing.T) {
 	const s3, scp, plain, ssh = "s3://s3.example.com/bucket/app", "git@forge.example:up/app.git", "https://forge.example/up/app.git", "ssh://git@forge.example/up/app.git"
 	workdir := withRemotes("origin", "https://user:secret@forge.example/team/app.git", "s3", "s3://key:secret@s3.example.com/bucket/app",
 		"scp", scp, "plain", plain, "token", "https://user:secret@forge.example/up/app.git", "ssh", ssh, "SSH", "SSH://git@forge.example/up/app.git",
-		"root", "https://forge.example", "rootslash", "https://forge.example/")
-	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", plain}, {"ssh:main", ssh},
+		"root", "https://forge.example", "rootslash", "https://forge.example/", "bare", "https://forge.example/team/app")
+	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", "https://user:secret@forge.example/up/app.git"}, {"token:main", plain}, {"ssh:main", ssh},
 		{"SSH:main", "SSH://git@forge.example/up/app.git"}, {"root:main", "https://forge.example"}, {"rootslash:main", "https://forge.example"}} {
 		res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), c.value)
 		if want := gitmsg.ReadWorkspace(withRemotes("origin", c.address)).RepoURL + "#branch:main"; !res.Success || res.Data != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", c.value, res, want)
 		}
 	}
-	for value, want := range map[string]string{"origin:main": "#branch:main", "main": "main", "feature/x": "feature/x", "plain:main#x": "plain:main#x", "#branch:a:b": "#branch:a:b"} {
+	for value, want := range map[string]string{"origin:main": "#branch:main", "bare:main": "#branch:main", "main": "main", "feature/x": "feature/x", "plain:main#x": "plain:main#x", "#branch:a:b": "#branch:a:b"} {
 		if res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), value); !res.Success || res.Data != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", value, res, want)
 		}

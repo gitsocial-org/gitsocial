@@ -66,10 +66,11 @@ type listDeletedMsg struct {
 
 // repoAddedMsg is sent when a repo is added to a list
 type repoAddedMsg struct {
-	ListID   string
-	ListName string
-	RepoURL  string
-	Err      error
+	ListID             string
+	ListName           string
+	RepoURL            string
+	Err                error
+	CredentialsRemoved bool
 }
 
 // repoRemovedMsg is sent when a repo is removed from a list

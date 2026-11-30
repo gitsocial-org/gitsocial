@@ -304,7 +304,7 @@ func NormalizeRefWithContext(ref string, currentRepository string, branch string
 }
 
 // LocalizeRef strips the repository URL from a ref if it belongs to the workspace repo.
-// Remote refs are returned unchanged.
+// A remote ref is returned unchanged, except that a repository part with user information becomes its identity.
 func LocalizeRef(ref, workspaceRepoURL string) string {
 	if ref == "" {
 		return ref
@@ -312,6 +312,11 @@ func LocalizeRef(ref, workspaceRepoURL string) string {
 	parsed := ParseRef(ref)
 	if parsed.Repository == "" || parsed.Repository == workspaceRepoURL {
 		return StripRepoFromRef(ref)
+	}
+	if part, rest, ok := strings.Cut(ref, "#"); ok {
+		if _, removed := StripUserInformation(Address(part)); removed {
+			return parsed.Repository + "#" + rest
+		}
 	}
 	return ref
 }
