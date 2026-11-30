@@ -661,14 +661,14 @@ func TestGetLatestVersion_crossRepoEditExcluded(t *testing.T) {
 	repoA := "https://github.com/alice/repo"
 	repoB := "https://github.com/bob/repo"
 	InsertCommits([]Commit{
-		{Hash: "canon00000001", RepoURL: repoA, Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
-		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
+		{Hash: "canon00000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		{Hash: "editb0000001", RepoURL: protocol.RepoID(repoB), Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
 	// Cross-repo proposal: authored on repoB, targets repoA's canonical.
-	if err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false); err != nil {
+	if err := InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoB), Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, false); err != nil {
 		t.Fatalf("InsertVersion() error = %v", err)
 	}
-	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
+	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001"})
 	if err != nil {
 		t.Fatalf("GetLatestVersion() error = %v", err)
 	}
@@ -685,15 +685,15 @@ func TestGetLatestVersion_sameRepoWinsOverNewerCrossRepo(t *testing.T) {
 	repoA := "https://github.com/alice/repo"
 	repoB := "https://github.com/bob/repo"
 	InsertCommits([]Commit{
-		{Hash: "canon00000001", RepoURL: repoA, Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
-		{Hash: "edita0000001", RepoURL: repoA, Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
-		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
+		{Hash: "canon00000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		{Hash: "edita0000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
+		{Hash: "editb0000001", RepoURL: protocol.RepoID(repoB), Branch: "main", Message: "Fork edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoA, Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, false)
 	// Newer cross-repo proposal must not win over the owner's same-repo edit.
-	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoB), Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, false)
 
-	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
+	result, err := GetLatestVersion(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001"})
 	if err != nil {
 		t.Fatalf("GetLatestVersion() error = %v", err)
 	}
@@ -710,12 +710,12 @@ func TestGetLatestContent_crossRepoEditExcluded(t *testing.T) {
 	repoA := "https://github.com/alice/repo"
 	repoB := "https://github.com/bob/repo"
 	InsertCommits([]Commit{
-		{Hash: "canon00000001", RepoURL: repoA, Branch: "main", Message: "Original content", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
-		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork edited content", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
+		{Hash: "canon00000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Original content", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		{Hash: "editb0000001", RepoURL: protocol.RepoID(repoB), Branch: "main", Message: "Fork edited content", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoB), Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, false)
 
-	msg, hasEdits, err := GetLatestContent(protocol.CommitKey{RepoURL: repoA, Hash: "canon00000001"})
+	msg, hasEdits, err := GetLatestContent(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001"})
 	if err != nil {
 		t.Fatalf("GetLatestContent() error = %v", err)
 	}
@@ -732,11 +732,11 @@ func TestApplyEditToCanonical_gatingResolvedState(t *testing.T) {
 	repoA := "https://github.com/alice/repo"
 	repoB := "https://github.com/bob/repo"
 	InsertCommits([]Commit{
-		{Hash: "canon00000001", RepoURL: repoA, Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
-		{Hash: "editb0000001", RepoURL: repoB, Branch: "main", Message: "Fork retraction", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
+		{Hash: "canon00000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Original", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)},
+		{Hash: "editb0000001", RepoURL: protocol.RepoID(repoB), Branch: "main", Message: "Fork retraction", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
 	// Cross-repo retraction proposal must not touch the canonical's resolved state.
-	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoB, Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, true)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoB), Hash: "editb0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, true)
 	hasEdits, retracted, resolved := readResolved(t, repoA, "canon00000001", "main")
 	if hasEdits != 0 || retracted != 0 || resolved.Valid {
 		t.Errorf("cross-repo edit changed resolved state: has_edits=%d is_retracted=%d resolved=%v", hasEdits, retracted, resolved)
@@ -744,9 +744,9 @@ func TestApplyEditToCanonical_gatingResolvedState(t *testing.T) {
 
 	// A same-repo edit on the same canonical does apply.
 	InsertCommits([]Commit{
-		{Hash: "edita0000001", RepoURL: repoA, Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
+		{Hash: "edita0000001", RepoURL: protocol.RepoID(repoA), Branch: "main", Message: "Owner edit", Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC)},
 	})
-	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: repoA, Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: repoA, Hash: "canon00000001", Branch: "main"}, false)
+	InsertVersion(RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "edita0000001"}, Branch: "main"}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoA), Hash: "canon00000001", Branch: "main"}, false)
 	hasEdits, _, resolved = readResolved(t, repoA, "canon00000001", "main")
 	if hasEdits != 1 || !resolved.Valid || resolved.String != "Owner edit" {
 		t.Errorf("same-repo edit did not apply: has_edits=%d resolved=%v", hasEdits, resolved)

@@ -17,7 +17,7 @@ import (
 
 // branchObservation is a snapshot of one (repo_url, branch) pair.
 type branchObservation struct {
-	RepoURL    string
+	RepoURL    protocol.RepoID
 	Branch     string
 	Tip        string
 	Exists     bool
@@ -36,9 +36,9 @@ func refreshOpenPRBranches(ws gitmsg.Workspace) error {
 	}
 	seen := make(map[[2]string]struct{})
 	rows := make([]branchObservation, 0, len(res.Data)*2)
-	collect := func(ref, prRepo string) {
+	collect := func(ref string, prRepo protocol.RepoID) {
 		repoURL, branch := resolve.BranchTarget(ref, prRepo)
-		key := [2]string{repoURL, branch}
+		key := [2]string{string(repoURL), branch}
 		if _, ok := seen[key]; ok || branch == "" {
 			return
 		}
@@ -99,7 +99,7 @@ func PRObservationFromCache(pr PullRequest) *PRObservation {
 }
 
 // observeBranch resolves the live tip of (repoURL, branch) for upsert, observed at the time of the command.
-func observeBranch(ws gitmsg.Workspace, repoURL, branch string) branchObservation {
+func observeBranch(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string) branchObservation {
 	tip, err := resolveBranchTip(ws, repoURL, branch)
 	obs := branchObservation{
 		RepoURL:    repoURL,
@@ -117,7 +117,7 @@ func observeBranch(ws gitmsg.Workspace, repoURL, branch string) branchObservatio
 }
 
 // resolveTipShortObs returns a 12-character remote tip, with no local fallback so a deletion surfaces, and whether the branch exists.
-func resolveTipShortObs(ws gitmsg.Workspace, repoURL, branch string) (string, bool) {
+func resolveTipShortObs(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string) (string, bool) {
 	tip, err := resolveBranchTip(ws, repoURL, branch)
 	if err != nil || tip == "" {
 		return "", false
@@ -167,7 +167,7 @@ func upsertBranchObservations(rows []branchObservation) error {
 }
 
 // getBranchObservation reads one observation, returning sql.ErrNoRows when none was recorded.
-func getBranchObservation(repoURL, branch string) (*branchObservation, error) {
+func getBranchObservation(repoURL protocol.RepoID, branch string) (*branchObservation, error) {
 	if repoURL == "" || branch == "" {
 		return nil, sql.ErrNoRows
 	}
@@ -197,7 +197,7 @@ func nullableTip(s string) sql.NullString {
 }
 
 // LocalKnownBranches lists a repository's branches seen in observations or on an open pull request.
-func LocalKnownBranches(repoURL string) []string {
+func LocalKnownBranches(repoURL protocol.RepoID) []string {
 	if repoURL == "" {
 		return nil
 	}
@@ -222,7 +222,7 @@ func LocalKnownBranches(repoURL string) []string {
             SELECT repo_url, head FROM review_items WHERE type = 'pull-request' AND `+open, append(args, args...)...)
 		if err == nil {
 			for refRows.Next() {
-				var prRepo string
+				var prRepo protocol.RepoID
 				var ref sql.NullString
 				if refRows.Scan(&prRepo, &ref) != nil {
 					continue

@@ -11,7 +11,7 @@ import (
 type Params struct {
 	Query  string
 	Author string
-	Repo   string
+	Repo   protocol.RepoID
 	Type   string // "post", "issue", "pr", "release", etc.
 	Hash   string
 	After  *time.Time
@@ -62,30 +62,30 @@ type Group struct {
 
 // GroupedItem is a compact item representation within a group.
 type GroupedItem struct {
-	Hash      string `json:"hash"`
-	Author    string `json:"author,omitempty"`
-	Subject   string `json:"subject"`
-	Timestamp string `json:"timestamp"`
-	State     string `json:"state,omitempty"`
-	Labels    string `json:"labels,omitempty"`
-	RepoURL   string `json:"repo_url,omitempty"`
+	Hash      string          `json:"hash"`
+	Author    string          `json:"author,omitempty"`
+	Subject   string          `json:"subject"`
+	Timestamp string          `json:"timestamp"`
+	State     string          `json:"state,omitempty"`
+	Labels    string          `json:"labels,omitempty"`
+	RepoURL   protocol.RepoID `json:"repo_url,omitempty"`
 }
 
 // Item is an extension-agnostic search result from the database.
 type Item struct {
-	RepoURL          string    `json:"repo_url"`
-	Hash             string    `json:"hash"`
-	Branch           string    `json:"branch"`
-	AuthorName       string    `json:"author_name"`
-	AuthorEmail      string    `json:"author_email"`
-	Content          string    `json:"content"`
-	Timestamp        time.Time `json:"timestamp"`
-	Type             string    `json:"type"`
-	Extension        string    `json:"extension"`
-	IsVirtual        bool      `json:"is_virtual,omitempty"`
-	IsStale          bool      `json:"is_stale,omitempty"`
-	IsEdited         bool      `json:"is_edited,omitempty"`
-	HasProposedEdits bool      `json:"has_proposed_edits,omitempty"`
+	RepoURL          protocol.RepoID `json:"repo_url"`
+	Hash             string          `json:"hash"`
+	Branch           string          `json:"branch"`
+	AuthorName       string          `json:"author_name"`
+	AuthorEmail      string          `json:"author_email"`
+	Content          string          `json:"content"`
+	Timestamp        time.Time       `json:"timestamp"`
+	Type             string          `json:"type"`
+	Extension        string          `json:"extension"`
+	IsVirtual        bool            `json:"is_virtual,omitempty"`
+	IsStale          bool            `json:"is_stale,omitempty"`
+	IsEdited         bool            `json:"is_edited,omitempty"`
+	HasProposedEdits bool            `json:"has_proposed_edits,omitempty"`
 
 	// Extension-specific fields (populated from LEFT JOIN)
 	State      string `json:"state,omitempty"`

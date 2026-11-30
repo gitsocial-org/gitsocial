@@ -26,16 +26,16 @@ const (
 	inheritsListName = "Memo Inherits (auto-managed)"
 )
 
-// inheritRefPath returns the per-URL ref name for a normalized memo source URL.
-func inheritRefPath(normalizedURL string) string {
-	h := sha256.Sum256([]byte(normalizedURL))
+// inheritRefPath returns the per-URL ref name for the identity of a memo source.
+func inheritRefPath(identity protocol.RepoID) string {
+	h := sha256.Sum256([]byte(identity))
 	return inheritsRefPrefix + hex.EncodeToString(h[:6])
 }
 
 // ListInherits returns the identity of every memo source the workspace inherits from, one time each: of the address in the message of each live inherit ref, read in one for-each-ref; a read error is logged and gives none.
-func ListInherits(ws gitmsg.Workspace) []string {
-	var out []string
-	seen := map[string]bool{}
+func ListInherits(ws gitmsg.Workspace) []protocol.RepoID {
+	var out []protocol.RepoID
+	seen := map[protocol.RepoID]bool{}
 	for _, tip := range liveInherits(ws) {
 		identity := protocol.NormalizeURL(strings.TrimSpace(tip.Message))
 		if !seen[identity] {
@@ -63,7 +63,7 @@ func liveInherits(ws gitmsg.Workspace) []resolve.StateTip {
 }
 
 // inheritRefsFor returns each live inherit ref whose address has the identity, with its message, a ref keyed under an older identity rule included.
-func inheritRefsFor(ws gitmsg.Workspace, identity string) []resolve.StateTip {
+func inheritRefsFor(ws gitmsg.Workspace, identity protocol.RepoID) []resolve.StateTip {
 	var refs []resolve.StateTip
 	for _, tip := range liveInherits(ws) {
 		if protocol.NormalizeURL(strings.TrimSpace(tip.Message)) == identity {
@@ -74,9 +74,9 @@ func inheritRefsFor(ws gitmsg.Workspace, identity string) []resolve.StateTip {
 }
 
 // AddInherit registers a memo source by its address with no user information, keyed by its identity, true when it wrote an inherit ref, and adds the address to the managed `memo-inherits` list; a list error is only logged. A live inherit is left as it is, but one whose stored address has user information is written again without it. The second value is true when it wrote an address and removed user information.
-func AddInherit(ws gitmsg.Workspace, url string) (Result[bool], bool) {
-	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(url)))
-	normalized := protocol.NormalizeURL(string(address))
+func AddInherit(ws gitmsg.Workspace, typed string) (Result[bool], bool) {
+	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
+	normalized := protocol.IdentityOf(address)
 	if normalized == "" {
 		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+string(address)), false
 	}
@@ -105,8 +105,8 @@ func AddInherit(ws gitmsg.Workspace, url string) (Result[bool], bool) {
 }
 
 // RemoveInherit tombstones each live inherit ref of the identity of a URL and removes it from the managed `memo-inherits` list. Idempotent.
-func RemoveInherit(ws gitmsg.Workspace, url string) Result[bool] {
-	normalized := protocol.NormalizeURL(url)
+func RemoveInherit(ws gitmsg.Workspace, typed string) Result[bool] {
+	normalized := protocol.NormalizeURL(typed)
 	if normalized == "" {
 		return result.Ok(false)
 	}
@@ -142,27 +142,27 @@ func ensureInheritsListMember(ws gitmsg.Workspace, address string) bool {
 
 // removeFromInheritsList strips the URL from the memo-inherits list.
 // Best-effort: missing list / missing entry are silent.
-func removeFromInheritsList(ws gitmsg.Workspace, normalizedURL string) {
+func removeFromInheritsList(ws gitmsg.Workspace, identity protocol.RepoID) {
 	existing := social.GetList(ws, InheritsListID)
 	if !existing.Success || existing.Data == nil {
 		return
 	}
-	res := social.RemoveRepositoryFromList(ws, InheritsListID, normalizedURL)
+	res := social.RemoveRepositoryFromList(ws, InheritsListID, string(identity))
 	if !res.Success && res.Error.Code != "REPOSITORY_NOT_FOUND" {
-		log.Debug("memo inherits list remove failed", "url", normalizedURL, "error", res.Error.Message)
+		log.Debug("memo inherits list remove failed", "url", identity, "error", res.Error.Message)
 	}
 }
 
 // IsInherited reports whether the identity of the given URL has a live inherits ref in the workspace.
-func IsInherited(ws gitmsg.Workspace, url string) bool {
-	normalized := protocol.NormalizeURL(url)
+func IsInherited(ws gitmsg.Workspace, typed string) bool {
+	normalized := protocol.NormalizeURL(typed)
 	return normalized != "" && len(inheritRefsFor(ws, normalized)) > 0
 }
 
 // InheritStatus is the last fetch of one inherited source, zero before its first fetch.
 type InheritStatus struct {
-	URL       string    `json:"url"`
-	LastFetch time.Time `json:"last_fetch"`
+	URL       protocol.RepoID `json:"url"`
+	LastFetch time.Time       `json:"last_fetch"`
 }
 
 // InheritsStatus reports the last fetch of each inherited memo source, read from core_repositories.
@@ -172,7 +172,7 @@ func InheritsStatus(ws gitmsg.Workspace) []InheritStatus {
 		return nil
 	}
 	repos, _ := cache.GetRepositories()
-	repoMap := make(map[string]cache.Repository, len(repos))
+	repoMap := make(map[protocol.RepoID]cache.Repository, len(repos))
 	for _, r := range repos {
 		repoMap[r.URL] = r
 	}

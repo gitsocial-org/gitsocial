@@ -45,7 +45,7 @@ func TestGetNotifications_everySource(t *testing.T) {
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 
 	newIssue(t, fork, "Filed from the fork", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
+	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	assigned := newIssue(t, other, "Assigned to me", CreateIssueOptions{Assignees: []string{me}})
@@ -220,7 +220,7 @@ func TestGetNotifications_assignedForkIssueIsOneEvent(t *testing.T) {
 	me := gitmsg.ReadWorkspace(workdir).Email
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	newIssue(t, fork, "Filed from the fork for me", CreateIssueOptions{Assignees: []string{me}})
-	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
+	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	raw, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
@@ -278,7 +278,7 @@ func TestNotificationText_fields(t *testing.T) {
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	other := otherAuthorRepo(t, "Other", "other@test.com")
 	newIssue(t, fork, "Filed from the fork", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
+	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	newIssue(t, other, "Still open", CreateIssueOptions{Assignees: []string{me}})

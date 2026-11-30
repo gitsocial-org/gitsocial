@@ -27,13 +27,13 @@ type Item struct {
 }
 
 // RefTarget returns the 12-character hash of the commit of repoURL that a commit reference names: a relative reference, or one whose repository part normalizes to the identity of repoURL and not to ""; the hash has 12 or more lower-case hex characters, and the branch after @ is an address and is not read.
-func RefTarget(ref, repoURL string) string {
+func RefTarget(ref string, repoURL protocol.RepoID) string {
 	key, ok := RefKey(ref, repoURL)
 	if !ok {
 		return ""
 	}
 	if !strings.HasPrefix(ref, "#") {
-		if own := protocol.NormalizeURL(repoURL); own == "" || key.RepoURL != own {
+		if repoURL == "" || key.RepoURL != repoURL {
 			return ""
 		}
 	}
@@ -41,8 +41,8 @@ func RefTarget(ref, repoURL string) string {
 }
 
 // RefKey returns the commit key that a commit reference of a message of messageRepo names, with the text after @ as its hint: a relative reference names messageRepo, a full reference the identity of its repository part, and the hash rule is that of RefTarget; ok is false for a repository part that normalizes to nothing and for each reference that RefTarget reads in no repository.
-func RefKey(ref, messageRepo string) (protocol.ResolvedRef, bool) {
-	repo, rest, ok := strings.Cut(ref, "#")
+func RefKey(ref string, messageRepo protocol.RepoID) (protocol.ResolvedRef, bool) {
+	part, rest, ok := strings.Cut(ref, "#")
 	if !ok {
 		return protocol.ResolvedRef{}, false
 	}
@@ -54,10 +54,11 @@ func RefKey(ref, messageRepo string) (protocol.ResolvedRef, bool) {
 	if len(hash) < 12 || strings.Trim(hash, "0123456789abcdef") != "" {
 		return protocol.ResolvedRef{}, false
 	}
-	if repo == "" {
-		repo = messageRepo
-	} else if repo = protocol.NormalizeURL(repo); repo == "" {
-		return protocol.ResolvedRef{}, false
+	repo := messageRepo
+	if part != "" {
+		if repo = protocol.NormalizeURL(part); repo == "" {
+			return protocol.ResolvedRef{}, false
+		}
 	}
 	return protocol.ResolvedRef{RepoURL: repo, Hash: hash[:12], Branch: hint}, true
 }
@@ -84,7 +85,7 @@ func entryKey(e Entry) string {
 }
 
 // Items returns the items of the entries of one repository, in the order of their first versions; an edit is never an item, and an edit whose original is absent is in no item.
-func Items(entries []Entry, repoURL string) []Item {
+func Items(entries []Entry, repoURL protocol.RepoID) []Item {
 	editsOf := map[string][]int{}
 	var firsts []int
 	seen := map[string]bool{}

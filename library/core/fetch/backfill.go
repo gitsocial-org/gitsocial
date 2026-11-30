@@ -26,7 +26,7 @@ type ExtBackfillSpec struct {
 // gap where a processor wired into the pipeline after a commit was first
 // cached (cdfa2d5 added social.Processors to fork fetch) never sees that
 // commit again, which FilterUnfetchedCommits would otherwise skip.
-func BackfillExtensionItems(repoURLs []string, specs []ExtBackfillSpec, processors []CommitProcessor) {
+func BackfillExtensionItems(repoURLs []protocol.RepoID, specs []ExtBackfillSpec, processors []CommitProcessor) {
 	if len(repoURLs) == 0 || len(specs) == 0 || len(processors) == 0 {
 		return
 	}
@@ -38,7 +38,7 @@ func BackfillExtensionItems(repoURLs []string, specs []ExtBackfillSpec, processo
 			continue
 		}
 		for _, gc := range orphans {
-			key := gc.RepoURL + "\x00" + gc.Hash + "\x00" + gc.Branch
+			key := string(gc.RepoURL) + "\x00" + gc.Hash + "\x00" + gc.Branch
 			if dispatched[key] {
 				continue
 			}
@@ -60,7 +60,7 @@ func BackfillExtensionItems(repoURLs []string, specs []ExtBackfillSpec, processo
 // orphanCommit pairs a cached commit's git data with its repo/branch coords.
 type orphanCommit struct {
 	git.Commit
-	RepoURL string
+	RepoURL protocol.RepoID
 	Branch  string
 }
 
@@ -69,7 +69,7 @@ type orphanCommit struct {
 // to bound the scan after a fetch. Edit commits (edits column set) are skipped:
 // they mutate their canonical via core_commits_version and never get their own
 // items row, so they'd otherwise be re-flagged as orphans on every fetch.
-func findOrphanCommits(repoURLs []string, spec ExtBackfillSpec) ([]orphanCommit, error) {
+func findOrphanCommits(repoURLs []protocol.RepoID, spec ExtBackfillSpec) ([]orphanCommit, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]orphanCommit, error) {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(repoURLs)), ",")
 		query := fmt.Sprintf(`
@@ -95,7 +95,8 @@ func findOrphanCommits(repoURLs []string, spec ExtBackfillSpec) ([]orphanCommit,
 		defer rows.Close()
 		var out []orphanCommit
 		for rows.Next() {
-			var repoURL, hash, branch, message string
+			var repoURL protocol.RepoID
+			var hash, branch, message string
 			var authorName, authorEmail, ts sql.NullString
 			if err := rows.Scan(&repoURL, &hash, &branch, &authorName, &authorEmail, &ts, &message); err != nil {
 				continue

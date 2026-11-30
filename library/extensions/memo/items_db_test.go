@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
@@ -19,12 +21,12 @@ import (
 func insertMemoTestCommit(t *testing.T, repoURL, hash, branch string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: "Author", AuthorEmail: "me@x.com",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Author", AuthorEmail: "me@x.com",
 		Message: "memo", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: hash, Branch: branch}); err != nil {
+	if err := InsertMemoItem(MemoItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch}); err != nil {
 		t.Fatalf("InsertMemoItem() error = %v", err)
 	}
 }
@@ -76,7 +78,7 @@ func TestMemoCommentNotifications_excludesStaleComment(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	if got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{}); err != nil || len(got) != 1 {
@@ -99,7 +101,7 @@ func TestMemoItemByRef_groups(t *testing.T) {
 	ws := gitmsg.Workspace{Dir: t.TempDir(), RepoURL: "https://example.com/team/ws"}
 	const shared, inherited = "ab12cd34ef56", "ab22cd34ef56"
 	const first, second = "https://example.com/a/inherited", "https://example.com/b/inherited"
-	for _, repo := range []string{ws.RepoURL, LocalRepoURL(personal)} {
+	for _, repo := range []string{string(ws.RepoURL), string(LocalRepoURL(personal))} {
 		insertMemoTestCommit(t, repo, shared, MemoBranch)
 	}
 	for _, repo := range []string{first, second} {
@@ -108,10 +110,10 @@ func TestMemoItemByRef_groups(t *testing.T) {
 	if item, err := memoItemByRef(ws, shared, nil, false); err != nil || item.RepoURL != LocalRepoURL(personal) {
 		t.Errorf("memoItemByRef(shared) = %+v, %v, want the memo of the personal repository", item, err)
 	}
-	if item, err := memoItemByRef(ws, inherited, []string{first, second}, false); err != nil || item.RepoURL != first {
+	if item, err := memoItemByRef(ws, inherited, []protocol.RepoID{first, second}, false); err != nil || item.RepoURL != first {
 		t.Errorf("memoItemByRef(inherited) read = %+v, %v, want the first inherited repository", item, err)
 	}
-	if _, err := memoItemByRef(ws, inherited, []string{first, second}, true); err == nil || !strings.Contains(err.Error(), first+"#commit:"+inherited) || !strings.Contains(err.Error(), second+"#commit:"+inherited) {
+	if _, err := memoItemByRef(ws, inherited, []protocol.RepoID{first, second}, true); err == nil || !strings.Contains(err.Error(), first+"#commit:"+inherited) || !strings.Contains(err.Error(), second+"#commit:"+inherited) {
 		t.Errorf("memoItemByRef(inherited) write = %v, want the error that lists both references", err)
 	}
 }

@@ -150,7 +150,7 @@ func scanLinks(rows *sql.Rows) ([]Link, error) {
 }
 
 // ParseRefList reads a comma-separated reference field of a message of defaultRepoURL on defaultBranch through storedRef.
-func ParseRefList(refsStr, defaultRepoURL, defaultBranch string) []protocol.ResolvedRef {
+func ParseRefList(refsStr string, defaultRepoURL protocol.RepoID, defaultBranch string) []protocol.ResolvedRef {
 	var refs []protocol.ResolvedRef
 	for _, part := range splitComma(refsStr) {
 		if ref := storedRef(part, defaultRepoURL, defaultBranch); ref.Hash != "" {
@@ -161,7 +161,7 @@ func ParseRefList(refsStr, defaultRepoURL, defaultBranch string) []protocol.Reso
 }
 
 // storedRef returns the stored form of a reference of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else, for a text that RefKey reads as no commit, the value of today, which the read rules keep as written.
-func storedRef(ref, repoURL, branch string) protocol.ResolvedRef {
+func storedRef(ref string, repoURL protocol.RepoID, branch string) protocol.ResolvedRef {
 	if key, ok := resolve.RefKey(ref, repoURL); ok {
 		key.Branch = cmp.Or(key.Branch, branch)
 		return key

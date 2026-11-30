@@ -98,12 +98,12 @@ func TestDisplay(t *testing.T) {
 		assertFitsTerminal(t, h)
 	})
 	t.Run("MemoInherits", func(t *testing.T) {
-		assertRendersItem(t, h, tuicore.Location{Path: "/memo/inherits"}, f.InheritURL)
+		assertRendersItem(t, h, tuicore.Location{Path: "/memo/inherits"}, string(f.InheritURL))
 		assertFitsTerminal(t, h)
 	})
 	t.Run("Forks", func(t *testing.T) {
 		// The view renders fork URLs without the scheme.
-		assertRendersItem(t, h, tuicore.LocForks, "Forks (1)", strings.TrimPrefix(f.ForkURL, "https://"))
+		assertRendersItem(t, h, tuicore.LocForks, "Forks (1)", strings.TrimPrefix(string(f.ForkURL), "https://"))
 		assertFitsTerminal(t, h)
 	})
 	t.Run("Settings", func(t *testing.T) {

@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"sort"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 type FetchRange struct {
 	ID           int64
-	RepoURL      string
+	RepoURL      protocol.RepoID
 	RangeStart   string
 	RangeEnd     string
 	Status       string
@@ -25,7 +27,7 @@ type DateGap struct {
 }
 
 // InsertFetchRange creates a new fetch range record for tracking.
-func InsertFetchRange(repoURL, rangeStart, rangeEnd string) (int64, error) {
+func InsertFetchRange(repoURL protocol.RepoID, rangeStart, rangeEnd string) (int64, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return 0, ErrNotOpen
@@ -60,7 +62,7 @@ func UpdateFetchRangeStatus(id int64, status string, commitCount int, errMsg str
 }
 
 // GetFetchRanges returns all fetch ranges for a repository.
-func GetFetchRanges(repoURL string) ([]FetchRange, error) {
+func GetFetchRanges(repoURL protocol.RepoID) ([]FetchRange, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
@@ -79,7 +81,7 @@ func GetFetchRanges(repoURL string) ([]FetchRange, error) {
 }
 
 // FindMissingRanges finds date gaps that haven't been fetched yet.
-func FindMissingRanges(repoURL, desiredStart, desiredEnd string) ([]DateGap, error) {
+func FindMissingRanges(repoURL protocol.RepoID, desiredStart, desiredEnd string) ([]DateGap, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
@@ -170,7 +172,7 @@ func scanFetchRanges(rows *sql.Rows) ([]FetchRange, error) {
 }
 
 // HasFetchRanges returns true if the repo has any completed fetch ranges.
-func HasFetchRanges(repoURL string) bool {
+func HasFetchRanges(repoURL protocol.RepoID) bool {
 	db := dbPtr.Load()
 	if db == nil {
 		return false
@@ -189,7 +191,7 @@ func HasFetchRanges(repoURL string) bool {
 
 // GetFetchedMonths returns distinct months that have been fetched for a repo.
 // Returns sorted list like ["2026-01", "2025-12", "2025-11"] (newest first).
-func GetFetchedMonths(repoURL string) ([]string, error) {
+func GetFetchedMonths(repoURL protocol.RepoID) ([]string, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen

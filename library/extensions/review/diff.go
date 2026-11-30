@@ -175,8 +175,8 @@ func branchValue(parsed protocol.ParsedRef, raw string) string {
 
 // fetchFromUpstream fetches a branch into namespaced refs, from the address; the
 // remote name hashes the identity, so it is stable across spellings.
-func fetchFromUpstream(forkDir, repoURL string, address protocol.Address, branch string) error {
-	key := forkDir + "\x00" + repoURL + "\x00" + branch
+func fetchFromUpstream(forkDir string, repoURL protocol.RepoID, address protocol.Address, branch string) error {
+	key := forkDir + "\x00" + string(repoURL) + "\x00" + branch
 	if _, ok := fetchedRefs.Load(key); ok {
 		return nil
 	}
@@ -375,9 +375,8 @@ func resolveMergedDiff(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest) {
 
 // qualifyPRRefs qualifies a pull request's relative refs with the repository that holds it.
 func qualifyPRRefs(ws gitmsg.Workspace, pr *PullRequest) (baseRef, headRef string) {
-	prURL := protocol.NormalizeURL(pr.Repository)
-	if prURL == "" || prURL == ws.RepoURL {
+	if pr.Repository == "" || pr.Repository == ws.RepoURL {
 		return pr.Base, pr.Head
 	}
-	return qualifiedBranchRef(pr.Base, prURL), qualifiedBranchRef(pr.Head, prURL)
+	return qualifiedBranchRef(pr.Base, pr.Repository), qualifiedBranchRef(pr.Head, pr.Repository)
 }

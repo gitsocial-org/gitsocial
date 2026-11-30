@@ -24,6 +24,7 @@ const allBranches = "*"
 type repositoryView struct {
 	name        string
 	url         string
+	id          protocol.RepoID // the identity of a repository that is not the workspace; the workspace has none
 	branch      string
 	isWorkspace bool
 	originURL   string
@@ -43,7 +44,7 @@ type repositoryView struct {
 
 	// Follow status detection
 	allLists    []social.List
-	followerSet map[string]bool
+	followerSet map[protocol.RepoID]bool
 
 	pag tuicore.Pagination
 }
@@ -74,12 +75,8 @@ func (v *repositoryView) Bindings() []tuicore.Binding {
 			}},
 		{Key: "b", Label: "branches", Contexts: []tuicore.Context{tuicore.Repository, tuicore.MyRepository},
 			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
-				url := v.url
-				if v.isWorkspace {
-					url = ""
-				}
 				return true, func() tea.Msg {
-					return tuicore.NavigateMsg{Location: tuicore.LocRepoBranches(url), Action: tuicore.NavPush}
+					return tuicore.NavigateMsg{Location: tuicore.LocRepoBranches(v.id), Action: tuicore.NavPush}
 				}
 			}},
 		{Key: "w", Label: "changes", Contexts: []tuicore.Context{tuicore.MyRepository},
@@ -90,23 +87,15 @@ func (v *repositoryView) Bindings() []tuicore.Binding {
 			}},
 		{Key: "t", Label: "tags", Contexts: []tuicore.Context{tuicore.Repository, tuicore.MyRepository},
 			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
-				url := v.url
-				if v.isWorkspace {
-					url = ""
-				}
 				return true, func() tea.Msg {
-					return tuicore.NavigateMsg{Location: tuicore.LocRepoTags(url), Action: tuicore.NavPush}
+					return tuicore.NavigateMsg{Location: tuicore.LocRepoTags(v.id), Action: tuicore.NavPush}
 				}
 			}},
 		{Key: "c", Label: "code", Contexts: []tuicore.Context{tuicore.Repository, tuicore.MyRepository},
 			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
-				url := v.url
-				if v.isWorkspace {
-					url = ""
-				}
 				branch := v.scopeBranch()
 				return true, func() tea.Msg {
-					return tuicore.NavigateMsg{Location: tuicore.LocRepoCode(url, branch, "", 0, 0), Action: tuicore.NavPush}
+					return tuicore.NavigateMsg{Location: tuicore.LocRepoCode(v.id, branch, "", 0, 0), Action: tuicore.NavPush}
 				}
 			}},
 		{Key: "[/]", Label: "older/newer", Contexts: []tuicore.Context{tuicore.Repository},
@@ -119,7 +108,7 @@ func (v *repositoryView) Bindings() []tuicore.Binding {
 			}},
 		{Key: "%", Label: "analytics", Contexts: []tuicore.Context{tuicore.Repository},
 			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
-				repoURL := v.url
+				repoURL := v.id
 				if repoURL == "" {
 					return false, nil
 				}
@@ -187,6 +176,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 		// My repository
 		v.isWorkspace = true
 		v.url = originURL
+		v.id = ""
 		v.branch = branchOrAll(branch)
 		v.originURL = v.url
 		v.name = "My Repository"
@@ -197,16 +187,17 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	// Remote repository
 	v.isWorkspace = false
 	v.url = url
+	v.id = loc.RepoParam("url")
 	v.branch = branchOrAll(branch)
 	v.name = protocol.GetDisplayName(url)
 
 	// Get last fetch time from cache
-	if repo, err := cache.GetRepository(url); err == nil && repo.LastFetch.Valid {
+	if repo, err := cache.GetRepository(v.id); err == nil && repo.LastFetch.Valid {
 		v.lastFetch, _ = time.Parse(time.RFC3339, repo.LastFetch.String)
 	}
 
 	// Load fetched months for this repo
-	if months, err := cache.GetFetchedMonths(url); err == nil {
+	if months, err := cache.GetFetchedMonths(v.id); err == nil {
 		v.fetchedMonths = months
 	}
 
@@ -223,8 +214,8 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if unfollowed and has no cached data - auto-fetch
-	isFollowed := cache.IsRepositoryInAnyList(url, v.gitRoot)
-	hasRanges := cache.HasFetchRanges(url)
+	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitRoot)
+	hasRanges := cache.HasFetchRanges(v.id)
 	if !isFollowed && !hasRanges {
 		return v.fetchInitialMonths(state)
 	}
@@ -271,7 +262,7 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 	limit := v.pag.Limit()
 	scope := v.scope()
 	isWs := v.isWorkspace
-	repoURL := v.url
+	repoURL := v.id
 	repoBranch := v.scopeBranch()
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
@@ -318,11 +309,11 @@ func (v *repositoryView) fetchInitialMonths(state *tuicore.State) tea.Cmd {
 	v.fetchingLabel = "Fetching posts..."
 	cacheDir := state.CacheDir
 	workdir := state.Workdir
-	url := v.url
+	id := v.id
 	branch := v.branch
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		address := social.RepositoryAddress(ws, url)
+		address := social.RepositoryAddress(ws, id)
 		months := social.InitialFetchMonths(ws)
 		var totalPosts int
 		var fetchedMonths []string
@@ -350,11 +341,11 @@ func (v *repositoryView) fetchOlderMonth(state *tuicore.State) tea.Cmd {
 	v.fetchingLabel = "Fetching " + social.FormatMonthDisplay(social.YearMonthFromRange(m)) + "..."
 	cacheDir := state.CacheDir
 	workdir := state.Workdir
-	url := v.url
+	id := v.id
 	branch := v.branch
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, url), branch, m.Start, m.End)
+		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, id), branch, m.Start, m.End)
 		if !result.Success {
 			return repositoryFetchedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -387,11 +378,11 @@ func (v *repositoryView) fetchNewerMonth(state *tuicore.State) tea.Cmd {
 	v.fetchingLabel = "Fetching " + social.FormatMonthDisplay(ym) + "..."
 	cacheDir := state.CacheDir
 	workdir := state.Workdir
-	url := v.url
+	id := v.id
 	branch := v.branch
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, url), branch, m.Start, m.End)
+		result := client.FetchRepositoryRange(ws, cacheDir, social.RepositoryAddress(ws, id), branch, m.Start, m.End)
 		if !result.Success {
 			return repositoryFetchedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -553,7 +544,7 @@ func (v *repositoryView) Render(state *tuicore.State) string {
 	if v.isFetching {
 		content = tuicore.Dim.Render(v.fetchingLabel)
 	} else if len(v.cardlist.Items()) == 0 {
-		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.gitRoot) {
+		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitRoot) {
 			content = tuicore.Dim.Render("No posts in " + social.FormatMonthRangeDisplay(v.fetchedMonths))
 		} else {
 			content = tuicore.Dim.Render("No posts")
@@ -617,7 +608,7 @@ func (v *repositoryView) Title() string {
 		return "Repository"
 	}
 	status := getFollowStatus(v.url, v.allLists, v.followerSet)
-	listNames := getListNamesForRepo(v.url, v.allLists, "")
+	listNames := getListNamesForRepo(v.id, v.allLists, "")
 	pos, total := v.HeaderInfo()
 	var styledParts []string
 	counter := ""
@@ -645,7 +636,7 @@ func (v *repositoryView) Title() string {
 	if !v.lastFetch.IsZero() {
 		dimParts = append(dimParts, tuicore.FormatTime(v.lastFetch))
 	}
-	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.url, v.gitRoot) {
+	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitRoot) {
 		dimParts = append(dimParts, social.FormatMonthRangeDisplay(v.fetchedMonths))
 	}
 	indicator := formatListIndicator(listNames, 2)
@@ -679,7 +670,7 @@ func (v *repositoryView) branchLabel() string {
 	case v.branch == allBranches:
 		return tuicore.Hyperlink(v.url, v.url) + " · all branches"
 	}
-	repoRef := protocol.CreateRef(protocol.RefTypeBranch, v.branch, v.url, "")
+	repoRef := v.url + protocol.CreateRef(protocol.RefTypeBranch, v.branch, "", "")
 	return tuicore.Hyperlink(protocol.BranchURL(v.url, v.branch), repoRef)
 }
 
@@ -755,7 +746,7 @@ func (v *repositoryView) FollowRepository() tea.Cmd {
 	}
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocListsWithRepo(v.url),
+			Location: tuicore.LocListsWithRepo(v.id),
 			Action:   tuicore.NavPush,
 		}
 	}
@@ -768,7 +759,7 @@ func (v *repositoryView) OpenRepoLists() tea.Cmd {
 	}
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocRepoLists(v.url),
+			Location: tuicore.LocRepoLists(v.id),
 			Action:   tuicore.NavPush,
 		}
 	}

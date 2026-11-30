@@ -87,7 +87,7 @@ func TestPMStores_refKey(t *testing.T) {
 		if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: PMBranch}); err != nil {
 			t.Fatalf("cacheIssueFromCommit: %v", err)
 		}
-		if got, want := storedPMRefs(t, ws.RepoURL, hash), wantPMRefs(ws.RepoURL, PMBranch); got != want {
+		if got, want := storedPMRefs(t, string(ws.RepoURL), hash), wantPMRefs(string(ws.RepoURL), PMBranch); got != want {
 			t.Errorf("stored references:\n%s\nwant:\n%s", got, want)
 		}
 	})

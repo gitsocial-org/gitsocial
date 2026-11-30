@@ -82,7 +82,7 @@ func setupTestCache(t *testing.T) {
 func testRepoURL(t *testing.T) string {
 	t.Helper()
 	repoURL := "https://example.com/test/" + t.Name()
-	if err := cache.ResetRepositoryData(repoURL); err != nil {
+	if err := cache.ResetRepositoryData(protocol.RepoID(repoURL)); err != nil {
 		t.Fatalf("ResetRepositoryData() error = %v", err)
 	}
 	return repoURL
@@ -200,7 +200,7 @@ func TestProcessCommits_insertsNewCommits(t *testing.T) {
 		{Hash: "bbb222", Message: "second", Author: "Bob", Email: "bob@test.com", Timestamp: now},
 	}
 
-	count, err := ProcessCommits("", commits, repoURL, branch, nil)
+	count, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, nil)
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -230,8 +230,8 @@ func TestProcessCommits_filtersAlreadyFetched(t *testing.T) {
 
 	// Pre-insert commits
 	if err := cache.InsertCommits([]cache.Commit{
-		{Hash: "aaa111", RepoURL: repoURL, Branch: branch, AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: "first", Timestamp: now},
-		{Hash: "bbb222", RepoURL: repoURL, Branch: branch, AuthorName: "Bob", AuthorEmail: "bob@test.com", Message: "second", Timestamp: now},
+		{Hash: "aaa111", RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: "first", Timestamp: now},
+		{Hash: "bbb222", RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Bob", AuthorEmail: "bob@test.com", Message: "second", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
@@ -241,7 +241,7 @@ func TestProcessCommits_filtersAlreadyFetched(t *testing.T) {
 		{Hash: "bbb222", Message: "second", Author: "Bob", Email: "bob@test.com", Timestamp: now},
 	}
 
-	count, err := ProcessCommits("", gitCommits, repoURL, branch, nil)
+	count, err := ProcessCommits("", gitCommits, protocol.RepoID(repoURL), branch, nil)
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -262,13 +262,13 @@ func TestProcessCommits_callsProcessors(t *testing.T) {
 
 	var mu sync.Mutex
 	var calls []string
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) {
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) {
 		mu.Lock()
 		calls = append(calls, commit.Hash)
 		mu.Unlock()
 	}
 
-	count, err := ProcessCommits("", commits, repoURL, branch, []CommitProcessor{proc})
+	count, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -297,11 +297,11 @@ func TestProcessCommits_parsesGitMsgHeaders(t *testing.T) {
 	}
 
 	var receivedMsg *protocol.Message
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) {
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) {
 		receivedMsg = msg
 	}
 
-	_, err := ProcessCommits("", commits, repoURL, branch, []CommitProcessor{proc})
+	_, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -327,11 +327,11 @@ func TestProcessCommits_nilMsgForPlainCommits(t *testing.T) {
 	}
 
 	var receivedMsg *protocol.Message
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) {
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) {
 		receivedMsg = msg
 	}
 
-	_, err := ProcessCommits("", commits, repoURL, branch, []CommitProcessor{proc})
+	_, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -362,10 +362,10 @@ func TestProcessCommits_multipleProcessors(t *testing.T) {
 	}
 
 	var calls1, calls2 int
-	proc1 := func(commit git.Commit, msg *protocol.Message, rURL, b string) { calls1++ }
-	proc2 := func(commit git.Commit, msg *protocol.Message, rURL, b string) { calls2++ }
+	proc1 := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { calls1++ }
+	proc2 := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { calls2++ }
 
-	_, err := ProcessCommits("", commits, repoURL, branch, []CommitProcessor{proc1, proc2})
+	_, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, []CommitProcessor{proc1, proc2})
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -384,13 +384,13 @@ func TestProcessCommits_passesCorrectArgs(t *testing.T) {
 	}
 
 	var gotRepoURL, gotBranch, gotHash string
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) {
-		gotRepoURL = rURL
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) {
+		gotRepoURL = string(rURL)
 		gotBranch = b
 		gotHash = commit.Hash
 	}
 
-	_, err := ProcessCommits("", commits, repoURL, branch, []CommitProcessor{proc})
+	_, err := ProcessCommits("", commits, protocol.RepoID(repoURL), branch, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("ProcessCommits() error = %v", err)
 	}
@@ -410,11 +410,11 @@ func TestProcessCommits_passesCorrectArgs(t *testing.T) {
 func TestRunHooks(t *testing.T) {
 	t.Parallel()
 	var calls []string
-	hook1 := func(ws gitmsg.Workspace, storageDir, repoURL, branch string) {
-		calls = append(calls, "hook1:"+repoURL)
+	hook1 := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string) {
+		calls = append(calls, string("hook1:"+repoURL))
 	}
-	hook2 := func(ws gitmsg.Workspace, storageDir, repoURL, branch string) {
-		calls = append(calls, "hook2:"+repoURL)
+	hook2 := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string) {
+		calls = append(calls, string("hook2:"+repoURL))
 	}
 
 	runHooks(gitmsg.Workspace{RepoURL: "https://workspace.com"}, []PostFetchHook{hook1, hook2}, "/storage", "https://example.com/repo", "main")
@@ -433,11 +433,11 @@ func TestRunHooks(t *testing.T) {
 func TestRunHooks_passesAllArgs(t *testing.T) {
 	t.Parallel()
 	var gotStorage, gotRepo, gotBranch, gotWorkspace string
-	hook := func(ws gitmsg.Workspace, storageDir, repoURL, branch string) {
+	hook := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string) {
 		gotStorage = storageDir
-		gotRepo = repoURL
+		gotRepo = string(repoURL)
 		gotBranch = branch
-		gotWorkspace = ws.RepoURL
+		gotWorkspace = string(ws.RepoURL)
 	}
 
 	runHooks(gitmsg.Workspace{RepoURL: "https://ws.com"}, []PostFetchHook{hook}, "/store", "https://repo.com", "dev")
@@ -557,7 +557,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		repoDir, _ := initTestRepo(t, 1)
 		bareDir := pushToBare(t, repoDir, false)
 		cacheDir := t.TempDir()
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", false, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error from GetRepositoryFetchMeta")
 		}
@@ -576,7 +576,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true, no prior commits → full history → processCommits → InsertCommits fails
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error propagated from processCommits")
 		}
@@ -636,7 +636,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (uses nil fetch options, avoids --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed despite cache log errors: %v", err)
 		}
@@ -710,7 +710,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (nil fetch options, no --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed: %v", err)
 		}
@@ -733,7 +733,7 @@ func TestFetchFullHistory(t *testing.T) {
 	dir, commits := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -777,9 +777,9 @@ func TestFetchFullHistory_withProcessor(t *testing.T) {
 	repoURL := testRepoURL(t)
 
 	var processed int
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) { processed++ }
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { processed++ }
 
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, []CommitProcessor{proc})
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -799,12 +799,12 @@ func TestFetchFullHistory_idempotent(t *testing.T) {
 	dir, _ := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count1, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
+	count1, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
 
-	count2, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", nil, nil)
+	count2, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -828,7 +828,7 @@ func TestFetchIncremental(t *testing.T) {
 
 	// Use yesterday to ensure all today's commits are included (git --since uses date granularity)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -847,7 +847,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 
 	// Fetch all first (use yesterday to avoid date boundary issues)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
+	_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
@@ -858,7 +858,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 	}
 
 	// Fetch again — only the new commit should be counted
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", &sinceTime, nil)
+	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -878,7 +878,7 @@ func TestFetch30DayWindow(t *testing.T) {
 	repoURL := testRepoURL(t)
 
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, "", nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", since, "", nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
@@ -898,7 +898,7 @@ func TestFetch30DayWindow_withBefore(t *testing.T) {
 	// Use a "before" date in the past so no commits match
 	since := "2020-01-01"
 	before := "2020-01-02"
-	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, before, nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", since, before, nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
@@ -916,7 +916,7 @@ func TestFetch30DayWindow_futureRange(t *testing.T) {
 	repoURL := "https://example.com/window-future"
 
 	since := "2099-01-01"
-	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "main", since, "", nil)
+	count, err := fetch30DayWindow(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", since, "", nil)
 	if err != nil {
 		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
@@ -964,7 +964,7 @@ func TestFetchAll_progressCallback(t *testing.T) {
 	var mu sync.Mutex
 	var progressCalls []int
 	opts := &Options{
-		OnProgress: func(repoURL string, processed, total int) {
+		OnProgress: func(repoURL protocol.RepoID, processed, total int) {
 			mu.Lock()
 			progressCalls = append(progressCalls, processed)
 			mu.Unlock()
@@ -975,7 +975,7 @@ func TestFetchAll_progressCallback(t *testing.T) {
 	repoDir, _ := initTestRepo(t, 2)
 	bareDir := pushToBare(t, repoDir, false)
 
-	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main"}}
+	repos := []RepoInfo{{URL: protocol.RepoID(bareDir), Address: protocol.Address(bareDir), Branch: "main"}}
 	cacheDir := t.TempDir()
 	FetchAll(gitmsg.ReadWorkspace(dir), cacheDir, opts, repos, nil, nil)
 
@@ -1061,7 +1061,7 @@ func TestFetchRepository_runsHooks(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, false)
 
 	hookCalled := false
-	hook := func(ws gitmsg.Workspace, storageDir, repoURL, branch string) {
+	hook := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string) {
 		hookCalled = true
 	}
 
@@ -1085,7 +1085,7 @@ func TestFetchRepository_runsProcessors(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, false)
 
 	var processed int
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) { processed++ }
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { processed++ }
 
 	cacheDir := t.TempDir()
 	res := FetchRepository(gitmsg.Workspace{}, cacheDir, protocol.Address(bareDir), "main", []CommitProcessor{proc}, nil)
@@ -1139,7 +1139,7 @@ func TestFetchRepository_followedNoCommits(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// isFollowed=true, no commits in cache → takes full history path
-	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1163,7 +1163,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// First fetch: full history (populates cache, meta.HasCommits becomes true)
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
@@ -1176,7 +1176,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 	git.ExecGit(repoDir, []string{"push", "origin", "main"})
 
 	// Second fetch: exercises incremental path (meta.HasCommits is true).
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetch error = %v", err)
 	}
@@ -1244,13 +1244,15 @@ func TestFetchRepository_withHooksAndProcessors(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, true)
 
 	hookCalled := false
-	hook := func(ws gitmsg.Workspace, storageDir, repoURL, branch string) { hookCalled = true }
+	hook := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string) {
+		hookCalled = true
+	}
 	var processed int
-	proc := func(commit git.Commit, msg *protocol.Message, rURL, b string) { processed++ }
+	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { processed++ }
 
 	cacheDir := t.TempDir()
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	_, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
+	_, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1435,7 +1437,7 @@ func TestSyncWorkspaceOrigin_returnsTheForksOfTheStateRefs(t *testing.T) {
 		t.Fatalf("Forks before the fetch = %v, want none", before.Forks)
 	}
 	after, _, _ := SyncWorkspaceOrigin(before, nil, nil)
-	if !slices.Equal(after.Forks, []string{fork}) {
+	if !slices.Equal(after.Forks, []protocol.RepoID{fork}) {
 		t.Errorf("Forks of the returned value = %v, want [%s]", after.Forks, fork)
 	}
 }
@@ -1486,7 +1488,7 @@ func TestFetchAll_withRealRepos(t *testing.T) {
 
 	bareDir := pushToBare(t, repoDir, true)
 
-	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main"}}
+	repos := []RepoInfo{{URL: protocol.RepoID(bareDir), Address: protocol.Address(bareDir), Branch: "main"}}
 	cacheDir := t.TempDir()
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
@@ -1507,7 +1509,7 @@ func TestFetchAll_followedViaListID(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, false)
 
 	// ListID makes isFollowed=true, exercising the followed fetch strategy in goroutine
-	repos := []RepoInfo{{URL: bareDir, Address: protocol.Address(bareDir), Branch: "main", ListID: "test-list"}}
+	repos := []RepoInfo{{URL: protocol.RepoID(bareDir), Address: protocol.Address(bareDir), Branch: "main", ListID: "test-list"}}
 	cacheDir := t.TempDir()
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, repos, nil, nil)
 	if !res.Success {
@@ -1545,12 +1547,12 @@ func TestFetchAll_reconcilesVersions(t *testing.T) {
 		Fields: map[string]string{"type": "post", "edits": repoURL + "#commit:aaa111bbb222"},
 	}, nil)
 	cache.InsertCommits([]cache.Commit{
-		{Hash: "eee555fff666", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: editMsg, Timestamp: now},
+		{Hash: "eee555fff666", RepoURL: protocol.RepoID(repoURL), Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: editMsg, Timestamp: now},
 	})
 
 	// Insert CANONICAL commit — InsertCommits won't retroactively link existing edits
 	cache.InsertCommits([]cache.Commit{
-		{Hash: "aaa111bbb222", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: "original", Timestamp: now},
+		{Hash: "aaa111bbb222", RepoURL: protocol.RepoID(repoURL), Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: "original", Timestamp: now},
 	})
 
 	// FetchAll returns early if repos is empty (before ReconcileVersions).
@@ -1574,14 +1576,14 @@ func TestFetchRepository_followedIncrementalFetchFail(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, true)
 	cacheDir := t.TempDir()
 	// First fetch: full history
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
 	// Delete remote to make storage.FetchRepository fail on second call
 	os.RemoveAll(bareDir)
 	// Second fetch: incremental path, storage.FetchRepository fails → logged, continues with cached data
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, bareDir, protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetch should succeed with cached data: %v", err)
 	}

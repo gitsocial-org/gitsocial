@@ -17,7 +17,7 @@ import (
 type listPostsView struct {
 	list              social.List
 	cardlist          *tuicore.CardList
-	externalListOwner string
+	externalListOwner protocol.RepoID
 	workdir           string
 	ws                gitmsg.Workspace // the value of the last load, for nested items
 	showEmail         bool
@@ -88,7 +88,7 @@ func (v *listPostsView) SetSize(width, height int) {
 func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
-	owner := loc.Param("owner")
+	owner := loc.RepoParam("owner")
 
 	// Restore cursor position when returning from detail view (by ID). Read the
 	// id before SetItems(nil) below clears the list.
@@ -105,7 +105,7 @@ func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	v.cardlist.SetItems(nil)
 
 	if owner != "" {
-		return v.loadExternalListPosts(owner, listID)
+		return v.loadExternalListPosts(string(owner), listID)
 	}
 	return v.loadListPosts(listID)
 }
@@ -230,7 +230,7 @@ func (v *listPostsView) Refresh(_ *tuicore.State) tea.Cmd {
 		v.restoreID = id
 	}
 	if v.externalListOwner != "" {
-		return v.loadExternalListPosts(v.externalListOwner, v.list.ID)
+		return v.loadExternalListPosts(string(v.externalListOwner), v.list.ID)
 	}
 	return v.loadListPosts(v.list.ID)
 }
@@ -331,7 +331,7 @@ func (v *listPostsView) IsExternalList() bool {
 // another repo's list.
 func (v *listPostsView) Title() string {
 	if v.externalListOwner != "" {
-		return protocol.TypeGlyph("list", "") + "  " + v.list.Name + " · " + protocol.GetDisplayName(v.externalListOwner)
+		return protocol.TypeGlyph("list", "") + "  " + v.list.Name + " · " + protocol.GetDisplayName(string(v.externalListOwner))
 	}
 	return protocol.TypeGlyph("list", "") + "  " + v.list.Name
 }

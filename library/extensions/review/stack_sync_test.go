@@ -320,7 +320,7 @@ func TestGetStack_dependentNamesTheRepository(t *testing.T) {
 	ingest := func(repo, hash string, at int, fields string) {
 		gc := git.Commit{Hash: hash, Author: "Ada", Email: "ada@example.com", Timestamp: time.Date(2025, 10, 21, 12, at, 0, 0, time.UTC),
 			Message: "PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; ` + fields + `v="0.1.0"`}
-		if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, ReviewBranch, Processors()); err != nil {
+		if _, err := fetch.ProcessCommits("", []git.Commit{gc}, protocol.RepoID(repo), ReviewBranch, Processors()); err != nil {
 			t.Fatalf("ProcessCommits(%s) error = %v", hash, err)
 		}
 	}

@@ -23,7 +23,7 @@ const mappingSchemaVersion = 1
 type MappingFile struct {
 	Version    int                   `json:"version"`
 	Source     string                `json:"source"`
-	RepoURL    string                `json:"repo_url"`
+	RepoURL    protocol.RepoID       `json:"repo_url"`
 	ImportedAt time.Time             `json:"imported_at"`
 	Items      map[string]MappedItem `json:"items"`
 }
@@ -45,7 +45,7 @@ func MappingKey(platform, itemType, externalID string) string {
 // file doesn't exist. A file that exists but can't be parsed (or was written by
 // a newer schema) is an error: treating it as empty would re-import
 // everything and create duplicates.
-func ReadMapping(cacheDir, repoURL, mapFile string) (*MappingFile, error) {
+func ReadMapping(cacheDir string, repoURL protocol.RepoID, mapFile string) (*MappingFile, error) {
 	path := ResolveMappingPath(cacheDir, repoURL, mapFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -69,7 +69,7 @@ func ReadMapping(cacheDir, repoURL, mapFile string) (*MappingFile, error) {
 
 // WriteMapping saves the mapping file to disk atomically (temp file + rename)
 // so a crash or concurrent reader never sees a torn file.
-func WriteMapping(ws gitmsg.Workspace, cacheDir, repoURL, mapFile string, m *MappingFile) error {
+func WriteMapping(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, mapFile string, m *MappingFile) error {
 	m.Version = mappingSchemaVersion
 	m.ImportedAt = ws.Now
 	data, err := json.MarshalIndent(m, "", "  ")
@@ -108,7 +108,7 @@ func WriteMapping(ws gitmsg.Workspace, cacheDir, repoURL, mapFile string, m *Map
 // LockMapping takes an exclusive lock on the mapping file via an O_EXCL sidecar
 // lock file, serializing concurrent imports of the same repo. Returns an unlock
 // function. Fails immediately (no waiting) when another import holds the lock.
-func LockMapping(cacheDir, repoURL, mapFile string) (func(), error) {
+func LockMapping(cacheDir string, repoURL protocol.RepoID, mapFile string) (func(), error) {
 	path := ResolveMappingPath(cacheDir, repoURL, mapFile) + ".lock"
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("create import dir: %w", err)
@@ -323,7 +323,7 @@ func CountMapped(mapping *MappingFile, found ItemCounts) ItemCounts {
 }
 
 // ResolveMappingPath returns the mapping file path for a repository (also shown to the user).
-func ResolveMappingPath(cacheDir, repoURL, mapFile string) string {
+func ResolveMappingPath(cacheDir string, repoURL protocol.RepoID, mapFile string) string {
 	if mapFile != "" {
 		clean := filepath.Clean(mapFile)
 		if filepath.IsAbs(clean) {

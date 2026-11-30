@@ -244,7 +244,7 @@ func TestMergePR_foreignBase(t *testing.T) {
 	if _, err := git.ExecGit(fork, []string{"push", "origin", "feature"}); err != nil {
 		t.Fatalf("push feature: %v", err)
 	}
-	created := CreatePR(gitmsg.ReadWorkspace(fork), "Upstream work", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(fork), "Upstream work", "", CreatePROptions{Base: string(upstreamURL + "#branch:main"), Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}

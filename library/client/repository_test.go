@@ -17,7 +17,7 @@ func fetchSocialCommit(t *testing.T, repoURL, branch, hash, message string) {
 	t.Helper()
 	now := time.Now()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Remote", AuthorEmail: "remote@test.com", Message: message, Timestamp: now,
 	}}); err != nil {
 		t.Fatalf("InsertCommits(%s): %v", hash, err)
@@ -25,7 +25,7 @@ func fetchSocialCommit(t *testing.T, repoURL, branch, hash, message string) {
 	commit := git.Commit{Hash: hash, Message: message, Author: "Remote", Email: "remote@test.com", Timestamp: now}
 	msg := protocol.ParseMessage(message)
 	for _, process := range processors() {
-		process(commit, msg, repoURL, branch)
+		process(commit, msg, protocol.RepoID(repoURL), branch)
 	}
 }
 
@@ -40,7 +40,7 @@ func TestRemoveRepository_recountsTheItemsItLeaves(t *testing.T) {
 	fetchSocialCommit(t, repoA, branch, "c66600000001", "Root post")
 	fetchSocialCommit(t, repoB, branch, "c66600000002",
 		"Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="`+repoA+`#commit:c66600000001@gitmsg/social"; v="0.1.0"`)
-	counts, err := social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: repoA, Hash: "c66600000001"})
+	counts, err := social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "c66600000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts(): %v", err)
 	}
@@ -48,10 +48,10 @@ func TestRemoveRepository_recountsTheItemsItLeaves(t *testing.T) {
 		t.Fatalf("root comments with the comment fetched = %d, want 1", counts.Comments)
 	}
 
-	if err := RemoveRepository(repoB, ""); err != nil {
+	if err := RemoveRepository(protocol.RepoID(repoB), ""); err != nil {
 		t.Fatalf("RemoveRepository(): %v", err)
 	}
-	counts, err = social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: repoA, Hash: "c66600000001"})
+	counts, err = social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "c66600000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts(): %v", err)
 	}

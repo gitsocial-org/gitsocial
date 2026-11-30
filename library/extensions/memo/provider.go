@@ -24,7 +24,7 @@ func init() {
 type MemoNotification struct {
 	ID         string
 	Type       string // "memo-comment" | "inherited-policy"
-	RepoURL    string
+	RepoURL    protocol.RepoID
 	Hash       string
 	Branch     string
 	Subject    string
@@ -113,7 +113,8 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 	defer rows.Close()
 	var result []notifications.Notification
 	for rows.Next() {
-		var repoURL, hash, branch, actorName, actorEmail string
+		var repoURL protocol.RepoID
+		var hash, branch, actorName, actorEmail string
 		var message, ts, memoMessage sql.NullString
 		var origRepoURL, origHash, origBranch sql.NullString
 		var isRead int
@@ -210,7 +211,8 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 		defer rows.Close()
 		var result []notifications.Notification
 		for rows.Next() {
-			var repoURL, hash, branch, authorName, authorEmail string
+			var repoURL protocol.RepoID
+			var hash, branch, authorName, authorEmail string
 			var message, ts, labels sql.NullString
 			var isRead int
 			if err := rows.Scan(

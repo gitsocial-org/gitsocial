@@ -21,7 +21,7 @@ const clickMaxAge = 2 * time.Second
 // clickResolvedMsg carries the location of a clicked item and the repository and hash of the notification it marked read, if any.
 type clickResolvedMsg struct {
 	location tuicore.Location
-	repoURL  string
+	repoURL  protocol.RepoID
 	hash     string
 }
 
@@ -50,7 +50,7 @@ func resolveClick(workdir, ref string, getFn tuicore.GetNotificationsFunc) tea.M
 		return clickResolvedMsg{location: tuicore.LocRef(ref)}
 	}
 	for i, meta := range result.Meta {
-		if meta.Type == "follow" || meta.Condition || parsed.Value == "" || protocol.NormalizeURL(meta.RepoURL) != parsed.Repository || !strings.HasPrefix(strings.ToLower(meta.Hash), parsed.Value) {
+		if meta.Type == "follow" || meta.Condition || parsed.Value == "" || meta.RepoURL != parsed.Repository || !strings.HasPrefix(strings.ToLower(meta.Hash), parsed.Value) {
 			continue
 		}
 		if !meta.IsRead {

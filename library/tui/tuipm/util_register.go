@@ -175,7 +175,7 @@ func pmNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.Card {
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(pn.Timestamp)})
 	if pn.RepoURL != "" {
 		repo := tuicore.LocRepository(pn.RepoURL, "")
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(pn.RepoURL), Link: &repo})
+		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(string(pn.RepoURL)), Link: &repo})
 	}
 	if pn.State != "" {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: pn.State})

@@ -145,11 +145,11 @@ func TestResolveSessionID_generates(t *testing.T) {
 
 func TestLocalRepoURL_roundTrip(t *testing.T) {
 	url := LocalRepoURL("/tmp/x")
-	if !strings.HasPrefix(url, "local:") {
+	if !strings.HasPrefix(string(url), "local:") {
 		t.Errorf("LocalRepoURL missing prefix: %q", url)
 	}
-	if PathFromLocalURL(url) != "/tmp/x" {
-		t.Errorf("PathFromLocalURL round-trip failed: %q", PathFromLocalURL(url))
+	if PathFromLocalURL(string(url)) != "/tmp/x" {
+		t.Errorf("PathFromLocalURL round-trip failed: %q", PathFromLocalURL(string(url)))
 	}
 }
 
@@ -497,7 +497,7 @@ func TestListMemos_projectTierWithNoRemote(t *testing.T) {
 	if !listed.Success || len(listed.Data) != 1 {
 		t.Fatalf("ListMemos = %+v, want one memo", listed)
 	}
-	if got := listed.Data[0]; got.Repository != "local:"+dir || got.Tier != TierProject {
+	if got := listed.Data[0]; got.Repository != protocol.RepoID("local:"+dir) || got.Tier != TierProject {
 		t.Errorf("memo = %s on tier %s, want local:%s on the project tier", got.Repository, got.Tier, dir)
 	}
 }
@@ -548,17 +548,17 @@ func TestSessionWorkspaceFilter(t *testing.T) {
 	urlA := "https://example.com/proj-a.git"
 	urlB := "https://example.com/proj-b.git"
 
-	if res := InitSession(gitmsg.Workspace{RepoURL: urlA}, "sess-a"); !res.Success {
+	if res := InitSession(gitmsg.Workspace{RepoURL: protocol.RepoID(urlA)}, "sess-a"); !res.Success {
 		t.Fatalf("InitSession A: %s", res.Error.Message)
 	}
-	if res := InitSession(gitmsg.Workspace{RepoURL: urlB}, "sess-b"); !res.Success {
+	if res := InitSession(gitmsg.Workspace{RepoURL: protocol.RepoID(urlB)}, "sess-b"); !res.Success {
 		t.Fatalf("InitSession B: %s", res.Error.Message)
 	}
 	if res := InitSession(gitmsg.Workspace{}, "sess-legacy"); !res.Success {
 		t.Fatalf("InitSession legacy: %s", res.Error.Message)
 	}
 
-	listedA := ListSessions(gitmsg.Workspace{RepoURL: urlA})
+	listedA := ListSessions(gitmsg.Workspace{RepoURL: protocol.RepoID(urlA)})
 	if !listedA.Success {
 		t.Fatalf("ListSessions(A): %s", listedA.Error.Message)
 	}
@@ -698,10 +698,10 @@ func TestInherits_lifecycle(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Fatal("IsInherited = false after AddInherit")
 	}
 	listed := ListInherits(gitmsg.ReadWorkspace(dir))
@@ -716,14 +716,14 @@ func TestInherits_lifecycle(t *testing.T) {
 	}
 
 	// Re-add is idempotent and reports already-present.
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true data=false)", r.Success, r.Data)
 	}
 
-	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("RemoveInherit: %s", r.Error.Message)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("IsInherited = true after RemoveInherit")
 	}
 }
@@ -733,7 +733,7 @@ func TestInherits_lifecycle(t *testing.T) {
 func TestTierForRepoURL_classification(t *testing.T) {
 	freshHome(t)
 	workspaceURL := "https://example.com/my-repo.git"
-	inherited := []string{"https://example.com/policies.git"}
+	inherited := []protocol.RepoID{"https://example.com/policies.git"}
 
 	cases := []struct {
 		name    string
@@ -746,7 +746,7 @@ func TestTierForRepoURL_classification(t *testing.T) {
 		{"empty falls to project", "", TierProject},
 	}
 	for _, c := range cases {
-		got := TierForRepoURL(gitmsg.Workspace{RepoURL: workspaceURL}, c.repoURL, inherited)
+		got := TierForRepoURL(gitmsg.Workspace{RepoURL: protocol.RepoID(workspaceURL)}, protocol.RepoID(c.repoURL), inherited)
 		if got != c.want {
 			t.Errorf("%s: TierForRepoURL(%q) = %q, want %q", c.name, c.repoURL, got, c.want)
 		}
@@ -762,7 +762,7 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 	dir := initTestRepo(t)
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -846,7 +846,7 @@ func TestMemo_JSONCollapsesHomePath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UserHomeDir: %v", err)
 	}
-	if !strings.Contains(created.Data.Repository, home) {
+	if !strings.Contains(string(created.Data.Repository), home) {
 		t.Fatalf("expected absolute home path in Repository, got %q", created.Data.Repository)
 	}
 
@@ -906,14 +906,14 @@ func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
 	hashes := []string{"a1b2c3d4e5f6", "a1f6e5d4c3b2"}
 	for _, hash := range hashes {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: hash, RepoURL: repoURL, Branch: MemoBranch,
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: MemoBranch,
 			AuthorName: "Test User", AuthorEmail: "test@test.com",
 			Message:   buildMemoContent("memo "+hash, "", CreateMemoOptions{}, ""),
 			Timestamp: time.Now(),
 		}}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)
 		}
-		if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: hash, Branch: MemoBranch, Type: "memo"}); err != nil {
+		if err := InsertMemoItem(MemoItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: MemoBranch, Type: "memo"}); err != nil {
 			t.Fatalf("InsertMemoItem: %v", err)
 		}
 	}
@@ -983,7 +983,7 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 
@@ -997,7 +997,7 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	wantRef := url + "#branch:*"
 	foundAllBranches := false
 	for _, r := range listRes.Data.Repositories {
-		if r == wantRef {
+		if protocol.RepoID(r) == wantRef {
 			foundAllBranches = true
 		}
 	}
@@ -1006,13 +1006,13 @@ func TestAddInherit_autoFollows(t *testing.T) {
 	}
 
 	// Idempotent re-add — list should not grow and no error.
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || r.Data {
 		t.Errorf("idempotent re-add: success=%v data=%v (want success=true, data=false)", r.Success, r.Data)
 	}
 	listRes2 := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID)
 	count := 0
 	for _, r := range listRes2.Data.Repositories {
-		if r == wantRef {
+		if protocol.RepoID(r) == wantRef {
 			count++
 		}
 	}
@@ -1029,10 +1029,10 @@ func TestRemoveInherit_removesFromList(t *testing.T) {
 	dir := initTestRepo(t)
 
 	url := protocol.NormalizeURL("https://example.com/policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("RemoveInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
 
@@ -1042,7 +1042,7 @@ func TestRemoveInherit_removesFromList(t *testing.T) {
 		return
 	}
 	for _, r := range listRes.Data.Repositories {
-		if strings.HasPrefix(r, url+"#") {
+		if strings.HasPrefix(r, string(url+"#")) {
 			t.Errorf("URL %q still in memo-inherits list after RemoveInherit: %q", url, r)
 		}
 	}
@@ -1060,7 +1060,7 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 
@@ -1251,7 +1251,7 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 	urlFollowed := protocol.NormalizeURL("https://example.com/policies.git")
 	urlNotFetched := protocol.NormalizeURL("https://example.com/unfetched.git")
 
-	for _, u := range []string{urlFollowed, urlNotFetched} {
+	for _, u := range []string{string(urlFollowed), string(urlNotFetched)} {
 		if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), u); !r.Success {
 			t.Fatalf("AddInherit(%s): %s", u, r.Error.Message)
 		}
@@ -1274,14 +1274,14 @@ func TestInheritsStatus_reportsFreshness(t *testing.T) {
 	}
 	byURL := map[string]InheritStatus{}
 	for _, s := range statuses {
-		byURL[s.URL] = s
+		byURL[string(s.URL)] = s
 	}
-	if s := byURL[urlFollowed]; s.LastFetch.IsZero() {
+	if s := byURL[string(urlFollowed)]; s.LastFetch.IsZero() {
 		t.Errorf("%s should have LastFetch populated", urlFollowed)
 	} else if time.Since(s.LastFetch) < time.Hour {
 		t.Errorf("LastFetch %v unexpectedly recent", s.LastFetch)
 	}
-	if s := byURL[urlNotFetched]; !s.LastFetch.IsZero() {
+	if s := byURL[string(urlNotFetched)]; !s.LastFetch.IsZero() {
 		t.Errorf("%s LastFetch = %v, want zero before its first fetch", urlNotFetched, s.LastFetch)
 	}
 }
@@ -1311,7 +1311,7 @@ func TestProcessors_populatesMemoItems(t *testing.T) {
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     remoteURL,
+		RepoURL:     protocol.RepoID(remoteURL),
 		Branch:      MemoBranch,
 		AuthorName:  "Org Bot",
 		AuthorEmail: "bot@example.com",
@@ -1332,10 +1332,10 @@ func TestProcessors_populatesMemoItems(t *testing.T) {
 		t.Fatal("ParseMessage returned nil for synthetic memo commit")
 	}
 	for _, proc := range procs {
-		proc(gc, msg, remoteURL, MemoBranch)
+		proc(gc, msg, protocol.RepoID(remoteURL), MemoBranch)
 	}
 
-	item, err := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
+	item, err := GetMemoItem(protocol.CommitKey{RepoURL: protocol.RepoID(remoteURL), Hash: hash})
 	if err != nil {
 		t.Fatalf("GetMemoItem after processor run: %v", err)
 	}
@@ -1362,7 +1362,7 @@ func TestProcessors_skipsNonMemoCommits(t *testing.T) {
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     remoteURL,
+		RepoURL:     protocol.RepoID(remoteURL),
 		Branch:      "gitmsg/social",
 		AuthorName:  "Alice",
 		AuthorEmail: "alice@example.com",
@@ -1374,11 +1374,11 @@ func TestProcessors_skipsNonMemoCommits(t *testing.T) {
 	gc := git.Commit{Hash: hash, Author: "Alice", Email: "alice@example.com", Message: socialMsg}
 	msg := protocol.ParseMessage(socialMsg)
 	for _, proc := range procs {
-		proc(gc, msg, remoteURL, "gitmsg/social")
+		proc(gc, msg, protocol.RepoID(remoteURL), "gitmsg/social")
 	}
 
 	// memo_items must remain untouched.
-	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
+	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: protocol.RepoID(remoteURL), Hash: hash})
 	if item != nil {
 		t.Errorf("memo CommitProcessor created memo_items row for non-memo commit: %+v", item)
 	}
@@ -1394,7 +1394,7 @@ func TestProcessors_skipsOtherBranches(t *testing.T) {
 	commitMsg := buildMemoContent("A memo on main", "Body", CreateMemoOptions{}, "")
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     remoteURL,
+		RepoURL:     protocol.RepoID(remoteURL),
 		Branch:      "main",
 		AuthorName:  "Org Bot",
 		AuthorEmail: "bot@example.com",
@@ -1406,10 +1406,10 @@ func TestProcessors_skipsOtherBranches(t *testing.T) {
 
 	gc := git.Commit{Hash: hash, Author: "Org Bot", Email: "bot@example.com", Message: commitMsg}
 	for _, proc := range Processors() {
-		proc(gc, protocol.ParseMessage(commitMsg), remoteURL, "main")
+		proc(gc, protocol.ParseMessage(commitMsg), protocol.RepoID(remoteURL), "main")
 	}
 
-	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: remoteURL, Hash: hash})
+	item, _ := GetMemoItem(protocol.CommitKey{RepoURL: protocol.RepoID(remoteURL), Hash: hash})
 	if item != nil {
 		t.Errorf("the memo processor made a row for a commit on main: %+v", item)
 	}

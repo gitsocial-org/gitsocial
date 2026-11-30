@@ -73,7 +73,7 @@ func FormatPost(ws gitmsg.Workspace, post Post) string {
 
 	repoName := post.Display.RepositoryName
 	if repoName == "" {
-		repoName = post.Repository
+		repoName = string(post.Repository)
 	}
 	hash := post.Display.CommitHash
 	if hash == "" {

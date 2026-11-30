@@ -20,7 +20,7 @@ import (
 // milestonesView displays a list of milestones.
 type milestonesView struct {
 	workdir        string
-	repoURL        string
+	repoURL        protocol.RepoID
 	branch         string
 	isRemote       bool
 	width          int
@@ -67,7 +67,7 @@ func (v *milestonesView) Activate(state *tuicore.State) tea.Cmd {
 	v.searchQuery = ""
 	v.searchInput.SetValue("")
 	loc := state.Router.Location()
-	url := loc.Param("url")
+	url := loc.RepoParam("url")
 	branch := loc.Param("branch")
 	if url != "" {
 		v.repoURL = url

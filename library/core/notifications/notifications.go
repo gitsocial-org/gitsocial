@@ -10,20 +10,22 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // Notification represents a unified notification from any extension.
 type Notification struct {
-	RepoURL   string
+	RepoURL   protocol.RepoID
 	Hash      string
 	Branch    string
 	Type      string // a type of the table in NOTIFICATIONS.md
 	Source    string // "core", "gitmsg-divergence", or the name of an extension
 	Item      any
 	Actor     Actor
-	ActorRepo string
+	ActorRepo protocol.RepoID
 	Timestamp time.Time
 	IsRead    bool
 	Condition bool // true until someone repairs it: no read state, no message
@@ -126,7 +128,10 @@ func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
 // onePerKey keeps one event per commit hash, and per repository for a follow: each other type before an activity row, then the row of the workspace, then the lowest rank, then the first; a condition has no key and stays.
 func onePerKey(ws gitmsg.Workspace, items []Notification) []Notification {
 	workspaceURL := ws.RepoURL
-	type key struct{ repoURL, hash string }
+	type key struct {
+		repoURL protocol.RepoID
+		hash    string
+	}
 	// order puts the row of the workspace before a copy of the commit in a fork, and an activity row after each other type of either.
 	order := func(n Notification) int {
 		rank := typeRank(n)
@@ -183,12 +188,12 @@ func GetUnreadCount(ws gitmsg.Workspace) (int, error) {
 }
 
 // MarkAsRead marks one event as read; an event with no state row gets one, so it is never sent after.
-func MarkAsRead(ws gitmsg.Workspace, repoURL, hash string) error {
+func MarkAsRead(ws gitmsg.Workspace, repoURL protocol.RepoID, hash string) error {
 	return markRead(ws, []Notification{{RepoURL: repoURL, Hash: hash}})
 }
 
 // MarkAsUnread marks one event as unread; the state row stays, so the event is not sent again.
-func MarkAsUnread(repoURL, hash string) error {
+func MarkAsUnread(repoURL protocol.RepoID, hash string) error {
 	return markUnread([]Notification{{RepoURL: repoURL, Hash: hash}})
 }
 

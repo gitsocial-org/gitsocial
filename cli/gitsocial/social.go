@@ -888,7 +888,7 @@ This is detected during fetch when parsing remote repository lists.`,
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			workspaceURL := protocol.NormalizeURL(string(ws.Address))
+			workspaceURL := protocol.IdentityOf(ws.Address)
 
 			if workspaceURL == "" {
 				PrintError(cmd, "no origin remote: add one with git remote add origin <url>")
@@ -946,7 +946,7 @@ Examples:
 			repoURL := protocol.NormalizeURL(args[0])
 
 			originURL := cfg.Workspace.Address
-			isWorkspace := originURL != "" && protocol.NormalizeURL(string(originURL)) == repoURL
+			isWorkspace := originURL != "" && protocol.IdentityOf(originURL) == repoURL
 
 			type listView struct {
 				ID        string `json:"id"`

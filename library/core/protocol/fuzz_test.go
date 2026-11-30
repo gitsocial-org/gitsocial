@@ -197,8 +197,8 @@ func FuzzParseRef(f *testing.F) {
 			return
 		}
 		// A parsed repository is already its own identity, so re-normalizing changes nothing.
-		if parsed.Repository != NormalizeURL(parsed.Repository) {
-			t.Errorf("NormalizeURL(%q) = %q, want the fixed point of the parsed repository", parsed.Repository, NormalizeURL(parsed.Repository))
+		if parsed.Repository != NormalizeURL(string(parsed.Repository)) {
+			t.Errorf("NormalizeURL(%q) = %q, want the fixed point of the parsed repository", parsed.Repository, NormalizeURL(string(parsed.Repository)))
 		}
 		// A re-created ref parses back to the same type, repository, value and branch.
 		again := ParseRef(CreateRef(parsed.Type, parsed.Value, parsed.Repository, parsed.Branch))

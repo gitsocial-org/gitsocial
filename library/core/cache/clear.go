@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // repoRowDeletes removes the rows of one repository from each table keyed by it; the FTS rows go first, while core_commits still names their rowids.
@@ -44,7 +46,7 @@ var repoRecordDeletes = []string{
 }
 
 // deleteRepoRows runs each delete with the repository URL in every placeholder; a table of an extension that is not registered is skipped.
-func deleteRepoRows(tx *sql.Tx, repoURL string, deletes []string) error {
+func deleteRepoRows(tx *sql.Tx, repoURL protocol.RepoID, deletes []string) error {
 	for _, q := range deletes {
 		args := make([]interface{}, strings.Count(q, "?"))
 		for i := range args {
@@ -86,7 +88,7 @@ func ClearForks(cacheDir string) error {
 }
 
 // DeleteRepository deletes every row of one repository, its record included.
-func DeleteRepository(repoURL string) error {
+func DeleteRepository(repoURL protocol.RepoID) error {
 	return ExecLocked(func(db *sql.DB) error {
 		tx, err := db.Begin()
 		if err != nil {
@@ -104,7 +106,7 @@ func DeleteRepository(repoURL string) error {
 }
 
 // DeleteOldIdentity deletes each row of an identity that older code gave the workspace, its record and its sync tip included, and moves the read state of notifications, which is found by the hash, to the identity; a cache with no row of it is not written.
-func DeleteOldIdentity(oldIdentity, identity string) error {
+func DeleteOldIdentity(oldIdentity, identity protocol.RepoID) error {
 	return ExecLocked(func(db *sql.DB) error {
 		var found bool
 		if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM core_commits WHERE repo_url = ?) OR EXISTS(SELECT 1 FROM core_repositories WHERE url = ?) OR EXISTS(SELECT 1 FROM core_sync_tips WHERE key = 'workspace:' || ?) OR EXISTS(SELECT 1 FROM core_notification_state WHERE repo_url = ?)`, oldIdentity, oldIdentity, oldIdentity, oldIdentity).Scan(&found); err != nil || !found {

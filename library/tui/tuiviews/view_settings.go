@@ -247,7 +247,7 @@ func (v *SettingsView) editOrCycleSetting() tea.Cmd {
 	}
 	key := row.key
 	if key == "notifications.level" {
-		originURL := protocol.NormalizeURL(string(v.ws.Address))
+		originURL := protocol.IdentityOf(v.ws.Address)
 		if originURL == "" {
 			return nil
 		}
@@ -259,7 +259,7 @@ func (v *SettingsView) editOrCycleSetting() tea.Cmd {
 		return v.loadSettings()
 	}
 	if key == "fetch.workspace_mode" {
-		originURL := protocol.NormalizeURL(string(v.ws.Address))
+		originURL := protocol.IdentityOf(v.ws.Address)
 		if originURL == "" {
 			return nil
 		}
@@ -470,7 +470,7 @@ func (v *SettingsView) notifyExtensionChange() {
 
 // resolveWorkspaceMode returns the workspace mode of the origin of the last load.
 func (v *SettingsView) resolveWorkspaceMode() string {
-	originURL := protocol.NormalizeURL(string(v.ws.Address))
+	originURL := protocol.IdentityOf(v.ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}
@@ -483,7 +483,7 @@ func (v *SettingsView) resolveWorkspaceMode() string {
 
 // resolveNotificationLevel returns the notification level of the origin of the last load.
 func (v *SettingsView) resolveNotificationLevel() string {
-	originURL := protocol.NormalizeURL(string(v.ws.Address))
+	originURL := protocol.IdentityOf(v.ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}

@@ -95,7 +95,7 @@ func TestItemCandidates_manyRepositories(t *testing.T) {
 	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
 	commits := make([]Commit, 0, itemCandidateCap+1)
 	for i := range itemCandidateCap + 1 {
-		commits = append(commits, Commit{Hash: "cc0000000001", RepoURL: fmt.Sprintf("https://example.com/r%04d/repo", i), Branch: "main", Message: "m", Timestamp: at})
+		commits = append(commits, Commit{Hash: "cc0000000001", RepoURL: protocol.RepoID(fmt.Sprintf("https://example.com/r%04d/repo", i)), Branch: "main", Message: "m", Timestamp: at})
 	}
 	if err := InsertCommits(commits[:52]); err != nil {
 		t.Fatalf("InsertCommits: %v", err)

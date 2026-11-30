@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -14,8 +16,8 @@ import (
 
 // searchQuery holds the resolved search parameters for SQL building.
 type searchQuery struct {
-	RepoURL   string
-	RepoURLs  []string
+	RepoURL   protocol.RepoID
+	RepoURLs  []protocol.RepoID
 	Branch    string
 	ListID    string
 	ListIDs   []string

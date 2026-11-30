@@ -18,7 +18,7 @@ import (
 // source URLs for the workspace.
 type inheritsView struct {
 	workdir   string
-	urls      []string
+	urls      []protocol.RepoID
 	cursor    int
 	width     int
 	height    int
@@ -101,7 +101,7 @@ func (v *inheritsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		state.SetMessage(m.text, tuicore.MessageTypeWarning)
 		return nil
 	case inheritsRemovedMsg:
-		state.SetMessage("Removed "+m.url, tuicore.MessageTypeSuccess)
+		state.SetMessage(string("Removed "+m.url), tuicore.MessageTypeSuccess)
 		v.reload()
 		return nil
 	case tea.KeyPressMsg:
@@ -116,7 +116,7 @@ func (v *inheritsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				return nil
 			}
 			url := v.urls[v.cursor]
-			v.confirm.Show("Remove "+url+"?", true, func() tea.Cmd { return v.doRemove(url) })
+			v.confirm.Show("Remove "+string(url)+"?", true, func() tea.Cmd { return v.doRemove(url) })
 			return nil
 		case "j", "down":
 			if v.cursor < len(v.urls)-1 {
@@ -186,15 +186,15 @@ func (v *inheritsView) updateInput(msg tea.Msg) tea.Cmd {
 }
 
 // doAdd registers the URL as an inherited source and puts the cursor on it.
-func (v *inheritsView) doAdd(url string) tea.Cmd {
+func (v *inheritsView) doAdd(typed string) tea.Cmd {
 	ws := gitmsg.ReadWorkspace(v.workdir)
-	res, stripped := memo.AddInherit(ws, url)
+	res, stripped := memo.AddInherit(ws, typed)
 	if !res.Success {
 		return func() tea.Msg { return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())} }
 	}
 	v.urls = memo.ListInherits(ws)
 	for i, u := range v.urls {
-		if u == url {
+		if u == protocol.NormalizeURL(typed) {
 			v.cursor = i
 			break
 		}
@@ -206,9 +206,9 @@ func (v *inheritsView) doAdd(url string) tea.Cmd {
 }
 
 // doRemove drops the URL from the inherited sources.
-func (v *inheritsView) doRemove(url string) tea.Cmd {
+func (v *inheritsView) doRemove(url protocol.RepoID) tea.Cmd {
 	return func() tea.Msg {
-		res := memo.RemoveInherit(gitmsg.ReadWorkspace(v.workdir), url)
+		res := memo.RemoveInherit(gitmsg.ReadWorkspace(v.workdir), string(url))
 		if !res.Success {
 			return inheritsErrMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
@@ -229,10 +229,10 @@ func (v *inheritsView) Render(state *tuicore.State) string {
 	} else {
 		for i, u := range v.urls {
 			prefix := "  "
-			styled := u
+			styled := string(u)
 			if i == v.cursor {
 				prefix = tuicore.Title.Render("▏")
-				styled = tuicore.Bold.Render(u)
+				styled = tuicore.Bold.Render(styled)
 			}
 			lines = append(lines, prefix+" "+styled)
 		}
@@ -255,4 +255,4 @@ func (v *inheritsView) Render(state *tuicore.State) string {
 
 type inheritsErrMsg struct{ err error }
 type inheritsNoticeMsg struct{ text string }
-type inheritsRemovedMsg struct{ url string }
+type inheritsRemovedMsg struct{ url protocol.RepoID }

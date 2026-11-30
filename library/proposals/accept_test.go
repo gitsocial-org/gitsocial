@@ -69,7 +69,7 @@ func markerRows(t *testing.T, table, proposalRef string) int {
 	p := protocol.ParseRef(proposalRef)
 	n, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var n int
-		err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE edit_repo_url = ? AND edit_hash = ?`, protocol.NormalizeURL(p.Repository), p.Value).Scan(&n)
+		err := db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE edit_repo_url = ? AND edit_hash = ?`, string(protocol.NormalizeURL(string(p.Repository))), p.Value).Scan(&n)
 		return n, err
 	})
 	if err != nil {

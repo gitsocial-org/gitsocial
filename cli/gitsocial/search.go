@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
@@ -152,13 +154,17 @@ Examples:
 					PrintError(cmd, "no repos for tier "+tier)
 					return exit(ExitError)
 				}
-				scope = "repos:" + strings.Join(urls, ",")
+				texts := make([]string, len(urls))
+				for i, url := range urls {
+					texts[i] = string(url)
+				}
+				scope = "repos:" + strings.Join(texts, ",")
 			}
 
 			result, err := search.Search(ws, search.Params{
 				Query:      query,
 				Author:     author,
-				Repo:       repo,
+				Repo:       protocol.NormalizeURL(repo),
 				Type:       typeFilter,
 				Hash:       hash,
 				After:      afterTime,
@@ -223,24 +229,24 @@ Examples:
 
 // tierRepoURLs resolves a memo tier to the list of repo URLs that hold that
 // tier's memos, used to express `--tier` via the core search `repos:` scope.
-func tierRepoURLs(t memo.Tier, ws gitmsg.Workspace) []string {
-	personalURL := ""
+func tierRepoURLs(t memo.Tier, ws gitmsg.Workspace) []protocol.RepoID {
+	var personalURL protocol.RepoID
 	if path, err := settings.PersonalRepoPath(); err == nil {
 		personalURL = memo.LocalRepoURL(path)
 	}
 	switch t {
 	case memo.TierProject:
 		if u := ws.RepoURL; u != "" {
-			return []string{u}
+			return []protocol.RepoID{u}
 		}
 	case memo.TierPersonal:
 		if personalURL != "" {
-			return []string{personalURL}
+			return []protocol.RepoID{personalURL}
 		}
 	case memo.TierSession:
 		all := memo.AllTierRepoURLs(ws)
 		inherited := memo.ListInherits(ws)
-		var out []string
+		var out []protocol.RepoID
 		for _, u := range all {
 			if memo.TierForRepoURL(ws, u, inherited) == memo.TierSession {
 				out = append(out, u)

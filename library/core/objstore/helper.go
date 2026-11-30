@@ -53,7 +53,8 @@ func ParseS3URL(raw string) (endpointHost, bucket, prefix string, err error) {
 	if strings.Contains(raw, "%") {
 		return "", "", "", fmt.Errorf("s3 URLs take no percent escapes: %s", raw)
 	}
-	rest, isCanonical := strings.CutPrefix(protocol.NormalizeURL(raw), "s3://")
+	identity := protocol.NormalizeURL(raw)
+	rest, isCanonical := strings.CutPrefix(string(identity), "s3://")
 	if !isCanonical {
 		return "", "", "", fmt.Errorf("s3 URL %s must name the endpoint host: s3://<endpoint-host>/<bucket>/<prefix>", raw)
 	}

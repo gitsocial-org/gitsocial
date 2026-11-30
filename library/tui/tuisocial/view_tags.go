@@ -26,7 +26,7 @@ type tagRow struct {
 
 // tagsView lists the tags of a repository; Enter opens the release that names a tag, else the diff of its commit.
 type tagsView struct {
-	url          string
+	url          protocol.RepoID
 	name         string
 	repoDir      string
 	tags         []tagRow
@@ -62,7 +62,7 @@ func (v *tagsView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	v.selectName = loc.Param("tag")
 	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.url, v.name, v.repoDir, isWorkspace = localRepo(ws, state, loc.Param("url"))
+	v.url, v.name, v.repoDir, isWorkspace = localRepo(ws, state, loc.RepoParam("url"))
 	repoDir, repoURL := v.repoDir, v.url
 	if isWorkspace {
 		repoURL = ws.RepoURL

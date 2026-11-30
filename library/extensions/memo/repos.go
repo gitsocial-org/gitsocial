@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -51,19 +53,19 @@ func TierPriority(t Tier) int {
 
 // LocalRepoURL returns the cache.repo_url representation of a local bare repo.
 // Format: `local:<absolute-path>`.
-func LocalRepoURL(path string) string {
+func LocalRepoURL(path string) protocol.RepoID {
 	if path == "" {
 		return ""
 	}
-	return "local:" + path
+	return protocol.RepoID("local:" + path)
 }
 
 // PathFromLocalURL extracts the bare-repo path from a `local:<path>` URL.
-func PathFromLocalURL(repoURL string) string {
-	if !strings.HasPrefix(repoURL, "local:") {
+func PathFromLocalURL(local string) string {
+	if !strings.HasPrefix(local, "local:") {
 		return ""
 	}
-	return strings.TrimPrefix(repoURL, "local:")
+	return strings.TrimPrefix(local, "local:")
 }
 
 // DefaultSessionDir returns the default parent directory for per-session bare repos.
@@ -111,13 +113,13 @@ func EnsureSessionRepo(ws gitmsg.Workspace, sessionID string) (string, string, e
 		return "", "", err
 	}
 	if fresh && ws.RepoURL != "" {
-		_, _ = git.ExecGit(repoDir, []string{"config", "memo.workspace-url", ws.RepoURL})
+		_, _ = git.ExecGit(repoDir, []string{"config", "memo.workspace-url", string(ws.RepoURL)})
 	}
 	return repoDir, sessionID, nil
 }
 
-// SessionWorkspaceURL returns the workspace URL recorded on the session bare repo at creation time, or "" when none is read.
-func SessionWorkspaceURL(repoDir string) string {
+// SessionWorkspaceURL returns the identity of the workspace recorded on the session bare repo at creation time, or "" when none is read.
+func SessionWorkspaceURL(repoDir string) protocol.RepoID {
 	if repoDir == "" {
 		return ""
 	}
@@ -125,7 +127,7 @@ func SessionWorkspaceURL(repoDir string) string {
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(out.Stdout)
+	return protocol.RepoID(strings.TrimSpace(out.Stdout))
 }
 
 // ResolveSessionID returns the active session id using the documented priority:
@@ -138,7 +140,7 @@ func ResolveSessionID(ws gitmsg.Workspace) string {
 }
 
 // ResolveTierTarget returns the repository path, the cache identity and the branch of a write at tier: those of ws for the project tier, else the bare repository of the personal or session tier, made when it is missing.
-func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoDir, repoURL, branch string, err error) {
+func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoDir string, repoURL protocol.RepoID, branch string, err error) {
 	switch tier {
 	case TierProject, "":
 		return ws.Dir, ws.RepoURL, MemoBranch, nil
@@ -167,15 +169,15 @@ func ResolveTierTarget(ws gitmsg.Workspace, tier Tier) (repoDir, repoURL, branch
 // personal by matching the configured personal repo; project by matching
 // the workspace URL; inherited by membership in the supplied URL set;
 // everything else is external.
-func TierForRepoURL(ws gitmsg.Workspace, repoURL string, inheritedURLs []string) Tier {
+func TierForRepoURL(ws gitmsg.Workspace, repoURL protocol.RepoID, inheritedURLs []protocol.RepoID) Tier {
 	if repoURL == "" {
 		return TierProject
 	}
 	if ws.RepoURL != "" && repoURL == ws.RepoURL {
 		return TierProject
 	}
-	if strings.HasPrefix(repoURL, "local:") {
-		path := PathFromLocalURL(repoURL)
+	if strings.HasPrefix(string(repoURL), "local:") {
+		path := PathFromLocalURL(string(repoURL))
 		if dir, err := SessionDir(); err == nil && samePath(filepath.Dir(path), dir) {
 			return TierSession
 		}
@@ -193,8 +195,8 @@ func TierForRepoURL(ws gitmsg.Workspace, repoURL string, inheritedURLs []string)
 }
 
 // AllTierRepoURLs returns the repo_url of each initialized tier in priority order: workspace, personal, then each session of the workspace.
-func AllTierRepoURLs(ws gitmsg.Workspace) []string {
-	urls := make([]string, 0, 4)
+func AllTierRepoURLs(ws gitmsg.Workspace) []protocol.RepoID {
+	urls := make([]protocol.RepoID, 0, 4)
 	if ws.RepoURL != "" {
 		urls = append(urls, ws.RepoURL)
 	}

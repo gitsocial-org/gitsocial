@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
@@ -22,7 +24,7 @@ func activityWorkspace(t *testing.T) (string, string, string) {
 	t.Helper()
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", filepath.Join(t.TempDir(), "personal"))
 	workdir := initWorkspace(t)
-	return workdir, gitmsg.ReadWorkspace(workdir).RepoURL, gitmsg.ReadWorkspace(workdir).Email
+	return workdir, string(gitmsg.ReadWorkspace(workdir).RepoURL), gitmsg.ReadWorkspace(workdir).Email
 }
 
 // activityCommit builds a commit of a repository by the given author at the given second after activityBase.
@@ -32,7 +34,7 @@ func activityCommit(repoURL, hash, branch, email string, second int, subject, he
 		message += "\n\nGitMsg: " + header + "; v=\"0.1.0\""
 	}
 	return cache.Commit{
-		Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: email, AuthorEmail: email,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: email, AuthorEmail: email,
 		Message: message, Timestamp: activityBase.Add(time.Duration(second) * time.Second),
 	}
 }
@@ -48,7 +50,7 @@ func insertActivity(t *testing.T, commits ...cache.Commit) {
 // setAll sets a repository to the level all with a set time at the given second after activityBase.
 func setAll(t *testing.T, repoURL string, second int) {
 	t.Helper()
-	if err := settings.WriteNotificationLevel(repoURL, settings.LevelAll, activityBase.Add(time.Duration(second)*time.Second)); err != nil {
+	if err := settings.WriteNotificationLevel(protocol.RepoID(repoURL), settings.LevelAll, activityBase.Add(time.Duration(second)*time.Second)); err != nil {
 		t.Fatalf("WriteNotificationLevel() error = %v", err)
 	}
 }
@@ -81,7 +83,7 @@ func TestLevel_defaultAddsNothing(t *testing.T) {
 		activityCommit(other, "ac0000000003", "gitmsg/social", "b@example.com", 20, "A comment", ""),
 	)
 	if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: "ac0000000003", Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: "ac0000000001", OriginalBranch: "gitmsg/social"}); err != nil {
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(workspaceURL), Valid: true}, OriginalHash: "ac0000000001", OriginalBranch: "gitmsg/social"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	setAll(t, "https://github.com/activity/unrelated", -10)
@@ -101,7 +103,7 @@ func TestLevel_allGivesTimelineRows(t *testing.T) {
 		activityCommit(workspaceURL, "ac0000000004", "gitmsg/social", "c@example.com", 30, "Hello", ""),
 	)
 	setAll(t, workspaceURL, -10)
-	timeline, err := getTimeline(gitmsg.Workspace{RepoURL: workspaceURL}, nil, workspaceURL, 50, "")
+	timeline, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(workspaceURL)}, nil, protocol.RepoID(workspaceURL), 50, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}
@@ -115,7 +117,7 @@ func TestLevel_allGivesTimelineRows(t *testing.T) {
 	}
 	items, _ := (&notificationProvider{}).GetNotifications(gitmsg.ReadWorkspace(workdir), notifications.Filter{})
 	for _, n := range items {
-		if post := n.Item.(Notification).Item; n.Hash == "ac0000000002" && (post.Action != "closed" || n.Source != "social" || n.RepoURL != workspaceURL) {
+		if post := n.Item.(Notification).Item; n.Hash == "ac0000000002" && (post.Action != "closed" || n.Source != "social" || n.RepoURL != protocol.RepoID(workspaceURL)) {
 			t.Errorf("close event = action %q, source %q, repository %q, want the action of the timeline row", post.Action, n.Source, n.RepoURL)
 		}
 	}
@@ -195,7 +197,7 @@ func TestLevel_assignAfterReadGivesEvent(t *testing.T) {
 	workdir, workspaceURL, _ := activityWorkspace(t)
 	insertActivity(t, activityCommit(workspaceURL, "ac0000000001", "gitmsg/pm", "b@example.com", 0, "Fix the build", `ext="pm"; type="issue"; state="open"`))
 	setAll(t, workspaceURL, -10)
-	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, workspaceURL, "ac0000000001"); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(workspaceURL), "ac0000000001"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if activity, _ := activityHashes(t, workdir, true); len(activity) != 0 {

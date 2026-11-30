@@ -207,7 +207,7 @@ func TestBackfillReposListsWorkspaceThenForks(t *testing.T) {
 	if repos[0] != gitmsg.ReadWorkspace(workdir).RepoURL {
 		t.Errorf("backfillRepos[0] = %q, want the workspace URL %q", repos[0], gitmsg.ReadWorkspace(workdir).RepoURL)
 	}
-	found := map[string]bool{repos[1]: true, repos[2]: true}
+	found := map[string]bool{string(repos[1]): true, string(repos[2]): true}
 	for _, fork := range []string{"https://example.com/a/fork", "https://example.com/b/fork"} {
 		if !found[fork] {
 			t.Errorf("backfillRepos = %v, missing registered fork %q", repos, fork)
@@ -272,7 +272,7 @@ func TestFetch_everyExtensionIngests(t *testing.T) {
 
 	workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	for _, item := range items {
-		if n := rowCountForRepo(t, item.table, workspaceURL, hashes[item.ext]); n != 1 {
+		if n := rowCountForRepo(t, item.table, string(workspaceURL), hashes[item.ext]); n != 1 {
 			t.Errorf("Fetch wrote %d %s rows for the workspace %s item, want 1", n, item.table, item.ext)
 		}
 	}
@@ -328,7 +328,7 @@ func TestFetch_forkThatTheFetchBrings(t *testing.T) {
 	if _, err := git.ExecGit(bob, []string{"push", "origin", "feature"}); err != nil {
 		t.Fatalf("push feature: %v", err)
 	}
-	if created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", review.CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"}); !created.Success {
+	if created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", review.CreatePROptions{Base: string(upstreamURL + "#branch:main"), Head: "feature"}); !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 	if _, err := git.ExecGit(bob, []string{"push", "origin", "gitmsg/review"}); err != nil {

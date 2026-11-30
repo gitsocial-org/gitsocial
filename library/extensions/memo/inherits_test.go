@@ -25,17 +25,17 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 		}
 	}
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
 		t.Fatalf("Push() error = %v", err)
 	}
 
-	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("RemoveInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("IsInherited = true for a tombstone")
 	}
 	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
@@ -45,13 +45,13 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 		t.Fatalf("FetchStateRefs() error = %v", err)
 	}
 
-	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("IsInherited = true after push and fetch")
 	}
 	if listed := ListInherits(gitmsg.ReadWorkspace(dir)); len(listed) != 0 {
 		t.Errorf("ListInherits() = %v, want none", listed)
 	}
-	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || r.Data {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || r.Data {
 		t.Errorf("second RemoveInherit: success=%v data=%v, want success=true data=false", r.Success, r.Data)
 	}
 }
@@ -61,17 +61,17 @@ func TestAddInherit_afterRemoval(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 	url := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), url); !r.Success {
+	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("RemoveInherit: %s", r.Error.Message)
 	}
 
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !r.Success || !r.Data {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("second AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("IsInherited = false after a second add")
 	}
 	parent, err := git.GetCommitMessage(dir, inheritRefPath(url)+"^")
@@ -226,7 +226,7 @@ func TestListInherits_oneTimeForEachIdentity(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 	for _, address := range []string{"https://user:tok@example.invalid/m/r", "https://example.invalid/m/r.git"} {
-		if _, err := gitmsg.AddStateRef(dir, inheritRefPath(address), address+"\n"); err != nil {
+		if _, err := gitmsg.AddStateRef(dir, inheritRefPath(protocol.RepoID(address)), address+"\n"); err != nil {
 			t.Fatalf("write the inherit ref: %v", err)
 		}
 	}

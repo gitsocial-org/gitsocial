@@ -463,7 +463,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+workspaceURL, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+workspaceURL), nil)
 		if !result.Success {
 			t.Fatalf("GetPosts(repository:URL) failed: %s", result.Error.Message)
 		}
@@ -505,7 +505,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+wsURL+"@"+branch, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+wsURL+"@"+protocol.RepoID(branch)), nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -619,11 +619,11 @@ func TestGetPostsIntegration(t *testing.T) {
 		}})
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: workspaceURL, Hash: commentHash, Branch: branch, Type: "comment",
-			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: rootHash, OriginalBranch: branch,
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: workspaceURL != ""}, OriginalHash: rootHash, OriginalBranch: branch,
 			ReplyToRepoURL: workspaceURL, ReplyToHash: rootHash, ReplyToBranch: branch,
 		})
 
-		rootRef := workspaceURL + "#commit:" + rootHash + "@" + branch
+		rootRef := string(workspaceURL) + "#commit:" + rootHash + "@" + branch
 		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+rootRef, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
@@ -666,11 +666,11 @@ func TestGetPostsIntegration(t *testing.T) {
 
 		// Insert external post
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "aabb11224455", RepoURL: externalRepo, Branch: "main",
+			Hash: "aabb11224455", RepoURL: protocol.RepoID(externalRepo), Branch: "main",
 			AuthorName: "External", AuthorEmail: "ext@t.com",
 			Message: "External post", Timestamp: time.Now(),
 		}})
-		_ = InsertSocialItem(SocialItem{RepoURL: externalRepo, Hash: "aabb11224455", Branch: "main", Type: "post"})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(externalRepo), Hash: "aabb11224455", Branch: "main", Type: "post"})
 
 		// Create workspace post
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Local timeline post", nil)
@@ -686,7 +686,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			if p.Repository == workspaceURL {
 				hasLocal = true
 			}
-			if p.Repository == externalRepo {
+			if p.Repository == protocol.RepoID(externalRepo) {
 				hasExternal = true
 			}
 		}
@@ -707,11 +707,11 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		// Insert a post for the external repo
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "lspd12345678", RepoURL: externalRepo, Branch: "main",
+			Hash: "lspd12345678", RepoURL: protocol.RepoID(externalRepo), Branch: "main",
 			AuthorName: "Ext", AuthorEmail: "ext@t.com",
 			Message: "List post", Timestamp: time.Now(),
 		}})
-		_ = InsertSocialItem(SocialItem{RepoURL: externalRepo, Hash: "lspd12345678", Branch: "main", Type: "post"})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(externalRepo), Hash: "lspd12345678", Branch: "main", Type: "post"})
 		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:lspd-list", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
@@ -733,7 +733,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
 		// Build a ref WITHOUT branch -> triggers branch="" -> defaulting to "main" in getThreadPosts
-		refNoBranch := parsed.Repository + "#commit:" + parsed.Value
+		refNoBranch := string(parsed.Repository) + "#commit:" + parsed.Value
 		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+refNoBranch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
@@ -801,7 +801,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Query by the workspace URL as a repository scope (not "my" or "workspace")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+wsURL+"@"+branch, nil)
+		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+wsURL+"@"+protocol.RepoID(branch)), nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -993,7 +993,7 @@ func TestCommentOps(t *testing.T) {
 		}})
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: wsURL, Hash: commentHash, Branch: branch, Type: "comment",
-			OriginalRepoURL: cache.ToNullString("https://github.com/ghost/repo"),
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: "https://github.com/ghost/repo", Valid: true},
 			OriginalHash:    "aabbccddeeff",
 			OriginalBranch:  "main",
 		})
@@ -1031,7 +1031,7 @@ func TestCommentOps(t *testing.T) {
 		}})
 		_ = InsertSocialItem(SocialItem{
 			RepoURL: wsURL, Hash: nestedHash, Branch: branch, Type: "comment",
-			OriginalRepoURL: cache.ToNullString(wsURL),
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: wsURL, Valid: wsURL != ""},
 			OriginalHash:    rootHash,
 			OriginalBranch:  branch,
 		})
@@ -1055,13 +1055,13 @@ func TestCommentOps(t *testing.T) {
 		extRepo := "https://github.com/remote/post/" + suffix
 		extHash := fmt.Sprintf("aad01122%s", suffix[:4])
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: extHash, RepoURL: extRepo, Branch: "main",
+			Hash: extHash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Remote", AuthorEmail: "remote@t.com",
 			Message: "Remote post content", Timestamp: time.Now(),
 		}})
-		_ = InsertSocialItem(SocialItem{RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "post"})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(extRepo), Hash: extHash, Branch: "main", Type: "post"})
 		_ = syncWorkspace(workdir)
-		postRef := protocol.CreateRef(protocol.RefTypeCommit, extHash, extRepo, "main")
+		postRef := protocol.CreateRef(protocol.RefTypeCommit, extHash, protocol.RepoID(extRepo), "main")
 		result := CreateComment(gitmsg.ReadWorkspace(workdir), postRef, "Comment on remote", nil)
 		if !result.Success {
 			t.Fatalf("error: %s: %v", result.Error.Code, result.Error.Details)
@@ -1821,7 +1821,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Repos scope test", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: "repos:" + wsURL})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: string("repos:" + wsURL)})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1971,11 +1971,11 @@ func TestSearchIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		extRepo := "https://github.com/search-ext/repo"
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "srch12345678", RepoURL: extRepo, Branch: "main",
+			Hash: "srch12345678", RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Search", AuthorEmail: "s@t.com",
 			Message: "Searchable external content", Timestamp: time.Now(),
 		}})
-		_ = InsertSocialItem(SocialItem{RepoURL: extRepo, Hash: "srch12345678", Branch: "main", Type: "post"})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(extRepo), Hash: "srch12345678", Branch: "main", Type: "post"})
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "Searchable external",
 			Scope: "repository:" + extRepo,
@@ -2174,7 +2174,7 @@ func TestStatusAndRepositories(t *testing.T) {
 		}
 		found := false
 		for _, r := range result.Data {
-			if r.URL == externalRepo && len(r.FetchedRanges) > 0 {
+			if r.URL == protocol.RepoID(externalRepo) && len(r.FetchedRanges) > 0 {
 				found = true
 				if r.FetchedRanges[0].Start != "2026-01-01" {
 					t.Errorf("Start = %q", r.FetchedRanges[0].Start)
@@ -2220,7 +2220,7 @@ func TestStatusAndRepositories(t *testing.T) {
 		// Create a separate workspace that has us in a list
 		remoteDir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(remoteDir), "follows-us", "Follows Us")
-		AddRepositoryToList(gitmsg.ReadWorkspace(remoteDir), "follows-us", workspaceURL, "main", false)
+		AddRepositoryToList(gitmsg.ReadWorkspace(remoteDir), "follows-us", string(workspaceURL), "main", false)
 
 		remoteURL := gitmsg.ReadWorkspace(remoteDir).RepoURL
 		// Call checkIfRepoFollowsWorkspace with the remote workspace as storage
@@ -2445,7 +2445,7 @@ func TestVersionAndResolve(t *testing.T) {
 
 		// Parse the original post ref to get repo, hash, branch
 		parsed := parseRefForTest(post.Data.ID)
-		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: parsed.repo, Hash: parsed.hash})
+		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: protocol.RepoID(parsed.repo), Hash: parsed.hash})
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
@@ -2475,7 +2475,7 @@ func TestVersionAndResolve(t *testing.T) {
 
 		// Resolve using the EDIT hash - should resolve to canonical
 		editParsed := parseRefForTest(edit.Data.ID)
-		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: editParsed.repo, Hash: editParsed.hash})
+		canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: protocol.RepoID(editParsed.repo), Hash: editParsed.hash})
 		if err != nil {
 			t.Fatalf("ResolveToCanonical() error = %v", err)
 		}
@@ -2510,7 +2510,7 @@ func TestVersionAndResolve(t *testing.T) {
 		_ = syncWorkspace(workdir)
 
 		parsed := parseRefForTest(post.Data.ID)
-		posts, err := GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: parsed.repo, Hash: parsed.hash})
+		posts, err := GetEditHistoryPosts(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: protocol.RepoID(parsed.repo), Hash: parsed.hash})
 		if err != nil {
 			t.Fatalf("GetEditHistoryPosts() error = %v", err)
 		}
@@ -2561,7 +2561,7 @@ func TestVersionAndResolve(t *testing.T) {
 		extRepo := "https://github.com/ext/cached"
 		msg := "Cached post\n\n" + `GitMsg: ext="social"; type="post"; v="0.1.0"`
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "ccfb12345678", RepoURL: extRepo, Branch: "main",
+			Hash: "ccfb12345678", RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Ext", AuthorEmail: "ext@t.com",
 			Message: msg, Timestamp: time.Now(),
 		}})
@@ -2586,7 +2586,7 @@ func parseRefForTest(ref string) parsedRefResult {
 	if branch == "" {
 		branch = "main"
 	}
-	return parsedRefResult{repo: p.Repository, hash: p.Value, branch: branch}
+	return parsedRefResult{repo: string(p.Repository), hash: p.Value, branch: branch}
 }
 
 func TestNotificationIntegration(t *testing.T) {
@@ -2737,13 +2737,13 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		extRepo, extHash := setupExternalInteraction(t, workdir, "comment")
-		_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, extRepo, extHash)
+		_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(extRepo), extHash)
 		notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{UnreadOnly: true})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range notifs {
-			if n.ActorRepo == extRepo && n.Type == notificationTypeComment {
+			if n.ActorRepo == protocol.RepoID(extRepo) && n.Type == notificationTypeComment {
 				t.Error("marked-as-read notification should not appear with UnreadOnly")
 			}
 		}
@@ -2764,13 +2764,13 @@ func TestNotificationIntegration(t *testing.T) {
 			extRepo := fmt.Sprintf("https://github.com/ext%d/repo", i)
 			hash := fmt.Sprintf("ext_lim_%02d", i)
 			_ = cache.InsertCommits([]cache.Commit{{
-				Hash: hash, RepoURL: extRepo, Branch: "main",
+				Hash: hash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 				AuthorName: fmt.Sprintf("User %d", i), AuthorEmail: fmt.Sprintf("u%d@test.com", i),
 				Message: "comment", Timestamp: time.Now().Add(time.Duration(-i) * time.Minute),
 			}})
 			_ = InsertSocialItem(SocialItem{
-				RepoURL: extRepo, Hash: hash, Branch: "main", Type: "comment",
-				OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
+				RepoURL: protocol.RepoID(extRepo), Hash: hash, Branch: "main", Type: "comment",
+				OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: true},
 				OriginalHash:    parsed.Value,
 				OriginalBranch:  branch,
 			})
@@ -2788,9 +2788,9 @@ func TestNotificationIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		followerRepo := "https://github.com/follower/repo"
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "following", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: protocol.RepoID(followerRepo), Hash: ""}, "following", time.Now())
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "fol_commit01", RepoURL: followerRepo, Branch: "main",
+			Hash: "fol_commit01", RepoURL: protocol.RepoID(followerRepo), Branch: "main",
 			AuthorName: "Follower", AuthorEmail: "follower@test.com",
 			Message: "a post", Timestamp: time.Now(),
 		}})
@@ -2802,7 +2802,7 @@ func TestNotificationIntegration(t *testing.T) {
 		for _, n := range notifs {
 			if n.Type == NotificationTypeFollow {
 				hasFollow = true
-				if n.ActorRepo != followerRepo {
+				if n.ActorRepo != protocol.RepoID(followerRepo) {
 					t.Errorf("ActorRepo = %q", n.ActorRepo)
 				}
 			}
@@ -2879,13 +2879,13 @@ func TestNotificationIntegration(t *testing.T) {
 		extRepo := "https://github.com/external/prov/" + suffix
 		extHash := fmt.Sprintf("aaff0011%s", suffix[:4])
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: extHash, RepoURL: extRepo, Branch: "main",
+			Hash: extHash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "External User", AuthorEmail: "ext@test.com",
 			Message: "comment content", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{
-			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
-			OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
+			RepoURL: protocol.RepoID(extRepo), Hash: extHash, Branch: "main", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: true},
 			OriginalHash:    parsed.Value,
 			OriginalBranch:  branch,
 		})
@@ -2955,7 +2955,7 @@ func TestNotificationIntegration(t *testing.T) {
 		setupExternalInteraction(t, workdir, "comment")
 		// Setup follower, named per run: the read marker below outlives one run of the test
 		followerRepo := fmt.Sprintf("https://github.com/fol/markall%06d", atomic.AddInt64(&extInteractionCounter, 1))
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "list1", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: protocol.RepoID(followerRepo), Hash: ""}, "list1", time.Now())
 		// Verify both are unread
 		countBefore, _ := unreadOf(&notificationProvider{}, workdir)
 		if countBefore < 2 {
@@ -2975,7 +2975,7 @@ func TestNotificationIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		setupExternalInteraction(t, workdir, "comment")
 		followerRepo := "https://github.com/fol/markallun"
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: followerRepo, Hash: ""}, "list1", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: protocol.RepoID(followerRepo), Hash: ""}, "list1", time.Now())
 		_ = notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir))
 		// Now unread all
 		if err := notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)); err != nil {
@@ -3004,13 +3004,13 @@ func TestNotificationIntegration(t *testing.T) {
 			extRepo := fmt.Sprintf("https://github.com/trunc%d/repo", i)
 			hash := fmt.Sprintf("trn_%08d", i)
 			_ = cache.InsertCommits([]cache.Commit{{
-				Hash: hash, RepoURL: extRepo, Branch: "main",
+				Hash: hash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 				AuthorName: fmt.Sprintf("User %d", i), AuthorEmail: fmt.Sprintf("u%d@t.com", i),
 				Message: "comment", Timestamp: time.Now().Add(time.Duration(-i) * time.Minute),
 			}})
 			_ = InsertSocialItem(SocialItem{
-				RepoURL: extRepo, Hash: hash, Branch: "main", Type: "comment",
-				OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
+				RepoURL: protocol.RepoID(extRepo), Hash: hash, Branch: "main", Type: "comment",
+				OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: true},
 				OriginalHash:    parsed.Value,
 				OriginalBranch:  branch,
 			})
@@ -3086,13 +3086,13 @@ func TestNotificationIntegration(t *testing.T) {
 		extRepo := "https://github.com/ext/unread/" + suffix
 		extHash := fmt.Sprintf("aae01122%s", suffix[:4])
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: extHash, RepoURL: extRepo, Branch: "main",
+			Hash: extHash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Ext", AuthorEmail: "ext@t.com",
 			Message: "comment", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{
-			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
-			OriginalRepoURL: cache.ToNullString(wsURL),
+			RepoURL: protocol.RepoID(extRepo), Hash: extHash, Branch: "main", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: wsURL, Valid: wsURL != ""},
 			OriginalHash:    postHash,
 			OriginalBranch:  branch,
 		})
@@ -3120,18 +3120,18 @@ func TestNotificationIntegration(t *testing.T) {
 		extRepo := "https://github.com/ext/markread/" + suffix
 		extHash := fmt.Sprintf("aaf01122%s", suffix[:4])
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: extHash, RepoURL: extRepo, Branch: "main",
+			Hash: extHash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Ext", AuthorEmail: "ext@t.com",
 			Message: "comment", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{
-			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
-			OriginalRepoURL: cache.ToNullString(wsURL),
+			RepoURL: protocol.RepoID(extRepo), Hash: extHash, Branch: "main", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: wsURL, Valid: wsURL != ""},
 			OriginalHash:    postHash,
 			OriginalBranch:  branch,
 		})
 		// Also add a follower
-		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: extRepo, Hash: ""}, "", time.Now())
+		_ = insertFollower(gitmsg.ReadWorkspace(workdir), protocol.CommitKey{RepoURL: protocol.RepoID(extRepo), Hash: ""}, "", time.Now())
 
 		if err := notifications.MarkAllAsRead(gitmsg.ReadWorkspace(workdir)); err != nil {
 			t.Fatalf("markAllAsRead error: %v", err)
@@ -3154,13 +3154,13 @@ func TestNotificationIntegration(t *testing.T) {
 		extRepo := "https://github.com/ext/markunread/" + suffix
 		extHash := fmt.Sprintf("aaf02233%s", suffix[:4])
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: extHash, RepoURL: extRepo, Branch: "main",
+			Hash: extHash, RepoURL: protocol.RepoID(extRepo), Branch: "main",
 			AuthorName: "Ext", AuthorEmail: "ext@t.com",
 			Message: "comment", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{
-			RepoURL: extRepo, Hash: extHash, Branch: "main", Type: "comment",
-			OriginalRepoURL: cache.ToNullString(wsURL),
+			RepoURL: protocol.RepoID(extRepo), Hash: extHash, Branch: "main", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: wsURL, Valid: wsURL != ""},
 			OriginalHash:    postHash,
 			OriginalBranch:  branch,
 		})
@@ -3260,19 +3260,19 @@ func TestRelatedRepos(t *testing.T) {
 		// Insert items from both repos with shared author
 		for _, r := range []string{target, related} {
 			_ = cache.InsertCommits([]cache.Commit{{
-				Hash: "sh_" + r[len(r)-6:], RepoURL: r, Branch: "main",
+				Hash: "sh_" + r[len(r)-6:], RepoURL: protocol.RepoID(r), Branch: "main",
 				AuthorName: "Shared Author", AuthorEmail: "shared@test.com",
 				Message: "content", Timestamp: time.Now(),
 			}})
-			_ = InsertSocialItem(SocialItem{RepoURL: r, Hash: "sh_" + r[len(r)-6:], Branch: "main", Type: "post"})
+			_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(r), Hash: "sh_" + r[len(r)-6:], Branch: "main", Type: "post"})
 		}
-		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), target)
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), protocol.RepoID(target))
 		if !result.Success {
 			t.Fatal(result.Error.Message)
 		}
 		found := false
 		for _, r := range result.Data {
-			if r.URL == related {
+			if r.URL == protocol.RepoID(related) {
 				found = true
 				if len(r.Relationships.SharedAuthors) == 0 {
 					t.Error("expected shared authors")
@@ -3302,11 +3302,11 @@ func TestRelatedRepos(t *testing.T) {
 		}
 		otherRepo := "https://github.com/other/authortest"
 		_ = cache.InsertCommits([]cache.Commit{{
-			Hash: "aa1122334455", RepoURL: otherRepo, Branch: branch,
+			Hash: "aa1122334455", RepoURL: protocol.RepoID(otherRepo), Branch: branch,
 			AuthorName: "Same Author", AuthorEmail: authorEmail,
 			Message: "shared author post", Timestamp: time.Now(),
 		}})
-		_ = InsertSocialItem(SocialItem{RepoURL: otherRepo, Hash: "aa1122334455", Branch: branch, Type: "post"})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(otherRepo), Hash: "aa1122334455", Branch: branch, Type: "post"})
 
 		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), workspaceURL)
 		if !result.Success {
@@ -3314,7 +3314,7 @@ func TestRelatedRepos(t *testing.T) {
 		}
 		found := false
 		for _, r := range result.Data {
-			if r.URL == otherRepo {
+			if r.URL == protocol.RepoID(otherRepo) {
 				found = true
 				if len(r.Relationships.SharedAuthors) == 0 {
 					t.Error("expected shared authors")
@@ -3343,7 +3343,7 @@ func TestRelatedRepos(t *testing.T) {
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list1", repo2, "main", false)
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "eq-list2", repo1, "main", false)
 		_ = syncWorkspace(workdir)
-		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), targetURL)
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), protocol.RepoID(targetURL))
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -3376,13 +3376,13 @@ func setupExternalInteraction(t *testing.T, workdir, interactionType string) (ex
 	externalRepo = "https://github.com/external/" + interactionType + "/" + suffix
 	externalHash = "eeeeee" + suffix // 12 characters, as each hash in the cache
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: externalHash, RepoURL: externalRepo, Branch: "main",
+		Hash: externalHash, RepoURL: protocol.RepoID(externalRepo), Branch: "main",
 		AuthorName: "External User", AuthorEmail: "ext@test.com",
 		Message: "interaction content", Timestamp: time.Now(),
 	}})
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: externalRepo, Hash: externalHash, Branch: "main", Type: interactionType,
-		OriginalRepoURL: sql.NullString{String: workspaceURL, Valid: true},
+		RepoURL: protocol.RepoID(externalRepo), Hash: externalHash, Branch: "main", Type: interactionType,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: true},
 		OriginalHash:    parsed.Value,
 		OriginalBranch:  branch,
 	})
@@ -3444,11 +3444,11 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 		Message: content, Timestamp: time.Now(),
 	}}
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "aaa012345678", RepoURL: repoURL, Branch: branch,
+		Hash: "aaa012345678", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
-	processWorkspaceBatch(commits, repoURL, branch)
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT type, COALESCE(original_hash, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
@@ -3478,11 +3478,11 @@ func TestProcessWorkspaceBatch_nonSocial(t *testing.T) {
 		Message: "plain commit", Timestamp: time.Now(),
 	}}
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "pwc_plain123", RepoURL: repoURL, Branch: "main",
+		Hash: "pwc_plain123", RepoURL: protocol.RepoID(repoURL), Branch: "main",
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: "plain commit", Timestamp: time.Now(),
 	}})
-	processWorkspaceBatch(commits, repoURL, "main")
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), "main")
 	// Non-social commits try to upgrade virtual items (noop if none)
 }
 
@@ -3508,11 +3508,11 @@ func TestProcessWorkspaceBatch_withVirtualRef(t *testing.T) {
 		Message: content, Timestamp: time.Now(),
 	}}
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "bbb012345678", RepoURL: repoURL, Branch: branch,
+		Hash: "bbb012345678", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
-	processWorkspaceBatch(commits, repoURL, branch)
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), branch)
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var c int
 		err := db.QueryRow(`SELECT COUNT(*) FROM core_commits WHERE hash = ? AND is_virtual = 1`, "aabb00112233").Scan(&c)
@@ -3564,7 +3564,7 @@ func TestFetchIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		cacheDir := t.TempDir()
 		called := false
-		extra := func(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+		extra := func(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 			called = true
 		}
 		_, result := Fetch(gitmsg.ReadWorkspace(workdir), cacheDir, &FetchOptions{
@@ -3736,7 +3736,7 @@ func TestUpgradeVirtualItem_withVirtualCommit(t *testing.T) {
 	branch := "gitmsg/social"
 	// Insert virtual commit
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Virtual", AuthorEmail: "v@t.com",
 		Message: "virtual", Timestamp: time.Now(),
 	}})
@@ -3747,10 +3747,10 @@ func TestUpgradeVirtualItem_withVirtualCommit(t *testing.T) {
 
 	// The fetch of the real commit takes the row over, as every fetch path does before the processor runs.
 	real := git.Commit{Hash: hash, Author: "Real Author", Email: "real@t.com", Message: "real content", Timestamp: time.Now()}
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: real.Author, AuthorEmail: real.Email, Message: real.Message, Timestamp: real.Timestamp}}); err != nil {
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: real.Author, AuthorEmail: real.Email, Message: real.Message, Timestamp: real.Timestamp}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	upgradeVirtualItem(real, repoURL, branch)
+	upgradeVirtualItem(real, protocol.RepoID(repoURL), branch)
 
 	var isVirtual int
 	var message string
@@ -3780,7 +3780,7 @@ func TestProcessWorkspaceBatch_nonSocialCommit(t *testing.T) {
 	branch := "main"
 	// Insert a virtual commit first
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "aabb11335577", RepoURL: repoURL, Branch: branch,
+		Hash: "aabb11335577", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "V", AuthorEmail: "v@t.com",
 		Message: "virtual", Timestamp: time.Now(),
 	}})
@@ -3796,10 +3796,10 @@ func TestProcessWorkspaceBatch_nonSocialCommit(t *testing.T) {
 		Message:   "just a regular commit with no gitmsg header",
 		Timestamp: time.Now(),
 	}}
-	if err := cache.InsertCommits([]cache.Commit{{Hash: commits[0].Hash, RepoURL: repoURL, Branch: branch, AuthorName: commits[0].Author, AuthorEmail: commits[0].Email, Message: commits[0].Message, Timestamp: commits[0].Timestamp}}); err != nil {
+	if err := cache.InsertCommits([]cache.Commit{{Hash: commits[0].Hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: commits[0].Author, AuthorEmail: commits[0].Email, Message: commits[0].Message, Timestamp: commits[0].Timestamp}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	processWorkspaceBatch(commits, repoURL, branch)
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), branch)
 	// Verify virtual flag cleared
 	isVirtual, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var v int
@@ -3824,7 +3824,7 @@ func TestProcessWorkspaceBatch_originalNoBranch(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Comment", header, nil)
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "onb_112233445", RepoURL: repoURL, Branch: branch,
+		Hash: "onb_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
@@ -3832,7 +3832,7 @@ func TestProcessWorkspaceBatch_originalNoBranch(t *testing.T) {
 		Hash: "onb_112233445", Author: "Test", Email: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}}
-	processWorkspaceBatch(commits, repoURL, branch)
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), branch)
 	// Verify the social item was created with branch defaulted to current branch
 	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
 		var value sql.NullString
@@ -3856,7 +3856,7 @@ func TestProcessWorkspaceBatch_replyToNoBranch(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Nested reply", header, nil)
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "rnb_112233445", RepoURL: repoURL, Branch: branch,
+		Hash: "rnb_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
@@ -3864,7 +3864,7 @@ func TestProcessWorkspaceBatch_replyToNoBranch(t *testing.T) {
 		Hash: "rnb_112233445", Author: "Test", Email: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}}
-	processWorkspaceBatch(commits, repoURL, branch)
+	processWorkspaceBatch(commits, protocol.RepoID(repoURL), branch)
 	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
 		var value sql.NullString
 		err := db.QueryRow(`SELECT reply_to_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
@@ -3888,13 +3888,13 @@ func TestProcessSocialCommit_originalNoBranch(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Fetched comment", header, nil)
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "pso_112233445", RepoURL: repoURL, Branch: branch,
+		Hash: "pso_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: "pso_112233445", Author: "Test", Email: "t@t.com", Message: content, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
 		var value sql.NullString
 		err := db.QueryRow(`SELECT original_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
@@ -3917,13 +3917,13 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Fetched reply", header, nil)
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "psr_112233445", RepoURL: repoURL, Branch: branch,
+		Hash: "psr_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: content, Timestamp: time.Now(),
 	}})
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: "psr_112233445", Author: "Test", Email: "t@t.com", Message: content, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 	stored, _ := cache.QueryLocked(func(db *sql.DB) (sql.NullString, error) {
 		var value sql.NullString
 		err := db.QueryRow(`SELECT reply_to_branch FROM social_items WHERE repo_url = ? AND hash = ?`,
@@ -3994,20 +3994,20 @@ func TestGetThread_withReplies(t *testing.T) {
 	childHash := "eee0dd223344"
 	now := time.Now()
 	_ = cache.InsertCommits([]cache.Commit{
-		{Hash: rootHash, RepoURL: repoURL, Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Root", Timestamp: now},
-		{Hash: childHash, RepoURL: repoURL, Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Reply", Timestamp: now.Add(time.Minute)},
+		{Hash: rootHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Root", Timestamp: now},
+		{Hash: childHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Reply", Timestamp: now.Add(time.Minute)},
 	})
-	_ = InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: rootHash, Branch: branch, Type: "post"})
+	_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: rootHash, Branch: branch, Type: "post"})
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: repoURL, Hash: childHash, Branch: branch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: childHash, Branch: branch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  repoURL,
+		ReplyToRepoURL:  protocol.RepoID(repoURL),
 		ReplyToHash:     rootHash,
 		ReplyToBranch:   branch,
 	})
-	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: rootHash})
+	items, err := getThread(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: rootHash})
 	if err != nil {
 		t.Fatalf("getThread error: %v", err)
 	}
@@ -4024,20 +4024,20 @@ func TestGetParentChain_withParent(t *testing.T) {
 	childHash := "eee0ee223344"
 	now := time.Now()
 	_ = cache.InsertCommits([]cache.Commit{
-		{Hash: parentHash, RepoURL: repoURL, Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Parent", Timestamp: now},
-		{Hash: childHash, RepoURL: repoURL, Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Child", Timestamp: now.Add(time.Minute)},
+		{Hash: parentHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Parent", Timestamp: now},
+		{Hash: childHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Child", Timestamp: now.Add(time.Minute)},
 	})
-	_ = InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: parentHash, Branch: branch, Type: "post"})
+	_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: parentHash, Branch: branch, Type: "post"})
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: repoURL, Hash: childHash, Branch: branch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: childHash, Branch: branch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    parentHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  repoURL,
+		ReplyToRepoURL:  protocol.RepoID(repoURL),
 		ReplyToHash:     parentHash,
 		ReplyToBranch:   branch,
 	})
-	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: childHash})
+	parents, err := getParentChain(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: childHash})
 	if err != nil {
 		t.Fatalf("getParentChain error: %v", err)
 	}
@@ -4054,11 +4054,11 @@ func TestGetEditHistory_noEdits(t *testing.T) {
 	hash := "eee0aa112233"
 	branch := "main"
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	items, err := getEditHistory(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+	items, err := getEditHistory(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4073,11 +4073,11 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 	hash := "eee0bb112233"
 	branch := "main"
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
 		Message: "Original", Timestamp: time.Now(),
 	}})
-	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4091,9 +4091,9 @@ func TestGetEditHistoryPosts_noEdits(t *testing.T) {
 func TestGetFollowerSet_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/follset"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f1/r", Hash: ""}, "", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f2/r", Hash: ""}, "", time.Now())
-	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: wsURL})
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: "https://github.com/f1/r", Hash: ""}, "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: "https://github.com/f2/r", Hash: ""}, "", time.Now())
+	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4105,9 +4105,9 @@ func TestGetFollowerSet_withData(t *testing.T) {
 func TestGetFollowers_withData(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/followers2"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f1/r2", Hash: ""}, "", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: "https://github.com/f2/r2", Hash: ""}, "", time.Now())
-	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: wsURL})
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: "https://github.com/f1/r2", Hash: ""}, "", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: "https://github.com/f2/r2", Hash: ""}, "", time.Now())
+	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)})
 	if err != nil {
 		t.Fatalf("error: %v", err)
 	}
@@ -4129,29 +4129,29 @@ func TestUpdateAncestorInteractions_nestedChain(t *testing.T) {
 	leafHash := "eee0ff334455"
 	now := time.Now()
 	_ = cache.InsertCommits([]cache.Commit{
-		{Hash: rootHash, RepoURL: repoURL, Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Root", Timestamp: now},
-		{Hash: midHash, RepoURL: repoURL, Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Mid", Timestamp: now.Add(time.Minute)},
-		{Hash: leafHash, RepoURL: repoURL, Branch: branch, AuthorName: "C", AuthorEmail: "c@t.com", Message: "Leaf", Timestamp: now.Add(2 * time.Minute)},
+		{Hash: rootHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Root", Timestamp: now},
+		{Hash: midHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Mid", Timestamp: now.Add(time.Minute)},
+		{Hash: leafHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "C", AuthorEmail: "c@t.com", Message: "Leaf", Timestamp: now.Add(2 * time.Minute)},
 	})
 	// Root post
-	_ = InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: rootHash, Branch: branch, Type: "post"})
+	_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: rootHash, Branch: branch, Type: "post"})
 	// Mid comment replying to root
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: repoURL, Hash: midHash, Branch: branch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: midHash, Branch: branch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  repoURL,
+		ReplyToRepoURL:  protocol.RepoID(repoURL),
 		ReplyToHash:     rootHash,
 		ReplyToBranch:   branch,
 	})
 	// Leaf comment replying to mid, original is root
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: repoURL, Hash: leafHash, Branch: branch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: leafHash, Branch: branch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    rootHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  repoURL,
+		ReplyToRepoURL:  protocol.RepoID(repoURL),
 		ReplyToHash:     midHash,
 		ReplyToBranch:   branch,
 	})
@@ -4175,16 +4175,16 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 	commentHash := "fff0ff223344"
 	now := time.Now()
 	_ = cache.InsertCommits([]cache.Commit{
-		{Hash: postHash, RepoURL: repoURL, Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Post", Timestamp: now},
-		{Hash: commentHash, RepoURL: repoURL, Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Comment", Timestamp: now.Add(time.Minute)},
+		{Hash: postHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "A", AuthorEmail: "a@t.com", Message: "Post", Timestamp: now},
+		{Hash: commentHash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "B", AuthorEmail: "b@t.com", Message: "Comment", Timestamp: now.Add(time.Minute)},
 	})
-	_ = InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: postHash, Branch: branch, Type: "post"})
+	_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: postHash, Branch: branch, Type: "post"})
 	_ = InsertSocialItem(SocialItem{
-		RepoURL: repoURL, Hash: commentHash, Branch: branch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: commentHash, Branch: branch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    postHash,
 		OriginalBranch:  branch,
-		ReplyToRepoURL:  repoURL,
+		ReplyToRepoURL:  protocol.RepoID(repoURL),
 		ReplyToHash:     postHash,
 		ReplyToBranch:   branch,
 	})
@@ -4201,7 +4201,7 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 		t.Fatalf("comment count before staling = %d, want 1", got)
 	}
 	// The comment leaves the branch (rebase); only the post stays live.
-	if _, err := cache.MarkCommitsStaleByRepo(repoURL, map[string]bool{postHash: true}); err != nil {
+	if _, err := cache.MarkCommitsStaleByRepo(protocol.RepoID(repoURL), map[string]bool{postHash: true}); err != nil {
 		t.Fatalf("MarkCommitsStaleByRepo: %v", err)
 	}
 	if err := RecountAllInteractions(); err != nil {

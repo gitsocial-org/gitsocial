@@ -5,6 +5,8 @@ import (
 	colorlib "image/color"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"charm.land/lipgloss/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -140,11 +142,11 @@ type SearchFunc func(workdir, query, scope string, limit, offset int) (SearchRes
 
 // NotificationMeta holds metadata for a notification (for mark-read operations).
 type NotificationMeta struct {
-	RepoURL   string // with Hash, the key of the event
+	RepoURL   protocol.RepoID // with Hash, the key of the event
 	Hash      string
 	Branch    string
-	Type      string // "comment", "repost", "quote", "mention", "follow"
-	ActorRepo string // for follow notifications
+	Type      string          // "comment", "repost", "quote", "mention", "follow"
+	ActorRepo protocol.RepoID // for follow notifications
 	IsRead    bool
 	Condition bool // has no read state
 }
@@ -160,10 +162,10 @@ type NotificationsResult struct {
 type GetNotificationsFunc func(workdir string, unreadOnly bool) (NotificationsResult, error)
 
 // MarkReadFunc marks a notification as read at the time of the value.
-type MarkReadFunc func(ws gitmsg.Workspace, repoURL, hash string) error
+type MarkReadFunc func(ws gitmsg.Workspace, repoURL protocol.RepoID, hash string) error
 
 // MarkUnreadFunc marks a notification as unread.
-type MarkUnreadFunc func(repoURL, hash string) error
+type MarkUnreadFunc func(repoURL protocol.RepoID, hash string) error
 
 // MarkAllReadFunc marks all notifications as read in bulk.
 type MarkAllReadFunc func(workdir string) error
@@ -229,7 +231,7 @@ type LogErrorMsg struct {
 
 // ExportArtifactMsg requests exporting a release artifact to the downloads directory.
 type ExportArtifactMsg struct {
-	RepoURL  string
+	RepoURL  protocol.RepoID
 	Version  string
 	Filename string
 }

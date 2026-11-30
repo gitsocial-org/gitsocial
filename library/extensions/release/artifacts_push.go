@@ -125,7 +125,7 @@ func setRecordArtifactURL(ws gitmsg.Workspace, version, baseURL string) (bool, e
 }
 
 // findReleaseRecord returns the release record of a repository for a bare version or its v-prefixed tag, nil when no record is cached.
-func findReleaseRecord(repoURL, version string) *ReleaseItem {
+func findReleaseRecord(repoURL protocol.RepoID, version string) *ReleaseItem {
 	if item, err := GetReleaseItemByTagOrVersion(repoURL, version); err == nil {
 		return item
 	}

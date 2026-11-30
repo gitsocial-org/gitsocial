@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -16,7 +18,7 @@ func TestSocialWriters_hashInTwoForks(t *testing.T) {
 	workdir := initWorkspace(t)
 	const forkA, forkB, hash = "https://example.com/a/fork", "https://example.com/b/fork", "ab12cd34ef56"
 	ws := gitmsg.ReadWorkspace(workdir)
-	ws.Forks = []string{forkA, forkB}
+	ws.Forks = []protocol.RepoID{forkA, forkB}
 	for _, repo := range ws.Forks {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "gitmsg/social", AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: "A fork post", Timestamp: time.Now()}}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)

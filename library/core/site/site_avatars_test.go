@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
@@ -96,12 +98,12 @@ func TestRepoSlug(t *testing.T) {
 		{"https://gitlab.example.com:8080/group/project", "gitlab.example.com-8080-group-project"},
 	}
 	for _, c := range cases {
-		if got := RepoSlug(c.input); got != c.want {
+		if got := RepoSlug(protocol.RepoID(c.input)); got != c.want {
 			t.Errorf("RepoSlug(%q) = %q, want %q", c.input, got, c.want)
 		}
 	}
 	long := "https://github.com/very-long-organization-name/very-long-repository-name-that-goes-on-and-on"
-	if got := RepoSlug(long); len(got) > 50 {
+	if got := RepoSlug(protocol.RepoID(long)); len(got) > 50 {
 		t.Errorf("RepoSlug of a long URL has %d characters, want at most 50", len(got))
 	}
 }

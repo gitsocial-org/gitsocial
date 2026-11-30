@@ -83,7 +83,7 @@ func itemsOf(commits []corpusMessage, repo string) []corpusItem {
 	for i, c := range commits {
 		entries[i] = messageEntry(c)
 	}
-	items := Items(entries, repo)
+	items := Items(entries, protocol.RepoID(repo))
 	out := make([]corpusItem, 0, len(items))
 	for _, it := range items {
 		shas := make([]string, len(it.Versions))
@@ -109,7 +109,7 @@ func corpusItems(raw json.RawMessage) (corpusSet, []Entry, []Item, []string, err
 	for i, c := range in.Commits {
 		entries[i] = messageEntry(c)
 	}
-	items := Items(entries, in.Repo)
+	items := Items(entries, protocol.RepoID(in.Repo))
 	names := make([]string, len(items))
 	for i, it := range items {
 		names[i] = in.Commits[it.Versions[0]].SHA
@@ -121,7 +121,7 @@ func corpusItems(raw json.RawMessage) (corpusSet, []Entry, []Item, []string, err
 func corpusThreads(raw json.RawMessage) (any, error) {
 	in, entries, items, names, err := corpusItems(raw)
 	out := map[string]map[string]string{}
-	for i, m := range Threads(entries, items, in.Repo) {
+	for i, m := range Threads(entries, items, protocol.RepoID(in.Repo)) {
 		if m.Root < 0 {
 			continue
 		}
@@ -138,7 +138,7 @@ func corpusThreads(raw json.RawMessage) (any, error) {
 func corpusCounts(raw json.RawMessage) (any, error) {
 	in, entries, items, names, err := corpusItems(raw)
 	out := map[string]Counts{}
-	for i, c := range InteractionCounts(entries, items, in.Repo) {
+	for i, c := range InteractionCounts(entries, items, protocol.RepoID(in.Repo)) {
 		if c != (Counts{}) {
 			out[names[i]] = c
 		}
@@ -149,7 +149,7 @@ func corpusCounts(raw json.RawMessage) (any, error) {
 // corpusTimeline names each entry by the sha of its version and its action.
 func corpusTimeline(raw json.RawMessage) (any, error) {
 	in, entries, items, _, err := corpusItems(raw)
-	timeline := Timeline(entries, items, in.Repo)
+	timeline := Timeline(entries, items, protocol.RepoID(in.Repo))
 	out := make([]map[string]string, 0, len(timeline))
 	for _, e := range timeline {
 		out = append(out, map[string]string{"sha": in.Commits[items[e.Item].Versions[e.Version]].SHA, "action": e.Action})
@@ -191,7 +191,7 @@ func corpusName(names []string, i int) string {
 func corpusHierarchy(raw json.RawMessage) (any, error) {
 	in, entries, items, names, err := corpusItems(raw)
 	out := map[string]map[string]any{}
-	for i, n := range Hierarchy(entries, items, in.Repo) {
+	for i, n := range Hierarchy(entries, items, protocol.RepoID(in.Repo)) {
 		if n.Parent >= 0 || n.SubIssues > 0 {
 			out[names[i]] = map[string]any{"parent": corpusName(names, n.Parent), "subIssues": n.SubIssues}
 		}
@@ -214,7 +214,7 @@ func corpusLinks(raw json.RawMessage) (any, error) {
 		return out
 	}
 	out := map[string]LinkSet{}
-	for i, l := range Links(entries, items, in.Repo) {
+	for i, l := range Links(entries, items, protocol.RepoID(in.Repo)) {
 		if len(l.Blocks)+len(l.BlockedBy)+len(l.Related) > 0 {
 			out[names[i]] = LinkSet{Blocks: named(l.Blocks), BlockedBy: named(l.BlockedBy), Related: named(l.Related)}
 		}
@@ -226,7 +226,7 @@ func corpusLinks(raw json.RawMessage) (any, error) {
 func corpusMembers(raw json.RawMessage) (any, error) {
 	in, entries, items, names, err := corpusItems(raw)
 	out := map[string]map[string]any{}
-	for i, m := range Members(entries, items, in.Repo) {
+	for i, m := range Members(entries, items, protocol.RepoID(in.Repo)) {
 		if m.Milestone >= 0 || m.Sprint >= 0 || m.Total > 0 {
 			out[names[i]] = map[string]any{"milestone": corpusName(names, m.Milestone), "sprint": corpusName(names, m.Sprint), "total": m.Total, "closed": m.Closed}
 		}
@@ -332,7 +332,7 @@ func corpusPMAdapters() map[string]func(json.RawMessage) (any, error) {
 func corpusFeedback(raw json.RawMessage) (any, error) {
 	in, entries, items, names, err := corpusItems(raw)
 	out := map[string]string{}
-	for i, pr := range Feedback(entries, items, in.Repo) {
+	for i, pr := range Feedback(entries, items, protocol.RepoID(in.Repo)) {
 		if pr >= 0 {
 			out[names[i]] = names[pr]
 		}
@@ -357,8 +357,8 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 				Repo string `json:"repo"`
 			}
 			err := json.Unmarshal(raw, &in)
-			repo, branch := BranchTarget(in.Ref, in.Repo)
-			return map[string]string{"repo": repo, "branch": branch}, err
+			repo, branch := BranchTarget(in.Ref, protocol.RepoID(in.Repo))
+			return map[string]string{"repo": string(repo), "branch": branch}, err
 		},
 		"IsVerdict": func(raw json.RawMessage) (any, error) {
 			var in struct {
@@ -369,12 +369,12 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 		},
 		"CanReview": func(raw json.RawMessage) (any, error) {
 			var in struct {
-				FeedbackRepo string   `json:"feedbackRepo"`
-				PRRepo       string   `json:"prRepo"`
-				Trusted      []string `json:"trusted"`
+				FeedbackRepo string            `json:"feedbackRepo"`
+				PRRepo       string            `json:"prRepo"`
+				Trusted      []protocol.RepoID `json:"trusted"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return CanReview(in.FeedbackRepo, in.PRRepo, in.Trusted), err
+			return CanReview(protocol.RepoID(in.FeedbackRepo), protocol.RepoID(in.PRRepo), in.Trusted), err
 		},
 		"IsDraft": func(raw json.RawMessage) (any, error) {
 			var in struct {
@@ -402,7 +402,7 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 				Repo  string `json:"repo"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return RefTargets(in.Value, in.Repo), err
+			return RefTargets(in.Value, protocol.RepoID(in.Repo)), err
 		},
 		"Anchor": func(raw json.RawMessage) (any, error) {
 			var in struct {
@@ -563,7 +563,7 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 				Repo string `json:"repo"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return RefTarget(in.Ref, in.Repo), err
+			return RefTarget(in.Ref, protocol.RepoID(in.Repo)), err
 		},
 		"RefKey": func(raw json.RawMessage) (any, error) {
 			var in struct {
@@ -571,11 +571,11 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 				Repo string `json:"repo"`
 			}
 			err := json.Unmarshal(raw, &in)
-			key, ok := RefKey(in.Ref, in.Repo)
+			key, ok := RefKey(in.Ref, protocol.RepoID(in.Repo))
 			if !ok {
 				return nil, err
 			}
-			return map[string]string{"repo": key.RepoURL, "hash": key.Hash, "hint": key.Branch}, err
+			return map[string]string{"repo": string(key.RepoURL), "hash": key.Hash, "hint": key.Branch}, err
 		},
 		"Threads":           corpusThreads,
 		"InteractionCounts": corpusCounts,

@@ -105,7 +105,7 @@ func TestForkPR_urlBaseFullFlow(t *testing.T) {
 	if !adopted.Success {
 		t.Fatalf("AdoptPR: %s", adopted.Error.Message)
 	}
-	if got, want := protocol.ParseRef(adopted.Data.Head).Repository, forkURL; got != want {
+	if got, want := protocol.ParseRef(adopted.Data.Head).Repository, forkURL; got != protocol.RepoID(want) {
 		t.Errorf("the head of the copy names %q, want %q", got, want)
 	}
 	copied := adopted.Data
@@ -325,7 +325,7 @@ func TestClosePR_authorAndTarget(t *testing.T) {
 	if !closed.Success {
 		t.Fatalf("ClosePR by the author: %s", closed.Error.Message)
 	}
-	if closed.Data.State != PRStateClosed || closed.Data.Repository != forkURL {
+	if closed.Data.State != PRStateClosed || closed.Data.Repository != protocol.RepoID(forkURL) {
 		t.Errorf("closed = state %q in %q, want closed in the fork %q", closed.Data.State, closed.Data.Repository, forkURL)
 	}
 	forFork := CreatePR(gitmsg.ReadWorkspace(bob), "For the fork", "", CreatePROptions{Base: "#branch:main", Head: "feature"})
@@ -376,7 +376,7 @@ func TestForkPR_relativeHeadIsInTheFork(t *testing.T) {
 	if !hasNotifType(notifs, "fork-pr") {
 		t.Errorf("notifications %v, want fork-pr", notifTypes(notifs))
 	}
-	if got := LocalKnownBranches(forkURL); len(got) != 1 || got[0] != "feature" {
+	if got := LocalKnownBranches(protocol.RepoID(forkURL)); len(got) != 1 || got[0] != "feature" {
 		t.Errorf("LocalKnownBranches(fork) = %v, want [feature]", got)
 	}
 	if IsHeadUnpushed(gitmsg.ReadWorkspace(alice), pr) {
@@ -418,11 +418,11 @@ func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
 func insertPRRow(t *testing.T, repoURL, hash, base string, n int) {
 	t.Helper()
 	when := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC).Add(time.Duration(n) * time.Second)
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Test User",
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, AuthorName: "Test User",
 		AuthorEmail: "test@test.com", Message: "pull request " + hash, Timestamp: when}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}
-	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: base, Head: "#branch:feature"}); err != nil {
 		t.Fatalf("InsertReviewItem: %v", err)
 	}
@@ -599,7 +599,7 @@ func TestMessageToReviewItem_headIsTheText(t *testing.T) {
 	for _, side := range []func(PullRequest) string{
 		func(pr PullRequest) string {
 			repo, branch := resolve.BranchTarget(pr.Head, pr.Repository)
-			return repo + " " + branch
+			return string(repo) + " " + branch
 		},
 		forkHeadBranch,
 		func(pr PullRequest) string {
@@ -637,7 +637,7 @@ func TestRemoteBranchRef_identityOfTheRemote(t *testing.T) {
 	for _, c := range []struct{ value, address string }{{"s3:main", s3}, {"scp:main", scp}, {"plain:main", plain}, {"token:main", "https://user:secret@forge.example/up/app.git"}, {"token:main", plain}, {"ssh:main", ssh},
 		{"SSH:main", "SSH://git@forge.example/up/app.git"}, {"root:main", "https://forge.example"}, {"rootslash:main", "https://forge.example"}} {
 		res := RemoteBranchRef(gitmsg.ReadWorkspace(workdir), c.value)
-		if want := gitmsg.ReadWorkspace(withRemotes("origin", c.address)).RepoURL + "#branch:main"; !res.Success || res.Data != want {
+		if want := gitmsg.ReadWorkspace(withRemotes("origin", c.address)).RepoURL + "#branch:main"; !res.Success || protocol.RepoID(res.Data) != want {
 			t.Errorf("RemoteBranchRef(%q) = %+v, want %q", c.value, res, want)
 		}
 	}
@@ -665,7 +665,7 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 	}
 	open := []string{"open"}
 	for limit, want := range map[int][]string{1: {"a00000000000"}, 2: {"a00000000000", "f00000000000"}, 3: {"a00000000000", "f00000000000"}, 0: {"a00000000000", "f00000000000"}} {
-		res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", limit)
+		res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{fork}}, reviewTestBranch, open, "", limit)
 		var got []string
 		for _, pr := range res.Data {
 			got = append(got, protocol.RefHash(pr.ID))
@@ -674,14 +674,14 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 			t.Errorf("limit %d: %v, want %v", limit, got, want)
 		}
 	}
-	first := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, "", 1).Data
+	first := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{fork}}, reviewTestBranch, open, "", 1).Data
 	if len(first) == 1 {
-		next := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
+		next := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{fork}}, reviewTestBranch, open, first[0].Timestamp.Format(time.RFC3339), 1).Data
 		if len(next) != 1 || protocol.RefHash(next[0].ID) != "f00000000000" {
 			t.Errorf("the page after the cursor = %+v, want the fork pull request", next)
 		}
 	}
-	if got := CountPRsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []string{fork}}, reviewTestBranch, open); got != 2 {
+	if got := CountPRsWithForks(gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{fork}}, reviewTestBranch, open); got != 2 {
 		t.Errorf("CountPRsWithForks = %d, want 2", got)
 	}
 }

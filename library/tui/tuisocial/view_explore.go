@@ -31,7 +31,7 @@ const (
 // exploreRow is one rendered repository row plus optional relationship hints
 // (only populated in related mode).
 type exploreRow struct {
-	url    string
+	url    protocol.RepoID
 	branch string
 	name   string
 	hints  string
@@ -43,12 +43,12 @@ type exploreRow struct {
 type exploreView struct {
 	workdir      string
 	mode         exploreMode
-	targetURL    string
+	targetURL    protocol.RepoID
 	rows         []exploreRow
 	cursor       int
 	loaded       bool
 	allLists     []social.List
-	followerSet  map[string]bool
+	followerSet  map[protocol.RepoID]bool
 	lastClickIdx int
 	zonePrefix   string
 }
@@ -69,7 +69,7 @@ func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
 	switch {
 	case loc.Param("related") != "":
 		v.mode = modeRelated
-		v.targetURL = loc.Param("related")
+		v.targetURL = loc.RepoParam("related")
 	case loc.Path == "/social/followers":
 		v.mode = modeFollowers
 	default:
@@ -108,7 +108,7 @@ func (v *exploreView) load() tea.Cmd {
 				rows = append(rows, exploreRow{
 					url:    r.URL,
 					branch: r.Branch,
-					name:   protocol.GetDisplayName(r.URL),
+					name:   protocol.GetDisplayName(string(r.URL)),
 					hints:  relationshipHints(r.Relationships),
 				})
 			}
@@ -120,7 +120,7 @@ func (v *exploreView) load() tea.Cmd {
 			}
 			rows := make([]exploreRow, 0, len(urls))
 			for _, u := range urls {
-				rows = append(rows, exploreRow{url: u, name: protocol.GetDisplayName(u)})
+				rows = append(rows, exploreRow{url: u, name: protocol.GetDisplayName(string(u))})
 			}
 			return exploreLoadedMsg{rows: rows}
 		default:
@@ -130,7 +130,7 @@ func (v *exploreView) load() tea.Cmd {
 			}
 			rows := make([]exploreRow, 0, len(res.Data))
 			for _, r := range res.Data {
-				rows = append(rows, exploreRow{url: r.URL, branch: r.Branch, name: protocol.GetDisplayName(r.URL)})
+				rows = append(rows, exploreRow{url: r.URL, branch: r.Branch, name: protocol.GetDisplayName(string(r.URL))})
 			}
 			return exploreLoadedMsg{rows: rows}
 		}
@@ -271,7 +271,7 @@ func (v *exploreView) Bindings() []tuicore.Binding {
 func (v *exploreView) Title() string {
 	switch v.mode {
 	case modeRelated:
-		return "➼  Related · " + protocol.GetDisplayName(v.targetURL)
+		return "➼  Related · " + protocol.GetDisplayName(string(v.targetURL))
 	case modeFollowers:
 		return "㋡  My Followers"
 	default:
@@ -321,7 +321,7 @@ func (v *exploreView) renderTable(contentWidth int) string {
 
 	for i, row := range v.rows {
 		selected := i == v.cursor
-		status := getFollowStatus(row.url, v.allLists, v.followerSet)
+		status := getFollowStatus(string(row.url), v.allLists, v.followerSet)
 		listNames := getListNamesForRepo(row.url, v.allLists, "")
 
 		// Cursor + name column
@@ -355,8 +355,8 @@ func (v *exploreView) renderTable(contentWidth int) string {
 		statusCol := statusColStyle.Render(indicator)
 
 		// URL (dimmed, hyperlinked)
-		stripped := strings.TrimPrefix(strings.TrimPrefix(row.url, "https://"), "http://")
-		urlText := tuicore.Hyperlink(row.url, stripped)
+		stripped := strings.TrimPrefix(strings.TrimPrefix(string(row.url), "https://"), "http://")
+		urlText := tuicore.Hyperlink(string(row.url), stripped)
 		var urlCol string
 		if selected {
 			urlCol = tuicore.DimSelected.Render(urlText)

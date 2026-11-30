@@ -44,7 +44,7 @@ func TestForkPulls_selection(t *testing.T) {
 	if res := ClosePR(gitmsg.ReadWorkspace(alice), adopted); !res.Success {
 		t.Fatalf("ClosePR by the base owner: %s", res.Error.Message)
 	}
-	createForkPR(t, bob, "Other base", protocol.NormalizeURL(initBareOrigin(t))+"#branch:main")
+	createForkPR(t, bob, "Other base", string(protocol.NormalizeURL(initBareOrigin(t))+"#branch:main"))
 	merged := createForkPR(t, bob, "Merged one", upstreamURL+"#branch:main")
 	if res := MergePR(gitmsg.ReadWorkspace(alice), merged, MergeStrategyFF); !res.Success {
 		t.Fatalf("MergePR: %s", res.Error.Message)
@@ -59,13 +59,13 @@ func TestForkPulls_selection(t *testing.T) {
 	}
 	got := pulls[0]
 	openHash := protocol.ParseRef(open).Value
-	if got.Repo != forkURL || got.Head != "" || len(got.Commits) != 2 || got.Commits[0] != openHash {
+	if got.Repo != protocol.RepoID(forkURL) || got.Head != "" || len(got.Commits) != 2 || got.Commits[0] != openHash {
 		t.Errorf("fork pull = %+v, want repo %s, no head, the canonical %s then its edit", got, forkURL, openHash)
 	}
 	if got.Dir == "" || upstreamURL == "" {
 		t.Errorf("fork pull names no fork repository: %+v", got)
 	}
-	if heads := OpenForkHeads(gitmsg.ReadWorkspace(alice)); len(heads) != 1 || len(heads[forkURL]) != 1 || heads[forkURL][0] != "feature" {
+	if heads := OpenForkHeads(gitmsg.ReadWorkspace(alice)); len(heads) != 1 || len(heads[protocol.RepoID(forkURL)]) != 1 || heads[protocol.RepoID(forkURL)][0] != "feature" {
 		t.Errorf("OpenForkHeads = %v, want the feature branch of %s", heads, forkURL)
 	}
 }
@@ -87,11 +87,11 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), cacheDir, Processors(), OpenForkHeads(gitmsg.ReadWorkspace(alice))); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks errors: %+v", stats.Errors)
 	}
-	forkDir, err := storage.EnsureForkRepository(cacheDir, upstreamURL)
+	forkDir, err := storage.EnsureForkRepository(cacheDir, protocol.RepoID(upstreamURL))
 	if err != nil {
 		t.Fatalf("EnsureForkRepository: %v", err)
 	}
-	if got := forkHeadSHA(forkDir, forkURL, "feature"); got != want.Stdout {
+	if got := forkHeadSHA(forkDir, protocol.RepoID(forkURL), "feature"); got != want.Stdout {
 		t.Errorf("head after the fork fetch = %q, want %s", got, want.Stdout)
 	}
 	pulls, err := OpenForkPulls(gitmsg.ReadWorkspace(alice), cacheDir)
@@ -104,12 +104,12 @@ func TestFetchForks_bringsOpenHeads(t *testing.T) {
 	if stats := fetch.FetchForks(gitmsg.ReadWorkspace(alice), later, Processors(), nil); len(stats.Errors) != 0 {
 		t.Fatalf("FetchForks without heads: %+v", stats.Errors)
 	}
-	laterDir, _ := storage.EnsureForkRepository(later, upstreamURL)
-	if got := forkHeadSHA(laterDir, forkURL, "feature"); got != "" {
+	laterDir, _ := storage.EnsureForkRepository(later, protocol.RepoID(upstreamURL))
+	if got := forkHeadSHA(laterDir, protocol.RepoID(forkURL), "feature"); got != "" {
 		t.Fatalf("head fetched without being asked: %s", got)
 	}
 	FetchMissingForkHeads(gitmsg.ReadWorkspace(alice), later)
-	if got := forkHeadSHA(laterDir, forkURL, "feature"); got != want.Stdout {
+	if got := forkHeadSHA(laterDir, protocol.RepoID(forkURL), "feature"); got != want.Stdout {
 		t.Errorf("head after FetchMissingForkHeads = %q, want %s", got, want.Stdout)
 	}
 	if _, err := os.Stat(filepath.Join(alice, ".git", "objects", "info", "alternates")); !os.IsNotExist(err) {

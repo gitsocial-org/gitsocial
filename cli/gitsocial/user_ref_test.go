@@ -114,11 +114,11 @@ func TestItemReaders_fullReferenceNamesItsRepository(t *testing.T) {
 	ws := gitmsg.ReadWorkspace(dir)
 	ref := func(kind string) string { return userRefFork + "#commit:" + hashes[kind] }
 	got := map[string]string{
-		"issue":     pm.GetIssue(ws, ref("issue")).Data.Repository,
-		"milestone": pm.GetMilestone(ws, ref("milestone")).Data.Repository,
-		"sprint":    pm.GetSprint(ws, ref("sprint")).Data.Repository,
-		"release":   release.GetSingleRelease(ws, ref("release")).Data.Repository,
-		"pr":        review.GetPR(ws, ref("pr")).Data.Repository,
+		"issue":     string(pm.GetIssue(ws, ref("issue")).Data.Repository),
+		"milestone": string(pm.GetMilestone(ws, ref("milestone")).Data.Repository),
+		"sprint":    string(pm.GetSprint(ws, ref("sprint")).Data.Repository),
+		"release":   string(release.GetSingleRelease(ws, ref("release")).Data.Repository),
+		"pr":        string(review.GetPR(ws, ref("pr")).Data.Repository),
 	}
 	for kind, repo := range got {
 		if repo != userRefFork {
@@ -179,17 +179,17 @@ func twoForkWorkspace(t *testing.T) (dir, cacheDir string, hashes map[string]str
 			}
 			branch := "gitmsg/" + ext
 			message := "Fork " + kind + "\n\nGitMsg: ext=\"" + ext + "\"; " + fields + "; v=\"0.1.0\""
-			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: branch, AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repo), Branch: branch, AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
 				t.Fatalf("InsertCommits: %v", err)
 			}
 			var err error
 			switch kind {
 			case "pr":
-				err = review.InsertReviewItem(review.ReviewItem{RepoURL: repo, Hash: hash, Branch: branch, Type: "pull-request", State: "open"})
+				err = review.InsertReviewItem(review.ReviewItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: branch, Type: "pull-request", State: "open"})
 			case "release":
-				err = release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: branch, Tag: "v9.1.0"})
+				err = release.InsertReleaseItem(release.ReleaseItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: branch, Tag: "v9.1.0"})
 			default:
-				err = pm.InsertPMItem(pm.PMItem{RepoURL: repo, Hash: hash, Branch: branch, Type: kind, State: "open"})
+				err = pm.InsertPMItem(pm.PMItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: branch, Type: kind, State: "open"})
 			}
 			if err != nil {
 				t.Fatalf("insert a fork item: %v", err)

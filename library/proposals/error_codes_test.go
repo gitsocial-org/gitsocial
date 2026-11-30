@@ -82,7 +82,7 @@ func TestApply_notAProposal(t *testing.T) {
 	if res := pm.CloseIssue(gitmsg.ReadWorkspace(bob), issueRef); !res.Success {
 		t.Fatalf("CloseIssue: %s", res.Error.Message)
 	}
-	latest, err := cache.GetLatestVersion(protocol.CommitKey{RepoURL: protocol.NormalizeURL(protocol.ParseRef(issueRef).Repository), Hash: protocol.ParseRef(issueRef).Value})
+	latest, err := cache.GetLatestVersion(protocol.CommitKey{RepoURL: protocol.NormalizeURL(string(protocol.ParseRef(issueRef).Repository)), Hash: protocol.ParseRef(issueRef).Value})
 	if err != nil || !latest.HasEdits {
 		t.Fatalf("GetLatestVersion: %+v err=%v", latest, err)
 	}

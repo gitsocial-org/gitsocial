@@ -120,7 +120,7 @@ func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
 var threeColumnSize = regexp.MustCompile(`  \d+$`)
 
 // ExportArtifact writes an artifact of the release ref to destPath: an LFS object from the local store, else from address, and a file the ref lacks from the artifact-url of the record (GITRELEASE.md §3.2).
-func ExportArtifact(repoDir, repoURL string, address protocol.Address, version, filename, destPath string) Result[string] {
+func ExportArtifact(repoDir string, repoURL protocol.RepoID, address protocol.Address, version, filename, destPath string) Result[string] {
 	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	content, err := git.GetFileContent(repoDir, ref, filename)
 	if err != nil {
@@ -152,7 +152,7 @@ func ExportArtifact(repoDir, repoURL string, address protocol.Address, version, 
 }
 
 // externalArtifactURL returns the artifact-url of the release record of a repository for a version, "" for no record or no URL.
-func externalArtifactURL(repoURL, version string) string {
+func externalArtifactURL(repoURL protocol.RepoID, version string) string {
 	item := findReleaseRecord(repoURL, version)
 	if item == nil {
 		return ""
@@ -162,7 +162,7 @@ func externalArtifactURL(repoURL, version string) string {
 
 // externalArtifactNames returns the release record's artifact filenames for an
 // externally hosted version (nil when there is no record or no artifact-url).
-func externalArtifactNames(repoURL, version string) []string {
+func externalArtifactNames(repoURL protocol.RepoID, version string) []string {
 	item := findReleaseRecord(repoURL, version)
 	if item == nil || item.ArtifactURL == "" {
 		return nil

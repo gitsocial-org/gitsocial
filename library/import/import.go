@@ -35,7 +35,7 @@ type ProgressEvent struct {
 // Options configures an import run.
 type Options struct {
 	Workspace  gitmsg.Workspace
-	RepoURL    string
+	RepoURL    protocol.RepoID
 	Address    protocol.Address // the address of the source repository, which git fetches a merge commit from
 	CacheDir   string
 	Extensions []string // "pm", "release", "review", "social"
@@ -64,7 +64,7 @@ func flushMapping(opts Options, mapping *MappingFile) {
 // the fetch ingest path does after inserting an edit's extension row. Without
 // it an imported close/merge edit exists but the canonical item still reads
 // with its original state. Hashes that are not edits are ignored.
-func syncEditFields(repoURL, branch string, hashes []string) {
+func syncEditFields(repoURL protocol.RepoID, branch string, hashes []string) {
 	if len(hashes) == 0 {
 		return
 	}
@@ -128,9 +128,8 @@ func Run(adapter SourceAdapter, opts Options) (Stats, gitmsg.Workspace, error) {
 	// Store platform-specific metadata (e.g. GitLab project ID for upload URL resolution)
 	if provider, ok := adapter.(PlatformMetaProvider); ok {
 		if meta := provider.PlatformMeta(); len(meta) > 0 {
-			normalized := protocol.NormalizeURL(opts.RepoURL)
 			for k, v := range meta {
-				if err := cache.SetRepositoryMeta(normalized, k, v); err != nil {
+				if err := cache.SetRepositoryMeta(opts.RepoURL, k, v); err != nil {
 					log.Debug("failed to set repository meta", "key", k, "error", err)
 				}
 			}
@@ -1216,14 +1215,15 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "cache: " + err.Error()})
 			continue
 		}
-		replyToRepoURL, replyToBranch := "", ""
+		var replyToRepoURL protocol.RepoID
+		replyToBranch := ""
 		if entry.parentHash != "" {
 			replyToRepoURL, replyToBranch = repoURL, branch
 		}
 		if err := social.InsertSocialItem(social.SocialItem{
 			RepoURL: repoURL, Hash: hash, Branch: branch,
 			Type:            "comment",
-			OriginalRepoURL: cache.ToNullString(repoURL),
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: repoURL != ""},
 			OriginalHash:    entry.postHash,
 			OriginalBranch:  branch,
 			ReplyToRepoURL:  replyToRepoURL,
@@ -1422,7 +1422,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		if err := social.InsertSocialItem(social.SocialItem{
 			RepoURL: repoURL, Hash: hash, Branch: branch,
 			Type:            "comment",
-			OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true},
 			OriginalHash:    entry.parentHash,
 			OriginalBranch:  parentBranch,
 		}); err != nil {
@@ -2007,7 +2007,7 @@ func skipByUpdatedAt(mapping *MappingFile, key string, platformUpdatedAt time.Ti
 }
 
 // parseRefComponents reads a commit reference that the import wrote, through resolve.RefKey in defaultRepoURL, with defaultBranch as the hint of a reference that has none.
-func parseRefComponents(ref, defaultRepoURL, defaultBranch string) protocol.ResolvedRef {
+func parseRefComponents(ref string, defaultRepoURL protocol.RepoID, defaultBranch string) protocol.ResolvedRef {
 	key, ok := resolve.RefKey(ref, defaultRepoURL)
 	if !ok {
 		return protocol.ResolvedRef{}
@@ -2048,7 +2048,7 @@ func platformPath(platform, itemType, id string) string {
 }
 
 // buildOrigin constructs provenance metadata for imported content.
-func buildOrigin(authorName, authorEmail string, createdAt time.Time, platform, repoURL, path string) *protocol.Origin {
+func buildOrigin(authorName, authorEmail string, createdAt time.Time, platform string, repoURL protocol.RepoID, path string) *protocol.Origin {
 	origin := &protocol.Origin{
 		AuthorName:  authorName,
 		AuthorEmail: authorEmail,
@@ -2058,7 +2058,7 @@ func buildOrigin(authorName, authorEmail string, createdAt time.Time, platform, 
 		origin.Time = createdAt.UTC().Format(time.RFC3339)
 	}
 	if path != "" {
-		origin.URL = protocol.NormalizeURL(repoURL) + "/" + path
+		origin.URL = string(repoURL) + "/" + path
 	}
 	if origin.AuthorName == "" && origin.AuthorEmail == "" && origin.Time == "" && origin.URL == "" {
 		return nil
@@ -2067,7 +2067,7 @@ func buildOrigin(authorName, authorEmail string, createdAt time.Time, platform, 
 }
 
 // buildStateChangeOrigin constructs provenance metadata for state-change commits (merge, close).
-func buildStateChangeOrigin(authorName, authorEmail string, timestamp time.Time, platform, repoURL, path string) *protocol.Origin {
+func buildStateChangeOrigin(authorName, authorEmail string, timestamp time.Time, platform string, repoURL protocol.RepoID, path string) *protocol.Origin {
 	origin := &protocol.Origin{
 		AuthorName:  authorName,
 		AuthorEmail: authorEmail,
@@ -2077,7 +2077,7 @@ func buildStateChangeOrigin(authorName, authorEmail string, timestamp time.Time,
 		origin.Time = timestamp.UTC().Format(time.RFC3339)
 	}
 	if path != "" {
-		origin.URL = protocol.NormalizeURL(repoURL) + "/" + path
+		origin.URL = string(repoURL) + "/" + path
 	}
 	if origin.AuthorName == "" && origin.AuthorEmail == "" && origin.Time == "" && origin.URL == "" {
 		return nil

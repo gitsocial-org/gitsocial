@@ -46,9 +46,10 @@ func GetComments(item protocol.CommitKey, rootRef string) ([]Post, error) {
 
 // normalizedKey keys a post ID by repository and hash, so each branch value of a reference names one post (resolve.RefTarget); an ID with no hash is its own key.
 func normalizedKey(id string) protocol.CommitKey {
-	repo, _, _ := strings.Cut(id, "#")
+	part, _, _ := strings.Cut(id, "#")
+	repo := protocol.NormalizeURL(part)
 	if hash := resolve.RefTarget(id, repo); hash != "" {
-		return protocol.CommitKey{RepoURL: protocol.NormalizeURL(repo), Hash: hash}
+		return protocol.CommitKey{RepoURL: repo, Hash: hash}
 	}
 	parsed := protocol.ParseRef(id)
 	if parsed.Value == "" {

@@ -66,7 +66,7 @@ func resolveHierarchy(ws gitmsg.Workspace, opts *CreateIssueOptions, selfRef str
 }
 
 // localizedCommitRef builds the "#commit:" text of a stored reference, with no repository when it is the workspace, so a header stays workspace-relative.
-func localizedCommitRef(ref protocol.ResolvedRef, defaultRepoURL string) string {
+func localizedCommitRef(ref protocol.ResolvedRef, defaultRepoURL protocol.RepoID) string {
 	if ref.RepoURL == defaultRepoURL {
 		ref.RepoURL = ""
 	}

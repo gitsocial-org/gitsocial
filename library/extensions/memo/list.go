@@ -4,6 +4,7 @@ package memo
 import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
@@ -23,7 +24,7 @@ type ListOptions struct {
 // defaults: current session + personal + project + inherited (external hidden),
 // ordered by tier retrieval rank then priority label then recency.
 func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
-	personalURL := ""
+	var personalURL protocol.RepoID
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		personalURL = LocalRepoURL(path)
 	}
@@ -72,7 +73,7 @@ func ListMemos(ws gitmsg.Workspace, opts ListOptions) Result[[]Memo] {
 
 // defaultVisibleTierURLs returns the repo_url set for the default merge:
 // current session(s) + personal + project + every inherited URL.
-func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
+func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL protocol.RepoID, inheritedURLs []protocol.RepoID, sessionID string, allSessions bool) []protocol.RepoID {
 	urls := repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, sessionID, allSessions)
 	if ws.RepoURL != "" {
 		urls = append(urls, ws.RepoURL)
@@ -85,27 +86,27 @@ func defaultVisibleTierURLs(ws gitmsg.Workspace, personalURL string, inheritedUR
 }
 
 // repoURLsForTier returns the repo_url set for a single requested tier.
-func repoURLsForTier(ws gitmsg.Workspace, t Tier, personalURL string, inheritedURLs []string, sessionID string, allSessions bool) []string {
+func repoURLsForTier(ws gitmsg.Workspace, t Tier, personalURL protocol.RepoID, inheritedURLs []protocol.RepoID, sessionID string, allSessions bool) []protocol.RepoID {
 	switch t {
 	case TierProject:
 		if ws.RepoURL == "" {
 			return nil
 		}
-		return []string{ws.RepoURL}
+		return []protocol.RepoID{ws.RepoURL}
 	case TierPersonal:
 		if personalURL == "" {
 			return nil
 		}
-		return []string{personalURL}
+		return []protocol.RepoID{personalURL}
 	case TierInherited:
 		if len(inheritedURLs) == 0 {
 			return nil
 		}
-		out := make([]string, len(inheritedURLs))
+		out := make([]protocol.RepoID, len(inheritedURLs))
 		copy(out, inheritedURLs)
 		return out
 	case TierSession:
-		var urls []string
+		var urls []protocol.RepoID
 		if allSessions {
 			for _, p := range listSessionReposForWorkspace(ws) {
 				urls = append(urls, LocalRepoURL(p))

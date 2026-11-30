@@ -19,7 +19,7 @@ import (
 // issuesView displays a list of issues.
 type issuesView struct {
 	workdir          string
-	repoURL          string
+	repoURL          protocol.RepoID
 	branch           string
 	isRemote         bool
 	width            int
@@ -67,7 +67,7 @@ func (v *issuesView) Activate(state *tuicore.State) tea.Cmd {
 	v.searchQuery = ""
 	v.searchInput.SetValue("")
 	loc := state.Router.Location()
-	url := loc.Param("url")
+	url := loc.RepoParam("url")
 	branch := loc.Param("branch")
 	if url != "" {
 		v.repoURL = url
@@ -106,7 +106,7 @@ func (v *issuesView) Refresh(_ *tuicore.State) tea.Cmd {
 }
 
 // issuesScope is the workspace with its forks, for the repository of the route when it names one.
-func issuesScope(ws gitmsg.Workspace, repoURL string) gitmsg.Workspace {
+func issuesScope(ws gitmsg.Workspace, repoURL protocol.RepoID) gitmsg.Workspace {
 	if repoURL != "" {
 		ws.RepoURL = repoURL
 	}

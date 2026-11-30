@@ -395,13 +395,13 @@ func TestMarkCommitsStaleByHome_rowIsLiveOnlyUnderItsHome(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "feature/x", Message: "moved", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "moved", Timestamp: now},
-		{Hash: "bbb222222222", RepoURL: repoURL, Branch: "main", Message: "gone", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "moved", Timestamp: now},
+		{Hash: "bbb222222222", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "gone", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	staled, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main"}, nil)
+	staled, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "main"}, nil)
 	if err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
@@ -416,7 +416,7 @@ func TestMarkCommitsStaleByHome_rowIsLiveOnlyUnderItsHome(t *testing.T) {
 		t.Errorf("a commit with no home is not stale: %v", gone)
 	}
 	// The home moves back: the old row is live again and the other goes stale.
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "feature/x"}, nil); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "feature/x"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
 	back := staleByBranch(t, "aaa111111111")
@@ -431,9 +431,9 @@ func TestReadState_branchFree(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "feature/x", Message: "moved", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "moved", Timestamp: now},
-		{Hash: "bbb111111111", RepoURL: repoURL, Branch: "main", Message: "sent", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "moved", Timestamp: now},
+		{Hash: "bbb111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "sent", Timestamp: now},
 		{Hash: "aaa111111111", RepoURL: "https://github.com/fork/repo", Branch: "main", Message: "moved", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -446,7 +446,7 @@ func TestReadState_branchFree(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert state: %v", err)
 	}
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main", "bbb111111111": "main"}, nil); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "main", "bbb111111111": "main"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
 	got, err := QueryLocked(func(db *sql.DB) (map[string]bool, error) {
@@ -487,15 +487,15 @@ func TestGetCommit_prefersLive(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "a-feature", Message: "moved", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "a-feature", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "moved", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main"}, nil); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "main"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
-	got, err := GetCommit(protocol.CommitKey{RepoURL: repoURL, Hash: "aaa111111111"})
+	got, err := GetCommit(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: "aaa111111111"})
 	if err != nil {
 		t.Fatalf("GetCommit() error = %v", err)
 	}
@@ -510,25 +510,25 @@ func TestLiveRow_liveFirst(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "a-feature", Message: "moved", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "moved", Timestamp: now},
-		{Hash: "bbb222222222", RepoURL: repoURL, Branch: "b-gone", Message: "gone", Timestamp: now},
-		{Hash: "eee555555555", RepoURL: repoURL, Branch: "e-gone", Message: "gone", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "a-feature", Message: "moved", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "moved", Timestamp: now},
+		{Hash: "bbb222222222", RepoURL: protocol.RepoID(repoURL), Branch: "b-gone", Message: "gone", Timestamp: now},
+		{Hash: "eee555555555", RepoURL: protocol.RepoID(repoURL), Branch: "e-gone", Message: "gone", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main"}, nil); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "main"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
 	if err := InsertCommits([]Commit{
-		{Hash: "fff666666666", RepoURL: repoURL, Branch: "z-fetched", Message: "fetched", Timestamp: now},
-		{Hash: "999777777777", RepoURL: repoURL, Branch: "b-two", Message: "two", Timestamp: now},
-		{Hash: "999777777777", RepoURL: repoURL, Branch: "a-one", Message: "two", Timestamp: now},
+		{Hash: "fff666666666", RepoURL: protocol.RepoID(repoURL), Branch: "z-fetched", Message: "fetched", Timestamp: now},
+		{Hash: "999777777777", RepoURL: protocol.RepoID(repoURL), Branch: "b-two", Message: "two", Timestamp: now},
+		{Hash: "999777777777", RepoURL: protocol.RepoID(repoURL), Branch: "a-one", Message: "two", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := ExecLocked(func(db *sql.DB) error {
-		if _, err := UpsertVirtualCommit(db, VirtualCommit{RepoURL: repoURL, Hash: "ccc333333333", Branch: "gitmsg/social", Message: "snapshot", Timestamp: now}); err != nil {
+		if _, err := UpsertVirtualCommit(db, VirtualCommit{RepoURL: protocol.RepoID(repoURL), Hash: "ccc333333333", Branch: "gitmsg/social", Message: "snapshot", Timestamp: now}); err != nil {
 			return err
 		}
 		for _, row := range [][2]string{{"bbb222222222", "a-virtual"}, {"fff666666666", "a-virtual"}} {
@@ -554,7 +554,7 @@ func TestLiveRow_liveFirst(t *testing.T) {
 		{"ddd444444444", "", false},
 	}
 	for _, tc := range cases {
-		key := protocol.CommitKey{RepoURL: repoURL, Hash: tc.hash}
+		key := protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: tc.hash}
 		row, ok, err := LiveRow(key)
 		if err != nil {
 			t.Fatalf("LiveRow(%s) error = %v", tc.hash, err)
@@ -570,12 +570,12 @@ func TestMarkCommitsStaleByHome_settledBranchIsNotRead(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "old history", Timestamp: now},
-		{Hash: "bbb222222222", RepoURL: repoURL, Branch: "feature/x", Message: "gone", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "old history", Timestamp: now},
+		{Hash: "bbb222222222", RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", Message: "gone", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{}, []string{"main"}); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{}, []string{"main"}); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
 	if staleByBranch(t, "aaa111111111")["main"] {
@@ -590,7 +590,7 @@ func TestMarkCommitsStaleByHome_settledBranchIsNotRead(t *testing.T) {
 func TestUpsertVirtualCommit_skipsWhenRowExists(t *testing.T) {
 	setupTestDB(t)
 	repoURL := "https://github.com/user/repo"
-	if err := InsertCommits([]Commit{{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "real", Timestamp: time.Now()}}); err != nil {
+	if err := InsertCommits([]Commit{{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "real", Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	cases := []struct {
@@ -606,7 +606,7 @@ func TestUpsertVirtualCommit_skipsWhenRowExists(t *testing.T) {
 		var inserted bool
 		err := ExecLocked(func(db *sql.DB) error {
 			var err error
-			inserted, err = UpsertVirtualCommit(db, VirtualCommit{RepoURL: repoURL, Hash: tc.hash, Branch: tc.branch, Message: "snapshot", Timestamp: time.Now()})
+			inserted, err = UpsertVirtualCommit(db, VirtualCommit{RepoURL: protocol.RepoID(repoURL), Hash: tc.hash, Branch: tc.branch, Message: "snapshot", Timestamp: time.Now()})
 			return err
 		})
 		if err != nil {
@@ -656,7 +656,7 @@ func TestDetectExtension_liveFirst(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed rows: %v", err)
 	}
-	hits, err := DetectExtension(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+	hits, err := DetectExtension(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash})
 	if err != nil {
 		t.Fatalf("DetectExtension() error = %v", err)
 	}

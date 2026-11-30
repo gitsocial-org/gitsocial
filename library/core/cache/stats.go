@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"sort"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 type CacheStats struct {
@@ -26,12 +28,12 @@ type CacheStats struct {
 }
 
 type RepositoryInfo struct {
-	URL       string    `json:"url"`
-	RepoURL   string    `json:"repoUrl,omitempty"`
-	Path      string    `json:"path,omitempty"`
-	Size      int64     `json:"size"`
-	Commits   int       `json:"commits"`
-	LastFetch time.Time `json:"lastFetch,omitempty"`
+	URL       string          `json:"url"`
+	RepoURL   protocol.RepoID `json:"repoUrl,omitempty"`
+	Path      string          `json:"path,omitempty"`
+	Size      int64           `json:"size"`
+	Commits   int             `json:"commits"`
+	LastFetch time.Time       `json:"lastFetch,omitempty"`
 }
 
 type ExtensionStats struct {
@@ -217,12 +219,13 @@ func getTopRepositoriesBySize(cacheDir string, limit int) []RepositoryInfo {
 
 	// Build maps of storage paths to last_fetch times and repo URLs from database
 	lastFetchMap := make(map[string]time.Time)
-	repoURLMap := make(map[string]string)
+	repoURLMap := make(map[string]protocol.RepoID)
 	if db := dbPtr.Load(); db != nil {
 		rows, err := db.Query("SELECT url, storage_path, last_fetch FROM core_repositories")
 		if err == nil {
 			for rows.Next() {
-				var url, storagePath string
+				var url protocol.RepoID
+				var storagePath string
 				var lastFetch *string
 				if rows.Scan(&url, &storagePath, &lastFetch) == nil {
 					repoURLMap[storagePath] = url

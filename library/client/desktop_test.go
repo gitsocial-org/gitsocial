@@ -332,11 +332,11 @@ func TestDeliver_offRepoNoDesktop(t *testing.T) {
 		t.Errorf("unread = %+v, want the claimed mention in the list", unread)
 	}
 	event := func(repoURL, hash string) notifications.Notification {
-		return notifications.Notification{RepoURL: repoURL, Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: notifications.Actor{Name: "Bea"}}
+		return notifications.Notification{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: "gitmsg/social", Type: "mention", Actor: notifications.Actor{Name: "Bea"}}
 	}
 	const other = "https://example.com/other/repo"
 	claimed := []notifications.Notification{
-		event(workspaceURL, "a1"), event(workspaceURL, "a2"),
+		event(string(workspaceURL), "a1"), event(string(workspaceURL), "a2"),
 		event(other, "b1"), event(other, "b2"), event(other, "b3"), event(other, "b4"),
 	}
 	*sent = nil

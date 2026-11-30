@@ -92,7 +92,7 @@ func extractGroupKeys(item ScoredItem, field string) []string {
 	case "extension":
 		val = item.Extension
 	case "repo":
-		val = item.RepoURL
+		val = string(item.RepoURL)
 	case "label":
 		return splitCSVOrNone(item.Labels)
 	case "assignee":

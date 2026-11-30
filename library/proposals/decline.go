@@ -25,7 +25,7 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver == nil || ver.EditRepoURL == ver.CanonicalRepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "ref is not a cross-repo proposal")
 	}
-	if ver.CanonicalRepoURL != protocol.NormalizeURL(ws.RepoURL) {
+	if ver.CanonicalRepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
 	if accepted, derr := cache.HasAcceptance(edit); derr == nil && accepted {
@@ -40,7 +40,7 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 	_ = cache.RecordDecline(edit)
 	return result.Ok(Outcome{
-		Ext:          ver.CanonicalRepoURL,
+		Ext:          string(ver.CanonicalRepoURL),
 		CanonicalRef: protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch),
 	})
 }

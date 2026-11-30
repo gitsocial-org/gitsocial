@@ -73,7 +73,7 @@ func TestClassifyMirrorArgs_orderFree(t *testing.T) {
 		if err != nil {
 			t.Fatalf("classifyMirrorArgs(%v): %v", args, err)
 		}
-		if string(gotAddress) != forge || gotForge != protocol.NormalizeURL(forge) || gotS3 != s3 {
+		if string(gotAddress) != forge || gotForge != string(protocol.NormalizeURL(forge)) || gotS3 != s3 {
 			t.Errorf("classifyMirrorArgs(%v) = %q, %q, %q", args, gotAddress, gotForge, gotS3)
 		}
 	}

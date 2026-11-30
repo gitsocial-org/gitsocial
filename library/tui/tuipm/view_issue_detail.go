@@ -36,7 +36,7 @@ type issueDetailView struct {
 	loaded           bool
 	userEmail        string
 	showEmail        bool
-	workspaceURL     string
+	workspaceURL     protocol.RepoID
 	focusID          string
 	contributorNames map[string]string
 	showRaw          bool
@@ -285,16 +285,16 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					proposed := foreign && !gitmsg.IsWorkspaceOrFork(v.ws, v.issue.Repository)
 					prompt := "Close this issue?"
 					if proposed {
-						prompt = "Propose closing this issue on " + protocol.GetDisplayName(v.issue.Repository) + "?"
+						prompt = "Propose closing this issue on " + protocol.GetDisplayName(string(v.issue.Repository)) + "?"
 					} else if foreign {
-						prompt = "Adopt and close this issue from " + protocol.GetDisplayName(v.issue.Repository) + "?"
+						prompt = "Adopt and close this issue from " + protocol.GetDisplayName(string(v.issue.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.closeIssue(proposed) })
 					return nil
 				}
 			case "A":
 				if v.issue != nil && v.adoptable {
-					v.confirm.Show("Adopt this issue from "+protocol.GetDisplayName(v.issue.Repository)+"?", false, v.adoptIssue)
+					v.confirm.Show("Adopt this issue from "+protocol.GetDisplayName(string(v.issue.Repository))+"?", false, v.adoptIssue)
 					return nil
 				}
 			case "left":
@@ -306,7 +306,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					proposed := v.issue.Repository != v.workspaceURL
 					prompt := "Retract this issue?"
 					if proposed {
-						prompt = "Propose retracting this issue on " + protocol.GetDisplayName(v.issue.Repository) + "?"
+						prompt = "Propose retracting this issue on " + protocol.GetDisplayName(string(v.issue.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
 					return nil
@@ -628,7 +628,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 	}
 	if issue.Adopts != "" {
 		adopted := protocol.ParseRef(issue.Adopts)
-		lines = append(lines, selectionBar+styles.Label.Render("Adopted from")+anchors.MarkLink(adopted.Repository, protocol.CommitURL(adopted.Repository, adopted.Value), tuicore.LocPMIssueDetail(issue.Adopts)))
+		lines = append(lines, selectionBar+styles.Label.Render("Adopted from")+anchors.MarkLink(string(adopted.Repository), protocol.CommitURL(string(adopted.Repository), adopted.Value), tuicore.LocPMIssueDetail(issue.Adopts)))
 	}
 	if len(issue.Assignees) > 0 {
 		lines = append(lines, selectionBar+styles.Label.Render("Assignees")+formatAssignees(issue.Assignees, contributorNames, anchors))
@@ -644,7 +644,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 			display += tuicore.Dim.Render(" [closed]")
 		}
 		parsed := protocol.ParseRef(parent.ID)
-		commitURL := protocol.CommitURL(parsed.Repository, parsed.Value)
+		commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)
 		parentDisplay := anchors.MarkLink(display, commitURL, tuicore.LocPMIssueDetail(parent.ID))
 		lines = append(lines, selectionBar+styles.Label.Render("Parent")+parentDisplay)
 	}
@@ -654,7 +654,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 			milestoneStr += tuicore.Dim.Render("  due " + milestone.Due.Format("Jan 2, 2006"))
 		}
 		parsed := protocol.ParseRef(milestone.ID)
-		commitURL := protocol.CommitURL(parsed.Repository, parsed.Value)
+		commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)
 		milestoneDisplay := anchors.MarkLink(milestoneStr, commitURL, tuicore.LocPMMilestoneDetail(milestone.ID))
 		lines = append(lines, selectionBar+styles.Label.Render("Milestone")+milestoneDisplay)
 	}
@@ -662,7 +662,7 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 		sprintStr := sprint.Title
 		sprintStr += tuicore.Dim.Render("  " + sprint.Start.Format("Jan 2") + " - " + sprint.End.Format("Jan 2, 2006"))
 		parsed := protocol.ParseRef(sprint.ID)
-		commitURL := protocol.CommitURL(parsed.Repository, parsed.Value)
+		commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)
 		sprintDisplay := anchors.MarkLink(sprintStr, commitURL, tuicore.LocPMSprintDetail(sprint.ID))
 		lines = append(lines, selectionBar+styles.Label.Render("Sprint")+sprintDisplay)
 	}
@@ -737,7 +737,7 @@ func renderLinkRows(label string, refs []protocol.ResolvedRef, selectionBar stri
 				display = subject + stateIndicator + tuicore.Dim.Render("  "+protocol.FormatShortRef(refID, ""))
 			}
 		}
-		commitURL := protocol.CommitURL(ref.RepoURL, ref.Hash)
+		commitURL := protocol.CommitURL(string(ref.RepoURL), ref.Hash)
 		styledDisplay := anchors.MarkLink(display, commitURL, tuicore.LocPMIssueDetail(refID))
 		lines = append(lines, selectionBar+styles.Label.Render(rowLabel)+styledDisplay)
 	}
@@ -812,7 +812,7 @@ func (v *issueDetailView) Bindings() []tuicore.Binding {
 }
 
 // buildContributorNameMap builds an email-to-name map from all cached commits.
-func buildContributorNameMap(repoURL string) map[string]string {
+func buildContributorNameMap(repoURL protocol.RepoID) map[string]string {
 	all, err := cache.GetAllContributors()
 	if err != nil {
 		return nil

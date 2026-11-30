@@ -147,15 +147,14 @@ func DeleteList(workdir, extension, name string) error {
 }
 
 // FindListAdditionTime finds when a member was added by reading the item-ref's commit timestamp.
-func FindListAdditionTime(workdir, extension, listName, targetURL string) (time.Time, string, bool) {
-	normalizedTarget := protocol.NormalizeURL(targetURL)
+func FindListAdditionTime(workdir, extension, listName string, targetURL protocol.RepoID) (time.Time, string, bool) {
 	data, err := ReadList(workdir, extension, listName)
 	if err != nil || data == nil {
 		return time.Time{}, "", false
 	}
 	for _, memberRef := range data.Repositories {
 		parts := strings.Split(memberRef, "#branch:")
-		if protocol.NormalizeURL(parts[0]) != normalizedTarget {
+		if protocol.NormalizeURL(parts[0]) != targetURL {
 			continue
 		}
 		itemRef := itemRefPath(extension, listName, memberRef)

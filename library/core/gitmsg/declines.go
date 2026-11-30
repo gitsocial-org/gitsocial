@@ -39,7 +39,7 @@ func AddDecline(workdir, proposalRef string) error {
 func declineRefPath(proposalRef string) string {
 	key := proposalRef
 	if p := protocol.ParseRef(proposalRef); p.Value != "" {
-		key = protocol.CreateRef(protocol.RefTypeCommit, p.Value, protocol.NormalizeURL(p.Repository), "")
+		key = protocol.CreateRef(protocol.RefTypeCommit, p.Value, p.Repository, "")
 	}
 	h := sha256.Sum256([]byte(key))
 	return DeclinesRefPrefix + hex.EncodeToString(h[:6])

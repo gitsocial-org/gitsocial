@@ -919,9 +919,9 @@ func sitePageAdoptedBit(it *sitePageItem) (sitePageBit, bool) {
 		return sitePageBit{}, false
 	}
 	repo := protocol.ParseRef(adopts).Repository
-	bit := sitePageBit{Class: "adopted", Text: "adopted from " + repo}
-	if strings.HasPrefix(repo, "https://") {
-		bit.Href = repo
+	bit := sitePageBit{Class: "adopted", Text: string("adopted from " + repo)}
+	if strings.HasPrefix(string(repo), "https://") {
+		bit.Href = string(repo)
 	}
 	return bit, true
 }

@@ -29,7 +29,7 @@ type milestoneDetailView struct {
 	loaded       bool
 	userEmail    string
 	showEmail    bool
-	workspaceURL string
+	workspaceURL protocol.RepoID
 	focusID      string
 	showRaw      bool
 	confirm      tuicore.ConfirmDialog
@@ -195,7 +195,7 @@ func (v *milestoneDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd 
 					proposed := v.milestone.Repository != v.workspaceURL
 					prompt := "Close this milestone?"
 					if proposed {
-						prompt = "Propose closing this milestone on " + protocol.GetDisplayName(v.milestone.Repository) + "?"
+						prompt = "Propose closing this milestone on " + protocol.GetDisplayName(string(v.milestone.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.closeMilestone(proposed) })
 					return nil
@@ -205,7 +205,7 @@ func (v *milestoneDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd 
 					proposed := v.milestone.Repository != v.workspaceURL
 					prompt := "Retract this milestone?"
 					if proposed {
-						prompt = "Propose retracting this milestone on " + protocol.GetDisplayName(v.milestone.Repository) + "?"
+						prompt = "Propose retracting this milestone on " + protocol.GetDisplayName(string(v.milestone.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
 					return nil

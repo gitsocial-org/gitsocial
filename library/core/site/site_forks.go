@@ -10,13 +10,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
 // ForkPull is one open pull request of a registered fork: the fork URL, the fork bare repository, the head sha or "", the review commit shas.
 type ForkPull struct {
-	Repo, Dir, Head string
-	Commits         []string
+	Repo      protocol.RepoID
+	Dir, Head string
+	Commits   []string
 }
 
 // ForkPullSource returns the open fork pull requests of the workspace; a nil source has none.
@@ -56,12 +59,12 @@ type siteForkManifest struct {
 // siteForkEntry is a shard entry plus the fork URL; the canonical alone carries the head with its pack, or pending, or tooLarge.
 type siteForkEntry struct {
 	siteMetaEntry
-	Repo      string `json:"repo"`
-	Head      string `json:"head,omitempty"`
-	Pack      string `json:"pack,omitempty"`
-	PackBytes int64  `json:"packBytes,omitempty"`
-	Pending   bool   `json:"pending,omitempty"`
-	TooLarge  bool   `json:"tooLarge,omitempty"`
+	Repo      protocol.RepoID `json:"repo"`
+	Head      string          `json:"head,omitempty"`
+	Pack      string          `json:"pack,omitempty"`
+	PackBytes int64           `json:"packBytes,omitempty"`
+	Pending   bool            `json:"pending,omitempty"`
+	TooLarge  bool            `json:"tooLarge,omitempty"`
 }
 
 // maintainSiteForks runs the fork pull request step: frozen under the lock, deleted with the key off, written with it on; a failure is one note, since the area never fails a push.

@@ -117,7 +117,7 @@ func readCacheState(t *testing.T, repo, branch string, versions []string) cacheS
 	if err != nil {
 		t.Fatalf("read the cache: %v", err)
 	}
-	history, err := cache.GetVersionHistory(protocol.CommitKey{RepoURL: repo, Hash: versions[0]})
+	history, err := cache.GetVersionHistory(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: versions[0]})
 	if err != nil {
 		t.Fatalf("GetVersionHistory() error = %v", err)
 	}
@@ -163,7 +163,7 @@ func TestCacheEqualsResolve_core(t *testing.T) {
 					for i, v := range it.Versions {
 						hashes[i] = entries[v].Hash
 					}
-					got := readCacheState(t, repo, branches[it.Versions[0]], hashes)
+					got := readCacheState(t, string(repo), branches[it.Versions[0]], hashes)
 					want := cacheState{Retracted: it.Retracted, Edited: it.Edited, Labels: resolve.Labels(it.Fields["labels"]), Actions: it.Actions, History: hashes[1:]}
 					slices.Sort(want.Labels)
 					if it.Edited {

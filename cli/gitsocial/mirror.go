@@ -292,8 +292,8 @@ func classifyMirrorTarget(arg string) (kind, value string, err error) {
 		return "s3", identity, nil
 	}
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(arg)), "https://") {
-		if normalized := protocol.NormalizeURL(arg); protocol.ParseRepo(normalized) != nil {
-			return "forge", normalized, nil
+		if normalized := protocol.NormalizeURL(arg); protocol.ParseRepo(string(normalized)) != nil {
+			return "forge", string(normalized), nil
 		}
 	}
 	return "", "", fmt.Errorf("%q is neither an https forge URL nor an s3 bucket URL: gitsocial mirror <forge-url> <s3-url>", arg)
@@ -302,8 +302,8 @@ func classifyMirrorTarget(arg string) (kind, value string, err error) {
 // normalizedRepoURLEqual compares two repo URLs for identity, tolerating the
 // .git suffix, host/path case, and a trailing slash.
 func normalizedRepoURLEqual(a, b string) bool {
-	na := strings.TrimSuffix(protocol.NormalizeURL(a), "/")
-	nb := strings.TrimSuffix(protocol.NormalizeURL(b), "/")
+	ia, ib := protocol.NormalizeURL(a), protocol.NormalizeURL(b)
+	na, nb := strings.TrimSuffix(string(ia), "/"), strings.TrimSuffix(string(ib), "/")
 	return na != "" && strings.EqualFold(na, nb)
 }
 
@@ -574,7 +574,7 @@ func ensureMirrorTargets(cmd *cobra.Command, cfg *Config, targets []mirrorTarget
 // only the missing items (the mapping file skips what already imported).
 func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirrorFlags) (importpkg.Stats, error) {
 	repoURL := protocol.NormalizeURL(forgeURL)
-	repoInfo := protocol.ParseRepo(repoURL)
+	repoInfo := protocol.ParseRepo(string(repoURL))
 	if repoInfo == nil {
 		return importpkg.Stats{}, fmt.Errorf("no owner/repo in %s", forgeURL)
 	}
@@ -582,7 +582,7 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 	if err != nil {
 		return importpkg.Stats{}, err
 	}
-	adapter, err := createAdapter(hostType, repoURL, repoInfo.Owner, repoInfo.Repo, "", "")
+	adapter, err := createAdapter(hostType, string(repoURL), repoInfo.Owner, repoInfo.Repo, "", "")
 	if err != nil {
 		return importpkg.Stats{}, err
 	}

@@ -16,11 +16,11 @@ func TestGetCommentsByKey_feedbackNoComments(t *testing.T) {
 	repoURL := "https://github.com/test/fbcmt-repo"
 	hash := "fc0e12345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
 		ReviewStateField: "approved"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + reviewTestBranch
-	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash}, refStr)
 	if !res.Success {
 		t.Fatalf("GetCommentsByKey() failed: %s", res.Error.Message)
 	}
@@ -34,7 +34,7 @@ func TestGetCommentsByKey_feedbackQueryError(t *testing.T) {
 	repoURL := "https://github.com/test/fbsqerr"
 	hash := "fc4e42345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback"})
 
 	cache.ExecLocked(func(db *sql.DB) error {
 		db.Exec("DROP TABLE IF EXISTS social_items")
@@ -42,7 +42,7 @@ func TestGetCommentsByKey_feedbackQueryError(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + hash + "@" + reviewTestBranch
-	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash}, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash}, refStr)
 	if res.Success {
 		t.Error("should fail when the social item table is dropped")
 	}
@@ -57,24 +57,24 @@ func TestGetCommentsByKey_feedbackWithComments(t *testing.T) {
 	fbHash := "fc2e22345678"
 	socialBranch := "gitmsg/social"
 	insertReviewTestCommit(t, repoURL, fbHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
 		ReviewStateField: "approved"})
 
 	commentHash := "fc3e32345678"
 	cache.InsertCommits([]cache.Commit{{
-		Hash: commentHash, RepoURL: repoURL, Branch: socialBranch,
+		Hash: commentHash, RepoURL: protocol.RepoID(repoURL), Branch: socialBranch,
 		AuthorName: "Reply", AuthorEmail: "reply@test.com",
 		Message: "Thanks!", Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}})
 	social.InsertSocialItem(social.SocialItem{
-		RepoURL: repoURL, Hash: commentHash, Branch: socialBranch, Type: "comment",
-		OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
+		RepoURL: protocol.RepoID(repoURL), Hash: commentHash, Branch: socialBranch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    fbHash,
 		OriginalBranch:  reviewTestBranch,
 	})
 
 	refStr := repoURL + "#commit:" + fbHash + "@" + reviewTestBranch
-	res := GetCommentsByKey(protocol.CommitKey{RepoURL: repoURL, Hash: fbHash}, refStr)
+	res := GetCommentsByKey(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: fbHash}, refStr)
 	if !res.Success {
 		t.Fatalf("GetCommentsByKey() failed: %s", res.Error.Message)
 	}

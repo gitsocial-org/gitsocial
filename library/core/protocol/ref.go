@@ -29,7 +29,7 @@ const (
 
 type ParsedRef struct {
 	Type       RefType
-	Repository string
+	Repository RepoID
 	Value      string
 	Branch     string
 	// File ref specific fields
@@ -40,7 +40,7 @@ type ParsedRef struct {
 }
 
 // CreateRef formats a ref string from its components.
-func CreateRef(refType RefType, value string, repository string, branch string) string {
+func CreateRef(refType RefType, value string, repository RepoID, branch string) string {
 	normalizedValue := value
 	if refType == RefTypeCommit {
 		normalizedValue = strings.ToLower(value)
@@ -51,7 +51,7 @@ func CreateRef(refType RefType, value string, repository string, branch string) 
 
 	var ref string
 	if repository != "" {
-		ref = repository + "#" + string(refType) + ":" + normalizedValue
+		ref = string(repository) + "#" + string(refType) + ":" + normalizedValue
 	} else {
 		ref = "#" + string(refType) + ":" + normalizedValue
 	}
@@ -68,7 +68,7 @@ func CreateRef(refType RefType, value string, repository string, branch string) 
 func ParseRef(ref string) ParsedRef {
 	if strings.Contains(ref, "#commit:") {
 		repoMatch := reRepoPrefix.FindStringSubmatch(ref)
-		var repository string
+		var repository RepoID
 		if len(repoMatch) > 1 {
 			repository = NormalizeURL(repoMatch[1])
 		}
@@ -94,7 +94,7 @@ func ParseRef(ref string) ParsedRef {
 
 	if strings.Contains(ref, "#branch:") {
 		repoMatch := reRepoPrefix.FindStringSubmatch(ref)
-		var repository string
+		var repository RepoID
 		if len(repoMatch) > 1 {
 			repository = NormalizeURL(repoMatch[1])
 		}
@@ -112,7 +112,7 @@ func ParseRef(ref string) ParsedRef {
 
 	if strings.Contains(ref, "#tag:") {
 		repoMatch := reRepoPrefix.FindStringSubmatch(ref)
-		var repository string
+		var repository RepoID
 		if len(repoMatch) > 1 {
 			repository = NormalizeURL(repoMatch[1])
 		}
@@ -130,7 +130,7 @@ func ParseRef(ref string) ParsedRef {
 
 	if strings.Contains(ref, "#file:") {
 		repoMatch := reRepoPrefix.FindStringSubmatch(ref)
-		var repository string
+		var repository RepoID
 		if len(repoMatch) > 1 {
 			repository = NormalizeURL(repoMatch[1])
 		}
@@ -163,7 +163,7 @@ func ParseRef(ref string) ParsedRef {
 
 	if strings.Contains(ref, "#list:") {
 		repoMatch := reRepoPrefix.FindStringSubmatch(ref)
-		var repository string
+		var repository RepoID
 		if len(repoMatch) > 1 {
 			repository = NormalizeURL(repoMatch[1])
 		}
@@ -197,19 +197,19 @@ func RefHash(ref string) string {
 
 // CommitKey is the identity of a commit, and so of an item, a version and the target of a reference: its repository and its hash.
 type CommitKey struct {
-	RepoURL string
+	RepoURL RepoID
 	Hash    string
 }
 
 // ResolvedRef holds the repository, hash and branch that identify a commit: a resolved ref, a link target or a cache key.
 type ResolvedRef struct {
-	RepoURL string
+	RepoURL RepoID
 	Hash    string
 	Branch  string
 }
 
 // ResolveRefWithDefaults parses a ref string and fills in missing repo/branch from defaults.
-func ResolveRefWithDefaults(refStr, defaultRepoURL, defaultBranch string) ResolvedRef {
+func ResolveRefWithDefaults(refStr string, defaultRepoURL RepoID, defaultBranch string) ResolvedRef {
 	parsed := ParseRef(refStr)
 	if parsed.Value == "" {
 		return ResolvedRef{}
@@ -238,7 +238,7 @@ func NormalizeRef(ref string) string {
 }
 
 type RepositoryID struct {
-	Repository string
+	Repository RepoID
 	Branch     string
 }
 
@@ -280,7 +280,7 @@ func ExtractBranchFromRemote(remoteBranch string) string {
 }
 
 // NormalizeRefWithContext normalizes a ref with repository context.
-func NormalizeRefWithContext(ref string, currentRepository string, branch string) string {
+func NormalizeRefWithContext(ref string, currentRepository RepoID, branch string) string {
 	if ref == "" {
 		return ref
 	}
@@ -293,7 +293,7 @@ func NormalizeRefWithContext(ref string, currentRepository string, branch string
 		}
 		// If local ref, add repository context
 		if parsed.Repository == "" && currentRepository != "" {
-			return CreateRef(RefTypeCommit, parsed.Value, NormalizeURL(currentRepository), effectiveBranch)
+			return CreateRef(RefTypeCommit, parsed.Value, currentRepository, effectiveBranch)
 		}
 		// If ref already has repo but missing branch, add branch
 		if parsed.Branch == "" && branch != "" {
@@ -305,7 +305,7 @@ func NormalizeRefWithContext(ref string, currentRepository string, branch string
 
 // LocalizeRef strips the repository URL from a ref if it belongs to the workspace repo.
 // A remote ref is returned unchanged, except that a repository part with user information becomes its identity.
-func LocalizeRef(ref, workspaceRepoURL string) string {
+func LocalizeRef(ref string, workspaceRepoURL RepoID) string {
 	if ref == "" {
 		return ref
 	}
@@ -315,14 +315,14 @@ func LocalizeRef(ref, workspaceRepoURL string) string {
 	}
 	if part, rest, ok := strings.Cut(ref, "#"); ok {
 		if _, removed := StripUserInformation(Address(part)); removed {
-			return parsed.Repository + "#" + rest
+			return string(parsed.Repository) + "#" + rest
 		}
 	}
 	return ref
 }
 
 // HeaderRef rewrites a user ref to the workspace-relative form a header stores; a commit ref with a repository passes through, and lookup names the full ref for anything else, a bare hash and #commit:<hash> included.
-func HeaderRef(ref, workspaceURL string, lookup func(string) (string, error)) (string, error) {
+func HeaderRef(ref string, workspaceURL RepoID, lookup func(string) (string, error)) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return "", nil
@@ -352,14 +352,14 @@ func EnsureBranchRef(value string) string {
 // FormatShortRef formats a ref for compact display.
 // Workspace items (matching workspaceURL or local) show "#hash@branch".
 // External items show the full ref. Omits the type prefix for brevity.
-func FormatShortRef(ref, workspaceURL string) string {
+func FormatShortRef(ref string, workspaceURL RepoID) string {
 	parsed := ParseRef(ref)
 	id := "#" + parsed.Value
 	if parsed.Branch != "" {
 		id += "@" + parsed.Branch
 	}
 	if parsed.Repository != "" && parsed.Repository != workspaceURL {
-		id = parsed.Repository + id
+		id = string(parsed.Repository) + id
 	}
 	return id
 }

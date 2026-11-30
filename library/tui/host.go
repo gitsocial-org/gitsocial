@@ -539,7 +539,7 @@ func (h *Host) GoBack() tea.Cmd {
 }
 
 // OpenRepository navigates to a repository view.
-func (h *Host) OpenRepository(url, branch string) tea.Cmd {
+func (h *Host) OpenRepository(url protocol.RepoID, branch string) tea.Cmd {
 	h.state.Router.Push(tuicore.LocRepository(url, branch))
 	return h.ActivateView()
 }

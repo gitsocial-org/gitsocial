@@ -12,7 +12,7 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the release branch.
-func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, _ string) {
 	ProcessWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(ws.Dir, "release"))
 }
 
@@ -23,7 +23,7 @@ func isReleaseEdit(msg *protocol.Message) bool {
 
 // ProcessWorkspaceBatch processes pre-fetched commits for release extension items.
 // Used by the unified workspace sync to avoid redundant git log calls.
-func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
+func ProcessWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch string) {
 	var editKeys []protocol.ResolvedRef
 	for _, gc := range commits {
 		if fetch.CleanRefname(gc.Refname) != branch {
@@ -46,7 +46,7 @@ func isReleaseMessage(msg *protocol.Message) bool {
 }
 
 // processReleaseCommit handles a single commit for release extension processing.
-func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 	// GITMSG.md 3.4: gitmsg/release is the only branch scanned for release messages.
 	if branch != ReleaseBranch || !isReleaseMessage(msg) {
 		return

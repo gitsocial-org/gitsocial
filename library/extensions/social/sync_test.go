@@ -69,7 +69,7 @@ func TestProcessSocialCommit_basicPost(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
 	if item.Type != "post" {
@@ -87,7 +87,7 @@ func TestProcessSocialCommit_comment(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
 	if item.Type != "comment" {
@@ -108,7 +108,7 @@ func TestProcessSocialCommit_repost(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
 	if item.Type != "repost" {
@@ -126,7 +126,7 @@ func TestProcessSocialCommit_quote(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
 	if item.Type != "quote" {
@@ -144,7 +144,7 @@ func TestProcessSocialCommit_withReplyTo(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := querySocialItem(t, hash)
 	if item.ReplyToHash == "" {

@@ -54,7 +54,7 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		shown := make(map[string]string, len(levels))
 		for repo := range levels {
-			shown[repo] = levelText(settings.NotificationLevel(levels, repo, "", nil))
+			shown[string(repo)] = levelText(settings.NotificationLevel(levels, repo, "", nil))
 		}
 		return printNotificationLevels(cmd, cfg.JSONOutput, shown)
 	}
@@ -62,7 +62,7 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 	if len(args) == 2 {
 		level = args[1]
 	} else if isLevel(args[0]) {
-		repoURL, level = workspaceURL, args[0]
+		repoURL, level = string(workspaceURL), args[0]
 	}
 	identity := protocol.NormalizeURL(repoURL)
 	if identity == "" {
@@ -71,7 +71,7 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 	}
 	if level == "" {
 		current := levelText(settings.NotificationLevel(levels, identity, workspaceURL, ws.Forks))
-		return printNotificationLevels(cmd, cfg.JSONOutput, map[string]string{identity: current})
+		return printNotificationLevels(cmd, cfg.JSONOutput, map[string]string{string(identity): current})
 	}
 	if !isLevel(level) {
 		PrintError(cmd, fmt.Sprintf("invalid level %q: use all, default or off", level))
@@ -79,14 +79,14 @@ func runNotificationsLevel(cmd *cobra.Command, args []string) error {
 	}
 	// A second set of all keeps the first set time, so the events from that time stay in the list.
 	if own, setAt := settings.NotificationLevel(levels, identity, "", nil); level == settings.LevelAll && own == settings.LevelAll {
-		return printNotificationLevels(cmd, cfg.JSONOutput, map[string]string{identity: levelText(own, setAt)})
+		return printNotificationLevels(cmd, cfg.JSONOutput, map[string]string{string(identity): levelText(own, setAt)})
 	}
 	if err := settings.WriteNotificationLevel(identity, level, time.Now()); err != nil {
 		PrintError(cmd, "write the level: "+err.Error())
 		return exit(ExitError)
 	}
 	if cfg.JSONOutput {
-		return PrintJSON(cmd, map[string]string{"repository": identity, "level": level})
+		return PrintJSON(cmd, map[string]string{"repository": string(identity), "level": level})
 	}
 	PrintSuccess(cmd, fmt.Sprintf("Level of %s: %s", identity, level))
 	return nil

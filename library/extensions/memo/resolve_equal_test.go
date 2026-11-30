@@ -44,7 +44,7 @@ type equalMemos struct {
 func readEqualMemos(t *testing.T, repo string) equalMemos {
 	t.Helper()
 	read := func(q MemoQuery) []string {
-		q.RepoURL, q.Branch = repo, MemoBranch
+		q.RepoURL, q.Branch = protocol.RepoID(repo), MemoBranch
 		res := GetMemos(gitmsg.Workspace{Today: equalToday}, q)
 		if !res.Success {
 			t.Fatalf("GetMemos(%+v) failed: %s", q, res.Error.Message)
@@ -62,7 +62,7 @@ func readEqualMemos(t *testing.T, repo string) equalMemos {
 // resolveEqualMemos returns what resolve gives for the memos of the entries of a case.
 func resolveEqualMemos(entries []resolve.Entry, repo string) equalMemos {
 	out := equalMemos{Listed: []string{}, Live: []string{}, Expired: []string{}}
-	for _, it := range resolve.Items(entries, repo) {
+	for _, it := range resolve.Items(entries, protocol.RepoID(repo)) {
 		first := entries[it.Versions[0]]
 		if first.Ext != "memo" || resolve.ItemType(first.Ext, it.Fields["type"]) != "memo" || it.Retracted {
 			continue

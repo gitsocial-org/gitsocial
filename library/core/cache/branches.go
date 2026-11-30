@@ -17,8 +17,7 @@ type BranchSummary struct {
 }
 
 // GetRepositoryBranches lists the branches of a repository from the live, fetched rows the Repository view shows: code branches first, then gitmsg/* branches, each by last commit time.
-func GetRepositoryBranches(repoURL string) ([]BranchSummary, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
+func GetRepositoryBranches(repoURL protocol.RepoID) ([]BranchSummary, error) {
 	return QueryLocked(func(db *sql.DB) ([]BranchSummary, error) {
 		rows, err := db.Query(`
 			SELECT branch, COUNT(*), MAX(timestamp) AS last

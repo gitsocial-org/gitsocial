@@ -10,7 +10,7 @@ import (
 
 // TrailerRef represents a commit that references a GitMsg item via a git trailer.
 type TrailerRef struct {
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Hash        string
 	Branch      string
 	AuthorName  string

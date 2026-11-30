@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"sync"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
@@ -18,7 +20,7 @@ const backfillBatchLimit = 5000
 // BackfillSignerKeys populates signer_key for commits in this repo that were
 // fetched before signer extraction shipped. Returns (rows updated, candidates
 // for re-verification). Bounded by backfillBatchLimit per call.
-func BackfillSignerKeys(storageDir, repoURL string) (int, []VerifyCandidate) {
+func BackfillSignerKeys(storageDir string, repoURL protocol.RepoID) (int, []VerifyCandidate) {
 	if storageDir == "" || repoURL == "" {
 		return 0, nil
 	}
@@ -92,7 +94,7 @@ func BackfillSignerKeys(storageDir, repoURL string) (int, []VerifyCandidate) {
 // VerifyCandidate is one (commit, signer key, email) tuple submitted for
 // background verification.
 type VerifyCandidate struct {
-	RepoURL   string
+	RepoURL   protocol.RepoID
 	Hash      string
 	SignerKey string
 	Email     string

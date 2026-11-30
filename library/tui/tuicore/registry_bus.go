@@ -32,7 +32,7 @@ type AppContext interface {
 	LoadUnpushedCount() tea.Cmd
 	RefreshTimeline() tea.Cmd
 	RefreshCacheSize() tea.Cmd
-	FetchRepo(repoURL string) tea.Cmd
+	FetchRepo(member string) tea.Cmd
 }
 
 // HostContext provides host-level operations for message handlers.

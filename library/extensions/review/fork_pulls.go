@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -41,12 +43,12 @@ func forkHeadBranch(pr PullRequest) string {
 }
 
 // forkHeadRef is the ref a fetched fork head is at in the fork repository.
-func forkHeadRef(forkURL, branch string) string {
+func forkHeadRef(forkURL protocol.RepoID, branch string) string {
 	return fetch.ForkCodeRefPrefix + fetch.URLHash(forkURL) + "/" + branch
 }
 
 // forkHeadSHA returns the full sha of a fetched fork head, "" when the fork repository does not have it.
-func forkHeadSHA(forkDir, forkURL, branch string) string {
+func forkHeadSHA(forkDir string, forkURL protocol.RepoID, branch string) string {
 	out, err := git.ExecGit(forkDir, []string{"rev-parse", "--verify", "--quiet", forkHeadRef(forkURL, branch)})
 	if err != nil {
 		return ""
@@ -55,16 +57,17 @@ func forkHeadSHA(forkDir, forkURL, branch string) string {
 }
 
 // OpenForkHeads returns the head branches of the open fork pull requests per fork, the code branches the fork fetch adds.
-func OpenForkHeads(ws gitmsg.Workspace) map[string][]string {
+func OpenForkHeads(ws gitmsg.Workspace) map[protocol.RepoID][]string {
 	pulls, err := openForkPulls(ws)
 	if err != nil {
 		log.Debug("open fork heads", "error", err)
 		return nil
 	}
-	heads := map[string][]string{}
+	heads := map[protocol.RepoID][]string{}
 	for _, pr := range pulls {
-		if branch := forkHeadBranch(pr); branch != "" && !slices.Contains(heads[pr.Repository], branch) {
-			heads[pr.Repository] = append(heads[pr.Repository], branch)
+		repo := pr.Repository
+		if branch := forkHeadBranch(pr); branch != "" && !slices.Contains(heads[repo], branch) {
+			heads[repo] = append(heads[repo], branch)
 		}
 	}
 	return heads
@@ -85,7 +88,7 @@ func FetchMissingForkHeads(ws gitmsg.Workspace, cacheDir string) {
 	if err := storage.SetAlternate(forkDir, ws.Dir); err != nil {
 		log.Debug("fork repo alternate failed", "dir", forkDir, "error", err)
 	}
-	missing := map[string][]string{}
+	missing := map[protocol.RepoID][]string{}
 	for _, pr := range pulls {
 		branch := forkHeadBranch(pr)
 		if branch == "" || slices.Contains(missing[pr.Repository], branch) || forkHeadSHA(forkDir, pr.Repository, branch) != "" {

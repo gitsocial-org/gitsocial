@@ -16,7 +16,7 @@ import (
 func processPM(t *testing.T, repoURL, hash string, at int, message string) {
 	t.Helper()
 	gc := git.Commit{Hash: hash, Author: "Bob", Email: "bob@x.com", Message: message, Timestamp: time.Date(2025, 10, 21, 12, at, 0, 0, time.UTC)}
-	if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repoURL, PMBranch, Processors()); err != nil {
+	if _, err := fetch.ProcessCommits("", []git.Commit{gc}, protocol.RepoID(repoURL), PMBranch, Processors()); err != nil {
 		t.Fatalf("ProcessCommits(%s) error = %v", hash, err)
 	}
 }
@@ -33,7 +33,7 @@ func TestMemberProgress_repositoryOfTheMilestone(t *testing.T) {
 	}
 	processPM(t, workspace, "a3a2c3d4e5f6", 3, "Other\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; milestone="`+fork+`#commit:`+ms+`@gitmsg/pm"; v="0.1.0"`)
 	for _, repo := range []string{workspace, fork} {
-		listed := GetMilestones(repo, PMBranch, nil, "", 0)
+		listed := GetMilestones(protocol.RepoID(repo), PMBranch, nil, "", 0)
 		if !listed.Success || len(listed.Data) != 1 {
 			t.Fatalf("GetMilestones(%s) = %+v, want one milestone", repo, listed)
 		}
@@ -43,7 +43,7 @@ func TestMemberProgress_repositoryOfTheMilestone(t *testing.T) {
 		members := GetMilestoneIssues(listed.Data[0].ID, nil)
 		var got []string
 		for _, issue := range members.Data {
-			got = append(got, issue.Repository+" "+protocol.ParseRef(issue.ID).Value)
+			got = append(got, string(issue.Repository)+" "+protocol.ParseRef(issue.ID).Value)
 		}
 		slices.Sort(got)
 		if want := []string{repo + " a1a2c3d4e5f6", repo + " a2a2c3d4e5f6"}; !slices.Equal(got, want) {

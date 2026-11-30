@@ -30,8 +30,8 @@ func ExtractMentions(content string) []string {
 }
 
 // MentionProcessor returns a commit processor that inserts mentions into core_mentions, unnamed to keep notifications below fetch.
-func MentionProcessor() func(commit git.Commit, msg *protocol.Message, repoURL, branch string) {
-	return func(commit git.Commit, msg *protocol.Message, repoURL, branch string) {
+func MentionProcessor() func(commit git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
+	return func(commit git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 		var content string
 		if msg != nil {
 			content = msg.Content

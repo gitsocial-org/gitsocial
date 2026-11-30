@@ -18,7 +18,7 @@ func insertPMTestCommit(t *testing.T, repoURL, hash string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     repoURL,
+		RepoURL:     protocol.RepoID(repoURL),
 		Branch:      pmTestBranch,
 		AuthorName:  "Test User",
 		AuthorEmail: "test@test.com",
@@ -49,7 +49,7 @@ func TestInsertPMItem(t *testing.T) {
 	insertPMTestCommit(t, repoURL, hash)
 
 	err := InsertPMItem(PMItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  branch,
 		Type:    "issue",
@@ -68,7 +68,7 @@ func TestInsertPMItem_upsert(t *testing.T) {
 	insertPMTestCommit(t, repoURL, hash)
 
 	item := PMItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  branch,
 		Type:    "issue",
@@ -102,12 +102,12 @@ func TestGetPMItems_filterByType(t *testing.T) {
 	for i, typ := range []string{"issue", "issue", "milestone"} {
 		hash := []string{"iss1_1234567", "iss2_1234567", "mil1_1234567"}[i]
 		insertPMTestCommit(t, repoURL, hash)
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: typ, State: "open"}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: typ, State: "open"}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, RepoURL: repoURL, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, RepoURL: protocol.RepoID(repoURL), Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -129,12 +129,12 @@ func TestGetPMItems_filterByState(t *testing.T) {
 	states := []string{"open", "closed"}
 	for i := range hashes {
 		insertPMTestCommit(t, repoURL, hashes[i])
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hashes[i], Branch: branch, Type: "issue", State: states[i]}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hashes[i], Branch: branch, Type: "issue", State: states[i]}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, States: []string{"open"}, RepoURL: repoURL, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{Types: []string{"issue"}, States: []string{"open"}, RepoURL: protocol.RepoID(repoURL), Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -150,10 +150,10 @@ func TestGetPMItems_filterByRepo(t *testing.T) {
 	repo2 := "https://github.com/user/repo2"
 	insertPMTestCommit(t, repo1, "r1hash123456")
 	insertPMTestCommit(t, repo2, "r2hash123456")
-	InsertPMItem(PMItem{RepoURL: repo1, Hash: "r1hash123456", Branch: branch, Type: "issue", State: "open"})
-	InsertPMItem(PMItem{RepoURL: repo2, Hash: "r2hash123456", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repo1), Hash: "r1hash123456", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repo2), Hash: "r2hash123456", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo1, Branch: branch})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repo1), Branch: branch})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -169,10 +169,10 @@ func TestGetPMItems_limit(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		hash := []string{"lim1_1234567", "lim2_1234567", "lim3_1234567", "lim4_1234567", "lim5_1234567"}[i]
 		insertPMTestCommit(t, repoURL, hash)
-		InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+		InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 	}
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Limit: 2})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -187,9 +187,9 @@ func TestGetIssues_result(t *testing.T) {
 	branch := "gitmsg/pm"
 	hash := "issres123456"
 	insertPMTestCommit(t, repoURL, hash)
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
-	result := GetIssues(repoURL, branch, nil, "", 10)
+	result := GetIssues(protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetIssues() failed: %s", result.Error.Message)
 	}
@@ -204,9 +204,9 @@ func TestGetMilestones_result(t *testing.T) {
 	branch := "gitmsg/pm"
 	hash := "milres123456"
 	insertPMTestCommit(t, repoURL, hash)
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "milestone", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "milestone", State: "open"})
 
-	result := GetMilestones(repoURL, branch, nil, "", 10)
+	result := GetMilestones(protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetMilestones() failed: %s", result.Error.Message)
 	}
@@ -221,10 +221,10 @@ func TestGetSprints_result(t *testing.T) {
 	branch := "gitmsg/pm"
 	hash := "sprres123456"
 	insertPMTestCommit(t, repoURL, hash)
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "sprint", State: "planned",
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "sprint", State: "planned",
 		StartDate: "2025-11-01", EndDate: "2025-11-14"})
 
-	result := GetSprints(repoURL, branch, nil, "", 10)
+	result := GetSprints(protocol.RepoID(repoURL), branch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetSprints() failed: %s", result.Error.Message)
 	}
@@ -238,11 +238,11 @@ func TestGetPMItems_filterStr(t *testing.T) {
 	repoURL := "https://github.com/test/repo"
 	branch := pmTestBranch
 	insertPMTestCommitWithLabels(t, "filt_1234567", "priority/high")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "filt_1234567", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "filt_1234567", Branch: branch, Type: "issue", State: "open"})
 	insertPMTestCommitWithLabels(t, "filt_2345678", "priority/low")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "filt_2345678", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "filt_2345678", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, FilterStr: "priority:high"})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, FilterStr: "priority:high"})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -257,18 +257,18 @@ func TestGetPMItems_sinceUntil(t *testing.T) {
 	branch := pmTestBranch
 	hash := "sinc_1234567"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@test.com",
 		Message:   "test",
 		Timestamp: time.Date(2025, 10, 15, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
 	since := time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)
 	until := time.Date(2025, 10, 20, 0, 0, 0, 0, time.UTC)
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Since: &since, Until: &until})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Since: &since, Until: &until})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -277,7 +277,7 @@ func TestGetPMItems_sinceUntil(t *testing.T) {
 	}
 
 	before := time.Date(2025, 9, 1, 0, 0, 0, 0, time.UTC)
-	items2, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Until: &before})
+	items2, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Until: &before})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -293,9 +293,9 @@ func TestGetPMItems_offset(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		hash := []string{"off1_1234567", "off2_1234567", "off3_1234567"}[i]
 		insertPMTestCommit(t, repoURL, hash)
-		InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+		InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 	}
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Limit: 2, Offset: 1})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Limit: 2, Offset: 1})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -309,11 +309,11 @@ func TestGetPMItems_labelsFilter(t *testing.T) {
 	repoURL := "https://github.com/test/repo"
 	branch := pmTestBranch
 	insertPMTestCommitWithLabels(t, "lbl1_1234567", "priority/high,kind/bug")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "lbl1_1234567", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "lbl1_1234567", Branch: branch, Type: "issue", State: "open"})
 	insertPMTestCommitWithLabels(t, "lbl2_1234567", "priority/low")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "lbl2_1234567", Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "lbl2_1234567", Branch: branch, Type: "issue", State: "open"})
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Labels: []string{"kind/bug"}})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Labels: []string{"kind/bug"}})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -327,13 +327,13 @@ func TestGetPMItems_assigneeFilter(t *testing.T) {
 	repoURL := "https://github.com/test/repo"
 	branch := pmTestBranch
 	insertPMTestCommit(t, repoURL, "asn1_1234567")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "asn1_1234567", Branch: branch, Type: "issue", State: "open",
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "asn1_1234567", Branch: branch, Type: "issue", State: "open",
 		Assignees: "alice@test.com"})
 	insertPMTestCommit(t, repoURL, "asn2_1234567")
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: "asn2_1234567", Branch: branch, Type: "issue", State: "open",
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: "asn2_1234567", Branch: branch, Type: "issue", State: "open",
 		Assignees: "bob@test.com"})
 
-	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, Branch: branch, Assignee: "alice@test.com"})
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: protocol.RepoID(repoURL), Branch: branch, Assignee: "alice@test.com"})
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
 	}
@@ -356,10 +356,10 @@ func TestGetPMItemByRef_noRepoInRef(t *testing.T) {
 	hash := "aabb11cc2233"
 	branch := pmTestBranch
 	insertPMTestCommit(t, repoURL, hash)
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
 	// Ref without repo URL should use defaultRepoURL
-	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: repoURL}, "#commit:"+hash+"@gitmsg/pm")
+	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, "#commit:"+hash+"@gitmsg/pm")
 	if err != nil {
 		t.Fatalf("GetPMItemByRef() error = %v", err)
 	}
@@ -374,10 +374,10 @@ func TestGetPMItemByRef(t *testing.T) {
 	hash := "aabb11223344"
 	branch := pmTestBranch
 	insertPMTestCommit(t, repoURL, hash)
-	InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: branch, Type: "issue", State: "open"})
+	InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Type: "issue", State: "open"})
 
 	refStr := "https://github.com/test/repo#commit:" + hash + "@gitmsg/pm"
-	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetPMItemByRef() error = %v", err)
 	}
@@ -396,7 +396,7 @@ func TestGetIssue_ambiguousPrefix(t *testing.T) {
 	items := map[string]string{"a1b2c3d4e5f6": "issue", "a1f6e5d4c3b2": "issue", "a1c3c3c3c3c3": "milestone"}
 	for hash, typ := range items {
 		insertPMTestCommit(t, repoURL, hash)
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: typ, State: "open"}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: pmTestBranch, Type: typ, State: "open"}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
@@ -432,7 +432,7 @@ func markStale(t *testing.T, repoURL, hash, branch string) {
 func insertPMTestCommitOn(t *testing.T, repoURL, hash, branch string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
 		Message: "test commit", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -445,13 +445,13 @@ func TestGetPMItems_excludesStaleCommit(t *testing.T) {
 	repoURL := "https://github.com/test/stale"
 	for _, hash := range []string{"5a1e00000001", "5a1e00000002"} {
 		insertPMTestCommit(t, repoURL, hash)
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: "open"}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: pmTestBranch, Type: "issue", State: "open"}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
 	markStale(t, repoURL, "5a1e00000002", pmTestBranch)
 
-	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
+	q := PMQuery{Types: []string{"issue"}, RepoURL: protocol.RepoID(repoURL)}
 	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
@@ -470,7 +470,7 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 	repoURL := "https://github.com/test/actions"
 	commit := func(hash, header string, minute int) cache.Commit {
 		return cache.Commit{
-			Hash: hash, RepoURL: repoURL, Branch: pmTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: pmTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
 			Message:   "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; " + header + "; v=\"0.1.0\"",
 			Timestamp: time.Date(2025, 10, 21, 12, minute, 0, 0, time.UTC),
 		}
@@ -482,13 +482,13 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	for hash, state := range map[string]string{"ac7100000001": "open", "ac7100000002": "closed"} {
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: state}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: pmTestBranch, Type: "issue", State: state}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: "ac7100000002", Branch: pmTestBranch}})
+	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: protocol.RepoID(repoURL), Hash: "ac7100000002", Branch: pmTestBranch}})
 
-	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
+	q := PMQuery{Types: []string{"issue"}, RepoURL: protocol.RepoID(repoURL)}
 	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
@@ -507,7 +507,7 @@ func TestGetPMItems_excludesOrphanEdit(t *testing.T) {
 	repoURL := "https://github.com/test/orphan"
 	commit := func(hash, header string) cache.Commit {
 		return cache.Commit{
-			Hash: hash, RepoURL: repoURL, Branch: pmTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: pmTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
 			Message:   "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; " + header + "; v=\"0.1.0\"",
 			Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 		}
@@ -519,11 +519,11 @@ func TestGetPMItems_excludesOrphanEdit(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	for hash, state := range map[string]string{"0a7100000001": "open", "0a7100000002": "closed"} {
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: state}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: pmTestBranch, Type: "issue", State: state}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
-	q := PMQuery{Types: []string{"issue"}, RepoURL: repoURL}
+	q := PMQuery{Types: []string{"issue"}, RepoURL: protocol.RepoID(repoURL)}
 	items, err := GetPMItems(gitmsg.Workspace{}, q)
 	if err != nil {
 		t.Fatalf("GetPMItems() error = %v", err)
@@ -543,7 +543,7 @@ func TestGetPMItemByRef_liveFirst(t *testing.T) {
 	const moved, gone = "11fe00000001", "11fe00000002"
 	for _, row := range []struct{ hash, branch string }{{moved, "feature/x"}, {moved, pmTestBranch}, {gone, "feature/x"}} {
 		insertPMTestCommitOn(t, repoURL, row.hash, row.branch)
-		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Type: "issue", State: "open"}); err != nil {
+		if err := InsertPMItem(PMItem{RepoURL: protocol.RepoID(repoURL), Hash: row.hash, Branch: row.branch, Type: "issue", State: "open"}); err != nil {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}

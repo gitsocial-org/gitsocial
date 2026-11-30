@@ -35,7 +35,7 @@ type listPickerView struct {
 	createForm    *huh.Form
 	createData    listCreateData
 	createMode    bool
-	followRepoURL string
+	followRepoURL protocol.RepoID
 	workdir       string
 	confirm       tuicore.ConfirmDialog
 	zonePrefix    string
@@ -127,7 +127,7 @@ func (v *listPickerView) Activate(state *tuicore.State) tea.Cmd {
 	v.createData = listCreateData{}
 	v.confirm.Reset()
 	loc := state.Router.Location()
-	v.followRepoURL = loc.Param("repoURL")
+	v.followRepoURL = loc.RepoParam("repoURL")
 	return v.loadLists()
 }
 
@@ -367,7 +367,7 @@ func (v *listPickerView) addRepoToList(listID, listName string) tea.Cmd {
 		ws := gitmsg.ReadWorkspace(workdir)
 		result, stripped := social.AddRepositoryToList(ws, listID, string(social.RepositoryAddress(ws, repoURL)), "", false)
 		if !result.Success {
-			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
+			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: string(repoURL), Err: fmt.Errorf("%s", result.Error.Text())}
 		}
 		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data, CredentialsRemoved: stripped}
 	}
@@ -415,7 +415,7 @@ func (v *listPickerView) Render(state *tuicore.State) string {
 
 	if v.followRepoURL != "" {
 		b.WriteString("\n\n")
-		b.WriteString(tuicore.Dim.Render("Adding: " + v.followRepoURL))
+		b.WriteString(tuicore.Dim.Render(string("Adding: " + v.followRepoURL)))
 	}
 
 	var footer string

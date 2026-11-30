@@ -246,13 +246,13 @@ func crossRepoProposal(t *testing.T, issueRef string) string {
 		err := db.QueryRow(`SELECT edit_repo_url, edit_hash, edit_branch FROM core_commits_version
 			WHERE canonical_repo_url = ? AND canonical_hash = ? AND canonical_branch = ?
 			  AND edit_repo_url != canonical_repo_url LIMIT 1`,
-			protocol.NormalizeURL(c.Repository), c.Value, c.Branch).Scan(&e[0], &e[1], &e[2])
+			string(protocol.NormalizeURL(string(c.Repository))), c.Value, c.Branch).Scan(&e[0], &e[1], &e[2])
 		return e, err
 	})
 	if err != nil {
 		t.Fatalf("find cross-repo proposal: %v", err)
 	}
-	return protocol.CreateRef(protocol.RefTypeCommit, coords[1], coords[0], coords[2])
+	return protocol.CreateRef(protocol.RefTypeCommit, coords[1], protocol.RepoID(coords[0]), coords[2])
 }
 
 func setupCache(t *testing.T) {
@@ -305,7 +305,7 @@ func TestApply_attributionBranchOfTheLiveRow(t *testing.T) {
 	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
 	_, proposalRef := proposalOf(t, bob, alice, "Crash")
 	proposal := protocol.ParseRef(proposalRef)
-	key := protocol.CommitKey{RepoURL: protocol.NormalizeURL(proposal.Repository), Hash: proposal.Value}
+	key := protocol.CommitKey{RepoURL: protocol.NormalizeURL(string(proposal.Repository)), Hash: proposal.Value}
 	live, err := cache.GetCommit(key)
 	if err != nil {
 		t.Fatalf("get proposal: %v", err)

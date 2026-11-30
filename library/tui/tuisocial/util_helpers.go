@@ -21,8 +21,8 @@ const (
 )
 
 // getFollowStatus determines the follow relationship for a repo
-func getFollowStatus(repoURL string, lists []social.List, followerSet map[string]bool) followStatus {
-	normalizedURL := protocol.NormalizeURL(repoURL)
+func getFollowStatus(text string, lists []social.List, followerSet map[protocol.RepoID]bool) followStatus {
+	normalizedURL := protocol.NormalizeURL(text)
 	theyFollowUs := followerSet[normalizedURL]
 	weFollowThem := isRepoInAnyList(normalizedURL, lists)
 	if weFollowThem && theyFollowUs {
@@ -38,7 +38,7 @@ func getFollowStatus(repoURL string, lists []social.List, followerSet map[string
 }
 
 // isRepoInAnyList checks if a repo URL is in any of the given lists
-func isRepoInAnyList(repoURL string, lists []social.List) bool {
+func isRepoInAnyList(repoURL protocol.RepoID, lists []social.List) bool {
 	for _, list := range lists {
 		for _, repo := range list.Repositories {
 			id := protocol.ParseRepositoryID(repo)
@@ -51,8 +51,7 @@ func isRepoInAnyList(repoURL string, lists []social.List) bool {
 }
 
 // getListNamesForRepo returns the list names that contain a specific repo
-func getListNamesForRepo(repoURL string, lists []social.List, excludeListID string) []string {
-	normalizedURL := protocol.NormalizeURL(repoURL)
+func getListNamesForRepo(repoURL protocol.RepoID, lists []social.List, excludeListID string) []string {
 	var names []string
 	for _, list := range lists {
 		if list.ID == excludeListID {
@@ -60,7 +59,7 @@ func getListNamesForRepo(repoURL string, lists []social.List, excludeListID stri
 		}
 		for _, repo := range list.Repositories {
 			id := protocol.ParseRepositoryID(repo)
-			if id.Repository == normalizedURL {
+			if id.Repository == repoURL {
 				names = append(names, list.Name)
 				break
 			}
@@ -83,7 +82,7 @@ func formatListIndicator(names []string, maxVisible int) string {
 }
 
 // parseRepoInput splits "url [branch|*]" into URL, branch, and allBranches flag.
-func parseRepoInput(raw string) (url, branch string, allBranches bool) {
+func parseRepoInput(raw string) (typed, branch string, allBranches bool) {
 	parts := strings.Fields(raw)
 	if len(parts) < 2 {
 		return raw, "", false

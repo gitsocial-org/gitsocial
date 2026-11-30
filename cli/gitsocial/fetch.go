@@ -134,7 +134,7 @@ func repositoryArgument(cmd *cobra.Command, arg string) (protocol.Address, error
 // A saved mode always wins. On first use, allBranches selects all-branch mode explicitly;
 // assumeYes, JSON output, or a non-interactive stdin selects the default without prompting.
 func resolveWorkspaceMode(cmd *cobra.Command, ws gitmsg.Workspace, jsonOutput, assumeYes, allBranches bool) bool {
-	originURL := protocol.NormalizeURL(string(ws.Address))
+	originURL := protocol.IdentityOf(ws.Address)
 	if originURL == "" {
 		return false
 	}

@@ -26,10 +26,10 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 	var out []Notification
 	seen := make(map[string]bool)
 	for _, repoURL := range slices.Concat(gitmsg.WorkspaceAndForks(ws), listRepos) {
-		if seen[repoURL] {
+		if seen[string(repoURL)] {
 			continue
 		}
-		seen[repoURL] = true
+		seen[string(repoURL)] = true
 		level, setAt := settings.NotificationLevel(levels, repoURL, ws.RepoURL, ws.Forks)
 		if level != settings.LevelAll {
 			continue
@@ -44,18 +44,18 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 }
 
 // listRepositories returns the repositories of the lists of the workspace, which the cache keeps under its git root.
-func listRepositories(ws gitmsg.Workspace) ([]string, error) {
+func listRepositories(ws gitmsg.Workspace) ([]protocol.RepoID, error) {
 	gitRoot := ws.Root
-	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+	return cache.QueryLocked(func(db *sql.DB) ([]protocol.RepoID, error) {
 		rows, err := db.Query(`SELECT DISTINCT lr.repo_url FROM core_list_repositories lr
 			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, gitRoot)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		var urls []string
+		var urls []protocol.RepoID
 		for rows.Next() {
-			var url string
+			var url protocol.RepoID
 			if err := rows.Scan(&url); err != nil {
 				return nil, err
 			}
@@ -66,10 +66,10 @@ func listRepositories(ws gitmsg.Workspace) ([]string, error) {
 }
 
 // activityEvents reads the timeline rows of one repository with their read state: the source of a fork drops a copy of a workspace commit.
-func activityEvents(ws gitmsg.Workspace, repoURL string, isFork bool, setAt time.Time, unreadOnly bool) ([]Notification, error) {
+func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, setAt time.Time, unreadOnly bool) ([]Notification, error) {
 	where, sourceArgs := repoTimelineWhere(repoURL)
 	if isFork {
-		where, sourceArgs = forkTimelineWhere(ws, []string{repoURL})
+		where, sourceArgs = forkTimelineWhere(ws, []protocol.RepoID{repoURL})
 	}
 	where, sourceArgs = timelineSource(where, sourceArgs, "")
 	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + baseSelectFromView + where +

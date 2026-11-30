@@ -19,7 +19,7 @@ import (
 
 // MemoItem is a memo as stored in / read from the cache.
 type MemoItem struct {
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Hash        string
 	Branch      string
 	Type        string
@@ -52,15 +52,15 @@ const baseSelectFromView = `
 
 // MemoQuery configures GetMemos filtering.
 type MemoQuery struct {
-	RepoURL            string
+	RepoURL            protocol.RepoID
 	Branch             string
-	PersonalURL        string   // anchor for tier ordering (priority 1 — personal)
-	InheritedURLs      []string // anchor for tier ordering (priority 3 — inherited)
-	TierRepoURLs       []string // when non-nil, restricts results to these repo_urls
-	SessionID          string   // when set, only this session's session-tier rows surface
-	IncludeAllSessions bool     // when true, every session-tier row surfaces
-	Tier               Tier     // when set, restricts to one tier
-	Labels             []string // AND-of-labels filter
+	PersonalURL        protocol.RepoID   // anchor for tier ordering (priority 1 — personal)
+	InheritedURLs      []protocol.RepoID // anchor for tier ordering (priority 3 — inherited)
+	TierRepoURLs       []protocol.RepoID // when non-nil, restricts results to these repo_urls
+	SessionID          string            // when set, only this session's session-tier rows surface
+	IncludeAllSessions bool              // when true, every session-tier row surfaces
+	Tier               Tier              // when set, restricts to one tier
+	Labels             []string          // AND-of-labels filter
 	Cursor             string
 	Limit              int
 	IncludeExpired     bool
@@ -102,11 +102,11 @@ func GetMemoItemByRef(ws gitmsg.Workspace, refStr string) (*MemoItem, error) {
 }
 
 // memoItemByRef returns the memo that a reference from a user names; a write stops when one hash is in two repositories of one group.
-func memoItemByRef(ws gitmsg.Workspace, refStr string, inheritedURLs []string, write bool) (*MemoItem, error) {
+func memoItemByRef(ws gitmsg.Workspace, refStr string, inheritedURLs []protocol.RepoID, write bool) (*MemoItem, error) {
 	if part, value, ok := strings.Cut(refStr, "#commit:"); ok && part != "" {
 		refStr = ExpandLocalURL(part) + "#commit:" + value
 	}
-	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+	candidates := func(repo protocol.RepoID, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
 		return cache.ItemCandidates("memo_items_resolved", "", nil, repo, prefix)
 	}
 	key, _, err := gitmsg.UserRef(memoRefGroups(ws, inheritedURLs), refStr, write, candidates)
@@ -117,12 +117,12 @@ func memoItemByRef(ws gitmsg.Workspace, refStr string, inheritedURLs []string, w
 }
 
 // memoRefGroups returns the order of the groups of a reference to a memo: the sessions, the personal repository, the project, then the inherited repositories.
-func memoRefGroups(ws gitmsg.Workspace, inheritedURLs []string) [][]string {
-	personalURL := ""
+func memoRefGroups(ws gitmsg.Workspace, inheritedURLs []protocol.RepoID) [][]protocol.RepoID {
+	var personalURL protocol.RepoID
 	if path, err := settings.PersonalRepoPath(); err == nil && git.BareRepoExists(path) {
 		personalURL = LocalRepoURL(path)
 	}
-	return [][]string{repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, "", true), {personalURL}, {ws.RepoURL}, inheritedURLs}
+	return [][]protocol.RepoID{repoURLsForTier(ws, TierSession, personalURL, inheritedURLs, "", true), {personalURL}, {ws.RepoURL}, inheritedURLs}
 }
 
 // GetMemoItems queries memo items with the given filters, ordered by tier
@@ -159,7 +159,7 @@ func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 		// External-tier scope: exclude every known local/workspace/inherited
 		// repo. The remaining rows are by definition external.
 		if q.Tier == TierExternal {
-			excludes := []string{}
+			excludes := []protocol.RepoID{}
 			if ws.RepoURL != "" {
 				excludes = append(excludes, ws.RepoURL)
 			}
@@ -182,7 +182,7 @@ func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 		// Session-id filter: by default only the current session's session-tier
 		// rows surface; IncludeAllSessions opts in to every session.
 		if !q.IncludeAllSessions && q.SessionID != "" {
-			currentSessionURL := ""
+			var currentSessionURL protocol.RepoID
 			if path, err := SessionRepoPath(q.SessionID); err == nil {
 				currentSessionURL = LocalRepoURL(path)
 			}
@@ -269,7 +269,7 @@ func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 // external(4). Sessions are detected by repo_url path layout (under the
 // session dir); personal/project use exact URL matches; inherited matches
 // the supplied URL set.
-func buildTierPriorityCase(ws gitmsg.Workspace, personalURL string, inheritedURLs []string, args *[]interface{}) string {
+func buildTierPriorityCase(ws gitmsg.Workspace, personalURL protocol.RepoID, inheritedURLs []protocol.RepoID, args *[]interface{}) string {
 	parts := []string{"WHEN v.repo_url LIKE ? THEN 0"}
 	*args = append(*args, "local:"+sessionDirPrefix())
 	if personalURL != "" {
@@ -316,7 +316,7 @@ func GetMemos(ws gitmsg.Workspace, q MemoQuery) Result[[]Memo] {
 }
 
 // GetSingleMemo retrieves a single memo by reference.
-func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []string) Result[Memo] {
+func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []protocol.RepoID) Result[Memo] {
 	item, err := memoItemByRef(ws, memoRef, inheritedURLs, false)
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found: "+memoRef, err))
@@ -333,7 +333,7 @@ func notFoundMessage(missing string, err error) string {
 }
 
 // MemoItemToMemo converts a MemoItem into the public Memo shape.
-func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []string) Memo {
+func MemoItemToMemo(ws gitmsg.Workspace, item MemoItem, inheritedURLs []protocol.RepoID) Memo {
 	subject, body := protocol.SplitSubjectBody(item.Content)
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	var labels []string

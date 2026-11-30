@@ -11,13 +11,13 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the pm branch.
-func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, _ string) {
 	ProcessWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(ws.Dir, "pm"))
 }
 
 // ProcessWorkspaceBatch processes pre-fetched commits for PM extension items.
 // Used by the unified workspace sync to avoid redundant git log calls.
-func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
+func ProcessWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch string) {
 	var pmItems []PMItem
 	var links []pmLinkEntry
 	for _, gc := range commits {
@@ -64,7 +64,7 @@ type pmLinkEntry struct {
 
 // buildPMItem builds a PMItem from a commit and message without inserting.
 // Returns nil item if the commit is not a PM item.
-func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) (*PMItem, *pmLinkEntry) {
+func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) (*PMItem, *pmLinkEntry) {
 	row := cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash}, Branch: branch}
 	cache.ProcessVersionFromHeader(msg, row)
 	// An edit with no type gets its own row; the canonical keeps the type of its first version, which applyEditToCanonical does not copy.
@@ -90,7 +90,7 @@ func buildPMItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) (
 // applyEditToCanonical inside InsertVersion fires BEFORE the edit's
 // pm_items row exists and skips the column propagation. Memo's
 // processor follows the same pattern.
-func processPMCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+func processPMCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 	// GITMSG.md 3.4: gitmsg/pm is the only branch scanned for pm messages.
 	if branch != PMBranch || msg == nil || msg.Header.Ext != "pm" {
 		return

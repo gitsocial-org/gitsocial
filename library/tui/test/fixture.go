@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -85,20 +87,20 @@ type Fixture struct {
 	PRSubject string `json:"pr_subject"`
 
 	// Memo (project tier, the only tier that lives inside the repo)
-	MemoID         string `json:"memo_id"`
-	MemoSubject    string `json:"memo_subject"`
-	MemoBody       string `json:"memo_body"`
-	MemoLabel      string `json:"memo_label"`
-	EditedMemoID   string `json:"edited_memo_id"`
-	EditedMemoSubj string `json:"edited_memo_subject"`
-	InheritURL     string `json:"inherit_url"`
+	MemoID         string          `json:"memo_id"`
+	MemoSubject    string          `json:"memo_subject"`
+	MemoBody       string          `json:"memo_body"`
+	MemoLabel      string          `json:"memo_label"`
+	EditedMemoID   string          `json:"edited_memo_id"`
+	EditedMemoSubj string          `json:"edited_memo_subject"`
+	InheritURL     protocol.RepoID `json:"inherit_url"`
 
 	// Forks
-	ForkURL string `json:"fork_url"`
+	ForkURL protocol.RepoID `json:"fork_url"`
 
 	// Cross-repo proposal: the fork's inert edit of the workspace issue
-	ProposalRepoURL string `json:"proposal_repo_url"`
-	ProposalIssueID string `json:"proposal_issue_id"`
+	ProposalRepoURL protocol.RepoID `json:"proposal_repo_url"`
+	ProposalIssueID string          `json:"proposal_issue_id"`
 }
 
 // setupFixtureForMain loads the pre-built workspace and fork repos from their
@@ -413,14 +415,14 @@ func (f *Fixture) seedMemoPanic(workdir string) {
 	edited := memo.EditMemo(ws, second.Data.ID, memo.EditMemoOptions{Subject: &f.EditedMemoSubj})
 	mustSucceed("memo.EditMemo", edited.Success, resultErrMsg(edited.Error))
 	f.InheritURL = fixtureInheritURL
-	inherit, _ := memo.AddInherit(ws, f.InheritURL)
+	inherit, _ := memo.AddInherit(ws, string(f.InheritURL))
 	mustSucceed("memo.AddInherit", inherit.Success, resultErrMsg(inherit.Error))
 }
 
 // seedForkPanic registers the fork repo on the workspace.
 func (f *Fixture) seedForkPanic(workdir string) {
 	f.ForkURL = fixtureForkURL
-	if err := gitmsg.AddFork(workdir, f.ForkURL); err != nil {
+	if err := gitmsg.AddFork(workdir, string(f.ForkURL)); err != nil {
 		panic(fmt.Sprintf("AddFork: %v", err))
 	}
 }

@@ -55,7 +55,7 @@ func pmType(entries []Entry, it Item) string {
 }
 
 // Hierarchy returns the place of each item (GITPM.md 1.7): the parent of an issue is the item its parent field names, else the item its root field names when protocol.ParseRef reads no value from the parent field (an empty field, or a reference whose value does not parse); a parent value that is no reference names an absent parent, an absent item or the issue itself is no parent, and a cycle of parents stays.
-func Hierarchy(entries []Entry, items []Item, repoURL string) []HierarchyNode {
+func Hierarchy(entries []Entry, items []Item, repoURL protocol.RepoID) []HierarchyNode {
 	parents := itemTargets(entries, items, "parent", repoURL)
 	roots := itemTargets(entries, items, "root", repoURL)
 	out := make([]HierarchyNode, len(items))
@@ -79,11 +79,11 @@ func Hierarchy(entries []Entry, items []Item, repoURL string) []HierarchyNode {
 }
 
 // RefTargets returns the target of each reference of a field of references that names a value: its RefTarget hash, else the reference as written; a commit reference names a value when RefTarget reads it in its own repository, so the text after @ is not read.
-func RefTargets(value, repoURL string) []string {
+func RefTargets(value string, repoURL protocol.RepoID) []string {
 	keys := []string{}
 	for _, ref := range Labels(value) {
-		repo, _, _ := strings.Cut(ref, "#")
-		if RefTarget(ref, repo) == "" && protocol.ParseRef(ref).Value == "" {
+		part, _, _ := strings.Cut(ref, "#")
+		if RefTarget(ref, protocol.NormalizeURL(part)) == "" && protocol.ParseRef(ref).Value == "" {
 			continue
 		}
 		keys = append(keys, cmp.Or(RefTarget(ref, repoURL), ref))
@@ -92,7 +92,7 @@ func RefTargets(value, repoURL string) []string {
 }
 
 // Links returns the links of each pm item (GITPM.md 1.6): the targets its own fields name, then the inverse of the links of each other pm item that is not retracted: a blocks link gives blocked-by, a blocked-by link gives blocks, and related goes both ways; each target once.
-func Links(entries []Entry, items []Item, repoURL string) []LinkSet {
+func Links(entries []Entry, items []Item, repoURL protocol.RepoID) []LinkSet {
 	out := make([]LinkSet, len(items))
 	byKey := make(map[string]int, len(items))
 	for i, it := range items {
@@ -141,7 +141,7 @@ func dedupe(values []string) []string {
 }
 
 // Members returns the place of each item among the milestones and sprints (GITPM.md 1.3): an issue is a member of the items its milestone and sprint fields name, in any state; the total and the closed count of a milestone or a sprint count its members that are not retracted, closed by the state closed alone.
-func Members(entries []Entry, items []Item, repoURL string) []Membership {
+func Members(entries []Entry, items []Item, repoURL protocol.RepoID) []Membership {
 	milestones := itemTargets(entries, items, "milestone", repoURL)
 	sprints := itemTargets(entries, items, "sprint", repoURL)
 	out := make([]Membership, len(items))

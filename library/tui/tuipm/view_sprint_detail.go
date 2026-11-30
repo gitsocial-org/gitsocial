@@ -29,7 +29,7 @@ type sprintDetailView struct {
 	loaded       bool
 	userEmail    string
 	showEmail    bool
-	workspaceURL string
+	workspaceURL protocol.RepoID
 	focusID      string
 	showRaw      bool
 	confirm      tuicore.ConfirmDialog
@@ -195,7 +195,7 @@ func (v *sprintDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					proposed := v.sprint.Repository != v.workspaceURL
 					prompt := "Mark this sprint complete?"
 					if proposed {
-						prompt = "Propose completing this sprint on " + protocol.GetDisplayName(v.sprint.Repository) + "?"
+						prompt = "Propose completing this sprint on " + protocol.GetDisplayName(string(v.sprint.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.completeSprint(proposed) })
 					return nil
@@ -205,7 +205,7 @@ func (v *sprintDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					proposed := v.sprint.Repository != v.workspaceURL
 					prompt := "Retract this sprint?"
 					if proposed {
-						prompt = "Propose retracting this sprint on " + protocol.GetDisplayName(v.sprint.Repository) + "?"
+						prompt = "Propose retracting this sprint on " + protocol.GetDisplayName(string(v.sprint.Repository)) + "?"
 					}
 					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
 					return nil

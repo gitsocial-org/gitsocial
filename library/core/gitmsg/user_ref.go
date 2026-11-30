@@ -14,25 +14,25 @@ import (
 )
 
 // UserRefGroups returns the standard order of the groups of repositories for a reference with no repository: the workspace, the registered forks in their order, then the followed repositories by identity, read from the lists of the root of the workspace; each other repository of the cache is the last group.
-func UserRefGroups(ws Workspace) [][]string {
+func UserRefGroups(ws Workspace) [][]protocol.RepoID {
 	lists, err := cache.GetLists(ws.Root)
 	if err != nil {
 		log.Debug("read the followed repositories", "error", err)
 	}
-	var followed []string
+	var followed []protocol.RepoID
 	for _, list := range lists {
 		for _, r := range list.Repositories {
-			if url := protocol.NormalizeURL(r.RepoURL); url != "" && !slices.Contains(followed, url) {
+			if url := r.RepoURL; url != "" && !slices.Contains(followed, url) {
 				followed = append(followed, url)
 			}
 		}
 	}
 	slices.Sort(followed)
-	return [][]string{{ws.RepoURL}, ws.Forks, followed}
+	return [][]protocol.RepoID{{ws.RepoURL}, ws.Forks, followed}
 }
 
 // UserRef returns the commit key of the item that a reference from a user names, and for a read the keys of the other repositories of its group that hold it. A reference with a repository names that repository alone. With no repository, a bare hash, a prefix and #commit:<hash> read the same. A prefix shorter than 12 characters first selects the item hashes that start with it in all groups: two or more are an error, and one is read as that full hash. A full hash takes the first group that has a match. For each length, an item with a live or a virtual row counts before one with only stale rows, and the hash of an edit gives the item of the edit. When one hash is in two repositories of one group, a read takes the first and returns the others, and a write stops with an error that lists them. candidates gives the keys of the reader whose hash starts with prefix, in repo or in each repository for "", by their items: those with a live or a virtual row, and those with only stale rows.
-func UserRef(groups [][]string, text string, write bool, candidates func(repo, prefix string) (live, stale []protocol.CommitKey, err error)) (protocol.CommitKey, []protocol.CommitKey, error) {
+func UserRef(groups [][]protocol.RepoID, text string, write bool, candidates func(repo protocol.RepoID, prefix string) (live, stale []protocol.CommitKey, err error)) (protocol.CommitKey, []protocol.CommitKey, error) {
 	repo, prefix, ok := userRefParts(text)
 	if !ok {
 		return protocol.CommitKey{}, nil, sql.ErrNoRows
@@ -68,7 +68,7 @@ func UserRef(groups [][]string, text string, write bool, candidates func(repo, p
 	slices.SortStableFunc(matches, func(a, b protocol.CommitKey) int {
 		ga, ia := rank(a)
 		gb, ib := rank(b)
-		return cmp.Or(ga-gb, ia-ib, strings.Compare(a.RepoURL, b.RepoURL), strings.Compare(a.Hash, b.Hash))
+		return cmp.Or(ga-gb, ia-ib, strings.Compare(string(a.RepoURL), string(b.RepoURL)), strings.Compare(a.Hash, b.Hash))
 	})
 	first, _ := rank(matches[0])
 	end := 1
@@ -125,7 +125,7 @@ func prefixItemHash(prefix string, live, stale []protocol.CommitKey) (string, er
 }
 
 // userRefParts returns the repository and the hash or prefix of a reference from a user: a bare hex text, #commit:<hash> or <repository>#commit:<hash>, with any text after @; a hash of more than 12 characters is cut to 12.
-func userRefParts(text string) (repo, prefix string, ok bool) {
+func userRefParts(text string) (repo protocol.RepoID, prefix string, ok bool) {
 	text = strings.TrimSpace(text)
 	if part, value, found := strings.Cut(text, "#commit:"); found {
 		if part != "" {

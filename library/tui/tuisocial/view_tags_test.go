@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -69,13 +71,13 @@ func TestTagsEnterOpensReleaseOrCommit(t *testing.T) {
 		return nav
 	}
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	if loc := press(0, enter).Location; loc.Path != "/release/detail" || loc.Param("releaseID") != view.url+"#commit:cafe12345678" {
+	if loc := press(0, enter).Location; loc.Path != "/release/detail" || loc.Param("releaseID") != string(view.url)+"#commit:cafe12345678" {
 		t.Errorf("v1.0.0 opens %+v, want its release by the full reference", loc)
 	}
 	if loc := press(1, enter).Location; loc.Path != "/diff" || loc.Param("commit") != "refs/tags/v0.9.0" {
 		t.Errorf("v0.9.0 opens %+v, want the diff of the tagged commit", loc)
 	}
-	if loc := press(1, tea.KeyPressMsg{Code: 'c', Text: "c"}).Location; loc.Path != "/social/repository/code" || loc.Param("branch") != "v0.9.0" || loc.Param("url") != view.url {
+	if loc := press(1, tea.KeyPressMsg{Code: 'c', Text: "c"}).Location; loc.Path != "/social/repository/code" || loc.Param("branch") != "v0.9.0" || protocol.RepoID(loc.Param("url")) != view.url {
 		t.Errorf("c opens %+v, want the code view at v0.9.0", loc)
 	}
 }

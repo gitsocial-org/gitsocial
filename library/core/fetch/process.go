@@ -15,10 +15,10 @@ import (
 // CommitProcessor is called for each newly fetched commit after it's inserted into core_commits.
 // Extensions register processors to handle their own commit types (e.g., social posts, PM issues).
 // The msg parameter may be nil if the commit has no GitMsg header.
-type CommitProcessor func(commit git.Commit, msg *protocol.Message, repoURL, branch string)
+type CommitProcessor func(commit git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string)
 
 // ProcessCommits filters unfetched commits, inserts them into core_commits, and dispatches to processors.
-func ProcessCommits(storageDir string, gitCommits []git.Commit, repoURL, branch string, processors []CommitProcessor) (int, error) {
+func ProcessCommits(storageDir string, gitCommits []git.Commit, repoURL protocol.RepoID, branch string, processors []CommitProcessor) (int, error) {
 	hashes := make([]string, len(gitCommits))
 	for i, c := range gitCommits {
 		hashes[i] = c.Hash
@@ -49,7 +49,7 @@ func keepUnfetched(gitCommits []git.Commit, unfetchedHashes []string) []git.Comm
 
 // insertAndDispatch inserts new commits under the branch branchOf gives each
 // one, verifies their signers, then runs the processors over them.
-func insertAndDispatch(storageDir, repoURL string, newGitCommits []git.Commit, branchOf func(git.Commit) string, processors []CommitProcessor) (int, error) {
+func insertAndDispatch(storageDir string, repoURL protocol.RepoID, newGitCommits []git.Commit, branchOf func(git.Commit) string, processors []CommitProcessor) (int, error) {
 	newHashes := make([]string, len(newGitCommits))
 	for i, gc := range newGitCommits {
 		newHashes[i] = gc.Hash
@@ -103,7 +103,7 @@ func insertAndDispatch(storageDir, repoURL string, newGitCommits []git.Commit, b
 
 // ProcessorSync adapts per-commit processors to a workspace sync function.
 func ProcessorSync(processors []CommitProcessor) WorkspaceSyncFunc {
-	return func(_ gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string) {
+	return func(_ gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
 		for _, gc := range commits {
 			branch := CleanRefname(gc.Refname)
 			if branch == "" {
@@ -138,7 +138,7 @@ func CleanRefname(ref string) string {
 }
 
 // processAllBranchCommits processes commits storing each with its actual refname branch.
-func processAllBranchCommits(storageDir string, gitCommits []git.Commit, repoURL, fallbackBranch string, processors []CommitProcessor) (int, error) {
+func processAllBranchCommits(storageDir string, gitCommits []git.Commit, repoURL protocol.RepoID, fallbackBranch string, processors []CommitProcessor) (int, error) {
 	hashes := make([]string, len(gitCommits))
 	for i, c := range gitCommits {
 		hashes[i] = c.Hash
@@ -156,7 +156,7 @@ func processAllBranchCommits(storageDir string, gitCommits []git.Commit, repoURL
 }
 
 // backfillRepoSignerKeys retries the rows a failed signer lookup left NULL, a batch per call, and feeds each key it finds to the verifier.
-func backfillRepoSignerKeys(storageDir, repoURL string) {
+func backfillRepoSignerKeys(storageDir string, repoURL protocol.RepoID) {
 	if storageDir == "" || repoURL == "" {
 		return
 	}

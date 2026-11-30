@@ -104,7 +104,8 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 		for rows.Next() {
 			var row notificationRow
 			var message, originalMessage, ts, targetMessage sql.NullString
-			var originalHash, originalBranch, replyToRepoURL, replyToHash, replyToBranch sql.NullString
+			var originalHash, originalBranch, replyToHash, replyToBranch sql.NullString
+			var replyToRepoURL sql.Null[protocol.RepoID]
 			var isVirtual int
 			var isRead int
 			err := rows.Scan(
@@ -119,7 +120,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 				return nil, err
 			}
 			row.item.OriginalHash, row.item.OriginalBranch = originalHash.String, originalBranch.String
-			row.item.ReplyToRepoURL, row.item.ReplyToHash, row.item.ReplyToBranch = replyToRepoURL.String, replyToHash.String, replyToBranch.String
+			row.item.ReplyToRepoURL, row.item.ReplyToHash, row.item.ReplyToBranch = replyToRepoURL.V, replyToHash.String, replyToBranch.String
 			if message.Valid {
 				row.item.Content = protocol.ExtractCleanContent(message.String)
 				row.item.OriginalExtension, row.item.OriginalType = extractOriginalExtType(message.String)
@@ -149,7 +150,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 		post := SocialItemToPost(row.item)
 		targetID := ""
 		if row.item.OriginalRepoURL.Valid && row.item.OriginalHash != "" {
-			targetID = row.item.OriginalRepoURL.String + "#commit:" + row.item.OriginalHash
+			targetID = string(row.item.OriginalRepoURL.V) + "#commit:" + row.item.OriginalHash
 		}
 		notifications = append(notifications, Notification{
 			ID:              post.ID,
@@ -211,7 +212,8 @@ func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificatio
 
 		var notifications []Notification
 		for rows.Next() {
-			var repoURL, listID, commitHash, authorName, authorEmail, branch string
+			var repoURL protocol.RepoID
+			var listID, commitHash, authorName, authorEmail, branch string
 			var detectedAt sql.NullString
 			var isRead int
 			if err := rows.Scan(&repoURL, &detectedAt, &listID, &commitHash, &authorName, &authorEmail, &isRead, &branch); err != nil {
@@ -222,10 +224,10 @@ func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificatio
 				ts, _ = time.Parse(time.RFC3339, detectedAt.String)
 			}
 			if authorName == "" {
-				authorName = protocol.GetFullDisplayName(repoURL)
+				authorName = protocol.GetFullDisplayName(string(repoURL))
 			}
 			notifications = append(notifications, Notification{
-				ID:         repoURL + "#follow",
+				ID:         string(repoURL + "#follow"),
 				Type:       NotificationTypeFollow,
 				ActorRepo:  repoURL,
 				Branch:     branch,

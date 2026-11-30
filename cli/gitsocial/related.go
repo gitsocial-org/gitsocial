@@ -4,6 +4,8 @@ package main
 import (
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -23,7 +25,7 @@ func newRelatedCmd() *cobra.Command {
 			}
 
 			cfg := GetConfig(cmd)
-			repoURL := normalizeRepoURL(args[0])
+			repoURL := protocol.NormalizeURL(normalizeRepoURL(args[0]))
 			result := social.GetRelatedRepositories(cfg.Workspace, repoURL)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())

@@ -59,7 +59,7 @@ func adoptedCopies(ws gitmsg.Workspace) ([]PMItem, error) {
 
 // adoptedKey names an adopted original by repository identity and short hash, the form a copy's adopts ref and a cache row compare in.
 func adoptedKey(original protocol.CommitKey) protocol.CommitKey {
-	return protocol.CommitKey{RepoURL: protocol.NormalizeURL(original.RepoURL), Hash: original.Hash[:min(len(original.Hash), 12)]}
+	return protocol.CommitKey{RepoURL: original.RepoURL, Hash: original.Hash[:min(len(original.Hash), 12)]}
 }
 
 // adoptedOriginals returns the key of every original the workspace has adopted.
@@ -94,7 +94,7 @@ func findAdoptedCopy(ws gitmsg.Workspace, original protocol.CommitKey) *PMItem {
 }
 
 // adoptedRefSection snapshots the adopted original's author and content for the copy's GitMsg-Ref trailer.
-func adoptedRefSection(existing *PMItem, subject, body, forkRef string) protocol.Ref {
+func adoptedRefSection(existing *PMItem, subject, body, adopts string) protocol.Ref {
 	content := subject
 	if body != "" {
 		content += "\n\n" + body
@@ -104,7 +104,7 @@ func adoptedRefSection(existing *PMItem, subject, body, forkRef string) protocol
 		Author:   existing.AuthorName,
 		Email:    existing.AuthorEmail,
 		Time:     existing.Timestamp.Format(time.RFC3339),
-		Ref:      forkRef,
+		Ref:      adopts,
 		V:        "0.1.0",
 		Fields:   map[string]string{"type": string(ItemTypeIssue)},
 		Metadata: protocol.QuoteContent(content),

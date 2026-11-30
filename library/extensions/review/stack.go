@@ -75,7 +75,7 @@ func GetStack(ws gitmsg.Workspace, prRef string) Result[[]StackEntry] {
 }
 
 // FindPRByHead finds the open pull requests of repoURL whose head is the given branch ref, so a relative head of another repository does not match.
-func FindPRByHead(repoURL, headRef string) []PullRequest {
+func FindPRByHead(repoURL protocol.RepoID, headRef string) []PullRequest {
 	if headRef == "" {
 		return nil
 	}
@@ -183,7 +183,7 @@ func SyncStackTips(ws gitmsg.Workspace, prRef string) Result[[]PullRequest] {
 }
 
 // qualifyRefWithRepo fills a ref's missing repository from defaultRepo.
-func qualifyRefWithRepo(ref, defaultRepo string) string {
+func qualifyRefWithRepo(ref string, defaultRepo protocol.RepoID) string {
 	if defaultRepo == "" {
 		return ref
 	}
@@ -236,7 +236,7 @@ func getDependents(target protocol.CommitKey) []PullRequest {
 			continue
 		}
 		// The LIKE match is broad, so each candidate is checked against the commit keys of its depends-on.
-		if dependsOnTarget(item, protocol.CommitKey{RepoURL: protocol.NormalizeURL(target.RepoURL), Hash: hash}) {
+		if dependsOnTarget(item, protocol.CommitKey{RepoURL: target.RepoURL, Hash: hash}) {
 			prs = append(prs, ReviewItemToPullRequest(item))
 		}
 	}
@@ -245,16 +245,16 @@ func getDependents(target protocol.CommitKey) []PullRequest {
 
 // dependsOnTarget reports whether a depends-on of a pull request row names the target, by the reference rule of resolve.RefTargets in the repository of the row; a copy reads a relative reference also in the repository of the original that it adopts, whose text it carries.
 func dependsOnTarget(item ReviewItem, target protocol.CommitKey) bool {
-	repos := []string{item.RepoURL}
+	repos := []protocol.RepoID{item.RepoURL}
 	if adopts := protocol.ParseRef(item.Adopts); adopts.Type == protocol.RefTypeCommit && adopts.Repository != "" {
 		repos = append(repos, adopts.Repository)
 	}
 	for _, repo := range repos {
 		for _, key := range resolve.RefTargets(item.DependsOn, repo) {
-			dep := protocol.CommitKey{RepoURL: protocol.NormalizeURL(repo), Hash: key}
+			dep := protocol.CommitKey{RepoURL: repo, Hash: key}
 			if strings.Contains(key, "#") {
 				named := protocol.ParseRef(key).Repository
-				dep = protocol.CommitKey{RepoURL: protocol.NormalizeURL(named), Hash: resolve.RefTarget(key, named)}
+				dep = protocol.CommitKey{RepoURL: named, Hash: resolve.RefTarget(key, named)}
 			}
 			if dep == target {
 				return true

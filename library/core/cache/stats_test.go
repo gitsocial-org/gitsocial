@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestFormatBytes(t *testing.T) {
@@ -119,8 +121,8 @@ func TestGetExtensionStats_social(t *testing.T) {
 
 	repoURL := "https://github.com/user/repo"
 	InsertCommits([]Commit{
-		{Hash: "post_hash_01", RepoURL: repoURL, Branch: "main", Message: "post", Timestamp: time.Now().UTC()},
-		{Hash: "comment_h_01", RepoURL: repoURL, Branch: "main", Message: "comment", Timestamp: time.Now().UTC()},
+		{Hash: "post_hash_01", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "post", Timestamp: time.Now().UTC()},
+		{Hash: "comment_h_01", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "comment", Timestamp: time.Now().UTC()},
 	})
 	ExecLocked(func(db *sql.DB) error {
 		db.Exec(`INSERT INTO social_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', 'post')`, repoURL, "post_hash_01")

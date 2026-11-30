@@ -113,7 +113,7 @@ func TestProcessReleaseCommit_basicRelease(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processReleaseCommit(gc, msg, repoURL, branch)
+	processReleaseCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryReleaseItem(t, repoURL, hash, branch)
 	if item.Tag != "v1.0.0" {
@@ -134,7 +134,7 @@ func TestProcessReleaseCommit_prerelease(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processReleaseCommit(gc, msg, repoURL, branch)
+	processReleaseCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryReleaseItem(t, repoURL, hash, branch)
 	if !item.Prerelease {
@@ -152,7 +152,7 @@ func TestProcessReleaseCommit_withArtifacts(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processReleaseCommit(gc, msg, repoURL, branch)
+	processReleaseCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryReleaseItem(t, repoURL, hash, branch)
 	if item.Artifacts != "app-linux,app-darwin,app-windows" {
@@ -180,13 +180,13 @@ func TestProcessReleaseCommit_withEditsRef(t *testing.T) {
 	insertTestCommit(t, canonicalHash, canonContent)
 	msg := protocol.ParseMessage(canonContent)
 	gc := git.Commit{Hash: canonicalHash, Timestamp: time.Now()}
-	processReleaseCommit(gc, msg, repoURL, branch)
+	processReleaseCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	editContent := "Updated release\n\n" + `GitMsg: ext="release"; tag="v1.0.0"; version="1.0.0"; edits="#commit:ca001e234567@gitmsg/release"; v="0.1.0"`
 	insertTestCommit(t, editHash, editContent)
 	editMsg := protocol.ParseMessage(editContent)
 	editGc := git.Commit{Hash: editHash, Timestamp: time.Now()}
-	processReleaseCommit(editGc, editMsg, repoURL, branch)
+	processReleaseCommit(editGc, editMsg, protocol.RepoID(repoURL), branch)
 
 	count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var c int
@@ -248,7 +248,7 @@ func TestProcessReleaseCommit_crossRepoEdit(t *testing.T) {
 	editContent := "Edited\n\n" + `GitMsg: ext="release"; tag="v1.0.1"; edits="https://github.com/other/repo#commit:` + canonHash + `@` + branch + `"; v="0.1.0"`
 	msg := protocol.ParseMessage(editContent)
 	gc := git.Commit{Hash: editHash, Timestamp: time.Now()}
-	processReleaseCommit(gc, msg, repoURL, branch)
+	processReleaseCommit(gc, msg, protocol.RepoID(repoURL), branch)
 }
 
 // Helper functions

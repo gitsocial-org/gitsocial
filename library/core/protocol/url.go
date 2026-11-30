@@ -35,8 +35,14 @@ var sshPattern = regexp.MustCompile(`^git@([^:]+):([^/]+)/(.+)`)
 // Address is a URL that git can contact, as it is stored; NormalizeURL of it is the identity.
 type Address string
 
+// RepoID is the identity of a repository: the key of a cache row, a commit key, a ref path and a comparison; local:<root> for a workspace with no remote.
+type RepoID string
+
+// IdentityOf returns the identity of an address.
+func IdentityOf(address Address) RepoID { return NormalizeURL(string(address)) }
+
 // AddressOfIdentity is the fallback address of a repository with no stored address: the identity as a URL.
-func AddressOfIdentity(identity string) Address { return Address(identity) }
+func AddressOfIdentity(identity RepoID) Address { return Address(identity) }
 
 // CredentialsNotStored is the line to the user when a writer removed the user information of an address.
 const CredentialsNotStored = "credentials in the URL are not stored: use a git credential helper"
@@ -97,13 +103,13 @@ func isSchemeRune(r rune) bool {
 
 // NormalizeURL returns a repository URL's identity: one repository has one identity, with no user information for a scheme:// URL other than an ssh one; a URL with nothing after its user information has none.
 // s3 URLs fold through the grammar in s3.go. NormalizeURL(NormalizeURL(x)) == NormalizeURL(x).
-func NormalizeURL(rawURL string) string {
+func NormalizeURL(rawURL string) RepoID {
 	if rawURL == "" {
-		return rawURL
+		return ""
 	}
 	normalized := strings.TrimSpace(rawURL)
 	if strings.HasPrefix(strings.ToLower(normalized), "s3://") {
-		return normalizeS3URL(normalized)
+		return RepoID(normalizeS3URL(normalized))
 	}
 
 	if strings.HasPrefix(normalized, "git@") {
@@ -117,7 +123,7 @@ func NormalizeURL(rawURL string) string {
 
 	idx := strings.Index(normalized, "://")
 	if idx == -1 {
-		return trimRepoSuffixes(normalized)
+		return RepoID(trimRepoSuffixes(normalized))
 	}
 	scheme := strings.ToLower(normalized[:idx])
 	switch scheme {
@@ -127,9 +133,9 @@ func NormalizeURL(rawURL string) string {
 	rest := normalized[idx+3:]
 	slashIdx := strings.Index(rest, "/")
 	if slashIdx == -1 {
-		return scheme + "://" + trimRepoSuffixes(strings.ToLower(rest))
+		return RepoID(scheme + "://" + trimRepoSuffixes(strings.ToLower(rest)))
 	}
-	return scheme + "://" + strings.ToLower(rest[:slashIdx]) + trimRepoSuffixes(rest[slashIdx:])
+	return RepoID(scheme + "://" + strings.ToLower(rest[:slashIdx]) + trimRepoSuffixes(rest[slashIdx:]))
 }
 
 // trimRepoSuffixes drops trailing whitespace, slashes and .git suffixes until none is left.
@@ -150,7 +156,7 @@ func ExtractDomain(rawURL string) string {
 	if normalized == "" {
 		return ""
 	}
-	parsed, err := url.Parse(normalized)
+	parsed, err := url.Parse(string(normalized))
 	if err != nil {
 		return ""
 	}
@@ -186,7 +192,7 @@ func ParseRepo(rawURL string) *RepoInfo {
 	if normalized == "" {
 		return nil
 	}
-	parsed, err := url.Parse(normalized)
+	parsed, err := url.Parse(string(normalized))
 	if err != nil {
 		return nil
 	}
@@ -242,13 +248,13 @@ func BranchURL(repoURL, branch string) string {
 	}
 	switch DetectHost(repoURL) {
 	case HostGitLab:
-		return baseURL + "/-/tree/" + branch
+		return string(baseURL) + "/-/tree/" + branch
 	case HostBitbucket:
-		return baseURL + "/src/" + branch
+		return string(baseURL) + "/src/" + branch
 	case HostGitea:
-		return baseURL + "/src/branch/" + branch
+		return string(baseURL) + "/src/branch/" + branch
 	default:
-		return baseURL + "/tree/" + branch
+		return string(baseURL) + "/tree/" + branch
 	}
 }
 
@@ -264,15 +270,15 @@ func FileURL(repoURL, branch, filePath string) string {
 	filePath = strings.TrimPrefix(filePath, "/")
 	switch DetectHost(repoURL) {
 	case HostGitHub:
-		return baseURL + "/raw/" + branch + "/" + filePath
+		return string(baseURL) + "/raw/" + branch + "/" + filePath
 	case HostGitLab:
-		return baseURL + "/-/blob/" + branch + "/" + filePath
+		return string(baseURL) + "/-/blob/" + branch + "/" + filePath
 	case HostBitbucket:
-		return baseURL + "/raw/" + branch + "/" + filePath
+		return string(baseURL) + "/raw/" + branch + "/" + filePath
 	case HostGitea:
-		return baseURL + "/raw/branch/" + branch + "/" + filePath
+		return string(baseURL) + "/raw/branch/" + branch + "/" + filePath
 	default:
-		return baseURL + "/raw/" + branch + "/" + filePath
+		return string(baseURL) + "/raw/" + branch + "/" + filePath
 	}
 }
 
@@ -287,10 +293,10 @@ func CommitURL(repoURL, hash string) string {
 	}
 	switch DetectHost(repoURL) {
 	case HostGitLab:
-		return baseURL + "/-/commit/" + hash
+		return string(baseURL) + "/-/commit/" + hash
 	case HostBitbucket:
-		return baseURL + "/commits/" + hash
+		return string(baseURL) + "/commits/" + hash
 	default:
-		return baseURL + "/commit/" + hash
+		return string(baseURL) + "/commit/" + hash
 	}
 }

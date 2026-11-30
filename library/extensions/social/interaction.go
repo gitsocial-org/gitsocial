@@ -60,7 +60,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 			normalizedRef := protocol.NormalizeRefWithContext(msg.Header.Fields["original"], ws.RepoURL, branch)
 			origParsed := protocol.ParseRef(normalizedRef)
 			if origParsed.Value != "" {
-				item.OriginalRepoURL = sql.NullString{String: origParsed.Repository, Valid: true}
+				item.OriginalRepoURL = sql.Null[protocol.RepoID]{V: origParsed.Repository, Valid: true}
 				item.OriginalHash = origParsed.Value
 			}
 		}
@@ -169,7 +169,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		if !targetItem.OriginalRepoURL.Valid || targetItem.OriginalHash == "" {
 			return failure[Post]("INVALID_TARGET", "the target comment has no root post reference")
 		}
-		originalID := protocol.CreateRef(protocol.RefTypeCommit, targetItem.OriginalHash, targetItem.OriginalRepoURL.String, targetItem.OriginalBranch)
+		originalID := protocol.CreateRef(protocol.RefTypeCommit, targetItem.OriginalHash, targetItem.OriginalRepoURL.V, targetItem.OriginalBranch)
 		originalItem, err := resolveItem(ws, originalID)
 		if err != nil {
 			return failure[Post]("NOT_FOUND", err.Error())
@@ -237,7 +237,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		Hash:            hash,
 		Branch:          branch,
 		Type:            string(interactionType),
-		OriginalRepoURL: cache.ToNullString(original.RepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 		OriginalHash:    original.Hash,
 		OriginalBranch:  original.Branch,
 		ReplyToRepoURL:  replyTo.RepoURL,
@@ -311,12 +311,12 @@ func generateRepostContentFromItem(ws gitmsg.Workspace, item *SocialItem) string
 	if item.RepoURL == "" || item.RepoURL == ws.RepoURL {
 		return "# " + author + ": " + firstLine
 	}
-	return "# " + author + " @ " + protocol.GetFullDisplayName(item.RepoURL) + ": " + firstLine
+	return "# " + author + " @ " + protocol.GetFullDisplayName(string(item.RepoURL)) + ": " + firstLine
 }
 
 // addThreadFields carries an item's original and reply-to onto the edit or retraction that replaces it.
 func addThreadFields(ws gitmsg.Workspace, fields map[string]string, item *SocialItem) {
-	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.String, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
+	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
 		fields["original"] = ref
 	}
 	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.ReplyToRepoURL, Hash: item.ReplyToHash, Branch: item.ReplyToBranch}); ref != "" {

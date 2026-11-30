@@ -48,7 +48,7 @@ const (
 
 type PullRequest struct {
 	ID               string
-	Repository       string
+	Repository       protocol.RepoID
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time
@@ -84,7 +84,7 @@ type PullRequest struct {
 
 type Feedback struct {
 	ID          string
-	Repository  string
+	Repository  protocol.RepoID
 	Branch      string
 	Author      resolve.Author
 	Timestamp   time.Time

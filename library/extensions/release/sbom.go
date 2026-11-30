@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -256,7 +258,7 @@ type LicenseEntry struct {
 }
 
 // cacheSBOMSummary stores a parsed SBOM summary in the cache with the time of the command.
-func cacheSBOMSummary(repoURL, version string, s *SBOMSummary, cachedAt time.Time) {
+func cacheSBOMSummary(repoURL protocol.RepoID, version string, s *SBOMSummary, cachedAt time.Time) {
 	licensesJSON, err := json.Marshal(s.Licenses)
 	if err != nil {
 		log.Warn("marshal sbom licenses failed", "error", err)
@@ -281,7 +283,7 @@ func cacheSBOMSummary(repoURL, version string, s *SBOMSummary, cachedAt time.Tim
 }
 
 // getCachedSBOMSummary retrieves a cached SBOM summary.
-func getCachedSBOMSummary(repoURL, version string) (*SBOMSummary, error) {
+func getCachedSBOMSummary(repoURL protocol.RepoID, version string) (*SBOMSummary, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*SBOMSummary, error) {
 		var s SBOMSummary
 		var licensesJSON, itemsJSON string
@@ -307,7 +309,7 @@ func getCachedSBOMSummary(repoURL, version string) (*SBOMSummary, error) {
 
 // GetSBOMSummary returns a parsed SBOM summary, using cache when available.
 // Falls back to HTTP fetch from artifactURL if the artifact ref doesn't exist.
-func GetSBOMSummary(ws gitmsg.Workspace, repoURL, version, sbomFilename, artifactURL string) (*SBOMSummary, error) {
+func GetSBOMSummary(ws gitmsg.Workspace, repoURL protocol.RepoID, version, sbomFilename, artifactURL string) (*SBOMSummary, error) {
 	if cached, err := getCachedSBOMSummary(repoURL, version); err == nil {
 		return cached, nil
 	}

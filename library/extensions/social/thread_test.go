@@ -59,10 +59,10 @@ func TestGetThread_plan(t *testing.T) {
 	setupTestDB(t)
 	cases := []struct {
 		name     string
-		forkURLs []string
+		forkURLs []protocol.RepoID
 	}{
 		{"root only", nil},
-		{"widened to forks", []string{"https://github.com/fork/one", "https://github.com/fork/two"}},
+		{"widened to forks", []protocol.RepoID{"https://github.com/fork/one", "https://github.com/fork/two"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,16 +136,16 @@ func TestGetComments_withoutBranch(t *testing.T) {
 	origRepo := "https://github.com/orig/filter"
 	origHash := "0bb000000001"
 	insertItemsTestCommit(t, origRepo, origHash)
-	InsertSocialItem(SocialItem{RepoURL: origRepo, Hash: origHash, Branch: itemsTestBranch, Type: "post"})
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(origRepo), Hash: origHash, Branch: itemsTestBranch, Type: "post"})
 	insertItemsTestCommit(t, itemsTestRepoURL, "0bb000000002")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "0bb000000002", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(origRepo),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(origRepo), Valid: true},
 		OriginalHash:    origHash,
 	})
 
 	for _, rootRef := range []string{origRepo + "#commit:" + origHash, origRepo + "#commit:" + origHash + "@" + itemsTestBranch} {
-		posts, err := GetComments(protocol.CommitKey{RepoURL: origRepo, Hash: origHash}, rootRef)
+		posts, err := GetComments(protocol.CommitKey{RepoURL: protocol.RepoID(origRepo), Hash: origHash}, rootRef)
 		if err != nil {
 			t.Fatalf("GetComments(%s) error = %v", rootRef, err)
 		}
@@ -163,7 +163,7 @@ func insertMovedCommit(t *testing.T, repoURL, hash string) {
 	t.Helper()
 	for _, branch := range []string{movedFromBranch, itemsTestBranch} {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: hash, RepoURL: repoURL, Branch: branch,
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 			AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Code change",
 			Timestamp: time.Date(2025, 10, 20, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
@@ -185,7 +185,7 @@ func insertCommentOn(t *testing.T, hash, targetRepoURL, targetHash, originalBran
 	insertItemsTestCommit(t, itemsTestRepoURL, hash)
 	if err := InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: hash, Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(targetRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(targetRepoURL), Valid: true},
 		OriginalHash:    targetHash,
 		OriginalBranch:  originalBranch,
 	}); err != nil {
@@ -201,8 +201,8 @@ func TestGetComments_movedCommit(t *testing.T) {
 	insertCommentOn(t, "c0de00000002", repo, "c0de00000001", movedFromBranch)
 	insertCommentOn(t, "c0de00000003", repo, "c0de00000001", itemsTestBranch)
 
-	liveRoot := protocol.CreateRef(protocol.RefTypeCommit, "c0de00000001", repo, itemsTestBranch)
-	posts, err := GetComments(protocol.CommitKey{RepoURL: repo, Hash: "c0de00000001"}, liveRoot)
+	liveRoot := protocol.CreateRef(protocol.RefTypeCommit, "c0de00000001", protocol.RepoID(repo), itemsTestBranch)
+	posts, err := GetComments(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "c0de00000001"}, liveRoot)
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
@@ -226,7 +226,7 @@ func TestGetComments_sameHashTwoRepos(t *testing.T) {
 	insertCommentOn(t, "5a3e00000002", repoA, "5a3e00000001", itemsTestBranch)
 	insertCommentOn(t, "5a3e00000003", repoB, "5a3e00000001", itemsTestBranch)
 
-	posts, err := GetComments(protocol.CommitKey{RepoURL: repoA, Hash: "5a3e00000001"}, protocol.CreateRef(protocol.RefTypeCommit, "5a3e00000001", repoA, itemsTestBranch))
+	posts, err := GetComments(protocol.CommitKey{RepoURL: protocol.RepoID(repoA), Hash: "5a3e00000001"}, protocol.CreateRef(protocol.RefTypeCommit, "5a3e00000001", protocol.RepoID(repoA), itemsTestBranch))
 	if err != nil {
 		t.Fatalf("GetComments() error = %v", err)
 	}
@@ -245,7 +245,7 @@ func TestGetThread_movedRoot(t *testing.T) {
 
 	threads := make([][]Post, 0, 2)
 	for _, branch := range []string{movedFromBranch, itemsTestBranch} {
-		res := getThreadPosts(gitmsg.Workspace{Dir: workdir}, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", repo, branch))
+		res := getThreadPosts(gitmsg.Workspace{Dir: workdir}, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", protocol.RepoID(repo), branch))
 		if !res.Success {
 			t.Fatalf("getThreadPosts(@%s) failed: %s", branch, res.Error.Message)
 		}
@@ -289,7 +289,7 @@ func TestGetParentChain_movedOriginal(t *testing.T) {
 func TestCreateComment_namesLiveHome(t *testing.T) {
 	workdir := initWorkspace(t)
 	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
-	insertMovedCommit(t, repoURL, "e1e000000001")
+	insertMovedCommit(t, string(repoURL), "e1e000000001")
 
 	res := CreateComment(gitmsg.ReadWorkspace(workdir), protocol.CreateRef(protocol.RefTypeCommit, "e1e000000001", repoURL, movedFromBranch), "Nice change", nil)
 	if !res.Success {

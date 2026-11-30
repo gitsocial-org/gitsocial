@@ -26,7 +26,7 @@ func TestResolveHost(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ResolveHost(tt.repoURL, tt.hostOverride)
+			got, err := ResolveHost(protocol.RepoID(tt.repoURL), tt.hostOverride)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("ResolveHost(%q, %q) error = %v, wantErr %v", tt.repoURL, tt.hostOverride, err, tt.wantErr)
 			}

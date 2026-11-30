@@ -40,8 +40,8 @@ func seedSocialRow(t *testing.T, item SocialItem, email string, at time.Time) {
 
 // commentOn returns a comment item of repoURL whose original is the given repository and hash.
 func commentOn(repoURL, hash, originalRepoURL, originalHash string) SocialItem {
-	return SocialItem{RepoURL: repoURL, Hash: hash, Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(originalRepoURL), OriginalHash: originalHash, OriginalBranch: itemsTestBranch}
+	return SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: itemsTestBranch, Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(originalRepoURL), Valid: true}, OriginalHash: originalHash, OriginalBranch: itemsTestBranch}
 }
 
 // threadHashes returns the hashes that getThread gives for a root.
@@ -62,7 +62,7 @@ func threadHashes(t *testing.T, ws gitmsg.Workspace, root protocol.CommitKey) ma
 func TestGetThread_familyOfTheWorkspace(t *testing.T) {
 	setupTestDB(t)
 	const workspaceURL, forkURL, followedURL = "https://github.com/family/ws", "https://github.com/family/fork", "https://github.com/family/followed"
-	ws := gitmsg.Workspace{RepoURL: workspaceURL, Forks: []string{forkURL}}
+	ws := gitmsg.Workspace{RepoURL: workspaceURL, Forks: []protocol.RepoID{forkURL}}
 	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
 	for _, item := range []SocialItem{
 		{RepoURL: workspaceURL, Hash: "fa0000000001", Branch: itemsTestBranch, Type: "post"},

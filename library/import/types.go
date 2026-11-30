@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // SourceAdapter fetches items from an external platform.
@@ -31,7 +33,7 @@ type ItemCounts struct {
 }
 
 type FetchOptions struct {
-	RepoURL         string
+	RepoURL         protocol.RepoID
 	Owner           string
 	Repo            string
 	Limit           int

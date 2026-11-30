@@ -46,8 +46,8 @@ type equalPR struct {
 // readEqualPRs reads the pull requests of a repository through GetPullRequests, GetFeedbackForPR and GetPRDetail with the repository as the trusted set, and checks that the open filter and the batch summary agree with them.
 func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 	t.Helper()
-	trusted := []string{repo}
-	res := GetPullRequests(repo, "", nil, "", 0)
+	trusted := []protocol.RepoID{protocol.RepoID(repo)}
+	res := GetPullRequests(protocol.RepoID(repo), "", nil, "", 0)
 	if !res.Success {
 		t.Fatalf("GetPullRequests() failed: %s", res.Error.Message)
 	}
@@ -60,7 +60,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 			t.Fatalf("GetPRDetail(%s) failed: %s", pr.ID, detail.Error.Message)
 		}
 		got := equalPR{State: string(pr.State), Draft: fmt.Sprint(pr.IsDraft), Feedback: []string{}, Summary: detail.Data.ReviewSummary,
-			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), repo), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), repo)}
+			DependsOn: resolve.RefTargets(strings.Join(pr.DependsOn, ","), protocol.RepoID(repo)), Closes: resolve.RefTargets(strings.Join(pr.Closes, ","), protocol.RepoID(repo))}
 		feedback := GetFeedbackForPR(trustedWorkspace(trusted), protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
 		if !feedback.Success {
 			t.Fatalf("GetFeedbackForPR(%s) failed: %s", hash, feedback.Error.Message)
@@ -77,7 +77,7 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 			t.Errorf("the batch summary of %s is %+v, the detail summary %+v", hash, s, out[hash].Summary)
 		}
 	}
-	open := GetPullRequests(repo, "", []string{string(PRStateOpen)}, "", 0)
+	open := GetPullRequests(protocol.RepoID(repo), "", []string{string(PRStateOpen)}, "", 0)
 	if !open.Success {
 		t.Fatalf("GetPullRequests(open) failed: %s", open.Error.Message)
 	}
@@ -95,8 +95,8 @@ func readEqualPRs(t *testing.T, repo string) map[string]equalPR {
 
 // resolveEqualPRs returns what resolve gives for the pull requests of the entries of a case.
 func resolveEqualPRs(entries []resolve.Entry, repo string) map[string]equalPR {
-	items := resolve.Items(entries, repo)
-	targets := resolve.Feedback(entries, items, repo)
+	items := resolve.Items(entries, protocol.RepoID(repo))
+	targets := resolve.Feedback(entries, items, protocol.RepoID(repo))
 	out := map[string]equalPR{}
 	verdicts := map[int][]resolve.Verdict{}
 	for i, it := range items {
@@ -110,7 +110,7 @@ func resolveEqualPRs(entries []resolve.Entry, repo string) map[string]equalPR {
 			continue
 		}
 		pr := equalPR{State: resolve.ItemState(it.Fields["state"]), Draft: fmt.Sprint(resolve.IsDraft(it.Fields["state"], it.Fields["draft"])), Feedback: []string{},
-			DependsOn: resolve.RefTargets(it.Fields["depends-on"], repo), Closes: resolve.RefTargets(it.Fields["closes"], repo)}
+			DependsOn: resolve.RefTargets(it.Fields["depends-on"], protocol.RepoID(repo)), Closes: resolve.RefTargets(it.Fields["closes"], protocol.RepoID(repo))}
 		for _, v := range verdicts[i] {
 			pr.Feedback = append(pr.Feedback, v.Hash)
 		}
@@ -155,7 +155,7 @@ func TestCacheEqualsResolve_review(t *testing.T) {
 				for _, i := range indexes {
 					commit := c.In.Commits[i]
 					gc := git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
-					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, ReviewBranch, Processors()); err != nil {
+					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, protocol.RepoID(repo), ReviewBranch, Processors()); err != nil {
 						t.Fatalf("ProcessCommits() error = %v", err)
 					}
 				}
@@ -197,7 +197,7 @@ func cacheEqualsMembership(t *testing.T) {
 		header := protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "base": base, "head": "#branch:feature"}}
 		message := protocol.FormatMessage("Pull request "+hash, header, nil)
 		parsed := protocol.ParseMessage(message).Header.Fields["base"]
-		if target, _ := resolve.BranchTarget(parsed, repo); repo == workspace || target == workspace {
+		if target, _ := resolve.BranchTarget(parsed, protocol.RepoID(repo)); repo == workspace || target == workspace {
 			want[hash] = true
 		}
 		rows = append(rows, row{repo, git.Commit{Hash: hash, Author: "Ada", Email: "ada@example.com", Message: message, Timestamp: time.Unix(int64(1000+len(rows)), 0)}})
@@ -218,11 +218,11 @@ func cacheEqualsMembership(t *testing.T) {
 				slices.Reverse(indexes)
 			}
 			for _, i := range indexes {
-				if _, err := fetch.ProcessCommits("", []git.Commit{rows[i].gc}, rows[i].repo, ReviewBranch, Processors()); err != nil {
+				if _, err := fetch.ProcessCommits("", []git.Commit{rows[i].gc}, protocol.RepoID(rows[i].repo), ReviewBranch, Processors()); err != nil {
 					t.Fatalf("ProcessCommits() error = %v", err)
 				}
 			}
-			res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: workspace, Forks: []string{fork}}, ReviewBranch, nil, "", 0)
+			res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}, ReviewBranch, nil, "", 0)
 			if !res.Success {
 				t.Fatalf("GetPullRequestsWithForks() failed: %s", res.Error.Message)
 			}

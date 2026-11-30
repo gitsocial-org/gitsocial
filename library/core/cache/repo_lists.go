@@ -3,10 +3,12 @@ package cache
 
 import (
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 type ExternalRepoList struct {
-	RepoURL      string
+	RepoURL      protocol.RepoID
 	ListID       string
 	Name         string
 	Version      string
@@ -65,7 +67,7 @@ func InsertExternalRepoList(list ExternalRepoList) error {
 }
 
 // GetExternalRepoLists returns all lists defined by a repository.
-func GetExternalRepoLists(repoURL string) ([]ExternalRepoList, error) {
+func GetExternalRepoLists(repoURL protocol.RepoID) ([]ExternalRepoList, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
@@ -106,7 +108,7 @@ func GetExternalRepoLists(repoURL string) ([]ExternalRepoList, error) {
 			list.CommitHash = *commitHash
 		}
 
-		key := list.RepoURL + ":" + list.ListID
+		key := string(list.RepoURL) + ":" + list.ListID
 		listIndex[key] = len(lists)
 		lists = append(lists, list)
 	}
@@ -129,7 +131,8 @@ func GetExternalRepoLists(repoURL string) ([]ExternalRepoList, error) {
 	defer repoRows.Close()
 
 	for repoRows.Next() {
-		var ownerURL, listID, repoURLVal, branch string
+		var ownerURL, listID, branch string
+		var repoURLVal protocol.RepoID
 		if err := repoRows.Scan(&ownerURL, &listID, &repoURLVal, &branch); err != nil {
 			return nil, err
 		}
@@ -147,7 +150,7 @@ func GetExternalRepoLists(repoURL string) ([]ExternalRepoList, error) {
 }
 
 // GetExternalRepoListCount returns the number of lists from a repository.
-func GetExternalRepoListCount(repoURL string) (int, error) {
+func GetExternalRepoListCount(repoURL protocol.RepoID) (int, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return 0, ErrNotOpen
@@ -158,7 +161,7 @@ func GetExternalRepoListCount(repoURL string) (int, error) {
 }
 
 // DeleteExternalRepoLists removes all cached lists from a repository.
-func DeleteExternalRepoLists(repoURL string) error {
+func DeleteExternalRepoLists(repoURL protocol.RepoID) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen

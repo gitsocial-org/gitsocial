@@ -32,7 +32,7 @@ func PostFetchHooks() []fetch.PostFetchHook {
 }
 
 // refreshBranchObservationsHook records the live tips of the branches of each open pull request of the workspace after a fetch of the workspace or a registered fork.
-func refreshBranchObservationsHook(ws gitmsg.Workspace, _, repoURL, _ string) {
+func refreshBranchObservationsHook(ws gitmsg.Workspace, _ string, repoURL protocol.RepoID, _ string) {
 	if !gitmsg.IsWorkspaceOrFork(ws, repoURL) {
 		return
 	}

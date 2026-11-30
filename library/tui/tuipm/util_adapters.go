@@ -94,7 +94,7 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		}
 	}
 	if issue.Adopts != "" {
-		adopted := "adopted from " + protocol.ParseRef(issue.Adopts).Repository
+		adopted := "adopted from " + string(protocol.ParseRef(issue.Adopts).Repository)
 		if issue.OriginalAuthor != nil && issue.OriginalAuthor.Name != "" {
 			adopted += " · " + issue.OriginalAuthor.Name
 		}
@@ -156,7 +156,7 @@ type milestoneToCardOptions struct {
 	FullTime     bool
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // milestoneToCardWithOptions converts a pm.Milestone to a Card with configuration options.
@@ -256,11 +256,11 @@ type milestoneItemData struct {
 	Milestone    pm.Milestone
 	UserEmail    string
 	ShowEmail    bool
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // milestonesToItems converts []pm.Milestone to []tuicore.DisplayItem using universal Item
-func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bool, workspaceURL string) []tuicore.DisplayItem {
+func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(milestones))
 	for i, m := range milestones {
 		items[i] = tuicore.NewItem(m.ID, "pm", "milestone", m.Timestamp, milestoneItemData{
@@ -291,7 +291,7 @@ type sprintToCardOptions struct {
 	FullTime     bool
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // sprintToCardWithOptions converts a pm.Sprint to a Card with configuration options.
@@ -392,11 +392,11 @@ type sprintItemData struct {
 	Sprint       pm.Sprint
 	UserEmail    string
 	ShowEmail    bool
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // sprintsToItems converts []pm.Sprint to []tuicore.DisplayItem using universal Item
-func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, workspaceURL string) []tuicore.DisplayItem {
+func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(sprints))
 	for i, s := range sprints {
 		items[i] = tuicore.NewItem(s.ID, "pm", "sprint", s.Timestamp, sprintItemData{

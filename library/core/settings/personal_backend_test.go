@@ -199,7 +199,7 @@ func TestWorkspaceMode_RoundTrip(t *testing.T) {
 func TestWriteNotificationLevel_roundTrip(t *testing.T) {
 	freshPersonalRepo(t)
 	setAt := time.Date(2026, 11, 13, 10, 0, 0, 0, time.UTC)
-	if err := WriteNotificationLevel("https://example.com/Owner/Repo.git", LevelAll, setAt); err != nil {
+	if err := WriteNotificationLevel(protocol.NormalizeURL("https://example.com/Owner/Repo.git"), LevelAll, setAt); err != nil {
 		t.Fatalf("WriteNotificationLevel(all): %v", err)
 	}
 	if err := WriteNotificationLevel("https://example.com/other/repo", LevelOff, setAt); err != nil {
@@ -210,7 +210,7 @@ func TestWriteNotificationLevel_roundTrip(t *testing.T) {
 	if got, want := levels[identity], "all 2026-11-13T10:00:00Z"; got != want || len(levels) != 2 {
 		t.Fatalf("levels = %v, want %q under the identity %q and one other entry", levels, want, identity)
 	}
-	if level, at := NotificationLevel(levels, "https://example.com/Owner/Repo.git", "", nil); level != LevelAll || !at.Equal(setAt) {
+	if level, at := NotificationLevel(levels, identity, "", nil); level != LevelAll || !at.Equal(setAt) {
 		t.Errorf("NotificationLevel() = %q at %v, want all at %v", level, at, setAt)
 	}
 	if level, _ := NotificationLevel(levels, "https://example.com/other/repo", "", nil); level != LevelOff {
@@ -230,11 +230,11 @@ func TestWriteNotificationLevel_roundTrip(t *testing.T) {
 // TestLevel_forkTakesWorkspaceLevel: a registered fork with no entry takes the level of the workspace; another repository does not.
 func TestLevel_forkTakesWorkspaceLevel(t *testing.T) {
 	const workspace, fork, other = "https://example.com/me/repo", "https://example.com/fork/repo", "https://example.com/other/repo"
-	levels := map[string]string{workspace: "off"}
-	if level, _ := NotificationLevel(levels, fork, workspace, []string{fork}); level != LevelOff {
+	levels := map[protocol.RepoID]string{workspace: "off"}
+	if level, _ := NotificationLevel(levels, fork, workspace, []protocol.RepoID{fork}); level != LevelOff {
 		t.Errorf("fork level = %q, want off from the workspace", level)
 	}
-	if level, _ := NotificationLevel(levels, other, workspace, []string{fork}); level != LevelDefault {
+	if level, _ := NotificationLevel(levels, other, workspace, []protocol.RepoID{fork}); level != LevelDefault {
 		t.Errorf("other level = %q, want default", level)
 	}
 }
@@ -242,8 +242,8 @@ func TestLevel_forkTakesWorkspaceLevel(t *testing.T) {
 // TestLevel_forkOwnEntryWins: the entry of a fork has priority over the entry of the workspace.
 func TestLevel_forkOwnEntryWins(t *testing.T) {
 	const workspace, fork = "https://example.com/me/repo", "https://example.com/fork/repo"
-	levels := map[string]string{workspace: "off", fork: "all 2026-11-13T10:00:00Z"}
-	if level, _ := NotificationLevel(levels, fork, workspace, []string{fork}); level != LevelAll {
+	levels := map[protocol.RepoID]string{workspace: "off", fork: "all 2026-11-13T10:00:00Z"}
+	if level, _ := NotificationLevel(levels, fork, workspace, []protocol.RepoID{fork}); level != LevelAll {
 		t.Errorf("fork level = %q, want its own all", level)
 	}
 }

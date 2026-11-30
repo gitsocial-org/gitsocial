@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -17,7 +19,7 @@ func TestGetReleaseComments_socialQueryError(t *testing.T) {
 	hash := "a0b0c0d0e0f0"
 	branch := "gitmsg/release"
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch})
 
 	cache.ExecLocked(func(db *sql.DB) error {
 		db.Exec("DROP TABLE IF EXISTS social_items")
@@ -25,7 +27,7 @@ func TestGetReleaseComments_socialQueryError(t *testing.T) {
 	})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
-	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if res.Success {
 		t.Error("should fail when the social item table is dropped")
 	}
@@ -51,10 +53,10 @@ func TestGetReleaseComments_noComments(t *testing.T) {
 	hash := "c0e0a0123456"
 	branch := "gitmsg/release"
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := repoURL + "#commit:" + hash + "@" + branch
-	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if !res.Success {
 		t.Fatalf("GetReleaseComments() failed: %s", res.Error.Message)
 	}
@@ -71,12 +73,12 @@ func TestGetReleaseComments_withComments(t *testing.T) {
 	socialBranch := "gitmsg/social"
 
 	insertReleaseTestCommit(t, repoURL, releaseHash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: releaseHash, Branch: branch, Tag: "v1.0.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: releaseHash, Branch: branch, Tag: "v1.0.0"})
 
 	commentHash := "c0e2a0123456"
 	cache.InsertCommits([]cache.Commit{{
 		Hash:        commentHash,
-		RepoURL:     repoURL,
+		RepoURL:     protocol.RepoID(repoURL),
 		Branch:      socialBranch,
 		AuthorName:  "Commenter",
 		AuthorEmail: "commenter@test.com",
@@ -84,17 +86,17 @@ func TestGetReleaseComments_withComments(t *testing.T) {
 		Timestamp:   time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}})
 	social.InsertSocialItem(social.SocialItem{
-		RepoURL:         repoURL,
+		RepoURL:         protocol.RepoID(repoURL),
 		Hash:            commentHash,
 		Branch:          socialBranch,
 		Type:            "comment",
-		OriginalRepoURL: sql.NullString{String: repoURL, Valid: true},
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    releaseHash,
 		OriginalBranch:  branch,
 	})
 
 	refStr := repoURL + "#commit:" + releaseHash + "@" + branch
-	res := GetReleaseComments(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	res := GetReleaseComments(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if !res.Success {
 		t.Fatalf("GetReleaseComments() failed: %s", res.Error.Message)
 	}

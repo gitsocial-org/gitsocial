@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const pmSchemaForTest = `
@@ -74,7 +76,7 @@ func setupTestDBWithAllSchemas(t *testing.T) {
 func insertTestCommit(t *testing.T, repoURL, hash string, ts time.Time) {
 	t.Helper()
 	InsertCommits([]Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: "main",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: "main",
 		AuthorName: "Test User", AuthorEmail: "test@test.com",
 		Message: "test commit", Timestamp: ts,
 	}})
@@ -94,7 +96,7 @@ func TestRepoFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clause, args := repoFilter(tt.alias, tt.repoURL)
+			clause, args := repoFilter(tt.alias, protocol.RepoID(tt.repoURL))
 			if clause != tt.wantSQL {
 				t.Errorf("clause = %q, want %q", clause, tt.wantSQL)
 			}
@@ -109,13 +111,13 @@ func TestListFilter(t *testing.T) {
 	tests := []struct {
 		name    string
 		alias   string
-		urls    []string
+		urls    []protocol.RepoID
 		wantLen int
 		wantNil bool
 	}{
 		{"empty urls", "v", nil, 0, true},
-		{"single url", "v", []string{"url1"}, 1, false},
-		{"multiple urls", "", []string{"url1", "url2", "url3"}, 3, false},
+		{"single url", "v", []protocol.RepoID{"url1"}, 1, false},
+		{"multiple urls", "", []protocol.RepoID{"url1", "url2", "url3"}, 3, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -169,7 +171,7 @@ func TestGetAnalytics_withCommits(t *testing.T) {
 	insertTestCommit(t, repoURL, "commit3_hash", now.Add(-3*time.Hour))
 
 	// Insert a repo to cover TrackedRepos
-	InsertRepository(Repository{URL: repoURL, Branch: "main", StoragePath: "/tmp/test"})
+	InsertRepository(Repository{URL: protocol.RepoID(repoURL), Branch: "main", StoragePath: "/tmp/test"})
 
 	data, err := GetAnalytics("", time.Now())
 	if err != nil {
@@ -230,7 +232,7 @@ func TestGetAnalytics_withSocialData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -261,7 +263,7 @@ func TestGetAnalytics_withPMData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -288,7 +290,7 @@ func TestGetAnalytics_withReleaseData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -332,7 +334,7 @@ func TestGetNetworkAnalytics_withData(t *testing.T) {
 
 	// Create a list with the repo
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", repoURL, "main")
+	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na == nil {
@@ -359,7 +361,7 @@ func TestGetNetworkAnalytics_withSocialData(t *testing.T) {
 	})
 
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", repoURL, "main")
+	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Social == nil {
@@ -383,7 +385,7 @@ func TestGetNetworkAnalytics_withPMData(t *testing.T) {
 	})
 
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", repoURL, "main")
+	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.PM == nil {
@@ -407,7 +409,7 @@ func TestGetNetworkAnalytics_withReleaseData(t *testing.T) {
 	})
 
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", repoURL, "main")
+	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Release == nil {
@@ -437,7 +439,7 @@ func TestRepoHasExtRows(t *testing.T) {
 	if !repoHasExtRows(dbPtr.Load(), "social_items", "") {
 		t.Error("should be true after insert (unscoped)")
 	}
-	if !repoHasExtRows(dbPtr.Load(), "social_items", repoURL) {
+	if !repoHasExtRows(dbPtr.Load(), "social_items", protocol.RepoID(repoURL)) {
 		t.Error("should be true after insert (scoped)")
 	}
 	if repoHasExtRows(dbPtr.Load(), "social_items", "https://github.com/other/repo") {
@@ -461,7 +463,7 @@ func TestGetAnalytics_releasePerMonth(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -597,12 +599,12 @@ func TestGetAnalytics_originAuthor(t *testing.T) {
 	// Insert a commit with origin-author fields in the GitMsg header
 	msg := "Imported post\n\nGitMsg: ext=\"social\" v=\"0.1.0\" type=\"post\" origin-author-name=\"Original Author\" origin-author-email=\"original@example.com\""
 	InsertCommits([]Commit{{
-		Hash: "origin_hash", RepoURL: repoURL, Branch: "main",
+		Hash: "origin_hash", RepoURL: protocol.RepoID(repoURL), Branch: "main",
 		AuthorName: "Importer Bot", AuthorEmail: "bot@importer.com",
 		Message: msg, Timestamp: now.Add(-1 * time.Hour),
 	}})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -635,7 +637,7 @@ func TestGetAnalytics_withReviewData(t *testing.T) {
 		return nil
 	})
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -665,7 +667,7 @@ func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
 		db.Exec(`INSERT INTO review_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'pull-request', 'closed')`, repoURL, "pr_clsd_hsh")
 		return nil
 	})
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -673,7 +675,7 @@ func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
 		t.Errorf("review analytics = %+v, want 1 open and 1 closed", data.Review)
 	}
 	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", repoURL, "main")
+	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
 	if na := GetNetworkAnalytics("/tmp/test", time.Now()); na.Review == nil || na.Review.TotalOpen != 1 {
 		t.Errorf("network review = %+v, want 1 open", na.Review)
 	}
@@ -703,7 +705,7 @@ func TestGetAnalytics_milestoneCountsExcludeStale(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}
@@ -734,7 +736,7 @@ func TestGetAnalytics_milestoneCountsByRepositoryAndHash(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	data, err := GetAnalytics(repoURL, time.Now())
+	data, err := GetAnalytics(protocol.RepoID(repoURL), time.Now())
 	if err != nil {
 		t.Fatalf("GetAnalytics() error = %v", err)
 	}

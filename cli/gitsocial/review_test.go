@@ -155,7 +155,7 @@ func TestPRShow_forkLine(t *testing.T) {
 	}
 	for _, c := range cases {
 		var out bytes.Buffer
-		printPRDetails(&out, gitmsg.ReadWorkspace(dir), review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: c.repo, State: review.PRStateClosed,
+		printPRDetails(&out, gitmsg.ReadWorkspace(dir), review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: protocol.RepoID(c.repo), State: review.PRStateClosed,
 			Base: "https://github.com/test/cli-repo#branch:main", Head: "#branch:feature"}, false)
 		if got := out.String(); c.want != "" && !strings.Contains(got, c.want) || c.want == "" && strings.Contains(got, "Fork:") {
 			t.Errorf("pr show of a pull request of %s:\n%s\nwant the line %q", c.repo, got, c.want)

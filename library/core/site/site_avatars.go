@@ -53,20 +53,20 @@ func AvatarKey(email string) string {
 }
 
 // RepoSlug converts a repository URL to a filesystem-safe name.
-func RepoSlug(url string) string {
-	url = strings.TrimPrefix(url, "https://")
-	url = strings.TrimPrefix(url, "http://")
-	url = strings.TrimSuffix(url, ".git")
-	url = strings.ReplaceAll(url, "/", "-")
-	url = strings.ReplaceAll(url, ":", "-")
-	if len(url) > 50 {
-		url = url[:50]
+func RepoSlug(url protocol.RepoID) string {
+	slug := strings.TrimPrefix(string(url), "https://")
+	slug = strings.TrimPrefix(slug, "http://")
+	slug = strings.TrimSuffix(slug, ".git")
+	slug = strings.ReplaceAll(slug, "/", "-")
+	slug = strings.ReplaceAll(slug, ":", "-")
+	if len(slug) > 50 {
+		slug = slug[:50]
 	}
-	return url
+	return slug
 }
 
 // AvatarStoreDir is the local avatar store of a repository under the cache directory.
-func AvatarStoreDir(cacheDir, repoURL string) string {
+func AvatarStoreDir(cacheDir string, repoURL protocol.RepoID) string {
 	return filepath.Join(cacheDir, "imports", RepoSlug(repoURL)+".avatars")
 }
 
@@ -76,7 +76,7 @@ func workspaceAvatarStore(ws gitmsg.Workspace, cacheDir string) string {
 	if cacheDir == "" || origin == "" {
 		return ""
 	}
-	return AvatarStoreDir(cacheDir, protocol.NormalizeURL(string(origin)))
+	return AvatarStoreDir(cacheDir, protocol.IdentityOf(origin))
 }
 
 // ListAvatarStore lists the avatar keys the store holds a file for; an absent store is empty.

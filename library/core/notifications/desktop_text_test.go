@@ -89,7 +89,7 @@ func parityFixture(t *testing.T) (cases []textCase, phrases map[string]string) {
 func fixtureNotification(c textCase) Notification {
 	n := Notification{Type: c.Type, Actor: Actor{Name: c.Actor}, Subject: c.Subject, Excerpt: c.Excerpt, Phrase: c.Phrase, Glyph: c.Glyph}
 	if c.Repo != "" {
-		n.RepoURL = "https://example.com/" + c.Repo
+		n.RepoURL = protocol.RepoID("https://example.com/" + c.Repo)
 	}
 	return n
 }

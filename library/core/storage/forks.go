@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 )
 
@@ -22,14 +24,14 @@ var missingObjectPhrases = []string{
 }
 
 // forkRepositoryDir returns the fork network repo path for a base repo URL.
-func forkRepositoryDir(cacheDir, repoURL string) string {
+func forkRepositoryDir(cacheDir string, repoURL protocol.RepoID) string {
 	return filepath.Join(cacheDir, "forks", urlToDirectoryName(repoURL))
 }
 
 // EnsureForkRepository creates a minimal bare repo for diff operations.
 // Lives under forks/ — not registered in cache DB, invisible to fetch pipeline.
 // Remotes are added on-demand by callers (one per fork URL).
-func EnsureForkRepository(cacheDir, repoURL string) (string, error) {
+func EnsureForkRepository(cacheDir string, repoURL protocol.RepoID) (string, error) {
 	dir := forkRepositoryDir(cacheDir, repoURL)
 	if _, err := os.Stat(dir); err == nil {
 		return dir, nil
@@ -48,7 +50,7 @@ func EnsureForkRepository(cacheDir, repoURL string) (string, error) {
 // borrows objects from the workspace, so a donor that moved or gc'd leaves it
 // naming objects nobody has; the borrower is a disposable cache, so rebuilding is
 // the repair rather than preventing the borrow in the first place.
-func RepairForkRepository(cacheDir, repoURL string) (string, error) {
+func RepairForkRepository(cacheDir string, repoURL protocol.RepoID) (string, error) {
 	if err := os.RemoveAll(forkRepositoryDir(cacheDir, repoURL)); err != nil {
 		return "", fmt.Errorf("remove fork repo: %w", err)
 	}

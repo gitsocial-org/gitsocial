@@ -121,7 +121,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 
 	// Resolve relative URLs for non-workspace posts (workspace posts open files locally)
 	content := post.Content
-	repoForLinks := ""
+	var repoForLinks protocol.RepoID
 	if !post.Display.IsWorkspacePost {
 		repoForLinks = post.Repository
 		content = tuicore.ResolveContentURLs(content, repoForLinks, "")
@@ -371,7 +371,7 @@ func makeSearchFunc(showEmailFn func() bool) tuicore.SearchFunc {
 
 // searchItemToDisplayItem converts a search.Item to the appropriate extension-specific DisplayItem.
 // ws gives the user of a post and the tier of a memo.
-func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, showEmail bool, memoInherits []string) tuicore.DisplayItem {
+func searchItemToDisplayItem(ws gitmsg.Workspace, item search.Item, showEmail bool, memoInherits []protocol.RepoID) tuicore.DisplayItem {
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	subject, body := protocol.SplitSubjectBody(item.Content)
 
@@ -479,7 +479,7 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 // memo cards in cross-extension search use the registered memo card renderer
 // (and therefore the ☞ icon, tier badge, etc.). ws and memoInherits
 // are required for accurate tier classification.
-func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subject, body string, memoInherits []string) tuicore.DisplayItem {
+func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subject, body string, memoInherits []protocol.RepoID) tuicore.DisplayItem {
 	m := memo.Memo{
 		ID:         id,
 		Repository: item.RepoURL,

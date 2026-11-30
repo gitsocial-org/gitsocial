@@ -13,7 +13,7 @@ type Result[T any] = result.Result[T]
 
 type Release struct {
 	ID               string
-	Repository       string
+	Repository       protocol.RepoID
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time

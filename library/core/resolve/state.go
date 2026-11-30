@@ -101,8 +101,8 @@ func Forks(tips []StateTip) []string {
 		}
 		line, _, _ := strings.Cut(strings.TrimSpace(tip.Message), "\n")
 		address := strings.TrimSpace(line)
-		if identity := protocol.NormalizeURL(address); identity != "" && !seen[identity] {
-			seen[identity] = true
+		if identity := protocol.NormalizeURL(address); identity != "" && !seen[string(identity)] {
+			seen[string(identity)] = true
 			out = append(out, address)
 		}
 	}

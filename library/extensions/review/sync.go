@@ -15,12 +15,12 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the review branch.
-func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, _ string) {
 	processWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(ws.Dir, "review"))
 }
 
 // processWorkspaceBatch processes pre-fetched commits into review items.
-func processWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
+func processWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch string) {
 	var reviewItems []ReviewItem
 	for _, gc := range commits {
 		if fetch.CleanRefname(gc.Refname) != branch {
@@ -47,7 +47,7 @@ func syncEditFields(items []ReviewItem) {
 }
 
 // buildReviewItem builds a ReviewItem from a commit, nil when the commit is not one.
-func buildReviewItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) *ReviewItem {
+func buildReviewItem(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) *ReviewItem {
 	if msg == nil || msg.Header.Ext != "review" {
 		return nil
 	}
@@ -105,7 +105,7 @@ func MessageToReviewItem(msg *protocol.Message, row cache.RowKey) ReviewItem {
 }
 
 // processReviewCommit ingests one commit, matching the fetch.CommitProcessor signature.
-func processReviewCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+func processReviewCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 	// GITMSG.md 3.4: gitmsg/review is the only branch scanned for review messages.
 	if branch != ReviewBranch {
 		return

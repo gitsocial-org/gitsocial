@@ -17,7 +17,7 @@ import (
 )
 
 type PMItem struct {
-	RepoURL          string
+	RepoURL          protocol.RepoID
 	Hash             string
 	Branch           string
 	Type             string
@@ -26,16 +26,16 @@ type PMItem struct {
 	Due              string
 	StartDate        string
 	EndDate          string
-	MilestoneRepoURL string
+	MilestoneRepoURL protocol.RepoID
 	MilestoneHash    string
 	MilestoneBranch  string
-	SprintRepoURL    string
+	SprintRepoURL    protocol.RepoID
 	SprintHash       string
 	SprintBranch     string
-	ParentRepoURL    string
+	ParentRepoURL    protocol.RepoID
 	ParentHash       string
 	ParentBranch     string
-	RootRepoURL      string
+	RootRepoURL      protocol.RepoID
 	RootHash         string
 	RootBranch       string
 	Labels           string
@@ -106,10 +106,10 @@ func InsertPMItem(item PMItem) error {
 			item.RepoURL, item.Hash, item.Branch,
 			item.Type, item.State, cache.ToNullString(item.Assignees),
 			cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
-			cache.ToNullString(item.MilestoneRepoURL), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
-			cache.ToNullString(item.SprintRepoURL), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
-			cache.ToNullString(item.ParentRepoURL), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
-			cache.ToNullString(item.RootRepoURL), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
+			cache.ToNullString(string(item.MilestoneRepoURL)), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
+			cache.ToNullString(string(item.SprintRepoURL)), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
+			cache.ToNullString(string(item.ParentRepoURL)), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
+			cache.ToNullString(string(item.RootRepoURL)), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
 		); err != nil {
 			return err
 		}
@@ -164,10 +164,10 @@ func InsertPMItems(items []PMItem) error {
 				item.RepoURL, item.Hash, item.Branch,
 				item.Type, item.State,
 				cache.ToNullString(item.Assignees), cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
-				cache.ToNullString(item.MilestoneRepoURL), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
-				cache.ToNullString(item.SprintRepoURL), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
-				cache.ToNullString(item.ParentRepoURL), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
-				cache.ToNullString(item.RootRepoURL), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
+				cache.ToNullString(string(item.MilestoneRepoURL)), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
+				cache.ToNullString(string(item.SprintRepoURL)), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
+				cache.ToNullString(string(item.ParentRepoURL)), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
+				cache.ToNullString(string(item.RootRepoURL)), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
 			); err != nil {
 				return err
 			}
@@ -219,7 +219,7 @@ func GetPMItemByRef(ws gitmsg.Workspace, refStr string) (*PMItem, error) {
 
 // pmItemByRef returns the PM item of a type, "" for each, that a reference from a user names; a write stops when one hash is in two repositories of one group.
 func pmItemByRef(ws gitmsg.Workspace, refStr, itemType string, write bool) (*PMItem, error) {
-	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+	candidates := func(repo protocol.RepoID, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
 		return cache.ItemCandidates("pm_items_resolved", "(? = '' OR v.type = ?)", []any{itemType, itemType}, repo, prefix)
 	}
 	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
@@ -273,8 +273,8 @@ func ResolveHeaderRefs(ws gitmsg.Workspace, refs []string) ([]string, error) {
 type PMQuery struct {
 	Types     []string
 	States    []string
-	RepoURL   string
-	RepoURLs  []string
+	RepoURL   protocol.RepoID
+	RepoURLs  []protocol.RepoID
 	Branch    string
 	Labels    []string
 	Assignee  string
@@ -487,7 +487,7 @@ func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
 }
 
 // GetIssues retrieves issues with optional filtering.
-func GetIssues(repoURL, branch string, states []string, cursor string, limit int) Result[[]Issue] {
+func GetIssues(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Issue] {
 	q := PMQuery{
 		Types:   []string{string(ItemTypeIssue)},
 		States:  states,
@@ -559,7 +559,7 @@ func CountIssuesWithForks(ws gitmsg.Workspace, states []string) int {
 }
 
 // GetMilestones retrieves milestones with optional filtering.
-func GetMilestones(repoURL, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
+func GetMilestones(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Milestone] {
 	q := PMQuery{
 		Types:   []string{string(ItemTypeMilestone)},
 		States:  states,
@@ -582,7 +582,7 @@ func GetMilestones(repoURL, branch string, states []string, cursor string, limit
 }
 
 // GetSprints retrieves sprints with optional filtering, ordered by start date descending.
-func GetSprints(repoURL, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
+func GetSprints(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
 	q := PMQuery{
 		Types:     []string{string(ItemTypeSprint)},
 		States:    states,
@@ -633,7 +633,8 @@ func memberProgress(field string) progressCounts {
 		defer rows.Close()
 		out := progressCounts{}
 		for rows.Next() {
-			var repoURL, hash string
+			var repoURL protocol.RepoID
+			var hash string
 			var total, closed int
 			if err := rows.Scan(&repoURL, &hash, &total, &closed); err != nil {
 				return nil, err
@@ -704,10 +705,10 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 
 // setItemRefs sets the repository, hash and branch of the milestone, sprint, parent and root of an item from their scanned columns, "" for NULL.
 func setItemRefs(item *PMItem, milestone, sprint, parent, root [3]sql.NullString) {
-	item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch = milestone[0].String, milestone[1].String, milestone[2].String
-	item.SprintRepoURL, item.SprintHash, item.SprintBranch = sprint[0].String, sprint[1].String, sprint[2].String
-	item.ParentRepoURL, item.ParentHash, item.ParentBranch = parent[0].String, parent[1].String, parent[2].String
-	item.RootRepoURL, item.RootHash, item.RootBranch = root[0].String, root[1].String, root[2].String
+	item.MilestoneRepoURL, item.MilestoneHash, item.MilestoneBranch = protocol.RepoID(milestone[0].String), milestone[1].String, milestone[2].String
+	item.SprintRepoURL, item.SprintHash, item.SprintBranch = protocol.RepoID(sprint[0].String), sprint[1].String, sprint[2].String
+	item.ParentRepoURL, item.ParentHash, item.ParentBranch = protocol.RepoID(parent[0].String), parent[1].String, parent[2].String
+	item.RootRepoURL, item.RootHash, item.RootBranch = protocol.RepoID(root[0].String), root[1].String, root[2].String
 }
 
 // ParseLabels parses a comma-separated scoped-label string into Label structs.
@@ -769,7 +770,7 @@ func MessageToPMItem(msg *protocol.Message, row cache.RowKey) PMItem {
 		EndDate:   msg.Header.Fields["end"],
 		Labels:    msg.Header.Fields["labels"],
 	}
-	setRef := func(field string, repo, h, br *string) {
+	setRef := func(field string, repo *protocol.RepoID, h, br *string) {
 		if ref := storedRef(msg.Header.Fields[field], row.RepoURL, row.Branch); ref.Hash != "" {
 			*repo, *h, *br = ref.RepoURL, ref.Hash, ref.Branch
 		}

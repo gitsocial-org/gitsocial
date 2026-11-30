@@ -22,14 +22,14 @@ func TestSocialStores_refKey(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetSocialItem: %v", err)
 		}
-		got := item.OriginalRepoURL.String + " " + item.OriginalHash + " " + item.OriginalBranch + " | " + item.ReplyToRepoURL + " " + item.ReplyToHash + " " + item.ReplyToBranch
+		got := string(item.OriginalRepoURL.V) + " " + item.OriginalHash + " " + item.OriginalBranch + " | " + string(item.ReplyToRepoURL) + " " + item.ReplyToHash + " " + item.ReplyToBranch
 		if want := fork + " aaaa00000001 feature+x | " + socialSyncTestRepoURL + " aaaa00000002 " + socialSyncTestBranch; got != want {
 			t.Errorf("stored references = %q, want %q", got, want)
 		}
 	})
 	t.Run("local write", func(t *testing.T) {
 		ref := parseSocialRefField(fork+"#commit:aaaa00000001@feature+x", "", "gitmsg/social")
-		if got, want := ref.RepoURL+" "+ref.Hash+" "+ref.Branch, fork+" aaaa00000001 feature+x"; got != want {
+		if got, want := string(ref.RepoURL)+" "+ref.Hash+" "+ref.Branch, fork+" aaaa00000001 feature+x"; got != want {
 			t.Errorf("parseSocialRefField() = %q, want %q", got, want)
 		}
 	})

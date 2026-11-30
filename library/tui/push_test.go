@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -245,7 +247,7 @@ func TestResolveRefLocation(t *testing.T) {
 	shared := "5aed12345678"
 	for _, repo := range []string{"https://example.com/fork", "https://example.com/r"} {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: shared, RepoURL: repo, Branch: "gitmsg/social",
+			Hash: shared, RepoURL: protocol.RepoID(repo), Branch: "gitmsg/social",
 			AuthorName: "T", AuthorEmail: "t@t.com", Message: "a mirrored post", Timestamp: time.Now(),
 		}}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)
@@ -273,11 +275,11 @@ func TestResolveRefLocation(t *testing.T) {
 		t.Errorf("unknown hash = %+v, want the commit diff view", miss)
 	}
 	for repo, hash := range map[string]string{"https://example.com/r": "7a9112345678", "https://example.com/other": "7a9212345678"} {
-		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "gitmsg/release", AuthorName: "T", AuthorEmail: "t@t.com", Message: "a release", Timestamp: time.Now()}}); err != nil {
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repo), Branch: "gitmsg/release", AuthorName: "T", AuthorEmail: "t@t.com", Message: "a release", Timestamp: time.Now()}}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)
 		}
 		tag := map[string]string{"https://example.com/r": "v2.0.0", "https://example.com/other": "v3.0.0"}[repo]
-		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/release", Tag: tag}); err != nil {
+		if err := release.InsertReleaseItem(release.ReleaseItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: "gitmsg/release", Tag: tag}); err != nil {
 			t.Fatalf("InsertReleaseItem: %v", err)
 		}
 	}

@@ -15,7 +15,7 @@ import (
 
 // repoListsView displays lists published by an external repository.
 type repoListsView struct {
-	repoURL      string
+	repoURL      protocol.RepoID
 	repoName     string
 	lists        []cache.ExternalRepoList
 	cursor       int
@@ -61,8 +61,8 @@ func (v *repoListsView) Activate(state *tuicore.State) tea.Cmd {
 	v.loading = true
 	v.cursor = 0
 	loc := state.Router.Location()
-	v.repoURL = loc.Param("url")
-	v.repoName = protocol.GetDisplayName(v.repoURL)
+	v.repoURL = loc.RepoParam("url")
+	v.repoName = protocol.GetDisplayName(string(v.repoURL))
 	return v.loadLists()
 }
 

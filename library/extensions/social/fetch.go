@@ -24,7 +24,7 @@ type FetchOptions struct {
 	ExtraProcessors  []fetch.CommitProcessor
 	ExtraHooks       []fetch.PostFetchHook
 	WorkspaceSyncs   []fetch.WorkspaceSyncFunc
-	OnProgress       func(repoURL string, processed, total int)
+	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 }
 
 // Fetch retrieves updates from all subscribed repositories and syncs to cache, and returns the workspace value after the state refs of the origin.
@@ -79,13 +79,13 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 }
 
 // MemberAddress returns the address of a list member ref: its URL part as the member stores it.
-func MemberAddress(repoRef string) protocol.Address {
-	address, _, _ := strings.Cut(repoRef, "#branch:")
+func MemberAddress(member string) protocol.Address {
+	address, _, _ := strings.Cut(member, "#branch:")
 	return protocol.Address(strings.TrimSpace(address))
 }
 
 // RepositoryAddress returns the stored address of an identity: the origin of the workspace, a registered fork, a git remote, a list member, else the fallback of a repository with no stored address.
-func RepositoryAddress(ws gitmsg.Workspace, identity string) protocol.Address {
+func RepositoryAddress(ws gitmsg.Workspace, identity protocol.RepoID) protocol.Address {
 	if identity == ws.RepoURL && ws.Address != "" {
 		return ws.Address
 	}
@@ -113,7 +113,7 @@ func RepositoryAddress(ws gitmsg.Workspace, identity string) protocol.Address {
 
 // CacheExternalRepoLists fetches and caches lists defined by an external repository, from its address and keyed by the identity of the address.
 func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) {
-	repoURL := protocol.NormalizeURL(string(address))
+	repoURL := protocol.IdentityOf(address)
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, nil)
 	if err != nil {
 		return
@@ -137,7 +137,7 @@ func Hooks() []fetch.PostFetchHook {
 }
 
 // processSocialCommit handles social-specific commit processing.
-func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 	if msg != nil && msg.Header.Ext == "social" {
 		_ = InsertSocialItem(buildSocialItem(gc, msg, repoURL, branch))
 
@@ -154,11 +154,11 @@ func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL, branch s
 }
 
 // parseSocialRefField parses an original or reply-to field of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else, for a text that RefKey reads as no commit, the value of today.
-func parseSocialRefField(fieldValue, repoURL, branch string) protocol.ResolvedRef {
+func parseSocialRefField(fieldValue string, repoURL protocol.RepoID, branch string) protocol.ResolvedRef {
 	if fieldValue == "" {
 		return protocol.ResolvedRef{}
 	}
-	if key, ok := resolve.RefKey(fieldValue, protocol.NormalizeURL(repoURL)); ok {
+	if key, ok := resolve.RefKey(fieldValue, repoURL); ok {
 		key.Branch = cmp.Or(key.Branch, branch)
 		return key
 	}
@@ -196,7 +196,7 @@ func syncListToCache(ws gitmsg.Workspace, list List) {
 }
 
 // checkIfRepoFollowsWorkspace detects if a remote repo has the workspace in its lists.
-func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir, repoURL, _ string) {
+func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, _ string) {
 	if ws.RepoURL == "" {
 		return
 	}
@@ -229,12 +229,12 @@ func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir, repoURL, _ str
 }
 
 // cacheExternalRepoLists stores lists defined by an external repository in the cache, at the time of the fetch.
-func cacheExternalRepoLists(ws gitmsg.Workspace, storageDir, repoURL, _ string) {
+func cacheExternalRepoLists(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, _ string) {
 	storeExternalRepoLists(storageDir, repoURL, ws.Now)
 }
 
 // storeExternalRepoLists stores lists defined by the repository in storageDir in the cache, with cachedAt as their time.
-func storeExternalRepoLists(storageDir, repoURL string, cachedAt time.Time) {
+func storeExternalRepoLists(storageDir string, repoURL protocol.RepoID, cachedAt time.Time) {
 	lists, err := gitmsg.EnumerateLists(storageDir, socialExtension)
 	if err != nil || len(lists) == 0 {
 		return

@@ -25,7 +25,7 @@ func init() {
 type PMNotification struct {
 	ID         string
 	Type       string // "issue-assigned", "fork-issue", etc.
-	RepoURL    string
+	RepoURL    protocol.RepoID
 	Hash       string
 	Branch     string
 	Subject    string
@@ -98,7 +98,8 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 		var result []notifications.Notification
 		seen := map[string]bool{}
 		for rows.Next() {
-			var repoURL, hash, branch, authorName, authorEmail string
+			var repoURL protocol.RepoID
+			var hash, branch, authorName, authorEmail string
 			var message, ts, state sql.NullString
 			var readRepoURL sql.NullString
 			if err := rows.Scan(
@@ -185,7 +186,8 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 		defer rows.Close()
 		var result []notifications.Notification
 		for rows.Next() {
-			var repoURL, hash, branch, authorName, authorEmail string
+			var repoURL protocol.RepoID
+			var hash, branch, authorName, authorEmail string
 			var message, ts, state, assignees sql.NullString
 			var readRepoURL sql.NullString
 			err := rows.Scan(
@@ -284,7 +286,8 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 		defer rows.Close()
 		var result []notifications.Notification
 		for rows.Next() {
-			var ecRepoURL, ecHash, ecBranch, actorName, actorEmail string
+			var ecRepoURL protocol.RepoID
+			var ecHash, ecBranch, actorName, actorEmail string
 			var ts, state, message, assignees sql.NullString
 			var isRead int
 			if err := rows.Scan(

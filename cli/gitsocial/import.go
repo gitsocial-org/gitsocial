@@ -179,7 +179,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		return err
 	}
 	repoURL := protocol.NormalizeURL(rawURL)
-	repoInfo := protocol.ParseRepo(repoURL)
+	repoInfo := protocol.ParseRepo(string(repoURL))
 	if repoInfo == nil {
 		return fmt.Errorf("no owner/repo in %s", protocol.WithoutUserInformation(rawURL))
 	}
@@ -187,7 +187,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	if err != nil {
 		return err
 	}
-	adapter, err := createAdapter(hostType, repoURL, repoInfo.Owner, repoInfo.Repo, f.apiURL, f.token)
+	adapter, err := createAdapter(hostType, string(repoURL), repoInfo.Owner, repoInfo.Repo, f.apiURL, f.token)
 	if err != nil {
 		return err
 	}

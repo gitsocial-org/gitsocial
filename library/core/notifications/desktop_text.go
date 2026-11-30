@@ -22,14 +22,14 @@ const desktopMessageCap = 3
 
 // DesktopMessage is one message of a fetch, and the JSON document of the webhook: the text, the click target and the item it names; a summary names no item.
 type DesktopMessage struct {
-	Title  string `json:"title"`
-	Body   string `json:"body"`
-	URL    string `json:"url"`
-	Type   string `json:"type,omitempty"`
-	Repo   string `json:"repo,omitempty"`
-	Hash   string `json:"hash,omitempty"`
-	Socket string `json:"-"`
-	Ref    string `json:"-"`
+	Title  string          `json:"title"`
+	Body   string          `json:"body"`
+	URL    string          `json:"url"`
+	Type   string          `json:"type,omitempty"`
+	Repo   protocol.RepoID `json:"repo,omitempty"`
+	Hash   string          `json:"hash,omitempty"`
+	Socket string          `json:"-"`
+	Ref    string          `json:"-"`
 }
 
 // DesktopMessages returns one message per new item, or one summary over the cap; itemURL gives the click target of an item and summaryURL that of the summary.
@@ -83,7 +83,7 @@ func MessageText(n Notification) (title, body string) {
 	}
 	repo := ""
 	if n.RepoURL != "" {
-		repo = text.SafeLine(protocol.GetFullDisplayName(n.RepoURL), phraseLimit)
+		repo = text.SafeLine(protocol.GetFullDisplayName(string(n.RepoURL)), phraseLimit)
 	}
 	excerpt := text.SafeLine(n.Excerpt, lineLimit)
 	if excerpt == "" {

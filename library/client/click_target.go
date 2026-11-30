@@ -18,7 +18,7 @@ import (
 
 // ServeDir returns the directory of the serve bucket of a workspace root.
 func ServeDir(cacheDir, root string) string {
-	return filepath.Join(cacheDir, "serve", fetch.URLHash(root))
+	return filepath.Join(cacheDir, "serve", fetch.URLHash(protocol.RepoID(root)))
 }
 
 // ServeURLPath returns the file in which a running serve keeps the base URL it serves for a workspace root.
@@ -61,9 +61,8 @@ func serveAnswers(url string) bool {
 
 // itemClickURL returns the route of a workspace item under base, base for an item of another repository, and "" with no base.
 func itemClickURL(ws gitmsg.Workspace, base string, n notifications.Notification) string {
-	workspaceURL := protocol.NormalizeURL(ws.RepoURL)
 	route := site.ItemRoute(n.Hash)
-	if base == "" || route == "" || workspaceURL == "" || protocol.NormalizeURL(n.RepoURL) != workspaceURL {
+	if base == "" || route == "" || ws.RepoURL == "" || n.RepoURL != ws.RepoURL {
 		return base
 	}
 	return base + route

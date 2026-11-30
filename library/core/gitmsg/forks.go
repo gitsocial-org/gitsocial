@@ -19,9 +19,9 @@ const forksRefPrefix = "refs/gitmsg/core/forks/"
 var ErrForkNotRegistered = errors.New("fork not registered")
 
 // forkIdentities gives the identity of each fork address in its order, and the address of each identity.
-func forkIdentities(addresses []string) ([]string, map[string]protocol.Address) {
-	forks := make([]string, 0, len(addresses))
-	byIdentity := make(map[string]protocol.Address, len(addresses))
+func forkIdentities(addresses []string) ([]protocol.RepoID, map[protocol.RepoID]protocol.Address) {
+	forks := make([]protocol.RepoID, 0, len(addresses))
+	byIdentity := make(map[protocol.RepoID]protocol.Address, len(addresses))
 	for _, address := range addresses {
 		identity := protocol.NormalizeURL(address)
 		forks = append(forks, identity)
@@ -31,17 +31,17 @@ func forkIdentities(addresses []string) ([]string, map[string]protocol.Address) 
 }
 
 // AddFork registers a fork as RegisterFork does, for a caller that does not need the fact.
-func AddFork(workdir, forkURL string) error {
-	_, err := RegisterFork(workdir, forkURL)
+func AddFork(workdir, typed string) error {
+	_, err := RegisterFork(workdir, typed)
 	return err
 }
 
 // RegisterFork registers a fork by its address with no user information, keyed by identity; a live fork of that identity is left as it is, but one whose stored address has user information is written again without it. It reports if it wrote an address and removed user information.
-func RegisterFork(workdir, forkURL string) (bool, error) {
-	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(forkURL)))
-	identity := protocol.NormalizeURL(string(address))
+func RegisterFork(workdir, typed string) (bool, error) {
+	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
+	identity := protocol.IdentityOf(address)
 	if identity == "" {
-		return false, fmt.Errorf("invalid fork URL: %q", protocol.WithoutUserInformation(forkURL))
+		return false, fmt.Errorf("invalid fork URL: %q", protocol.WithoutUserInformation(typed))
 	}
 	refs := forkRefsFor(workdir, identity)
 	var withCredentials []resolve.StateTip
@@ -67,9 +67,9 @@ func RegisterFork(workdir, forkURL string) (bool, error) {
 }
 
 // AddForks registers multiple fork URLs and returns the count of new additions; a fork with a ref, live or removed, is skipped.
-func AddForks(workdir string, forkURLs []string) (int, error) {
+func AddForks(workdir string, typed []string) (int, error) {
 	added := 0
-	for _, u := range forkURLs {
+	for _, u := range typed {
 		identity := protocol.NormalizeURL(u)
 		if identity == "" {
 			continue
@@ -86,20 +86,20 @@ func AddForks(workdir string, forkURLs []string) (int, error) {
 }
 
 // AddWorkspaceForks registers the fork URLs in the workspace like AddForks, and returns the value read after them.
-func AddWorkspaceForks(ws Workspace, forkURLs []string) (Workspace, int, error) {
-	added, err := AddForks(ws.Dir, forkURLs)
+func AddWorkspaceForks(ws Workspace, typed []string) (Workspace, int, error) {
+	added, err := AddForks(ws.Dir, typed)
 	return ReadWorkspace(ws.Dir), added, err
 }
 
 // RemoveFork tombstones every live fork ref whose address is a spelling of its identity, and writes a tombstone at the key of the identity when it has no ref.
-func RemoveFork(workdir, forkURL string) error {
-	identity := protocol.NormalizeURL(forkURL)
+func RemoveFork(workdir, typed string) error {
+	identity := protocol.NormalizeURL(typed)
 	if identity == "" {
-		return fmt.Errorf("invalid fork URL: %q", protocol.WithoutUserInformation(forkURL))
+		return fmt.Errorf("invalid fork URL: %q", protocol.WithoutUserInformation(typed))
 	}
 	refs := forkRefsFor(workdir, identity)
 	if len(refs) == 0 {
-		return fmt.Errorf("%w: %s", ErrForkNotRegistered, protocol.WithoutUserInformation(forkURL))
+		return fmt.Errorf("%w: %s", ErrForkNotRegistered, protocol.WithoutUserInformation(typed))
 	}
 	for _, ref := range refs {
 		if _, err := RemoveStateRef(workdir, ref.Ref); err != nil {
@@ -116,7 +116,7 @@ func RemoveFork(workdir, forkURL string) error {
 }
 
 // forkRefsFor returns every live fork ref whose address normalizes to the identity, with the address as its message, a ref keyed under an older identity rule included.
-func forkRefsFor(workdir, identity string) []resolve.StateTip {
+func forkRefsFor(workdir string, identity protocol.RepoID) []resolve.StateTip {
 	result, err := git.ExecGit(workdir, []string{
 		"for-each-ref",
 		"--format=%(refname) %(contents:subject)",
@@ -138,7 +138,7 @@ func forkRefsFor(workdir, identity string) []resolve.StateTip {
 // forkRefPath returns the per-fork ref name for a fork's identity. Hash
 // length (12 hex chars = 48 bits) gives ~16M ref-name space, comfortable
 // for thousands of forks per workspace.
-func forkRefPath(identity string) string {
+func forkRefPath(identity protocol.RepoID) string {
 	h := sha256.Sum256([]byte(identity))
 	return forksRefPrefix + hex.EncodeToString(h[:6])
 }

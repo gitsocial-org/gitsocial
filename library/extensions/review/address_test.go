@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -30,7 +32,7 @@ func TestMergePR_fetchesTheForkAtItsAddress(t *testing.T) {
 	alice := cloneAs(t, upstreamOrigin, "alice", "alice@test.com")
 	bob := cloneAs(t, forkAddress, "bob", "bob@test.com")
 	upstreamURL := gitmsg.ReadWorkspace(alice).RepoURL
-	if forkURL := gitmsg.ReadWorkspace(bob).RepoURL; forkURL == forkAddress {
+	if forkURL := gitmsg.ReadWorkspace(bob).RepoURL; forkURL == protocol.RepoID(forkAddress) {
 		t.Fatalf("the identity %q of the fork should differ from its address", forkURL)
 	}
 	pushBranch(t, bob, "feature")
@@ -41,7 +43,7 @@ func TestMergePR_fetchesTheForkAtItsAddress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the fork feature tip: %v", err)
 	}
-	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: string(upstreamURL + "#branch:main"), Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
@@ -59,7 +61,7 @@ func TestDiff_fetchesTheBaseAtTheOriginAddress(t *testing.T) {
 	upstreamOrigin := initBareOrigin(t)
 	originAddress := bareCopyAt(t, upstreamOrigin, "origin.git.git")
 	ws := gitmsg.ReadWorkspace(cloneAs(t, originAddress, "alice", "alice@test.com"))
-	if ws.RepoURL == string(ws.Address) {
+	if ws.RepoURL == protocol.RepoID(string(ws.Address)) {
 		t.Fatalf("the identity %q of the workspace should differ from its address", ws.RepoURL)
 	}
 	cacheDir := t.TempDir()

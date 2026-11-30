@@ -22,7 +22,7 @@ type Result[T any] = result.Result[T]
 // serialization so JSON exports don't leak the OS username.
 type Memo struct {
 	ID          string
-	Repository  string
+	Repository  protocol.RepoID
 	Branch      string
 	Tier        Tier
 	Author      resolve.Author
@@ -42,7 +42,7 @@ type Memo struct {
 func (m Memo) MarshalJSON() ([]byte, error) {
 	type alias Memo
 	view := alias(m)
-	view.Repository = CollapseLocalURL(view.Repository)
+	view.Repository = protocol.RepoID(CollapseLocalURL(string(view.Repository)))
 	view.ID = collapseRefURL(view.ID)
 	return json.Marshal(view)
 }

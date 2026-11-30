@@ -18,7 +18,7 @@ import (
 
 // branchesView lists the branches of a repository; Enter opens the Repository view on the picked branch.
 type branchesView struct {
-	url           string
+	url           protocol.RepoID
 	name          string
 	isWorkspace   bool
 	defaultBranch string
@@ -52,11 +52,11 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 	v.cursor = 0
 	v.branches = nil
 	v.defaultBranch = ""
-	url := state.Router.Location().Param("url")
+	url := state.Router.Location().RepoParam("url")
 	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.isWorkspace = url == "" || protocol.NormalizeURL(url) == protocol.NormalizeURL(string(ws.Address))
+	v.isWorkspace = url == "" || url == protocol.IdentityOf(ws.Address)
 	v.url = url
-	v.name = protocol.GetDisplayName(url)
+	v.name = protocol.GetDisplayName(string(url))
 	repoURL := url
 	if v.isWorkspace {
 		v.url = ""

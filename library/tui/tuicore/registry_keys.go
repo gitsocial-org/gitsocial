@@ -3,6 +3,8 @@ package tuicore
 
 import (
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // RawViewHandler is a shared binding handler that toggles raw view on the current panel.
@@ -27,7 +29,7 @@ type panelActions interface {
 	IsExternalList() bool
 	// Navigation
 	GoBack() tea.Cmd
-	OpenRepository(url, branch string) tea.Cmd
+	OpenRepository(url protocol.RepoID, branch string) tea.Cmd
 	OpenMyRepo() tea.Cmd
 	OpenLists() tea.Cmd
 	// Post actions

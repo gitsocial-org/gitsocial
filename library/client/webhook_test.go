@@ -56,7 +56,7 @@ func TestWebhook_payloadAndRetry(t *testing.T) {
 		return http.StatusOK
 	})
 	postWebhook(server.Client(), server.URL, []notifications.DesktopMessage{item, summary}, 10*time.Millisecond)
-	want := map[string]any{"title": item.Title, "body": item.Body, "url": item.URL, "type": item.Type, "repo": item.Repo, "hash": item.Hash}
+	want := map[string]any{"title": item.Title, "body": item.Body, "url": item.URL, "type": item.Type, "repo": string(item.Repo), "hash": item.Hash}
 	items, summaries := 0, 0
 	for _, doc := range docs() {
 		if doc["body"] == summary.Body {

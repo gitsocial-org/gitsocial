@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -91,7 +93,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 
 	repoURL := gitmsg.ReadWorkspace(dir).RepoURL
 	var walked []string
-	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _ protocol.RepoID, _ string) {
 		for _, c := range commits {
 			walked = append(walked, c.Hash)
 		}
@@ -100,7 +102,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
-	if got := countCachedCommits(t, repoURL); got != 3 {
+	if got := countCachedCommits(t, string(repoURL)); got != 3 {
 		t.Fatalf("cached commits after first sync = %d, want 3", got)
 	}
 
@@ -123,7 +125,7 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 			t.Errorf("second sync processed %s, which the cache already had", skipped)
 		}
 	}
-	if got := countCachedCommits(t, repoURL); got != 5 {
+	if got := countCachedCommits(t, string(repoURL)); got != 5 {
 		t.Errorf("cached commits after second sync = %d, want 5", got)
 	}
 
@@ -131,10 +133,10 @@ func TestSyncWorkspaceLocal_secondSyncWalksTheNewCommitsAndStalesTheRemovedOne(t
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), procs); err != nil {
 		t.Fatalf("third SyncWorkspaceLocal() error = %v", err)
 	}
-	if !isStale(t, repoURL, topic) {
+	if !isStale(t, string(repoURL), topic) {
 		t.Errorf("commit %s left the repository and is not marked stale", topic)
 	}
-	if isStale(t, repoURL, oldest) {
+	if isStale(t, string(repoURL), oldest) {
 		t.Errorf("commit %s is still in the repository and is marked stale", oldest)
 	}
 }
@@ -193,7 +195,7 @@ func syncTestRepo(t *testing.T) (dir, repoURL string) {
 	git.ExecGit(dir, []string{"config", "user.email", "t@t.com"})
 	git.ExecGit(dir, []string{"config", "user.name", "T"})
 	datedCommit(t, dir, "base", time.Now().Add(-time.Hour))
-	repoURL = gitmsg.ReadWorkspace(dir).RepoURL
+	repoURL = string(gitmsg.ReadWorkspace(dir).RepoURL)
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err != nil {
 		t.Fatalf("first SyncWorkspaceLocal() error = %v", err)
 	}
@@ -237,7 +239,7 @@ func TestSyncWindow_resetRepositoryRebuilds(t *testing.T) {
 	}
 	testutil.OpenTempCache(t, sharedCacheDir)
 	dir, repoURL := syncTestRepo(t)
-	if err := cache.ResetRepositoryData(repoURL); err != nil {
+	if err := cache.ResetRepositoryData(protocol.RepoID(repoURL)); err != nil {
 		t.Fatalf("ResetRepositoryData() error = %v", err)
 	}
 	// A new commit moves the tips so the gate lets the sync run.
@@ -454,7 +456,7 @@ func TestWorkspaceSync_rebuildEqualsIncremental(t *testing.T) {
 		syncLocal(t, dir)
 		rebuilt := testutil.CopyRepo(t, dir)
 		syncLocal(t, rebuilt)
-		got, want := liveRows(t, repoURL), liveRows(t, gitmsg.ReadWorkspace(rebuilt).RepoURL)
+		got, want := liveRows(t, string(repoURL)), liveRows(t, string(gitmsg.ReadWorkspace(rebuilt).RepoURL))
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("%s: live rows\n  %v\na rebuild has\n  %v", step, got, want)
 		}
@@ -492,16 +494,16 @@ func TestWorkspaceSync_mergeMovesHome(t *testing.T) {
 	mustGit(t, dir, "checkout", "-q", "-b", "feature/x")
 	commit := datedCommit(t, dir, "on the feature", time.Now())
 	syncLocal(t, dir)
-	if got := rowBranches(t, repoURL, false)[commit]; got != "feature/x" {
+	if got := rowBranches(t, string(repoURL), false)[commit]; got != "feature/x" {
 		t.Fatalf("home before the merge = %q, want feature/x", got)
 	}
 	mustGit(t, dir, "checkout", "-q", "main")
 	mustGit(t, dir, "merge", "-q", "--ff-only", "feature/x")
 	syncLocal(t, dir)
-	if got := rowBranches(t, repoURL, false)[commit]; got != "main" {
+	if got := rowBranches(t, string(repoURL), false)[commit]; got != "main" {
 		t.Errorf("live row after the merge = %q, want main", got)
 	}
-	if got := rowBranches(t, repoURL, true)[commit]; got != "feature/x" {
+	if got := rowBranches(t, string(repoURL), true)[commit]; got != "feature/x" {
 		t.Errorf("stale row after the merge = %q, want feature/x", got)
 	}
 }
@@ -520,7 +522,7 @@ func TestWorkspaceSync_contentBranchHome(t *testing.T) {
 	check := func(step string) {
 		t.Helper()
 		syncLocal(t, dir)
-		if got := rowBranches(t, repoURL, false)[item]; got != "gitmsg/pm" {
+		if got := rowBranches(t, string(repoURL), false)[item]; got != "gitmsg/pm" {
 			t.Errorf("%s: home = %q, want gitmsg/pm", step, got)
 		}
 	}
@@ -534,7 +536,7 @@ func TestWorkspaceSync_contentBranchHome(t *testing.T) {
 	mustGit(t, dir, "push", "-q", "aaa", "refs/remotes/origin/gitmsg/pm:refs/heads/gitmsg/pm")
 	datedCommit(t, dir, "moves the gate", time.Now())
 	check("a remote before origin has the tip")
-	for hash, branch := range rowBranches(t, repoURL, false) {
+	for hash, branch := range rowBranches(t, string(repoURL), false) {
 		if strings.HasPrefix(branch, "aaa/") || strings.HasPrefix(branch, "origin/") {
 			t.Errorf("%s has a remote name in its branch value %q", hash, branch)
 		}
@@ -558,7 +560,7 @@ func TestWorkspaceSync_otherRemoteAddsNothing(t *testing.T) {
 	mustGit(t, dir, "checkout", "-q", "main")
 	mustGit(t, dir, "branch", "-q", "-D", "side")
 	syncLocal(t, dir)
-	if cachedCount(t, repoURL, only) != 0 {
+	if cachedCount(t, string(repoURL), only) != 0 {
 		t.Errorf("commit %s of a remote other than origin is in the cache", only)
 	}
 }
@@ -577,7 +579,7 @@ func TestHomeBranch_precedence(t *testing.T) {
 	own := datedCommit(t, dir, "on aaa", time.Now())
 	mustGit(t, dir, "checkout", "-q", "main")
 	syncLocal(t, dir)
-	live := rowBranches(t, repoURL, false)
+	live := rowBranches(t, string(repoURL), false)
 	if len(live) != 4 {
 		t.Errorf("live rows = %d, want 4", len(live))
 	}
@@ -612,7 +614,7 @@ func TestHomeBranch_stackAncestorFirst(t *testing.T) {
 			apart := datedCommit(t, dir, "unrelated", time.Now())
 			mustGit(t, dir, "checkout", "-q", "main")
 			syncLocal(t, dir)
-			live := rowBranches(t, repoURL, false)
+			live := rowBranches(t, string(repoURL), false)
 			for hash, want := range map[string]string{first: lower, second: lower, top: upper, apart: "feature/mmm"} {
 				if live[hash] != want {
 					t.Errorf("%s is under %q, want %q", hash, live[hash], want)
@@ -664,11 +666,11 @@ func TestWorkspaceSync_skipsStateRefs(t *testing.T) {
 	}
 	syncLocal(t, dir)
 	for _, hash := range hidden {
-		if cachedCount(t, repoURL, hash) != 0 {
+		if cachedCount(t, string(repoURL), hash) != 0 {
 			t.Errorf("commit %s of a ref that is not a branch is in the cache", hash)
 		}
 	}
-	if got := countCachedCommits(t, repoURL); got != 1 {
+	if got := countCachedCommits(t, string(repoURL)); got != 1 {
 		t.Errorf("cached commits = %d, want 1", got)
 	}
 }
@@ -691,7 +693,7 @@ func TestWorkspaceSync_selfHeals(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	var onContentBranch []string
-	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _ protocol.RepoID, _ string) {
 		for _, c := range commits {
 			if CleanRefname(c.Refname) == "gitmsg/pm" {
 				onContentBranch = append(onContentBranch, c.Hash)
@@ -704,10 +706,10 @@ func TestWorkspaceSync_selfHeals(t *testing.T) {
 	if !contains(onContentBranch, item) {
 		t.Errorf("the extension did not get %s on gitmsg/pm", item)
 	}
-	if got := rowBranches(t, repoURL, false)[item]; got != "gitmsg/pm" {
+	if got := rowBranches(t, string(repoURL), false)[item]; got != "gitmsg/pm" {
 		t.Errorf("live row = %q, want gitmsg/pm", got)
 	}
-	if got := rowBranches(t, repoURL, true)[item]; got != "codeberg/gitmsg/pm" {
+	if got := rowBranches(t, string(repoURL), true)[item]; got != "codeberg/gitmsg/pm" {
 		t.Errorf("stale row = %q, want codeberg/gitmsg/pm", got)
 	}
 }
@@ -729,7 +731,7 @@ func TestWorkspaceSync_failedListingKeepsRows(t *testing.T) {
 	if _, err := SyncWorkspaceLocal(gitmsg.ReadWorkspace(dir), nil); err == nil {
 		t.Error("SyncWorkspaceLocal() in a directory that is not a repository gave no error")
 	}
-	if isStale(t, repoURL, "abcabcabcabc") {
+	if isStale(t, string(repoURL), "abcabcabcabc") {
 		t.Error("a failed ref listing marked a row stale")
 	}
 }
@@ -766,10 +768,10 @@ func TestWorkspaceSync_refChangeDuringSyncSkipsFinalize(t *testing.T) {
 	datedCommit(t, dir, "opens the gate", time.Now())
 	tipKey := "workspace:" + repoURL
 	before, _ := cache.GetSyncTip(tipKey)
-	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, _ []git.Commit, _, _ string) {
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, _ []git.Commit, _ protocol.RepoID, _ string) {
 		mustGit(t, dir, "branch", "-q", "made-during-the-sync")
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: "feedfeedfeed", RepoURL: repoURL, Branch: "gitmsg/pm",
+			Hash: "feedfeedfeed", RepoURL: protocol.RepoID(repoURL), Branch: "gitmsg/pm",
 			AuthorName: "T", AuthorEmail: "t@t.com", Message: "an item created during the sync", Timestamp: time.Now(),
 		}}); err != nil {
 			t.Errorf("InsertCommits() error = %v", err)
@@ -839,7 +841,7 @@ func TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs(t *testing.T) {
 		t.Errorf("items with no workspace sync = %d, want 0", stats.Items)
 	}
 	seen := make(map[string]string)
-	syncs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _, _ string) {
+	syncs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _ protocol.RepoID, _ string) {
 		for _, c := range commits {
 			seen[c.Hash] = CleanRefname(c.Refname)
 		}

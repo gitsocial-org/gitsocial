@@ -2,6 +2,7 @@
 package memo
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestNotificationText_fields(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{})
@@ -36,7 +37,7 @@ func TestNotificationText_fields(t *testing.T) {
 	}
 	dir := initTestRepo(t)
 	inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	const policy = "3e4000000003"
@@ -71,7 +72,7 @@ func TestMemoCommentNotifications_originalByRepositoryAndHash(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL), OriginalHash: memo, OriginalBranch: "feature+x"}); err != nil {
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: "feature+x"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	if got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{}); err != nil || len(got) != 1 {

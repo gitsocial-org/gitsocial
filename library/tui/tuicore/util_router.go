@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // Location represents a navigation destination
@@ -70,8 +72,8 @@ var (
 )
 
 // LocAnalyticsRepo creates a location for repository-scoped analytics.
-func LocAnalyticsRepo(repoURL string) Location {
-	return Location{Path: "/analytics", Params: map[string]string{"url": repoURL}}
+func LocAnalyticsRepo(repoURL protocol.RepoID) Location {
+	return Location{Path: "/analytics", Params: map[string]string{"url": string(repoURL)}}
 }
 
 // LocDetail creates a location for a post detail view.
@@ -90,10 +92,10 @@ func LocSocialPostForm(mode, targetID string) Location {
 }
 
 // LocRepository creates a location for a repository view; an empty url is the workspace, and an empty branch is all branches.
-func LocRepository(url, branch string) Location {
+func LocRepository(url protocol.RepoID, branch string) Location {
 	params := map[string]string{}
 	if url != "" {
-		params["url"] = url
+		params["url"] = string(url)
 	}
 	if branch != "" {
 		params["branch"] = branch
@@ -102,10 +104,10 @@ func LocRepository(url, branch string) Location {
 }
 
 // LocRepoBranches creates a location for the branch list of a repository; an empty url is the workspace.
-func LocRepoBranches(url string) Location {
+func LocRepoBranches(url protocol.RepoID) Location {
 	params := map[string]string{}
 	if url != "" {
-		params["url"] = url
+		params["url"] = string(url)
 	}
 	return Location{Path: "/social/repository/branches", Params: params}
 }
@@ -116,26 +118,26 @@ func LocCommitFormFor(files int) Location {
 }
 
 // LocRepoTags creates a location for the tag list of a repository; an empty url is the workspace.
-func LocRepoTags(url string) Location {
+func LocRepoTags(url protocol.RepoID) Location {
 	params := map[string]string{}
 	if url != "" {
-		params["url"] = url
+		params["url"] = string(url)
 	}
 	return Location{Path: "/social/repository/tags", Params: params}
 }
 
 // LocTag creates a location for the tag list of a repository with one tag selected; an empty url is the workspace.
-func LocTag(url, name string) Location {
+func LocTag(url protocol.RepoID, name string) Location {
 	loc := LocRepoTags(url)
 	loc.Params["tag"] = name
 	return loc
 }
 
 // LocRepoCode creates a location for the code view of a repository at a path; an empty url is the workspace, an empty branch its default branch, and a line range of 0 none.
-func LocRepoCode(url, branch, path string, line, lineEnd int) Location {
+func LocRepoCode(url protocol.RepoID, branch, path string, line, lineEnd int) Location {
 	params := map[string]string{}
 	if url != "" {
-		params["url"] = url
+		params["url"] = string(url)
 	}
 	if branch != "" {
 		params["branch"] = branch
@@ -158,15 +160,15 @@ func LocList(listID string) Location {
 }
 
 // LocListsWithRepo creates a location for lists containing a repository.
-func LocListsWithRepo(repoURL string) Location {
-	return Location{Path: "/lists", Params: map[string]string{"repoURL": repoURL}}
+func LocListsWithRepo(repoURL protocol.RepoID) Location {
+	return Location{Path: "/lists", Params: map[string]string{"repoURL": string(repoURL)}}
 }
 
 // LocExternalList creates a location for an external list view.
-func LocExternalList(ownerRepoURL, listID string) Location {
+func LocExternalList(ownerRepoURL protocol.RepoID, listID string) Location {
 	return Location{Path: "/social/list", Params: map[string]string{
 		"listID": listID,
-		"owner":  ownerRepoURL,
+		"owner":  string(ownerRepoURL),
 	}}
 }
 
@@ -176,10 +178,10 @@ func LocListRepos(listID string) Location {
 }
 
 // LocExternalListRepos creates a location for external list repositories.
-func LocExternalListRepos(ownerRepoURL, listID string) Location {
+func LocExternalListRepos(ownerRepoURL protocol.RepoID, listID string) Location {
 	return Location{Path: "/social/list/repos", Params: map[string]string{
 		"listID": listID,
-		"owner":  ownerRepoURL,
+		"owner":  string(ownerRepoURL),
 	}}
 }
 
@@ -188,8 +190,8 @@ var locExplore = Location{Path: "/social/explore"}
 
 // LocExploreRelated creates a location listing repositories related to url.
 // Served by the same /social/explore view; the `related` param switches modes.
-func LocExploreRelated(url string) Location {
-	return Location{Path: "/social/explore", Params: map[string]string{"related": url}}
+func LocExploreRelated(url protocol.RepoID) Location {
+	return Location{Path: "/social/explore", Params: map[string]string{"related": string(url)}}
 }
 
 // locFollowers lists the workspaces that follow this workspace.
@@ -225,8 +227,8 @@ func LocHistoryDiff(postID, fromID, toID string) Location {
 }
 
 // LocRepoLists creates a location for a repository's defined lists.
-func LocRepoLists(repoURL string) Location {
-	return Location{Path: "/social/repository/lists", Params: map[string]string{"url": repoURL}}
+func LocRepoLists(repoURL protocol.RepoID) Location {
+	return Location{Path: "/social/repository/lists", Params: map[string]string{"url": string(repoURL)}}
 }
 
 // LocRef points at a textual ref, resolved at navigation time when the cache can say what it is.
@@ -547,6 +549,9 @@ func (l Location) Param(key string) string {
 	}
 	return l.Params[key]
 }
+
+// RepoParam returns a route parameter that a Loc function wrote from an identity.
+func (l Location) RepoParam(key string) protocol.RepoID { return protocol.RepoID(l.Param(key)) }
 
 // Is checks if location matches a path.
 func (l Location) Is(path string) bool {

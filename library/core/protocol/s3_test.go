@@ -27,7 +27,7 @@ func TestNormalizeURL_s3Identity(t *testing.T) {
 		{"empty authority is invalid", "s3://", ""},
 	}
 	for _, c := range cases {
-		if got := NormalizeURL(c.in); got != c.want {
+		if got := NormalizeURL(c.in); got != RepoID(c.want) {
 			t.Errorf("%s: NormalizeURL(%q) = %q, want %q", c.name, c.in, got, c.want)
 		}
 	}

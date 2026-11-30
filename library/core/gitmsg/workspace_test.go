@@ -37,7 +37,7 @@ func TestReadWorkspace_identityOfEachOriginForm(t *testing.T) {
 			dir := initTestRepo(t)
 			mustGit(t, dir, "remote", "add", tt.remote, tt.url)
 			ws := ReadWorkspace(dir)
-			if ws.RepoURL != tt.want {
+			if ws.RepoURL != protocol.RepoID(tt.want) {
 				t.Errorf("RepoURL = %q, want %q", ws.RepoURL, tt.want)
 			}
 			if ws.Dir != dir {
@@ -50,7 +50,7 @@ func TestReadWorkspace_identityOfEachOriginForm(t *testing.T) {
 func TestReadWorkspace_noOriginIsLocal(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
-	if got := ReadWorkspace(dir).RepoURL; got != "local:"+dir {
+	if got := ReadWorkspace(dir).RepoURL; got != protocol.RepoID("local:"+dir) {
 		t.Errorf("RepoURL = %q, want %q", got, "local:"+dir)
 	}
 }
@@ -62,10 +62,10 @@ func TestReadWorkspace_noRemoteNamesTheRoot(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := ReadWorkspace(sub).RepoURL; got != "local:"+root {
+	if got := ReadWorkspace(sub).RepoURL; got != protocol.RepoID("local:"+root) {
 		t.Errorf("RepoURL of a subdirectory = %q, want %q", got, "local:"+root)
 	}
-	if got := ReadWorkspace(root).RepoURL; got != "local:"+root {
+	if got := ReadWorkspace(root).RepoURL; got != protocol.RepoID("local:"+root) {
 		t.Errorf("RepoURL of the root = %q, want %q", got, "local:"+root)
 	}
 }
@@ -74,11 +74,11 @@ func TestReadWorkspace_bareRepositoryKeepsItsDir(t *testing.T) {
 	t.Parallel()
 	bare := t.TempDir()
 	mustGit(t, bare, "init", "--bare", "-q")
-	if got := ReadWorkspace(bare).RepoURL; got != "local:"+bare {
+	if got := ReadWorkspace(bare).RepoURL; got != protocol.RepoID("local:"+bare) {
 		t.Errorf("RepoURL = %q, want %q", got, "local:"+bare)
 	}
 	outside := t.TempDir()
-	if got := ReadWorkspace(outside).RepoURL; got != "local:"+outside {
+	if got := ReadWorkspace(outside).RepoURL; got != protocol.RepoID("local:"+outside) {
 		t.Errorf("RepoURL of a directory that is no repository = %q, want %q", got, "local:"+outside)
 	}
 }
@@ -96,7 +96,7 @@ func TestReadWorkspace_liveForksOnly(t *testing.T) {
 		t.Fatalf("RemoveFork() error = %v", err)
 	}
 	ws := ReadWorkspace(dir)
-	if want := []string{"https://example.com/alice/Fork"}; !slices.Equal(ws.Forks, want) {
+	if want := []protocol.RepoID{"https://example.com/alice/Fork"}; !slices.Equal(ws.Forks, want) {
 		t.Errorf("Forks = %v, want %v", ws.Forks, want)
 	}
 	if len(ws.ForkAddresses) != 1 || ws.ForkAddresses["https://example.com/alice/Fork"] != live {
@@ -183,7 +183,7 @@ func TestReadWorkspace_noRepositoryLogsNothing(t *testing.T) {
 	defer slog.SetDefault(previous)
 	dir := t.TempDir()
 	ws := ReadWorkspace(dir)
-	if ws.Dir != dir || ws.RepoURL != "local:"+dir || ws.Address != "" || len(ws.Forks) != 0 || len(ws.ForkAddresses) != 0 {
+	if ws.Dir != dir || ws.RepoURL != protocol.RepoID("local:"+dir) || ws.Address != "" || len(ws.Forks) != 0 || len(ws.ForkAddresses) != 0 {
 		t.Errorf("ReadWorkspace(no repository) = %+v, want the directory, a local identity, no address and no fork", ws)
 	}
 	if logged.Len() != 0 {
@@ -386,15 +386,17 @@ func TestReadWorkspace_rootOfTheWorkTree(t *testing.T) {
 func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
 	t.Parallel()
 	registered := func(ws Workspace, u string) bool {
-		return u == ws.RepoURL || slices.Contains(ws.Forks, protocol.NormalizeURL(u))
+		return protocol.RepoID(u) == ws.RepoURL || slices.Contains(ws.Forks, protocol.NormalizeURL(u))
 	}
-	inFamily := func(ws Workspace, u string) bool { return slices.Contains([]string{ws.RepoURL, ws.Forks[0]}, u) }
+	inFamily := func(ws Workspace, u string) bool {
+		return slices.Contains([]string{string(ws.RepoURL), string(ws.Forks[0])}, u)
+	}
 	hook := func(ws Workspace, u string) bool {
 		identity := protocol.NormalizeURL(u)
 		return identity == ws.RepoURL || slices.Contains(ws.Forks, identity)
 	}
-	remote := Workspace{RepoURL: "https://example.com/owner/repo", Forks: []string{"https://example.com/alice/fork"}}
-	local := Workspace{RepoURL: "local:/work/repo.git", Forks: []string{"local:/work/fork"}}
+	remote := Workspace{RepoURL: "https://example.com/owner/repo", Forks: []protocol.RepoID{"https://example.com/alice/fork"}}
+	local := Workspace{RepoURL: "local:/work/repo.git", Forks: []protocol.RepoID{"local:/work/fork"}}
 	tests := []struct {
 		name     string
 		ws       Workspace
@@ -413,7 +415,11 @@ func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
 		{"an address of another repository", remote, "https://example.com/bob/other.git", false, false},
 	}
 	for _, tt := range tests {
-		got := IsWorkspaceOrFork(tt.ws, tt.url)
+		id := protocol.RepoID(tt.url)
+		if !tt.identity {
+			id = protocol.NormalizeURL(tt.url)
+		}
+		got := IsWorkspaceOrFork(tt.ws, id)
 		// The hook runs only for a workspace with an origin, so it never gets a local identity.
 		if got != tt.want || !strings.HasPrefix(tt.url, "local:") && got != hook(tt.ws, tt.url) {
 			t.Errorf("%s: IsWorkspaceOrFork = %v, want %v, the hook form gives %v", tt.name, got, tt.want, hook(tt.ws, tt.url))
@@ -422,7 +428,7 @@ func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
 			t.Errorf("%s: IsWorkspaceOrFork = %v, the registered form gives %v, the family form %v", tt.name, got, registered(tt.ws, tt.url), inFamily(tt.ws, tt.url))
 		}
 	}
-	if got := WorkspaceAndForks(remote); !slices.Equal(got, []string{remote.RepoURL, remote.Forks[0]}) {
+	if got := WorkspaceAndForks(remote); !slices.Equal(got, []protocol.RepoID{remote.RepoURL, remote.Forks[0]}) {
 		t.Errorf("WorkspaceAndForks = %v, want the workspace, then the forks", got)
 	}
 }

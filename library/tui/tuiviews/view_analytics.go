@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -25,9 +27,9 @@ type AnalyticsView struct {
 	data        *cache.AnalyticsData
 	err         string
 	scroll      int
-	repoURL     string // a specific repo; empty for the workspace, which the load reads
-	workdir     string // workspace directory of the load
-	showNetwork bool   // true when opened from nav panel (shows cross-repo rankings)
+	repoURL     protocol.RepoID // a specific repo; empty for the workspace, which the load reads
+	workdir     string          // workspace directory of the load
+	showNetwork bool            // true when opened from nav panel (shows cross-repo rankings)
 	network     *cache.NetworkAnalytics
 }
 
@@ -61,7 +63,7 @@ func (v *AnalyticsView) Bindings() []tuicore.Binding {
 func (v *AnalyticsView) Activate(state *tuicore.State) tea.Cmd {
 	v.scroll = 0
 	v.workdir = state.Workdir
-	v.repoURL = state.Router.Location().Param("url")
+	v.repoURL = state.Router.Location().RepoParam("url")
 	v.showNetwork = v.repoURL == ""
 	return v.loadAnalytics()
 }
@@ -71,7 +73,7 @@ func (v *AnalyticsView) Title() string {
 	if v.showNetwork {
 		return ""
 	}
-	name := shortRepoName(v.repoURL)
+	name := shortRepoName(string(v.repoURL))
 	if idx := strings.LastIndex(name, "/"); idx >= 0 {
 		name = name[idx+1:]
 	}
@@ -439,7 +441,7 @@ func (v *AnalyticsView) renderNetwork(b *strings.Builder, rs tuicore.RowStyles, 
 		b.WriteString("\n\n")
 		maxCount := na.Repos[0].Count
 		for _, repo := range na.Repos {
-			name := shortRepoName(repo.URL)
+			name := shortRepoName(string(repo.URL))
 			nameStr := fmt.Sprintf("%-20s", text.Fit(name, 20))
 			barStr := bar(repo.Count, maxCount, barWidth)
 			trendStr := trend(repo.Count, repo.PrevCount)
@@ -463,7 +465,7 @@ func (v *AnalyticsView) renderNetwork(b *strings.Builder, rs tuicore.RowStyles, 
 		b.WriteString("\n\n")
 		maxPosts := na.Social.RepoActivity[0].Posts
 		for _, repo := range na.Social.RepoActivity {
-			name := shortRepoName(repo.URL)
+			name := shortRepoName(string(repo.URL))
 			nameStr := fmt.Sprintf("%-20s", text.Fit(name, 20))
 			barStr := bar(repo.Posts, maxPosts, barWidth)
 			trendStr := trend(repo.Posts, repo.PrevPosts)
@@ -487,7 +489,7 @@ func (v *AnalyticsView) renderNetwork(b *strings.Builder, rs tuicore.RowStyles, 
 			issueBarWidth = contentWidth - 40
 		}
 		for _, repo := range na.PM.RepoActivity {
-			name := shortRepoName(repo.URL)
+			name := shortRepoName(string(repo.URL))
 			nameStr := fmt.Sprintf("%-20s", text.Fit(name, 20))
 			ratioStr := ratioBar(repo.Open, repo.Closed, issueBarWidth)
 			fmt.Fprintf(b, "  %s  %s  %d open / %d closed",
@@ -505,7 +507,7 @@ func (v *AnalyticsView) renderNetwork(b *strings.Builder, rs tuicore.RowStyles, 
 		b.WriteString(rs.Header.Render("Releases"))
 		b.WriteString("\n\n")
 		for _, rel := range na.Release.Recent {
-			name := shortRepoName(rel.URL)
+			name := shortRepoName(string(rel.URL))
 			fmt.Fprintf(b, "  %s  %s  %s",
 				rs.Label.Render(text.Fit(name, 20)),
 				rs.Value.Render(rel.Version),
@@ -529,7 +531,7 @@ func (v *AnalyticsView) renderNetwork(b *strings.Builder, rs tuicore.RowStyles, 
 			issueBarWidth = contentWidth - 40
 		}
 		for _, repo := range na.Review.RepoActivity {
-			name := shortRepoName(repo.URL)
+			name := shortRepoName(string(repo.URL))
 			nameStr := fmt.Sprintf("%-20s", text.Fit(name, 20))
 			ratioStr := ratioBar(repo.Open, repo.Merged, issueBarWidth)
 			fmt.Fprintf(b, "  %s  %s  %d open / %d merged",

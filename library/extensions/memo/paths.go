@@ -53,10 +53,10 @@ func expandHomePath(p string) string {
 // CollapseLocalURL maps `local:<abs-path>` → `local:<home-relative-path>` when
 // the path lives under $HOME. Non-local URLs and paths outside $HOME are
 // returned unchanged. Used at every JSON-boundary serialization site.
-func CollapseLocalURL(repoURL string) string {
-	path := PathFromLocalURL(repoURL)
+func CollapseLocalURL(local string) string {
+	path := PathFromLocalURL(local)
 	if path == "" {
-		return repoURL
+		return local
 	}
 	return "local:" + collapseHomePath(path)
 }
@@ -64,10 +64,10 @@ func CollapseLocalURL(repoURL string) string {
 // ExpandLocalURL maps `local:<home-relative-path>` → `local:<abs-path>`. Used
 // by GetMemoItemByRef and friends to translate user-supplied tilde-form refs
 // back to the absolute form the cache stores.
-func ExpandLocalURL(repoURL string) string {
-	path := PathFromLocalURL(repoURL)
+func ExpandLocalURL(typed string) string {
+	path := PathFromLocalURL(typed)
 	if path == "" {
-		return repoURL
+		return typed
 	}
 	return "local:" + expandHomePath(path)
 }

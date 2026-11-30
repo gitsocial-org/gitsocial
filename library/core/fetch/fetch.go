@@ -24,7 +24,7 @@ type Stats struct {
 
 // Error records a per-repository fetch failure.
 type Error struct {
-	Repository string
+	Repository protocol.RepoID
 	Error      string
 }
 
@@ -32,13 +32,13 @@ type Error struct {
 type Options struct {
 	Parallel         int
 	FetchAllBranches bool
-	OnProgress       func(repoURL string, processed, total int)
+	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 	WorkspaceSyncs   []WorkspaceSyncFunc // the workspace sync of each extension; with none, the caller's sync ingests the workspace
 }
 
 // RepoInfo identifies a repository to fetch.
 type RepoInfo struct {
-	URL     string
+	URL     protocol.RepoID
 	Address protocol.Address // the spelling git is handed; URL is the identity
 	Branch  string
 	ListID  string
@@ -49,15 +49,15 @@ type Result = result.Result[Stats]
 
 // PostFetchHook is called after a repository is fetched and processed.
 // Extensions use this for post-fetch operations (e.g., follower detection, list caching).
-type PostFetchHook func(ws gitmsg.Workspace, storageDir, repoURL, branch string)
+type PostFetchHook func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch string)
 
 // SyncWorkspaceOrigin fetches the workspace's origin (code branches, gitmsg refs and their tracking mirrors) and runs the workspace sync; it returns the workspace after the state refs, the origin URL, "" with no origin, and the stats.
-func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (gitmsg.Workspace, string, Stats) {
+func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHook) (gitmsg.Workspace, protocol.RepoID, Stats) {
 	if opts == nil {
 		opts = &Options{}
 	}
 	stats := Stats{}
-	originURL := protocol.NormalizeURL(string(ws.Address))
+	originURL := protocol.IdentityOf(ws.Address)
 	if originURL != "" {
 		// Always fetch default refspec (configured tracking branches)
 		fetchErr := git.FetchRemote(ws.Dir, "origin", nil)
@@ -192,7 +192,7 @@ func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Addr
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, protocol.NormalizeURL(string(address)), address, false, branch, true, "", "", processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, protocol.IdentityOf(address), address, false, branch, true, "", "", processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -209,7 +209,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, protocol.NormalizeURL(string(address)), address, false, branch, false, since, before, processors, hooks)
+	count, err := fetchRepository(ws, cacheDir, protocol.IdentityOf(address), address, false, branch, false, since, before, processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -221,7 +221,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 }
 
 // fetchRepository clones or updates a repository and processes its commits; setRemote is true when the caller owns the address.
-func fetchRepository(ws gitmsg.Workspace, cacheDir, repoURL string, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
+func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, &storage.EnsureOptions{
 		IsPersistent: isFollowed,
 		SetRemote:    setRemote,
@@ -288,7 +288,7 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 }
 
 // fetchAllBranches processes commits with per-commit branch tracking, from since when it is set; a range with no commit starts at the date of the command.
-func fetchAllBranches(ws gitmsg.Workspace, storageDir, repoURL, fallbackBranch string, since *time.Time, processors []CommitProcessor) (int, error) {
+func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
 		return 0, fmt.Errorf("get commits: %w", err)
@@ -320,7 +320,7 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir, repoURL, fallbackBranch s
 }
 
 // fetch30DayWindow retrieves commits within a specified date range; a range with no end ends at the date of the command.
-func fetch30DayWindow(ws gitmsg.Workspace, storageDir, repoURL, branch, since, before string, processors []CommitProcessor) (int, error) {
+func fetch30DayWindow(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch, since, before string, processors []CommitProcessor) (int, error) {
 	sinceTime, _ := time.Parse("2006-01-02", since)
 	opts := &git.GetCommitsOptions{
 		All:   true,
@@ -355,7 +355,7 @@ func DedupeRepos(repos []RepoInfo) []RepoInfo {
 	seen := make(map[string]bool)
 	deduped := make([]RepoInfo, 0, len(repos))
 	for _, r := range repos {
-		key := r.URL + "#" + r.Branch
+		key := string(r.URL) + "#" + r.Branch
 		if !seen[key] {
 			seen[key] = true
 			deduped = append(deduped, r)
@@ -365,7 +365,7 @@ func DedupeRepos(repos []RepoInfo) []RepoInfo {
 }
 
 // runHooks executes all post-fetch hooks for a repository.
-func runHooks(ws gitmsg.Workspace, hooks []PostFetchHook, storageDir, repoURL, branch string) {
+func runHooks(ws gitmsg.Workspace, hooks []PostFetchHook, storageDir string, repoURL protocol.RepoID, branch string) {
 	for _, hook := range hooks {
 		hook(ws, storageDir, repoURL, branch)
 	}

@@ -15,13 +15,13 @@ import (
 )
 
 type SocialItem struct {
-	RepoURL         string
+	RepoURL         protocol.RepoID
 	Hash            string
 	Type            string
-	OriginalRepoURL sql.NullString
+	OriginalRepoURL sql.Null[protocol.RepoID]
 	OriginalHash    string
 	OriginalBranch  string
-	ReplyToRepoURL  string
+	ReplyToRepoURL  protocol.RepoID
 	ReplyToHash     string
 	ReplyToBranch   string
 	// Derived from core_commits via JOIN
@@ -33,7 +33,7 @@ type SocialItem struct {
 	EditorName  string
 	EditorEmail string
 	// Latest edit commit's ref, which annotateVerified verifies against the editor or the author.
-	EditRepoURL      string
+	EditRepoURL      protocol.RepoID
 	EditHash         string
 	EditBranch       string
 	Timestamp        time.Time
@@ -146,7 +146,7 @@ func getCachedCommit(key protocol.CommitKey) (*SocialItem, error) {
 }
 
 // createVirtualSocialItem creates a placeholder item from a protocol reference.
-func createVirtualSocialItem(ref protocol.Ref, parentRepoURL, parentBranch string) *SocialItem {
+func createVirtualSocialItem(ref protocol.Ref, parentRepoURL protocol.RepoID, parentBranch string) *SocialItem {
 	if ref.Ext != "social" || ref.Metadata == "" {
 		return nil
 	}
@@ -213,7 +213,7 @@ func socialItemArgs(item SocialItem) []interface{} {
 	return []interface{}{
 		item.RepoURL, item.Hash, item.Branch, item.Type,
 		item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch),
-		cache.ToNullString(item.ReplyToRepoURL), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch),
+		cache.ToNullString(string(item.ReplyToRepoURL)), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch),
 	}
 }
 
@@ -435,7 +435,7 @@ func interactionTargets(db *sql.DB, item SocialItem) []protocol.ResolvedRef {
 	}
 	add([]protocol.ResolvedRef{{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}})
 	add(threadTargets(db, nullKey(item.OriginalRepoURL, cache.ToNullString(item.OriginalHash), cache.ToNullString(item.OriginalBranch)),
-		nullKey(cache.ToNullString(item.ReplyToRepoURL), cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch))))
+		nullKey(sql.Null[protocol.RepoID]{V: item.ReplyToRepoURL, Valid: item.ReplyToRepoURL != ""}, cache.ToNullString(item.ReplyToHash), cache.ToNullString(item.ReplyToBranch))))
 	if canonical, ok := canonicalOf(db, protocol.ResolvedRef{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch}); ok {
 		original, replyTo := itemRefs(db, canonical)
 		add(threadTargets(db, original, replyTo))
@@ -456,7 +456,8 @@ func threadTargets(db *sql.DB, original, replyTo protocol.ResolvedRef) []protoco
 
 // itemRefs reads an item's original and reply-to keys, matched by repository and hash, the row of the branch of k first.
 func itemRefs(db *sql.DB, k protocol.ResolvedRef) (original, replyTo protocol.ResolvedRef) {
-	var oRepo, oHash, oBranch, rRepo, rHash, rBranch sql.NullString
+	var oRepo, rRepo sql.Null[protocol.RepoID]
+	var oHash, oBranch, rHash, rBranch sql.NullString
 	if err := db.QueryRow(`
 		SELECT original_repo_url, original_hash, original_branch, reply_to_repo_url, reply_to_hash, reply_to_branch
 		FROM social_items WHERE repo_url = ? AND hash = ?
@@ -482,11 +483,11 @@ func canonicalOf(db *sql.DB, k protocol.ResolvedRef) (protocol.ResolvedRef, bool
 }
 
 // nullKey builds an item key from three nullable columns.
-func nullKey(repoURL, hash, branch sql.NullString) protocol.ResolvedRef {
+func nullKey(repoURL sql.Null[protocol.RepoID], hash, branch sql.NullString) protocol.ResolvedRef {
 	if !repoURL.Valid || !hash.Valid || !branch.Valid {
 		return protocol.ResolvedRef{}
 	}
-	return protocol.ResolvedRef{RepoURL: repoURL.String, Hash: hash.String, Branch: branch.String}
+	return protocol.ResolvedRef{RepoURL: repoURL.V, Hash: hash.String, Branch: branch.String}
 }
 
 // GetSocialItem returns a social item by its repository and hash, the live row first, then a virtual row, then a stale row.
@@ -508,7 +509,7 @@ func GetSocialItemByRef(ws gitmsg.Workspace, refStr string) (*SocialItem, error)
 
 // socialItemByRef returns the social item that a reference from a user names; a write stops when one hash is in two repositories of one group.
 func socialItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*SocialItem, error) {
-	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+	candidates := func(repo protocol.RepoID, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
 		return cache.ItemCandidates("social_items_resolved", "", nil, repo, prefix)
 	}
 	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
@@ -520,7 +521,7 @@ func socialItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*SocialIte
 
 type socialQuery struct {
 	Types            []string
-	RepoURL          string
+	RepoURL          protocol.RepoID
 	Branch           string
 	Since            *time.Time
 	Until            *time.Time
@@ -620,12 +621,12 @@ func listTimelineWhere(listIDs []string) (string, []interface{}) {
 }
 
 // repoTimelineWhere selects the rows of one repository.
-func repoTimelineWhere(repoURL string) (string, []interface{}) {
+func repoTimelineWhere(repoURL protocol.RepoID) (string, []interface{}) {
 	return " WHERE v.repo_url = ?" + timelineBranchFilter, []interface{}{repoURL}
 }
 
 // forkTimelineWhere selects the rows of the forks whose hash is not in the workspace.
-func forkTimelineWhere(ws gitmsg.Workspace, forks []string) (string, []interface{}) {
+func forkTimelineWhere(ws gitmsg.Workspace, forks []protocol.RepoID) (string, []interface{}) {
 	// A fork fetches the workspace's gitmsg/* branches verbatim, so only a fork commit whose hash is not in the workspace is new.
 	dedup := " AND NOT EXISTS (SELECT 1 FROM core_commits c2 WHERE c2.hash = v.hash AND c2.repo_url = ?)"
 	args := make([]interface{}, 0, len(forks)+2)
@@ -674,13 +675,13 @@ func timelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]str
 }
 
 // getTimeline reads the lists, the workspace and the forks; followerURL carries the FollowsYou mark.
-func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL string, limit int, cursor string) ([]SocialItem, error) {
+func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL protocol.RepoID, limit int, cursor string) ([]SocialItem, error) {
 	wheres, whereArgs := timelineWheres(ws, listIDs, cursor)
 	return queryTimeline(wheres, whereArgs, followerURL, limit)
 }
 
 // queryTimeline reads the union of the timeline sources, newest first; followerURL carries the FollowsYou mark.
-func queryTimeline(wheres []string, whereArgs [][]interface{}, followerURL string, limit int) ([]SocialItem, error) {
+func queryTimeline(wheres []string, whereArgs [][]interface{}, followerURL protocol.RepoID, limit int) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		if len(wheres) == 0 {
 			return nil, nil
@@ -748,8 +749,8 @@ func getAllItemsCount(q socialQuery) (int, error) {
 }
 
 // uniqueURLs returns root plus each non-empty extra URL, without repeats.
-func uniqueURLs(root string, extras []string) []string {
-	out := []string{root}
+func uniqueURLs(root protocol.RepoID, extras []protocol.RepoID) []protocol.RepoID {
+	out := []protocol.RepoID{root}
 	for _, u := range extras {
 		if u != "" && !slices.Contains(out, u) {
 			out = append(out, u)
@@ -783,7 +784,7 @@ func threadQuery(matchCount int) string {
 
 // getThread returns the replies to a root post from its repository, and from the workspace and each of its forks when the root is one of them.
 func getThread(ws gitmsg.Workspace, root protocol.CommitKey) ([]SocialItem, error) {
-	matchURLs := []string{root.RepoURL}
+	matchURLs := []protocol.RepoID{root.RepoURL}
 	// A thread on the workspace or one of its forks is one conversation; a followed repo's is not.
 	if gitmsg.IsWorkspaceOrFork(ws, root.RepoURL) {
 		matchURLs = uniqueURLs(root.RepoURL, gitmsg.WorkspaceAndForks(ws))
@@ -830,7 +831,7 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 			IsRetracted:     v.IsRetracted,
 			EditOf:          v.EditOf,
 			Labels:          v.Labels,
-			OriginalRepoURL: sql.NullString{String: original.RepoURL, Valid: original.RepoURL != ""},
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 			OriginalHash:    original.Hash,
 			OriginalBranch:  original.Branch,
 			ReplyToRepoURL:  replyTo.RepoURL,
@@ -912,8 +913,9 @@ func scanResolvedRows(rows *sql.Rows) ([]SocialItem, error) {
 func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	var item SocialItem
 	var ts, message, originalMessage, staleSince, editorName, editorEmail sql.NullString
-	var editRepoURL, editHash, editBranch sql.NullString
-	var labelsStr, originalHash, originalBranch, replyToRepoURL, replyToHash, replyToBranch, editOf sql.NullString
+	var editRepoURL, replyToRepoURL sql.Null[protocol.RepoID]
+	var editHash, editBranch sql.NullString
+	var labelsStr, originalHash, originalBranch, replyToHash, replyToBranch, editOf sql.NullString
 	var isVirtual, isRetracted, hasEdits, followsWorkspace, hasProposed int
 	dest := append(make([]any, 0, 32+len(extra)),
 		&item.RepoURL, &item.Hash, &item.Branch,
@@ -933,7 +935,7 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 		return nil, err
 	}
 	item.OriginalHash, item.OriginalBranch, item.EditOf = originalHash.String, originalBranch.String, editOf.String
-	item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch = replyToRepoURL.String, replyToHash.String, replyToBranch.String
+	item.ReplyToRepoURL, item.ReplyToHash, item.ReplyToBranch = replyToRepoURL.V, replyToHash.String, replyToBranch.String
 	if message.Valid {
 		item.Content = protocol.ExtractCleanContent(message.String)
 		item.OriginalExtension, item.OriginalType = extractOriginalExtType(message.String)
@@ -952,7 +954,7 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	}
 	item.EditorName = editorName.String
 	item.EditorEmail = editorEmail.String
-	item.EditRepoURL = editRepoURL.String
+	item.EditRepoURL = editRepoURL.V
 	item.EditHash = editHash.String
 	item.EditBranch = editBranch.String
 	item.IsVirtual = isVirtual == 1
@@ -983,7 +985,7 @@ func SocialItemToPost(item SocialItem) Post {
 
 	originalPostID := ""
 	if item.OriginalRepoURL.Valid && item.OriginalHash != "" {
-		originalPostID = protocol.CreateRef(protocol.RefTypeCommit, item.OriginalHash, item.OriginalRepoURL.String, item.OriginalBranch)
+		originalPostID = protocol.CreateRef(protocol.RefTypeCommit, item.OriginalHash, item.OriginalRepoURL.V, item.OriginalBranch)
 	}
 
 	parentCommentID := ""

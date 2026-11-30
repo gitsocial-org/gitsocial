@@ -44,7 +44,7 @@ func IsVerdict(state string) bool {
 }
 
 // CanReview reports whether a feedback of feedbackRepo can give a verdict on a pull request of prRepo (GITREVIEW.md 1.8): the two are one repository, or both are in the trusted set; the strings are repository identities, compared as they are.
-func CanReview(feedbackRepo, prRepo string, trusted []string) bool {
+func CanReview(feedbackRepo, prRepo protocol.RepoID, trusted []protocol.RepoID) bool {
 	return feedbackRepo == prRepo || slices.Contains(trusted, feedbackRepo) && slices.Contains(trusted, prRepo)
 }
 
@@ -125,7 +125,7 @@ func reviewType(entries []Entry, it Item) string {
 }
 
 // BranchTarget returns the repository identity and the name of the branch that a base or head field of a message of messageRepo names (GITMSG.md 1.3, GITREVIEW.md 1.2): a relative #branch: reference and a bare name with no # name a branch of messageRepo, a full reference names the identity of its repository part; a repository part that normalizes to nothing, another reference type, and a name that is empty or holds a space or a # name none.
-func BranchTarget(ref, messageRepo string) (repo, branch string) {
+func BranchTarget(ref string, messageRepo protocol.RepoID) (repo protocol.RepoID, branch string) {
 	part, rest, ok := strings.Cut(ref, "#")
 	if ok {
 		if branch, ok = strings.CutPrefix(rest, "branch:"); !ok {
@@ -155,11 +155,11 @@ func PullRequestRef(ref string) string {
 }
 
 // Feedback returns, for each item, the index of the pull request it is a feedback of, -1 for none (GITREVIEW.md 1.3): the pull-request field of a review feedback, read through PullRequestRef, names a pull request of the set by a reference that RefTarget reads in repoURL, or the fork original that a pull request of the set adopts, read in the repository of that original (GITMSG.md 1.5); the original field is not read.
-func Feedback(entries []Entry, items []Item, repoURL string) []int {
+func Feedback(entries []Entry, items []Item, repoURL protocol.RepoID) []int {
 	byKey := map[string]int{}
 	// adopters are the pull requests of the set that adopt a fork original, and origins the repository and the hash of each original.
 	var adopters []int
-	var origins [][2]string
+	var origins []protocol.CommitKey
 	for i, it := range items {
 		if reviewType(entries, it) != "pull-request" {
 			continue
@@ -168,10 +168,12 @@ func Feedback(entries []Entry, items []Item, repoURL string) []int {
 			byKey[key] = i + 1
 		}
 		if adopts := it.Fields["adopts"]; adopts != "" {
-			repo, _, _ := strings.Cut(adopts, "#")
-			repo = cmp.Or(repo, repoURL)
+			repo := repoURL
+			if part, _, _ := strings.Cut(adopts, "#"); part != "" {
+				repo = protocol.NormalizeURL(part)
+			}
 			if hash := RefTarget(adopts, repo); hash != "" {
-				adopters, origins = append(adopters, i), append(origins, [2]string{repo, hash})
+				adopters, origins = append(adopters, i), append(origins, protocol.CommitKey{RepoURL: repo, Hash: hash})
 			}
 		}
 	}
@@ -187,7 +189,7 @@ func Feedback(entries []Entry, items []Item, repoURL string) []int {
 			continue
 		}
 		for k, a := range adopters {
-			if a != i && RefTarget(ref, origins[k][0]) == origins[k][1] {
+			if a != i && RefTarget(ref, origins[k].RepoURL) == origins[k].Hash {
 				out[i] = a
 				break
 			}

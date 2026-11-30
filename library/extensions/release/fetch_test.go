@@ -66,7 +66,7 @@ func TestFetchRepository_rangeHasTheDateOfTheCommand(t *testing.T) {
 	if res := FetchRepository(ws, t.TempDir(), protocol.Address(bareDir), "gitmsg/release"); !res.Success {
 		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
 	}
-	ranges, err := cache.GetFetchRanges(bareDir)
+	ranges, err := cache.GetFetchRanges(protocol.RepoID(bareDir))
 	if err != nil || len(ranges) == 0 {
 		t.Fatalf("GetFetchRanges() = %v, %v, want one range or more", ranges, err)
 	}

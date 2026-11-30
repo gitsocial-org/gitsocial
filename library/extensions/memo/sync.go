@@ -13,7 +13,7 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the memo branch.
-func SyncWorkspaceBatch(_ gitmsg.Workspace, commits []git.Commit, repoURL, _ string) {
+func SyncWorkspaceBatch(_ gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, _ string) {
 	ProcessWorkspaceBatch(commits, repoURL, MemoBranch)
 }
 
@@ -61,7 +61,7 @@ func SyncAllTierReposToCache(ws gitmsg.Workspace) error {
 }
 
 // ProcessWorkspaceBatch processes pre-fetched commits for memo extension items.
-func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
+func ProcessWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch string) {
 	for _, gc := range commits {
 		if fetch.CleanRefname(gc.Refname) != branch {
 			continue
@@ -73,7 +73,7 @@ func ProcessWorkspaceBatch(commits []git.Commit, repoURL, branch string) {
 
 // indexCommits inserts cache rows and runs version + extension processing for
 // every commit in the given list.
-func indexCommits(repoURL, branch string, commits []git.Commit) error {
+func indexCommits(repoURL protocol.RepoID, branch string, commits []git.Commit) error {
 	cacheCommits := make([]cache.Commit, 0, len(commits))
 	for _, c := range commits {
 		cacheCommits = append(cacheCommits, cache.Commit{
@@ -108,7 +108,7 @@ func isMemoMessage(msg *protocol.Message) bool {
 }
 
 // processMemoCommit handles a single commit for memo extension processing.
-func processMemoCommit(gc git.Commit, msg *protocol.Message, repoURL, branch string) {
+func processMemoCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 	// GITMSG.md 3.4: gitmsg/memo is the only branch scanned for memo messages.
 	if branch != MemoBranch || !isMemoMessage(msg) {
 		return

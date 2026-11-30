@@ -88,7 +88,7 @@ type prItemData struct {
 	PR           review.PullRequest
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 	HeadUnpushed bool
 }
 
@@ -157,7 +157,7 @@ func reviewNotificationCardRenderer(data any, resolver tuicore.ItemResolver) tui
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(rn.Timestamp)})
 	if rn.RepoURL != "" {
 		repo := tuicore.LocRepository(rn.RepoURL, "")
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(rn.RepoURL), Link: &repo})
+		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(string(rn.RepoURL)), Link: &repo})
 	}
 	return tuicore.Card{
 		Header: tuicore.CardHeader{
@@ -210,7 +210,7 @@ func stateChangeNavTarget(id string) tuicore.Location {
 type prToCardOptions struct {
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 	HeadUnpushed bool // the load found the head not pushed
 }
 
@@ -658,7 +658,7 @@ func shortenBranchRef(ref string) string {
 }
 
 // branchRefLocation resolves a base or head field of a pull request of prRepo to a navigable repository location.
-func branchRefLocation(ref, prRepo string) *tuicore.Location {
+func branchRefLocation(ref string, prRepo protocol.RepoID) *tuicore.Location {
 	repoURL, branch := resolve.BranchTarget(ref, prRepo)
 	if repoURL == "" || branch == "" {
 		return nil

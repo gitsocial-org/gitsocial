@@ -125,13 +125,13 @@ func followNotificationToCard(data any, _ tuicore.ItemResolver) tuicore.Card {
 			TitleLink: &repoLoc,
 			Subtitle: []tuicore.HeaderPart{
 				{Text: tuicore.FormatTime(n.Timestamp)},
-				{Text: n.ActorRepo, Link: &repoLoc},
+				{Text: string(n.ActorRepo), Link: &repoLoc},
 			},
 			Badge: "followed you",
 			Icon:  "•",
 		},
 		Content: tuicore.CardContent{
-			Text: n.ActorRepo,
+			Text: string(n.ActorRepo),
 		},
 	}
 }
@@ -377,7 +377,7 @@ func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, 
 		warnMsg := fmt.Sprintf("Fetch complete (%d errors)", errCount)
 		ctx.Host().SetMessage(warnMsg, tuicore.MessageTypeWarning)
 		for _, fetchErr := range msg.Stats.Errors {
-			ctx.Host().State().AddLogEntry(tuicore.LogSeverityWarn, fetchErr.Repository+": "+fetchErr.Error, "fetch")
+			ctx.Host().State().AddLogEntry(tuicore.LogSeverityWarn, string(fetchErr.Repository)+": "+fetchErr.Error, "fetch")
 		}
 		ctx.Nav().SetErrorLogCount(ctx.Host().State().ErrorLogCount())
 	} else if summary := formatFetchSummary(msg.Breakdown); summary != "" {

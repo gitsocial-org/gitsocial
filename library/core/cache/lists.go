@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 type CachedList struct {
@@ -20,7 +22,7 @@ type CachedList struct {
 
 type ListRepository struct {
 	ListID  string
-	RepoURL string
+	RepoURL protocol.RepoID
 	Branch  string
 	AddedAt time.Time
 }
@@ -167,7 +169,7 @@ func GetLists(workdir string) ([]CachedList, error) {
 }
 
 // AddRepositoryToList adds a repository to a list.
-func AddRepositoryToList(listID, repoURL, branch string) error {
+func AddRepositoryToList(listID string, repoURL protocol.RepoID, branch string) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen
@@ -186,7 +188,7 @@ func AddRepositoryToList(listID, repoURL, branch string) error {
 }
 
 // RemoveRepositoryFromList removes a repository from a list.
-func RemoveRepositoryFromList(listID, repoURL string) error {
+func RemoveRepositoryFromList(listID string, repoURL protocol.RepoID) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen

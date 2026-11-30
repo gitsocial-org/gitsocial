@@ -195,7 +195,7 @@ func TestBuildFeedbackContent_withPRRef(t *testing.T) {
 	hash := "aef012345678"
 	insertReviewTestCommit(t, repoURL, hash)
 	InsertReviewItem(ReviewItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",

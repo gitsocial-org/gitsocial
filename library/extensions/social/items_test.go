@@ -187,7 +187,7 @@ func TestSocialItemToPost_withOriginal(t *testing.T) {
 		Hash:            "comment1",
 		Branch:          "main",
 		Type:            "comment",
-		OriginalRepoURL: sql.NullString{String: "https://github.com/c/d", Valid: true},
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: "https://github.com/c/d", Valid: true},
 		OriginalHash:    "post1",
 		OriginalBranch:  "main",
 	}
@@ -315,7 +315,7 @@ func insertItemsTestCommit(t *testing.T, repoURL, hash string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     repoURL,
+		RepoURL:     protocol.RepoID(repoURL),
 		Branch:      itemsTestBranch,
 		AuthorName:  "Test User",
 		AuthorEmail: "test@test.com",
@@ -441,7 +441,7 @@ func TestInsertSocialItem_interactionCounts(t *testing.T) {
 		Hash:            "cmnt12345678",
 		Branch:          itemsTestBranch,
 		Type:            "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "root12345678",
 		OriginalBranch:  itemsTestBranch,
 	})
@@ -550,7 +550,7 @@ func TestGetSocialItems_filterByType(t *testing.T) {
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ1_1234567", Branch: itemsTestBranch, Type: "post"})
 	insertItemsTestCommit(t, itemsTestRepoURL, "typ2_1234567")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ2_1234567", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "typ1_1234567", OriginalBranch: itemsTestBranch})
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "typ1_1234567", OriginalBranch: itemsTestBranch})
 
 	items, err := getSocialItems(socialQuery{Types: []string{"post"}, RepoURL: itemsTestRepoURL})
 	if err != nil {
@@ -627,9 +627,9 @@ func TestGetTimeline(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/repo"
 	insertItemsTestCommit(t, wsURL, "tl_112345678")
-	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "tl_112345678", Branch: itemsTestBranch, Type: "post"})
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: "tl_112345678", Branch: itemsTestBranch, Type: "post"})
 
-	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, nil, wsURL, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, nil, protocol.RepoID(wsURL), 10, "")
 	if err != nil {
 		t.Fatalf("getTimeline() error = %v", err)
 	}
@@ -660,7 +660,7 @@ func TestGetThread(t *testing.T) {
 		Hash:            "thrd_cmnt123",
 		Branch:          itemsTestBranch,
 		Type:            "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "thrd_root123",
 		OriginalBranch:  itemsTestBranch,
 		ReplyToRepoURL:  itemsTestRepoURL,
@@ -689,7 +689,7 @@ func TestGetParentChain(t *testing.T) {
 		Hash:            "pc_chld12345",
 		Branch:          itemsTestBranch,
 		Type:            "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "pc_root12345",
 		OriginalBranch:  itemsTestBranch,
 		ReplyToRepoURL:  itemsTestRepoURL,
@@ -703,7 +703,7 @@ func TestGetParentChain(t *testing.T) {
 		Hash:            "pc_grch12345",
 		Branch:          itemsTestBranch,
 		Type:            "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "pc_root12345",
 		OriginalBranch:  itemsTestBranch,
 		ReplyToRepoURL:  itemsTestRepoURL,
@@ -740,14 +740,14 @@ func TestRefreshInteractionCounts_withInteractions(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "ric_cmnt1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "ric_cmnt1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
 	})
 
 	// Add repost
 	insertItemsTestCommit(t, itemsTestRepoURL, "ric_rpst1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "ric_rpst1234", Branch: itemsTestBranch, Type: "repost",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "ric_root1234", OriginalBranch: itemsTestBranch,
 	})
 
 	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "ric_root1234"})
@@ -779,13 +779,13 @@ func fetchSocialCommit(t *testing.T, repoURL, hash, message string) {
 	const branch = "gitmsg/social"
 	now := time.Now()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Remote", AuthorEmail: "remote@test.com", Message: message, Timestamp: now,
 	}}); err != nil {
 		t.Fatalf("InsertCommits(%s) error = %v", hash, err)
 	}
 	gc := git.Commit{Hash: hash, Message: message, Author: "Remote", Email: "remote@test.com", Timestamp: now}
-	processSocialCommit(gc, protocol.ParseMessage(message), repoURL, branch)
+	processSocialCommit(gc, protocol.ParseMessage(message), protocol.RepoID(repoURL), branch)
 }
 
 // TestInteractionCounts_writePath pins invariant 2 on posts written locally.
@@ -836,7 +836,7 @@ func TestInteractionCounts_fetchedRetraction(t *testing.T) {
 	fetchSocialCommit(t, repo, "a11100000001", "Root post")
 	fetchSocialCommit(t, repo, "a11100000002",
 		"Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a11100000001@gitmsg/social"; v="0.1.0"`)
-	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a11100000001"})
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "a11100000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -845,7 +845,7 @@ func TestInteractionCounts_fetchedRetraction(t *testing.T) {
 	}
 	fetchSocialCommit(t, repo, "a11100000003",
 		"\n\n"+`GitMsg: ext="social"; type="comment"; edits="#commit:a11100000002@gitmsg/social"; retracted="true"; original="#commit:a11100000001@gitmsg/social"; v="0.1.0"`)
-	counts, err = RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a11100000001"})
+	counts, err = RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "a11100000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -863,7 +863,7 @@ func TestInteractionCounts_forkMirrorCountsOnce(t *testing.T) {
 	fetchSocialCommit(t, repo, "b22200000001", "Root post")
 	fetchSocialCommit(t, repo, "b22200000002", comment)
 	fetchSocialCommit(t, fork, "b22200000002", comment)
-	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "b22200000001"})
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "b22200000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -912,7 +912,7 @@ func TestInsertSocialItem_repostInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpi_rpst1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpi_rpst1234", Branch: itemsTestBranch, Type: "repost",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "rpi_root1234",
 		OriginalBranch:  itemsTestBranch,
 	})
@@ -932,7 +932,7 @@ func TestInsertSocialItem_quoteInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "qti_quot1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qti_quot1234", Branch: itemsTestBranch, Type: "quote",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true},
 		OriginalHash:    "qti_root1234",
 		OriginalBranch:  itemsTestBranch,
 	})
@@ -953,13 +953,13 @@ func TestInsertSocialItem_replyToDifferentFromOriginal(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "rtd_cmnt1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_cmnt1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rtd_nest1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rtd_nest1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rtd_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rtd_cmnt1234", ReplyToBranch: itemsTestBranch,
 	})
 	// Check comment1 got incremented (reply_to != original)
@@ -977,19 +977,19 @@ func TestUpdateAncestorInteractions_deepChain(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c2__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c2__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "anc_c3__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "anc_c3__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "anc_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "anc_c2__1234", ReplyToBranch: itemsTestBranch,
 	})
 	// c1 should have been incremented by ancestor walk from c3
@@ -1018,15 +1018,15 @@ func TestGetSocialItemByRef_withWorkspaceURL(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/byref"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: "a0ef12345678", RepoURL: wsURL, Branch: "main",
+		Hash: "a0ef12345678", RepoURL: protocol.RepoID(wsURL), Branch: "main",
 		AuthorName: "T", AuthorEmail: "t@t.com", Message: "t",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "a0ef12345678", Branch: "main", Type: "post"})
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: "a0ef12345678", Branch: "main", Type: "post"})
 	// Ref without repo URL should use workspaceURL
-	item, err := GetSocialItemByRef(gitmsg.Workspace{RepoURL: wsURL}, "#commit:a0ef12345678@main")
+	item, err := GetSocialItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, "#commit:a0ef12345678@main")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1068,14 +1068,14 @@ func TestGetTimeline_withListIDsAndWorkspace(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "tlbth_list_1")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "tlbth_list_1", Branch: itemsTestBranch, Type: "post"})
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: "tlbth_ws___1", RepoURL: wsURL, Branch: "main",
+		Hash: "tlbth_ws___1", RepoURL: protocol.RepoID(wsURL), Branch: "main",
 		AuthorName: "T", AuthorEmail: "t@t.com", Message: "t",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "tlbth_ws___1", Branch: "main", Type: "post"})
-	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, []string{"tl-both"}, wsURL, 10, "")
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: "tlbth_ws___1", Branch: "main", Type: "post"})
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, []string{"tl-both"}, protocol.RepoID(wsURL), 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1091,18 +1091,18 @@ func TestGetTimeline_withForks(t *testing.T) {
 
 	// Workspace post.
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: "tlfork_ws_01", RepoURL: wsURL, Branch: "gitmsg/social",
+		Hash: "tlfork_ws_01", RepoURL: protocol.RepoID(wsURL), Branch: "gitmsg/social",
 		AuthorName: "T", AuthorEmail: "t@t.com", Message: "ws post",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: "tlfork_ws_01", Branch: "gitmsg/social", Type: "post"})
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: "tlfork_ws_01", Branch: "gitmsg/social", Type: "post"})
 
 	// Fork has the same workspace post duplicated under its own repo_url
 	// (forks fetch refs/heads/gitmsg/* verbatim).
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: "tlfork_ws_01", RepoURL: forkURL, Branch: "gitmsg/social",
+		Hash: "tlfork_ws_01", RepoURL: protocol.RepoID(forkURL), Branch: "gitmsg/social",
 		AuthorName: "T", AuthorEmail: "t@t.com", Message: "ws post",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
@@ -1111,24 +1111,24 @@ func TestGetTimeline_withForks(t *testing.T) {
 
 	// Fork-only commit.
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: "tlfork_uniq1", RepoURL: forkURL, Branch: "gitmsg/pm",
+		Hash: "tlfork_uniq1", RepoURL: protocol.RepoID(forkURL), Branch: "gitmsg/pm",
 		AuthorName: "U", AuthorEmail: "u@u.com", Message: "fork issue",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 
-	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, nil, wsURL, 10, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, nil, protocol.RepoID(wsURL), 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
 
 	var sawWSDup, sawForkUniq bool
 	for _, it := range items {
-		if it.Hash == "tlfork_ws_01" && it.RepoURL == forkURL {
+		if it.Hash == "tlfork_ws_01" && it.RepoURL == protocol.RepoID(forkURL) {
 			sawWSDup = true
 		}
-		if it.Hash == "tlfork_uniq1" && it.RepoURL == forkURL {
+		if it.Hash == "tlfork_uniq1" && it.RepoURL == protocol.RepoID(forkURL) {
 			sawForkUniq = true
 		}
 	}
@@ -1195,11 +1195,11 @@ func TestGetThread_withWorkspaceURL(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "tw_cmnt12345")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "tw_cmnt12345", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "tw_root12345", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "tw_root12345", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "tw_root12345", ReplyToBranch: itemsTestBranch,
 	})
 
-	items, err := getThread(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "tw_root12345"})
+	items, err := getThread(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "tw_root12345"})
 	if err != nil {
 		t.Fatalf("getThread() error = %v", err)
 	}
@@ -1238,7 +1238,7 @@ func TestGetSocialItems_forFollowerCheck(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "fc_112345678")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "fc_112345678", Branch: itemsTestBranch, Type: "post"})
 	// Insert follower
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: ""}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: ""}, "list1", time.Now())
 	items, err := getSocialItems(socialQuery{RepoURL: itemsTestRepoURL, ForFollowerCheck: wsURL})
 	if err != nil {
 		t.Fatalf("error = %v", err)
@@ -1264,12 +1264,12 @@ func TestGetListPosts_followerMark(t *testing.T) {
 		return nil
 	})
 	insertItemsTestCommit(t, repoURL, "c11100000001")
-	InsertSocialItem(SocialItem{RepoURL: repoURL, Hash: "c11100000001", Branch: itemsTestBranch, Type: "post"})
-	if err := insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: repoURL, Hash: ""}, "follow-list", time.Now()); err != nil {
+	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repoURL), Hash: "c11100000001", Branch: itemsTestBranch, Type: "post"})
+	if err := insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: ""}, "follow-list", time.Now()); err != nil {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 
-	result := getListPosts(gitmsg.Workspace{RepoURL: wsURL}, "follow-list", &GetPostsOptions{})
+	result := getListPosts(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, "follow-list", &GetPostsOptions{})
 	if !result.Success {
 		t.Fatalf("getListPosts() failed: %s", result.Error.Message)
 	}
@@ -1289,13 +1289,13 @@ func TestInsertSocialItem_repostAncestorInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpa_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "rpa_rp__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "rpa_rp__1234", Branch: itemsTestBranch, Type: "repost",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "rpa_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "rpa_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "rpa_root1234"})
@@ -1312,13 +1312,13 @@ func TestInsertSocialItem_quoteAncestorInteraction(t *testing.T) {
 	insertItemsTestCommit(t, itemsTestRepoURL, "qta_c1__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_c1__1234", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_root1234", ReplyToBranch: itemsTestBranch,
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "qta_qt__1234")
 	InsertSocialItem(SocialItem{
 		RepoURL: itemsTestRepoURL, Hash: "qta_qt__1234", Branch: itemsTestBranch, Type: "quote",
-		OriginalRepoURL: cache.ToNullString(itemsTestRepoURL), OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "qta_root1234", OriginalBranch: itemsTestBranch,
 		ReplyToRepoURL: itemsTestRepoURL, ReplyToHash: "qta_c1__1234", ReplyToBranch: itemsTestBranch,
 	})
 	counts, _ := RefreshInteractionCounts(protocol.CommitKey{RepoURL: itemsTestRepoURL, Hash: "qta_root1234"})
@@ -1347,9 +1347,9 @@ func TestGetTimeline_withLimit(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		h := fmt.Sprintf("tll_%08d", i)
 		insertItemsTestCommit(t, wsURL, h)
-		InsertSocialItem(SocialItem{RepoURL: wsURL, Hash: h, Branch: itemsTestBranch, Type: "post"})
+		InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: h, Branch: itemsTestBranch, Type: "post"})
 	}
-	items, err := getTimeline(gitmsg.Workspace{RepoURL: wsURL}, nil, wsURL, 2, "")
+	items, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, nil, protocol.RepoID(wsURL), 2, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1400,10 +1400,10 @@ func TestInsertSocialItem_upgradeFromVirtual(t *testing.T) {
 // insertStaleCounts caches a stale row of a hash under branch with a counts row of the given comments, a branch that sorts after the live one.
 func insertStaleCounts(t *testing.T, repo, hash, branch string, comments int) {
 	t.Helper()
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: branch, AuthorName: "Old", AuthorEmail: "old@test.com", Message: "Old row", Timestamp: time.Date(2025, 10, 19, 12, 0, 0, 0, time.UTC)}}); err != nil {
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repo), Branch: branch, AuthorName: "Old", AuthorEmail: "old@test.com", Message: "Old row", Timestamp: time.Date(2025, 10, 19, 12, 0, 0, 0, time.UTC)}}); err != nil {
 		t.Fatalf("InsertCommits(%s) error = %v", branch, err)
 	}
-	if _, err := cache.MarkCommitsStale(repo, branch, map[string]bool{}); err != nil {
+	if _, err := cache.MarkCommitsStale(protocol.RepoID(repo), branch, map[string]bool{}); err != nil {
 		t.Fatalf("MarkCommitsStale() error = %v", err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -1424,7 +1424,7 @@ func TestRecount_movedTarget(t *testing.T) {
 	insertCommentOn(t, "c0c000000003", repo, "c0c000000001", itemsTestBranch)
 	insertCommentOn(t, "c0c000000002", repo, "c0c000000001", movedFromBranch)
 
-	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "c0c000000001"})
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "c0c000000001"})
 	if err != nil {
 		t.Fatalf("RefreshInteractionCounts() error = %v", err)
 	}
@@ -1445,7 +1445,7 @@ func TestRecountAll_movedTarget(t *testing.T) {
 	if err := RecountAllInteractions(); err != nil {
 		t.Fatalf("RecountAllInteractions() error = %v", err)
 	}
-	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "c0a000000001"})
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "c0a000000001"})
 	if err != nil || counts.Comments != 2 {
 		t.Errorf("comments of the live row = %d, %v; want 2", counts.Comments, err)
 	}
@@ -1502,12 +1502,12 @@ func seedVirtualRows(t *testing.T, repo, hash string, branches ...string) {
 	t.Helper()
 	for _, branch := range branches {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: hash, RepoURL: repo, Branch: branch, AuthorName: "Snapshot", AuthorEmail: "s@test.com",
+			Hash: hash, RepoURL: protocol.RepoID(repo), Branch: branch, AuthorName: "Snapshot", AuthorEmail: "s@test.com",
 			Message: "snapshot", Timestamp: time.Date(2025, 10, 20, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
 			t.Fatalf("InsertCommits(%s) error = %v", branch, err)
 		}
-		if err := InsertSocialItem(SocialItem{RepoURL: repo, Hash: hash, Branch: branch, Type: "post"}); err != nil {
+		if err := InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: branch, Type: "post"}); err != nil {
 			t.Fatalf("InsertSocialItem(%s) error = %v", branch, err)
 		}
 	}
@@ -1527,7 +1527,7 @@ func TestUpgradeVirtualItem_oneRowPerHash(t *testing.T) {
 	seedVirtualRows(t, repo, hash, itemsTestBranch, movedFromBranch)
 
 	insertItemsTestCommit(t, repo, hash)
-	upgradeVirtualItem(git.Commit{Hash: hash, Author: "Real", Email: "real@test.com", Message: "real", Timestamp: time.Now()}, repo, itemsTestBranch)
+	upgradeVirtualItem(git.Commit{Hash: hash, Author: "Real", Email: "real@test.com", Message: "real", Timestamp: time.Now()}, protocol.RepoID(repo), itemsTestBranch)
 
 	if rows := rowsOfHash(t, repo, hash); len(rows) != 1 || rows[0] != itemsTestBranch+":0:1" {
 		t.Errorf("rows = %v, want one fetched row under %s with its item", rows, itemsTestBranch)
@@ -1542,7 +1542,7 @@ func TestInsertSocialItem_dropsOtherVirtualRows(t *testing.T) {
 	seedVirtualRows(t, repo, hash, movedFromBranch)
 	insertItemsTestCommit(t, repo, hash)
 
-	if err := InsertSocialItem(SocialItem{RepoURL: repo, Hash: hash, Branch: itemsTestBranch, Type: "post"}); err != nil {
+	if err := InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(repo), Hash: hash, Branch: itemsTestBranch, Type: "post"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 
@@ -1559,14 +1559,14 @@ func TestRefreshInteractionCounts_byCommitKey(t *testing.T) {
 	for _, hash := range []string{"a22200000002", "a22200000003"} {
 		fetchSocialCommit(t, repo, hash, "Nice\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a22200000001@main"; v="0.1.0"`)
 	}
-	if err := cache.InsertCommits([]cache.Commit{{Hash: "a22200000001", RepoURL: repo, Branch: "old", AuthorName: "Remote", AuthorEmail: "remote@test.com", Message: "Root post", Timestamp: time.Now()}}); err != nil {
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "a22200000001", RepoURL: protocol.RepoID(repo), Branch: "old", AuthorName: "Remote", AuthorEmail: "remote@test.com", Message: "Root post", Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits(old) error = %v", err)
 	}
-	if _, err := cache.MarkCommitsStale(repo, "old", map[string]bool{}); err != nil {
+	if _, err := cache.MarkCommitsStale(protocol.RepoID(repo), "old", map[string]bool{}); err != nil {
 		t.Fatalf("MarkCommitsStale() error = %v", err)
 	}
 	insertStaleCounts(t, repo, "a22200000001", "zzz/old", 9)
-	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: repo, Hash: "a22200000001"})
+	counts, err := RefreshInteractionCounts(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "a22200000001"})
 	if err != nil || counts.Comments != 2 {
 		t.Errorf("counts of the post by its commit key = %+v, %v; want the 2 comments of its live row, not the stale row old", counts, err)
 	}
@@ -1580,7 +1580,7 @@ func TestGetParentChain_anotherBranchText(t *testing.T) {
 	fetchSocialCommit(t, repo, "a33300000002", "First\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a33300000001@main"; v="0.1.0"`)
 	fetchSocialCommit(t, repo, "a33300000003", "Second\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33300000002@feature/x"; original="#commit:a33300000001@old"; v="0.1.0"`)
 	fetchSocialCommit(t, repo, "a33300000004", "Third\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33300000003"; original="#commit:a33300000001"; v="0.1.0"`)
-	chain, err := getParentChain(gitmsg.Workspace{RepoURL: repo}, protocol.CommitKey{RepoURL: repo, Hash: "a33300000004"})
+	chain, err := getParentChain(gitmsg.Workspace{RepoURL: protocol.RepoID(repo)}, protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: "a33300000004"})
 	if err != nil {
 		t.Fatalf("getParentChain() error = %v", err)
 	}

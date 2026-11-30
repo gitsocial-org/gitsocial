@@ -202,7 +202,7 @@ func forkPRSetup(t *testing.T) (workdir, upstreamURL, cacheDir string) {
 // forkRepoDir returns the fork network repo a cross-repo diff against upstreamURL uses.
 func forkRepoDir(t *testing.T, cacheDir, upstreamURL string) string {
 	t.Helper()
-	dir, err := storage.EnsureForkRepository(cacheDir, upstreamURL)
+	dir, err := storage.EnsureForkRepository(cacheDir, protocol.RepoID(upstreamURL))
 	if err != nil {
 		t.Fatalf("EnsureForkRepository() error = %v", err)
 	}
@@ -336,7 +336,7 @@ func TestFetchHelpers(t *testing.T) {
 		forkDir := t.TempDir()
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
-		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main")
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main")
 	})
 
 	t.Run("FetchFromUpstream_multipleRemotes", func(t *testing.T) {
@@ -350,8 +350,8 @@ func TestFetchHelpers(t *testing.T) {
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
 		// Fetch from two different URLs into same bare repo
-		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main")
-		fetchFromUpstream(forkDir, bareDir, protocol.Address(bareDir), "main") // idempotent
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main")
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main") // idempotent
 	})
 
 	t.Run("FetchFromWorkspace", func(t *testing.T) {

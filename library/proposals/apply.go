@@ -31,9 +31,9 @@ type Result[T any] = result.Result[T]
 
 // Outcome describes the mirror edit produced by accepting a proposal.
 type Outcome struct {
-	Ext           string // canonical extension (pm, release, review)
-	CanonicalRef  string // the owner's canonical the mirror edits
-	MirrorRepoURL string // the same-repo mirror edit's coordinates
+	Ext           string          // canonical extension (pm, release, review)
+	CanonicalRef  string          // the owner's canonical the mirror edits
+	MirrorRepoURL protocol.RepoID // the same-repo mirror edit's coordinates
 	MirrorHash    string
 	MirrorBranch  string
 }
@@ -59,8 +59,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver.EditRepoURL == ver.CanonicalRepoURL {
 		return result.Err[Outcome]("NOT_A_PROPOSAL", "edit is already same-repo, nothing to accept")
 	}
-	workspaceURL := protocol.NormalizeURL(ws.RepoURL)
-	if ver.CanonicalRepoURL != workspaceURL {
+	if ver.CanonicalRepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
 
@@ -145,7 +144,7 @@ func parentMessage(pMsg *protocol.Message, ver *cache.Version) *protocol.Message
 	if editsRef := pMsg.Header.Fields["edits"]; editsRef != "" {
 		p := protocol.ParseRef(editsRef)
 		if p.Value != "" {
-			repo := protocol.NormalizeURL(p.Repository)
+			repo := p.Repository
 			if repo == "" {
 				repo = ver.CanonicalRepoURL
 			}

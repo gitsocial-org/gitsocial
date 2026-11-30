@@ -136,7 +136,7 @@ func IsVerified(signerKey, email string) bool {
 // authored by the given email in the given repo, or "" if none. Used by the
 // TUI Identity view to look up the user's own binding without guessing the
 // fingerprint format from raw git config.
-func FindUserSignerKey(repoURL, email string) string {
+func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 	if repoURL == "" || email == "" {
 		return ""
 	}
@@ -207,7 +207,7 @@ func IsVerifiedCommit(commit protocol.CommitKey, email string) bool {
 // query. Returns a map keyed by commit hash with true when a positive binding
 // covers (commit signer key, email). Hashes with no positive binding are
 // absent from the map. Empty inputs return an empty map.
-func IsVerifiedCommitBatch(repoURL string, hashes []string, email string) map[string]bool {
+func IsVerifiedCommitBatch(repoURL protocol.RepoID, hashes []string, email string) map[string]bool {
 	out := make(map[string]bool)
 	if repoURL == "" || email == "" || len(hashes) == 0 {
 		return out
@@ -375,7 +375,7 @@ func loadFreshBindings(email, signerKey string) []Binding {
 // source affirming the binding wins; if none affirm, a negative summary is
 // returned. Negative cache entries from one source never short-circuit attempts
 // against other sources.
-func VerifyBinding(signerKey, email, repoURL, sha string) (*Binding, error) {
+func VerifyBinding(signerKey, email string, repoURL protocol.RepoID, sha string) (*Binding, error) {
 	signerKey = strings.TrimSpace(signerKey)
 	email = NormalizeEmail(email)
 	if signerKey == "" || email == "" {
@@ -451,11 +451,11 @@ func VerifyBinding(signerKey, email, repoURL, sha string) (*Binding, error) {
 }
 
 // hostOf extracts the lowercase host from a repo URL, returning "" on failure.
-func hostOf(repoURL string) string {
+func hostOf(repoURL protocol.RepoID) string {
 	if repoURL == "" {
 		return ""
 	}
-	host, _, _, err := forge.ParseRepoURL(repoURL)
+	host, _, _, err := forge.ParseRepoURL(string(repoURL))
 	if err != nil {
 		return ""
 	}
@@ -463,11 +463,11 @@ func hostOf(repoURL string) string {
 }
 
 // tryForgeGPG attempts the forge GPG endpoint — fetch <user>.gpg, match key+email UID.
-func tryForgeGPG(ctx context.Context, repoURL, signerKey, email string) *Binding {
+func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email string) *Binding {
 	if repoURL == "" {
 		return nil
 	}
-	f, owner, _, err := forge.LookupForRepo(repoURL)
+	f, owner, _, err := forge.LookupForRepo(string(repoURL))
 	if err != nil || f == nil || owner == "" {
 		return nil
 	}
@@ -497,11 +497,11 @@ func tryForgeGPG(ctx context.Context, repoURL, signerKey, email string) *Binding
 }
 
 // tryForgeAPI attempts the forge commits API — call the per-commit verification endpoint.
-func tryForgeAPI(ctx context.Context, repoURL, sha, signerKey, email string) *Binding {
+func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, email string) *Binding {
 	if repoURL == "" || sha == "" {
 		return nil
 	}
-	f, owner, repo, err := forge.LookupForRepo(repoURL)
+	f, owner, repo, err := forge.LookupForRepo(string(repoURL))
 	if err != nil || f == nil || owner == "" || repo == "" {
 		return nil
 	}

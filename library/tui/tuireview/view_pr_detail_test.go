@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -27,11 +29,11 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 		name, repo, base         string
 		merge, closes, adoptable bool
 	}{
-		{"a registered fork for the workspace", fork, ws + "#branch:main", true, true, true},
+		{"a registered fork for the workspace", fork, string(ws + "#branch:main"), true, true, true},
 		{"a registered fork for itself", fork, "#branch:main", false, false, false},
-		{"a repository that is not registered", stranger, ws + "#branch:main", false, false, false},
-		{"the own pull request for the fork", ws, fork + "#branch:main", false, true, false},
-		{"the own pull request for the workspace", ws, "#branch:main", true, true, false},
+		{"a repository that is not registered", stranger, string(ws + "#branch:main"), false, false, false},
+		{"the own pull request for the fork", string(ws), fork + "#branch:main", false, true, false},
+		{"the own pull request for the workspace", string(ws), "#branch:main", true, true, false},
 	}
 	loaded := gitmsg.ReadWorkspace(dir)
 	press := func(pr review.PullRequest, key rune) *prDetailView {
@@ -45,7 +47,7 @@ func TestPRDetailKeys_targetOfTheWorkspace(t *testing.T) {
 		return v
 	}
 	for _, c := range cases {
-		pr := review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: c.repo, State: review.PRStateOpen, Base: c.base, Head: "#branch:feature"}
+		pr := review.PullRequest{ID: c.repo + "#commit:abcdef012345@gitmsg/review", Repository: protocol.RepoID(c.repo), State: review.PRStateOpen, Base: c.base, Head: "#branch:feature"}
 		if got := press(pr, 'M').choice.IsActive(); got != c.merge {
 			t.Errorf("%s: merge key = %v, want %v", c.name, got, c.merge)
 		}

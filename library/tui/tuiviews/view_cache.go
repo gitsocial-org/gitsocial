@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -24,7 +26,7 @@ type CacheView struct {
 	scroll           int
 	cursor           int
 	cursorLine       int
-	workspaceURL     string
+	workspaceURL     protocol.RepoID
 	deleteTarget     *cache.RepositoryInfo
 
 	// Callback to clear memory caches in other views

@@ -13,7 +13,7 @@ import (
 // reconstructs the issue at that version to render the real hero card in detail.
 type issueVersionItem struct {
 	tuicore.MessageVersionItem
-	workspaceURL string
+	workspaceURL protocol.RepoID
 }
 
 // reconstruct rebuilds the issue (and resolves parent/milestone/sprint) at this version.

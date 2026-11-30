@@ -28,7 +28,7 @@ type listReposView struct {
 	externalListOwner string
 	workdir           string
 	allLists          []social.List
-	followerSet       map[string]bool
+	followerSet       map[protocol.RepoID]bool
 	addForm           *huh.Form
 	addInput          string
 	addMode           bool
@@ -77,9 +77,9 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	v.confirm.Reset()
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
-	owner := loc.Param("owner")
+	owner := loc.RepoParam("owner")
 
-	v.externalListOwner = owner
+	v.externalListOwner = string(owner)
 	v.cursor = 0
 
 	if owner != "" {
@@ -90,7 +90,7 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 				v.list = social.List{ID: listID, Name: list.Name}
 				v.repos = make([]string, 0, len(list.Repositories))
 				for _, repo := range list.Repositories {
-					v.repos = append(v.repos, repo.RepoURL)
+					v.repos = append(v.repos, string(repo.RepoURL))
 				}
 				break
 			}
@@ -381,7 +381,7 @@ func (v *listReposView) Render(state *tuicore.State) string {
 		for i, repo := range v.repos {
 			selected := i == v.cursor
 			id := protocol.ParseRepositoryID(repo)
-			status := getFollowStatus(id.Repository, v.allLists, v.followerSet)
+			status := getFollowStatus(string(id.Repository), v.allLists, v.followerSet)
 			listNames := getListNamesForRepo(id.Repository, v.allLists, v.list.ID)
 			prefix := "  "
 			if selected {

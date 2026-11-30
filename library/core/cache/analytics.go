@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // logScanErr logs a non-nil error from row.Scan or rows.Err at debug level.
@@ -25,7 +27,7 @@ type DayStat struct {
 }
 
 type RepoStat struct {
-	URL       string
+	URL       protocol.RepoID
 	Count     int
 	PrevCount int
 	LastSeen  time.Time
@@ -99,12 +101,12 @@ type AnalyticsData struct {
 	PM                *PMAnalytics
 	Release           *ReleaseAnalytics
 	Review            *ReviewAnalytics
-	RepoURL           string // non-empty when scoped to a single repo
+	RepoURL           protocol.RepoID // non-empty when scoped to a single repo
 }
 
 // repoFilter builds a SQL clause and args for optional repo_url filtering.
 // The table alias is prepended to "repo_url" (e.g. "v" → "v.repo_url = ?").
-func repoFilter(alias, repoURL string) (string, []any) {
+func repoFilter(alias string, repoURL protocol.RepoID) (string, []any) {
 	if repoURL == "" {
 		return "", nil
 	}
@@ -117,7 +119,7 @@ func repoFilter(alias, repoURL string) (string, []any) {
 
 // GetAnalytics collects analytics data from core_commits and extension tables, with date windows that end at now.
 // When repoURL is non-empty, results are scoped to that single repository.
-func GetAnalytics(repoURL string, now time.Time) (*AnalyticsData, error) {
+func GetAnalytics(repoURL protocol.RepoID, now time.Time) (*AnalyticsData, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return &AnalyticsData{}, nil
@@ -280,7 +282,7 @@ type NetworkSocial struct {
 
 // NetworkSocialRepo holds social stats for a single repo.
 type NetworkSocialRepo struct {
-	URL       string
+	URL       protocol.RepoID
 	Posts     int
 	PrevPosts int
 }
@@ -294,7 +296,7 @@ type NetworkPM struct {
 
 // NetworkPMRepo holds issue counts for a single repo.
 type NetworkPMRepo struct {
-	URL    string
+	URL    protocol.RepoID
 	Open   int
 	Closed int
 }
@@ -308,7 +310,7 @@ type NetworkRelease struct {
 
 // NetworkReleaseItem holds a single release entry.
 type NetworkReleaseItem struct {
-	URL       string
+	URL       protocol.RepoID
 	Version   string
 	Timestamp time.Time
 }
@@ -322,13 +324,13 @@ type NetworkReview struct {
 
 // NetworkReviewRepo holds PR counts for a single repo.
 type NetworkReviewRepo struct {
-	URL    string
+	URL    protocol.RepoID
 	Open   int
 	Merged int
 }
 
 // getListRepoURLs returns all repo URLs in the workspace's lists.
-func getListRepoURLs(db *sql.DB, workdir string) []string {
+func getListRepoURLs(db *sql.DB, workdir string) []protocol.RepoID {
 	if db == nil {
 		return nil
 	}
@@ -340,9 +342,9 @@ func getListRepoURLs(db *sql.DB, workdir string) []string {
 		return nil
 	}
 	defer rows.Close()
-	var urls []string
+	var urls []protocol.RepoID
 	for rows.Next() {
-		var url string
+		var url protocol.RepoID
 		if rows.Scan(&url) == nil {
 			urls = append(urls, url)
 		}
@@ -352,7 +354,7 @@ func getListRepoURLs(db *sql.DB, workdir string) []string {
 
 // listFilter builds a SQL IN clause and args for filtering by list repo URLs.
 // alias is prepended to "repo_url" (e.g. "v" → "v.repo_url IN (...)").
-func listFilter(alias string, urls []string) (string, []any) {
+func listFilter(alias string, urls []protocol.RepoID) (string, []any) {
 	if len(urls) == 0 {
 		return "", nil
 	}
@@ -445,7 +447,7 @@ func GetNetworkAnalytics(workdir string, now time.Time) *NetworkAnalytics {
 }
 
 // queryNetworkSocial gathers cross-repo social rankings scoped to list repos.
-func queryNetworkSocial(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo string, listRepos []string) *NetworkSocial {
+func queryNetworkSocial(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo string, listRepos []protocol.RepoID) *NetworkSocial {
 	ns := &NetworkSocial{}
 	inClause, inArgs := listFilter("v", listRepos)
 
@@ -494,7 +496,7 @@ func queryNetworkSocial(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo string, listRepo
 }
 
 // queryNetworkPM gathers cross-repo issue rankings scoped to list repos.
-func queryNetworkPM(db *sql.DB, listRepos []string) *NetworkPM {
+func queryNetworkPM(db *sql.DB, listRepos []protocol.RepoID) *NetworkPM {
 	np := &NetworkPM{}
 	inClause, inArgs := listFilter("v", listRepos)
 
@@ -522,7 +524,7 @@ func queryNetworkPM(db *sql.DB, listRepos []string) *NetworkPM {
 }
 
 // queryNetworkRelease gathers cross-repo release activity scoped to list repos.
-func queryNetworkRelease(db *sql.DB, thirtyDaysAgo string, listRepos []string) *NetworkRelease {
+func queryNetworkRelease(db *sql.DB, thirtyDaysAgo string, listRepos []protocol.RepoID) *NetworkRelease {
 	nr := &NetworkRelease{}
 	inClause, inArgs := listFilter("v", listRepos)
 
@@ -558,7 +560,7 @@ func queryNetworkRelease(db *sql.DB, thirtyDaysAgo string, listRepos []string) *
 }
 
 // queryNetworkReview gathers cross-repo PR rankings scoped to list repos.
-func queryNetworkReview(db *sql.DB, listRepos []string) *NetworkReview {
+func queryNetworkReview(db *sql.DB, listRepos []protocol.RepoID) *NetworkReview {
 	nrv := &NetworkReview{}
 	inClause, inArgs := listFilter("v", listRepos)
 
@@ -587,7 +589,7 @@ func queryNetworkReview(db *sql.DB, listRepos []string) *NetworkReview {
 }
 
 // repoHasExtRows checks if an extension table has rows, optionally filtered by repo.
-func repoHasExtRows(db *sql.DB, table, repoURL string) bool {
+func repoHasExtRows(db *sql.DB, table string, repoURL protocol.RepoID) bool {
 	if db == nil {
 		return false
 	}
@@ -604,7 +606,7 @@ func repoHasExtRows(db *sql.DB, table, repoURL string) bool {
 }
 
 // querySocialAnalytics gathers social extension metrics. Must be called with mu held.
-func querySocialAnalytics(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo, repoURL string) *SocialAnalytics {
+func querySocialAnalytics(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo string, repoURL protocol.RepoID) *SocialAnalytics {
 	sa := &SocialAnalytics{}
 	rfv, rfvArgs := repoFilter("v", repoURL)
 	for _, item := range []struct {
@@ -644,7 +646,7 @@ func querySocialAnalytics(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo, repoURL strin
 }
 
 // queryPMAnalytics gathers PM extension metrics. Must be called with mu held.
-func queryPMAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *PMAnalytics {
+func queryPMAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID) *PMAnalytics {
 	pa := &PMAnalytics{}
 	rfv, rfvArgs := repoFilter("v", repoURL)
 
@@ -735,7 +737,7 @@ func queryPMAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *PMAnalytics {
 }
 
 // queryReleaseAnalytics gathers release extension metrics. Must be called with mu held.
-func queryReleaseAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *ReleaseAnalytics {
+func queryReleaseAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID) *ReleaseAnalytics {
 	ra := &ReleaseAnalytics{}
 	rfv, rfvArgs := repoFilter("v", repoURL)
 
@@ -800,7 +802,7 @@ func queryReleaseAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *ReleaseAn
 }
 
 // queryReviewAnalytics gathers review extension metrics. Must be called with mu held.
-func queryReviewAnalytics(db *sql.DB, thirtyDaysAgo, repoURL string) *ReviewAnalytics {
+func queryReviewAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID) *ReviewAnalytics {
 	rva := &ReviewAnalytics{}
 	rfv, rfvArgs := repoFilter("v", repoURL)
 

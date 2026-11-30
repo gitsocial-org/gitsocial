@@ -349,9 +349,9 @@ func TestCloseIssue_retractedByAnotherBranchText(t *testing.T) {
 	workdir := initWorkspace(t)
 	repo := gitmsg.ReadWorkspace(workdir).RepoURL
 	const issue = "e1a2c3d4e5f6"
-	processPM(t, repo, issue, 0, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
-	processPM(t, repo, "e2a2c3d4e5f6", 1, "\n\n"+`GitMsg: ext="pm"; type="issue"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)
-	for _, ref := range []string{"#commit:" + issue + "@main", repo + "#commit:" + issue + "@old"} {
+	processPM(t, string(repo), issue, 0, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	processPM(t, string(repo), "e2a2c3d4e5f6", 1, "\n\n"+`GitMsg: ext="pm"; type="issue"; edits="#commit:`+issue+`@gitmsg/pm"; retracted="true"; v="0.1.0"`)
+	for _, ref := range []string{"#commit:" + issue + "@main", string(repo + "#commit:" + issue + "@old")} {
 		res := CloseIssue(gitmsg.ReadWorkspace(workdir), ref)
 		if res.Success || res.Error.Code != "RETRACTED" {
 			t.Errorf("CloseIssue(%s) = %+v, want RETRACTED", ref, res.Error)

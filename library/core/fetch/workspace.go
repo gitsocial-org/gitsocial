@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -21,12 +23,12 @@ const noWalkLimit = 500
 const homeMarker = "home\x00"
 
 // WorkspaceSyncFunc processes pre-fetched workspace commits for one extension, which resolves its own branch.
-type WorkspaceSyncFunc func(ws gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string)
+type WorkspaceSyncFunc func(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string)
 
 // workspaceSyncContext bundles the resolved state of one sync: the gate string, the branches, and the last tips of the stable branches on the fast path.
 type workspaceSyncContext struct {
 	ws            gitmsg.Workspace
-	repoURL       string
+	repoURL       protocol.RepoID
 	defaultBranch string
 	procs         []WorkspaceSyncFunc
 	combinedTip   string
@@ -45,7 +47,7 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 		return nil, err
 	}
 	tipKey := "workspace:" + repoURL
-	persisted, err := cache.GetSyncTip(tipKey)
+	persisted, err := cache.GetSyncTip(string(tipKey))
 	if err == nil && persisted == homeMarker+combinedTip {
 		return nil, nil
 	}
@@ -59,7 +61,7 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 		defaultBranch: "main",
 		procs:         procs,
 		combinedTip:   combinedTip,
-		tipKey:        tipKey,
+		tipKey:        string(tipKey),
 		stable:        stable,
 		code:          code,
 	}

@@ -74,7 +74,7 @@ func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("A post", header, refs)
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: content, Timestamp: time.Now(),
 	}}); err != nil {
@@ -85,7 +85,7 @@ func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
 		t.Fatal("ParseMessage returned nil")
 	}
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var c int
 		err := db.QueryRow(`SELECT COUNT(*) FROM core_commits WHERE hash = ? AND is_virtual = 1`,
@@ -108,7 +108,7 @@ func TestProcessSocialCommit_originalWithLocalRef(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Nice!", header, nil)
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: content, Timestamp: time.Now(),
 	}}); err != nil {
@@ -119,7 +119,7 @@ func TestProcessSocialCommit_originalWithLocalRef(t *testing.T) {
 		t.Fatal("ParseMessage returned nil")
 	}
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT original_repo_url, COALESCE(original_hash, ''), COALESCE(original_branch, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
@@ -146,7 +146,7 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 	}}
 	content := protocol.FormatMessage("Reply", header, nil)
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch,
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
 		Message: content, Timestamp: time.Now(),
 	}}); err != nil {
@@ -157,7 +157,7 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 		t.Fatal("ParseMessage returned nil")
 	}
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processSocialCommit(gc, msg, repoURL, branch)
+	processSocialCommit(gc, msg, protocol.RepoID(repoURL), branch)
 	item, err := cache.QueryLocked(func(db *sql.DB) (SocialItem, error) {
 		var s SocialItem
 		err := db.QueryRow(`SELECT COALESCE(reply_to_repo_url, ''), COALESCE(reply_to_hash, '') FROM social_items WHERE repo_url = ? AND hash = ? AND branch = ?`,
@@ -229,7 +229,7 @@ func TestListReaders_subdirectoryReadsTheRoot(t *testing.T) {
 	_, sub, list := listsFromSubdirectory(t)
 	syncListToCache(sub, list)
 	repos, err := listRepositories(sub)
-	if err != nil || !slices.Equal(repos, []string{"https://github.com/sub/repo"}) {
+	if err != nil || !slices.Equal(repos, []protocol.RepoID{"https://github.com/sub/repo"}) {
 		t.Errorf("listRepositories(sub) = %v, %v, want the list repository", repos, err)
 	}
 	post := protocol.CommitKey{RepoURL: "https://github.com/sub/repo", Hash: "b0b000000001"}
@@ -257,7 +257,7 @@ func insertListThreadCommit(t *testing.T, key protocol.CommitKey, email string, 
 	}
 	item := SocialItem{RepoURL: key.RepoURL, Hash: key.Hash, Branch: itemsTestBranch, Type: "post"}
 	if original != nil {
-		item.Type, item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch = "comment", cache.ToNullString(original.RepoURL), original.Hash, itemsTestBranch
+		item.Type, item.OriginalRepoURL, item.OriginalHash, item.OriginalBranch = "comment", sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: true}, original.Hash, itemsTestBranch
 	}
 	if err := InsertSocialItem(item); err != nil {
 		t.Fatal(err)

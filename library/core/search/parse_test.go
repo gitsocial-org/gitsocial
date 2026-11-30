@@ -194,7 +194,7 @@ func TestParseSearchQuery_unicodeSpaceSplitsTokens(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := parseSearchQuery(tt.input)
-			if got.Repo != tt.wantRepo {
+			if got.Repo != protocol.RepoID(tt.wantRepo) {
 				t.Errorf("parseSearchQuery(%q).Repo = %q, want %q", tt.input, got.Repo, tt.wantRepo)
 			}
 			if got.Terms != tt.wantTerms {
@@ -220,7 +220,7 @@ func seedTextCommit(t *testing.T, repoURL, hash, subject string) {
 	t.Helper()
 	message := protocol.FormatMessage(subject, protocol.Header{Ext: "social", V: "1", Fields: map[string]string{"type": "post"}}, nil)
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: "main",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: "main",
 		AuthorName: "Alice", AuthorEmail: "alice@test.com",
 		Message:   message,
 		Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC),
@@ -235,8 +235,8 @@ func TestSearch_unknownKeySearchesAsText(t *testing.T) {
 	workdir := t.TempDir()
 	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
 	const carriesTokens = "aaaaaaaaaaaa1111"
-	seedTextCommit(t, repoURL, carriesTokens, "Filters state:open and priority:high read as text")
-	seedTextCommit(t, repoURL, "bbbbbbbbbbbb2222", "Nothing to filter here")
+	seedTextCommit(t, string(repoURL), carriesTokens, "Filters state:open and priority:high read as text")
+	seedTextCommit(t, string(repoURL), "bbbbbbbbbbbb2222", "Nothing to filter here")
 
 	for _, query := range []string{"state:open", "priority:high"} {
 		result, err := Search(gitmsg.ReadWorkspace(workdir), Params{Query: query})
@@ -291,10 +291,10 @@ func TestSearch_timelineHasTheForksOfTheValue(t *testing.T) {
 	seedTextCommit(t, other, "cccccccccccc3333", "A needle of another repository")
 	for _, tt := range []struct {
 		name  string
-		forks []string
+		forks []protocol.RepoID
 		want  []string
 	}{
-		{"with a fork", []string{fork}, []string{fork, workspace}},
+		{"with a fork", []protocol.RepoID{fork}, []string{fork, workspace}},
 		{"with no fork", nil, []string{workspace}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -305,7 +305,7 @@ func TestSearch_timelineHasTheForksOfTheValue(t *testing.T) {
 			}
 			var got []string
 			for _, r := range result.Results {
-				got = append(got, r.RepoURL)
+				got = append(got, string(r.RepoURL))
 			}
 			slices.Sort(got)
 			if !slices.Equal(got, tt.want) {

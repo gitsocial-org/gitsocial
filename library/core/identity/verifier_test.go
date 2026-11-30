@@ -163,7 +163,7 @@ func TestHostOf(t *testing.T) {
 		{"not a url", ""},
 	}
 	for _, tt := range tests {
-		if got := hostOf(tt.in); got != tt.want {
+		if got := hostOf(protocol.RepoID(tt.in)); got != tt.want {
 			t.Errorf("hostOf(%q) = %q; want %q", tt.in, got, tt.want)
 		}
 	}

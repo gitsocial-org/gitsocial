@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
@@ -66,7 +68,7 @@ func TestPRsPaging_overRowsNotForTheWorkspace(t *testing.T) {
 		}
 	}
 	for i := 0; i <= tuicore.PageSize; i++ {
-		insert(fmt.Sprintf("a%011d", i), ws+"#branch:main", i)
+		insert(fmt.Sprintf("a%011d", i), string(ws+"#branch:main"), i)
 	}
 	for i := 0; i < 5; i++ {
 		insert(fmt.Sprintf("d%011d", i), "https://forge.example/other/app#branch:main", 1000+i)
@@ -96,7 +98,7 @@ func TestPRsCards_renderRunsNoGit(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
-		State: "open", Base: gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main", Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+		State: "open", Base: string(gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main"), Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
 		t.Fatalf("InsertReviewItem: %v", err)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
@@ -150,7 +152,7 @@ func TestPRsView_valueOfTheLoad(t *testing.T) {
 			t.Fatalf("InsertCommits: %v", err)
 		}
 		if err := review.InsertReviewItem(review.ReviewItem{RepoURL: fork, Hash: hash, Branch: "gitmsg/review", Type: "pull-request",
-			State: "open", Base: base, Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
+			State: "open", Base: string(base), Head: "#branch:feature", HeadTip: "aaaaaaaaaaaa"}); err != nil {
 			t.Fatalf("InsertReviewItem: %v", err)
 		}
 	}
@@ -206,7 +208,7 @@ func TestPRsLoad_seesANewFork(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 	next, ok := view.loadPRs()().(prsLoadedMsg)
-	if !ok || next.err != nil || len(next.prs) != 1 || !slices.Equal(next.ws.Forks, []string{fork}) {
+	if !ok || next.err != nil || len(next.prs) != 1 || !slices.Equal(next.ws.Forks, []protocol.RepoID{fork}) {
 		t.Errorf("load after the fork = %d pull requests, forks %v, error %v; want the pull request of the new fork", len(next.prs), next.ws.Forks, next.err)
 	}
 }

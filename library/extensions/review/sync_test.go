@@ -78,7 +78,7 @@ func insertReviewTestCommit(t *testing.T, repoURL, hash string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     repoURL,
+		RepoURL:     protocol.RepoID(repoURL),
 		Branch:      reviewTestBranch,
 		AuthorName:  "Test User",
 		AuthorEmail: "test@test.com",
@@ -558,7 +558,7 @@ func TestMessageToReviewItem_refKey(t *testing.T) {
 	} {
 		msg := protocol.ParseMessage("Ok\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"" + ref + "\"; v=\"0.1.0\"")
 		item := MessageToReviewItem(msg, row)
-		if got := item.PullRequestRepoURL + " " + item.PullRequestHash + " " + item.PullRequestBranch; got != want {
+		if got := string(item.PullRequestRepoURL) + " " + item.PullRequestHash + " " + item.PullRequestBranch; got != want {
 			t.Errorf("pull-request %q is stored as %q, want %q", ref, got, want)
 		}
 	}

@@ -41,9 +41,9 @@ func getRepositoriesByList(ws gitmsg.Workspace, listID string) Result[[]Reposito
 		id := protocol.ParseRepositoryID(repoRef)
 		url, branch := id.Repository, id.Branch
 		repo := Repository{
-			ID:     url,
+			ID:     string(url),
 			URL:    url,
-			Name:   protocol.GetFullDisplayName(url),
+			Name:   protocol.GetFullDisplayName(string(url)),
 			Branch: branch,
 			Type:   repoTypeOther,
 			Lists:  []string{listID},
@@ -72,13 +72,13 @@ func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
 		for _, repoRef := range list.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
 			url, branch := id.Repository, id.Branch
-			if existing, ok := repoMap[url]; ok {
+			if existing, ok := repoMap[string(url)]; ok {
 				existing.Lists = append(existing.Lists, list.ID)
 			} else {
-				repoMap[url] = &Repository{
-					ID:     url,
+				repoMap[string(url)] = &Repository{
+					ID:     string(url),
 					URL:    url,
-					Name:   protocol.GetFullDisplayName(url),
+					Name:   protocol.GetFullDisplayName(string(url)),
 					Branch: branch,
 					Type:   repoTypeOther,
 					Lists:  []string{list.ID},
@@ -90,11 +90,11 @@ func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
 	cachedRepos, err := cache.GetRepositories()
 	if err == nil {
 		for _, cached := range cachedRepos {
-			if _, ok := repoMap[cached.URL]; !ok {
-				repoMap[cached.URL] = &Repository{
-					ID:     cached.URL,
+			if _, ok := repoMap[string(cached.URL)]; !ok {
+				repoMap[string(cached.URL)] = &Repository{
+					ID:     string(cached.URL),
 					URL:    cached.URL,
-					Name:   protocol.GetFullDisplayName(cached.URL),
+					Name:   protocol.GetFullDisplayName(string(cached.URL)),
 					Branch: cached.Branch,
 					Type:   repoTypeOther,
 					Lists:  []string{},
@@ -122,15 +122,15 @@ func getAllRepositories(ws gitmsg.Workspace) Result[[]Repository] {
 }
 
 // GetRelatedRepositories finds repositories related by shared lists or authors.
-func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]RelatedRepository] {
+func GetRelatedRepositories(ws gitmsg.Workspace, targetURL protocol.RepoID) Result[[]RelatedRepository] {
 	listsResult := GetLists(ws)
 	if !listsResult.Success {
 		return failureWithDetails[[]RelatedRepository](listsResult.Error.Code, listsResult.Error.Message, listsResult.Error.Details)
 	}
 
 	targetLists := make(map[string]bool)
-	repoToLists := make(map[string][]string)
-	repoBranch := make(map[string]string)
+	repoToLists := make(map[protocol.RepoID][]string)
+	repoBranch := make(map[protocol.RepoID]string)
 	for _, list := range listsResult.Data {
 		for _, repoRef := range list.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
@@ -161,7 +161,7 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]Rela
 	}
 
 	targetAuthors := make(map[string]bool)
-	repoToAuthors := make(map[string][]string)
+	repoToAuthors := make(map[protocol.RepoID][]string)
 	for _, item := range items {
 		if !slices.Contains(repoToAuthors[item.RepoURL], item.AuthorEmail) {
 			repoToAuthors[item.RepoURL] = append(repoToAuthors[item.RepoURL], item.AuthorEmail)
@@ -171,7 +171,7 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]Rela
 		}
 	}
 
-	relatedMap := make(map[string]*RelatedRepository)
+	relatedMap := make(map[protocol.RepoID]*RelatedRepository)
 	for url, lists := range repoToLists {
 		if url == targetURL {
 			continue
@@ -185,9 +185,9 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]Rela
 		if len(sharedLists) > 0 {
 			relatedMap[url] = &RelatedRepository{
 				Repository: Repository{
-					ID:     url,
+					ID:     string(url),
 					URL:    url,
-					Name:   protocol.GetFullDisplayName(url),
+					Name:   protocol.GetFullDisplayName(string(url)),
 					Branch: repoBranch[url],
 					Type:   repoTypeOther,
 				},
@@ -214,9 +214,9 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL string) Result[[]Rela
 			} else {
 				relatedMap[url] = &RelatedRepository{
 					Repository: Repository{
-						ID:     url,
+						ID:     string(url),
 						URL:    url,
-						Name:   protocol.GetFullDisplayName(url),
+						Name:   protocol.GetFullDisplayName(string(url)),
 						Branch: repoBranch[url],
 						Type:   repoTypeOther,
 					},

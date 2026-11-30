@@ -20,10 +20,10 @@ func TestInsertFollower(t *testing.T) {
 func TestGetFollowers(t *testing.T) {
 	setupTestDB(t)
 	workspace := "https://github.com/bob/repo"
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now().Add(-1*time.Hour))
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now().Add(-1*time.Hour))
+	insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
 
-	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: workspace})
+	followers, err := GetFollowers(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)})
 	if err != nil {
 		t.Fatalf("GetFollowers() error = %v", err)
 	}
@@ -35,10 +35,10 @@ func TestGetFollowers(t *testing.T) {
 func TestGetFollowerSet(t *testing.T) {
 	setupTestDB(t)
 	workspace := "https://github.com/bob/repo"
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now())
-	insertFollower(gitmsg.Workspace{RepoURL: workspace}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)}, protocol.CommitKey{RepoURL: "https://github.com/alice/repo", Hash: "aaa111222333"}, "list1", time.Now())
+	insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)}, protocol.CommitKey{RepoURL: "https://github.com/charlie/repo", Hash: "bbb111222333"}, "list1", time.Now())
 
-	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: workspace})
+	set, err := GetFollowerSet(gitmsg.Workspace{RepoURL: protocol.RepoID(workspace)})
 	if err != nil {
 		t.Fatalf("GetFollowerSet() error = %v", err)
 	}

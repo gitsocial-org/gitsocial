@@ -13,7 +13,7 @@ import (
 
 type Commit struct {
 	Hash        string
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Branch      string
 	AuthorName  string
 	AuthorEmail string
@@ -27,7 +27,7 @@ type Commit struct {
 // created from a GitMsg-Ref trailer on a GitMsg-typed message (see GITMSG.md
 // §1.3). All fields come from the snapshot itself.
 type VirtualCommit struct {
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Hash        string
 	Branch      string
 	AuthorName  string
@@ -179,7 +179,7 @@ func insertCommitsTxn(commits []Commit) error {
 	var inserted []protocol.CommitKey
 
 	for _, c := range commits {
-		repoURL := protocol.NormalizeURL(c.RepoURL)
+		repoURL := c.RepoURL
 
 		// Extract edits, retracted, origin-time, origin-author, and labels fields from GitMsg header
 		var edits *string
@@ -356,8 +356,7 @@ func CountCommitsByBranch() (map[string]int, error) {
 // MarkCommitsStale marks cached commits as stale if they no longer exist in the live branch.
 // Commits present in liveHashes but marked stale are un-staled (e.g., undo of rebase).
 // Returns the count of newly stale commits.
-func MarkCommitsStale(repoURL, branch string, liveHashes map[string]bool) (int, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
+func MarkCommitsStale(repoURL protocol.RepoID, branch string, liveHashes map[string]bool) (int, error) {
 	return QueryLocked(func(db *sql.DB) (int, error) {
 		rows, err := db.Query(
 			`SELECT hash, stale_since FROM core_commits WHERE repo_url = ? AND branch = ? AND is_virtual = 0`,
@@ -415,8 +414,7 @@ type Contributor struct {
 // MAX()/MIN(), the bare column comes from the row that produced the max/min.
 // This avoids the self-join the previous implementation needed and runs in
 // hundreds of milliseconds (vs ~30s) on a 1.4M-row commits table.
-func GetContributors(repoURL string) ([]Contributor, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
+func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
 	return QueryLocked(func(db *sql.DB) ([]Contributor, error) {
 		rows, err := db.Query(`
 			SELECT author_name, author_email, MAX(timestamp) AS latest
@@ -473,7 +471,7 @@ func GetAllContributors() ([]Contributor, error) {
 const hashFilterBatchSize = 5000
 
 // FilterUnfetchedCommitsByRepo returns the hashes with no fetched row under any branch of the repository; a virtual row does not count.
-func FilterUnfetchedCommitsByRepo(repoURL string, hashes []string) ([]string, error) {
+func FilterUnfetchedCommitsByRepo(repoURL protocol.RepoID, hashes []string) ([]string, error) {
 	if len(hashes) == 0 {
 		return nil, nil
 	}
@@ -481,7 +479,6 @@ func FilterUnfetchedCommitsByRepo(repoURL string, hashes []string) ([]string, er
 	if db == nil {
 		return nil, ErrNotOpen
 	}
-	normURL := protocol.NormalizeURL(repoURL)
 	fetched := make(map[string]bool, len(hashes))
 	for start := 0; start < len(hashes); start += hashFilterBatchSize {
 		end := start + hashFilterBatchSize
@@ -493,7 +490,7 @@ func FilterUnfetchedCommitsByRepo(repoURL string, hashes []string) ([]string, er
 		placeholders = placeholders[:len(placeholders)-1]
 		query := `SELECT hash FROM core_commits WHERE repo_url = ? AND is_virtual = 0 AND hash IN (` + placeholders + `)`
 		args := make([]interface{}, 0, len(batch)+1)
-		args = append(args, normURL)
+		args = append(args, repoURL)
 		for _, h := range batch {
 			args = append(args, h)
 		}
@@ -525,8 +522,7 @@ func FilterUnfetchedCommitsByRepo(repoURL string, hashes []string) ([]string, er
 }
 
 // MarkCommitsStaleByRepo marks cached commits as stale across all branches of a repo.
-func MarkCommitsStaleByRepo(repoURL string, liveHashes map[string]bool) (int, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
+func MarkCommitsStaleByRepo(repoURL protocol.RepoID, liveHashes map[string]bool) (int, error) {
 	return QueryLocked(func(db *sql.DB) (int, error) {
 		rows, err := db.Query(
 			`SELECT hash, branch, stale_since FROM core_commits WHERE repo_url = ? AND is_virtual = 0`,
@@ -572,8 +568,7 @@ func MarkCommitsStaleByRepo(repoURL string, liveHashes map[string]bool) (int, er
 }
 
 // MarkCommitsStaleByHome marks each row stale whose branch is not the home of its commit, and live again when it is; the rows of the settled branches are not read.
-func MarkCommitsStaleByHome(repoURL string, homes map[string]string, settled []string) (int, error) {
-	repoURL = protocol.NormalizeURL(repoURL)
+func MarkCommitsStaleByHome(repoURL protocol.RepoID, homes map[string]string, settled []string) (int, error) {
 	return QueryLocked(func(db *sql.DB) (int, error) {
 		branches, err := unsettledBranches(db, repoURL, settled)
 		if err != nil || len(branches) == 0 {
@@ -628,7 +623,7 @@ func MarkCommitsStaleByHome(repoURL string, homes map[string]string, settled []s
 }
 
 // unsettledBranches returns the branches the repository has rows under, less the settled ones, from a skip-ahead scan of the branch index.
-func unsettledBranches(db *sql.DB, repoURL string, settled []string) ([]string, error) {
+func unsettledBranches(db *sql.DB, repoURL protocol.RepoID, settled []string) ([]string, error) {
 	skip := make(map[string]bool, len(settled))
 	for _, branch := range settled {
 		skip[branch] = true
@@ -652,8 +647,7 @@ func unsettledBranches(db *sql.DB, repoURL string, settled []string) ([]string, 
 }
 
 // ResetRepositoryData deletes the commits and extension rows of a repository when a memo session is collected; the repository itself and its list memberships stay.
-func ResetRepositoryData(repoURL string) error {
-	repoURL = protocol.NormalizeURL(repoURL)
+func ResetRepositoryData(repoURL protocol.RepoID) error {
 	return ExecLocked(func(db *sql.DB) error {
 		tx, err := db.Begin()
 		if err != nil {
@@ -689,7 +683,7 @@ func EscapeLike(s string) string {
 type ExtensionHit struct {
 	Extension string // "review", "pm", "release", "social", "memo"
 	Type      string // extension-specific type (e.g. "pull-request", "issue", "post")
-	RepoURL   string
+	RepoURL   protocol.RepoID
 	Hash      string
 	Branch    string
 }
@@ -742,7 +736,7 @@ func DetectExtension(key protocol.CommitKey) ([]ExtensionHit, error) {
 }
 
 // AnyItemCandidates returns the items of each extension whose hash starts with prefix, in repo or in each repository for "", as ItemCandidates gives them, for a reader of an item of any extension.
-func AnyItemCandidates(repo, prefix string) (live, stale []protocol.CommitKey, err error) {
+func AnyItemCandidates(repo protocol.RepoID, prefix string) (live, stale []protocol.CommitKey, err error) {
 	for _, view := range []string{"review_items_resolved", "pm_items_resolved", "release_items_resolved", "social_items_resolved", "memo_items_resolved"} {
 		l, s, err := ItemCandidates(view, "", nil, repo, prefix)
 		if err != nil {
@@ -755,7 +749,7 @@ func AnyItemCandidates(repo, prefix string) (live, stale []protocol.CommitKey, e
 
 // GetCommit returns a cached commit by its repository and hash or hash prefix, the live row first, then a virtual row, then a stale row.
 func GetCommit(key protocol.CommitKey) (Commit, error) {
-	repoURL := protocol.NormalizeURL(key.RepoURL)
+	repoURL := key.RepoURL
 	if !isHexString(key.Hash) {
 		return Commit{}, fmt.Errorf("get commit: invalid hash prefix")
 	}
@@ -800,7 +794,7 @@ func LiveRow(key protocol.CommitKey) (RowKey, bool, error) {
 }
 
 // FilterUnfetchedCommits returns the hashes with no fetched row under the branch; a virtual row does not count, so the fetch takes it over.
-func FilterUnfetchedCommits(repoURL, branch string, hashes []string) ([]string, error) {
+func FilterUnfetchedCommits(repoURL protocol.RepoID, branch string, hashes []string) ([]string, error) {
 	if len(hashes) == 0 {
 		return nil, nil
 	}
@@ -809,7 +803,6 @@ func FilterUnfetchedCommits(repoURL, branch string, hashes []string) ([]string, 
 	if db == nil {
 		return nil, ErrNotOpen
 	}
-	normURL := protocol.NormalizeURL(repoURL)
 	fetched := make(map[string]bool, len(hashes))
 	for start := 0; start < len(hashes); start += hashFilterBatchSize {
 		end := start + hashFilterBatchSize
@@ -821,7 +814,7 @@ func FilterUnfetchedCommits(repoURL, branch string, hashes []string) ([]string, 
 		placeholders = placeholders[:len(placeholders)-1]
 		query := `SELECT hash FROM core_commits WHERE repo_url = ? AND branch = ? AND is_virtual = 0 AND hash IN (` + placeholders + `)`
 		args := make([]interface{}, 0, len(batch)+2)
-		args = append(args, normURL, branch)
+		args = append(args, repoURL, branch)
 		for _, h := range batch {
 			args = append(args, h)
 		}

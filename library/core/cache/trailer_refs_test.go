@@ -14,9 +14,9 @@ func TestGetTrailerRefsTo_excludesStaleSource(t *testing.T) {
 	repoURL := "https://github.com/user/repo"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "111111111111", RepoURL: repoURL, Branch: "gitmsg/pm", Message: "an issue", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "feature/x", Message: "fix", Timestamp: now},
-		{Hash: "aaa111111111", RepoURL: repoURL, Branch: "main", Message: "fix", Timestamp: now},
+		{Hash: "111111111111", RepoURL: protocol.RepoID(repoURL), Branch: "gitmsg/pm", Message: "an issue", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", Message: "fix", Timestamp: now},
+		{Hash: "aaa111111111", RepoURL: protocol.RepoID(repoURL), Branch: "main", Message: "fix", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
@@ -31,10 +31,10 @@ func TestGetTrailerRefsTo_excludesStaleSource(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert trailer refs: %v", err)
 	}
-	if _, err := MarkCommitsStaleByHome(repoURL, map[string]string{"aaa111111111": "main", "111111111111": "gitmsg/pm"}, nil); err != nil {
+	if _, err := MarkCommitsStaleByHome(protocol.RepoID(repoURL), map[string]string{"aaa111111111": "main", "111111111111": "gitmsg/pm"}, nil); err != nil {
 		t.Fatalf("MarkCommitsStaleByHome() error = %v", err)
 	}
-	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: "111111111111"})
+	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: "111111111111"})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}
@@ -49,8 +49,8 @@ func TestGetTrailerRefsTo_branchlessTrailer(t *testing.T) {
 	repoURL := "https://github.com/user/branchless"
 	now := time.Now()
 	if err := InsertCommits([]Commit{
-		{Hash: "222222222222", RepoURL: repoURL, Branch: "gitmsg/pm", Message: "an issue", Timestamp: now},
-		{Hash: "bbb222222222", RepoURL: repoURL, Branch: "feature/x", Message: "fix", Timestamp: now},
+		{Hash: "222222222222", RepoURL: protocol.RepoID(repoURL), Branch: "gitmsg/pm", Message: "an issue", Timestamp: now},
+		{Hash: "bbb222222222", RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", Message: "fix", Timestamp: now},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
@@ -61,7 +61,7 @@ func TestGetTrailerRefsTo_branchlessTrailer(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert trailer ref: %v", err)
 	}
-	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: repoURL, Hash: "222222222222"})
+	refs, err := GetTrailerRefsTo(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: "222222222222"})
 	if err != nil {
 		t.Fatalf("GetTrailerRefsTo() error = %v", err)
 	}

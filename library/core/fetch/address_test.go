@@ -46,7 +46,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 	repoDir, _ := initTestRepo(t, 2)
 	address := pushToNamedBare(t, repoDir, "followed.git.git")
 	identity := protocol.NormalizeURL(address)
-	if identity == address {
+	if identity == protocol.RepoID(address) {
 		t.Fatalf("identity %q should differ from the address %q", identity, address)
 	}
 
@@ -98,7 +98,7 @@ func TestFetchAll_followsByAddress(t *testing.T) {
 	FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{}, []RepoInfo{
 		{URL: identity, Address: protocol.Address(identity), Branch: "main", ListID: "address-list"},
 	}, nil, nil)
-	if got := upstreamURL(t, storageDir); got != identity {
+	if got := upstreamURL(t, storageDir); protocol.RepoID(got) != identity {
 		t.Errorf("remote.upstream.url after a member fetch at %q = %q, want that address", identity, got)
 	}
 }
@@ -132,13 +132,13 @@ func TestFetchForks_byAddress(t *testing.T) {
 	wsDir, _ := initTestRepo(t, 1)
 	cacheDir := t.TempDir()
 	// Registered under the identity first, the fork remote is created at a URL that serves nothing.
-	if err := gitmsg.AddFork(wsDir, identity); err != nil {
+	if err := gitmsg.AddFork(wsDir, string(identity)); err != nil {
 		t.Fatalf("AddFork() by identity error = %v", err)
 	}
 	if stats := FetchForks(gitmsg.ReadWorkspace(wsDir), cacheDir, nil, nil); len(stats.Errors) == 0 {
 		t.Fatalf("FetchForks() by identity succeeded, want the fetch to fail at %q", identity)
 	}
-	if err := gitmsg.RemoveFork(wsDir, identity); err != nil {
+	if err := gitmsg.RemoveFork(wsDir, string(identity)); err != nil {
 		t.Fatalf("RemoveFork() error = %v", err)
 	}
 	if err := gitmsg.AddFork(wsDir, address); err != nil {
@@ -188,7 +188,7 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 
 	notRegistered, _ := initTestRepo(t, 1)
 	ws := gitmsg.ReadWorkspace(notRegistered)
-	ws.Forks, ws.ForkAddresses = []string{identity}, map[string]protocol.Address{identity: protocol.Address(address)}
+	ws.Forks, ws.ForkAddresses = []protocol.RepoID{identity}, map[protocol.RepoID]protocol.Address{identity: protocol.Address(address)}
 	stats := FetchForks(ws, t.TempDir(), nil, nil)
 	if len(stats.Errors) > 0 || stats.Items < 1 {
 		t.Errorf("FetchForks() of a value with the fork = %+v, want its items from the address", stats)
@@ -226,7 +226,7 @@ func TestFetchRepository_keysByIdentity(t *testing.T) {
 		git.ExecGit(repoDir, []string{"branch", "gitmsg/social/posts"})
 		address := pushToNamedBare(t, repoDir, name)
 		identity := protocol.NormalizeURL(address)
-		if identity == address {
+		if identity == protocol.RepoID(address) {
 			t.Fatalf("identity %q should differ from the address %q", identity, address)
 		}
 		cacheDir := t.TempDir()
@@ -236,11 +236,11 @@ func TestFetchRepository_keysByIdentity(t *testing.T) {
 		if _, err := os.Stat(storage.GetStorageDir(cacheDir, identity)); err != nil {
 			t.Errorf("%s: storage of the identity: %v", name, err)
 		}
-		if _, err := os.Stat(storage.GetStorageDir(cacheDir, address)); err == nil {
+		if _, err := os.Stat(storage.GetStorageDir(cacheDir, protocol.RepoID(address))); err == nil {
 			t.Errorf("%s: a storage directory is keyed by the address, want the identity only", name)
 		}
 		for _, query := range []string{"SELECT COUNT(*) FROM core_repositories WHERE url = ?", "SELECT COUNT(*) FROM core_fetch_ranges WHERE repo_url = ?"} {
-			for key, want := range map[string]bool{identity: true, address: false} {
+			for key, want := range map[string]bool{string(identity): true, address: false} {
 				count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
 					var c int
 					err := db.QueryRow(query, key).Scan(&c)
@@ -269,13 +269,13 @@ func TestFetchAll_entryWithNoAddress(t *testing.T) {
 	present := pushToBare(t, presentDir, false)
 	wsDir, _ := initTestRepo(t, 1)
 	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), t.TempDir(), &Options{}, []RepoInfo{
-		{URL: missing, Branch: "main", ListID: "address-list"},
-		{URL: present, Address: protocol.Address(present), Branch: "main", ListID: "address-list"},
+		{URL: protocol.RepoID(missing), Branch: "main", ListID: "address-list"},
+		{URL: protocol.RepoID(present), Address: protocol.Address(present), Branch: "main", ListID: "address-list"},
 	}, nil, nil)
 	if !res.Success {
 		t.Fatalf("FetchAll() failed: %v", res.Error)
 	}
-	if len(res.Data.Errors) != 1 || res.Data.Errors[0].Repository != missing || !strings.Contains(res.Data.Errors[0].Error, "no address") {
+	if len(res.Data.Errors) != 1 || res.Data.Errors[0].Repository != protocol.RepoID(missing) || !strings.Contains(res.Data.Errors[0].Error, "no address") {
 		t.Errorf("FetchAll() errors = %+v, want one no address error for %s", res.Data.Errors, missing)
 	}
 	if res.Data.Items < 2 {

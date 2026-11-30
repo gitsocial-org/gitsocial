@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -70,7 +72,7 @@ func TestCodeEnterOpensEntry(t *testing.T) {
 		}
 		return msg
 	}
-	if m := nav(1); m.Action != tuicore.NavPush || m.Location.Param("path") != "src/lib" || m.Location.Param("branch") != "main" || m.Location.Param("url") != view.url {
+	if m := nav(1); m.Action != tuicore.NavPush || m.Location.Param("path") != "src/lib" || m.Location.Param("branch") != "main" || protocol.RepoID(m.Location.Param("url")) != view.url {
 		t.Errorf("row 1 = %+v, want a push of src/lib on main", m.Location)
 	}
 	if m := nav(2); m.Location.Param("path") != "src/main.go" {

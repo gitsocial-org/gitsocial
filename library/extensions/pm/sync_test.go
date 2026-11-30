@@ -84,7 +84,7 @@ func TestProcessPMCommit_basicIssue(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.Type != "issue" {
@@ -105,7 +105,7 @@ func TestProcessPMCommit_defaultState(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.State != "open" {
@@ -123,7 +123,7 @@ func TestProcessPMCommit_withLabelsAssignees(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.Labels != "priority/high,kind/bug" {
@@ -144,7 +144,7 @@ func TestProcessPMCommit_withMilestoneRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.MilestoneHash != "bbb444555666" {
@@ -162,7 +162,7 @@ func TestProcessPMCommit_withSprintRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.SprintHash != "ddd444555666" {
@@ -180,7 +180,7 @@ func TestProcessPMCommit_withParentRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.ParentHash != "fff444555666" {
@@ -198,7 +198,7 @@ func TestProcessPMCommit_withRootRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.RootHash != "aac444555666" {
@@ -217,14 +217,14 @@ func TestProcessPMCommit_withEditsRef(t *testing.T) {
 	insertTestCommit(t, canonicalHash, canonContent)
 	msg := protocol.ParseMessage(canonContent)
 	gc := git.Commit{Hash: canonicalHash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	// Insert edit commit
 	editContent := "Updated issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="closed"; edits="#commit:ca0011223344@gitmsg/pm"; v="0.1.0"`
 	insertTestCommit(t, editHash, editContent)
 	editMsg := protocol.ParseMessage(editContent)
 	editGc := git.Commit{Hash: editHash, Timestamp: time.Now()}
-	processPMCommit(editGc, editMsg, repoURL, branch)
+	processPMCommit(editGc, editMsg, protocol.RepoID(repoURL), branch)
 
 	// Verify version row was created
 	count, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
@@ -251,7 +251,7 @@ func TestProcessPMCommit_withFullURLMilestoneRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.MilestoneHash != "bbb444555666" {
@@ -272,7 +272,7 @@ func TestProcessPMCommit_withFullURLSprintRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.SprintHash != "aaa444555666" {
@@ -293,7 +293,7 @@ func TestProcessPMCommit_withFullURLParentRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.ParentHash != "ccc444555666" {
@@ -314,7 +314,7 @@ func TestProcessPMCommit_withFullURLRootRef(t *testing.T) {
 
 	msg := protocol.ParseMessage(content)
 	gc := git.Commit{Hash: hash, Timestamp: time.Now()}
-	processPMCommit(gc, msg, repoURL, branch)
+	processPMCommit(gc, msg, protocol.RepoID(repoURL), branch)
 
 	item := queryPMItem(t, hash)
 	if item.RootHash != "ddd444555666" {
@@ -337,20 +337,20 @@ func TestProcessPMCommit_withEditsFullURLRef(t *testing.T) {
 	// Insert canonical commit at the coordinates the full URL ref points to
 	canonContent := "Original\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: canonHash, RepoURL: otherRepo, Branch: otherBranch,
+		Hash: canonHash, RepoURL: protocol.RepoID(otherRepo), Branch: otherBranch,
 		AuthorName: "Test", AuthorEmail: "t@t.com", Message: canonContent,
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	msg := protocol.ParseMessage(canonContent)
-	processPMCommit(git.Commit{Hash: canonHash, Timestamp: time.Now()}, msg, otherRepo, otherBranch)
+	processPMCommit(git.Commit{Hash: canonHash, Timestamp: time.Now()}, msg, protocol.RepoID(otherRepo), otherBranch)
 
 	// Insert edit commit on the local repo, referencing canonical via full URL
 	editContent := "Updated\n\n" + `GitMsg: ext="pm"; type="issue"; state="closed"; edits="https://github.com/other/repo#commit:ca1122334455@gitmsg/custom"; v="0.1.0"`
 	insertTestCommit(t, editHash, editContent)
 	editMsg := protocol.ParseMessage(editContent)
-	processPMCommit(git.Commit{Hash: editHash, Timestamp: time.Now()}, editMsg, repoURL, branch)
+	processPMCommit(git.Commit{Hash: editHash, Timestamp: time.Now()}, editMsg, protocol.RepoID(repoURL), branch)
 
 	// Verify version row exists with correct canonical coordinates
 	count, _ := cache.QueryLocked(func(db *sql.DB) (int, error) {

@@ -18,13 +18,13 @@ import (
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits and the workspace lists.
-func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL, defaultBranch string) {
+func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
 	processWorkspaceBatch(commits, repoURL, defaultBranch)
 	syncListsToCache(ws)
 }
 
 // processWorkspaceBatch ingests pre-fetched workspace commits as social items.
-func processWorkspaceBatch(commits []git.Commit, repoURL, defaultBranch string) {
+func processWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
 	var socialItems []SocialItem
 	var virtualItems []SocialItem
 	for _, gc := range commits {
@@ -66,7 +66,7 @@ func syncListsToCache(ws gitmsg.Workspace) {
 }
 
 // buildSocialItem constructs a SocialItem from a parsed commit and message.
-func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch string) SocialItem {
+func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) SocialItem {
 	original := parseSocialRefField(msg.Header.Fields["original"], repoURL, branch)
 	replyTo := parseSocialRefField(msg.Header.Fields["reply-to"], repoURL, branch)
 	return SocialItem{
@@ -74,7 +74,7 @@ func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 		Hash:            gc.Hash,
 		Branch:          branch,
 		Type:            string(getPostType(msg)),
-		OriginalRepoURL: cache.ToNullString(original.RepoURL),
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
 		OriginalHash:    original.Hash,
 		OriginalBranch:  original.Branch,
 		ReplyToRepoURL:  replyTo.RepoURL,
@@ -84,7 +84,7 @@ func buildSocialItem(gc git.Commit, msg *protocol.Message, repoURL, branch strin
 }
 
 // upgradeVirtualItem drops the virtual rows of a fetched commit under other branches; InsertCommits has taken over the row under its own branch.
-func upgradeVirtualItem(gc git.Commit, repoURL, branch string) {
+func upgradeVirtualItem(gc git.Commit, repoURL protocol.RepoID, branch string) {
 	if err := cache.ExecLocked(func(db *sql.DB) error {
 		return dropOtherVirtualRows(db, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash}, Branch: branch})
 	}); err != nil {
@@ -123,11 +123,11 @@ func GetPosts(ws gitmsg.Workspace, scope string, opts *GetPostsOptions) Result[[
 	case scope == "timeline":
 		result = getTimelinePosts(ws, opts)
 	case strings.HasPrefix(scope, "repository:"):
-		repoURL, branch, _ := strings.Cut(strings.TrimPrefix(scope, "repository:"), "@")
-		if repoURL == "my" || repoURL == "workspace" {
+		typed, branch, _ := strings.Cut(strings.TrimPrefix(scope, "repository:"), "@")
+		if typed == "my" || typed == "workspace" {
 			result = getWorkspacePosts(ws, branch, opts)
 		} else {
-			result = getRepositoryPosts(ws, repoURL, branch, opts)
+			result = getRepositoryPosts(ws, protocol.NormalizeURL(typed), branch, opts)
 		}
 	case strings.HasPrefix(scope, "list:"):
 		listID := strings.TrimPrefix(scope, "list:")
@@ -292,7 +292,7 @@ func CountTimeline(ws gitmsg.Workspace) int {
 }
 
 // CountRepository returns the total number of posts for a repository scope; an empty branch counts every branch.
-func CountRepository(ws gitmsg.Workspace, repoURL, branch string, isWorkspace bool) int {
+func CountRepository(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, isWorkspace bool) int {
 	if isWorkspace {
 		repoURL = ws.RepoURL
 	}
@@ -317,7 +317,7 @@ func getWorkspacePosts(ws gitmsg.Workspace, branch string, opts *GetPostsOptions
 		Cursor:           opts.Cursor,
 		Since:            opts.Since,
 		Until:            opts.Until,
-		ForFollowerCheck: ws.RepoURL,
+		ForFollowerCheck: string(ws.RepoURL),
 	})
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)
@@ -335,7 +335,7 @@ func getWorkspacePosts(ws gitmsg.Workspace, branch string, opts *GetPostsOptions
 }
 
 // getRepositoryPosts retrieves posts from a specific external repository.
-func getRepositoryPosts(ws gitmsg.Workspace, repoURL, branch string, opts *GetPostsOptions) Result[[]Post] {
+func getRepositoryPosts(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, opts *GetPostsOptions) Result[[]Post] {
 	items, err := getSocialItems(socialQuery{
 		RepoURL:          repoURL,
 		Branch:           branch,
@@ -343,7 +343,7 @@ func getRepositoryPosts(ws gitmsg.Workspace, repoURL, branch string, opts *GetPo
 		Cursor:           opts.Cursor,
 		Since:            opts.Since,
 		Until:            opts.Until,
-		ForFollowerCheck: ws.RepoURL,
+		ForFollowerCheck: string(ws.RepoURL),
 	})
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)
@@ -509,7 +509,7 @@ func annotateVerified(posts []Post) {
 
 // batchVerify runs one IsVerifiedCommitBatch per repository and email group that key names.
 func batchVerify(posts []Post, key func(*Post) (protocol.CommitKey, string)) []bool {
-	groups := make(map[string]map[string][]int)
+	groups := make(map[protocol.RepoID]map[string][]int)
 	hashes := make([]string, len(posts))
 	for i := range posts {
 		commit, email := key(&posts[i])

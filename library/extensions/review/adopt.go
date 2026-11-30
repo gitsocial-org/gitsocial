@@ -46,7 +46,7 @@ func adoptedPRCopy(ws gitmsg.Workspace, original protocol.CommitKey) *ReviewItem
 
 // adoptedPRKey names an adopted original by repository identity and short hash.
 func adoptedPRKey(original protocol.CommitKey) protocol.CommitKey {
-	return protocol.CommitKey{RepoURL: protocol.NormalizeURL(original.RepoURL), Hash: original.Hash[:min(len(original.Hash), 12)]}
+	return protocol.CommitKey{RepoURL: original.RepoURL, Hash: original.Hash[:min(len(original.Hash), 12)]}
 }
 
 // throughAdoptedCopy resolves a fork pull request the workspace has adopted to its copy, which carries the state a writer checks.

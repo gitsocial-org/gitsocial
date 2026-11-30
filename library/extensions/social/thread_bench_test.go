@@ -38,9 +38,9 @@ var benchThreadSizes = []int{0, 2, 5, 11, 23, 47}
 
 // benchNode is one seeded commit: a root post, or a reply naming its thread root and its parent.
 type benchNode struct {
-	repoURL     string
+	repoURL     protocol.RepoID
 	hash        string
-	rootRepoURL string
+	rootRepoURL protocol.RepoID
 	rootHash    string
 	parentHash  string
 }
@@ -53,8 +53,8 @@ func benchForest() (nodes []benchNode, wideRoot, deepLeaf benchNode) {
 		next++
 		return fmt.Sprintf("%012x", next)
 	}
-	repoURL := func(i int) string {
-		return fmt.Sprintf("https://example.test/bench/repo%d", i%benchRepoCount)
+	repoURL := func(i int) protocol.RepoID {
+		return protocol.RepoID(fmt.Sprintf("https://example.test/bench/repo%d", i%benchRepoCount))
 	}
 
 	nodes, wideRoot, _ = benchThread(nodes, repoURL(0), benchWideReplies, benchWideReplies, nextHash)
@@ -68,7 +68,7 @@ func benchForest() (nodes []benchNode, wideRoot, deepLeaf benchNode) {
 }
 
 // benchThread appends one root post and size replies, fanout replies per parent, and returns the root and the last reply.
-func benchThread(nodes []benchNode, repoURL string, size, fanout int, nextHash func() string) ([]benchNode, benchNode, benchNode) {
+func benchThread(nodes []benchNode, repoURL protocol.RepoID, size, fanout int, nextHash func() string) ([]benchNode, benchNode, benchNode) {
 	root := benchNode{repoURL: repoURL, hash: nextHash()}
 	root.rootRepoURL, root.rootHash = repoURL, root.hash
 	nodes = append(nodes, root)
@@ -109,7 +109,7 @@ func benchItem(n benchNode) SocialItem {
 		return item
 	}
 	item.Type = "comment"
-	item.OriginalRepoURL = cache.ToNullString(n.rootRepoURL)
+	item.OriginalRepoURL = sql.Null[protocol.RepoID]{V: n.rootRepoURL, Valid: true}
 	item.OriginalHash = n.rootHash
 	item.OriginalBranch = benchBranch
 	item.ReplyToRepoURL = n.repoURL

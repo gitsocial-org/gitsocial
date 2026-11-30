@@ -20,7 +20,7 @@ type FetchOptions struct {
 	ListID           string
 	Parallel         int
 	FetchAllBranches bool
-	OnProgress       func(repoURL string, processed, total int)
+	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 }
 
 // Fetch runs the one sequence: subscribed repositories, registered forks, the workspace, then the memo tiers; it returns the workspace value after the state refs, with which the caller delivers the new events.
@@ -119,7 +119,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (gitmsg.Works
 	withSyncs.WorkspaceSyncs = workspaceSyncs()
 	ws, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	recountSocialInteractions()
-	return ws, originURL, stats
+	return ws, string(originURL), stats
 }
 
 // BackfillWorkspaceIdentity extracts signer keys for the workspace and verifies their bindings.
@@ -170,8 +170,8 @@ func backfillSpecs() []fetch.ExtBackfillSpec {
 
 // backfillRepos returns the workspace URL plus every registered fork URL, the
 // set whose cached commits may carry an orphaned extension row.
-func backfillRepos(ws gitmsg.Workspace) []string {
-	repos := make([]string, 0, 8)
+func backfillRepos(ws gitmsg.Workspace) []protocol.RepoID {
+	repos := make([]protocol.RepoID, 0, 8)
 	if ws.RepoURL != "" {
 		repos = append(repos, ws.RepoURL)
 	}

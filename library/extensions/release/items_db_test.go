@@ -17,7 +17,7 @@ func insertReleaseTestCommit(t *testing.T, repoURL, hash string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
-		RepoURL:     repoURL,
+		RepoURL:     protocol.RepoID(repoURL),
 		Branch:      releaseTestBranch,
 		AuthorName:  "Test User",
 		AuthorEmail: "test@test.com",
@@ -36,7 +36,7 @@ func TestInsertReleaseItem(t *testing.T) {
 	insertReleaseTestCommit(t, repoURL, hash)
 
 	err := InsertReleaseItem(ReleaseItem{
-		RepoURL:    repoURL,
+		RepoURL:    protocol.RepoID(repoURL),
 		Hash:       hash,
 		Branch:     branch,
 		Tag:        "v1.0.0",
@@ -56,7 +56,7 @@ func TestInsertReleaseItem_upsert(t *testing.T) {
 	insertReleaseTestCommit(t, repoURL, hash)
 
 	item := ReleaseItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  branch,
 		Tag:     "v1.0.0",
@@ -86,10 +86,10 @@ func TestGetReleaseItems_filterByRepo(t *testing.T) {
 	repo2 := "https://github.com/user/repo2"
 	insertReleaseTestCommit(t, repo1, "r1hash123456")
 	insertReleaseTestCommit(t, repo2, "r2hash123456")
-	InsertReleaseItem(ReleaseItem{RepoURL: repo1, Hash: "r1hash123456", Branch: branch, Tag: "v1.0", Version: "1.0"})
-	InsertReleaseItem(ReleaseItem{RepoURL: repo2, Hash: "r2hash123456", Branch: branch, Tag: "v2.0", Version: "2.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repo1), Hash: "r1hash123456", Branch: branch, Tag: "v1.0", Version: "1.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repo2), Hash: "r2hash123456", Branch: branch, Tag: "v2.0", Version: "2.0"})
 
-	items, err := GetReleaseItems(repo1, "", "", 0)
+	items, err := GetReleaseItems(protocol.RepoID(repo1), "", "", 0)
 	if err != nil {
 		t.Fatalf("GetReleaseItems() error = %v", err)
 	}
@@ -105,10 +105,10 @@ func TestGetReleaseItems_limit(t *testing.T) {
 	hashes := []string{"lim1_1234567", "lim2_1234567", "lim3_1234567"}
 	for _, hash := range hashes {
 		insertReleaseTestCommit(t, repoURL, hash)
-		InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
+		InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch})
 	}
 
-	items, err := GetReleaseItems(repoURL, branch, "", 2)
+	items, err := GetReleaseItems(protocol.RepoID(repoURL), branch, "", 2)
 	if err != nil {
 		t.Fatalf("GetReleaseItems() error = %v", err)
 	}
@@ -124,14 +124,14 @@ func TestGetReleases_result(t *testing.T) {
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
 	InsertReleaseItem(ReleaseItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  branch,
 		Tag:     "v1.0.0",
 		Version: "1.0.0",
 	})
 
-	result := GetReleases(repoURL, branch, "", 10)
+	result := GetReleases(protocol.RepoID(repoURL), branch, "", 10)
 	if !result.Success {
 		t.Fatalf("GetReleases() failed: %s", result.Error.Message)
 	}
@@ -149,10 +149,10 @@ func TestGetReleaseItemByRef(t *testing.T) {
 	hash := "aef0e1234567"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch, Tag: "v1.0.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch, Tag: "v1.0.0"})
 
 	refStr := "https://github.com/test/repo#commit:" + hash + "@gitmsg/release"
-	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -182,7 +182,7 @@ func TestGetReleaseItems_scanNullError(t *testing.T) {
 	hash := "a0b1c2d3e4f5"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch})
 
 	// Replace view with one that returns NULL for is_virtual (scanned into plain int)
 	cache.ExecLocked(func(db *sql.DB) error {
@@ -203,7 +203,7 @@ func TestGetReleaseItems_scanNullError(t *testing.T) {
 		return err
 	})
 
-	_, err := GetReleaseItems(repoURL, branch, "", 10)
+	_, err := GetReleaseItems(protocol.RepoID(repoURL), branch, "", 10)
 	if err == nil {
 		t.Error("should fail when view returns NULL for int column")
 	}
@@ -223,10 +223,10 @@ func TestGetReleaseItemByRef_workspaceRelative(t *testing.T) {
 	hash := "a0be01234567"
 	branch := releaseTestBranch
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch})
 
 	refStr := "#commit:" + hash + "@" + branch
-	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -241,10 +241,10 @@ func TestGetReleaseItemByRef_noBranch(t *testing.T) {
 	hash := "a0be11234560"
 	branch := "gitmsg/release"
 	insertReleaseTestCommit(t, repoURL, hash)
-	InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: branch})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: branch})
 
 	refStr := repoURL + "#commit:" + hash
-	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetReleaseItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetReleaseItemByRef() error = %v", err)
 	}
@@ -268,7 +268,7 @@ func markStale(t *testing.T, repoURL, hash, branch string) {
 func insertReleaseTestCommitOn(t *testing.T, repoURL, hash, branch string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
 		Message: "test commit", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -281,17 +281,17 @@ func TestGetReleases_excludesStaleCommit(t *testing.T) {
 	repoURL := "https://github.com/test/stale-release"
 	for i, hash := range []string{"5a1e00000001", "5a1e00000002"} {
 		insertReleaseTestCommit(t, repoURL, hash)
-		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v1." + string(rune('0'+i))}); err != nil {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: releaseTestBranch, Tag: "v1." + string(rune('0'+i))}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
 	markStale(t, repoURL, "5a1e00000002", releaseTestBranch)
 
-	res := GetReleases(repoURL, releaseTestBranch, "", 0)
+	res := GetReleases(protocol.RepoID(repoURL), releaseTestBranch, "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Tag != "v1.0" {
 		t.Errorf("GetReleases() = %+v, want the one live release", res)
 	}
-	if count, err := CountReleases(repoURL, releaseTestBranch); err != nil || count != 1 {
+	if count, err := CountReleases(protocol.RepoID(repoURL), releaseTestBranch); err != nil || count != 1 {
 		t.Errorf("CountReleases() = %d, %v, want 1", count, err)
 	}
 }
@@ -303,7 +303,7 @@ func TestGetReleaseItemByRef_liveFirst(t *testing.T) {
 	const moved, gone = "11fe00000001", "11fe00000002"
 	for _, row := range []struct{ hash, branch string }{{moved, "feature/x"}, {moved, releaseTestBranch}, {gone, "feature/x"}} {
 		insertReleaseTestCommitOn(t, repoURL, row.hash, row.branch)
-		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Tag: "v" + row.hash}); err != nil {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repoURL), Hash: row.hash, Branch: row.branch, Tag: "v" + row.hash}); err != nil {
 			t.Fatalf("InsertReleaseItem() error = %v", err)
 		}
 	}
@@ -328,10 +328,10 @@ func TestReleaseTags(t *testing.T) {
 	setupTestDB(t)
 	repo := "https://github.com/test/release-tags"
 	insertReleaseTestCommit(t, repo, "aa0012345678")
-	InsertReleaseItem(ReleaseItem{RepoURL: repo, Hash: "aa0012345678", Branch: "gitmsg/release", Tag: "v1.0.0", Version: "1.0.0"})
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repo), Hash: "aa0012345678", Branch: "gitmsg/release", Tag: "v1.0.0", Version: "1.0.0"})
 	insertReleaseTestCommit(t, "https://github.com/test/other", "bb0012345678")
 	InsertReleaseItem(ReleaseItem{RepoURL: "https://github.com/test/other", Hash: "bb0012345678", Branch: "gitmsg/release", Tag: "v2.0.0"})
-	tags, err := ReleaseTags(repo)
+	tags, err := ReleaseTags(protocol.RepoID(repo))
 	if err != nil {
 		t.Fatalf("ReleaseTags: %v", err)
 	}

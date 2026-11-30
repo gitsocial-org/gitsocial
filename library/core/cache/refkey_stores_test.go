@@ -35,7 +35,7 @@ func TestVersionStores_refKey(t *testing.T) {
 	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
 	insert := func(t *testing.T, repo, hash, branch, message string) {
 		t.Helper()
-		if err := InsertCommits([]Commit{{Hash: hash, RepoURL: repo, Branch: branch, Message: message, Timestamp: at}}); err != nil {
+		if err := InsertCommits([]Commit{{Hash: hash, RepoURL: protocol.RepoID(repo), Branch: branch, Message: message, Timestamp: at}}); err != nil {
 			t.Fatalf("InsertCommits(%s): %v", hash, err)
 		}
 	}

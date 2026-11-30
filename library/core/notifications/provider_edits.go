@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
@@ -20,7 +22,7 @@ func init() {
 // EditNotification carries the canonical ref alongside the edit commit so
 // display layers can render "X edited your <item>" without a follow-up query.
 type EditNotification struct {
-	CanonicalRepoURL string
+	CanonicalRepoURL protocol.RepoID
 	CanonicalHash    string
 	CanonicalBranch  string
 	IsRetracted      bool
@@ -70,8 +72,10 @@ func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]N
 		defer rows.Close()
 		var results []Notification
 		for rows.Next() {
-			var editRepoURL, editHash, editBranch string
-			var canonicalRepoURL, canonicalHash, canonicalBranch string
+			var editRepoURL protocol.RepoID
+			var editHash, editBranch string
+			var canonicalRepoURL protocol.RepoID
+			var canonicalHash, canonicalBranch string
 			var isRetracted int
 			var authorName, authorEmail, message string
 			var ts, canonicalMessage sql.NullString

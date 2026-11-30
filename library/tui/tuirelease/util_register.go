@@ -48,7 +48,7 @@ type releaseItemData struct {
 	Release      release.Release
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // releaseCardRenderer renders a release to a Card.
@@ -87,7 +87,7 @@ func releaseNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.C
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(rn.Timestamp)})
 	if rn.RepoURL != "" {
 		repo := tuicore.LocRepository(rn.RepoURL, "")
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(rn.RepoURL), Link: &repo})
+		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: protocol.GetFullDisplayName(string(rn.RepoURL)), Link: &repo})
 	}
 	if rn.Tag != "" {
 		loc := tuicore.LocTag(rn.RepoURL, rn.Tag)
@@ -112,7 +112,7 @@ func releaseNotificationCardRenderer(data any, _ tuicore.ItemResolver) tuicore.C
 type releaseToCardOptions struct {
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 }
 
 // releaseToCardWithOptions converts a Release to a Card with configuration options.

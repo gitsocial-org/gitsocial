@@ -37,7 +37,7 @@ func ProbeHost(baseURL string) protocol.HostingService {
 }
 
 // ResolveHost detects the host, falling back to probe and manual override.
-func ResolveHost(repoURL, hostOverride string) (protocol.HostingService, error) {
+func ResolveHost(repoURL protocol.RepoID, hostOverride string) (protocol.HostingService, error) {
 	if hostOverride != "" {
 		switch hostOverride {
 		case "github":
@@ -52,14 +52,14 @@ func ResolveHost(repoURL, hostOverride string) (protocol.HostingService, error) 
 			return protocol.HostUnknown, fmt.Errorf("unknown host type: %s", hostOverride)
 		}
 	}
-	if strings.HasPrefix(repoURL, "s3://") {
+	if strings.HasPrefix(string(repoURL), "s3://") {
 		return protocol.HostUnknown, fmt.Errorf("imports are not supported for s3 remotes")
 	}
-	host := protocol.DetectHost(repoURL)
+	host := protocol.DetectHost(string(repoURL))
 	if host != protocol.HostUnknown {
 		return host, nil
 	}
-	probed := ProbeHost(repoURL)
+	probed := ProbeHost(string(repoURL))
 	if probed != protocol.HostUnknown {
 		return probed, nil
 	}

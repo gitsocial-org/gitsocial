@@ -67,9 +67,10 @@ func sameRepoEdits(join string) string {
 
 // editVersion is a same-repo edit of a canonical on the live row of its hash.
 type editVersion struct {
-	repoURL, hash, branch, message string
-	retracted                      bool
-	unix                           int64
+	repoURL               protocol.RepoID
+	hash, branch, message string
+	retracted             bool
+	unix                  int64
 }
 
 // unixTime returns the Unix seconds of an RFC 3339 timestamp of the cache, 0 when it does not parse.
@@ -323,10 +324,10 @@ func rebuildExtensionLinks(tx sqlExecutor, table string, link csvLinkSpec, canon
 }
 
 type Version struct {
-	EditRepoURL      string
+	EditRepoURL      protocol.RepoID
 	EditHash         string
 	EditBranch       string
-	CanonicalRepoURL string
+	CanonicalRepoURL protocol.RepoID
 	CanonicalHash    string
 	CanonicalBranch  string
 	IsRetracted      bool
@@ -604,10 +605,10 @@ func GetLatestContent(key protocol.CommitKey) (string, bool, error) {
 // Returns the number of version records created.
 func ReconcileVersions() (int, error) {
 	type pendingVersion struct {
-		editRepoURL      string
+		editRepoURL      protocol.RepoID
 		editHash         string
 		editBranch       string
-		canonicalRepoURL string
+		canonicalRepoURL protocol.RepoID
 		canonicalHash    string
 		canonicalBranch  string
 		isRetracted      bool
@@ -630,7 +631,8 @@ func ReconcileVersions() (int, error) {
 
 		var result []pendingVersion
 		for rows.Next() {
-			var repoURL, hash, branch, edits, message string
+			var repoURL protocol.RepoID
+			var hash, branch, edits, message string
 			if err := rows.Scan(&repoURL, &hash, &branch, &edits, &message); err != nil {
 				return nil, err
 			}

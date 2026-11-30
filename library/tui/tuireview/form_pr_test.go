@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -50,13 +52,13 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	fork := formTestRepo(t, "https://forge.example/fork/app.git")
 	forkURL := gitmsg.ReadWorkspace(fork).RepoURL
 	created := review.CreatePR(gitmsg.ReadWorkspace(fork), "Fork work", "", review.CreatePROptions{
-		Base: gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main", BaseTip: "abcdef012345",
+		Base: string(gitmsg.ReadWorkspace(workspace).RepoURL + "#branch:main"), BaseTip: "abcdef012345",
 		Head: "feature", HeadTip: "0123456789ab",
 	})
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	if err := gitmsg.AddFork(workspace, forkURL); err != nil {
+	if err := gitmsg.AddFork(workspace, string(forkURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	form := newPREditForm(workspace, created.Data, prFormDataMsg{})
@@ -65,7 +67,7 @@ func TestPREditForm_adoptingEditKeepsHead(t *testing.T) {
 	if !ok || msg.Err != nil {
 		t.Fatalf("updatePRFromForm = %+v, want a pull request", msg)
 	}
-	if want := forkURL + "#branch:feature"; msg.PR.Head != want || msg.PR.Repository != gitmsg.ReadWorkspace(workspace).RepoURL {
+	if want := forkURL + "#branch:feature"; protocol.RepoID(msg.PR.Head) != want || msg.PR.Repository != gitmsg.ReadWorkspace(workspace).RepoURL {
 		t.Errorf("the copy has head %q in %s, want %q in the workspace", msg.PR.Head, msg.PR.Repository, want)
 	}
 	if msg.PR.Base != "#branch:main" || msg.PR.Subject != "Fork work, edited" {

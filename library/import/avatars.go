@@ -33,7 +33,7 @@ var ErrRateLimited = errors.New("forge rate limit reached")
 
 // AvatarOptions configures one avatar run.
 type AvatarOptions struct {
-	RepoURL   string
+	RepoURL   protocol.RepoID
 	RemoteURL string // the s3 remote, "" to fill only the store
 	CacheDir  string
 	Limit     int
@@ -357,7 +357,7 @@ func avatarMissError(err error) bool {
 }
 
 // avatarMemoPath is the memo file of a repository under the cache directory.
-func avatarMemoPath(cacheDir, repoURL string) string {
+func avatarMemoPath(cacheDir string, repoURL protocol.RepoID) string {
 	return filepath.Join(cacheDir, "imports", site.RepoSlug(repoURL)+".avatars.json")
 }
 

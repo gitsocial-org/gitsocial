@@ -256,9 +256,9 @@ func NotificationTarget(meta tuicore.NotificationMeta, item tuicore.DisplayItem)
 }
 
 // MarkReadByHash marks the event row of a repository and a hash read; a condition of the same pull request stays.
-func (v *NotificationsView) MarkReadByHash(repoURL, hash string) {
+func (v *NotificationsView) MarkReadByHash(repoURL protocol.RepoID, hash string) {
 	for i, m := range v.meta {
-		if !m.Condition && protocol.NormalizeURL(m.RepoURL) == protocol.NormalizeURL(repoURL) && m.Hash == hash {
+		if !m.Condition && m.RepoURL == repoURL && m.Hash == hash {
 			v.meta[i].IsRead = true
 			v.cardlist.SetDimmed(i, true)
 		}

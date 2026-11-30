@@ -48,7 +48,7 @@ type Display struct {
 
 type Post struct {
 	ID              string
-	Repository      string
+	Repository      protocol.RepoID
 	Branch          string
 	Author          resolve.Author
 	Timestamp       time.Time
@@ -61,7 +61,7 @@ type Post struct {
 	EditorName      string
 	EditorEmail     string
 	// Latest edit commit's ref, which annotateVerified verifies against the editor or the author.
-	EditRepoURL      string
+	EditRepoURL      protocol.RepoID
 	EditHash         string
 	EditBranch       string
 	IsRetracted      bool
@@ -105,7 +105,7 @@ const repoTypeOther RepositoryType = "other"
 
 type Repository struct {
 	ID            string
-	URL           string
+	URL           protocol.RepoID
 	Name          string
 	Path          string
 	Branch        string
@@ -172,7 +172,7 @@ type Notification struct {
 	Item       *Post
 	TargetID   string
 	Actor      resolve.Author
-	ActorRepo  string
+	ActorRepo  protocol.RepoID
 	Branch     string
 	ListID     string
 	CommitHash string

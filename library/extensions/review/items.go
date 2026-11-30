@@ -16,7 +16,7 @@ import (
 )
 
 type ReviewItem struct {
-	RepoURL            string
+	RepoURL            protocol.RepoID
 	Hash               string
 	Branch             string
 	Type               string
@@ -29,7 +29,7 @@ type ReviewItem struct {
 	DependsOn          string
 	Closes             string
 	Reviewers          string
-	PullRequestRepoURL string
+	PullRequestRepoURL protocol.RepoID
 	PullRequestHash    string
 	PullRequestBranch  string
 	CommitRef          string
@@ -127,7 +127,7 @@ func insertReviewItems(items []ReviewItem) error {
 				item.RepoURL, item.Hash, item.Branch,
 				item.Type, cache.ToNullString(item.State), item.Draft, cache.ToNullString(item.Base), cache.ToNullString(item.BaseTip),
 				cache.ToNullString(item.Head), cache.ToNullString(item.HeadTip), cache.ToNullString(item.DependsOn), cache.ToNullString(item.Closes), cache.ToNullString(item.Reviewers),
-				cache.ToNullString(item.PullRequestRepoURL), cache.ToNullString(item.PullRequestHash), cache.ToNullString(item.PullRequestBranch),
+				cache.ToNullString(string(item.PullRequestRepoURL)), cache.ToNullString(item.PullRequestHash), cache.ToNullString(item.PullRequestBranch),
 				cache.ToNullString(item.CommitRef), cache.ToNullString(item.File),
 				cache.ToNullInt64(item.OldLine), cache.ToNullInt64(item.NewLine), cache.ToNullInt64(item.OldLineEnd), cache.ToNullInt64(item.NewLineEnd),
 				cache.ToNullString(item.ReviewStateField), item.Suggestion,
@@ -167,7 +167,7 @@ func prKeyOf(pr PullRequest) protocol.CommitKey {
 
 // reviewItemByRef returns the review item that a reference from a user names; a write stops when one hash is in two repositories of one group.
 func reviewItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReviewItem, error) {
-	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+	candidates := func(repo protocol.RepoID, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
 		return cache.ItemCandidates("review_items_resolved", "", nil, repo, prefix)
 	}
 	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
@@ -180,7 +180,7 @@ func reviewItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReviewIte
 type reviewQuery struct {
 	Types   []string
 	States  []string
-	RepoURL string
+	RepoURL protocol.RepoID
 	Branch  string
 	Targets []prTarget
 	Limit   int
@@ -262,7 +262,7 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 }
 
 // CountPullRequests returns the number of pull requests in one repository matching the states, the set GetPullRequests lists.
-func CountPullRequests(repoURL string, states []string) (int, error) {
+func CountPullRequests(repoURL protocol.RepoID, states []string) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
 		query := `SELECT COUNT(*) FROM review_items_resolved v
 			WHERE v.type = 'pull-request' AND ` + cache.LiveItemFilter
@@ -283,7 +283,7 @@ func CountPullRequests(repoURL string, states []string) (int, error) {
 }
 
 // GetPullRequests retrieves pull requests with optional filtering.
-func GetPullRequests(repoURL, branch string, states []string, cursor string, limit int) Result[[]PullRequest] {
+func GetPullRequests(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]PullRequest] {
 	q := reviewQuery{
 		Types:   []string{string(ItemTypePullRequest)},
 		States:  states,
@@ -343,7 +343,7 @@ func GetPullRequestsWithForks(ws gitmsg.Workspace, workspaceBranch string, state
 			if seen[item.Hash] || limit > 0 && len(prs) == limit {
 				continue
 			}
-			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(ws, item) || adopted[item.RepoURL+"#"+item.Hash]) {
+			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(ws, item) || adopted[string(item.RepoURL)+"#"+item.Hash]) {
 				continue
 			}
 			seen[item.Hash] = true
@@ -408,7 +408,7 @@ func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
 		if fork == ws.RepoURL || upstream != "" && fork == protocol.NormalizeURL(upstream) {
 			continue
 		}
-		forks = append(forks, fork)
+		forks = append(forks, string(fork))
 	}
 	if len(forks) == 0 {
 		return result.Ok(0)
@@ -456,7 +456,7 @@ func adoptedOriginals(ws gitmsg.Workspace, items []ReviewItem) map[string]bool {
 			continue
 		}
 		if parsed := protocol.ParseRef(item.Adopts); parsed.Type == protocol.RefTypeCommit && parsed.Value != "" {
-			adopted[parsed.Repository+"#"+parsed.Value] = true
+			adopted[string(parsed.Repository)+"#"+parsed.Value] = true
 		}
 	}
 	return adopted
@@ -469,7 +469,7 @@ func forkPRTargetsWorkspace(ws gitmsg.Workspace, item ReviewItem) bool {
 }
 
 // TargetsRepository reports whether a pull request of prRepo with this base is for repoURL: a pull request is for the repository of its base, read by resolve.BranchTarget in prRepo (GITREVIEW.md 1.2).
-func TargetsRepository(base, prRepo, repoURL string) bool {
+func TargetsRepository(base string, prRepo, repoURL protocol.RepoID) bool {
 	target, _ := resolve.BranchTarget(base, prRepo)
 	return target != "" && target == repoURL
 }
@@ -480,7 +480,7 @@ func GetFeedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey) Result[[]Feedb
 }
 
 // feedbackForPR is GetFeedbackForPR with reviewRepo as the repository of the pull request in resolve.CanReview for the row choice.
-func feedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey, reviewRepo string) Result[[]Feedback] {
+func feedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey, reviewRepo protocol.RepoID) Result[[]Feedback] {
 	trusted := gitmsg.WorkspaceAndForks(ws)
 	targets, err := pullRequestTargets([]PRKey{{CommitKey: pr}})
 	if err != nil {
@@ -521,7 +521,8 @@ func stateCondition(states []string) (string, []interface{}) {
 
 // prTarget is a commit that the pull-request reference of a feedback names for a pull request: the pull request itself in its repository, or the fork original it adopts in the repository of that original.
 type prTarget struct {
-	pr, hash, repo string
+	pr, hash string
+	repo     protocol.RepoID
 }
 
 // feedbackCondition is the condition that a feedback names one of the targets, as resolve.Feedback reads it: the hash of a target, named in the repository of the target or by a reference to the repository of the feedback, with its arguments.
@@ -536,7 +537,7 @@ func feedbackCondition(targets []prTarget) (string, []interface{}) {
 }
 
 // targetOf returns the pull request that the pull-request key of a feedback row of repo names among the targets, "" for none.
-func targetOf(targets []prTarget, named protocol.CommitKey, repo string) string {
+func targetOf(targets []prTarget, named protocol.CommitKey, repo protocol.RepoID) string {
 	for _, t := range targets {
 		if t.hash == named.Hash && (named.RepoURL == repo || named.RepoURL == t.repo) {
 			return t.pr
@@ -645,7 +646,8 @@ func scanResolvedRow(s cache.RowScanner) (*ReviewItem, error) {
 func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	var item ReviewItem
 	var state, base, baseTip, head, headTip, dependsOn, closes, reviewers sql.NullString
-	var prRepoURL, prHash, prBranch, commitRef, file, reviewState, labels sql.NullString
+	var prRepoURL sql.Null[protocol.RepoID]
+	var prHash, prBranch, commitRef, file, reviewState, labels sql.NullString
 	var oldLine, newLine, oldLineEnd, newLineEnd sql.NullInt64
 	dest := []any{
 		&item.Type, &state, &item.Draft, &base, &baseTip, &head, &headTip, &dependsOn, &closes, &reviewers,
@@ -660,7 +662,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	}
 	item.State, item.Base, item.BaseTip, item.Head, item.HeadTip = state.String, base.String, baseTip.String, head.String, headTip.String
 	item.DependsOn, item.Closes, item.Reviewers, item.Labels = dependsOn.String, closes.String, reviewers.String, labels.String
-	item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = prRepoURL.String, prHash.String, prBranch.String
+	item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = prRepoURL.V, prHash.String, prBranch.String
 	item.CommitRef, item.File, item.ReviewStateField = commitRef.String, file.String, reviewState.String
 	item.OldLine, item.NewLine = int(oldLine.Int64), int(newLine.Int64)
 	item.OldLineEnd, item.NewLineEnd = int(oldLineEnd.Int64), int(newLineEnd.Int64)

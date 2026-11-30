@@ -95,19 +95,19 @@ func DeleteList(ws gitmsg.Workspace, listID string) Result[struct{}] {
 }
 
 // AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it stored a member and removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it.
-func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, allBranches bool) (Result[string], bool) {
+func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allBranches bool) (Result[string], bool) {
 	data, _ := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if data == nil {
 		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found"), false
 	}
 
 	// The member ref keeps the address with no user information, the spelling git is handed; the cache keeps the identity.
-	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(repoURL)))
-	identity := protocol.NormalizeURL(string(address))
+	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
+	identity := protocol.IdentityOf(address)
 	if allBranches {
 		branch = "*"
 	} else if branch == "" {
-		branch = git.GetRemoteDefaultBranch(ws.Dir, protocol.Address(strings.TrimSpace(repoURL)))
+		branch = git.GetRemoteDefaultBranch(ws.Dir, protocol.Address(strings.TrimSpace(typed)))
 	}
 	repoRef := string(address) + "#branch:" + branch
 
@@ -141,15 +141,15 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, repoURL, branch string, al
 }
 
 // RemoveRepositoryFromList removes a repository from a list.
-func RemoveRepositoryFromList(ws gitmsg.Workspace, listID, repoURL string) Result[struct{}] {
+func RemoveRepositoryFromList(ws gitmsg.Workspace, listID, typed string) Result[struct{}] {
 	data, _ := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if data == nil {
 		return failure[struct{}]("LIST_NOT_FOUND", "list '"+listID+"' not found")
 	}
 
 	// Any spelling removes the member: both sides compare as identities, and a branch in the argument picks that member.
-	target := protocol.ParseRepositoryID(repoURL)
-	_, wantBranch, _ := strings.Cut(repoURL, "#branch:")
+	target := protocol.ParseRepositoryID(typed)
+	_, wantBranch, _ := strings.Cut(typed, "#branch:")
 	var foundRef string
 	for _, repo := range data.Repositories {
 		member := protocol.ParseRepositoryID(repo)

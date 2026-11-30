@@ -35,7 +35,7 @@ func homelessEnv(t *testing.T) {
 // lockInheritRef leaves a ref lock on a memo source URL's inherits ref, the way a crashed writer would.
 func lockInheritRef(t *testing.T, dir, normalizedURL string) {
 	t.Helper()
-	lock := filepath.Join(dir, ".git", inheritRefPath(normalizedURL)+".lock")
+	lock := filepath.Join(dir, ".git", inheritRefPath(protocol.RepoID(normalizedURL))+".lock")
 	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
 		t.Fatalf("mkdir %s: %v", filepath.Dir(lock), err)
 	}
@@ -151,13 +151,13 @@ func TestAddInherit_lockedRef(t *testing.T) {
 	testutil.SkipWithoutFilesRefBackend(t, dir)
 
 	url := protocol.NormalizeURL("https://example.com/locked-policies.git")
-	lockInheritRef(t, dir, url)
+	lockInheritRef(t, dir, string(url))
 
-	res, _ := AddInherit(gitmsg.ReadWorkspace(dir), url)
+	res, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url))
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("AddInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("the URL is registered as inherited after the failed ref write")
 	}
 }
@@ -170,16 +170,16 @@ func TestRemoveInherit_lockedRef(t *testing.T) {
 	testutil.SkipWithoutFilesRefBackend(t, dir)
 
 	url := protocol.NormalizeURL("https://example.com/stuck-policies.git")
-	if added, _ := AddInherit(gitmsg.ReadWorkspace(dir), url); !added.Success {
+	if added, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !added.Success {
 		t.Fatalf("AddInherit() failed: %s", added.Error.Message)
 	}
-	lockInheritRef(t, dir, url)
+	lockInheritRef(t, dir, string(url))
 
-	res := RemoveInherit(gitmsg.ReadWorkspace(dir), url)
+	res := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url))
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("RemoveInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), url) {
+	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("the URL stopped being inherited after the failed tombstone")
 	}
 }

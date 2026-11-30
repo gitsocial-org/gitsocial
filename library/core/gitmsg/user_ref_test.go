@@ -36,7 +36,7 @@ func TestUserRefGroups_subdirectory(t *testing.T) {
 		ws := ReadWorkspace(at)
 		ws.RepoURL = "https://example.com/team/ws"
 		groups := UserRefGroups(ws)
-		if got := groups[len(groups)-1]; !slices.Equal(got, []string{first, second}) {
+		if got := groups[len(groups)-1]; !slices.Equal(got, []protocol.RepoID{first, second}) {
 			t.Errorf("UserRefGroups(%s) followed = %q, want %q", at, got, []string{first, second})
 		}
 	}
@@ -54,7 +54,7 @@ func TestUserReference_order(t *testing.T) {
 	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", Workdir: dir, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: followed, Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}
-	groups := UserRefGroups(Workspace{Dir: dir, Root: dir, RepoURL: ws, Forks: []string{forkB, forkA}})
+	groups := UserRefGroups(Workspace{Dir: dir, Root: dir, RepoURL: ws, Forks: []protocol.RepoID{forkB, forkA}})
 	if got := len(groups); got != 3 || groups[2][0] != followed {
 		t.Fatalf("UserRefGroups() = %q, want the workspace, the forks and the followed repository", groups)
 	}
@@ -74,7 +74,7 @@ func TestUserReference_order(t *testing.T) {
 		{RepoURL: ws, Hash: "9a0000000001"}: true, {RepoURL: forkA, Hash: "9b0000000001"}: false,
 		{RepoURL: ws, Hash: "8a0000000001"}: true,
 	}
-	candidates := func(repo, prefix string) (live, stale []protocol.CommitKey, err error) {
+	candidates := func(repo protocol.RepoID, prefix string) (live, stale []protocol.CommitKey, err error) {
 		if prefix == "ee" {
 			return nil, nil, errors.New("read the candidates")
 		}
@@ -133,12 +133,12 @@ func TestUserReference_order(t *testing.T) {
 			key, _, err := UserRef(groups, tc.ref, tc.write, candidates)
 			got := key.RepoURL
 			if strings.Contains(tc.want, " ") && !strings.HasPrefix(tc.want, "error: ") {
-				got = key.RepoURL + " " + key.Hash
+				got = protocol.RepoID(string(key.RepoURL) + " " + key.Hash)
 			}
 			if err != nil {
-				got = "error: " + err.Error()
+				got = protocol.RepoID("error: " + err.Error())
 			}
-			if got != tc.want {
+			if got != protocol.RepoID(tc.want) {
 				t.Errorf("UserRef(%q) = %q, want %q", tc.ref, got, tc.want)
 			}
 		})

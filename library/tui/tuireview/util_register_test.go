@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -363,7 +365,7 @@ func TestBuildBranchOptions(t *testing.T) {
 
 func TestBuildBranchOptionsWithForks(t *testing.T) {
 	branches := []string{"main"}
-	forkBranches := map[string][]string{
+	forkBranches := map[protocol.RepoID][]string{
 		"https://github.com/alice/repo": {"main", "feature/x"},
 	}
 	opts := buildBranchOptions(branches, forkBranches)

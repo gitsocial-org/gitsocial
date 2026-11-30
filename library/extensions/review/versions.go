@@ -21,7 +21,7 @@ type PRVersion struct {
 	Number      int               `json:"number"`
 	Label       string            `json:"label"`
 	CommitHash  string            `json:"commit_hash"`
-	RepoURL     string            `json:"repo_url"`
+	RepoURL     protocol.RepoID   `json:"repo_url"`
 	Branch      string            `json:"branch"`
 	AuthorName  string            `json:"author_name"`
 	AuthorEmail string            `json:"author_email"`
@@ -52,7 +52,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 	}
 
 	type rawVersion struct {
-		RepoURL     string
+		RepoURL     protocol.RepoID
 		Hash        string
 		Branch      string
 		AuthorName  string

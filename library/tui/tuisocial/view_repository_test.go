@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
@@ -55,14 +57,14 @@ func seedBranches(t *testing.T, workdir, repo string) {
 	t.Helper()
 	testutil.OpenTempCache(t, "")
 	if err := cache.InsertCommits([]cache.Commit{
-		{Hash: "main00000001", RepoURL: repo, Branch: "main", Message: "Add the index", Timestamp: time.Now().UTC()},
-		{Hash: "post00000001", RepoURL: repo, Branch: "gitmsg/social", Message: "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
-		{Hash: "issue0000001", RepoURL: repo, Branch: "gitmsg/pm", Message: "Fix the index\n\nGitMsg: ext=\"pm\"; type=\"issue\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
+		{Hash: "main00000001", RepoURL: protocol.RepoID(repo), Branch: "main", Message: "Add the index", Timestamp: time.Now().UTC()},
+		{Hash: "post00000001", RepoURL: protocol.RepoID(repo), Branch: "gitmsg/social", Message: "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
+		{Hash: "issue0000001", RepoURL: protocol.RepoID(repo), Branch: "gitmsg/pm", Message: "Fix the index\n\nGitMsg: ext=\"pm\"; type=\"issue\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", Workdir: workdir,
-		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: repo, Branch: "main"}}}); err != nil {
+		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: protocol.RepoID(repo), Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList() error = %v", err)
 	}
 }
@@ -117,11 +119,11 @@ func TestRepositoryBranchParam(t *testing.T) {
 			workdir := t.TempDir()
 			repo := tt.url
 			if repo == "" {
-				repo = gitmsg.ReadWorkspace(workdir).RepoURL
+				repo = string(gitmsg.ReadWorkspace(workdir).RepoURL)
 			}
 			seedBranches(t, workdir, repo)
 			view := newRepositoryView(workdir)
-			hashes := loadedHashes(view, workdir, tuicore.LocRepository(tt.url, tt.branch))
+			hashes := loadedHashes(view, workdir, tuicore.LocRepository(protocol.RepoID(tt.url), tt.branch))
 			if view.branch != tt.wantBranch {
 				t.Errorf("branch = %q, want %q", view.branch, tt.wantBranch)
 			}

@@ -80,7 +80,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 }
 
 // branchTipForAuthor returns the 12-character tip of the branch that a base or head field of a message of repoURL names, read by resolveTipForAuthor, "" when it does not resolve.
-func branchTipForAuthor(ws gitmsg.Workspace, ref, repoURL string) string {
+func branchTipForAuthor(ws gitmsg.Workspace, ref string, repoURL protocol.RepoID) string {
 	repo, branch := resolve.BranchTarget(ref, repoURL)
 	if tip, err := resolveTipForAuthor(ws, repo, branch); err == nil && len(tip) >= 12 {
 		return tip[:12]
@@ -353,7 +353,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 }
 
 // qualifiedBranchRef renders a base or head field of a message of repoURL as a reference that names its repository, the field as written when it names no branch.
-func qualifiedBranchRef(ref, repoURL string) string {
+func qualifiedBranchRef(ref string, repoURL protocol.RepoID) string {
 	repo, branch := resolve.BranchTarget(ref, repoURL)
 	if branch == "" || repo == "" {
 		return ref
@@ -613,7 +613,7 @@ func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 }
 
 // notRegisteredMessage names a pull request of a repository that is not a registered fork, and the command that registers it.
-func notRegisteredMessage(verb, repoURL string) string {
+func notRegisteredMessage(verb string, repoURL protocol.RepoID) string {
 	return fmt.Sprintf("cannot %s: %s is not a registered fork: run gitsocial fork add %s", verb, repoURL, repoURL)
 }
 
@@ -758,7 +758,7 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 const syncBaseBranch = "_gitmsg-sync-base"
 
 // remoteBaseTip returns the tip of branch in the tracking ref of the git remote whose identity is repoURL, with the name <remote>/<branch> of that ref.
-func remoteBaseTip(ws gitmsg.Workspace, repoURL, branch string) (string, string, error) {
+func remoteBaseTip(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string) (string, string, error) {
 	remote := findRemoteForURL(ws, repoURL).Name
 	if remote == "" {
 		return "", "", fmt.Errorf("no git remote has the base repository %s: run git remote add upstream %s", repoURL, repoURL)
@@ -836,9 +836,8 @@ func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
 }
 
 // fetchHeadIntoTemp points refs/heads/<tempBranch> at branch's tip on sourceURL, fetched from its stored address when no git remote has it.
-func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string) error {
-	normalized := protocol.NormalizeURL(sourceURL)
-	if remoteName := findRemoteForURL(ws, normalized).Name; remoteName != "" {
+func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL protocol.RepoID, branch, tempBranch string) error {
+	if remoteName := findRemoteForURL(ws, sourceURL).Name; remoteName != "" {
 		// The data is already local, so the tracking ref is copied, or the local branch.
 		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
 			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
@@ -849,7 +848,7 @@ func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL, branch, tempBranch string
 		return fmt.Errorf("branch %q not found locally", branch)
 	}
 	refspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, tempBranch)
-	return git.FetchRefspecFrom(ws.Dir, social.RepositoryAddress(ws, normalized), refspec)
+	return git.FetchRefspecFrom(ws.Dir, social.RepositoryAddress(ws, sourceURL), refspec)
 }
 
 // retargetDependents retargets open dependents onto the merged pull request's base and returns one error per failed edit.

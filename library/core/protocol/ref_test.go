@@ -99,7 +99,7 @@ func TestCreateRef(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := CreateRef(tt.refType, tt.value, tt.repository, tt.branch)
+			got := CreateRef(tt.refType, tt.value, RepoID(tt.repository), tt.branch)
 			if got != tt.want {
 				t.Errorf("CreateRef() = %q, want %q", got, tt.want)
 			}
@@ -230,12 +230,12 @@ func TestCreateRef_ParseRef_Roundtrip(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			created := CreateRef(tt.refType, tt.value, tt.repository, tt.branch)
+			created := CreateRef(tt.refType, tt.value, RepoID(tt.repository), tt.branch)
 			parsed := ParseRef(created)
 			if parsed.Type != tt.refType {
 				t.Errorf("roundtrip Type = %q, want %q", parsed.Type, tt.refType)
 			}
-			if parsed.Repository != tt.repository {
+			if parsed.Repository != RepoID(tt.repository) {
 				t.Errorf("roundtrip Repository = %q, want %q", parsed.Repository, tt.repository)
 			}
 			if parsed.Value != tt.value {
@@ -317,7 +317,7 @@ func TestParseRepositoryID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ParseRepositoryID(tt.input)
-			if got.Repository != tt.wantRepo {
+			if got.Repository != RepoID(tt.wantRepo) {
 				t.Errorf("Repository = %q, want %q", got.Repository, tt.wantRepo)
 			}
 			if got.Branch != tt.wantBranch {
@@ -403,7 +403,7 @@ func TestNormalizeRefWithContext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := NormalizeRefWithContext(tt.ref, tt.currentRepo, tt.branch)
+			got := NormalizeRefWithContext(tt.ref, RepoID(tt.currentRepo), tt.branch)
 			if got != tt.want {
 				t.Errorf("NormalizeRefWithContext(%q, %q, %q) = %q, want %q", tt.ref, tt.currentRepo, tt.branch, got, tt.want)
 			}
@@ -463,7 +463,7 @@ func TestLocalizeRef(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := LocalizeRef(tt.ref, tt.workspaceURL)
+			got := LocalizeRef(tt.ref, RepoID(tt.workspaceURL))
 			if got != tt.want {
 				t.Errorf("LocalizeRef(%q, %q) = %q, want %q", tt.ref, tt.workspaceURL, got, tt.want)
 			}
@@ -544,7 +544,7 @@ func TestFormatShortRef(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := FormatShortRef(tt.ref, tt.workspaceURL)
+			got := FormatShortRef(tt.ref, RepoID(tt.workspaceURL))
 			if got != tt.want {
 				t.Errorf("FormatShortRef(%q, %q) = %q, want %q", tt.ref, tt.workspaceURL, got, tt.want)
 			}

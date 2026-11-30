@@ -173,7 +173,7 @@ func GetReviewSummary(ws gitmsg.Workspace, pr protocol.CommitKey, reviewers []st
 }
 
 // feedbackVerdict reads the reviewer, state, time and hash of a feedback for resolve.LatestVerdicts; a feedback that resolve.CanReview does not admit for the pull request of prRepo has no state.
-func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Verdict {
+func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo protocol.RepoID) resolve.Verdict {
 	v := resolve.Verdict{Email: f.Author.Email, State: string(f.ReviewState), Time: f.Timestamp.Unix(), Hash: protocol.RefHash(f.ID)}
 	if !resolve.CanReview(f.Repository, prRepo, gitmsg.WorkspaceAndForks(ws)) {
 		v.State = ""
@@ -182,7 +182,7 @@ func feedbackVerdict(ws gitmsg.Workspace, f Feedback, prRepo string) resolve.Ver
 }
 
 // ComputeReviewSummary builds a ReviewSummary from an already-fetched feedback slice of a pull request of prRepo through resolve.ReviewSummary.
-func ComputeReviewSummary(ws gitmsg.Workspace, feedback []Feedback, prRepo string, reviewers []string) ReviewSummary {
+func ComputeReviewSummary(ws gitmsg.Workspace, feedback []Feedback, prRepo protocol.RepoID, reviewers []string) ReviewSummary {
 	verdicts := make([]resolve.Verdict, len(feedback))
 	for i, f := range feedback {
 		verdicts[i] = feedbackVerdict(ws, f, prRepo)
@@ -220,7 +220,8 @@ func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]Revie
 		defer dbRows.Close()
 		grouped := map[string][]Feedback{}
 		for dbRows.Next() {
-			var target, prRepo, repo, hash, authorEmail, reviewState string
+			var prRepo, repo protocol.RepoID
+			var target, hash, authorEmail, reviewState string
 			var ts sql.NullString
 			if err := dbRows.Scan(&target, &prRepo, &repo, &hash, &authorEmail, &reviewState, &ts); err != nil {
 				return nil, err

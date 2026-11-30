@@ -22,7 +22,7 @@ func init() {
 type ReleaseNotification struct {
 	ID         string
 	Type       string // "new-release"
-	RepoURL    string
+	RepoURL    protocol.RepoID
 	Hash       string
 	Branch     string
 	Version    string
@@ -73,7 +73,8 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 		defer rows.Close()
 		var result []notifications.Notification
 		for rows.Next() {
-			var repoURL, hash, branch, authorName, authorEmail string
+			var repoURL protocol.RepoID
+			var hash, branch, authorName, authorEmail string
 			var message, ts, tag, version sql.NullString
 			var prerelease int
 			var readRepoURL sql.NullString

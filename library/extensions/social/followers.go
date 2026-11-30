@@ -18,25 +18,25 @@ func insertFollower(ws gitmsg.Workspace, listCommit protocol.CommitKey, listID s
 		_, err := db.Exec(`
 			INSERT OR REPLACE INTO social_followers (repo_url, workspace_url, detected_at, list_id, commit_hash)
 			VALUES (?, ?, ?, ?, ?)
-		`, protocol.NormalizeURL(repoURL), protocol.NormalizeURL(ws.RepoURL), ts, listID, commitHash)
+		`, repoURL, ws.RepoURL, ts, listID, commitHash)
 		return err
 	})
 }
 
 // GetFollowers returns the repository URLs that follow the workspace, newest first.
-func GetFollowers(ws gitmsg.Workspace) ([]string, error) {
-	return cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+func GetFollowers(ws gitmsg.Workspace) ([]protocol.RepoID, error) {
+	return cache.QueryLocked(func(db *sql.DB) ([]protocol.RepoID, error) {
 		rows, err := db.Query(`
 			SELECT repo_url FROM social_followers WHERE workspace_url = ? ORDER BY detected_at DESC
-		`, protocol.NormalizeURL(ws.RepoURL))
+		`, ws.RepoURL)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
 
-		var followers []string
+		var followers []protocol.RepoID
 		for rows.Next() {
-			var repoURL string
+			var repoURL protocol.RepoID
 			if err := rows.Scan(&repoURL); err != nil {
 				continue
 			}
@@ -47,12 +47,12 @@ func GetFollowers(ws gitmsg.Workspace) ([]string, error) {
 }
 
 // GetFollowerSet returns the same repository URLs as a lookup set.
-func GetFollowerSet(ws gitmsg.Workspace) (map[string]bool, error) {
+func GetFollowerSet(ws gitmsg.Workspace) (map[protocol.RepoID]bool, error) {
 	urls, err := GetFollowers(ws)
 	if err != nil {
 		return nil, err
 	}
-	followers := make(map[string]bool, len(urls))
+	followers := make(map[protocol.RepoID]bool, len(urls))
 	for _, url := range urls {
 		followers[url] = true
 	}

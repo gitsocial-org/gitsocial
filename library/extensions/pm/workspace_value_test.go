@@ -4,6 +4,8 @@ package pm
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 )
@@ -26,7 +28,7 @@ func seedForkIssue(t *testing.T) {
 func TestGetBoardViewByID_forkIssues(t *testing.T) {
 	setupTestDB(t)
 	seedForkIssue(t)
-	res := GetBoardViewByID(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: valueWorkspaceURL, Forks: []string{valueForkURL}}, "")
+	res := GetBoardViewByID(gitmsg.Workspace{Dir: t.TempDir(), RepoURL: valueWorkspaceURL, Forks: []protocol.RepoID{valueForkURL}}, "")
 	if !res.Success {
 		t.Fatalf("GetBoardViewByID: %s", res.Error.Message)
 	}
@@ -43,7 +45,7 @@ func TestGetBoardViewByID_forkIssues(t *testing.T) {
 func TestPMNotifications_noEmail(t *testing.T) {
 	setupTestDB(t)
 	seedForkIssue(t)
-	ws := gitmsg.Workspace{Dir: t.TempDir(), RepoURL: valueWorkspaceURL, Forks: []string{valueForkURL}}
+	ws := gitmsg.Workspace{Dir: t.TempDir(), RepoURL: valueWorkspaceURL, Forks: []protocol.RepoID{valueForkURL}}
 	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
 	if err != nil || len(got) != 0 {
 		t.Errorf("GetNotifications with no email = %+v, %v; want none", got, err)

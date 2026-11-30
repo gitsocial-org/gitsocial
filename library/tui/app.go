@@ -212,7 +212,7 @@ func (m *Model) RefreshTimeline() tea.Cmd { return m.refreshTimeline() }
 func (m *Model) RefreshCacheSize() tea.Cmd { return m.loadInitialCacheSize() }
 
 // FetchRepo returns a command to fetch a repository.
-func (m *Model) FetchRepo(repoURL string) tea.Cmd { return m.fetchAddedRepo(repoURL) }
+func (m *Model) FetchRepo(member string) tea.Cmd { return m.fetchAddedRepo(member) }
 
 // NewModel creates a new TUI model with initial state and views.
 func NewModel(workdir, cacheDir string) Model {
@@ -660,7 +660,7 @@ func (m *Model) handleImportCounted(msg importCountedMsg) tea.Cmd {
 	if pendingImportCounts(msg.Counts, msg.Mapped) == 0 {
 		return m.host.SetMessageWithTimeout("Already up to date — nothing new to import", tuicore.MessageTypeSuccess, 5*time.Second)
 	}
-	prompt := buildImportConfirmPrompt(msg.RepoURL, msg.Counts, msg.Mapped)
+	prompt := buildImportConfirmPrompt(string(msg.RepoURL), msg.Counts, msg.Mapped)
 	ad, url, counts, mapping := msg.Adapter, msg.RepoURL, msg.Counts, msg.Mapping
 	host := m.host
 	m.importChoice.Show(prompt, []tuicore.Choice{
@@ -1152,7 +1152,7 @@ func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
 	// Artifact export: download to ~/Downloads and open
 	if msg.Location.Path == "/export-artifact" {
 		return m.exportArtifact(tuicore.ExportArtifactMsg{
-			RepoURL:  msg.Location.Param("repoURL"),
+			RepoURL:  msg.Location.RepoParam("repoURL"),
 			Version:  msg.Location.Param("version"),
 			Filename: msg.Location.Param("filename"),
 		})
@@ -1447,7 +1447,7 @@ type lfsCheckCompletedMsg struct{ count int }
 func (m Model) checkWorkspaceMode() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address))
+		originURL := protocol.IdentityOf(gitmsg.ReadWorkspace(workdir).Address)
 		if originURL == "" {
 			return m.triggerFetchDirectly(false)
 		}
@@ -1514,7 +1514,7 @@ type startFetchMsg struct {
 func (m Model) saveWorkspaceModeAndFetch(mode string) tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
-		originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address))
+		originURL := protocol.IdentityOf(gitmsg.ReadWorkspace(workdir).Address)
 		if originURL != "" {
 			if err := settings.WriteWorkspaceMode(originURL, mode); err != nil {
 				log.Warn("failed to save workspace fetch mode", "error", err)
@@ -1569,7 +1569,7 @@ func (m Model) autoFetchCmd() tea.Cmd {
 	workdir := m.workdir
 	return func() tea.Msg {
 		allBranches := false
-		if originURL := protocol.NormalizeURL(string(gitmsg.ReadWorkspace(workdir).Address)); originURL != "" {
+		if originURL := protocol.IdentityOf(gitmsg.ReadWorkspace(workdir).Address); originURL != "" {
 			allBranches = settings.GetWorkspaceMode(originURL) == "*"
 		}
 		return startFetchMsg{allBranches: allBranches, auto: true}
@@ -1625,21 +1625,21 @@ func (m Model) refreshTimeline() tea.Cmd {
 }
 
 // fetchAddedRepo fetches a repository that was just added to a list (full history).
-func (m Model) fetchAddedRepo(repoRef string) tea.Cmd {
+func (m Model) fetchAddedRepo(member string) tea.Cmd {
 	cacheDir := m.cacheDir
 	return func() tea.Msg {
 		if err := cache.Open(cacheDir); err != nil {
 			log.Warn("failed to open cache before repo fetch", "error", err)
-			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: repoRef, Err: fmt.Errorf("cache open: %w", err)}
+			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Err: fmt.Errorf("cache open: %w", err)}
 		}
 		// Parse repo URL to extract base URL and branch
-		id := protocol.ParseRepositoryID(repoRef)
+		id := protocol.ParseRepositoryID(member)
 		// Fetch complete history (regardless of what's already cached)
-		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, social.MemberAddress(repoRef), id.Branch)
+		result := client.FetchRepository(gitmsg.ReadWorkspace(m.workdir), cacheDir, social.MemberAddress(member), id.Branch)
 		if !result.Success {
-			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: repoRef, Err: fmt.Errorf("%s", result.Error.Text())}
+			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return tuisocial.RepoFetchedAfterAddMsg{RepoURL: repoRef, Posts: result.Data.Items}
+		return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Posts: result.Data.Items}
 	}
 }
 
@@ -1756,7 +1756,7 @@ type importTickMsg struct{}
 // importpkg.Run can skip recounting and re-reading the mapping file.
 type startImportMsg struct {
 	Adapter importpkg.SourceAdapter
-	RepoURL string
+	RepoURL protocol.RepoID
 	Counts  *importpkg.ItemCounts
 	Mapping *importpkg.MappingFile
 }
@@ -1766,7 +1766,7 @@ type startImportMsg struct {
 // pass the same counts/mapping into startImport without redoing the work.
 type importCountedMsg struct {
 	Adapter importpkg.SourceAdapter
-	RepoURL string
+	RepoURL protocol.RepoID
 	Counts  importpkg.ItemCounts
 	Mapped  importpkg.ItemCounts
 	Mapping *importpkg.MappingFile
@@ -1783,7 +1783,7 @@ type importProgressMsg struct {
 // succeeded but the cache may not show the new commits yet.
 type importCompletedMsg struct {
 	Stats   importpkg.Stats
-	RepoURL string
+	RepoURL protocol.RepoID
 	Err     error
 	SyncErr error
 }
@@ -1810,7 +1810,7 @@ func (m *Model) beginImport() tea.Cmd {
 		rawURL = "https://" + rawURL
 	}
 	repoURL := protocol.NormalizeURL(rawURL)
-	repoInfo := protocol.ParseRepo(repoURL)
+	repoInfo := protocol.ParseRepo(string(repoURL))
 	if repoInfo == nil {
 		return m.host.SetMessageWithTimeout("Import: no owner/repo in "+protocol.WithoutUserInformation(rawURL), tuicore.MessageTypeError, 5*time.Second)
 	}
@@ -1818,13 +1818,13 @@ func (m *Model) beginImport() tea.Cmd {
 	if err != nil {
 		return m.host.SetMessageWithTimeout("Import: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
 	}
-	adapter, err := createImportAdapter(hostType, repoURL, repoInfo.Owner, repoInfo.Repo)
+	adapter, err := createImportAdapter(hostType, string(repoURL), repoInfo.Owner, repoInfo.Repo)
 	if err != nil {
 		return m.host.SetMessageWithTimeout("Import: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
 	}
 	m.isImporting = true
 	m.host.SetImporting(true)
-	m.host.SetImportingInfo(repoURL)
+	m.host.SetImportingInfo(string(repoURL))
 	m.host.SetImportProgress("counting", "")
 	m.bgImportCh = make(chan tea.Msg, 64)
 	ch := m.bgImportCh
@@ -1922,16 +1922,16 @@ func createImportAdapter(host protocol.HostingService, repoURL, owner, repo stri
 // stream back through m.bgImportCh; Update re-issues drainBgImportCmd after
 // each message until the channel closes. Counts + Mapping are reused from
 // the prior count phase so importpkg.Run skips redoing them.
-func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL string, counts *importpkg.ItemCounts, mapping *importpkg.MappingFile) tea.Cmd {
+func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL protocol.RepoID, counts *importpkg.ItemCounts, mapping *importpkg.MappingFile) tea.Cmd {
 	m.isImporting = true
 	m.host.SetImporting(true)
-	m.host.SetImportingInfo(repoURL)
+	m.host.SetImportingInfo(string(repoURL))
 	m.host.SetImportProgress("starting", "")
 	m.bgImportCh = make(chan tea.Msg, 64)
 	ch := m.bgImportCh
 	workdir := m.workdir
 	cacheDir := m.cacheDir
-	repoInfo := protocol.ParseRepo(repoURL)
+	repoInfo := protocol.ParseRepo(string(repoURL))
 	if repoInfo == nil {
 		// Should have been caught in beginImport, but guard anyway.
 		go func() {
@@ -2126,22 +2126,22 @@ func resolveRefLocation(ref string, ws gitmsg.Workspace) tuicore.Location {
 
 // externalRefURL is the browser address of a ref whose repository the cache does not hold: the forge page of a commit or branch on a known host, else the ref itself when it is a url, which a site serves as its route, else the repository.
 func externalRefURL(parsed protocol.ParsedRef, ref string) string {
-	if protocol.DetectHost(parsed.Repository) != protocol.HostUnknown {
+	if protocol.DetectHost(string(parsed.Repository)) != protocol.HostUnknown {
 		switch parsed.Type {
 		case protocol.RefTypeCommit:
-			return protocol.CommitURL(parsed.Repository, parsed.Value)
+			return protocol.CommitURL(string(parsed.Repository), parsed.Value)
 		case protocol.RefTypeBranch:
-			return protocol.BranchURL(parsed.Repository, parsed.Value)
+			return protocol.BranchURL(string(parsed.Repository), parsed.Value)
 		}
 	}
 	if strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://") {
 		return ref
 	}
-	return parsed.Repository
+	return string(parsed.Repository)
 }
 
 // repositoryCached reports whether the cache holds a repository: a tracked row, or a branch of fetched commits.
-func repositoryCached(repoURL string) bool {
+func repositoryCached(repoURL protocol.RepoID) bool {
 	if _, err := cache.GetRepository(repoURL); err == nil {
 		return true
 	}

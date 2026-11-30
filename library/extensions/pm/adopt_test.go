@@ -15,7 +15,7 @@ func forkWithIssue(t *testing.T, workdir string) Issue {
 	t.Helper()
 	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
 	issue := newIssue(t, fork, "Crash on startup", CreateIssueOptions{})
-	if err := gitmsg.AddFork(workdir, gitmsg.ReadWorkspace(fork).RepoURL); err != nil {
+	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
 	return issue

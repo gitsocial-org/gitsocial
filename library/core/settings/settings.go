@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // Settings is the runtime view of all configurable values. It's populated by
@@ -56,7 +58,7 @@ type FetchSettings struct {
 	AutoEnabled    bool
 	AutoInterval   int
 	AutoBackoff    bool
-	WorkspaceModes map[string]string
+	WorkspaceModes map[protocol.RepoID]string
 }
 
 type OutputSettings struct {

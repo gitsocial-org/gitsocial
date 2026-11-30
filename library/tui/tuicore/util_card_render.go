@@ -317,7 +317,7 @@ func restoreMentions(content string, mentions []string, anchors *AnchorCollector
 }
 
 // ExtractContentLinks lists the links of a body in the order its render marks them: images, markdown links, urls and refs, mentions; a relative path resolves against the repository when one is given.
-func ExtractContentLinks(text, repoURL, branch string) []CardLink {
+func ExtractContentLinks(text string, repoURL protocol.RepoID, branch string) []CardLink {
 	_, tokens := extractBodyTokens(text)
 	links := make([]CardLink, 0, len(tokens.images)+len(tokens.links)+len(tokens.urls)+len(tokens.mentions))
 	for _, img := range tokens.images {
@@ -344,7 +344,7 @@ func ExtractContentLinks(text, repoURL, branch string) []CardLink {
 }
 
 // resolveContentURL resolves a relative path to a full URL using the repo's raw file URL.
-func resolveContentURL(rawURL, repoURL, branch string) string {
+func resolveContentURL(rawURL string, repoURL protocol.RepoID, branch string) string {
 	if strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") {
 		return rawURL
 	}
@@ -353,20 +353,19 @@ func resolveContentURL(rawURL, repoURL, branch string) string {
 	}
 	// Platform upload paths (e.g. /uploads/hash/file on GitLab) resolve using stored project ID.
 	if strings.HasPrefix(rawURL, "/uploads/") {
-		normalized := protocol.NormalizeURL(repoURL)
-		if protocol.DetectHost(repoURL) == protocol.HostGitLab {
-			if pid, err := cache.GetRepositoryMeta(normalized, "platform_project_id"); err == nil && pid != "" {
-				parsed, _ := url.Parse(normalized)
+		if protocol.DetectHost(string(repoURL)) == protocol.HostGitLab {
+			if pid, err := cache.GetRepositoryMeta(repoURL, "platform_project_id"); err == nil && pid != "" {
+				parsed, _ := url.Parse(string(repoURL))
 				return parsed.Scheme + "://" + parsed.Host + "/-/project/" + pid + rawURL
 			}
 		}
-		return normalized + rawURL
+		return string(repoURL) + rawURL
 	}
-	return protocol.FileURL(repoURL, branch, rawURL)
+	return protocol.FileURL(string(repoURL), branch, rawURL)
 }
 
 // ResolveContentURLs rewrites relative URLs in markdown images and links to absolute raw file URLs.
-func ResolveContentURLs(text, repoURL, branch string) string {
+func ResolveContentURLs(text string, repoURL protocol.RepoID, branch string) string {
 	if repoURL == "" {
 		return text
 	}
@@ -818,15 +817,15 @@ func isLocalPath(url string) bool {
 }
 
 // buildRef formats a short reference: "#hash" for the workspace, "repo#commit:hash@branch" elsewhere.
-func buildRef(repoURL, hash, branch string, isWorkspace bool) string {
+func buildRef(repoURL protocol.RepoID, hash, branch string, isWorkspace bool) string {
 	if repoURL == "" || hash == "" {
 		return ""
 	}
 	if len(hash) > 12 {
 		hash = hash[:12]
 	}
-	ref := repoURL + "#commit:" + hash
-	if isWorkspace || isLocalPath(repoURL) {
+	ref := string(repoURL) + "#commit:" + hash
+	if isWorkspace || isLocalPath(string(repoURL)) {
 		ref = "#" + hash
 	}
 	if branch != "" {
@@ -836,7 +835,7 @@ func buildRef(repoURL, hash, branch string, isWorkspace bool) string {
 }
 
 // BuildRef builds a reference from an item's ID, repository, and branch.
-func BuildRef(id, repoURL, branch string, isWorkspace bool) string {
+func BuildRef(id string, repoURL protocol.RepoID, branch string, isWorkspace bool) string {
 	return buildRef(repoURL, protocol.ParseRef(id).Value, branch, isWorkspace)
 }
 

@@ -117,10 +117,10 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 	wsURL := "https://github.com/ws/followers"
 	followerURL := "https://github.com/follower/repo"
 	// Insert follower
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: "commit1"}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(followerURL), Hash: "commit1"}, "list1", time.Now())
 	// Insert a commit so author name can be resolved
 	_ = cache.InsertCommits([]cache.Commit{{
-		Hash: "flw_commit01", RepoURL: followerURL, Branch: "main",
+		Hash: "flw_commit01", RepoURL: protocol.RepoID(followerURL), Branch: "main",
 		AuthorName: "Follower Name", AuthorEmail: "follower@test.com",
 		Message: "hello", Timestamp: time.Now(),
 	}})
@@ -132,7 +132,7 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 			"list1", followerURL, "main")
 		return nil
 	})
-	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, false)
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -143,7 +143,7 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 	if n.Type != NotificationTypeFollow {
 		t.Errorf("Type = %q", n.Type)
 	}
-	if n.ActorRepo != followerURL {
+	if n.ActorRepo != protocol.RepoID(followerURL) {
 		t.Errorf("ActorRepo = %q", n.ActorRepo)
 	}
 	if n.Actor.Name != "Follower Name" {
@@ -158,10 +158,10 @@ func TestGetFollowNotifications_unreadOnly(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-unread"
 	followerURL := "https://github.com/fol-unread/repo"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: ""}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(followerURL), Hash: ""}, "list1", time.Now())
 	// Mark as read
-	_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, followerURL, "follow")
-	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
+	_ = notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(followerURL), "follow")
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,27 +175,27 @@ func TestFollow_markByKey(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-key"
 	first, second := "https://github.com/fol-key/first", "https://github.com/fol-key/second"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: first, Hash: ""}, "list1", time.Now())
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: second, Hash: ""}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(first), Hash: ""}, "list1", time.Now())
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(second), Hash: ""}, "list1", time.Now())
 	unreadRepos := func() []string {
-		notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, true)
+		notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, true)
 		if err != nil {
 			t.Fatalf("getFollowNotifications() error = %v", err)
 		}
 		repos := make([]string, 0, len(notifs))
 		for _, n := range notifs {
-			repos = append(repos, n.ActorRepo)
+			repos = append(repos, string(n.ActorRepo))
 		}
 		sort.Strings(repos)
 		return repos
 	}
-	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, first, "follow"); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(first), "follow"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 	if got := unreadRepos(); len(got) != 1 || got[0] != second {
 		t.Errorf("unread follows after the mark = %v, want only %s", got, second)
 	}
-	if err := notifications.MarkAsUnread(first, "follow"); err != nil {
+	if err := notifications.MarkAsUnread(protocol.RepoID(first), "follow"); err != nil {
 		t.Fatalf("MarkAsUnread() error = %v", err)
 	}
 	if got := unreadRepos(); len(got) != 2 {
@@ -207,8 +207,8 @@ func TestGetFollowNotifications_noAuthor(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/fol-noauth"
 	followerURL := "https://github.com/fol-noauth/repo"
-	_ = insertFollower(gitmsg.Workspace{RepoURL: wsURL}, protocol.CommitKey{RepoURL: followerURL, Hash: ""}, "", time.Now())
-	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: wsURL}, false)
+	_ = insertFollower(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, protocol.CommitKey{RepoURL: protocol.RepoID(followerURL), Hash: ""}, "", time.Now())
+	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,18 +243,18 @@ func TestUserThreads_movedOriginal(t *testing.T) {
 	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
 	commits := []cache.Commit{
 		{Hash: "d0d000000002", RepoURL: workspaceURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: userEmail, Message: "Mine", Timestamp: at},
-		{Hash: "d0d000000003", RepoURL: other, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@test.com", Message: "Theirs", Timestamp: at.Add(time.Hour)},
+		{Hash: "d0d000000003", RepoURL: protocol.RepoID(other), Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@test.com", Message: "Theirs", Timestamp: at.Add(time.Hour)},
 	}
 	if err := cache.InsertCommits(commits); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	for _, c := range []struct{ repo, hash, branch string }{
-		{workspaceURL, "d0d000000002", movedFromBranch},
+		{string(workspaceURL), "d0d000000002", movedFromBranch},
 		{other, "d0d000000003", itemsTestBranch},
 	} {
 		if err := InsertSocialItem(SocialItem{
-			RepoURL: c.repo, Hash: c.hash, Branch: "gitmsg/social", Type: "comment",
-			OriginalRepoURL: cache.ToNullString(followed),
+			RepoURL: protocol.RepoID(c.repo), Hash: c.hash, Branch: "gitmsg/social", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(followed), Valid: true},
 			OriginalHash:    "d0d000000001",
 			OriginalBranch:  c.branch,
 		}); err != nil {
@@ -287,7 +287,7 @@ func TestNotifications_excludesStaleComment(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: comment, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: workspaceURL != ""}, OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
 		t.Fatalf("InsertSocialItem() error = %v", err)
 	}
 	if notifs, err := getNotifications(gitmsg.ReadWorkspace(workdir), notificationFilter{}); err != nil || len(notifs) != 1 {
@@ -333,7 +333,7 @@ func TestNotificationText_fields(t *testing.T) {
 			original = "7e00000000ff"
 		}
 		if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: fmt.Sprintf("7e000000001%d", i), Branch: "gitmsg/social", Type: typ,
-			OriginalRepoURL: cache.ToNullString(workspaceURL), OriginalHash: original, OriginalBranch: "gitmsg/social"}); err != nil {
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: workspaceURL, Valid: workspaceURL != ""}, OriginalHash: original, OriginalBranch: "gitmsg/social"}); err != nil {
 			t.Fatalf("InsertSocialItem() error = %v", err)
 		}
 	}
@@ -372,11 +372,11 @@ func TestGetNotifications_workspaceWithNoOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := gitmsg.ReadWorkspace(dir)
-	if want := gitmsg.ReadWorkspace(dir).RepoURL; ws.RepoURL != want || ws.RepoURL != "local:"+dir {
+	if want := gitmsg.ReadWorkspace(dir).RepoURL; ws.RepoURL != want || ws.RepoURL != protocol.RepoID("local:"+dir) {
 		t.Fatalf("RepoURL = %q, want %q", ws.RepoURL, want)
 	}
-	insertItemsTestCommit(t, ws.RepoURL, "a0a000000001")
-	insertCommentOn(t, "a0a000000002", ws.RepoURL, "a0a000000001", itemsTestBranch)
+	insertItemsTestCommit(t, string(ws.RepoURL), "a0a000000001")
+	insertCommentOn(t, "a0a000000002", string(ws.RepoURL), "a0a000000001", itemsTestBranch)
 	notifs, err := getNotifications(ws, notificationFilter{})
 	if err != nil {
 		t.Fatalf("getNotifications() error = %v", err)

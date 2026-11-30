@@ -16,7 +16,7 @@ type MessageVersion struct {
 	ID          string
 	CommitHash  string
 	Branch      string
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	AuthorName  string
 	AuthorEmail string
 	Timestamp   time.Time
@@ -33,7 +33,7 @@ type MessageVersion struct {
 const historyColumns = `SELECT c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits FROM core_commits c `
 
 // GetHistory returns the versions of a message from the latest to the original, each with the fixed fields of the original.
-func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
+func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, error) {
 	parsed := protocol.ParseRef(ref)
 	if parsed.Value == "" {
 		return nil, nil
@@ -81,7 +81,8 @@ func GetHistory(ref string, workspaceURL string) ([]MessageVersion, error) {
 
 // readHistoryVersion reads one row of historyColumns into a version, with the branch of the row.
 func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, error) {
-	var repoURL, hash, rowBranch, authorName, authorEmail, message, timestamp string
+	var repoURL protocol.RepoID
+	var hash, rowBranch, authorName, authorEmail, message, timestamp string
 	var edits sql.NullString
 	if err := db.QueryRow(query, args...).Scan(&repoURL, &hash, &rowBranch, &authorName, &authorEmail, &message, &timestamp, &edits); err != nil {
 		return MessageVersion{}, err

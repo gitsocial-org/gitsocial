@@ -120,7 +120,7 @@ func (b *personalConfigBackend) Set(key, value string) error {
 // GetWorkspaceMode returns the fetch mode recorded for a specific repo URL,
 // or "" when nothing has been set. Workspace modes live in personal config
 // under the "fetch.workspace_modes" key as a JSON object (repoURL → mode).
-func GetWorkspaceMode(repoURL string) string {
+func GetWorkspaceMode(repoURL protocol.RepoID) string {
 	if repoURL == "" {
 		return ""
 	}
@@ -129,11 +129,11 @@ func GetWorkspaceMode(repoURL string) string {
 
 // WriteWorkspaceMode persists the fetch mode for a repo URL, auto-initializing
 // the personal repo as Set does. Pass mode="" to remove the entry.
-func WriteWorkspaceMode(repoURL, mode string) error {
+func WriteWorkspaceMode(repoURL protocol.RepoID, mode string) error {
 	if repoURL == "" {
 		return fmt.Errorf("repo URL required")
 	}
-	return writePersonalObjectEntry(workspaceModesKey, repoURL, mode)
+	return writePersonalObjectEntry(workspaceModesKey, string(repoURL), mode)
 }
 
 // workspaceModesKey is the personal-config key under which the per-repo mode
@@ -142,7 +142,7 @@ const workspaceModesKey = "fetch.workspace_modes"
 
 // LoadWorkspaceModes reads the entire per-repo mode map. Used by overlay to
 // populate Settings.Fetch.WorkspaceModes so legacy readers see synced values.
-func LoadWorkspaceModes() map[string]string {
+func LoadWorkspaceModes() map[protocol.RepoID]string {
 	return personalObject(workspaceModesKey)
 }
 
@@ -157,7 +157,7 @@ const (
 )
 
 // NotificationLevels reads the stored level of each repository, after a clear of the config memo so a level that another process wrote is seen.
-func NotificationLevels() map[string]string {
+func NotificationLevels() map[protocol.RepoID]string {
 	if path, err := PersonalRepoPath(); err == nil {
 		gitmsg.InvalidateExtConfig(path, PersonalConfigExt)
 	}
@@ -165,28 +165,26 @@ func NotificationLevels() map[string]string {
 }
 
 // WriteNotificationLevel stores the level of a repository under its identity, all with its set time; default removes the entry.
-func WriteNotificationLevel(repoURL, level string, setAt time.Time) error {
-	identity := protocol.NormalizeURL(repoURL)
+func WriteNotificationLevel(identity protocol.RepoID, level string, setAt time.Time) error {
 	if identity == "" {
 		return fmt.Errorf("repository required")
 	}
 	switch level {
 	case LevelAll:
-		return writePersonalObjectEntry(notificationLevelsKey, identity, LevelAll+" "+setAt.UTC().Format(time.RFC3339))
+		return writePersonalObjectEntry(notificationLevelsKey, string(identity), LevelAll+" "+setAt.UTC().Format(time.RFC3339))
 	case LevelOff:
-		return writePersonalObjectEntry(notificationLevelsKey, identity, LevelOff)
+		return writePersonalObjectEntry(notificationLevelsKey, string(identity), LevelOff)
 	case LevelDefault:
-		return writePersonalObjectEntry(notificationLevelsKey, identity, "")
+		return writePersonalObjectEntry(notificationLevelsKey, string(identity), "")
 	}
 	return fmt.Errorf("invalid level %q: use all, default or off", level)
 }
 
 // NotificationLevel returns the level of a repository and the set time of all: its own entry, else the entry of the workspace for a registered fork, else default.
-func NotificationLevel(levels map[string]string, repoURL, workspaceURL string, forks []string) (string, time.Time) {
-	identity := protocol.NormalizeURL(repoURL)
-	value, ok := levels[identity]
-	if !ok && slices.Contains(forks, identity) {
-		value = levels[protocol.NormalizeURL(workspaceURL)]
+func NotificationLevel(levels map[protocol.RepoID]string, repoURL, workspaceURL protocol.RepoID, forks []protocol.RepoID) (string, time.Time) {
+	value, ok := levels[repoURL]
+	if !ok && slices.Contains(forks, repoURL) {
+		value = levels[workspaceURL]
 	}
 	word, setTime, _ := strings.Cut(value, " ")
 	switch word {
@@ -201,9 +199,9 @@ func NotificationLevel(levels map[string]string, repoURL, workspaceURL string, f
 }
 
 // MoveOldWorkspaceKeys gives each key of the notification levels and the fetch modes that has user information its identity, one time, for a workspace whose address has user information; a value under the identity wins. It returns the identity of the workspace by the old rule when that differs, so the caller can remove the cache rows of it, and true when it removed a key with user information, which stays in the history of the settings ref.
-func MoveOldWorkspaceKeys(address protocol.Address) (string, bool, error) {
+func MoveOldWorkspaceKeys(address protocol.Address) (protocol.RepoID, bool, error) {
 	old := oldIdentityRule(address)
-	if old == protocol.NormalizeURL(string(address)) {
+	if old == protocol.IdentityOf(address) {
 		return "", false, nil
 	}
 	path, err := PersonalRepoPath()
@@ -246,8 +244,8 @@ func identityKeys(object map[string]interface{}) (map[string]interface{}, bool) 
 	slices.Sort(moved)
 	for _, key := range moved {
 		if identity := protocol.NormalizeURL(key); identity != "" {
-			if _, has := out[identity]; !has {
-				out[identity] = object[key]
+			if _, has := out[string(identity)]; !has {
+				out[string(identity)] = object[key]
 			}
 		}
 	}
@@ -255,20 +253,20 @@ func identityKeys(object map[string]interface{}) (map[string]interface{}, bool) 
 }
 
 // oldIdentityRule returns the identity of an address by the rule before the identity lost its user information; it serves only MoveOldWorkspaceKeys.
-func oldIdentityRule(address protocol.Address) string {
-	identity := protocol.NormalizeURL(string(address))
+func oldIdentityRule(address protocol.Address) protocol.RepoID {
+	identity := protocol.IdentityOf(address)
 	stripped, removed := protocol.StripUserInformation(address)
-	scheme, rest, ok := strings.Cut(identity, "://")
+	scheme, rest, ok := strings.Cut(string(identity), "://")
 	if !removed || !ok {
 		return identity
 	}
 	_, textRest, _ := strings.Cut(string(address), "://")
 	_, strippedRest, _ := strings.Cut(string(stripped), "://")
-	return scheme + "://" + strings.ToLower(textRest[:len(textRest)-len(strippedRest)]) + rest
+	return protocol.RepoID(scheme + "://" + strings.ToLower(textRest[:len(textRest)-len(strippedRest)]) + rest)
 }
 
 // personalObject returns the string entries of the object under key in the personal config, each key with user information as its identity, or nil.
-func personalObject(key string) map[string]string {
+func personalObject(key string) map[protocol.RepoID]string {
 	path, err := PersonalRepoPath()
 	if err != nil || !git.BareRepoExists(path) {
 		return nil
@@ -282,10 +280,10 @@ func personalObject(key string) map[string]string {
 		return nil
 	}
 	raw, _ = identityKeys(raw)
-	out := make(map[string]string, len(raw))
+	out := make(map[protocol.RepoID]string, len(raw))
 	for k, v := range raw {
 		if s, ok := v.(string); ok {
-			out[k] = s
+			out[protocol.RepoID(k)] = s
 		}
 	}
 	return out

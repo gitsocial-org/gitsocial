@@ -304,7 +304,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				}
 			case "A":
 				if v.pr != nil && v.adoptable {
-					v.confirm.Show("Adopt this pull request from "+protocol.GetDisplayName(v.pr.Repository)+"?", false, v.doAdopt)
+					v.confirm.Show("Adopt this pull request from "+protocol.GetDisplayName(string(v.pr.Repository))+"?", false, v.doAdopt)
 					return nil
 				}
 			case "h":
@@ -1176,7 +1176,7 @@ type prCardOptions struct {
 	showRaw        bool
 	showEmail      bool
 	userEmail      string
-	workspaceURL   string
+	workspaceURL   protocol.RepoID
 	behindCount    int
 	trailerRefs    []cache.TrailerRef // the commits that cite the pull request; none in version mode
 	tipStaleMarker func(side, storedTip string) string
@@ -1220,7 +1220,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 		lines = append(lines, tuicore.RenderOriginRows(pr.Origin, styles, selectionBar, anchors, opts.showEmail)...)
 		if pr.Adopts != "" {
 			adopted := protocol.ParseRef(pr.Adopts)
-			lines = append(lines, selectionBar+styles.Label.Render("Adopted from")+anchors.MarkLink(adopted.Repository, protocol.CommitURL(adopted.Repository, adopted.Value), tuicore.LocReviewPRDetail(pr.Adopts)))
+			lines = append(lines, selectionBar+styles.Label.Render("Adopted from")+anchors.MarkLink(string(adopted.Repository), protocol.CommitURL(string(adopted.Repository), adopted.Value), tuicore.LocReviewPRDetail(pr.Adopts)))
 		}
 	}
 	displayAuthor, displayTime := prDisplayAuthor(pr, opts.showEmail)
@@ -1233,7 +1233,8 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 	}
 	if pr.Base != "" {
 		display := shortenBranchRef(pr.Base)
-		branchURL := protocol.BranchURL(resolve.BranchTarget(pr.Base, pr.Repository))
+		baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
+		branchURL := protocol.BranchURL(string(baseRepo), baseBranch)
 		var baseText string
 		if loc := branchRefLocation(pr.Base, pr.Repository); loc != nil {
 			baseText = anchors.MarkLink(display, branchURL, *loc)
@@ -1254,7 +1255,8 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 	}
 	if pr.Head != "" {
 		display := shortenBranchRef(pr.Head)
-		branchURL := protocol.BranchURL(resolve.BranchTarget(pr.Head, pr.Repository))
+		headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
+		branchURL := protocol.BranchURL(string(headRepo), headBranch)
 		var headText string
 		if loc := branchRefLocation(pr.Head, pr.Repository); loc != nil {
 			headText = anchors.MarkLink(display, branchURL, *loc)
@@ -1306,7 +1308,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 			short := protocol.FormatShortRef(ref, opts.workspaceURL)
 			fullRef := protocol.NormalizeRefWithContext(ref, opts.workspaceURL, "")
 			parsed := protocol.ParseRef(fullRef)
-			commitURL := protocol.CommitURL(parsed.Repository, parsed.Value)
+			commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)
 			refs[i] = anchors.MarkLink(short, commitURL, tuicore.LocPMIssueDetail(fullRef))
 		}
 		lines = append(lines, selectionBar+styles.Label.Render("Closes")+strings.Join(refs, styles.Value.Render(", ")))
@@ -1389,18 +1391,18 @@ func authorLinks(pr *review.PullRequest) []tuicore.CardLink {
 }
 
 // tipLocation is the target of a recorded tip: the commit, in the repository of its branch ref, a relative ref naming prRepo.
-func tipLocation(branchRef, tip, prRepo string) tuicore.Location {
+func tipLocation(branchRef, tip string, prRepo protocol.RepoID) tuicore.Location {
 	repoURL, _ := resolve.BranchTarget(branchRef, prRepo)
 	return tuicore.LocRef(protocol.CreateRef(protocol.RefTypeCommit, tip, cmp.Or(repoURL, prRepo), ""))
 }
 
 // dependencyLocation is the target of a depends-on ref, which is relative to the repository of the pull request.
-func dependencyLocation(ref, repoURL string) tuicore.Location {
+func dependencyLocation(ref string, repoURL protocol.RepoID) tuicore.Location {
 	return tuicore.LocRef(protocol.NormalizeRefWithContext(ref, repoURL, ""))
 }
 
 // branchText renders a branch ref of a pull request of prRepo dim, as a link to its repository view when the ref resolves.
-func branchText(ref, prRepo string, anchors *tuicore.AnchorCollector) string {
+func branchText(ref string, prRepo protocol.RepoID, anchors *tuicore.AnchorCollector) string {
 	text := tuicore.Dim.Render(shortenBranchRef(ref))
 	if loc := branchRefLocation(ref, prRepo); loc != nil {
 		return anchors.Mark(text, *loc)
@@ -1409,7 +1411,7 @@ func branchText(ref, prRepo string, anchors *tuicore.AnchorCollector) string {
 }
 
 // branchPairLinks lists the base and head of a pull request of prRepo as links, in the order a row marks them.
-func branchPairLinks(base, head, prRepo string) []tuicore.CardLink {
+func branchPairLinks(base, head string, prRepo protocol.RepoID) []tuicore.CardLink {
 	var links []tuicore.CardLink
 	for _, ref := range []string{base, head} {
 		if loc := branchRefLocation(ref, prRepo); loc != nil {

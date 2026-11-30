@@ -59,8 +59,8 @@ Examples:
 				rawURL = "https://" + rawURL
 			}
 			repoURL := protocol.NormalizeURL(rawURL)
-			repoInfo := protocol.ParseRepo(repoURL)
-			if repoInfo == nil || protocol.DetectHost(repoURL) != protocol.HostGitHub {
+			repoInfo := protocol.ParseRepo(string(repoURL))
+			if repoInfo == nil || protocol.DetectHost(string(repoURL)) != protocol.HostGitHub {
 				return fmt.Errorf("%s is not a GitHub repository: pass a github.com URL", protocol.WithoutUserInformation(rawURL))
 			}
 			var remoteArgs []string

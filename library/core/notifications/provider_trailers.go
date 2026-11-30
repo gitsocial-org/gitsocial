@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
@@ -56,7 +58,8 @@ func (p *trailerProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) (
 		defer rows.Close()
 		var results []Notification
 		for rows.Next() {
-			var repoURL, hash, branch, trailerKey, authorName, authorEmail, message string
+			var repoURL protocol.RepoID
+			var hash, branch, trailerKey, authorName, authorEmail, message string
 			var ts, target sql.NullString
 			var isRead int
 			if err := rows.Scan(&repoURL, &hash, &branch, &trailerKey, &authorName, &authorEmail, &ts, &message, &target, &isRead); err != nil {

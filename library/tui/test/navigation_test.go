@@ -118,9 +118,9 @@ func seedMovedCommit(t *testing.T, repoURL, hash, commentHash, comment string) {
 	t.Helper()
 	at := time.Date(2025, 10, 20, 12, 0, 0, 0, time.UTC)
 	commits := []cache.Commit{
-		{Hash: hash, RepoURL: repoURL, Branch: "feature/x", AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Moved code change", Timestamp: at},
-		{Hash: hash, RepoURL: repoURL, Branch: "main", AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Moved code change", Timestamp: at},
-		{Hash: commentHash, RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Reader", AuthorEmail: "reader@test.com", Message: comment, Timestamp: at.Add(time.Hour)},
+		{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: "feature/x", AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Moved code change", Timestamp: at},
+		{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: "main", AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Moved code change", Timestamp: at},
+		{Hash: commentHash, RepoURL: protocol.RepoID(repoURL), Branch: "gitmsg/social", AuthorName: "Reader", AuthorEmail: "reader@test.com", Message: comment, Timestamp: at.Add(time.Hour)},
 	}
 	if err := cache.InsertCommits(commits); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -132,8 +132,8 @@ func seedMovedCommit(t *testing.T, repoURL, hash, commentHash, comment string) {
 		t.Fatalf("mark the old row stale: %v", err)
 	}
 	if err := social.InsertSocialItem(social.SocialItem{
-		RepoURL: repoURL, Hash: commentHash, Branch: "gitmsg/social", Type: "comment",
-		OriginalRepoURL: cache.ToNullString(repoURL),
+		RepoURL: protocol.RepoID(repoURL), Hash: commentHash, Branch: "gitmsg/social", Type: "comment",
+		OriginalRepoURL: sql.Null[protocol.RepoID]{V: protocol.RepoID(repoURL), Valid: true},
 		OriginalHash:    hash,
 		OriginalBranch:  "feature/x",
 	}); err != nil {
@@ -148,7 +148,7 @@ func TestPostView_movedRoot(t *testing.T) {
 	repo := "https://github.com/moved/view"
 	seedMovedCommit(t, repo, "f00d00000001", "f00d00000002", "Comment on the moved commit")
 
-	h.NavigateTo(tuicore.LocDetail(protocol.CreateRef(protocol.RefTypeCommit, "f00d00000001", repo, "feature/x")))
+	h.NavigateTo(tuicore.LocDetail(protocol.CreateRef(protocol.RefTypeCommit, "f00d00000001", protocol.RepoID(repo), "feature/x")))
 	out := renderedAfterLoad(h, []string{"Moved code change", "Comment on the moved commit"})
 	for _, want := range []string{"Moved code change", "Comment on the moved commit"} {
 		if !strings.Contains(out, want) {

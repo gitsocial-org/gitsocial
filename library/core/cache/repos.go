@@ -4,6 +4,8 @@ package cache
 import (
 	"database/sql"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 type RepositoryFetchMeta struct {
@@ -14,7 +16,7 @@ type RepositoryFetchMeta struct {
 }
 
 // GetRepositoryFetchMeta returns commit statistics for a repository.
-func GetRepositoryFetchMeta(url string) (*RepositoryFetchMeta, error) {
+func GetRepositoryFetchMeta(url protocol.RepoID) (*RepositoryFetchMeta, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
@@ -47,7 +49,7 @@ func GetRepositoryFetchMeta(url string) (*RepositoryFetchMeta, error) {
 
 // IsRepositoryInAnyList checks if a repository URL is in any list for the given workdir.
 // This is the canonical way to determine if a repo is "followed".
-func IsRepositoryInAnyList(url, workdir string) bool {
+func IsRepositoryInAnyList(url protocol.RepoID, workdir string) bool {
 	db := dbPtr.Load()
 	if db == nil {
 		return false
@@ -65,7 +67,7 @@ func IsRepositoryInAnyList(url, workdir string) bool {
 }
 
 type Repository struct {
-	URL         string
+	URL         protocol.RepoID
 	Branch      string
 	StoragePath string
 	LastFetch   sql.NullString
@@ -90,7 +92,7 @@ func InsertRepository(repo Repository) error {
 }
 
 // GetRepository retrieves a repository by URL.
-func GetRepository(url string) (*Repository, error) {
+func GetRepository(url protocol.RepoID) (*Repository, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
@@ -145,7 +147,7 @@ func GetRepositories() ([]Repository, error) {
 }
 
 // SetRepositoryMeta stores a key/value pair for a repository.
-func SetRepositoryMeta(repoURL, key, value string) error {
+func SetRepositoryMeta(repoURL protocol.RepoID, key, value string) error {
 	return ExecLocked(func(db *sql.DB) error {
 		_, err := db.Exec(`INSERT OR REPLACE INTO core_repository_meta (repo_url, key, value) VALUES (?, ?, ?)`,
 			repoURL, key, value)
@@ -154,7 +156,7 @@ func SetRepositoryMeta(repoURL, key, value string) error {
 }
 
 // GetRepositoryMeta retrieves a metadata value for a repository.
-func GetRepositoryMeta(repoURL, key string) (string, error) {
+func GetRepositoryMeta(repoURL protocol.RepoID, key string) (string, error) {
 	return QueryLocked(func(db *sql.DB) (string, error) {
 		var value string
 		err := db.QueryRow(`SELECT value FROM core_repository_meta WHERE repo_url = ? AND key = ?`,
@@ -167,7 +169,7 @@ func GetRepositoryMeta(repoURL, key string) (string, error) {
 }
 
 // UpdateRepositoryLastFetch updates the last fetch timestamp for a repository.
-func UpdateRepositoryLastFetch(url string) error {
+func UpdateRepositoryLastFetch(url protocol.RepoID) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen

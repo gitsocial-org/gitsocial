@@ -364,7 +364,8 @@ func printManualForkInstructions(cmd *cobra.Command, upstreamURL, reason string)
 
 // forkWebURL returns the forge's own "create a fork" page for a repo URL.
 func forkWebURL(repoURL string) string {
-	base := protocol.NormalizeURL(repoURL)
+	identity := protocol.NormalizeURL(repoURL)
+	base := string(identity)
 	switch protocol.DetectHost(repoURL) {
 	case protocol.HostGitHub:
 		return base + "/fork"

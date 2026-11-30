@@ -38,8 +38,8 @@ func forkPRFixture(t *testing.T) (upstream, fork, upstreamURL, forkURL string) {
 	}
 	upstream = cloneAs(t, upstreamOrigin, "alice", "alice@test.com")
 	fork = cloneAs(t, forkOrigin, "bob", "bob@test.com")
-	upstreamURL = gitmsg.ReadWorkspace(upstream).RepoURL
-	forkURL = gitmsg.ReadWorkspace(fork).RepoURL
+	upstreamURL = string(gitmsg.ReadWorkspace(upstream).RepoURL)
+	forkURL = string(gitmsg.ReadWorkspace(fork).RepoURL)
 	if upstreamURL == forkURL {
 		t.Fatalf("upstream and fork must have distinct repo_urls: %q", upstreamURL)
 	}
@@ -61,11 +61,11 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 	}
 
 	branch := gitmsg.GetExtBranch(alice, "review")
-	listed := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
+	listed := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, nil, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", listed.Error.Message)
 	}
-	if len(listed.Data) != 1 || listed.Data[0].Repository != forkURL {
+	if len(listed.Data) != 1 || listed.Data[0].Repository != protocol.RepoID(forkURL) {
 		t.Fatalf("want 1 pull request on the fork, got %+v", listed.Data)
 	}
 
@@ -97,18 +97,18 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	if created.Data.Repository != forkURL {
+	if created.Data.Repository != protocol.RepoID(forkURL) {
 		t.Fatalf("PR should live on the fork: got %q want %q", created.Data.Repository, forkURL)
 	}
 
 	branch := gitmsg.GetExtBranch(alice, "review")
 
 	// Before close: Alice sees one open fork PR.
-	before := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
+	before := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, nil, "", 0)
 	if !before.Success {
 		t.Fatalf("GetPullRequestsWithForks (before): %s", before.Error.Message)
 	}
-	if len(before.Data) != 1 || before.Data[0].State != PRStateOpen || before.Data[0].Repository != forkURL {
+	if len(before.Data) != 1 || before.Data[0].State != PRStateOpen || before.Data[0].Repository != protocol.RepoID(forkURL) {
 		t.Fatalf("before close: want 1 open PR on fork, got %+v", before.Data)
 	}
 
@@ -120,30 +120,30 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 	if closed.Data.State != PRStateClosed {
 		t.Errorf("closed PR state = %q, want closed", closed.Data.State)
 	}
-	if closed.Data.Repository != upstreamURL {
+	if closed.Data.Repository != protocol.RepoID(upstreamURL) {
 		t.Errorf("closed record should be adopted onto upstream: got %q want %q", closed.Data.Repository, upstreamURL)
 	}
 
 	// After close there is still one pull request: the adopted copy, with the original collapsed in.
-	after := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, nil, "", 0)
+	after := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, nil, "", 0)
 	if !after.Success {
 		t.Fatalf("GetPullRequestsWithForks (after): %s", after.Error.Message)
 	}
 	if len(after.Data) != 1 {
 		t.Fatalf("after close: want 1 PR (original collapsed into adopted copy), got %d: %+v", len(after.Data), after.Data)
 	}
-	if after.Data[0].State != PRStateClosed || after.Data[0].Repository != upstreamURL {
+	if after.Data[0].State != PRStateClosed || after.Data[0].Repository != protocol.RepoID(upstreamURL) {
 		t.Errorf("after close: want closed PR on upstream, got state=%q repo=%q", after.Data[0].State, after.Data[0].Repository)
 	}
 
 	// The adopted copy links back to the fork original (author identity preserved).
-	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: upstreamURL}, after.Data[0].ID)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL)}, after.Data[0].ID)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef adopted copy: %v", err)
 	}
 	linked := false
 	for _, ref := range item.References {
-		if protocol.ParseRef(ref.Ref).Repository == forkURL {
+		if protocol.ParseRef(ref.Ref).Repository == protocol.RepoID(forkURL) {
 			linked = true
 		}
 	}
@@ -225,10 +225,10 @@ func TestForkPRMerge_relativeHead(t *testing.T) {
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
-	if merged.Data.Repository != upstreamURL {
+	if merged.Data.Repository != protocol.RepoID(upstreamURL) {
 		t.Errorf("merge record repository = %q, want %q", merged.Data.Repository, upstreamURL)
 	}
-	if got := protocol.ParseRef(merged.Data.Head).Repository; got != forkURL {
+	if got := protocol.ParseRef(merged.Data.Head).Repository; got != protocol.RepoID(forkURL) {
 		t.Errorf("homed copy head = %q, want a head naming %s", merged.Data.Head, forkURL)
 	}
 	mainTip, err := git.ReadRef(alice, "main")
@@ -259,10 +259,10 @@ func TestForkPRClose_relativeHead(t *testing.T) {
 	if !closed.Success {
 		t.Fatalf("ClosePR: %s", closed.Error.Message)
 	}
-	if closed.Data.State != PRStateClosed || closed.Data.Repository != upstreamURL {
+	if closed.Data.State != PRStateClosed || closed.Data.Repository != protocol.RepoID(upstreamURL) {
 		t.Errorf("closed record = state %q repo %q, want closed on %s", closed.Data.State, closed.Data.Repository, upstreamURL)
 	}
-	if got := protocol.ParseRef(closed.Data.Head).Repository; got != forkURL {
+	if got := protocol.ParseRef(closed.Data.Head).Repository; got != protocol.RepoID(forkURL) {
 		t.Errorf("homed copy head = %q, want a head naming %s", closed.Data.Head, forkURL)
 	}
 }
@@ -286,11 +286,11 @@ func TestCountPullRequests_matchesList(t *testing.T) {
 	}
 
 	branch := gitmsg.GetExtBranch(alice, "review")
-	listed := GetPullRequests(upstreamURL, branch, []string{"open"}, "", 0)
+	listed := GetPullRequests(protocol.RepoID(upstreamURL), branch, []string{"open"}, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequests: %s", listed.Error.Message)
 	}
-	count, err := CountPullRequests(upstreamURL, []string{"open"})
+	count, err := CountPullRequests(protocol.RepoID(upstreamURL), []string{"open"})
 	if err != nil {
 		t.Fatalf("CountPullRequests: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestMergePR_mergedHeadRef_forkPR(t *testing.T) {
 	if !merged.Success {
 		t.Fatalf("MergePR: %s", merged.Error.Message)
 	}
-	if merged.Data.Repository != upstreamURL {
+	if merged.Data.Repository != protocol.RepoID(upstreamURL) {
 		t.Fatalf("merge record repository = %q, want the adopted copy on %s", merged.Data.Repository, upstreamURL)
 	}
 	copyHash := protocol.RefHash(merged.Data.ID)
@@ -412,7 +412,7 @@ func TestForkPRClose_openFilterCollapsesAdopted(t *testing.T) {
 		t.Fatalf("ClosePR: %s", res.Error.Message)
 	}
 	branch := gitmsg.GetExtBranch(alice, "review")
-	open := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: upstreamURL, Forks: []string{forkURL}}, branch, []string{"open"}, "", 0)
+	open := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, []string{"open"}, "", 0)
 	if !open.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", open.Error.Message)
 	}

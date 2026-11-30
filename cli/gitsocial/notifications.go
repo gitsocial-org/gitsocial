@@ -116,9 +116,9 @@ func newNotificationsCountCmd() *cobra.Command {
 }
 
 // notificationKey parses a notification id, <repo>#commit:<hash> or <repo>#follow, into the key of its event.
-func notificationKey(id string) (repoURL, hash string, ok bool) {
+func notificationKey(id string) (repoURL protocol.RepoID, hash string, ok bool) {
 	if repo, found := strings.CutSuffix(id, "#follow"); found {
-		return repo, "follow", repo != ""
+		return protocol.NormalizeURL(repo), "follow", repo != ""
 	}
 	ref := protocol.ParseRef(id)
 	return ref.Repository, ref.Value, ref.Type == "commit" && ref.Repository != "" && ref.Value != ""
@@ -127,9 +127,9 @@ func notificationKey(id string) (repoURL, hash string, ok bool) {
 // notificationID returns the id that read and unread take for an event.
 func notificationID(n notifications.Notification) string {
 	if n.Hash == "follow" {
-		return n.RepoURL + "#follow"
+		return string(n.RepoURL + "#follow")
 	}
-	return n.RepoURL + "#commit:" + n.Hash
+	return string(n.RepoURL) + "#commit:" + n.Hash
 }
 
 // newNotificationsReadCmd creates the command to mark a notification as read.
@@ -277,7 +277,7 @@ func formatNotification(ws gitmsg.Workspace, n notifications.Notification) strin
 		}
 	}
 	if en, ok := n.Item.(notifications.EditNotification); ok {
-		lines = append(lines, "  item: "+en.CanonicalRepoURL+"#commit:"+en.CanonicalHash)
+		lines = append(lines, "  item: "+string(en.CanonicalRepoURL)+"#commit:"+en.CanonicalHash)
 	}
 	if rn, ok := n.Item.(review.ReviewNotification); ok && n.Condition {
 		lines = append(lines, "  "+text.SafeLine(rn.Content, 0))

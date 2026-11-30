@@ -33,18 +33,18 @@ func TestGetForkPRNotifications_withForks(t *testing.T) {
 
 	hash := "fpn_012345678"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: forkURL, Branch: reviewTestBranch,
+		Hash: hash, RepoURL: protocol.RepoID(forkURL), Branch: reviewTestBranch,
 		AuthorName: "Forker", AuthorEmail: "forker@test.com", Message: "Fork PR",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getForkPRNotifications() error = %v", err)
 	}
@@ -63,18 +63,18 @@ func TestGetForkPRNotifications_excludeOwnPRs(t *testing.T) {
 
 	hash := "fpn_112345678"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: forkURL, Branch: reviewTestBranch,
+		Hash: hash, RepoURL: protocol.RepoID(forkURL), Branch: reviewTestBranch,
 		AuthorName: "Me", AuthorEmail: "me@test.com", Message: "My PR",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -90,22 +90,22 @@ func TestGetForkPRNotifications_unreadOnly(t *testing.T) {
 
 	hash := "fpn_212345678"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: forkURL, Branch: reviewTestBranch,
+		Hash: hash, RepoURL: protocol.RepoID(forkURL), Branch: reviewTestBranch,
 		AuthorName: "Forker", AuthorEmail: "forker@test.com", Message: "PR",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, forkURL, hash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(forkURL), hash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
-	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, true)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -121,22 +121,22 @@ func TestGetFeedbackNotifications(t *testing.T) {
 	prHash := "fbn_012345678"
 	fbHash := "fbn_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+		Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 		AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		ReviewStateField: "approved",
 	})
 
-	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -154,22 +154,22 @@ func TestGetFeedbackNotifications_changesRequested(t *testing.T) {
 	prHash := "fbc_012345678"
 	fbHash := "fbc_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+		Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 		AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Changes",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		ReviewStateField: "changes-requested",
 	})
 
-	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -184,21 +184,21 @@ func TestGetFeedbackNotifications_plainFeedback(t *testing.T) {
 	prHash := "fbp_012345678"
 	fbHash := "fbp_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+		Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 		AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Comment",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -213,21 +213,21 @@ func TestGetFeedbackNotifications_unreadCount(t *testing.T) {
 	prHash := "cuf_012345678"
 	fbHash := "cuf_112345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+		Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 		AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, true)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("getFeedbackNotifications() error = %v", err)
 	}
@@ -295,19 +295,19 @@ func TestProviderNotifications(t *testing.T) {
 		wsURL := ownRepoURL(t, dir, "provider-limit")
 		prHash := "d0a012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		for i, hash := range []string{"d0b012345678", "d0c012345678", "d0d012345678"} {
 			if err := cache.InsertCommits([]cache.Commit{{
-				Hash: hash, RepoURL: wsURL, Branch: reviewTestBranch,
+				Hash: hash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 				AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 				Timestamp: time.Date(2025, 10, 22, 12+i, 0, 0, 0, time.UTC),
 			}}); err != nil {
 				t.Fatal(err)
 			}
 			InsertReviewItem(ReviewItem{
-				RepoURL: wsURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-				PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+				RepoURL: protocol.RepoID(wsURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
+				PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 			})
 		}
 
@@ -328,18 +328,18 @@ func TestProviderNotifications(t *testing.T) {
 		prHash := "e0a012345678"
 		fbHash := "e0b012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+			Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 			AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 			Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
 			t.Fatal(err)
 		}
 		InsertReviewItem(ReviewItem{
-			RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+			PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		})
 
 		p := &reviewNotificationProvider{}
@@ -359,18 +359,18 @@ func TestProviderNotifications(t *testing.T) {
 		prHash := "e1a012345678"
 		fbHash := "e1b012345678"
 		insertReviewTestCommit(t, wsURL, prHash)
-		InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+			Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 			AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 			Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
 			t.Fatal(err)
 		}
 		InsertReviewItem(ReviewItem{
-			RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-			PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+			RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+			PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		})
 
 		p := &reviewNotificationProvider{}
@@ -480,18 +480,18 @@ func TestCountUnreadForkPRs_withForks(t *testing.T) {
 
 	hash := "f00a12345678"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: forkURL, Branch: reviewTestBranch,
+		Hash: hash, RepoURL: protocol.RepoID(forkURL), Branch: reviewTestBranch,
 		AuthorName: "Forker", AuthorEmail: "forker@test.com", Message: "PR",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: wsURL + "#branch:main",
 	})
 
-	unread, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, true)
+	unread, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}, Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -507,19 +507,19 @@ func TestGetForkPRNotifications_notTargetingWorkspace(t *testing.T) {
 
 	hash := "f1a012345678"
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: forkURL, Branch: reviewTestBranch,
+		Hash: hash, RepoURL: protocol.RepoID(forkURL), Branch: reviewTestBranch,
 		AuthorName: "Forker", AuthorEmail: "forker@test.com", Message: "Fork PR",
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 		State: "open",
 		Base:  "https://github.com/other/repo#branch:main",
 	})
 
-	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
+	notifs, err := getForkPRNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}, Email: "me@test.com"}, false)
 	if err != nil {
 		t.Fatalf("getForkPRNotifications() error = %v", err)
 	}
@@ -576,25 +576,25 @@ func TestGetFeedbackNotifications_unreadOnly(t *testing.T) {
 	prHash := "e2a012345678"
 	fbHash := "e2b012345678"
 	insertReviewTestCommit(t, wsURL, prHash)
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: fbHash, RepoURL: wsURL, Branch: reviewTestBranch,
+		Hash: fbHash, RepoURL: protocol.RepoID(wsURL), Branch: reviewTestBranch,
 		AuthorName: "Reviewer", AuthorEmail: "reviewer@test.com", Message: "Feedback",
 		Timestamp: time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(wsURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(wsURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 	})
 
-	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, wsURL, fbHash); err != nil {
+	if err := notifications.MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(wsURL), fbHash); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
 
-	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, true)
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Email: "me@test.com"}, true)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -724,11 +724,11 @@ func TestNotificationText_fields(t *testing.T) {
 		{wsURL, "900000000007", "other@test.com", "Review me", ReviewItem{Type: "pull-request", State: "open", Reviewers: "me@test.com"}},
 	}
 	for i, r := range rows {
-		if err := cache.InsertCommits([]cache.Commit{{Hash: r.hash, RepoURL: r.repo, Branch: reviewTestBranch, AuthorName: r.author, AuthorEmail: r.author, Message: r.message, Timestamp: ts.Add(time.Duration(i) * time.Hour)}}); err != nil {
+		if err := cache.InsertCommits([]cache.Commit{{Hash: r.hash, RepoURL: protocol.RepoID(r.repo), Branch: reviewTestBranch, AuthorName: r.author, AuthorEmail: r.author, Message: r.message, Timestamp: ts.Add(time.Duration(i) * time.Hour)}}); err != nil {
 			t.Fatalf("InsertCommits(%s) error = %v", r.hash, err)
 		}
 		item := r.item
-		item.RepoURL, item.Hash, item.Branch = r.repo, r.hash, reviewTestBranch
+		item.RepoURL, item.Hash, item.Branch = protocol.RepoID(r.repo), r.hash, reviewTestBranch
 		if item.Type == "feedback" && item.PullRequestHash == "" {
 			item.PullRequestRepoURL, item.PullRequestHash, item.PullRequestBranch = wsURL, "900000000001", reviewTestBranch
 		}
@@ -736,7 +736,7 @@ func TestNotificationText_fields(t *testing.T) {
 			t.Fatalf("InsertReviewItem(%s) error = %v", r.hash, err)
 		}
 	}
-	forkPRs, forkErr := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}, Email: "me@test.com"}, false)
+	forkPRs, forkErr := getForkPRNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []protocol.RepoID{forkURL}, Email: "me@test.com"}, false)
 	feedback, feedbackErr := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	requested, requestedErr := getReviewRequestedNotifications(gitmsg.Workspace{Email: "me@test.com"}, false)
 	if err := errors.Join(forkErr, feedbackErr, requestedErr); err != nil {

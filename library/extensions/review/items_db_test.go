@@ -19,7 +19,7 @@ func TestInsertReviewItem(t *testing.T) {
 	insertReviewTestCommit(t, repoURL, hash)
 
 	err := InsertReviewItem(ReviewItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",
@@ -37,7 +37,7 @@ func TestInsertReviewItem_upsert(t *testing.T) {
 	insertReviewTestCommit(t, repoURL, hash)
 
 	item := ReviewItem{
-		RepoURL: repoURL,
+		RepoURL: protocol.RepoID(repoURL),
 		Hash:    hash,
 		Branch:  reviewTestBranch,
 		Type:    "pull-request",
@@ -77,9 +77,9 @@ func TestGetReviewItemByRef_noRepoInRef(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "aabb11cc2233"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, "#commit:"+hash+"@gitmsg/review")
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, "#commit:"+hash+"@gitmsg/review")
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -93,10 +93,10 @@ func TestGetReviewItemByRef(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "aabb11223344"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	refStr := repoURL + "#commit:" + hash + "@gitmsg/review"
-	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -113,10 +113,10 @@ func TestGetReviewItemByRef_noBranch(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "a0be11234560"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
 
 	refStr := repoURL + "#commit:" + hash
-	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, refStr)
+	item, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, refStr)
 	if err != nil {
 		t.Fatalf("GetReviewItemByRef() error = %v", err)
 	}
@@ -131,10 +131,10 @@ func TestGetReviewItems_filterByType(t *testing.T) {
 	for i, typ := range []string{"pull-request", "pull-request", "feedback"} {
 		hash := []string{"tp1_12345678", "tp2_12345678", "tp3_12345678"}[i]
 		insertReviewTestCommit(t, repoURL, hash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: typ, State: "open"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: typ, State: "open"})
 	}
 
-	items, err := getReviewItems(reviewQuery{Types: []string{"pull-request"}, RepoURL: repoURL, Branch: reviewTestBranch})
+	items, err := getReviewItems(reviewQuery{Types: []string{"pull-request"}, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -150,10 +150,10 @@ func TestGetReviewItems_filterByState(t *testing.T) {
 	states := []string{"open", "merged"}
 	for i := range hashes {
 		insertReviewTestCommit(t, repoURL, hashes[i])
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
 	}
 
-	items, err := getReviewItems(reviewQuery{States: []string{"open"}, RepoURL: repoURL, Branch: reviewTestBranch})
+	items, err := getReviewItems(reviewQuery{States: []string{"open"}, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -168,10 +168,10 @@ func TestGetReviewItems_filterByRepo(t *testing.T) {
 	repo2 := "https://github.com/user/repo2"
 	insertReviewTestCommit(t, repo1, "rp1_12345678")
 	insertReviewTestCommit(t, repo2, "rp2_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: repo1, Hash: "rp1_12345678", Branch: reviewTestBranch, Type: "pull-request"})
-	InsertReviewItem(ReviewItem{RepoURL: repo2, Hash: "rp2_12345678", Branch: reviewTestBranch, Type: "pull-request"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repo1), Hash: "rp1_12345678", Branch: reviewTestBranch, Type: "pull-request"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repo2), Hash: "rp2_12345678", Branch: reviewTestBranch, Type: "pull-request"})
 
-	items, err := getReviewItems(reviewQuery{RepoURL: repo1, Branch: reviewTestBranch})
+	items, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repo1), Branch: reviewTestBranch})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -187,13 +187,13 @@ func TestOpenReaders_pullRequestWithNoState(t *testing.T) {
 	head := repoURL + "#branch:feature"
 	for hash, state := range map[string]string{"ns1_12345678": "", "ns2_12345678": "closed"} {
 		insertReviewTestCommit(t, repoURL, hash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: state,
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: state,
 			Reviewers: "alice@test.com", Head: head, Base: repoURL + "#branch:main-" + hash[:3]})
 	}
-	if got := FindPRByHead(repoURL, head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
+	if got := FindPRByHead(protocol.RepoID(repoURL), head); len(got) != 1 || got[0].Base != repoURL+"#branch:main-ns1" {
 		t.Errorf("FindPRByHead = %+v, want the pull request with no state alone", got)
 	}
-	if got := LocalKnownBranches(repoURL); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
+	if got := LocalKnownBranches(protocol.RepoID(repoURL)); !slices.Contains(got, "main-ns1") || slices.Contains(got, "main-ns2") {
 		t.Errorf("LocalKnownBranches = %v, want the base of the pull request with no state and not that of the closed one", got)
 	}
 	notifs, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "alice@test.com"}, false)
@@ -208,8 +208,8 @@ func TestReviewRequested_filterByReviewer(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	insertReviewTestCommit(t, repoURL, "rv1_12345678")
 	insertReviewTestCommit(t, repoURL, "rv2_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "alice@test.com"})
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: "rv2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "bob@test.com"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: "rv1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "alice@test.com"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: "rv2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open", Reviewers: "bob@test.com"})
 
 	notifs, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: "alice@test.com"}, false)
 	if err != nil {
@@ -229,10 +229,10 @@ func TestGetReviewItems_limit(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		hash := []string{"lm1_12345678", "lm2_12345678", "lm3_12345678", "lm4_12345678", "lm5_12345678"}[i]
 		insertReviewTestCommit(t, repoURL, hash)
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
 	}
 
-	items, err := getReviewItems(reviewQuery{RepoURL: repoURL, Branch: reviewTestBranch, Limit: 2})
+	items, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, Limit: 2})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -247,16 +247,16 @@ func TestGetReviewItems_cursor(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	for i, hash := range []string{"of1_12345678", "of2_12345678", "of3_12345678"} {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: hash, RepoURL: repoURL, Branch: reviewTestBranch,
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch,
 			AuthorName: "Test", AuthorEmail: "test@test.com", Message: "test",
 			Timestamp: time.Date(2025, 10, 21+i, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
 	}
 
-	first, err := getReviewItems(reviewQuery{RepoURL: repoURL, Branch: reviewTestBranch, Limit: 1})
+	first, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, Limit: 1})
 	if err != nil {
 		t.Fatalf("getReviewItems() error = %v", err)
 	}
@@ -264,7 +264,7 @@ func TestGetReviewItems_cursor(t *testing.T) {
 		t.Fatalf("first page = %+v, want the newest item", first)
 	}
 	next, err := getReviewItems(reviewQuery{
-		RepoURL: repoURL, Branch: reviewTestBranch, Limit: 1,
+		RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, Limit: 1,
 		Cursor: first[0].Timestamp.Format(time.RFC3339),
 	})
 	if err != nil {
@@ -280,9 +280,9 @@ func TestGetPullRequests_result(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "prr_12345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequests(repoURL, reviewTestBranch, nil, "", 10)
+	result := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequests() failed: %s", result.Error.Message)
 	}
@@ -298,10 +298,10 @@ func TestGetPullRequests_withStates(t *testing.T) {
 	states := []string{"open", "merged"}
 	for i := range hashes {
 		insertReviewTestCommit(t, repoURL, hashes[i])
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hashes[i], Branch: reviewTestBranch, Type: "pull-request", State: states[i]})
 	}
 
-	result := GetPullRequests(repoURL, reviewTestBranch, []string{"open"}, "", 10)
+	result := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, []string{"open"}, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequests() failed: %s", result.Error.Message)
 	}
@@ -324,9 +324,9 @@ func TestGetPullRequestsWithForks_noForks(t *testing.T) {
 	repoURL := reviewTestRepoURL
 	hash := "nf0_12345678"
 	insertReviewTestCommit(t, repoURL, hash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL}, reviewTestBranch, nil, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequestsWithForks() failed: %s", result.Error.Message)
 	}
@@ -343,25 +343,25 @@ func TestGetPullRequestsWithForks_withFiltering(t *testing.T) {
 	// Workspace PR
 	insertReviewTestCommit(t, wsURL, "wf1_12345678")
 	InsertReviewItem(ReviewItem{
-		RepoURL: wsURL, Hash: "wf1_12345678", Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(wsURL), Hash: "wf1_12345678", Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: "#branch:main",
 	})
 
 	// Fork PR targeting workspace (the base names the workspace by URL)
 	insertReviewTestCommit(t, forkURL, "wf2_12345678")
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: "wf2_12345678", Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: "wf2_12345678", Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: wsURL + "#branch:main", Head: "#branch:feature",
 	})
 
 	// Fork PR NOT targeting workspace (explicit base ref to different repo)
 	insertReviewTestCommit(t, forkURL, "wf3_12345678")
 	InsertReviewItem(ReviewItem{
-		RepoURL: forkURL, Hash: "wf3_12345678", Branch: reviewTestBranch, Type: "pull-request",
+		RepoURL: protocol.RepoID(forkURL), Hash: "wf3_12345678", Branch: reviewTestBranch, Type: "pull-request",
 		State: "open", Base: "https://github.com/other/repo#branch:main",
 	})
 
-	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, reviewTestBranch, nil, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, reviewTestBranch, nil, "", 10)
 	if !result.Success {
 		t.Fatalf("GetPullRequestsWithForks() failed: %s", result.Error.Message)
 	}
@@ -376,11 +376,11 @@ func TestGetPullRequestsWithForks_withStates(t *testing.T) {
 	wsURL := "https://github.com/upstream/stfork"
 	forkURL := "https://github.com/fork/stfork"
 	insertReviewTestCommit(t, wsURL, "sf1_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "sf1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: "sf1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	insertReviewTestCommit(t, forkURL, "sf2_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: "sf2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "merged", Base: "#branch:main"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(forkURL), Hash: "sf2_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "merged", Base: "#branch:main"})
 
-	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, reviewTestBranch, []string{"open"}, "", 10)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, reviewTestBranch, []string{"open"}, "", 10)
 	if !result.Success {
 		t.Fatalf("failed: %s", result.Error.Message)
 	}
@@ -392,7 +392,7 @@ func TestGetPullRequestsWithForks_withStates(t *testing.T) {
 func TestGetPullRequestsWithForks_queryError(t *testing.T) {
 	cache.Reset()
 	t.Cleanup(func() { cache.Reset() })
-	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []string{"fork"}}, "", nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []protocol.RepoID{"fork"}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when cache is not initialized")
 	}
@@ -405,14 +405,14 @@ func TestGetFeedbackForPR_result(t *testing.T) {
 	fbHash := "fbfb_1234567"
 	insertReviewTestCommit(t, repoURL, prHash)
 	insertReviewTestCommit(t, repoURL, fbHash)
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 	InsertReviewItem(ReviewItem{
-		RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(repoURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		ReviewStateField: "approved",
 	})
 
-	result := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash})
+	result := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: prHash})
 	if !result.Success {
 		t.Fatalf("GetFeedbackForPR() failed: %s", result.Error.Message)
 	}
@@ -429,27 +429,27 @@ func TestGetStateChangeInfo(t *testing.T) {
 
 	// Insert canonical PR
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: canonHash, RepoURL: repoURL, Branch: reviewTestBranch,
+		Hash: canonHash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch,
 		AuthorName: "Author", AuthorEmail: "author@test.com", Message: "Original PR",
 		Timestamp: time.Date(2025, 10, 20, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: canonHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: canonHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
 	// Insert edit that changes state to merged (with merge-base/merge-head)
 	mergeContent := "Merged PR\n\n" + `GitMsg: ext="review"; type="pull-request"; state="merged"; merge-base="aaa111"; merge-head="bbb222"; edits="#commit:` + canonHash + `@gitmsg/review"; v="0.1.0"`
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: editHash, RepoURL: repoURL, Branch: reviewTestBranch,
+		Hash: editHash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch,
 		AuthorName: "Merger", AuthorEmail: "merger@test.com", Message: mergeContent,
 		Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"})
-	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: editHash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: repoURL, Hash: canonHash, Branch: reviewTestBranch}, false)
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: editHash, Branch: reviewTestBranch, Type: "pull-request", State: "merged"})
+	cache.InsertVersion(cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: editHash}, Branch: reviewTestBranch}, protocol.ResolvedRef{RepoURL: protocol.RepoID(repoURL), Hash: canonHash, Branch: reviewTestBranch}, false)
 
-	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: repoURL, Hash: canonHash}, PRStateMerged)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: canonHash}, PRStateMerged)
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() error = %v", err)
 	}
@@ -526,7 +526,7 @@ func TestForkPRTargetsWorkspace(t *testing.T) {
 			if tt.base == "" {
 				item.Base = ""
 			}
-			got := forkPRTargetsWorkspace(gitmsg.Workspace{RepoURL: tt.workspaceURL}, item)
+			got := forkPRTargetsWorkspace(gitmsg.Workspace{RepoURL: protocol.RepoID(tt.workspaceURL)}, item)
 			if got != tt.want {
 				t.Errorf("forkPRTargetsWorkspace() = %v, want %v", got, tt.want)
 			}
@@ -540,16 +540,16 @@ func TestGetReviewItems_sortByTimestamp(t *testing.T) {
 	hashes := []string{"st1a12345678", "st2a12345678"}
 	for i, hash := range hashes {
 		if err := cache.InsertCommits([]cache.Commit{{
-			Hash: hash, RepoURL: repoURL, Branch: reviewTestBranch,
+			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch,
 			AuthorName: "Test", AuthorEmail: "test@test.com", Message: "test",
 			Timestamp: time.Date(2025, 10, 21+i, 12, 0, 0, 0, time.UTC),
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
+		InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request"})
 	}
 
-	items, err := getReviewItems(reviewQuery{RepoURL: repoURL, Branch: reviewTestBranch})
+	items, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch})
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -565,9 +565,9 @@ func TestGetPullRequestsWithForks_noLimit(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/upstream/nolimit"
 	insertReviewTestCommit(t, wsURL, "nl1_12345678")
-	InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: "nl1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(wsURL), Hash: "nl1_12345678", Branch: reviewTestBranch, Type: "pull-request", State: "open"})
 
-	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{"https://github.com/fork/nolimit"}}, reviewTestBranch, nil, "", 0)
+	result := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{"https://github.com/fork/nolimit"}}, reviewTestBranch, nil, "", 0)
 	if !result.Success {
 		t.Fatalf("failed: %s", result.Error.Message)
 	}
@@ -621,7 +621,7 @@ func TestGetPullRequestsWithForks_viewError(t *testing.T) {
 		db.Exec("DROP VIEW IF EXISTS review_items_resolved")
 		return nil
 	})
-	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []string{"fork"}}, "", nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: "ws", Forks: []protocol.RepoID{"fork"}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when view is dropped")
 	}
@@ -646,7 +646,7 @@ func TestGetPullRequestsWithForks_scanError(t *testing.T) {
 			'v' AS edits, 0 AS is_virtual, 0 AS is_retracted, 0 AS has_edits, 0 AS is_edit_commit`)
 		return nil
 	})
-	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: wsURL, Forks: []string{forkURL}}, "", nil, "", 10)
+	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when view has wrong columns")
 	}
@@ -747,7 +747,7 @@ func markStale(t *testing.T, repoURL, hash, branch string) {
 func insertReviewTestCommitOn(t *testing.T, repoURL, hash, branch string) {
 	t.Helper()
 	if err := cache.InsertCommits([]cache.Commit{{
-		Hash: hash, RepoURL: repoURL, Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch, AuthorName: "Test User", AuthorEmail: "test@test.com",
 		Message: "test commit", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
 	}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
@@ -760,20 +760,20 @@ func TestGetPullRequests_excludesStaleCommit(t *testing.T) {
 	repoURL := "https://github.com/test/stale-pr"
 	for _, hash := range []string{"5a1e00000001", "5a1e00000002"} {
 		insertReviewTestCommit(t, repoURL, hash)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
 		}
 	}
 	markStale(t, repoURL, "5a1e00000002", reviewTestBranch)
 
-	res := GetPullRequests(repoURL, reviewTestBranch, nil, "", 0)
+	res := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0)
 	if !res.Success || len(res.Data) != 1 || res.Data[0].ID != "https://github.com/test/stale-pr#commit:5a1e00000001@"+reviewTestBranch {
 		t.Errorf("GetPullRequests() = %+v, want the one live pull request", res)
 	}
-	if count, err := CountPullRequests(repoURL, nil); err != nil || count != 1 {
+	if count, err := CountPullRequests(protocol.RepoID(repoURL), nil); err != nil || count != 1 {
 		t.Errorf("CountPullRequests() = %d, %v, want 1", count, err)
 	}
-	withForks := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: []string{"https://github.com/fork/stale-pr"}}, reviewTestBranch, nil, "", 0)
+	withForks := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL), Forks: []protocol.RepoID{"https://github.com/fork/stale-pr"}}, reviewTestBranch, nil, "", 0)
 	if !withForks.Success || len(withForks.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the one live pull request", withForks)
 	}
@@ -786,17 +786,17 @@ func TestGetReviewItemByRef_liveFirst(t *testing.T) {
 	const moved, gone = "11fe00000001", "11fe00000002"
 	for _, row := range []struct{ hash, branch string }{{moved, "feature/x"}, {moved, reviewTestBranch}, {gone, "feature/x"}} {
 		insertReviewTestCommitOn(t, repoURL, row.hash, row.branch)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: row.hash, Branch: row.branch, Type: "pull-request", State: "open"}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: row.hash, Branch: row.branch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatalf("InsertReviewItem() error = %v", err)
 		}
 	}
 	markStale(t, repoURL, moved, "feature/x")
 	markStale(t, repoURL, gone, "feature/x")
 
-	if item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+"11fe000000", false); err != nil || item.Hash != moved || item.Branch != reviewTestBranch {
+	if item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, repoURL+"#commit:"+"11fe000000", false); err != nil || item.Hash != moved || item.Branch != reviewTestBranch {
 		t.Errorf("a prefix of the two = %+v, %v, want the live item before the item with only stale rows", item, err)
 	}
-	item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+moved, false)
+	item, err := reviewItemByRef(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL)}, repoURL+"#commit:"+moved, false)
 	if err != nil || item.Branch != reviewTestBranch {
 		t.Errorf("findByHash(moved) = %+v, %v, want the live row under %s", item, err, reviewTestBranch)
 	}
@@ -813,12 +813,12 @@ func TestReviewState_nullScans(t *testing.T) {
 	const prHash, fbHash = "a0115e000001", "a0115e000002"
 	insertReviewTestCommit(t, repoURL, prHash)
 	insertReviewTestCommit(t, repoURL, fbHash)
-	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: string(ItemTypePullRequest), State: "open"}); err != nil {
+	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch, Type: string(ItemTypePullRequest), State: "open"}); err != nil {
 		t.Fatalf("InsertReviewItem(pull request) error = %v", err)
 	}
 	if err := InsertReviewItem(ReviewItem{
-		RepoURL: repoURL, Hash: fbHash, Branch: reviewTestBranch, Type: string(itemTypeFeedback),
-		PullRequestRepoURL: repoURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+		RepoURL: protocol.RepoID(repoURL), Hash: fbHash, Branch: reviewTestBranch, Type: string(itemTypeFeedback),
+		PullRequestRepoURL: protocol.RepoID(repoURL), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		ReviewStateField: "approved",
 	}); err != nil {
 		t.Fatalf("InsertReviewItem(feedback) error = %v", err)
@@ -831,28 +831,28 @@ func TestReviewState_nullScans(t *testing.T) {
 	if err != nil || storedState.Valid {
 		t.Fatalf("stored feedback state = %+v, %v, want NULL", storedState, err)
 	}
-	if item, err := GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: fbHash}); err != nil || item.State != "" {
+	if item, err := GetReviewItem(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: fbHash}); err != nil || item.State != "" {
 		t.Errorf("GetReviewItem(feedback) = %+v, %v, want a row with an empty state", item, err)
 	}
 	if _, err := GetReviewItemByRef(gitmsg.Workspace{RepoURL: ""}, "#commit:"+fbHash); err != nil {
 		t.Errorf("GetReviewItemByRef(feedback) error = %v", err)
 	}
-	if items, err := getReviewItems(reviewQuery{RepoURL: repoURL}); err != nil || len(items) != 2 {
+	if items, err := getReviewItems(reviewQuery{RepoURL: protocol.RepoID(repoURL)}); err != nil || len(items) != 2 {
 		t.Errorf("getReviewItems() = %d items, %v, want both rows", len(items), err)
 	}
-	if res := GetPullRequests(repoURL, reviewTestBranch, nil, "", 0); !res.Success || len(res.Data) != 1 {
+	if res := GetPullRequests(protocol.RepoID(repoURL), reviewTestBranch, nil, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequests() = %+v, want the pull request", res)
 	}
-	if count, err := CountPullRequests(repoURL, nil); err != nil || count != 1 {
+	if count, err := CountPullRequests(protocol.RepoID(repoURL), nil); err != nil || count != 1 {
 		t.Errorf("CountPullRequests() = %d, %v, want 1", count, err)
 	}
-	if res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: repoURL, Forks: []string{"https://github.com/fork/null-state"}}, reviewTestBranch, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
+	if res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL), Forks: []protocol.RepoID{"https://github.com/fork/null-state"}}, reviewTestBranch, []string{"open"}, "", 0); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetPullRequestsWithForks() = %+v, want the pull request", res)
 	}
-	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repoURL, Hash: prHash}); !res.Success || len(res.Data) != 1 {
+	if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: prHash}); !res.Success || len(res.Data) != 1 {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback", res)
 	}
-	if notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: "owner@test.com"}, false); err != nil || len(notifs) != 1 {
+	if notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL), Email: "owner@test.com"}, false); err != nil || len(notifs) != 1 {
 		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback", len(notifs), err)
 	}
 }

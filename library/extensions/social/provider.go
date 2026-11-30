@@ -52,7 +52,7 @@ func (p *notificationProvider) GetNotifications(ws gitmsg.Workspace, filter noti
 // withText returns the notification with the subject, the excerpt, the phrase and the glyph of its type; a follow has the repository as its actor.
 func withText(cn notifications.Notification, n Notification) notifications.Notification {
 	if n.Type == NotificationTypeFollow {
-		cn.Actor = notifications.Actor{Name: protocol.GetFullDisplayName(n.ActorRepo)}
+		cn.Actor = notifications.Actor{Name: protocol.GetFullDisplayName(string(n.ActorRepo))}
 		cn.Glyph = protocol.TypeGlyph("list", "")
 		return cn
 	}

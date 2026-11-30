@@ -48,11 +48,11 @@ func latestOf(releases []resolve.ReleaseVersion) string {
 // readEqualReleases reads the releases of a repository through GetReleases and checks that CountReleases agrees.
 func readEqualReleases(t *testing.T, repo string) equalReleases {
 	t.Helper()
-	res := GetReleases(repo, "", "", 0)
+	res := GetReleases(protocol.RepoID(repo), "", "", 0)
 	if !res.Success {
 		t.Fatalf("GetReleases() failed: %s", res.Error.Message)
 	}
-	if n, err := CountReleases(repo, ""); err != nil || n != len(res.Data) {
+	if n, err := CountReleases(protocol.RepoID(repo), ""); err != nil || n != len(res.Data) {
 		t.Errorf("CountReleases() = %d, %v, GetReleases gives %d", n, err, len(res.Data))
 	}
 	out := equalReleases{Releases: map[string]string{}}
@@ -70,7 +70,7 @@ func readEqualReleases(t *testing.T, repo string) equalReleases {
 func resolveEqualReleases(entries []resolve.Entry, repo string) equalReleases {
 	out := equalReleases{Releases: map[string]string{}}
 	var versions []resolve.ReleaseVersion
-	for _, it := range resolve.Items(entries, repo) {
+	for _, it := range resolve.Items(entries, protocol.RepoID(repo)) {
 		first := entries[it.Versions[0]]
 		if first.Ext != "release" || resolve.ItemType(first.Ext, it.Fields["type"]) != "release" {
 			continue

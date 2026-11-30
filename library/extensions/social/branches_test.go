@@ -64,8 +64,8 @@ func TestGetPosts_remoteBranchScopeHidesOtherBranches(t *testing.T) {
 	t.Parallel()
 	repo := "https://example.com/followed/" + t.Name()
 	if err := cache.InsertCommits([]cache.Commit{
-		{Hash: "main00000001", RepoURL: repo, Branch: "main", Message: "Add the index", Timestamp: time.Now().UTC()},
-		{Hash: "post00000001", RepoURL: repo, Branch: "gitmsg/social", Message: "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
+		{Hash: "main00000001", RepoURL: protocol.RepoID(repo), Branch: "main", Message: "Add the index", Timestamp: time.Now().UTC()},
+		{Hash: "post00000001", RepoURL: protocol.RepoID(repo), Branch: "gitmsg/social", Message: "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"", Timestamp: time.Now().UTC()},
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}

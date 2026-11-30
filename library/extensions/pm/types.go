@@ -49,7 +49,7 @@ type Label struct {
 
 type Issue struct {
 	ID               string
-	Repository       string
+	Repository       protocol.RepoID
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time
@@ -79,7 +79,7 @@ type Issue struct {
 
 type Milestone struct {
 	ID               string
-	Repository       string
+	Repository       protocol.RepoID
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time
@@ -99,7 +99,7 @@ type Milestone struct {
 
 type Sprint struct {
 	ID               string
-	Repository       string
+	Repository       protocol.RepoID
 	Branch           string
 	Author           resolve.Author
 	Timestamp        time.Time

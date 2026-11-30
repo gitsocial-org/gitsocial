@@ -18,10 +18,10 @@ type Workspace struct {
 	Dir           string
 	Root          string // the root of the work tree as git rev-parse --show-toplevel gives it, else Dir
 	Repository    bool   // Dir is in a git repository, bare or not
-	RepoURL       string
-	Address       protocol.Address // the URL of the origin as git has it, else of the first remote by name
-	Forks         []string         // the identities of the registered forks, in the order of resolve.Forks
-	ForkAddresses map[string]protocol.Address
+	RepoURL       protocol.RepoID
+	Address       protocol.Address  // the URL of the origin as git has it, else of the first remote by name
+	Forks         []protocol.RepoID // the identities of the registered forks, in the order of resolve.Forks
+	ForkAddresses map[protocol.RepoID]protocol.Address
 	Email         string
 	Now           time.Time
 	Today         string // the UTC date of Now as YYYY-MM-DD
@@ -37,9 +37,9 @@ func ReadWorkspace(dir string) Workspace {
 		slog.Warn("read fork refs", "error", err)
 	}
 	forks, addresses := forkIdentities(resolve.Forks(tips))
-	identity := protocol.NormalizeURL(string(address))
+	identity := protocol.IdentityOf(address)
 	if identity == "" {
-		identity = "local:" + localRoot(dir, cdup)
+		identity = protocol.RepoID("local:" + localRoot(dir, cdup))
 	}
 	now := time.Now()
 	return Workspace{
@@ -145,12 +145,11 @@ func rewriteURL(address string, rewrites [][2]string) string {
 func utcDate(t time.Time) string { return t.UTC().Format(time.DateOnly) }
 
 // WorkspaceAndForks gives the identity of the workspace, then of each registered fork: the repositories that the workspace trusts.
-func WorkspaceAndForks(ws Workspace) []string {
-	return slices.Concat([]string{ws.RepoURL}, ws.Forks)
+func WorkspaceAndForks(ws Workspace) []protocol.RepoID {
+	return slices.Concat([]protocol.RepoID{ws.RepoURL}, ws.Forks)
 }
 
-// IsWorkspaceOrFork reports whether repoURL is the workspace or a registered fork: an identity as it is, else an address by its protocol.NormalizeURL.
-func IsWorkspaceOrFork(ws Workspace, repoURL string) bool {
-	identity := protocol.NormalizeURL(repoURL)
-	return slices.ContainsFunc(WorkspaceAndForks(ws), func(member string) bool { return member == repoURL || member == identity })
+// IsWorkspaceOrFork reports whether a repository is the workspace or a registered fork.
+func IsWorkspaceOrFork(ws Workspace, repoURL protocol.RepoID) bool {
+	return slices.Contains(WorkspaceAndForks(ws), repoURL)
 }

@@ -13,8 +13,8 @@ import (
 )
 
 // TrailerProcessor returns a commit processor that inserts trailer refs into core_trailer_refs, unnamed to keep notifications below fetch.
-func TrailerProcessor() func(commit git.Commit, msg *protocol.Message, repoURL, branch string) {
-	return func(commit git.Commit, msg *protocol.Message, repoURL, branch string) {
+func TrailerProcessor() func(commit git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
+	return func(commit git.Commit, msg *protocol.Message, repoURL protocol.RepoID, branch string) {
 		if msg != nil {
 			return // GitMsg commits carry structured refs instead
 		}

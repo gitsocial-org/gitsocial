@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -77,10 +79,10 @@ func TestBranchesEnterReplacesLocation(t *testing.T) {
 		}
 		return nav
 	}
-	if loc := open(2).Location; loc.Path != "/social/repository" || loc.Param("url") != view.url || loc.Param("branch") != "main" {
+	if loc := open(2).Location; loc.Path != "/social/repository" || protocol.RepoID(loc.Param("url")) != view.url || loc.Param("branch") != "main" {
 		t.Errorf("row 2 opens %+v, want the repository on main", loc)
 	}
-	if loc := open(0).Location; loc.Param("branch") != "" || loc.Param("url") != view.url {
+	if loc := open(0).Location; loc.Param("branch") != "" || protocol.RepoID(loc.Param("url")) != view.url {
 		t.Errorf("row 0 opens %+v, want the repository on every branch", loc)
 	}
 }

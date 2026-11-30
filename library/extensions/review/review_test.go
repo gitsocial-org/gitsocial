@@ -21,7 +21,7 @@ func TestGetPR_ambiguousPrefix(t *testing.T) {
 	for _, hash := range []string{"a3b012345678", "a3b912345678"} {
 		insertReviewTestCommit(t, repoURL, hash)
 		if err := InsertReviewItem(ReviewItem{
-			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+			RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 			State: "open",
 		}); err != nil {
 			t.Fatalf("InsertReviewItem() failed: %v", err)
@@ -46,7 +46,7 @@ func TestGetPR_mirrorHashResolvesByRepository(t *testing.T) {
 	for _, repoURL := range []string{"https://github.com/test/upstream", "https://github.com/test/fork"} {
 		insertReviewTestCommit(t, repoURL, hash)
 		if err := InsertReviewItem(ReviewItem{
-			RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
+			RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "pull-request",
 			State: "open",
 		}); err != nil {
 			t.Fatalf("InsertReviewItem() failed: %v", err)
@@ -57,7 +57,7 @@ func TestGetPR_mirrorHashResolvesByRepository(t *testing.T) {
 		if !res.Success {
 			t.Fatalf("GetPR(gitmsg.Workspace{}, %s) failed: %s", repoURL, res.Error.Message)
 		}
-		if res.Data.Repository != repoURL {
+		if res.Data.Repository != protocol.RepoID(repoURL) {
 			t.Errorf("GetPR(gitmsg.Workspace{}, %s) resolved to %q, want its own row", repoURL, res.Data.Repository)
 		}
 	}
@@ -694,7 +694,7 @@ func TestForkMerge(t *testing.T) {
 		forkHash := "deadbeef0123"
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
-			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
+			RepoURL: protocol.RepoID(forkURL), Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: "open",
 			Base: repoURL + "#branch:main",
 			Head: repoURL + "#branch:feature3",
@@ -725,7 +725,7 @@ func TestForkMerge(t *testing.T) {
 		forkHash := "deadbeef0124"
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
-			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
+			RepoURL: protocol.RepoID(forkURL), Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: "open",
 			Base:   repoURL + "#branch:main",
 			Head:   repoURL + "#branch:feature4",
@@ -779,7 +779,7 @@ func TestForkMerge(t *testing.T) {
 		forkHash := "deadbeef0125"
 		insertReviewTestCommit(t, forkURL, forkHash)
 		InsertReviewItem(ReviewItem{
-			RepoURL: forkURL, Hash: forkHash, Branch: reviewTestBranch,
+			RepoURL: protocol.RepoID(forkURL), Hash: forkHash, Branch: reviewTestBranch,
 			Type: "pull-request", State: "open",
 			Base: repoURL + "#branch:main",
 			Head: repoURL + "#branch:feature5",

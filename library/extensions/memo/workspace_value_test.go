@@ -15,7 +15,7 @@ import (
 // workspaceAs returns the value of dir with the given identity.
 func workspaceAs(dir, repoURL string) gitmsg.Workspace {
 	ws := gitmsg.ReadWorkspace(dir)
-	ws.RepoURL = repoURL
+	ws.RepoURL = protocol.RepoID(repoURL)
 	return ws
 }
 
@@ -61,10 +61,10 @@ func TestSyncAllTierReposToCache_ownSessions(t *testing.T) {
 	if err := SyncAllTierReposToCache(own); err != nil {
 		t.Fatalf("SyncAllTierReposToCache: %v", err)
 	}
-	if n := memoRows(t, LocalRepoURL(sessionPath(t, "value-own"))); n != 1 {
+	if n := memoRows(t, string(LocalRepoURL(sessionPath(t, "value-own")))); n != 1 {
 		t.Errorf("memos of the own session = %d, want 1", n)
 	}
-	if n := memoRows(t, LocalRepoURL(sessionPath(t, "value-other"))); n != 0 {
+	if n := memoRows(t, string(LocalRepoURL(sessionPath(t, "value-other")))); n != 0 {
 		t.Errorf("memos of the session of another workspace = %d, want 0", n)
 	}
 }
@@ -93,7 +93,7 @@ func TestMemoNotifications_noEmail(t *testing.T) {
 	freshHome(t)
 	dir := initTestRepo(t)
 	inheritedURL := protocol.NormalizeURL("https://example.com/value-policies.git")
-	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), inheritedURL); !r.Success {
+	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	message := buildMemoContent("Encrypt at rest", "", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")

@@ -17,7 +17,7 @@ import (
 )
 
 type ReleaseItem struct {
-	RepoURL          string
+	RepoURL          protocol.RepoID
 	Hash             string
 	Branch           string
 	Tag              string
@@ -102,7 +102,7 @@ func GetReleaseItemByRef(ws gitmsg.Workspace, refStr string) (*ReleaseItem, erro
 
 // releaseItemByRef returns the release item that a reference from a user names; a write stops when one hash is in two repositories of one group.
 func releaseItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReleaseItem, error) {
-	candidates := func(repo, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
+	candidates := func(repo protocol.RepoID, prefix string) ([]protocol.CommitKey, []protocol.CommitKey, error) {
 		return cache.ItemCandidates("release_items_resolved", "", nil, repo, prefix)
 	}
 	key, _, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), refStr, write, candidates)
@@ -121,7 +121,7 @@ func notFoundMessage(ref string, err error) string {
 }
 
 // GetReleaseItems queries release items with optional filtering.
-func GetReleaseItems(repoURL, branch, cursor string, limit int) ([]ReleaseItem, error) {
+func GetReleaseItems(repoURL protocol.RepoID, branch, cursor string, limit int) ([]ReleaseItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]ReleaseItem, error) {
 		var args []interface{}
 		var where []string
@@ -171,7 +171,7 @@ func GetReleaseItems(repoURL, branch, cursor string, limit int) ([]ReleaseItem, 
 }
 
 // CountReleases returns the total number of releases for the given repo/branch.
-func CountReleases(repoURL, branch string) (int, error) {
+func CountReleases(repoURL protocol.RepoID, branch string) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var args []interface{}
 		var where []string
@@ -195,7 +195,7 @@ func CountReleases(repoURL, branch string) (int, error) {
 }
 
 // GetReleases retrieves releases with optional filtering.
-func GetReleases(repoURL, branch, cursor string, limit int) Result[[]Release] {
+func GetReleases(repoURL protocol.RepoID, branch, cursor string, limit int) Result[[]Release] {
 	items, err := GetReleaseItems(repoURL, branch, cursor, limit)
 	if err != nil {
 		return result.Err[[]Release]("QUERY_FAILED", err.Error())
@@ -263,7 +263,7 @@ func GetArtifactURL(rel Release, filename string) string {
 }
 
 // GetReleaseItemByTagOrVersion retrieves the live release of a repository by its tag or version, the newest first; an empty repoURL reads each repository.
-func GetReleaseItemByTagOrVersion(repoURL, value string) (*ReleaseItem, error) {
+func GetReleaseItemByTagOrVersion(repoURL protocol.RepoID, value string) (*ReleaseItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
 		query := baseSelectFromView + `
 			WHERE (v.tag = ? OR v.version = ?) AND (? = '' OR v.repo_url = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
@@ -298,7 +298,7 @@ func scanResolvedRow(s cache.RowScanner) (*ReleaseItem, error) {
 }
 
 // recordedVersions returns the versions under artifacts/ that each version of each release of a repository can name, live or retracted, its edits included.
-func recordedVersions(repoURL string) (map[string]bool, error) {
+func recordedVersions(repoURL protocol.RepoID) (map[string]bool, error) {
 	return cache.QueryLocked(func(db *sql.DB) (map[string]bool, error) {
 		rows, err := db.Query(`SELECT v.raw_message FROM release_items_resolved v
 			WHERE v.repo_url = ? AND (v.stale_since IS NULL OR v.is_virtual = 1)`, repoURL)
@@ -327,7 +327,7 @@ func recordedVersions(repoURL string) (map[string]bool, error) {
 }
 
 // ReleaseTags returns the hash of the live release that names each tag or version of a repository, keyed by that name.
-func ReleaseTags(repoURL string) (map[string]string, error) {
+func ReleaseTags(repoURL protocol.RepoID) (map[string]string, error) {
 	return cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
 		rows, err := db.Query(`SELECT v.hash, v.tag, v.version FROM release_items_resolved v
 			WHERE v.repo_url = ? AND `+cache.LiveItemFilter, repoURL)

@@ -368,7 +368,7 @@ func TestFlows(t *testing.T) {
 			t.Error("the deleted list is still in the picker")
 		}
 		offline := "file://" + filepath.Join(t.TempDir(), "carol")
-		ih.NavigateTo(tuicore.LocListsWithRepo(offline))
+		ih.NavigateTo(tuicore.LocListsWithRepo(protocol.RepoID(offline)))
 		assertContains(t, rendered(ih), "Adding: file://")
 		ih.SendKeys("j", "enter")
 		assertRendersItem(t, ih, tuicore.LocListRepos("reading-list"), "carol")
@@ -707,7 +707,7 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys(strings.Split("ftp://example.com/x", "")...)
 		ih.SendKeys("enter", "enter")
 		assertContains(t, rendered(ih), "invalid fork URL")
-		if forks := gitmsg.ReadWorkspace(iso.Workdir).Forks; len(forks) != 1 || !strings.HasSuffix(forks[0], "carol/quill") {
+		if forks := gitmsg.ReadWorkspace(iso.Workdir).Forks; len(forks) != 1 || !strings.HasSuffix(string(forks[0]), "carol/quill") {
 			t.Errorf("forks after the add = %v, want the one file:// fork", forks)
 		}
 	})

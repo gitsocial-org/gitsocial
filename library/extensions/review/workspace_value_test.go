@@ -47,10 +47,10 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 	alice := cloneAs(t, upstreamOrigin, "alice", "alice@test.com")
 	bob := cloneAs(t, address, "bob", "bob@test.com")
 	forkURL := gitmsg.ReadWorkspace(bob).RepoURL
-	if forkURL == address {
+	if forkURL == protocol.RepoID(address) {
 		t.Fatalf("the identity %q is the address", forkURL)
 	}
-	if _, err := git.ExecGit(alice, []string{"ls-remote", forkURL}); err == nil {
+	if _, err := git.ExecGit(alice, []string{"ls-remote", string(forkURL)}); err == nil {
 		t.Fatalf("the identity %q is reachable, want only the address to be", forkURL)
 	}
 	pushBranch(t, bob, "feature")
@@ -59,7 +59,7 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 		t.Fatalf("read the feature tip: %v", err)
 	}
 	want := tip.Stdout
-	createForkPR(t, bob, "Fix the bug", gitmsg.ReadWorkspace(alice).RepoURL+"#branch:main")
+	createForkPR(t, bob, "Fix the bug", string(gitmsg.ReadWorkspace(alice).RepoURL+"#branch:main"))
 	if err := gitmsg.AddFork(alice, address); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestForkAddress_readersUseTheAddress(t *testing.T) {
 	if got := forkHeadSHA(forkDir, forkURL, "feature"); got != want {
 		t.Errorf("head after FetchMissingForkHeads = %q, want %s", got, want)
 	}
-	ctx := ResolveDiffContext(ws, t.TempDir(), "#branch:main", forkURL+"#branch:feature")
+	ctx := ResolveDiffContext(ws, t.TempDir(), "#branch:main", string(forkURL+"#branch:feature"))
 	if ctx.Error != "" || ctx.Head == "" {
 		t.Errorf("ResolveDiffContext = %+v, want both sides", ctx)
 	}

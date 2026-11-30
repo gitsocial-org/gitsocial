@@ -15,11 +15,11 @@ import (
 // insertKeyFeedback caches one feedback of repoURL whose pull-request reference names prRepo and prHash.
 func insertKeyFeedback(t *testing.T, repoURL, prRepo, prHash, hash, email, state string) {
 	t.Helper()
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "R", AuthorEmail: email, Message: "review", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)}}); err != nil {
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, AuthorName: "R", AuthorEmail: email, Message: "review", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "feedback",
-		PullRequestRepoURL: prRepo, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
+	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",
+		PullRequestRepoURL: protocol.RepoID(prRepo), PullRequestHash: prHash, PullRequestBranch: reviewTestBranch,
 		ReviewStateField: state}); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	const mirrorURL, prHash = "https://github.com/test/mirror", "0e0c00000001"
 	for _, repo := range []string{reviewTestRepoURL, mirrorURL} {
 		insertReviewTestCommit(t, repo, prHash)
-		if err := InsertReviewItem(ReviewItem{RepoURL: repo, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
+		if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repo), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
 			t.Fatal(err)
 		}
 		insertKeyFeedback(t, repo, repo, prHash, "0e0c00000002", "alice@t.com", "approved")
@@ -40,11 +40,11 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	reviewers := []string{"alice@t.com", "bob@t.com", "carol@t.com"}
 	want := ReviewSummary{Approved: 1, ChangesRequested: 1, Pending: 1, IsBlocked: true}
 	for _, repo := range []string{reviewTestRepoURL, mirrorURL} {
-		if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: prHash}); !res.Success || len(res.Data) != 2 {
+		if res := GetFeedbackForPR(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: prHash}); !res.Success || len(res.Data) != 2 {
 			t.Errorf("GetFeedbackForPR(%s) = %d rows, want 2", repo, len(res.Data))
 		}
-		detail := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: repo, Hash: prHash}, reviewers)
-		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: repo, Hash: prHash}, Reviewers: reviewers}})[prHash]
+		detail := GetReviewSummary(gitmsg.Workspace{}, protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: prHash}, reviewers)
+		batch := GetBatchReviewSummaries(gitmsg.Workspace{}, []PRKey{{CommitKey: protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: prHash}, Reviewers: reviewers}})[prHash]
 		if detail != want || batch != want {
 			t.Errorf("%s: detail = %+v, batch = %+v, want %+v", repo, detail, batch, want)
 		}
@@ -56,7 +56,7 @@ func TestGetFeedbackForPR_forkMirrorCountsOneCopy(t *testing.T) {
 	}
 	insertTestVerdict(t, forkURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
 	insertTestVerdict(t, followedURL, forkPR, "0e0c00000012", "carol@t.com", "approved", time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC))
-	trusted := []string{reviewTestRepoURL, forkURL}
+	trusted := []protocol.RepoID{reviewTestRepoURL, forkURL}
 	if res := GetFeedbackForPR(trustedWorkspace(trusted), protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: forkPR}); !res.Success || len(res.Data) != 1 || res.Data[0].Repository != forkURL {
 		t.Errorf("GetFeedbackForPR() of a feedback under a trusted and a followed URL = %+v, want the row of %s", res.Data, forkURL)
 	}
@@ -125,7 +125,7 @@ func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := protocol.ParseRef(pr.ID)
-	insertKeyFeedback(t, pr.Repository, pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
+	insertKeyFeedback(t, string(pr.Repository), string(pr.Repository), ref.Value, "0e1200000001", "bob@test.com", "approved")
 	if res := MergePR(gitmsg.ReadWorkspace(alice), pr.ID, MergeStrategyFF); res.Success || res.Error.Code != "NOT_A_FORK" {
 		t.Fatalf("MergePR() of a pull request of an unregistered fork = %+v, want NOT_A_FORK", res)
 	}
@@ -137,7 +137,7 @@ func TestMergePR_unregisteredForkCannotApproveItself(t *testing.T) {
 	if gate() {
 		t.Error("the summary of the gate counts the approval of an unregistered fork on its own pull request")
 	}
-	insertKeyFeedback(t, ws, pr.Repository, ref.Value, "0e1200000001", "bob@test.com", "approved")
+	insertKeyFeedback(t, string(ws), string(pr.Repository), ref.Value, "0e1200000001", "bob@test.com", "approved")
 	if !gate() {
 		t.Error("the summary of the gate does not count the same approval under the workspace URL")
 	}
@@ -156,9 +156,9 @@ func TestGetFeedbackForPR_ownURLCounts(t *testing.T) {
 		t.Errorf("GetFeedbackForPR() = %+v, want the feedback that names the repository of the pull request", res.Data)
 	}
 	for _, c := range []struct {
-		trusted []string
+		trusted []protocol.RepoID
 		want    int
-	}{{nil, 0}, {[]string{reviewTestRepoURL, forkURL}, 1}} {
+	}{{nil, 0}, {[]protocol.RepoID{reviewTestRepoURL, forkURL}, 1}} {
 		if got := GetReviewSummary(trustedWorkspace(c.trusted), protocol.CommitKey{RepoURL: reviewTestRepoURL, Hash: prHash}, nil); got.Approved != c.want {
 			t.Errorf("trusted %v: summary = %+v, want %d approvals", c.trusted, got, c.want)
 		}

@@ -786,7 +786,7 @@ func TestInsertItems_storedNullColumns(t *testing.T) {
 		pm.InsertPMItem(pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000011"}, Branch: "gitmsg/pm"})),
 		review.InsertReviewItem(review.MessageToReviewItem(reviewMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000012"}, Branch: "gitmsg/review"})),
 		releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(releaseMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000013"}, Branch: "gitmsg/release"})),
-		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.NullString{String: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyToRepoURL: other, ReplyToHash: "d00000000002", ReplyToBranch: "gitmsg/social"}),
+		social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: "a00000000014", Branch: "gitmsg/social", Type: "comment", OriginalRepoURL: sql.Null[protocol.RepoID]{V: other, Valid: true}, OriginalHash: "d00000000001", OriginalBranch: "gitmsg/social", ReplyToRepoURL: other, ReplyToHash: "d00000000002", ReplyToBranch: "gitmsg/social"}),
 		pm.InsertPMItems([]pm.PMItem{pm.MessageToPMItem(pmMsg, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: "a00000000015"}, Branch: "gitmsg/pm"})}),
 	} {
 		if err != nil {
@@ -875,7 +875,7 @@ func TestRun_returnsTheValueAfterTheForks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	if !slices.Equal(ws.Forks, []string{"https://github.com/alice/widgets-fork"}) {
+	if !slices.Equal(ws.Forks, []protocol.RepoID{"https://github.com/alice/widgets-fork"}) {
 		t.Errorf("Forks of the returned value = %v, want the registered fork", ws.Forks)
 	}
 	if len(opts.Workspace.Forks) != 0 {

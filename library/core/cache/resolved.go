@@ -118,7 +118,7 @@ type RowScanner interface {
 // extensions that parse them differently; Content, Origin and Timestamp hold
 // the standard interpretation.
 type ResolvedMeta struct {
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Hash        string
 	Branch      string
 	AuthorName  string
@@ -172,7 +172,7 @@ func ScanResolved(s RowScanner, extensionDest ...any) (*ResolvedMeta, error) {
 const itemCandidateCap = 500
 
 // ItemCandidates returns the keys of a resolved view aliased v whose hash starts with prefix, in repo or in each repository for "", each read by its item: the item of an edit is its canonical, cond applies to the item, and a retracted item gives none. live holds each key whose item has a live or a virtual row, stale each key whose item has only stale rows, both by repository and hash; more than itemCandidateCap keys is an error.
-func ItemCandidates(view, cond string, condArgs []any, repo, prefix string) (live, stale []protocol.CommitKey, err error) {
+func ItemCandidates(view, cond string, condArgs []any, repo protocol.RepoID, prefix string) (live, stale []protocol.CommitKey, err error) {
 	match, args := HashPrefixMatch("m.hash", prefix)
 	query := `SELECT m.repo_url, m.hash, MIN(v.stale_since IS NOT NULL AND v.is_virtual = 0) FROM ` + view + ` m
 		LEFT JOIN core_commits_version cv ON cv.edit_repo_url = m.repo_url AND cv.edit_hash = m.hash

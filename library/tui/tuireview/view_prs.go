@@ -18,7 +18,7 @@ import (
 // prsView displays a list of pull requests.
 type prsView struct {
 	workdir        string
-	workspaceURL   string
+	workspaceURL   protocol.RepoID
 	unpushedHeads  map[string]bool // the pull requests of the loaded pages whose head is not pushed
 	width          int
 	height         int

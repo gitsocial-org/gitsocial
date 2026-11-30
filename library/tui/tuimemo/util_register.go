@@ -145,7 +145,7 @@ type memoItemData struct {
 	Memo         memo.Memo
 	ShowEmail    bool
 	UserEmail    string
-	WorkspaceURL string
+	WorkspaceURL protocol.RepoID
 	Today        string // the UTC date YYYY-MM-DD the expired badge is read on
 }
 
@@ -198,7 +198,7 @@ func memoToCard(d memoItemData) tuicore.Card {
 	isWorkspace := d.WorkspaceURL != "" && m.Repository == d.WorkspaceURL
 	if ref := tuicore.BuildRef(m.ID, m.Repository, m.Branch, isWorkspace); ref != "" {
 		var refLink *tuicore.Location
-		if !isWorkspace && m.Repository != "" && !strings.HasPrefix(m.Repository, "local:") {
+		if !isWorkspace && m.Repository != "" && !strings.HasPrefix(string(m.Repository), "local:") {
 			loc := tuicore.LocRepository(m.Repository, m.Branch)
 			refLink = &loc
 		}
@@ -232,7 +232,7 @@ func memoToCard(d memoItemData) tuicore.Card {
 	if d.WorkspaceURL != "" && m.Repository == d.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
-	if m.Repository != "" && m.Author.Email != "" && !strings.HasPrefix(m.Repository, "local:") {
+	if m.Repository != "" && m.Author.Email != "" && !strings.HasPrefix(string(m.Repository), "local:") {
 		hash := protocol.ParseRef(m.ID).Value
 		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: hash}, m.Author.Email)
 	}

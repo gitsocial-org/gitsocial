@@ -163,7 +163,7 @@ func serveBucketDir(t *testing.T, dir, cacheDir string) string {
 	if err != nil {
 		t.Fatalf("root of %s: %v", dir, err)
 	}
-	return filepath.Join(cacheDir, "serve", fetch.URLHash(root), serveBucket, filepath.Base(root))
+	return filepath.Join(cacheDir, "serve", fetch.URLHash(protocol.RepoID(root)), serveBucket, filepath.Base(root))
 }
 
 // bucketRefs lists the refs the serve bucket advertises.
@@ -456,7 +456,7 @@ func TestServe_avatars(t *testing.T) {
 	dir, cacheDir := serveRepo(t)
 	_, body := avatarTestPNG(t)
 	key := site.AvatarKey("cli-test@test.com")
-	storeDir := site.AvatarStoreDir(cacheDir, protocol.NormalizeURL(string(gitmsg.ReadWorkspace(dir).Address)))
+	storeDir := site.AvatarStoreDir(cacheDir, protocol.IdentityOf(gitmsg.ReadWorkspace(dir).Address))
 	if err := os.MkdirAll(storeDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

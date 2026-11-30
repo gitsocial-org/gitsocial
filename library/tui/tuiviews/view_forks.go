@@ -38,7 +38,7 @@ const (
 // ForksView displays registered forks with add/remove support.
 type ForksView struct {
 	workdir      string
-	forks        []string
+	forks        []protocol.RepoID
 	cursor       int
 	scroll       int
 	lastClickIdx int
@@ -253,7 +253,7 @@ func (v *ForksView) handleKey(msg tea.KeyPressMsg, state *tuicore.State) tea.Cmd
 		indices := v.filteredIndices()
 		if len(indices) > 0 && v.cursor < len(indices) {
 			forkURL := v.forks[indices[v.cursor]]
-			name := protocol.GetDisplayName(forkURL)
+			name := protocol.GetDisplayName(string(forkURL))
 			v.confirm.Show("Remove fork '"+name+"'?", true, func() tea.Cmd { return v.removeFork(forkURL) })
 		}
 	case "/":
@@ -392,7 +392,7 @@ func (v *ForksView) filteredIndices() []int {
 	}
 	var indices []int
 	for i, forkURL := range v.forks {
-		if pattern.MatchString(forkURL) {
+		if pattern.MatchString(string(forkURL)) {
 			indices = append(indices, i)
 		}
 	}
@@ -404,7 +404,7 @@ func (v *ForksView) sortForks() {
 	switch v.sortMode {
 	case forkSortAlpha:
 		sort.Slice(v.forks, func(i, j int) bool {
-			return strings.ToLower(v.forks[i]) < strings.ToLower(v.forks[j])
+			return strings.ToLower(string(v.forks[i])) < strings.ToLower(string(v.forks[j]))
 		})
 	case forkSortFetched:
 		sort.Slice(v.forks, func(i, j int) bool {
@@ -418,28 +418,28 @@ func (v *ForksView) sortForks() {
 }
 
 // addFork registers a fork URL.
-func (v *ForksView) addFork(forkURL string) tea.Cmd {
+func (v *ForksView) addFork(typed string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		forks := ws.Forks
-		normalized := protocol.NormalizeURL(forkURL)
+		normalized := protocol.NormalizeURL(typed)
 		for _, f := range forks {
 			// A fork stored with user information is written again by the add.
-			if _, credentials := protocol.StripUserInformation(ws.ForkAddresses[f]); protocol.NormalizeURL(f) == normalized && !credentials {
+			if _, credentials := protocol.StripUserInformation(ws.ForkAddresses[f]); f == normalized && !credentials {
 				return ForkAddedMsg{ForkURL: normalized, Err: fmt.Errorf("fork already registered: %s", normalized)}
 			}
 		}
-		stripped, err := gitmsg.RegisterFork(workdir, forkURL)
+		stripped, err := gitmsg.RegisterFork(workdir, typed)
 		return ForkAddedMsg{ForkURL: normalized, Err: err, IsFirst: len(forks) == 0, CredentialsRemoved: stripped}
 	}
 }
 
 // removeFork removes a fork URL.
-func (v *ForksView) removeFork(forkURL string) tea.Cmd {
+func (v *ForksView) removeFork(forkURL protocol.RepoID) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
-		err := gitmsg.RemoveFork(workdir, forkURL)
+		err := gitmsg.RemoveFork(workdir, string(forkURL))
 		return ForkRemovedMsg{ForkURL: forkURL, Err: err}
 	}
 }
@@ -488,7 +488,8 @@ func (v *ForksView) Render(state *tuicore.State) string {
 
 		// Pre-compute to find column widths
 		type forkRow struct {
-			url, commits, fetched string
+			url              string
+			commits, fetched string
 		}
 		rows := make([]forkRow, len(indices))
 		commitsHeader := "Commits"
@@ -508,7 +509,7 @@ func (v *ForksView) Render(state *tuicore.State) string {
 			forkURL := v.forks[idx]
 			c, f := forkMeta(forkURL)
 			rows[ri] = forkRow{
-				url:     strings.TrimPrefix(strings.TrimPrefix(forkURL, "https://"), "http://"),
+				url:     strings.TrimPrefix(strings.TrimPrefix(string(forkURL), "https://"), "http://"),
 				commits: c,
 				fetched: f,
 			}
@@ -560,9 +561,9 @@ func (v *ForksView) Render(state *tuicore.State) string {
 			if searchPattern != nil {
 				line.WriteString(highlightMatch(r.url, searchPattern))
 			} else if selected {
-				line.WriteString(tuicore.Hyperlink(forkURL, tuicore.TitleSelected.Render(r.url)))
+				line.WriteString(tuicore.Hyperlink(string(forkURL), tuicore.TitleSelected.Render(r.url)))
 			} else {
-				line.WriteString(tuicore.Hyperlink(forkURL, r.url))
+				line.WriteString(tuicore.Hyperlink(string(forkURL), r.url))
 			}
 			lines = append(lines, tuicore.MarkZone(tuicore.ZoneID(v.zonePrefix, listIdx), line.String()))
 		}
@@ -632,7 +633,7 @@ func (v *ForksView) Bindings() []tuicore.Binding {
 // ForkAddedMsg is sent when a fork is added. IsFirst is set when this was the
 // first registered fork, so the handler can nudge soft-fork users toward lists.
 type ForkAddedMsg struct {
-	ForkURL            string
+	ForkURL            protocol.RepoID
 	Err                error
 	IsFirst            bool
 	CredentialsRemoved bool
@@ -640,12 +641,12 @@ type ForkAddedMsg struct {
 
 // ForkRemovedMsg is sent when a fork is removed.
 type ForkRemovedMsg struct {
-	ForkURL string
+	ForkURL protocol.RepoID
 	Err     error
 }
 
 // forkMeta returns commits count and last fetch time as separate strings.
-func forkMeta(forkURL string) (commits, fetched string) {
+func forkMeta(forkURL protocol.RepoID) (commits, fetched string) {
 	meta, err := cache.GetRepositoryFetchMeta(forkURL)
 	if err != nil || !meta.HasCommits {
 		repo, err := cache.GetRepository(forkURL)
@@ -668,7 +669,7 @@ func forkMeta(forkURL string) (commits, fetched string) {
 }
 
 // forkFetchTime returns the last fetch time for sorting (zero time if unknown).
-func forkFetchTime(forkURL string) time.Time {
+func forkFetchTime(forkURL protocol.RepoID) time.Time {
 	repo, err := cache.GetRepository(forkURL)
 	if err != nil || !repo.LastFetch.Valid {
 		return time.Time{}
@@ -681,7 +682,7 @@ func forkFetchTime(forkURL string) time.Time {
 }
 
 // forkCommitCount returns the commit count for sorting (0 if unknown).
-func forkCommitCount(forkURL string) int {
+func forkCommitCount(forkURL protocol.RepoID) int {
 	meta, err := cache.GetRepositoryFetchMeta(forkURL)
 	if err != nil {
 		return 0
@@ -706,7 +707,7 @@ func handleForkAdded(msg ForkAddedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		ctx.Host().SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 		return true, ctx.Host().Update(msg)
 	}
-	text := fmt.Sprintf("Fork added: %s", protocol.GetDisplayName(msg.ForkURL))
+	text := fmt.Sprintf("Fork added: %s", protocol.GetDisplayName(string(msg.ForkURL)))
 	timeout := 5 * time.Second
 	if msg.CredentialsRemoved {
 		msgCmd := ctx.Host().SetMessageWithTimeout(protocol.CredentialsNotStored, tuicore.MessageTypeWarning, 9*time.Second)
@@ -728,7 +729,7 @@ func handleForkRemoved(msg ForkRemovedMsg, ctx tuicore.AppContext) (bool, tea.Cm
 		return true, ctx.Host().Update(msg)
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(
-		fmt.Sprintf("Fork removed: %s", protocol.GetDisplayName(msg.ForkURL)),
+		fmt.Sprintf("Fork removed: %s", protocol.GetDisplayName(string(msg.ForkURL))),
 		tuicore.MessageTypeSuccess,
 		5*time.Second,
 	)

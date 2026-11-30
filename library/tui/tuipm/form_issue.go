@@ -52,7 +52,7 @@ type issueForm struct {
 	milestones    []pm.Milestone
 	sprints       []pm.Sprint
 	issues        []pm.Issue
-	repoURL       string
+	repoURL       protocol.RepoID
 	width         int
 	height        int
 }
@@ -322,12 +322,12 @@ func (f *issueForm) buildCycleField(key, title string, values []string, value *s
 }
 
 // buildMilestoneOptions converts milestones to TagField options.
-func buildMilestoneOptions(milestones []pm.Milestone, repoURL string) []tuicore.TagOption {
+func buildMilestoneOptions(milestones []pm.Milestone, repoURL protocol.RepoID) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(milestones))
 	for _, m := range milestones {
 		label := m.Title
 		if m.Repository != repoURL {
-			label = protocol.GetFullDisplayName(m.Repository) + ": " + m.Title
+			label = protocol.GetFullDisplayName(string(m.Repository)) + ": " + m.Title
 		}
 		opts = append(opts, tuicore.TagOption{Label: label, Value: m.ID})
 	}
@@ -335,12 +335,12 @@ func buildMilestoneOptions(milestones []pm.Milestone, repoURL string) []tuicore.
 }
 
 // buildSprintOptions converts sprints to TagField options.
-func buildSprintOptions(sprints []pm.Sprint, repoURL string) []tuicore.TagOption {
+func buildSprintOptions(sprints []pm.Sprint, repoURL protocol.RepoID) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(sprints))
 	for _, s := range sprints {
 		label := s.Title
 		if s.Repository != repoURL {
-			label = protocol.GetFullDisplayName(s.Repository) + ": " + s.Title
+			label = protocol.GetFullDisplayName(string(s.Repository)) + ": " + s.Title
 		}
 		opts = append(opts, tuicore.TagOption{Label: label, Value: s.ID})
 	}
@@ -375,7 +375,7 @@ func (f *issueForm) SetBody(s string) {
 func (f *issueForm) Reset() { f.buildFormWithDefaults() }
 
 // firstTagRef extracts the first tag value from a slice and strips local repo prefix.
-func firstTagRef(tags []string, repoURL string) string {
+func firstTagRef(tags []string, repoURL protocol.RepoID) string {
 	if len(tags) == 0 {
 		return ""
 	}
@@ -465,7 +465,7 @@ type issueUpdatedMsg struct {
 }
 
 // stripLocalRef strips the repo prefix from a ref if it matches the workdir repo.
-func stripLocalRef(ref, repoURL string) string {
+func stripLocalRef(ref string, repoURL protocol.RepoID) string {
 	if parsed := protocol.ParseRef(ref); parsed.Repository == "" || parsed.Repository == repoURL {
 		return protocol.StripRepoFromRef(ref)
 	}
@@ -473,12 +473,12 @@ func stripLocalRef(ref, repoURL string) string {
 }
 
 // buildIssueOptions converts issues to TagField options for link fields.
-func buildIssueOptions(issues []pm.Issue, repoURL string) []tuicore.TagOption {
+func buildIssueOptions(issues []pm.Issue, repoURL protocol.RepoID) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(issues))
 	for _, iss := range issues {
 		label := iss.Subject
 		if iss.Repository != repoURL {
-			label = protocol.GetFullDisplayName(iss.Repository) + ": " + iss.Subject
+			label = protocol.GetFullDisplayName(string(iss.Repository)) + ": " + iss.Subject
 		}
 		opts = append(opts, tuicore.TagOption{Label: label, Value: iss.ID})
 	}
@@ -498,7 +498,7 @@ func issueRefsToTags(refs []protocol.ResolvedRef) []string {
 }
 
 // stripLocalRefs strips local repo prefix from a slice of ref strings.
-func stripLocalRefs(refs []string, repoURL string) []string {
+func stripLocalRefs(refs []string, repoURL protocol.RepoID) []string {
 	if len(refs) == 0 {
 		return nil
 	}

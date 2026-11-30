@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
@@ -65,7 +67,7 @@ func TestMappingFile_GetHash(t *testing.T) {
 func TestReadWriteMapping(t *testing.T) {
 	dir := t.TempDir()
 	repoURL := "https://github.com/test/repo"
-	m, err := ReadMapping(dir, repoURL, "")
+	m, err := ReadMapping(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("ReadMapping: %v", err)
 	}
@@ -73,19 +75,19 @@ func TestReadWriteMapping(t *testing.T) {
 		t.Fatal("ReadMapping returned nil or nil Items for nonexistent file")
 	}
 	m.Source = "github"
-	m.RepoURL = repoURL
+	m.RepoURL = protocol.RepoID(repoURL)
 	m.Record("github:issue:1", MappedItem{Hash: "abc123", Branch: "gitmsg/pm", Type: "issue"})
-	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, dir, repoURL, "", m); err != nil {
+	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "", m); err != nil {
 		t.Fatalf("WriteMapping: %v", err)
 	}
-	loaded, err := ReadMapping(dir, repoURL, "")
+	loaded, err := ReadMapping(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("ReadMapping after write: %v", err)
 	}
 	if !loaded.IsMapped("github:issue:1") {
 		t.Error("written mapping not found after reload")
 	}
-	if loaded.Source != "github" || loaded.RepoURL != repoURL {
+	if loaded.Source != "github" || loaded.RepoURL != protocol.RepoID(repoURL) {
 		t.Errorf("metadata mismatch: source=%q, repo=%q", loaded.Source, loaded.RepoURL)
 	}
 	if loaded.Version != mappingSchemaVersion {
@@ -116,15 +118,15 @@ func TestReadMapping_NewerSchema(t *testing.T) {
 func TestLockMapping(t *testing.T) {
 	dir := t.TempDir()
 	repoURL := "https://github.com/test/repo"
-	unlock, err := LockMapping(dir, repoURL, "")
+	unlock, err := LockMapping(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("LockMapping: %v", err)
 	}
-	if _, err := LockMapping(dir, repoURL, ""); err == nil {
+	if _, err := LockMapping(dir, protocol.RepoID(repoURL), ""); err == nil {
 		t.Fatal("second LockMapping should fail while lock is held")
 	}
 	unlock()
-	unlock2, err := LockMapping(dir, repoURL, "")
+	unlock2, err := LockMapping(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("LockMapping after unlock: %v", err)
 	}
@@ -184,7 +186,7 @@ func TestParseRefComponents_refKey(t *testing.T) {
 		"#commit:aaaa00000001@gitmsg/pm": repo + " aaaa00000001 gitmsg/pm",
 	} {
 		key := parseRefComponents(ref, repo, "gitmsg/pm")
-		if got := key.RepoURL + " " + key.Hash + " " + key.Branch; got != want {
+		if got := string(key.RepoURL) + " " + key.Hash + " " + key.Branch; got != want {
 			t.Errorf("parseRefComponents(%q) = %q, want %q", ref, got, want)
 		}
 	}

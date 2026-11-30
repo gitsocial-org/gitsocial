@@ -41,11 +41,11 @@ var feedbackSelectFromView = cache.ResolvedSelect("review_items_resolved",
 type ReviewNotification struct {
 	ID          string
 	Type        string // "fork-pr", "feedback", "approved", "changes-requested", "review-requested", "pr-merged", "pr-closed", "pr-ready"
-	RepoURL     string
+	RepoURL     protocol.RepoID
 	Hash        string
 	Branch      string
 	PRSubject   string
-	PRRepoURL   string
+	PRRepoURL   protocol.RepoID
 	PRHash      string
 	PRBranch    string
 	ActorName   string
@@ -363,10 +363,12 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 		defer rows.Close()
 		var result []notifications.Notification
 		for rows.Next() {
-			var ecRepoURL, ecHash, ecBranch, actorName, actorEmail string
+			var ecRepoURL protocol.RepoID
+			var ecHash, ecBranch, actorName, actorEmail string
 			var ts, state sql.NullString
 			var prMessage sql.NullString
-			var prRepoURL, prHash, prBranch string
+			var prRepoURL protocol.RepoID
+			var prHash, prBranch string
 			var isRead int
 			if err := rows.Scan(
 				&ecRepoURL, &ecHash, &ecBranch,
@@ -520,7 +522,7 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 }
 
 // isNotificationRead reports whether the event of a commit is read.
-func isNotificationRead(repoURL, hash string) bool {
+func isNotificationRead(repoURL protocol.RepoID, hash string) bool {
 	read, err := cache.QueryLocked(func(db *sql.DB) (bool, error) {
 		var count int
 		err := db.QueryRow(`SELECT COUNT(*) FROM core_notification_state

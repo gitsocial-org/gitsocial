@@ -49,26 +49,26 @@ func handleProposalAccepted(msg proposalAcceptedMsg, ctx AppContext) (bool, tea.
 
 // ownsCanonical reports whether this workspace owns the item named by ref (its
 // canonical lives here), i.e. accepting proposals on it is possible.
-func ownsCanonical(ref, workspaceURL string) bool {
+func ownsCanonical(ref string, workspaceURL protocol.RepoID) bool {
 	repo := protocol.ParseRef(ref).Repository
-	return repo == "" || protocol.NormalizeURL(repo) == workspaceURL
+	return repo == "" || repo == workspaceURL
 }
 
 // ProposalTag returns a history-row tag: a not-yet-accepted cross-repo edit on an
 // owned canonical is an acceptable proposal; an already-accepted one is dimmed.
 // Empty when the version isn't an actionable proposal (own version, or not owned).
-func ProposalTag(owned bool, workspaceURL string, edit protocol.CommitKey) string {
+func ProposalTag(owned bool, workspaceURL protocol.RepoID, edit protocol.CommitKey) string {
 	if !owned {
 		return ""
 	}
-	repo := protocol.NormalizeURL(edit.RepoURL)
+	repo := edit.RepoURL
 	if repo == "" || repo == workspaceURL {
 		return ""
 	}
 	if accepted, _ := cache.HasAcceptance(protocol.CommitKey{RepoURL: repo, Hash: edit.Hash}); accepted {
-		return "✓ accepted · " + shortRepo(edit.RepoURL)
+		return "✓ accepted · " + shortRepo(string(edit.RepoURL))
 	}
-	return "✎ proposal · " + shortRepo(edit.RepoURL)
+	return "✎ proposal · " + shortRepo(string(edit.RepoURL))
 }
 
 // IsOpenProposalTag reports whether a tag marks an unaccepted (acceptable) proposal.

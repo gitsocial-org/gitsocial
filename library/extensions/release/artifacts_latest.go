@@ -73,7 +73,7 @@ func checkLatest(ws gitmsg.Workspace, remote string, update bool) Result[LatestR
 }
 
 // LatestStableVersion returns the version of the latest stable live release of a repository by its records, "" for none; it does not read the bucket, so the version of a release is its version field, else its tag, each without a leading v.
-func LatestStableVersion(repoURL string) Result[string] {
+func LatestStableVersion(repoURL protocol.RepoID) Result[string] {
 	items, err := GetReleaseItems(repoURL, "", "", 0)
 	if err != nil {
 		return result.Err[string]("QUERY_FAILED", err.Error())

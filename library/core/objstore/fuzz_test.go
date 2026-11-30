@@ -55,7 +55,7 @@ func FuzzParseS3URL(f *testing.F) {
 		}
 		joined := joinS3Parts(endpointHost, bucket, prefix)
 		// NormalizeURL folds an s3 URL to the same canonical URL the parts spell.
-		if normalized := protocol.NormalizeURL(raw); normalized != joined {
+		if normalized := protocol.NormalizeURL(raw); normalized != protocol.RepoID(joined) {
 			t.Errorf("NormalizeURL(%q) = %q, want the parsed parts %q", raw, normalized, joined)
 		}
 		againHost, againBucket, againPrefix, againErr := ParseS3URL(joined)

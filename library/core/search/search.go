@@ -29,9 +29,6 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	if params.Repo == "" {
 		params.Repo = parsed.Repo
 	}
-	if params.Repo != "" {
-		params.Repo = protocol.NormalizeURL(params.Repo)
-	}
 	if params.Type == "" {
 		params.Type = parsed.Type
 	}
@@ -67,16 +64,17 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		q.ListID = strings.TrimPrefix(params.Scope, "list:")
 		q.ownRepo = false
 	case strings.HasPrefix(params.Scope, "repository:"):
-		repoURL := strings.TrimPrefix(params.Scope, "repository:")
-		if repoURL == "my" || repoURL == "workspace" {
+		typed := strings.TrimPrefix(params.Scope, "repository:")
+		if typed == "my" || typed == "workspace" {
 			q.RepoURL = ws.RepoURL
 		} else {
-			q.RepoURL = repoURL
+			q.RepoURL = protocol.NormalizeURL(typed)
 		}
 		q.ownRepo = false
 	case strings.HasPrefix(params.Scope, "repos:"):
-		urls := strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",")
-		q.RepoURLs = urls
+		for _, url := range strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",") {
+			q.RepoURLs = append(q.RepoURLs, protocol.RepoID(url))
+		}
 		q.ownRepo = false
 		q.ListIDs = nil
 	}

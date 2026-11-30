@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -1158,7 +1160,7 @@ func TestCommentIntegration(t *testing.T) {
 		}
 		CommentOnItem(gitmsg.ReadWorkspace(workdir), issue.Data.ID, "First comment")
 		CommentOnItem(gitmsg.ReadWorkspace(workdir), issue.Data.ID, "Second comment")
-		result := GetItemComments(gitmsg.Workspace{RepoURL: "local:" + workdir}, issue.Data.ID)
+		result := GetItemComments(gitmsg.Workspace{RepoURL: protocol.RepoID("local:" + workdir)}, issue.Data.ID)
 		if !result.Success {
 			t.Fatalf("GetItemComments() failed: %s", result.Error.Message)
 		}

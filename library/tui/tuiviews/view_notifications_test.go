@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -32,8 +34,8 @@ func TestNotificationsLoadFailureSurfaces(t *testing.T) {
 // TestNotificationsConditionKeepsItsState checks that a click, "read all" and the mark keys leave a condition row unread.
 func TestNotificationsConditionKeepsItsState(t *testing.T) {
 	marked := 0
-	mark := func(gitmsg.Workspace, string, string) error { marked++; return nil }
-	unmark := func(string, string) error { marked++; return nil }
+	mark := func(gitmsg.Workspace, protocol.RepoID, string) error { marked++; return nil }
+	unmark := func(protocol.RepoID, string) error { marked++; return nil }
 	view := NewNotificationsView(t.TempDir(), nil, mark, unmark, nil)
 	repo, hash := "https://example.com/owner/repo", "abc123456789"
 	now := time.Now()
@@ -43,8 +45,8 @@ func TestNotificationsConditionKeepsItsState(t *testing.T) {
 			tuicore.NewItem("event", "review", "review-requested", now, nil),
 		},
 		Meta: []tuicore.NotificationMeta{
-			{RepoURL: repo, Hash: hash, Type: "head-advanced", Condition: true},
-			{RepoURL: repo, Hash: hash, Type: "review-requested"},
+			{RepoURL: protocol.RepoID(repo), Hash: hash, Type: "head-advanced", Condition: true},
+			{RepoURL: protocol.RepoID(repo), Hash: hash, Type: "review-requested"},
 		},
 	}}, &tuicore.State{})
 	if cmd := view.MarkNotificationRead(); cmd != nil {
@@ -53,7 +55,7 @@ func TestNotificationsConditionKeepsItsState(t *testing.T) {
 	if cmd := view.MarkNotificationUnread(); cmd != nil {
 		t.Error("the unread key on a condition row returned a command")
 	}
-	view.MarkReadByHash(repo, hash)
+	view.MarkReadByHash(protocol.RepoID(repo), hash)
 	if view.meta[0].IsRead || !view.meta[1].IsRead {
 		t.Errorf("after a click: condition read = %v, event read = %v, want false and true", view.meta[0].IsRead, view.meta[1].IsRead)
 	}
@@ -71,7 +73,7 @@ func TestNotificationsConditionKeepsItsState(t *testing.T) {
 func TestNotificationsOpen_marksWithTheValueOfTheLoad(t *testing.T) {
 	loaded := gitmsg.Workspace{Dir: t.TempDir(), Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
 	var got gitmsg.Workspace
-	mark := func(ws gitmsg.Workspace, _, _ string) error { got = ws; return nil }
+	mark := func(ws gitmsg.Workspace, _ protocol.RepoID, _ string) error { got = ws; return nil }
 	view := NewNotificationsView(loaded.Dir, nil, mark, nil, nil)
 	view.Update(NotificationsLoadedMsg{Result: tuicore.NotificationsResult{
 		Workspace: loaded,

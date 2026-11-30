@@ -15,7 +15,7 @@ import (
 )
 
 // GetStorageDir returns the storage directory path for a repository.
-func GetStorageDir(baseDir, repoURL string) string {
+func GetStorageDir(baseDir string, repoURL protocol.RepoID) string {
 	h := sha256.Sum256([]byte(repoURL))
 	hash := hex.EncodeToString(h[:8])
 	name := urlToDirectoryName(repoURL)
@@ -23,16 +23,16 @@ func GetStorageDir(baseDir, repoURL string) string {
 }
 
 // urlToDirectoryName converts a URL to a safe directory name.
-func urlToDirectoryName(url string) string {
-	url = strings.TrimPrefix(url, "https://")
-	url = strings.TrimPrefix(url, "http://")
-	url = strings.TrimSuffix(url, ".git")
-	url = strings.ReplaceAll(url, "/", "-")
-	url = strings.ReplaceAll(url, ":", "-")
-	if len(url) > 50 {
-		url = url[:50]
+func urlToDirectoryName(url protocol.RepoID) string {
+	slug := strings.TrimPrefix(string(url), "https://")
+	slug = strings.TrimPrefix(slug, "http://")
+	slug = strings.TrimSuffix(slug, ".git")
+	slug = strings.ReplaceAll(slug, "/", "-")
+	slug = strings.ReplaceAll(slug, ":", "-")
+	if len(slug) > 50 {
+		slug = slug[:50]
 	}
-	return url
+	return slug
 }
 
 type EnsureOptions struct {
@@ -42,7 +42,7 @@ type EnsureOptions struct {
 }
 
 // EnsureRepository creates the bare clone of the identity repoURL with its upstream at address, and sets that remote of an existing clone only with SetRemote.
-func EnsureRepository(baseDir, repoURL string, address protocol.Address, branch string, opts *EnsureOptions) (string, error) {
+func EnsureRepository(baseDir string, repoURL protocol.RepoID, address protocol.Address, branch string, opts *EnsureOptions) (string, error) {
 	if opts == nil {
 		opts = &EnsureOptions{}
 	}

@@ -56,7 +56,7 @@ func TestRepositoryAddress_eachStep(t *testing.T) {
 	}
 	for _, tt := range tests {
 		identity := protocol.NormalizeURL(tt.address)
-		if identity == tt.address && tt.step != "no stored address" {
+		if identity == protocol.RepoID(tt.address) && tt.step != "no stored address" {
 			t.Fatalf("%s: the identity %q should differ from the address", tt.step, identity)
 		}
 		if got := RepositoryAddress(ws, identity); got != tt.want {

@@ -193,12 +193,12 @@ func TestUnreadCount_equalsFeed(t *testing.T) {
 	repo := "https://github.com/a/b"
 	RegisterProvider("failing", &mockProvider{err: errors.New("fail")})
 	RegisterProvider("core", &mockProvider{notifications: []Notification{
-		{RepoURL: repo, Hash: "aaa111222333", Type: "edit", Source: "core", Timestamp: now},
-		{RepoURL: repo, Hash: "bbb111222333", Type: "mention", Source: "core", Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "aaa111222333", Type: "edit", Source: "core", Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "bbb111222333", Type: "mention", Source: "core", Timestamp: now},
 	}})
 	RegisterProvider("pm", &mockProvider{notifications: []Notification{
-		{RepoURL: repo, Hash: "aaa111222333", Type: "issue-closed", Source: "pm", Timestamp: now},
-		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "aaa111222333", Type: "issue-closed", Source: "pm", Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Type: "branch-diverged", Condition: true, Timestamp: now},
 	}})
 	feed, _ := GetAll(gitmsg.Workspace{}, Filter{UnreadOnly: true})
 	count, err := GetUnreadCount(gitmsg.Workspace{})
@@ -217,7 +217,7 @@ func TestGather_oneEventPerKey(t *testing.T) {
 	now := time.Now()
 	repo := "https://github.com/a/b"
 	at := func(hash, typ, source string, age time.Duration) Notification {
-		return Notification{RepoURL: repo, Hash: hash, Type: typ, Source: source, Timestamp: now.Add(-age)}
+		return Notification{RepoURL: protocol.RepoID(repo), Hash: hash, Type: typ, Source: source, Timestamp: now.Add(-age)}
 	}
 	RegisterProvider("core", &mockProvider{notifications: []Notification{
 		at("aaa111222333", "edit", "core", 0),
@@ -268,17 +268,17 @@ func TestGather_oneEventPerKey(t *testing.T) {
 // TestOnePerKey_workspaceRowWins checks that a commit that is in the workspace and in a fork gives the event of the workspace, and that two follows stay.
 func TestOnePerKey_workspaceRowWins(t *testing.T) {
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	got := onePerKey(gitmsg.Workspace{RepoURL: ws}, []Notification{
-		{RepoURL: fork, Hash: "aaa111222333", Type: "issue-assigned", Source: "pm"},
-		{RepoURL: ws, Hash: "aaa111222333", Type: "mention", Source: "core"},
-		{RepoURL: fork, Hash: "bbb111222333", Type: "mention", Source: "core"},
-		{RepoURL: ws, Hash: "follow", Type: "follow", Source: "social"},
-		{RepoURL: fork, Hash: "follow", Type: "follow", Source: "social"},
+	got := onePerKey(gitmsg.Workspace{RepoURL: protocol.RepoID(ws)}, []Notification{
+		{RepoURL: protocol.RepoID(fork), Hash: "aaa111222333", Type: "issue-assigned", Source: "pm"},
+		{RepoURL: protocol.RepoID(ws), Hash: "aaa111222333", Type: "mention", Source: "core"},
+		{RepoURL: protocol.RepoID(fork), Hash: "bbb111222333", Type: "mention", Source: "core"},
+		{RepoURL: protocol.RepoID(ws), Hash: "follow", Type: "follow", Source: "social"},
+		{RepoURL: protocol.RepoID(fork), Hash: "follow", Type: "follow", Source: "social"},
 	})
 	want := []string{ws + " mention", fork + " mention", ws + " follow", fork + " follow"}
 	keys := make([]string, len(got))
 	for i, n := range got {
-		keys[i] = n.RepoURL + " " + n.Type
+		keys[i] = string(n.RepoURL) + " " + n.Type
 	}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("onePerKey() = %v, want %v", keys, want)
@@ -293,10 +293,10 @@ func TestGather_workspaceRowOfTheValueWins(t *testing.T) {
 	providers = nil
 	mu.Unlock()
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	RegisterProvider("pm", &mockProvider{notifications: []Notification{{RepoURL: fork, Hash: "aaa111222333", Type: "issue-assigned", Source: "pm", Timestamp: time.Now()}}})
-	RegisterProvider("core", &mockProvider{notifications: []Notification{{RepoURL: ws, Hash: "aaa111222333", Type: "mention", Source: "core", Timestamp: time.Now()}}})
-	items, err := GetAll(gitmsg.Workspace{RepoURL: ws}, Filter{})
-	if err != nil || len(items) != 1 || items[0].RepoURL != ws {
+	RegisterProvider("pm", &mockProvider{notifications: []Notification{{RepoURL: protocol.RepoID(fork), Hash: "aaa111222333", Type: "issue-assigned", Source: "pm", Timestamp: time.Now()}}})
+	RegisterProvider("core", &mockProvider{notifications: []Notification{{RepoURL: protocol.RepoID(ws), Hash: "aaa111222333", Type: "mention", Source: "core", Timestamp: time.Now()}}})
+	items, err := GetAll(gitmsg.Workspace{RepoURL: protocol.RepoID(ws)}, Filter{})
+	if err != nil || len(items) != 1 || items[0].RepoURL != protocol.RepoID(ws) {
 		t.Errorf("GetAll() = %+v, %v, want the one row of the workspace", items, err)
 	}
 }
@@ -304,19 +304,19 @@ func TestGather_workspaceRowOfTheValueWins(t *testing.T) {
 // TestOnePerKey_activityRanksLast checks that a commit with a type of the default level keeps that type, also when only a fork row has it.
 func TestOnePerKey_activityRanksLast(t *testing.T) {
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	got := onePerKey(gitmsg.Workspace{RepoURL: ws}, []Notification{
-		{RepoURL: ws, Hash: "aaa111222333", Type: "activity", Source: "social"},
-		{RepoURL: ws, Hash: "aaa111222333", Type: "edit", Source: "core"},
-		{RepoURL: ws, Hash: "bbb111222333", Type: "activity", Source: "social"},
-		{RepoURL: fork, Hash: "bbb111222333", Type: "fork-issue", Source: "pm"},
-		{RepoURL: ws, Hash: "ccc111222333", Type: "comment", Source: "social"},
-		{RepoURL: ws, Hash: "ccc111222333", Type: "activity", Source: "social"},
-		{RepoURL: ws, Hash: "ddd111222333", Type: "activity", Source: "social"},
+	got := onePerKey(gitmsg.Workspace{RepoURL: protocol.RepoID(ws)}, []Notification{
+		{RepoURL: protocol.RepoID(ws), Hash: "aaa111222333", Type: "activity", Source: "social"},
+		{RepoURL: protocol.RepoID(ws), Hash: "aaa111222333", Type: "edit", Source: "core"},
+		{RepoURL: protocol.RepoID(ws), Hash: "bbb111222333", Type: "activity", Source: "social"},
+		{RepoURL: protocol.RepoID(fork), Hash: "bbb111222333", Type: "fork-issue", Source: "pm"},
+		{RepoURL: protocol.RepoID(ws), Hash: "ccc111222333", Type: "comment", Source: "social"},
+		{RepoURL: protocol.RepoID(ws), Hash: "ccc111222333", Type: "activity", Source: "social"},
+		{RepoURL: protocol.RepoID(ws), Hash: "ddd111222333", Type: "activity", Source: "social"},
 	})
 	want := []string{ws + " edit", fork + " fork-issue", ws + " comment", ws + " activity"}
 	keys := make([]string, len(got))
 	for i, n := range got {
-		keys[i] = n.RepoURL + " " + n.Type
+		keys[i] = string(n.RepoURL) + " " + n.Type
 	}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("onePerKey() = %v, want %v", keys, want)
@@ -327,17 +327,17 @@ func TestOnePerKey_activityRanksLast(t *testing.T) {
 func TestClaim_copyOfCommit(t *testing.T) {
 	setupTestDB(t)
 	ws, fork := "https://github.com/a/b", "https://github.com/fork/b"
-	if claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: fork, Hash: "aaa111222333"}, {RepoURL: fork, Hash: "follow"}}); err != nil || len(claimed) != 2 {
+	if claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: protocol.RepoID(fork), Hash: "aaa111222333"}, {RepoURL: protocol.RepoID(fork), Hash: "follow"}}); err != nil || len(claimed) != 2 {
 		t.Fatalf("Claim() = %d, %v, want 2", len(claimed), err)
 	}
-	claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: ws, Hash: "aaa111222333"}, {RepoURL: ws, Hash: "follow"}})
+	claimed, err := Claim(gitmsg.Workspace{Now: time.Now()}, []Notification{{RepoURL: protocol.RepoID(ws), Hash: "aaa111222333"}, {RepoURL: protocol.RepoID(ws), Hash: "follow"}})
 	if err != nil || len(claimed) != 1 || claimed[0].Hash != "follow" {
 		t.Errorf("Claim() of the copies = %+v, %v, want only the follow of the second repository", claimed, err)
 	}
-	if err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, fork, "aaa111222333"); err != nil {
+	if err := MarkAsRead(gitmsg.Workspace{Now: time.Now()}, protocol.RepoID(fork), "aaa111222333"); err != nil {
 		t.Fatalf("MarkAsRead() error = %v", err)
 	}
-	if err := MarkAsUnread(ws, "aaa111222333"); err != nil {
+	if err := MarkAsUnread(protocol.RepoID(ws), "aaa111222333"); err != nil {
 		t.Fatalf("MarkAsUnread() error = %v", err)
 	}
 	if _, read := stateCounts(t); read != 0 {
@@ -355,11 +355,11 @@ func TestCondition_noState(t *testing.T) {
 	now := time.Now()
 	repo := "https://github.com/a/b"
 	RegisterProvider("review", &mockProvider{notifications: []Notification{
-		{RepoURL: repo, Hash: "aaa111222333", Type: "review-requested", Source: "review", Timestamp: now},
-		{RepoURL: repo, Hash: "aaa111222333", Type: "head-advanced", Source: "review", Condition: true, Timestamp: now},
-		{RepoURL: repo, Hash: "aaa111222333", Type: "base-advanced", Source: "review", Condition: true, Timestamp: now},
-		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
-		{RepoURL: repo, Type: "branch-diverged", Condition: true, Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "aaa111222333", Type: "review-requested", Source: "review", Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "aaa111222333", Type: "head-advanced", Source: "review", Condition: true, Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Hash: "aaa111222333", Type: "base-advanced", Source: "review", Condition: true, Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Type: "branch-diverged", Condition: true, Timestamp: now},
+		{RepoURL: protocol.RepoID(repo), Type: "branch-diverged", Condition: true, Timestamp: now},
 	}})
 	if items, _ := GetAll(gitmsg.Workspace{}, Filter{}); len(items) != 5 {
 		t.Fatalf("GetAll() = %d rows, want the event and the 4 conditions", len(items))

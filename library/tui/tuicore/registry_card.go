@@ -110,7 +110,7 @@ func mentionNotificationToCard(data any, _ ItemResolver) Card {
 	var subtitleParts []HeaderPart
 	subtitleParts = append(subtitleParts, HeaderPart{Text: FormatTime(n.Timestamp)})
 	if n.RepoURL != "" {
-		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(n.RepoURL)})
+		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(string(n.RepoURL))})
 	}
 	return Card{
 		Header: CardHeader{
@@ -144,7 +144,7 @@ func editNotificationToCard(data any, _ ItemResolver) Card {
 	var subtitleParts []HeaderPart
 	subtitleParts = append(subtitleParts, HeaderPart{Text: FormatTime(n.Timestamp)})
 	if n.RepoURL != "" {
-		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(n.RepoURL)})
+		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(string(n.RepoURL))})
 	}
 	return Card{
 		Header: CardHeader{
@@ -173,7 +173,7 @@ func divergedBranchToCard(data any, _ ItemResolver) Card {
 	}
 	var subtitleParts []HeaderPart
 	if n.RepoURL != "" {
-		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(n.RepoURL)})
+		subtitleParts = append(subtitleParts, HeaderPart{Text: protocol.GetFullDisplayName(string(n.RepoURL))})
 	}
 	return Card{
 		Header: CardHeader{

@@ -62,7 +62,7 @@ type prFormDataMsg struct {
 
 // prForkBranchesMsg carries asynchronously loaded fork branches.
 type prForkBranchesMsg struct {
-	ForkBranches map[string][]string // fork URL → branch names
+	ForkBranches map[protocol.RepoID][]string // fork URL → branch names
 }
 
 // loadPRFormData loads contributors, branches, and issues asynchronously.
@@ -110,7 +110,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 // referenced by open PRs.
 func loadForkBranches(workdir string) tea.Cmd {
 	return func() tea.Msg {
-		forkBranches := make(map[string][]string)
+		forkBranches := make(map[protocol.RepoID][]string)
 		for identity, address := range gitmsg.ReadWorkspace(workdir).ForkAddresses {
 			if fb, err := git.ListRemoteBranchesAt(workdir, address); err == nil && len(fb) > 0 {
 				forkBranches[identity] = fb
@@ -287,7 +287,7 @@ func (f *prForm) buildForm() {
 }
 
 // addForkBranches appends fork branch options to the base/head fields.
-func (f *prForm) addForkBranches(forkBranches map[string][]string) {
+func (f *prForm) addForkBranches(forkBranches map[protocol.RepoID][]string) {
 	opts := buildBranchOptions(nil, forkBranches)
 	f.baseField.AppendOptions(opts...)
 	f.headField.AppendOptions(opts...)
@@ -579,14 +579,14 @@ func buildPROptions(prs []review.PullRequest, excludeID string) []tuicore.TagOpt
 }
 
 // buildBranchOptions converts local and fork branch names to TagField options.
-func buildBranchOptions(branches []string, forkBranches map[string][]string) []tuicore.TagOption {
+func buildBranchOptions(branches []string, forkBranches map[protocol.RepoID][]string) []tuicore.TagOption {
 	opts := make([]tuicore.TagOption, 0, len(branches))
 	for _, b := range branches {
 		opts = append(opts, tuicore.TagOption{Label: b, Value: b})
 	}
 	for forkURL, fbs := range forkBranches {
 		for _, b := range fbs {
-			ref := forkURL + "#branch:" + b
+			ref := string(forkURL) + "#branch:" + b
 			opts = append(opts, tuicore.TagOption{Label: ref, Value: ref})
 		}
 	}

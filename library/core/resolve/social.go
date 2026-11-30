@@ -39,7 +39,7 @@ type TimelineEntry struct {
 }
 
 // itemTargets returns, for each item, the index of the item that its field names through RefTarget, -1 for none.
-func itemTargets(entries []Entry, items []Item, field, repoURL string) []int {
+func itemTargets(entries []Entry, items []Item, field string, repoURL protocol.RepoID) []int {
 	byKey := make(map[string]int, len(items))
 	for i, it := range items {
 		byKey[entryKey(entries[it.Versions[0]])] = i
@@ -62,7 +62,7 @@ func isSocial(entries []Entry, it Item, typ string) bool {
 }
 
 // Threads returns the place of each item (GITSOCIAL.md 1.3): a social comment is in the thread of the item its original names; its parent is the member of that thread that its reply-to names, a retracted one included, and a reply-to chain that comes back to the item ends at the root.
-func Threads(entries []Entry, items []Item, repoURL string) []Member {
+func Threads(entries []Entry, items []Item, repoURL protocol.RepoID) []Member {
 	originals := itemTargets(entries, items, "original", repoURL)
 	replyTos := itemTargets(entries, items, "reply-to", repoURL)
 	members := make([]Member, len(items))
@@ -92,7 +92,7 @@ func Threads(entries []Entry, items []Item, repoURL string) []Member {
 }
 
 // InteractionCounts returns the counts of each item: a live social comment counts for the item its original names and for each item up its reply-to chain, which passes through a retracted item; a live repost or quote counts for the item its original names.
-func InteractionCounts(entries []Entry, items []Item, repoURL string) []Counts {
+func InteractionCounts(entries []Entry, items []Item, repoURL protocol.RepoID) []Counts {
 	originals := itemTargets(entries, items, "original", repoURL)
 	replyTos := itemTargets(entries, items, "reply-to", repoURL)
 	counts := make([]Counts, len(items))
@@ -174,7 +174,7 @@ func OrderThread(nodes []ThreadNode) []Placed {
 }
 
 // Timeline returns the entries of the timeline in the order of the items: each item that is not retracted at its first version, and each later version of it that has an action; a closed entry is hidden when a merge hides it.
-func Timeline(entries []Entry, items []Item, repoURL string) []TimelineEntry {
+func Timeline(entries []Entry, items []Item, repoURL protocol.RepoID) []TimelineEntry {
 	var merges []Entry
 	for _, it := range items {
 		for k, v := range it.Versions {

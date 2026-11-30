@@ -106,10 +106,10 @@ func TestNormalizeURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := NormalizeURL(tt.input)
-			if got != tt.want {
+			if got != RepoID(tt.want) {
 				t.Errorf("NormalizeURL(%q) = %q, want %q", tt.input, got, tt.want)
 			}
-			if again := NormalizeURL(got); again != got {
+			if again := NormalizeURL(string(got)); again != got {
 				t.Errorf("NormalizeURL(%q) = %q, want the fixed point %q", got, again, got)
 			}
 		})
@@ -136,10 +136,10 @@ func TestNormalizeURL_noUserInformation(t *testing.T) {
 	}
 	for input, want := range cases {
 		got := NormalizeURL(input)
-		if got != want {
+		if got != RepoID(want) {
 			t.Errorf("NormalizeURL(%q) = %q, want %q", input, got, want)
 		}
-		if again := NormalizeURL(got); again != got {
+		if again := NormalizeURL(string(got)); again != got {
 			t.Errorf("NormalizeURL(%q) = %q, want the fixed point %q", got, again, got)
 		}
 	}
@@ -159,11 +159,11 @@ func TestNormalizeURL_spellings(t *testing.T) {
 		"  https://github.com/user/repo.git  ",
 	}
 	for _, spelling := range spellings {
-		if got := NormalizeURL(spelling); got != want {
+		if got := NormalizeURL(spelling); got != RepoID(want) {
 			t.Errorf("NormalizeURL(%q) = %q, want %q", spelling, got, want)
 		}
 	}
-	if got := NormalizeURL("http://github.com/user/repo"); got == want {
+	if got := NormalizeURL("http://github.com/user/repo"); got == RepoID(want) {
 		t.Errorf("NormalizeURL kept http and https as one identity: %q", got)
 	}
 }
