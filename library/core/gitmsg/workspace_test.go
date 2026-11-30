@@ -70,6 +70,24 @@ func TestReadWorkspace_noRemoteNamesTheRoot(t *testing.T) {
 	}
 }
 
+// TestReadWorkspace_noRemoteOneSpellingOfTheRoot: a trailing slash, a doubled slash, a ./ part and a relative path give the identity of the plain root.
+func TestReadWorkspace_noRemoteOneSpellingOfTheRoot(t *testing.T) {
+	root := initTestRepo(t)
+	want := protocol.RepoID("local:" + root)
+	if err := os.MkdirAll(filepath.Join(root, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root + "/", root + "//", root + "/.", filepath.Join(root, "a") + "/.."} {
+		if got := ReadWorkspace(dir).RepoURL; got != want {
+			t.Errorf("RepoURL of %q = %q, want %q", dir, got, want)
+		}
+	}
+	t.Chdir(filepath.Dir(root))
+	if got := ReadWorkspace(filepath.Base(root)).RepoURL; got != want {
+		t.Errorf("RepoURL of the relative path %q = %q, want %q", filepath.Base(root), got, want)
+	}
+}
+
 func TestReadWorkspace_bareRepositoryKeepsItsDir(t *testing.T) {
 	t.Parallel()
 	bare := t.TempDir()

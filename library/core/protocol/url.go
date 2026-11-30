@@ -102,12 +102,15 @@ func isSchemeRune(r rune) bool {
 }
 
 // NormalizeURL returns a repository URL's identity: one repository has one identity, with no user information for a scheme:// URL other than an ssh one; a URL with nothing after its user information has none.
-// s3 URLs fold through the grammar in s3.go. NormalizeURL(NormalizeURL(x)) == NormalizeURL(x).
+// A local: identity names one directory and stays as it is; s3 URLs fold through the grammar in s3.go. NormalizeURL(NormalizeURL(x)) == NormalizeURL(x).
 func NormalizeURL(rawURL string) RepoID {
 	if rawURL == "" {
 		return ""
 	}
 	normalized := strings.TrimSpace(rawURL)
+	if strings.HasPrefix(normalized, "local:") {
+		return RepoID(normalized)
+	}
 	if strings.HasPrefix(strings.ToLower(normalized), "s3://") {
 		return RepoID(normalizeS3URL(normalized))
 	}

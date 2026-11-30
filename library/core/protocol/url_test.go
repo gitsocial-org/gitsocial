@@ -168,6 +168,26 @@ func TestNormalizeURL_spellings(t *testing.T) {
 	}
 }
 
+// TestNormalizeURL_localIdentity keeps a local: identity as it is, with only its outer spaces removed: x.git and x are two directories.
+func TestNormalizeURL_localIdentity(t *testing.T) {
+	cases := map[string]string{
+		"local:/p/x.git":        "local:/p/x.git",
+		"local:/p/x.git/":       "local:/p/x.git/",
+		"  local:/p/x  ":        "local:/p/x",
+		"local:~/p/My Repo.git": "local:~/p/My Repo.git",
+		"local:/P/X":            "local:/P/X",
+	}
+	for input, want := range cases {
+		got := NormalizeURL(input)
+		if got != RepoID(want) {
+			t.Errorf("NormalizeURL(%q) = %q, want %q", input, got, want)
+		}
+		if again := NormalizeURL(string(got)); again != got {
+			t.Errorf("NormalizeURL(%q) = %q, want the fixed point %q", got, again, got)
+		}
+	}
+}
+
 func TestExtractDomain(t *testing.T) {
 	tests := []struct {
 		name  string

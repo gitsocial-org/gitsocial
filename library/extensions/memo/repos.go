@@ -52,12 +52,12 @@ func TierPriority(t Tier) int {
 }
 
 // LocalRepoURL returns the cache.repo_url representation of a local bare repo.
-// Format: `local:<absolute-path>`.
+// Format: `local:<absolute-path>`, the path clean.
 func LocalRepoURL(path string) protocol.RepoID {
 	if path == "" {
 		return ""
 	}
-	return protocol.RepoID("local:" + path)
+	return protocol.RepoID("local:" + filepath.Clean(path))
 }
 
 // PathFromLocalURL extracts the bare-repo path from a `local:<path>` URL.

@@ -113,10 +113,11 @@
     return at < 0 ? url : url.slice(0, idx + 3) + rest.slice(at + 1);
   }
 
-  // normalizeURL returns the identity of a repository URL as protocol.NormalizeURL does.
+  // normalizeURL returns the identity of a repository URL as protocol.NormalizeURL does; a local: identity stays as it is.
   function normalizeURL(raw) {
     if (!raw) return "";
     let url = raw.trim();
+    if (url.startsWith("local:")) return url;
     if (url.toLowerCase().startsWith("s3://")) {
       const m = /^s3:\/\/([^/?#]*)([^?#]*)/i.exec(url);
       const host = (m && m[1].toLowerCase()) || "";

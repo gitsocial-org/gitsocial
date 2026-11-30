@@ -143,6 +143,15 @@ func TestResolveSessionID_generates(t *testing.T) {
 	}
 }
 
+// TestLocalRepoURL_oneSpelling: a tier repository path with a trailing slash, a doubled slash or a ./ part has the identity of the plain path, and a .git suffix stays.
+func TestLocalRepoURL_oneSpelling(t *testing.T) {
+	for path, want := range map[string]string{"/p/x.git/": "local:/p/x.git", "/p//x": "local:/p/x", "/p/x/.": "local:/p/x", "/p/x": "local:/p/x"} {
+		if got := LocalRepoURL(path); got != protocol.RepoID(want) {
+			t.Errorf("LocalRepoURL(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestLocalRepoURL_roundTrip(t *testing.T) {
 	url := LocalRepoURL("/tmp/x")
 	if !strings.HasPrefix(string(url), "local:") {

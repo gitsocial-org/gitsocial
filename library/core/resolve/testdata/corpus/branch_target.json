@@ -22,5 +22,7 @@
   {"name":"a second # names none","fn":"BranchTarget","in":{"ref":"https://example.com/team/app#branch:a#b","repo":"https://example.com/fork/app"},"want":{"branch":"","repo":""}},
   {"name":"a bare name with a space names none","fn":"BranchTarget","in":{"ref":"dark mode","repo":"https://example.com/fork/app"},"want":{"branch":"","repo":""}},
   {"name":"a no-break space is part of the name","fn":"BranchTarget","in":{"ref":"#branch:dark mode","repo":"https://example.com/fork/app"},"want":{"branch":"dark mode","repo":"https://example.com/fork/app"}},
-  {"name":"a tab names none","fn":"BranchTarget","in":{"ref":"#branch:dark\tmode","repo":"https://example.com/fork/app"},"want":{"branch":"","repo":""}}
+  {"name":"a tab names none","fn":"BranchTarget","in":{"ref":"#branch:dark\tmode","repo":"https://example.com/fork/app"},"want":{"branch":"","repo":""}},
+  {"name":"a local: repository part with .git names that directory as it is","fn":"BranchTarget","in":{"ref":"local:/p/x.git#branch:main","repo":"https://example.com/fork/app"},"want":{"branch":"main","repo":"local:/p/x.git"}},
+  {"name":"a relative reference of a message of a local: repository with .git names a branch of that repository","fn":"BranchTarget","in":{"ref":"#branch:main","repo":"local:/p/x.git"},"want":{"branch":"main","repo":"local:/p/x.git"}}
 ]

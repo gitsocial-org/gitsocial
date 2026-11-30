@@ -25,5 +25,7 @@
   {"name":"a reference with no # names none","fn":"RefTarget","in":{"ref":"commit:abcdef012345"},"want":""},
   {"name":"a hash of 12 characters and a character that is not hex names none","fn":"RefTarget","in":{"ref":"#commit:abcdef012345x"},"want":""},
   {"name":"a hash of 41 characters names its first 12","fn":"RefTarget","in":{"ref":"#commit:abcdef0123abcdef0123abcdef0123abcdef01234"},"want":"abcdef0123ab"},
-  {"name":"a second # before the commit type names none","fn":"RefTarget","in":{"ref":"https://example.com/team/repo#x#commit:abcdef012345","repo":"https://example.com/team/repo"},"want":""}
+  {"name":"a second # before the commit type names none","fn":"RefTarget","in":{"ref":"https://example.com/team/repo#x#commit:abcdef012345","repo":"https://example.com/team/repo"},"want":""},
+  {"name":"the own local: repository with .git names the own repository","fn":"RefTarget","in":{"ref":"local:/p/x.git#commit:abcdef012345","repo":"local:/p/x.git"},"want":"abcdef012345"},
+  {"name":"a local: repository with no .git is another directory than the own one with .git","fn":"RefTarget","in":{"ref":"local:/p/x#commit:abcdef012345","repo":"local:/p/x.git"},"want":""}
 ]

@@ -6,5 +6,6 @@
   {"name":"a branch reference stays as written","fn":"RefTargets","in":{"value":"#branch:main"},"want":["#branch:main"]},
   {"name":"an empty field has no target","fn":"RefTargets","in":{"value":""},"want":[]},
   {"name":"text that is no reference stays as written","fn":"RefTargets","in":{"value":"fix-123"},"want":["fix-123"]},
-  {"name":"the text after @ is not read, a + included","fn":"RefTargets","in":{"value":"#commit:a10000000000@feature+x, https://example.com/other/app#commit:a20000000000@feature+x","repo":"https://example.com/team/app"},"want":["a10000000000","https://example.com/other/app#commit:a20000000000@feature+x"]}
+  {"name":"the text after @ is not read, a + included","fn":"RefTargets","in":{"value":"#commit:a10000000000@feature+x, https://example.com/other/app#commit:a20000000000@feature+x","repo":"https://example.com/team/app"},"want":["a10000000000","https://example.com/other/app#commit:a20000000000@feature+x"]},
+  {"name":"a reference to the own local: repository with .git names its hash, and one to the directory with no .git stays as written","fn":"RefTargets","in":{"value":"local:/p/x.git#commit:a10000000000, local:/p/x#commit:a20000000000","repo":"local:/p/x.git"},"want":["a10000000000","local:/p/x#commit:a20000000000"]}
 ]

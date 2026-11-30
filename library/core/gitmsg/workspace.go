@@ -69,12 +69,16 @@ func readRoot(dir string) (string, string, bool) {
 	return root, strings.TrimSpace(cdup), true
 }
 
-// localRoot gives the git root of dir in the spelling of dir, from the path up to it, or dir when it is no work tree.
+// localRoot gives the git root of dir in the spelling of dir, from the path up to it, or dir when it is no work tree, as an absolute clean path with no symlink resolved.
 func localRoot(dir, cdup string) string {
-	if dir == "" || cdup == "" {
+	if dir == "" {
 		return dir
 	}
-	return filepath.Clean(filepath.Join(dir, cdup))
+	root := filepath.Join(dir, cdup)
+	if abs, err := filepath.Abs(root); err == nil {
+		return abs
+	}
+	return root
 }
 
 // readRemotesAndEmail gives, from one git config read, the first fetch URL of the remote origin, else of the first remote by name, with url.<base>.insteadOf applied, user.email, and whether core.bare is set, a key that git writes in each repository; an empty url clears the list of its remote, as in git.
