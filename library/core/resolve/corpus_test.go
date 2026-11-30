@@ -459,6 +459,21 @@ func corpusReleaseAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return LatestRelease(in.Releases), err
 		},
+		"VersionOf": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Tag     string `json:"tag"`
+				Version string `json:"version"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return VersionOf(in.Tag, in.Version), err
+		},
+		"VersionLabel": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Version string `json:"version"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return VersionLabel(in.Version), err
+		},
 		"AssetURL": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				Base string `json:"base"`

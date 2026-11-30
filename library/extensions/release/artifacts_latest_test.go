@@ -243,3 +243,36 @@ func TestUpdateLatest_versionOrTag(t *testing.T) {
 		})
 	}
 }
+
+// TestLatestStableVersion_versionOf: the latest stable release of the records reads each release through resolve.VersionOf, for a version with a v or outer spaces, for a tag with no version, and for a tag with no v.
+func TestLatestStableVersion_versionOf(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields []string
+		want   string
+	}{
+		{"a version with outer spaces", []string{`tag="v1.0.0"; version="1.0.0"`, `version=" 3.0.0 "`}, "3.0.0"},
+		{"a version with a v", []string{`tag="v1.0.0"; version="1.0.0"`, `version="v3.1.0"`}, "3.1.0"},
+		{"a tag with no version", []string{`tag="v1.0.0"; version="1.0.0"`, `tag="v2.0.0"`}, "2.0.0"},
+		{"a tag with no v", []string{`tag="v1.0.0"; version="1.0.0"`, `tag="2.5.0"`}, "2.5.0"},
+		{"a tag that gives no version", []string{`tag="v1.0.0"; version="1.0.0"`, `tag="vault"`}, "1.0.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestDB(t)
+			workdir := initTestRepo(t)
+			ws := gitmsg.ReadWorkspace(workdir)
+			for _, fields := range tc.fields {
+				hash, err := git.CreateCommitOnBranch(workdir, ReleaseBranch, "A release\n\nGitMsg: ext=\"release\"; type=\"release\"; "+fields+"; v=\"0.1.0\"")
+				if err != nil {
+					t.Fatalf("CreateCommitOnBranch() error = %v", err)
+				}
+				if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+					t.Fatalf("cacheReleaseFromCommit() error = %v", err)
+				}
+			}
+			if got := LatestStableVersion(ws.RepoURL); !got.Success || got.Data != tc.want {
+				t.Errorf("LatestStableVersion() = %+v, want %q", got, tc.want)
+			}
+		})
+	}
+}

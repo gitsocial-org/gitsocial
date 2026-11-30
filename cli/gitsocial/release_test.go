@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 )
 
@@ -164,6 +165,30 @@ func TestReleaseShow_sbomOfTheWorkdir(t *testing.T) {
 		mustRunCLI(t, dir, cacheDir, "release", "list")
 		if out := mustRunCLI(t, dir, cacheDir, args...); !strings.Contains(out, "SBOM: sbom.spdx.json (SPDX-2.3) · 2 packages") {
 			t.Errorf("%v: stdout = %q, want the SBOM summary of the workdir", args, out)
+		}
+	}
+}
+
+// TestReleaseSBOM_versionByTheRule: release sbom and the SBOM line of release show read the artifact ref of the version by resolve.VersionOf, for a stored version v7.0.0 and for a tag v8.0.0 with no version.
+func TestReleaseSBOM_versionByTheRule(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "release", "init")
+	sbom := filepath.Join(t.TempDir(), "sbom.spdx.json")
+	if err := os.WriteFile(sbom, []byte(`{"spdxVersion": "SPDX-2.3", "packages": [{"name": "libfoo", "licenseConcluded": "MIT"}, {"name": "libbar", "licenseConcluded": "MIT"}]}`), 0o644); err != nil {
+		t.Fatalf("write sbom: %v", err)
+	}
+	for _, tc := range []struct{ version, fields string }{{"7.0.0", `version="v7.0.0"`}, {"8.0.0", `tag="v8.0.0"`}} {
+		mustRunCLI(t, dir, cacheDir, "release", "artifacts", "record", tc.version, sbom)
+		hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Release "+tc.version+"\n\nGitMsg: ext=\"release\"; type=\"release\"; sbom=\"sbom.spdx.json\"; "+tc.fields+"; v=\"0.1.0\"")
+		if err != nil {
+			t.Fatalf("CreateCommitOnBranch() error = %v", err)
+		}
+		if out := mustRunCLI(t, dir, cacheDir, "release", "sbom", hash); !strings.Contains(out, "Packages: 2") {
+			t.Errorf("release sbom of %s: stdout = %q, want the SBOM of the version %s", tc.fields, out, tc.version)
+		}
+		if out := mustRunCLI(t, dir, cacheDir, "release", "show", hash); !strings.Contains(out, "SBOM: sbom.spdx.json (SPDX-2.3) · 2 packages") {
+			t.Errorf("release show of %s: stdout = %q, want the SBOM summary of the version %s", tc.fields, out, tc.version)
 		}
 	}
 }

@@ -2,16 +2,18 @@
 package release
 
 import (
-	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -31,9 +33,7 @@ type CreateReleaseOptions struct {
 	SignedBy    string
 	SBOM        string
 	Labels      []string
-	// AllowDuplicate skips the tag-uniqueness check. Set when the
-	// caller has accepted that an existing release with the same tag
-	// is OK (e.g., re-creating after a retraction).
+	// AllowDuplicate skips the check for a live release with the same tag or version.
 	AllowDuplicate bool
 	Origin         *protocol.Origin
 	// Accepts names the cross-repo proposal this mirror accepts (accepts= header).
@@ -57,15 +57,17 @@ type EditReleaseOptions struct {
 	Attribution *protocol.Ref
 }
 
-// CreateRelease creates a new release on the release branch. Refuses
-// with `DUPLICATE` when a non-retracted release with the same tag
-// exists, unless opts.AllowDuplicate is set. Tag uniqueness matters for
-// CI/CD lookups by tag.
+// CreateRelease creates a new release on the release branch. It stores the version by resolve.VersionOf, refuses a version that is not of the spec form with INVALID_ARGUMENT, and refuses with DUPLICATE when a live release of the repository has the same tag or version, unless opts.AllowDuplicate is set.
 func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateReleaseOptions) Result[Release] {
-	if !opts.AllowDuplicate && opts.Tag != "" {
-		if existing, err := GetReleaseItemByTagOrVersion(ws.RepoURL, opts.Tag); err == nil && existing != nil {
-			return result.Err[Release]("DUPLICATE",
-				fmt.Sprintf("release with tag %q already exists: pass --allow-duplicate", opts.Tag))
+	version, verr := writerVersion(opts.Version)
+	if verr != nil {
+		return result.ErrFrom[Release](verr)
+	}
+	opts.Version = version
+	if !opts.AllowDuplicate {
+		if derr := duplicateRelease(ws.RepoURL, "", opts.Tag, resolve.VersionOf(opts.Tag, version)); derr != nil {
+			derr.Message += ": pass --allow-duplicate"
+			return result.ErrFrom[Release](derr)
 		}
 	}
 	branch := gitmsg.GetExtBranch(ws.Dir, "release")
@@ -87,12 +89,12 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 	return result.Ok(ReleaseItemToRelease(*item))
 }
 
-// EditRelease edits an existing release using core versioning.
+// EditRelease edits the release that a text names (findRelease in the workspace repository) using core versioning.
 func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
 	repoURL := ws.RepoURL
-	existing, err := releaseItemByRef(ws, releaseRef, true)
-	if err != nil {
-		return result.Err[Release]("NOT_FOUND", notFoundMessage(releaseRef, err))
+	existing, ferr := findRelease(ws, releaseRef, repoURL, true)
+	if ferr != nil {
+		return result.ErrFrom[Release](ferr)
 	}
 
 	branch := gitmsg.GetExtBranch(ws.Dir, "release")
@@ -123,8 +125,16 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	if opts.Tag != nil {
 		createOpts.Tag = *opts.Tag
 	}
-	if opts.Version != nil {
-		createOpts.Version = *opts.Version
+	// An unchanged version is kept as it is, so a form that sends each field can edit a release whose version is not of the spec form.
+	if opts.Version != nil && *opts.Version != rel.Version {
+		version, verr := writerVersion(*opts.Version)
+		if verr != nil {
+			return result.ErrFrom[Release](verr)
+		}
+		createOpts.Version = version
+	}
+	if derr := changedDuplicate(existing, createOpts.Tag, createOpts.Version); derr != nil {
+		return result.ErrFrom[Release](derr)
 	}
 	if opts.Prerelease != nil {
 		createOpts.Prerelease = *opts.Prerelease
@@ -175,12 +185,12 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	return result.Ok(ReleaseItemToRelease(*item))
 }
 
-// RetractRelease marks a release as retracted.
+// RetractRelease marks the release that a text names (findRelease in the workspace repository) as retracted.
 func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	repoURL := ws.RepoURL
-	existing, err := releaseItemByRef(ws, releaseRef, true)
-	if err != nil {
-		return result.Err[bool]("NOT_FOUND", notFoundMessage(releaseRef, err))
+	existing, ferr := findRelease(ws, releaseRef, repoURL, true)
+	if ferr != nil {
+		return result.ErrFrom[bool](ferr)
 	}
 
 	branch := gitmsg.GetExtBranch(ws.Dir, "release")
@@ -210,20 +220,97 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	return result.Ok(true)
 }
 
-// GetSingleRelease retrieves a single release by reference (full ref, hash prefix, tag, or version).
+// GetSingleRelease returns the release that a text names (findRelease), its tag and its version read in each repository.
 func GetSingleRelease(ws gitmsg.Workspace, releaseRef string) Result[Release] {
-	item, refErr := GetReleaseItemByRef(ws, releaseRef)
+	item, ferr := findRelease(ws, releaseRef, "", false)
+	if ferr != nil {
+		return result.ErrFrom[Release](ferr)
+	}
+	return result.Ok(ReleaseItemToRelease(*item))
+}
+
+// findRelease returns the release that a user names by a text: by a reference, else by its tag or its version (GetReleaseItemByTagOrVersion) in a repository, each repository for ""; NOT_FOUND has the error of the reference, and a write stops on ambiguousRelease.
+func findRelease(ws gitmsg.Workspace, text string, repoURL protocol.RepoID, write bool) (*ReleaseItem, *result.Error) {
+	item, refErr := releaseItemByRef(ws, text, write)
 	if refErr == nil {
-		return result.Ok(ReleaseItemToRelease(*item))
+		return item, nil
 	}
-	// Fall back to tag or version match
-	if item, err := GetReleaseItemByTagOrVersion("", releaseRef); err == nil {
-		return result.Ok(ReleaseItemToRelease(*item))
+	if write {
+		if aerr := ambiguousRelease(repoURL, text); aerr != nil {
+			return nil, aerr
+		}
 	}
-	if !errors.Is(refErr, sql.ErrNoRows) {
-		return result.Err[Release]("NOT_FOUND", refErr.Error())
+	if item, err := GetReleaseItemByTagOrVersion(repoURL, text); err == nil {
+		return item, nil
 	}
-	return result.Err[Release]("NOT_FOUND", "release not found: "+releaseRef)
+	return nil, &result.Error{Code: "NOT_FOUND", Message: notFoundMessage(text, refErr)}
+}
+
+// ambiguousRelease returns an error with AMBIGUOUS that names the reference of each release when a text names two or more live releases of a repository by its tag or its version (textMatches); a failed read is logged and blocks nothing.
+func ambiguousRelease(repoURL protocol.RepoID, text string) *result.Error {
+	items, err := GetReleaseItems(repoURL, "", "", 0)
+	if err != nil {
+		log.Warn("read the releases of a text", "error", err)
+		return nil
+	}
+	var refs []string
+	for _, item := range textMatches(items, text) {
+		if ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, "", ""); !slices.Contains(refs, ref) {
+			refs = append(refs, ref)
+		}
+	}
+	if len(refs) < 2 {
+		return nil
+	}
+	return &result.Error{Code: "AMBIGUOUS", Message: fmt.Sprintf("%q names %d releases: use one of %s", text, len(refs), strings.Join(refs, ", "))}
+}
+
+// specVersion is the form of a version that a writer stores (GITRELEASE.md 1.2).
+var specVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$`)
+
+// IsSpecVersion reports whether a version is of the form that a writer stores: major.minor.patch with an optional -suffix.
+func IsSpecVersion(version string) bool {
+	return specVersion.MatchString(version)
+}
+
+// writerVersion returns the version that a writer stores for a text, by resolve.VersionOf; an error with INVALID_ARGUMENT when it is not of the spec form.
+func writerVersion(text string) (string, *result.Error) {
+	version := resolve.VersionOf("", text)
+	if version != "" && !IsSpecVersion(version) {
+		return "", &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("version %q is not major.minor.patch with an optional -suffix, such as 1.0.0 or 2.0.0-rc.1", text)}
+	}
+	return version, nil
+}
+
+// duplicateRelease returns an error with DUPLICATE when a live release of a repository, other than the release with the hash self, has the tag or the version; an empty tag or version is not compared, and a failed read is logged and blocks nothing.
+func duplicateRelease(repoURL protocol.RepoID, self, tag, version string) *result.Error {
+	items, err := GetReleaseItems(repoURL, "", "", 0)
+	if err != nil {
+		log.Warn("read the releases for the duplicate check", "error", err)
+		return nil
+	}
+	for _, item := range items {
+		switch {
+		case item.Hash == self:
+		case tag != "" && item.Tag == tag:
+			return &result.Error{Code: "DUPLICATE", Message: fmt.Sprintf("release with tag %q already exists", tag)}
+		case version != "" && resolve.VersionOf(item.Tag, item.Version) == version:
+			return &result.Error{Code: "DUPLICATE", Message: fmt.Sprintf("release with version %q already exists", version)}
+		}
+	}
+	return nil
+}
+
+// changedDuplicate returns the error of duplicateRelease for the tag and the version (resolve.VersionOf) that an edit of a release writes, each compared only when the edit changes it.
+func changedDuplicate(existing *ReleaseItem, tag, version string) *result.Error {
+	after := resolve.VersionOf(tag, version)
+	if after == resolve.VersionOf(existing.Tag, existing.Version) {
+		after = ""
+	}
+	if tag == existing.Tag {
+		tag = ""
+	}
+	return duplicateRelease(existing.RepoURL, existing.Hash, tag, after)
 }
 
 // buildReleaseContent formats a release message from its subject, body and options.

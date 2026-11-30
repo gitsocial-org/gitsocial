@@ -338,4 +338,38 @@ func TestReleaseTags(t *testing.T) {
 	if tags["v1.0.0"] != "aa0012345678" || tags["1.0.0"] != "aa0012345678" || len(tags) != 2 {
 		t.Errorf("tags = %v, want v1.0.0 and 1.0.0 of this repository only", tags)
 	}
+	insertReleaseTestCommit(t, repo, "cc0012345678")
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repo), Hash: "cc0012345678", Branch: "gitmsg/release", Tag: "release-3", Version: "v3.0.0"})
+	insertReleaseTestCommit(t, repo, "dd0012345678")
+	InsertReleaseItem(ReleaseItem{RepoURL: protocol.RepoID(repo), Hash: "dd0012345678", Branch: "gitmsg/release", Tag: "1.0.0"})
+	tags, err = ReleaseTags(protocol.RepoID(repo))
+	if err != nil {
+		t.Fatalf("ReleaseTags: %v", err)
+	}
+	if tags["3.0.0"] != "cc0012345678" || tags["v3.0.0"] != "" || tags["1.0.0"] != "dd0012345678" {
+		t.Errorf("tags = %v, want the version 3.0.0 by resolve.VersionOf, and the tag 1.0.0 over the version 1.0.0 of another release", tags)
+	}
+}
+
+// TestReleaseTags_tagWinsInEachOrder: the tag 1.0.0 of one release wins over the version 1.0.0 of another release, with the hash of either release first.
+func TestReleaseTags_tagWinsInEachOrder(t *testing.T) {
+	for _, hashes := range [][2]string{{"aa0012345678", "bb0012345678"}, {"bb0012345678", "aa0012345678"}} {
+		setupTestDB(t)
+		repo := "https://github.com/test/release-tags"
+		tagged, versioned := hashes[0], hashes[1]
+		for _, item := range []ReleaseItem{{Hash: tagged, Tag: "1.0.0"}, {Hash: versioned, Tag: "release-one", Version: "1.0.0"}} {
+			insertReleaseTestCommit(t, repo, item.Hash)
+			item.RepoURL, item.Branch = protocol.RepoID(repo), releaseTestBranch
+			if err := InsertReleaseItem(item); err != nil {
+				t.Fatalf("InsertReleaseItem() error = %v", err)
+			}
+		}
+		tags, err := ReleaseTags(protocol.RepoID(repo))
+		if err != nil {
+			t.Fatalf("ReleaseTags: %v", err)
+		}
+		if tags["1.0.0"] != tagged || tags["release-one"] != versioned {
+			t.Errorf("tags = %v, want 1.0.0 to name the release with that tag, %s", tags, tagged)
+		}
+	}
 }

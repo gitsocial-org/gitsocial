@@ -129,6 +129,12 @@ eq(chipText(findClass(GS.releaseCard(item("s", { type: "release", tag: "v1.1", a
 eq(findClass(GS.releaseCard(item("t", { type: "release", tag: "v1.2" }, "Ship none")), "card-chips").length, 0, "a release naming no artifact has no chip row");
 eq(findClass(GS.memoCard(item("u", { type: "memo" }, "A memo")), "hash").length, 1, "every other row keeps its hash");
 
+console.log("=== a release head names its version with one v ===");
+eq([GS.headSubject({ type: "release", version: "v1.0.0" }, "release", "x"), GS.headSubject({ type: "release", version: "1.0.0" }, "release", "x"), GS.headSubject({ type: "release", version: "banana" }, "release", "x")],
+  ["v1.0.0", "v1.0.0", "banana"], "headSubject labels the version of a release with no tag through GSR.versionLabel, and adds no second v");
+eq([GS.releaseVersionChip("v1.0.0", "release-1"), GS.releaseVersionChip("1.0.0", "release-1"), GS.releaseVersionChip("1.0.0", "v1.0.0"), GS.releaseVersionChip("v1.0.0", "v1.0.0"), GS.releaseVersionChip("", "v1.0.0")],
+  ["v1.0.0", "v1.0.0", "", "", ""], "releaseVersionChip labels the version with one v, and none when the head names it");
+
 console.log("=== a row's type glyph takes its class from the item type ===");
 const FIX = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "parity_fixtures.json"), "utf8"));
 for (const c of FIX.rowGlyphs) {

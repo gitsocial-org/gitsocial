@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
 )
 
@@ -90,7 +91,7 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 			Name:        name,
 			Body:        r.Description,
 			Tag:         r.TagName,
-			Version:     versionFromTag(r.TagName),
+			Version:     resolve.VersionOf(r.TagName, ""),
 			Artifacts:   artifacts,
 			ArtifactURL: buildArtifactURL(a.baseURL, a.owner, a.repo, r.TagName),
 			Checksums:   checksums,
@@ -126,12 +127,4 @@ func isChecksumAsset(name string) bool {
 	return lower == "sha256sums" || lower == "sha256sums.txt" ||
 		lower == "sha512sums" || lower == "sha512sums.txt" ||
 		lower == "checksums.txt" || strings.HasSuffix(lower, ".sha256")
-}
-
-// versionFromTag strips a leading "v" prefix to derive a semver version.
-func versionFromTag(tag string) string {
-	if strings.HasPrefix(tag, "v") {
-		return tag[1:]
-	}
-	return ""
 }

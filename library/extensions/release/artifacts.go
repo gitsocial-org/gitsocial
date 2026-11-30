@@ -23,8 +23,12 @@ import (
 
 const lfsThreshold = 1 << 20 // 1MB
 
-// AddArtifacts commits files to refs/gitmsg/release/<version>/artifacts.
-func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Result[ArtifactResult] {
+// AddArtifacts commits files to refs/gitmsg/release/<version>/artifacts, the version of releaseVersion for a text, and stops on ambiguousRelease; a ref that older code wrote under another form stays.
+func AddArtifacts(ws gitmsg.Workspace, text string, filePaths []string) Result[ArtifactResult] {
+	if aerr := ambiguousRelease(ws.RepoURL, text); aerr != nil {
+		return result.ErrFrom[ArtifactResult](aerr)
+	}
+	version, _ := releaseVersion(ws.RepoURL, text)
 	files := make(map[string][]byte, len(filePaths)+1)
 	infos := make([]ArtifactInfo, 0, len(filePaths))
 	var checksumLines strings.Builder
@@ -54,23 +58,26 @@ func AddArtifacts(ws gitmsg.Workspace, version string, filePaths []string) Resul
 		fmt.Fprintf(&checksumLines, "%s  %s\n", hexHash, name)
 	}
 	files["SHA256SUMS"] = []byte(checksumLines.String())
-	ref := "refs/gitmsg/release/" + version + "/artifacts"
 	msg := fmt.Sprintf("Add artifacts for %s", version)
-	_, err := git.CommitFiles(ws.Dir, ref, msg, files)
+	_, err := git.CommitFiles(ws.Dir, artifactRefName(version), msg, files)
 	if err != nil {
 		return result.Err[ArtifactResult]("COMMIT_FAILED", err.Error())
 	}
 	return result.Ok(ArtifactResult{Version: version, Files: infos})
 }
 
-// ListArtifacts returns artifact info from the artifact ref, falling back to
-// the release record's artifacts field for externally hosted releases
-// (artifact-url set, GITRELEASE.md §3.2).
-func ListArtifacts(ws gitmsg.Workspace, version string) Result[[]ArtifactInfo] {
-	ref := "refs/gitmsg/release/" + version + "/artifacts"
+// ListArtifacts returns the artifacts of the release that a text names from its artifact ref (readArtifactRef), else the artifacts field of a release record with an artifact-url (GITRELEASE.md §3.2).
+func ListArtifacts(ws gitmsg.Workspace, text string) Result[[]ArtifactInfo] {
+	version, item := releaseVersion(ws.RepoURL, text)
+	return listArtifacts(ws, version, item)
+}
+
+// listArtifacts returns the artifacts of the release of a version and its record, nil for none, as ListArtifacts does.
+func listArtifacts(ws gitmsg.Workspace, version string, item *ReleaseItem) Result[[]ArtifactInfo] {
+	ref := readArtifactRef(ws.Dir, version, tagOf(item))
 	res, err := git.ExecGit(ws.Dir, []string{"ls-tree", "-l", ref})
 	if err != nil {
-		if names := externalArtifactNames(ws.RepoURL, version); len(names) > 0 {
+		if names := externalArtifactNames(item); len(names) > 0 {
 			infos := make([]ArtifactInfo, 0, len(names))
 			for _, name := range names {
 				infos = append(infos, ArtifactInfo{Filename: name})
@@ -119,13 +126,36 @@ func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
 // threeColumnSize matches the size that an older SHA256SUMS has as a third column.
 var threeColumnSize = regexp.MustCompile(`  \d+$`)
 
-// ExportArtifact writes an artifact of the release ref to destPath: an LFS object from the local store, else from address, and a file the ref lacks from the artifact-url of the record (GITRELEASE.md §3.2).
-func ExportArtifact(repoDir string, repoURL protocol.RepoID, address protocol.Address, version, filename, destPath string) Result[string] {
-	ref := "refs/gitmsg/release/" + version + "/artifacts"
-	content, err := git.GetFileContent(repoDir, ref, filename)
+// ExportArtifact writes an artifact of the release that a text names to destPath from its artifact ref (readArtifactRef): an LFS object from the local store, else from address, and a file the ref lacks from the artifact-url of the record (GITRELEASE.md §3.2).
+func ExportArtifact(repoDir string, repoURL protocol.RepoID, address protocol.Address, text, filename, destPath string) Result[string] {
+	version, item := releaseVersion(repoURL, text)
+	return exportArtifact(repoDir, address, version, item, filename, destPath)
+}
+
+// ExportArtifacts writes the named files, or each artifact of ListArtifacts when names is empty, of the release that a text names to destDir with one lookup of the release, and calls done with each name and its result; the count is the number of names.
+func ExportArtifacts(ws gitmsg.Workspace, text string, names []string, destDir string, done func(name string, res Result[string])) Result[int] {
+	version, item := releaseVersion(ws.RepoURL, text)
+	if len(names) == 0 {
+		list := listArtifacts(ws, version, item)
+		if !list.Success {
+			return result.ErrFrom[int](list.Error)
+		}
+		for _, info := range list.Data {
+			names = append(names, info.Filename)
+		}
+	}
+	for _, name := range names {
+		done(name, exportArtifact(ws.Dir, ws.Address, version, item, name, filepath.Join(destDir, name)))
+	}
+	return result.Ok(len(names))
+}
+
+// exportArtifact writes an artifact of the release of a version and its record, nil for none, to destPath, as ExportArtifact does.
+func exportArtifact(repoDir string, address protocol.Address, version string, item *ReleaseItem, filename, destPath string) Result[string] {
+	content, err := git.GetFileContent(repoDir, readArtifactRef(repoDir, version, tagOf(item)), filename)
 	if err != nil {
-		if baseURL := externalArtifactURL(repoURL, version); baseURL != "" {
-			return exportExternalArtifact(baseURL, filename, destPath)
+		if item != nil && item.ArtifactURL != "" {
+			return exportExternalArtifact(item.ArtifactURL, filename, destPath)
 		}
 		return result.Err[string]("NOT_FOUND", fmt.Sprintf("artifact %s not found in %s: %s", filename, version, err))
 	}
@@ -151,23 +181,53 @@ func ExportArtifact(repoDir string, repoURL protocol.RepoID, address protocol.Ad
 	return result.Ok(destPath)
 }
 
-// externalArtifactURL returns the artifact-url of the release record of a repository for a version, "" for no record or no URL.
-func externalArtifactURL(repoURL protocol.RepoID, version string) string {
-	item := findReleaseRecord(repoURL, version)
-	if item == nil {
-		return ""
-	}
-	return item.ArtifactURL
-}
-
-// externalArtifactNames returns the release record's artifact filenames for an
-// externally hosted version (nil when there is no record or no artifact-url).
-func externalArtifactNames(repoURL protocol.RepoID, version string) []string {
-	item := findReleaseRecord(repoURL, version)
+// externalArtifactNames returns the artifact file names of a release record with an artifact-url, nil for no record or no artifact-url.
+func externalArtifactNames(item *ReleaseItem) []string {
 	if item == nil || item.ArtifactURL == "" {
 		return nil
 	}
 	return text.SplitCSV(item.Artifacts)
+}
+
+// releaseVersion returns the version that keys the stores of the release that a text names in a repository (GetReleaseItemByTagOrVersion), with its record: the version of the release by resolve.VersionOf, else the text by the same rule; the record is nil when no live release has the text as its tag or version.
+func releaseVersion(repoURL protocol.RepoID, text string) (string, *ReleaseItem) {
+	item, err := GetReleaseItemByTagOrVersion(repoURL, text)
+	if err != nil {
+		return resolve.VersionOf("", text), nil
+	}
+	if version := resolve.VersionOf(item.Tag, item.Version); version != "" {
+		return version, item
+	}
+	return resolve.VersionOf("", text), item
+}
+
+// artifactRefName returns the artifact ref of a version (GITRELEASE.md §3.1).
+func artifactRefName(version string) string {
+	return "refs/gitmsg/release/" + version + "/artifacts"
+}
+
+// readArtifactRef returns the first artifact ref of a release that exists, else the ref of the version: the ref of the version, then the ref of resolve.VersionLabel of the version, then the ref of the tag, the forms that older code wrote.
+func readArtifactRef(repoDir, version, tag string) string {
+	for _, name := range []string{version, resolve.VersionLabel(version), tag} {
+		if name != "" && refExists(repoDir, artifactRefName(name)) {
+			return artifactRefName(name)
+		}
+	}
+	return artifactRefName(version)
+}
+
+// tagOf returns the tag of a release record, "" for no record.
+func tagOf(item *ReleaseItem) string {
+	if item == nil {
+		return ""
+	}
+	return item.Tag
+}
+
+// refExists reports whether a ref exists in a repository.
+func refExists(repoDir, ref string) bool {
+	_, err := git.ReadRef(repoDir, ref)
+	return err == nil
 }
 
 // exportExternalArtifact downloads `<artifact-url>/<filename>` over HTTP and

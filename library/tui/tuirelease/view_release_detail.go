@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -124,18 +125,18 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			v.focusID = ""
 		}
 		var cmds []tea.Cmd
-		if v.rel != nil && v.rel.SBOM != "" && v.rel.Version != "" {
+		if v.rel != nil && v.rel.SBOM != "" && resolve.VersionOf(v.rel.Tag, v.rel.Version) != "" {
 			v.sbomLoading = true
 			rel, ws := v.rel, msg.ws
 			cmds = append(cmds, func() tea.Msg {
-				s, _ := release.GetSBOMSummary(ws, ws.RepoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+				s, _ := release.GetSBOMSummary(ws, ws.RepoURL, resolve.VersionOf(rel.Tag, rel.Version), rel.Tag, rel.SBOM, rel.ArtifactURL)
 				return releaseDetailSBOMMsg{summary: s}
 			})
 		}
-		if v.rel != nil && len(v.rel.Artifacts) > 0 && v.rel.ArtifactURL == "" && v.rel.Version != "" {
+		if v.rel != nil && len(v.rel.Artifacts) > 0 && v.rel.ArtifactURL == "" && resolve.VersionOf(v.rel.Tag, v.rel.Version) != "" {
 			rel, ws := v.rel, msg.ws
 			cmds = append(cmds, func() tea.Msg {
-				res := release.ListArtifacts(ws, rel.Version)
+				res := release.ListArtifacts(ws, resolve.VersionOf(rel.Tag, rel.Version))
 				if !res.Success {
 					return releaseDetailArtifactInfoMsg{}
 				}
@@ -301,19 +302,19 @@ func (v *releaseDetailView) buildSections() {
 					for _, a := range rel.Artifacts {
 						links = append(links, tuicore.CardLink{Label: a, Location: tuicore.Location{
 							Path:   "/export-artifact",
-							Params: map[string]string{"repoURL": string(rel.Repository), "version": rel.Version, "filename": a},
+							Params: map[string]string{"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": a},
 						}})
 					}
-					if rel.Checksums != "" && rel.Version != "" {
+					if rel.Checksums != "" && resolve.VersionOf(rel.Tag, rel.Version) != "" {
 						links = append(links, tuicore.CardLink{Label: rel.Checksums, Location: tuicore.Location{
 							Path:   "/export-artifact",
-							Params: map[string]string{"repoURL": string(rel.Repository), "version": rel.Version, "filename": rel.Checksums},
+							Params: map[string]string{"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": rel.Checksums},
 						}})
 					}
-					if rel.SBOM != "" && rel.Version != "" {
+					if rel.SBOM != "" && resolve.VersionOf(rel.Tag, rel.Version) != "" {
 						links = append(links, tuicore.CardLink{Label: rel.SBOM, Location: tuicore.Location{
 							Path:   "/export-artifact",
-							Params: map[string]string{"repoURL": string(rel.Repository), "version": rel.Version, "filename": rel.SBOM},
+							Params: map[string]string{"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": rel.SBOM},
 						}})
 					}
 				}
@@ -467,7 +468,7 @@ func renderReleaseCard(rel *release.Release, width int, selected bool, searchQue
 				val = anchors.MarkLink(a, url, tuicore.Location{Path: url})
 			} else {
 				loc := tuicore.Location{Path: "/export-artifact", Params: map[string]string{
-					"repoURL": string(rel.Repository), "version": rel.Version, "filename": a,
+					"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": a,
 				}}
 				styled := tuicore.LinkStyle(a)
 				val = anchors.Mark(styled, loc)
@@ -487,9 +488,9 @@ func renderReleaseCard(rel *release.Release, width int, selected bool, searchQue
 		if rel.ArtifactURL != "" {
 			url := strings.TrimRight(rel.ArtifactURL, "/") + "/" + rel.Checksums
 			val = anchors.MarkLink(rel.Checksums, url, tuicore.Location{Path: url})
-		} else if rel.Version != "" {
+		} else if resolve.VersionOf(rel.Tag, rel.Version) != "" {
 			loc := tuicore.Location{Path: "/export-artifact", Params: map[string]string{
-				"repoURL": string(rel.Repository), "version": rel.Version, "filename": rel.Checksums,
+				"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": rel.Checksums,
 			}}
 			val = anchors.Mark(tuicore.LinkStyle(rel.Checksums), loc)
 		} else {
@@ -502,9 +503,9 @@ func renderReleaseCard(rel *release.Release, width int, selected bool, searchQue
 		if rel.ArtifactURL != "" {
 			url := strings.TrimRight(rel.ArtifactURL, "/") + "/" + rel.SBOM
 			sbomLink = anchors.MarkLink(rel.SBOM, url, tuicore.Location{Path: url})
-		} else if rel.Version != "" {
+		} else if resolve.VersionOf(rel.Tag, rel.Version) != "" {
 			loc := tuicore.Location{Path: "/export-artifact", Params: map[string]string{
-				"repoURL": string(rel.Repository), "version": rel.Version, "filename": rel.SBOM,
+				"repoURL": string(rel.Repository), "version": resolve.VersionOf(rel.Tag, rel.Version), "filename": rel.SBOM,
 			}}
 			sbomLink = anchors.Mark(tuicore.LinkStyle(rel.SBOM), loc)
 		} else {

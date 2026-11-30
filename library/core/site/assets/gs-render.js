@@ -4061,9 +4061,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!tags.length) return [headingRow("tags"), el("div", { class: "empty" }, ["No tags in this repository."])];
     const heads = new Map();
     let releases = null;
-    // addReleaseChip links a drawn tag row to the release that names its tag.
+    // addReleaseChip links a drawn tag row to the release that names its tag, else to the release of the version of the tag (GSR.versionOf).
     const addReleaseChip = (name) => {
-      const head = heads.get(name), rel = releases && releases.get(name);
+      const head = heads.get(name), rel = releases && (releases.tags.get(name) || releases.versions.get(GSR.versionOf(name, "")));
       if (head && rel) head.append(el("a", { class: "chip", href: commitRef(rel.commit.hash, "gitmsg/release") }, ["release"]));
     };
     // row renders one tag card.
@@ -4089,10 +4089,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       (items, box) => { heads.clear(); box.replaceChildren(...items.map(row)); },
       async () => { shown += TAGS_PAGE; return windowOf(); });
     loadExtItemsAll(ctx, "release").then((items) => {
-      releases = new Map();
+      releases = { tags: new Map(), versions: new Map() };
       for (const it of items) {
-        const tag = it.header.tag || "";
-        if (laneType(it, "release") === "release" && tag && !releases.has(tag)) releases.set(tag, it);
+        if (laneType(it, "release") !== "release") continue;
+        const tag = it.header.tag || "", version = GSR.versionOf(tag, it.header.version);
+        if (tag && !releases.tags.has(tag)) releases.tags.set(tag, it);
+        if (version && !releases.versions.has(version)) releases.versions.set(version, it);
       }
       for (const name of heads.keys()) addReleaseChip(name);
     }).catch(() => { /* the chips are best-effort; the list already painted */ });

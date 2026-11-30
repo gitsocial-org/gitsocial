@@ -125,6 +125,8 @@ function adapters(GSR) {
     DiffLineKeys: (i) => GSR.diffLineKeys(i.old, i.new),
     Suggestion: (i) => GSR.suggestion(i.body),
     ItemType: (i) => GSR.itemType(i.ext, i.type),
+    VersionOf: (i) => GSR.versionOf(i.tag, i.version),
+    VersionLabel: (i) => GSR.versionLabel(i.version),
     LatestRelease: (i) => GSR.latestRelease(i.releases),
     AssetURL: (i) => GSR.assetURL(i.base, i.name),
     TagBase: (i) => GSR.tagBase(i.name),

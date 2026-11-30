@@ -747,8 +747,8 @@ func siteHeadSubject(itemType, tag, version, subject string) string {
 	if tag != "" {
 		return tag
 	}
-	if version != "" {
-		return "v" + version
+	if label := resolve.VersionLabel(resolve.VersionOf("", version)); label != "" {
+		return label
 	}
 	if stripped := siteSubjectText(subject); stripped != "" {
 		return stripped
@@ -756,12 +756,14 @@ func siteHeadSubject(itemType, tag, version, subject string) string {
 	return "(release)"
 }
 
-// siteReleaseVersionChip labels a release head's version chip, "" when the head already names the version. Mirrors releaseVersionChip in gs-core.js.
+// siteReleaseVersionChip labels a release head's version chip with resolve.VersionLabel, "" when the head already names the version. Mirrors releaseVersionChip in gs-core.js.
 func siteReleaseVersionChip(version, head string) string {
-	if version == "" || head == version || head == "v"+version {
+	bare := resolve.VersionOf("", version)
+	label := resolve.VersionLabel(bare)
+	if bare == "" || head == version || head == bare || head == label {
 		return ""
 	}
-	return "v" + version
+	return label
 }
 
 // siteReleaseVersionChips returns a release head's version chip as the head's trailing chip list, empty on every other type.

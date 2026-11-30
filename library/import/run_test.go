@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	releasepkg "github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -901,5 +902,67 @@ func TestRun_returnsTheValueReadAtItsEnd(t *testing.T) {
 	}
 	if end.IsZero() || ws.Now.Before(end) || ws.Today != ws.Now.UTC().Format(time.DateOnly) {
 		t.Errorf("Now of the returned value = %v, Today %q, want the time after the last step %v", ws.Now, ws.Today, end)
+	}
+}
+
+// TestImportRelease_updateKeepsTheVersion: an update of an imported release keeps the version that the release has, so a new rule of the version from the tag changes no release that exists.
+func TestImportRelease_updateKeepsTheVersion(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	adapter.relPlan.Releases[0].Tag, adapter.relPlan.Releases[0].Version = "release-1", "1.0.0"
+	if _, _, err := Run(adapter, opts); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	adapter.relPlan.Releases[0].Version = ""
+	adapter.relPlan.Releases[0].Body += " (new)"
+	update := opts
+	update.Update = true
+	if _, _, err := Run(adapter, update); err != nil {
+		t.Fatalf("update Run() error = %v", err)
+	}
+	commits := branchCommits(t, opts.Workspace.Dir, "gitmsg/release")
+	if len(commits) != 2 {
+		t.Fatalf("release commits = %d, want the release and its edit", len(commits))
+	}
+	for _, c := range commits {
+		if msg := protocol.ParseMessage(c.Message); msg == nil || msg.Header.Fields["version"] != "1.0.0" {
+			t.Errorf("release commit %s has the version %q, want the version of the release kept", c.Hash, msg.Header.Fields["version"])
+		}
+	}
+}
+
+// TestImportRelease_versionOfTheSpecForm: the import writes the version field only in the form of the spec, so a forge tag v1.0 gives a release with no version field, and each reader gets the version from the tag by the rule.
+func TestImportRelease_versionOfTheSpecForm(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	first := adapter.relPlan.Releases[0]
+	adapter.relPlan.Releases = nil
+	for _, tag := range []string{"v1.0", "1.0", "v2.0.0"} {
+		r := first
+		r.ExternalID, r.Name, r.Tag, r.Version = tag, tag, tag, resolve.VersionOf(tag, "")
+		adapter.relPlan.Releases = append(adapter.relPlan.Releases, r)
+	}
+	if _, _, err := Run(adapter, opts); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	want := map[string]string{"v1.0": "", "1.0": "", "v2.0.0": "2.0.0"}
+	for _, c := range branchCommits(t, opts.Workspace.Dir, "gitmsg/release") {
+		msg := protocol.ParseMessage(c.Message)
+		if msg == nil {
+			t.Fatalf("release commit %s has no message", c.Hash)
+		}
+		tag := msg.Header.Fields["tag"]
+		if got := msg.Header.Fields["version"]; got != want[tag] {
+			t.Errorf("the release of the tag %q has the version field %q, want %q", tag, got, want[tag])
+		}
+	}
+	releases := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	for _, rel := range releases.Data {
+		if rel.Version != want[rel.Tag] {
+			t.Errorf("the cache row of the tag %q has the version %q, want %q", rel.Tag, rel.Version, want[rel.Tag])
+		}
+	}
+	if len(releases.Data) != len(want) {
+		t.Errorf("releases = %d, want %d", len(releases.Data), len(want))
 	}
 }

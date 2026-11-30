@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type releaseNotificationProvider struct{}
@@ -132,11 +133,11 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 	})
 }
 
-// releasePhrase returns "released" and the tag, else "v" and the version, with "(pre-release)"; with neither it returns "" for the verb of the type.
+// releasePhrase returns "released" and the tag, else the label of the version (resolve.VersionLabel), with "(pre-release)"; with neither it returns "" for the verb of the type.
 func releasePhrase(tag, version string, prerelease bool) string {
 	label := tag
-	if label == "" && version != "" {
-		label = "v" + version
+	if label == "" {
+		label = resolve.VersionLabel(resolve.VersionOf("", version))
 	}
 	if label == "" {
 		return ""

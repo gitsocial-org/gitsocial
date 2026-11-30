@@ -2164,3 +2164,17 @@ func TestSitePages_quoteBox(t *testing.T) {
 		t.Error("a post that quotes nothing has no quote box")
 	}
 }
+
+// TestSiteHeadSubject_versionWithV: the head and the version chip of a release label its version with one v (resolve.VersionLabel), and a version that is no version as it is.
+func TestSiteHeadSubject_versionWithV(t *testing.T) {
+	for _, c := range []struct{ version, want string }{{"v1.0.0", "v1.0.0"}, {"1.0.0", "v1.0.0"}, {"banana", "banana"}} {
+		if got := siteHeadSubject("release", "", c.version, "x"); got != c.want {
+			t.Errorf("siteHeadSubject(version %q) = %q, want %q", c.version, got, c.want)
+		}
+	}
+	for _, c := range []struct{ version, head, want string }{{"v1.0.0", "release-1", "v1.0.0"}, {"1.0.0", "release-1", "v1.0.0"}, {"1.0.0", "v1.0.0", ""}, {"v1.0.0", "v1.0.0", ""}, {"", "v1.0.0", ""}} {
+		if got := siteReleaseVersionChip(c.version, c.head); got != c.want {
+			t.Errorf("siteReleaseVersionChip(%q, %q) = %q, want %q", c.version, c.head, got, c.want)
+		}
+	}
+}

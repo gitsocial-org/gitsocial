@@ -593,6 +593,9 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		if opts.Verbose {
 			fmt.Printf("  release  %s (%s)\n", r.Name, r.Tag)
 		}
+		if !releasepkg.IsSpecVersion(r.Version) {
+			r.Version = ""
+		}
 		origin := buildOrigin(r.AuthorName, r.AuthorEmail, r.CreatedAt, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
 		msg := buildReleaseMessage(r, "", origin)
 		entries = append(entries, relEntry{item: r, message: msg})
@@ -1850,6 +1853,8 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 		if opts.Verbose {
 			fmt.Printf("  release  update: %s\n", r.Name)
 		}
+		// The edit keeps the version of the release, so a new rule of the version from the tag changes no release that exists.
+		r.Version = item.Version
 		editsRef := protocol.CreateRef(protocol.RefTypeCommit, canonicalHash, "", branch)
 		origin := buildStateChangeOrigin("", "", time.Time{}, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
 		msg := buildReleaseMessage(r, editsRef, origin)

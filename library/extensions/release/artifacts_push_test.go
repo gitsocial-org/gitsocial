@@ -20,6 +20,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
@@ -355,5 +356,93 @@ func TestPushArtifacts_nonS3Remote(t *testing.T) {
 	res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{path}, "origin")
 	if res.Success || res.Error.Code != "NOT_S3" {
 		t.Fatalf("push to non-s3 remote = %+v, want NOT_S3 failure", res)
+	}
+}
+
+// TestPushArtifacts_keyOfTheVersion: a push of a release whose tag is not its version writes the key of the version, and the record names that key in place of an older key of the same bucket; an artifact-url of another host stays.
+func TestPushArtifacts_keyOfTheVersion(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	stub := &artifactStub{objs: map[string][]byte{}}
+	srv := httptest.NewServer(stub)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	git.ExecGit(workdir, []string{"remote", "add", "site", "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/bucket/repo"})
+	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
+	ws := gitmsg.ReadWorkspace(workdir)
+	for _, opts := range []CreateReleaseOptions{
+		{Tag: "v2", Version: "2.0.0", ArtifactURL: "http://localhost:8080/artifacts/2"},
+		{Tag: "v3", Version: "3.0.0", ArtifactURL: "https://dl.example.com/v3"},
+	} {
+		if res := CreateRelease(ws, opts.Tag, "", opts); !res.Success {
+			t.Fatalf("CreateRelease(%s): %s", opts.Tag, res.Error.Message)
+		}
+	}
+	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")
+	for _, tc := range []struct{ text, version, url string }{
+		{"v2", "2.0.0", "http://localhost:8080/artifacts/2.0.0"},
+		{"v3", "3.0.0", "https://dl.example.com/v3"},
+	} {
+		res := PushArtifacts(ws, tc.text, []string{path}, "site")
+		if !res.Success || res.Data.Version != tc.version {
+			t.Fatalf("PushArtifacts(%s) = %+v, want the version %s", tc.text, res, tc.version)
+		}
+		if _, ok := stub.object("bucket/repo/artifacts/" + tc.version + "/app.tar.gz"); !ok {
+			t.Errorf("PushArtifacts(%s) wrote no object under artifacts/%s/", tc.text, tc.version)
+		}
+		item, err := GetReleaseItemByTagOrVersion(ws.RepoURL, tc.text)
+		if err != nil || item.ArtifactURL != tc.url {
+			t.Errorf("the record of %s after the push = %+v, %v, want the artifact-url %s", tc.text, item, err, tc.url)
+		}
+	}
+}
+
+// TestReleaseWrites_textOfTwoReleases: edit, retract, record and push by a tag or a version that two live releases have stop with AMBIGUOUS, name the reference of each and write nothing; show takes the first.
+func TestReleaseWrites_textOfTwoReleases(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	stub := &artifactStub{objs: map[string][]byte{}}
+	srv := httptest.NewServer(stub)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	git.ExecGit(workdir, []string{"remote", "add", "site", "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/bucket/repo"})
+	git.ExecGit(workdir, []string{"config", "remote.site." + objstore.SiteOverrideURLKey, "http://localhost:8080/"})
+	ws := gitmsg.ReadWorkspace(workdir)
+	hashes := make([]string, 0, 2)
+	for _, subject := range []string{"First", "Second"} {
+		res := CreateRelease(ws, subject, "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0", AllowDuplicate: true})
+		if !res.Success {
+			t.Fatalf("CreateRelease(%s): %s", subject, res.Error.Message)
+		}
+		hashes = append(hashes, protocol.ParseRef(res.Data.ID).Value)
+	}
+	path := writeArtifactFile(t, t.TempDir(), "app.tar.gz", "binary")
+	body := "notes"
+	for _, text := range []string{"v1.0.0", "1.0.0"} {
+		tip, _ := git.ReadRef(workdir, "refs/heads/"+ReleaseBranch)
+		for name, err := range map[string]*result.Error{
+			"edit":    EditRelease(ws, text, EditReleaseOptions{Body: &body}).Error,
+			"retract": RetractRelease(ws, text).Error,
+			"record":  AddArtifacts(ws, text, []string{path}).Error,
+			"push":    PushArtifacts(ws, text, []string{path}, "site").Error,
+		} {
+			if err == nil || err.Code != "AMBIGUOUS" || !strings.Contains(err.Message, "#commit:"+hashes[0]) || !strings.Contains(err.Message, "#commit:"+hashes[1]) {
+				t.Errorf("%s %s = %+v, want AMBIGUOUS with the reference of each release", name, text, err)
+			}
+		}
+		if after, _ := git.ReadRef(workdir, "refs/heads/"+ReleaseBranch); after != tip {
+			t.Errorf("a write by %s wrote %s, want no write", text, after)
+		}
+		if refExists(workdir, "refs/gitmsg/release/1.0.0/artifacts") {
+			t.Errorf("record %s wrote the artifact ref, want no write", text)
+		}
+		if _, ok := stub.object("bucket/repo/artifacts/1.0.0/app.tar.gz"); ok {
+			t.Errorf("push %s wrote an object, want no write", text)
+		}
+		if show := GetSingleRelease(ws, text); !show.Success {
+			t.Errorf("GetSingleRelease(%s) = %+v, want the first release", text, show)
+		}
 	}
 }

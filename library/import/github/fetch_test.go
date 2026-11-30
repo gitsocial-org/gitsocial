@@ -544,3 +544,39 @@ func TestCountItems_MergedStateSkipsIssues(t *testing.T) {
 		t.Errorf("PRs = %d, want 7", counts.PRs)
 	}
 }
+
+// TestImportRelease_versionOfTheTag: the version of an imported release is the version of its tag by resolve.VersionOf: vault gives none, 1.0.0 gives 1.0.0, v1.0.0 gives 1.0.0.
+func TestImportRelease_versionOfTheTag(t *testing.T) {
+	const releasesJSON = `[
+		{"tag_name":"vault","name":"A","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}},
+		{"tag_name":"1.0.0","name":"B","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}},
+		{"tag_name":"v1.0.0","name":"C","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}}
+	]`
+	adapter := New("acme", "widgets")
+	fakeGHRoutes(t, func(args []string) ghResponse {
+		if p, ok := ghUserProfile(args); ok {
+			return p
+		}
+		if ghArg(args, "graphql") {
+			return ghResponse{stdout: `{"data":{"repository":{}}}`}
+		}
+		if ghArg(args, "/releases") {
+			return ghResponse{stdout: releasesJSON}
+		}
+		t.Errorf("unrouted gh call: %v", args)
+		return ghResponse{stdout: "[]"}
+	})
+	plan, err := adapter.FetchReleases(importpkg.FetchOptions{})
+	if err != nil {
+		t.Fatalf("FetchReleases() error = %v", err)
+	}
+	want := map[string]string{"vault": "", "1.0.0": "1.0.0", "v1.0.0": "1.0.0"}
+	if len(plan.Releases) != len(want) {
+		t.Fatalf("releases = %d, want %d", len(plan.Releases), len(want))
+	}
+	for _, r := range plan.Releases {
+		if r.Version != want[r.Tag] {
+			t.Errorf("the version of the tag %q = %q, want %q", r.Tag, r.Version, want[r.Tag])
+		}
+	}
+}

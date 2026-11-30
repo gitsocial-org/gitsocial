@@ -34,13 +34,8 @@ type ArtifactPushResult struct {
 	RecordUpdated  bool
 }
 
-// PushArtifacts uploads a release's artifact files to the s3 remote's bucket
-// at artifacts/<version>/<basename> (remote "" resolves like `gitsocial push`),
-// advances artifacts/latest.txt when the version is a newer non-prerelease
-// (no version suffix, and no prerelease mark on its record),
-// and sets artifact-url on the version's release record when the record exists
-// without one. Re-pushing a version overwrites its objects.
-func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remote string) Result[ArtifactPushResult] {
+// PushArtifacts uploads the artifact files of the release that a text names to the bucket of the s3 remote at artifacts/<version>/<basename>, the version of releaseVersion (remote "" resolves like `gitsocial push`) and stops on ambiguousRelease, advances artifacts/latest.txt when the version is a newer non-prerelease, and sets artifact-url on the release record (setRecordArtifactURL); a second push of a version overwrites its objects.
+func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote string) Result[ArtifactPushResult] {
 	if len(filePaths) == 0 {
 		return result.Err[ArtifactPushResult]("INVALID_ARGS", "no artifact files given")
 	}
@@ -58,6 +53,9 @@ func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remo
 		files[name] = data
 		infos = append(infos, ArtifactInfo{Filename: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
 	}
+	if aerr := ambiguousRelease(ws.RepoURL, text); aerr != nil {
+		return result.ErrFrom[ArtifactPushResult](aerr)
+	}
 	remote, remoteURL, rerr := s3Remote(ws, remote)
 	if rerr != nil {
 		return result.ErrFrom[ArtifactPushResult](rerr)
@@ -66,9 +64,9 @@ func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remo
 	if siteURL == "" {
 		return result.Err[ArtifactPushResult]("NO_SITE_URL", fmt.Sprintf("no site url for remote %q: run gitsocial config site set url <url>", remote))
 	}
+	version, record := releaseVersion(ws.RepoURL, text)
 	baseURL := siteURL + objstore.ArtifactsPrefix + version
 	// A release that its record marks as a prerelease does not become the latest.
-	record := findReleaseRecord(ws.RepoURL, version)
 	prerelease := record != nil && record.Prerelease
 	advanced, err := objstore.PushArtifactObjects(remoteURL, objstore.HelperEnvFromOS(), version, files, func(current string) bool {
 		return advancesLatest(current, version, prerelease)
@@ -76,7 +74,7 @@ func PushArtifacts(ws gitmsg.Workspace, version string, filePaths []string, remo
 	if err != nil {
 		return result.Err[ArtifactPushResult]("UPLOAD_FAILED", err.Error())
 	}
-	updated, err := setRecordArtifactURL(ws, version, baseURL)
+	updated, err := setRecordArtifactURL(ws, record, siteURL+objstore.ArtifactsPrefix, baseURL)
 	if err != nil {
 		return result.Err[ArtifactPushResult]("RECORD_EDIT_FAILED", fmt.Sprintf("artifacts uploaded, artifact-url not set on the release record: %s", err))
 	}
@@ -104,35 +102,20 @@ func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
 	return siteURL
 }
 
-// setRecordArtifactURL sets artifact-url on the workspace's release record for
-// the version when the record exists without one (the catch-up path); a
-// missing record, a foreign-repo record, or an already-set URL is a silent
-// no-op. Returns whether the record was edited.
-func setRecordArtifactURL(ws gitmsg.Workspace, version, baseURL string) (bool, error) {
-	item := findReleaseRecord(ws.RepoURL, version)
+// setRecordArtifactURL sets artifact-url on the release record of a push when the record has none, or names another key under the artifacts root of the same bucket; no record, the same URL or a URL of another place is a no-op. Returns whether the record was edited.
+func setRecordArtifactURL(ws gitmsg.Workspace, item *ReleaseItem, artifactsRoot, baseURL string) (bool, error) {
 	if item == nil {
 		return false, nil
 	}
-	if item.ArtifactURL != "" {
+	if current := strings.TrimRight(item.ArtifactURL, "/"); current == baseURL || (current != "" && !strings.HasPrefix(current, artifactsRoot)) {
 		return false, nil
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	res := EditRelease(ws, ref, EditReleaseOptions{ArtifactURL: &baseURL})
 	if !res.Success {
-		return false, fmt.Errorf("edit release %s: %s", version, res.Error.Message)
+		return false, fmt.Errorf("edit release %s: %s", resolve.VersionOf(item.Tag, item.Version), res.Error.Message)
 	}
 	return true, nil
-}
-
-// findReleaseRecord returns the release record of a repository for a bare version or its v-prefixed tag, nil when no record is cached.
-func findReleaseRecord(repoURL protocol.RepoID, version string) *ReleaseItem {
-	if item, err := GetReleaseItemByTagOrVersion(repoURL, version); err == nil {
-		return item
-	}
-	if item, err := GetReleaseItemByTagOrVersion(repoURL, "v"+version); err == nil {
-		return item
-	}
-	return nil
 }
 
 // advancesLatest reports whether the push of a version rewrites artifacts/latest.txt, whose content is current, "" when absent: resolve.LatestRelease names the pushed version over the current one, which keeps an equal version.

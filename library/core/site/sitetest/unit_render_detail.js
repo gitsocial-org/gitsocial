@@ -164,6 +164,10 @@ async function main() {
   const chip = findClass(tagRows(tagsPage)[0], "chip")[0];
   ok(chip && textOf(chip) === "release" && chip.getAttribute("href") === "#commit:" + sha("e1") + "@gitmsg/release", "a tag a release names links to the release", chip && chip.getAttribute("href"));
   eq(findClass(tagRows(tagsPage)[1], "chip").map((c) => c.getAttribute("href")), ["#commit:" + sha("e3") + "@gitmsg/release"], "a tag that a release with no type names links to that release (GSR.itemType)");
+  const versionCtx = Object.assign(tagsCtx({ version: 1, tags: [tagEntry("1.2.0", "b2", 3, "v1.1"), tagEntry("v1.1", "b1", 1)] }), { manifest: Promise.resolve({ "refs/heads/gitmsg/release": sha("e4"), "refs/tags/1.2.0": sha("b2"), "refs/tags/v1.1": sha("b1") }) });
+  const versionPage = await GS.tagsView(versionCtx);
+  await tick(60);
+  eq(tagRows(versionPage).map((r) => [textOf(findClass(r, "subject")[0])].concat(findClass(r, "chip").map((c) => c.getAttribute("href")))), [["1.2.0", "#commit:" + sha("e1") + "@gitmsg/release"], ["v1.1", "#commit:" + sha("e3") + "@gitmsg/release"]], "a tag that no release names links to the release of its version (GSR.versionOf)");
   const brokenPage = await GS.tagsView(tagsCtx({ version: 1, tags: [tagEntry("v1.2", "b2", 3, "v1.15"), tagEntry("v1.15", "b3", 2, "v1.1"), tagEntry("v1.1", "b1", 1)] }));
   await tick(60);
   eq(findClass(tagRows(brokenPage).find((r) => textOf(findClass(r, "subject")[0]) === "v1.15"), "chip").length, 0, "a tag that only a message of another type names gets no chip");

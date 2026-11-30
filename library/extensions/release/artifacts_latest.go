@@ -2,7 +2,6 @@
 package release
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -72,7 +71,7 @@ func checkLatest(ws gitmsg.Workspace, remote string, update bool) Result[LatestR
 	return result.Ok(out)
 }
 
-// LatestStableVersion returns the version of the latest stable live release of a repository by its records, "" for none; it does not read the bucket, so the version of a release is its version field, else its tag, each without a leading v.
+// LatestStableVersion returns the version of the latest stable live release of a repository by its records, "" for none; it does not read the bucket, so the version of a release is resolve.VersionOf.
 func LatestStableVersion(repoURL protocol.RepoID) Result[string] {
 	items, err := GetReleaseItems(repoURL, "", "", 0)
 	if err != nil {
@@ -113,11 +112,11 @@ func latestVersion(items []ReleaseItem, installable func(string) bool) string {
 	return ""
 }
 
-// bucketVersion returns the version of a release under artifacts/: the first of its candidates that installable admits, or with installable nil the version field, else the tag.
+// bucketVersion returns the version of a release under artifacts/: the first of bucketVersions that installable admits, or with installable nil the version of the release.
 func bucketVersion(item ReleaseItem, installable func(string) bool) (string, bool) {
-	candidates := versionCandidates(item.Version, item.Tag)
+	candidates := bucketVersions(item.Tag, item.Version)
 	if installable == nil {
-		return cmp.Or(candidates...), true
+		return candidates[0], true
 	}
 	for _, candidate := range candidates {
 		if candidate != "" && installable(candidate) {
@@ -127,17 +126,9 @@ func bucketVersion(item ReleaseItem, installable func(string) bool) (string, boo
 	return "", false
 }
 
-// versionCandidates returns the versions under artifacts/ that a release can have: its version and its tag, each without a leading v, as findReleaseRecord matches a pushed version.
-func versionCandidates(version, tag string) []string {
-	return []string{BareVersion(version), BareVersion(tag)}
-}
-
-// BareVersion removes a leading v before a digit from a version (v1.2.3 becomes 1.2.3).
-func BareVersion(version string) string {
-	if len(version) > 1 && version[0] == 'v' && version[1] >= '0' && version[1] <= '9' {
-		return version[1:]
-	}
-	return version
+// bucketVersions returns the versions under artifacts/ that a release can have: its version (resolve.VersionOf), then the version of its tag, under which older code pushed when the two differ.
+func bucketVersions(tag, version string) []string {
+	return []string{resolve.VersionOf(tag, version), resolve.VersionOf(tag, "")}
 }
 
 // s3Remote resolves a remote name, "" for the push remote, to its name and its s3 URL.

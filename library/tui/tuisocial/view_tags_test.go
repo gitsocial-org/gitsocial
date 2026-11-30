@@ -81,3 +81,14 @@ func TestTagsEnterOpensReleaseOrCommit(t *testing.T) {
 		t.Errorf("c opens %+v, want the code view at v0.9.0", loc)
 	}
 }
+
+// TestTagsView_releaseOfATag: a tag links to the release that names it by its tag, else by the version of the tag (resolve.VersionOf), and a tag that gives no version links to none.
+func TestTagsView_releaseOfATag(t *testing.T) {
+	view := newTagsView()
+	view.releases = map[string]string{"v1.0.0": "aaaaaaaaaaaa", "1.0.0": "bbbbbbbbbbbb", "2.0.0": "cccccccccccc", "ault": "dddddddddddd"}
+	for name, want := range map[string]string{"v1.0.0": "aaaaaaaaaaaa", "1.0.0": "bbbbbbbbbbbb", "v2.0.0": "cccccccccccc", "2.0.0": "cccccccccccc", "vault": "", "V2.0.0": ""} {
+		if got := view.releaseOf(name); got != want {
+			t.Errorf("releaseOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

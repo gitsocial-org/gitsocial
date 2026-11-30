@@ -227,6 +227,13 @@ eq([
   GS.latestReleaseLabel([relItem("f1", 1, { type: "release", version: "1.3.0" }), relItem("f2", 2, { type: "release", version: "1.4.0", prerelease: "true" })]),
   GS.latestReleaseLabel([relItem("g1", 5, { type: "release", tag: "nightly" })]),
 ], ["v1.1.0", "v1.0.0", "v3.0.0+b", "", "v1.3.0", "nightly"], "latestReleaseLabel names the release of GSR.latestRelease: a release with no type counts and one of another type does not, an empty prerelease suffix is no stable version, the higher hash wins on one version and one time, only prereleases give none, the prerelease field is the mark, and a release with no version is named by its tag");
+eq([
+  GS.latestReleaseLabel([relItem("h1", 1, { type: "release", tag: "v1.0.0", version: "1.0.0" }), relItem("h2", 2, { type: "release", version: "v3.1.0" })]),
+  GS.latestReleaseLabel([relItem("i1", 1, { type: "release", tag: "v1.0.0", version: "1.0.0" }), relItem("i2", 2, { type: "release", version: " 3.0.0 " })]),
+  GS.latestReleaseLabel([relItem("j1", 1, { type: "release", tag: "v1.0.0", version: "1.0.0" }), relItem("j2", 2, { type: "release", tag: "v2.0.0" })]),
+  GS.latestReleaseLabel([relItem("k1", 1, { type: "release", tag: "v1.0.0", version: "1.0.0" }), relItem("k2", 2, { type: "release", tag: "2.5.0" })]),
+  GS.latestReleaseLabel([relItem("l1", 1, { type: "release", tag: "v1.0.0", version: "1.0.0" }), relItem("l2", 2, { type: "release", tag: "vault" })]),
+], ["v3.1.0", "v3.0.0", "v2.0.0", "v2.5.0", "v1.0.0"], "latestReleaseLabel reads each release through GSR.versionOf, as LatestStableVersion of the Go records does: a version with a v or outer spaces, a tag with no version, a tag with no v, and a tag that gives no version");
 eq(GS.extensionStats({ release: [relItem("e1", 1, { version: "1.0.0" }), relItem("e2", 2, { type: "note" })] }).releases, 1, "the analytics count a release with no type and no release message of another type");
 eq([GS.laneType({ header: {} }, "memo"), GS.laneType({ header: { type: "note" } }, "memo"), GS.laneType({ header: {} }, "pm"), GS.laneType({ header: { type: "sprint" } }, "pm"), GS.laneType({ header: {} }, "social"), GS.laneType({ header: { type: "comment" } }, "social")],
   ["memo", "note", "issue", "sprint", "post", "comment"], "laneType reads the type of each lane through GSR.itemType: a memo, an issue and a post with no type, and the type field when it is set");

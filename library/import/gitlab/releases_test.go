@@ -226,3 +226,22 @@ func TestFetchSocial(t *testing.T) {
 		t.Errorf("requests = %v, want none", server.requests())
 	}
 }
+
+// TestImportRelease_versionOfTheTag: the version of an imported release is the version of its tag by resolve.VersionOf: vault gives none, 1.0.0 gives 1.0.0, v1.0.0 gives 1.0.0.
+func TestImportRelease_versionOfTheTag(t *testing.T) {
+	page := "[" + releasePageJSON("vault", "2024-06-15T12:00:00Z") + "," + releasePageJSON("1.0.0", "2024-06-14T12:00:00Z") + "," + releasePageJSON("v1.0.0", "2024-06-13T12:00:00Z") + "]"
+	server := newGLServer(t, releaseRoutes(t, jsonRoute(page)))
+	plan, err := newTestAdapter(server).FetchReleases(importpkg.FetchOptions{})
+	if err != nil {
+		t.Fatalf("FetchReleases() error = %v", err)
+	}
+	want := map[string]string{"vault": "", "1.0.0": "1.0.0", "v1.0.0": "1.0.0"}
+	if len(plan.Releases) != len(want) {
+		t.Fatalf("releases = %d, want %d", len(plan.Releases), len(want))
+	}
+	for _, r := range plan.Releases {
+		if r.Version != want[r.Tag] {
+			t.Errorf("the version of the tag %q = %q, want %q", r.Tag, r.Version, want[r.Tag])
+		}
+	}
+}

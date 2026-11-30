@@ -3,6 +3,8 @@ package test
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -163,4 +165,34 @@ func TestPostDetail_anchorsMatchLinks(t *testing.T) {
 	h := New(t, f.Workdir, f.CacheDir)
 	assertRendersItem(t, h, tuicore.LocDetail(post.Data.ID), "Reads", "@carol@example.com")
 	assertAnchorsMatchLinks(t, h)
+}
+
+// TestReleaseDetail_versionByTheRule: the SBOM summary and the artifact sizes of the detail and the SBOM view read the artifact ref of the version by resolve.VersionOf, for a stored version v7.0.0 and for a tag v8.0.0 with no version.
+func TestReleaseDetail_versionByTheRule(t *testing.T) {
+	f := SetupFixture(t)
+	ws := gitmsg.ReadWorkspace(f.Workdir)
+	dir := t.TempDir()
+	sbom := filepath.Join(dir, "sbom.spdx.json")
+	app := filepath.Join(dir, "app.tar.gz")
+	if err := os.WriteFile(sbom, []byte(`{"spdxVersion": "SPDX-2.3", "packages": [{"name": "libfoo"}, {"name": "libbar"}]}`), 0o644); err != nil {
+		t.Fatalf("write sbom: %v", err)
+	}
+	if err := os.WriteFile(app, []byte("binary!"), 0o644); err != nil {
+		t.Fatalf("write app: %v", err)
+	}
+	h := New(t, f.Workdir, f.CacheDir)
+	for _, tc := range []struct{ version, fields string }{{"7.0.0", `version="v7.0.0"`}, {"8.0.0", `tag="v8.0.0"`}} {
+		if res := release.AddArtifacts(ws, tc.version, []string{sbom, app}); !res.Success {
+			t.Fatalf("record %s: %s", tc.version, resultErrMsg(res.Error))
+		}
+		hash, err := git.CreateCommitOnBranch(f.Workdir, release.ReleaseBranch, "Release "+tc.version+"\n\nGitMsg: ext=\"release\"; type=\"release\"; artifacts=\"app.tar.gz\"; sbom=\"sbom.spdx.json\"; "+tc.fields+"; v=\"0.1.0\"")
+		if err != nil {
+			t.Fatalf("commit the release: %v", err)
+		}
+		if err := client.SyncWorkspace(ws); err != nil {
+			t.Fatalf("sync the workspace: %v", err)
+		}
+		assertRendersItem(t, h, tuicore.LocReleaseDetail(hash), "· 2 packages", "app.tar.gz (7 B)")
+		assertRendersItem(t, h, tuicore.LocReleaseSBOM(hash), "libfoo", "libbar")
+	}
 }

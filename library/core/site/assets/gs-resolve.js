@@ -689,6 +689,23 @@
   // itemType returns the type of an item of an extension: its type field, else the default type of the extension.
   function itemType(ext, type) { return type || defaultType(ext); }
 
+  // versionOf returns the version of a release: its version field, else its tag when that gives a text that starts with a digit, each with its outer spaces and one lower-case v before a digit removed; "" for none.
+  function versionOf(tag, version) {
+    const v = withoutV(goTrim(version));
+    if (v) return v;
+    const t = withoutV(goTrim(tag));
+    return /^[0-9]/.test(t) ? t : "";
+  }
+
+  // versionLabel returns a version as a display shows it: v and the version when it starts with a digit, else the text as it is.
+  function versionLabel(version) {
+    const v = String(version == null ? "" : version);
+    return /^[0-9]/.test(v) ? "v" + v : v;
+  }
+
+  // withoutV removes one lower-case v before a digit from the start of a text.
+  function withoutV(s) { return /^v[0-9]/.test(s) ? s.slice(1) : s; }
+
   // stableVersion returns the numbers of a version major.minor.patch with no prerelease suffix, the build metadata after + cut; null for any other text, a leading v and a leading zero included.
   function stableVersion(version) {
     const fields = String(version == null ? "" : version).split("+")[0].split(".");
@@ -735,7 +752,7 @@
   // tagVersion returns the dotted version that a tag name without its hash suffix starts with, after an optional v, as numbers, and the text after it; null when the name starts with no digit.
   function tagVersion(name) {
     const base = tagBase(name);
-    const s = base.startsWith("v") ? base.slice(1) : base;
+    const s = withoutV(base);
     const m = /^\d+(?:\.\d+)*/.exec(s);
     return m ? { key: m[0].split(".").map(Number), suffix: s.slice(m[0].length) } : null;
   }
@@ -850,7 +867,7 @@
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
-    compareStrings, itemType, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch };
+    compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

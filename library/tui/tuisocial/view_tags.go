@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -235,12 +236,15 @@ func (v *tagsView) Render(state *tuicore.State) string {
 	return wrapper.Render(b.String(), footer)
 }
 
-// releaseOf returns the hash of the release that names a tag, by the tag name or by the version under a v prefix.
+// releaseOf returns the hash of the release of a tag: by the tag name, else by the version of the tag (resolve.VersionOf).
 func (v *tagsView) releaseOf(name string) string {
 	if hash := v.releases[name]; hash != "" {
 		return hash
 	}
-	return v.releases[strings.TrimPrefix(name, "v")]
+	if version := resolve.VersionOf(name, ""); version != "" {
+		return v.releases[version]
+	}
+	return ""
 }
 
 // sinceLabel words the commit count since the previous tag; the oldest tag counts its history.

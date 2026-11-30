@@ -1,0 +1,8 @@
+[
+  {"name":"a version gets one v","fn":"VersionLabel","in":{"version":"1.0.0"},"want":"v1.0.0"},
+  {"name":"a version with a suffix gets one v","fn":"VersionLabel","in":{"version":"2.0.0-rc.1"},"want":"v2.0.0-rc.1"},
+  {"name":"a text with a v gets no second v","fn":"VersionLabel","in":{"version":"v1.0.0"},"want":"v1.0.0"},
+  {"name":"a text that is no version stays","fn":"VersionLabel","in":{"version":"banana"},"want":"banana"},
+  {"name":"an upper-case V stays","fn":"VersionLabel","in":{"version":"V1.0.0"},"want":"V1.0.0"},
+  {"name":"no version gives none","fn":"VersionLabel","in":{"version":""},"want":""}
+]

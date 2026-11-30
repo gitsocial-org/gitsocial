@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -262,15 +263,57 @@ func GetArtifactURL(rel Release, filename string) string {
 	return resolve.AssetURL(rel.ArtifactURL, filename)
 }
 
-// GetReleaseItemByTagOrVersion retrieves the live release of a repository by its tag or version, the newest first; an empty repoURL reads each repository.
+// GetReleaseItemByTagOrVersion returns the live release of a repository that a text names: the release with the text as its tag, else the release whose version (resolve.VersionOf) is the text with its outer spaces and a leading v removed, the live row and then the newest first in each step; an empty repoURL reads each repository.
 func GetReleaseItemByTagOrVersion(repoURL protocol.RepoID, value string) (*ReleaseItem, error) {
-	return cache.QueryLocked(func(db *sql.DB) (*ReleaseItem, error) {
+	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReleaseItem, error) {
 		query := baseSelectFromView + `
-			WHERE (v.tag = ? OR v.version = ?) AND (? = '' OR v.repo_url = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
-			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC LIMIT 1`
-		row := db.QueryRow(query, value, value, repoURL, repoURL)
-		return scanResolvedRow(row)
+			WHERE (? = '' OR v.repo_url = ?) AND NOT v.is_edit_commit AND NOT v.is_retracted
+			ORDER BY ` + cache.LiveFirstOrder("v") + `, v.timestamp DESC`
+		rows, err := db.Query(query, repoURL, repoURL)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var items []ReleaseItem
+		for rows.Next() {
+			item, err := scanResolvedRow(rows)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, *item)
+		}
+		return items, rows.Err()
 	})
+	if err != nil {
+		return nil, err
+	}
+	if matches := textMatches(items, value); len(matches) > 0 {
+		return &matches[0], nil
+	}
+	return nil, sql.ErrNoRows
+}
+
+// textMatches returns the releases that a text names, in the order of the items: each with the text as its tag, else each whose version (resolve.VersionOf) is the text by the same rule.
+func textMatches(items []ReleaseItem, value string) []ReleaseItem {
+	if value == "" {
+		return nil
+	}
+	var matches []ReleaseItem
+	for _, item := range items {
+		if item.Tag == value {
+			matches = append(matches, item)
+		}
+	}
+	if len(matches) > 0 {
+		return matches
+	}
+	version := resolve.VersionOf("", value)
+	for _, item := range items {
+		if version != "" && resolve.VersionOf(item.Tag, item.Version) == version {
+			matches = append(matches, item)
+		}
+	}
+	return matches
 }
 
 // scanResolvedRow scans a baseSelectFromView row (single- or multi-row query).
@@ -316,7 +359,7 @@ func recordedVersions(repoURL protocol.RepoID) (map[string]bool, error) {
 			if msg == nil {
 				continue
 			}
-			for _, version := range versionCandidates(msg.Header.Fields["version"], msg.Header.Fields["tag"]) {
+			for _, version := range bucketVersions(msg.Header.Fields["tag"], msg.Header.Fields["version"]) {
 				if version != "" {
 					recorded[version] = true
 				}
@@ -326,7 +369,7 @@ func recordedVersions(repoURL protocol.RepoID) (map[string]bool, error) {
 	})
 }
 
-// ReleaseTags returns the hash of the live release that names each tag or version of a repository, keyed by that name.
+// ReleaseTags returns the hash of the live release of a repository for each of its tags and each of its versions (resolve.VersionOf), keyed by that text; a tag wins over a version with the same text.
 func ReleaseTags(repoURL protocol.RepoID) (map[string]string, error) {
 	return cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
 		rows, err := db.Query(`SELECT v.hash, v.tag, v.version FROM release_items_resolved v
@@ -335,19 +378,21 @@ func ReleaseTags(repoURL protocol.RepoID) (map[string]string, error) {
 			return nil, fmt.Errorf("release tags: %w", err)
 		}
 		defer rows.Close()
-		tags := map[string]string{}
+		tags, versions := map[string]string{}, map[string]string{}
 		for rows.Next() {
 			var hash string
 			var tag, version sql.NullString
 			if err := rows.Scan(&hash, &tag, &version); err != nil {
 				return nil, fmt.Errorf("release tags: %w", err)
 			}
-			for _, name := range []string{tag.String, version.String} {
-				if name != "" {
-					tags[name] = hash
-				}
+			if tag.String != "" {
+				tags[tag.String] = hash
+			}
+			if v := resolve.VersionOf(tag.String, version.String); v != "" {
+				versions[v] = hash
 			}
 		}
-		return tags, rows.Err()
+		maps.Copy(versions, tags)
+		return versions, rows.Err()
 	})
 }

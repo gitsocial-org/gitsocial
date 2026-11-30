@@ -717,3 +717,176 @@ func TestGetReleaseConfig_empty(t *testing.T) {
 		t.Errorf("Version = %q, want empty", config.Version)
 	}
 }
+
+// releaseTip returns the commit at the tip of the release branch, "" when the branch has none.
+func releaseTip(t *testing.T, dir string) string {
+	t.Helper()
+	tip, _ := git.ReadRef(dir, "refs/heads/"+gitmsg.GetExtBranch(dir, "release"))
+	return tip
+}
+
+// TestCreateRelease_versionForm: create stores --version v1.0.0 as 1.0.0 and refuses a version that is not of the spec form with no write.
+func TestCreateRelease_versionForm(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	for text, want := range map[string]string{"v1.0.0": "1.0.0", " v1.1.0 ": "1.1.0", "2.0.0-rc.1": "2.0.0-rc.1"} {
+		res := CreateRelease(ws, "Release "+text, "", CreateReleaseOptions{Version: text})
+		if !res.Success || res.Data.Version != want {
+			t.Errorf("CreateRelease(--version %q) = %+v, want the version %q", text, res, want)
+		}
+	}
+	for _, text := range []string{"banana", "1.0", "1.0.0.1", "1.0.0+build.5", "V1.0.0", "vault", "1.0.0-", "01.0.0x"} {
+		before := releaseTip(t, dir)
+		res := CreateRelease(ws, "Release "+text, "", CreateReleaseOptions{Version: text})
+		if res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("CreateRelease(--version %q) = %+v, want INVALID_ARGUMENT", text, res)
+		}
+		if after := releaseTip(t, dir); after != before {
+			t.Errorf("CreateRelease(--version %q) wrote %s, want no write", text, after)
+		}
+	}
+}
+
+// TestEditRelease_versionForm: edit stores --version v1.0.1 as 1.0.1, refuses a version that is not of the spec form with no write, and keeps a version that it does not change.
+func TestEditRelease_versionForm(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	created := CreateRelease(ws, "Release v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease() failed: %s", created.Error.Message)
+	}
+	version := "v1.0.1"
+	if res := EditRelease(ws, created.Data.ID, EditReleaseOptions{Version: &version}); !res.Success || res.Data.Version != "1.0.1" {
+		t.Errorf("EditRelease(--version v1.0.1) = %+v, want the version 1.0.1", res)
+	}
+	bad := "banana"
+	before := releaseTip(t, dir)
+	if res := EditRelease(ws, created.Data.ID, EditReleaseOptions{Version: &bad}); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("EditRelease(--version banana) = %+v, want INVALID_ARGUMENT", res)
+	}
+	if after := releaseTip(t, dir); after != before {
+		t.Errorf("EditRelease(--version banana) wrote %s, want no write", after)
+	}
+	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; version=\"nightly\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
+	}
+	body, same := "Notes", "nightly"
+	if res := EditRelease(ws, hash, EditReleaseOptions{Body: &body, Version: &same}); !res.Success || res.Data.Version != "nightly" {
+		t.Errorf("EditRelease(--body) of a release with the version nightly = %+v, want the version kept", res)
+	}
+}
+
+// TestCreateRelease_versionOfAnotherRelease: create and edit refuse a second live release of the repository with the same version, by resolve.VersionOf.
+func TestCreateRelease_versionOfAnotherRelease(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if res := CreateRelease(ws, "Release v1.0.0", "", CreateReleaseOptions{Tag: "v1.0.0", Version: "1.0.0"}); !res.Success {
+		t.Fatalf("CreateRelease() failed: %s", res.Error.Message)
+	}
+	for _, opts := range []CreateReleaseOptions{{Tag: "v1.0.0-again", Version: "1.0.0"}, {Tag: "first", Version: "v1.0.0"}, {Tag: "1.0.0"}} {
+		before := releaseTip(t, dir)
+		if res := CreateRelease(ws, "Again", "", opts); res.Success || res.Error.Code != "DUPLICATE" || !strings.Contains(res.Error.Message, "version") {
+			t.Errorf("CreateRelease(%+v) = %+v, want DUPLICATE of the version", opts, res)
+		}
+		if after := releaseTip(t, dir); after != before {
+			t.Errorf("CreateRelease(%+v) wrote %s, want no write", opts, after)
+		}
+	}
+	if res := CreateRelease(ws, "Again", "", CreateReleaseOptions{Tag: "v1.0.0-again", Version: "1.0.0", AllowDuplicate: true}); !res.Success {
+		t.Errorf("CreateRelease(AllowDuplicate) = %+v, want a release", res.Error)
+	}
+	second := CreateRelease(ws, "Release v2.0.0", "", CreateReleaseOptions{Tag: "v2.0.0", Version: "2.0.0"})
+	if !second.Success {
+		t.Fatalf("CreateRelease() failed: %s", second.Error.Message)
+	}
+	taken, own := "v1.0.0", "2.0.0"
+	if res := EditRelease(ws, second.Data.ID, EditReleaseOptions{Version: &taken}); res.Success || res.Error.Code != "DUPLICATE" {
+		t.Errorf("EditRelease(--version v1.0.0) = %+v, want DUPLICATE", res)
+	}
+	if res := EditRelease(ws, second.Data.ID, EditReleaseOptions{Version: &own}); !res.Success {
+		t.Errorf("EditRelease(--version 2.0.0) of the release of 2.0.0 = %+v, want an edit", res.Error)
+	}
+}
+
+// TestReleaseEdit_byTagOrVersion: edit and retract take a reference, a tag or a version of a release of the workspace, and not of a followed repository.
+func TestReleaseEdit_byTagOrVersion(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	for _, v := range []string{"1.0.0", "2.0.0"} {
+		if res := CreateRelease(ws, "Release "+v, "", CreateReleaseOptions{Tag: "v" + v, Version: v}); !res.Success {
+			t.Fatalf("CreateRelease(%s) failed: %s", v, res.Error.Message)
+		}
+	}
+	const followed = "https://example.com/other/repo"
+	message := "v3.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v3.0.0\"; version=\"3.0.0\"; v=\"0.1.0\""
+	gc := git.Commit{Hash: "f0310000000a", Author: "Bob", Email: "bob@example.com", Message: message}
+	if err := cache.InsertCommits([]cache.Commit{{Hash: gc.Hash, RepoURL: followed, Branch: ReleaseBranch, AuthorName: gc.Author, AuthorEmail: gc.Email, Message: gc.Message}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	processReleaseCommit(gc, protocol.ParseMessage(message), followed, ReleaseBranch)
+	for _, text := range []string{"v1.0.0", "1.0.0", " v1.0.0 "} {
+		body := "Notes of " + text
+		if res := EditRelease(ws, text, EditReleaseOptions{Body: &body}); !res.Success || res.Data.Tag != "v1.0.0" {
+			t.Errorf("EditRelease(%q) = %+v, want an edit of v1.0.0", text, res)
+		}
+	}
+	body := "Not mine"
+	if res := EditRelease(ws, "v3.0.0", EditReleaseOptions{Body: &body}); res.Success || res.Error.Code != "NOT_FOUND" {
+		t.Errorf("EditRelease(v3.0.0) of a followed repository = %+v, want NOT_FOUND", res)
+	}
+	if res := RetractRelease(ws, "2.0.0"); !res.Success {
+		t.Errorf("RetractRelease(2.0.0) = %+v, want a retraction", res.Error)
+	}
+	if res := GetSingleRelease(ws, "v2.0.0"); res.Success {
+		t.Errorf("GetSingleRelease(v2.0.0) after the retraction = %+v, want none", res.Data)
+	}
+	if res := RetractRelease(ws, "3.0.0"); res.Success || res.Error.Code != "NOT_FOUND" {
+		t.Errorf("RetractRelease(3.0.0) of a followed repository = %+v, want NOT_FOUND", res)
+	}
+}
+
+// TestEditRelease_tagOfAnotherRelease: an edit that changes only the tag refuses the tag or the version of another live release with no write, and an edit that changes neither keeps a stored version that is not of the spec form.
+func TestEditRelease_tagOfAnotherRelease(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if res := CreateRelease(ws, "Release v2.0.0", "", CreateReleaseOptions{Tag: "v2.0.0", Version: "2.0.0"}); !res.Success {
+		t.Fatalf("CreateRelease() failed: %s", res.Error.Message)
+	}
+	third := CreateRelease(ws, "Release v3.0.0", "", CreateReleaseOptions{Tag: "v3.0.0"})
+	if !third.Success {
+		t.Fatalf("CreateRelease() failed: %s", third.Error.Message)
+	}
+	for _, tag := range []string{"v2.0.0", "2.0.0"} {
+		before := releaseTip(t, dir)
+		if res := EditRelease(ws, third.Data.ID, EditReleaseOptions{Tag: &tag}); res.Success || res.Error.Code != "DUPLICATE" {
+			t.Errorf("EditRelease(--tag %s) = %+v, want DUPLICATE", tag, res)
+		}
+		if after := releaseTip(t, dir); after != before {
+			t.Errorf("EditRelease(--tag %s) wrote %s, want no write", tag, after)
+		}
+	}
+	own := "v3.0.1"
+	if res := EditRelease(ws, third.Data.ID, EditReleaseOptions{Tag: &own}); !res.Success || res.Data.Tag != own {
+		t.Errorf("EditRelease(--tag v3.0.1) = %+v, want an edit", res)
+	}
+	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, "Nightly\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"nightly\"; version=\"nightly\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
+		t.Fatalf("cacheReleaseFromCommit() error = %v", err)
+	}
+	body, tag, version := "Notes", "nightly", "nightly"
+	if res := EditRelease(ws, hash, EditReleaseOptions{Body: &body, Tag: &tag, Version: &version}); !res.Success || res.Data.Version != "nightly" {
+		t.Errorf("EditRelease(--body) of a release with the version nightly = %+v, want the version kept", res)
+	}
+}

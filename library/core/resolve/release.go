@@ -1,4 +1,4 @@
-// release.go - The type of an item, the latest release, the download link of an asset and the order of tags (GITRELEASE.md)
+// release.go - The type of an item, the version of a release, the latest release, the download link of an asset and the order of tags (GITRELEASE.md)
 package resolve
 
 import (
@@ -25,6 +25,38 @@ func ItemType(ext, typ string) string {
 		return typ
 	}
 	return DefaultType(ext)
+}
+
+// VersionOf returns the version of a release: its version field, else its tag when that gives a text that starts with a digit, each with its outer spaces and one lower-case v before a digit removed; "" for none.
+func VersionOf(tag, version string) string {
+	if v := withoutV(strings.TrimSpace(version)); v != "" {
+		return v
+	}
+	if v := withoutV(strings.TrimSpace(tag)); startsWithDigit(v) {
+		return v
+	}
+	return ""
+}
+
+// VersionLabel returns a version as a display shows it: v and the version when it starts with a digit, else the text as it is.
+func VersionLabel(version string) string {
+	if startsWithDigit(version) {
+		return "v" + version
+	}
+	return version
+}
+
+// withoutV removes one lower-case v before a digit from the start of a text.
+func withoutV(s string) string {
+	if s != "" && s[0] == 'v' && startsWithDigit(s[1:]) {
+		return s[1:]
+	}
+	return s
+}
+
+// startsWithDigit reports whether a text starts with an ASCII digit.
+func startsWithDigit(s string) bool {
+	return s != "" && s[0] >= '0' && s[0] <= '9'
 }
 
 // stableVersion returns the numbers of a version major.minor.patch with no prerelease suffix, the build metadata after + cut; ok is false for any other text, a leading v and a leading zero included.
@@ -102,7 +134,7 @@ func TagBase(name string) string {
 // tagVersion returns the dotted version that a tag name without its hash suffix starts with, after an optional v, as numbers, and the text after it; ok is false when the name starts with no digit.
 func tagVersion(name string) (key []float64, suffix string, ok bool) {
 	base := TagBase(name)
-	s := strings.TrimPrefix(base, "v")
+	s := withoutV(base)
 	isDigit := func(i int) bool { return i < len(s) && s[i] >= '0' && s[i] <= '9' }
 	if !isDigit(0) {
 		return nil, base, false

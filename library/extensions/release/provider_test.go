@@ -70,6 +70,7 @@ func TestNotificationText_fields(t *testing.T) {
 		{"7e1000000002", "Try it", ReleaseItem{Version: "2.0.0-rc.1", Prerelease: true}, [3]string{"Try it", "released v2.0.0-rc.1 (pre-release)", "⏏"}},
 		{"7e1000000003", "v3.0.0", ReleaseItem{Tag: "v3.0.0"}, [3]string{"", "released v3.0.0", "⏏"}},
 		{"7e1000000004", "No label", ReleaseItem{}, [3]string{"No label", "", "⏏"}},
+		{"7e1000000005", "Next", ReleaseItem{Version: "v4.0.0"}, [3]string{"Next", "released v4.0.0", "⏏"}},
 	}
 	for i, c := range cases {
 		if err := cache.InsertCommits([]cache.Commit{{Hash: c.hash, RepoURL: repoURL, Branch: releaseTestBranch, AuthorName: "Rel", AuthorEmail: "rel@test.com", Message: c.message, Timestamp: time.Date(2025, 10, 21, 12, i, 0, 0, time.UTC)}}); err != nil {

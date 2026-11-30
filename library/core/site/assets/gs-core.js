@@ -2945,14 +2945,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const h = header || {};
     if ((h.type || ext) !== "release") return subjectText(subject) || "(untitled)";
     if (h.tag) return h.tag;
-    if (h.version) return "v" + h.version;
-    return subjectText(subject) || "(release)";
+    return GSR.versionLabel(GSR.versionOf("", h.version)) || subjectText(subject) || "(release)";
   }
 
-  // releaseVersionChip labels a release head's version chip, "" when the head already names the version. Mirrors siteReleaseVersionChip in site_pages_html.go.
+  // releaseVersionChip labels a release head's version chip with GSR.versionLabel, "" when the head already names the version. Mirrors siteReleaseVersionChip in site_pages_html.go.
   function releaseVersionChip(version, head) {
-    if (!version || head === version || head === "v" + version) return "";
-    return "v" + version;
+    const bare = GSR.versionOf("", version), label = GSR.versionLabel(bare);
+    if (!bare || head === version || head === bare || head === label) return "";
+    return label;
   }
 
   // CHIP_STATE_CLASSES are the workflow states with a solid-fill chip class of their own.
@@ -4692,13 +4692,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     };
   }
 
-  // latestReleaseLabel returns the label of the latest release of GSR.latestRelease, the one artifacts/latest.txt names: v and its version, else its tag; "" for none.
+  // latestReleaseLabel returns the label of the latest release of GSR.latestRelease over the version of each release (GSR.versionOf), the one artifacts/latest.txt names: its version label (GSR.versionLabel), else its tag; "" for none.
   function latestReleaseLabel(releaseItems) {
     const rels = (releaseItems || []).filter((i) => laneType(i, "release") === "release");
-    const top = rels[GSR.latestRelease(rels.map((r) => ({ version: (r.header && r.header.version) || "", prerelease: (r.header && r.header.prerelease) === "true", retracted: false, time: r.effectiveTime || 0, hash: (r.commit && r.commit.hash) || "" })))];
+    const versionOfItem = (r) => GSR.versionOf((r.header && r.header.tag) || "", (r.header && r.header.version) || "");
+    const top = rels[GSR.latestRelease(rels.map((r) => ({ version: versionOfItem(r), prerelease: (r.header && r.header.prerelease) === "true", retracted: false, time: r.effectiveTime || 0, hash: (r.commit && r.commit.hash) || "" })))];
     if (!top) return "";
-    const h = top.header || {};
-    return h.version ? ("v" + h.version) : (h.tag || "");
+    return GSR.versionLabel(versionOfItem(top)) || (top.header && top.header.tag) || "";
   }
 
   // ANALYTICS_SPECS maps each data branch to its analytics series and counted item type; ANALYTICS_KINDS is the ordered series list; ANALYTICS_EXTS loads each branch once.

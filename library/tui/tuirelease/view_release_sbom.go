@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -53,10 +54,11 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 			return releaseSBOMLoadedMsg{}
 		}
 		rel := res.Data
-		if rel.SBOM == "" || rel.Version == "" {
+		version := resolve.VersionOf(rel.Tag, rel.Version)
+		if rel.SBOM == "" || version == "" {
 			return releaseSBOMLoadedMsg{release: &rel}
 		}
-		summary, _ := release.GetSBOMSummary(ws, ws.RepoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+		summary, _ := release.GetSBOMSummary(ws, ws.RepoURL, version, rel.Tag, rel.SBOM, rel.ArtifactURL)
 		return releaseSBOMLoadedMsg{release: &rel, summary: summary}
 	}
 }

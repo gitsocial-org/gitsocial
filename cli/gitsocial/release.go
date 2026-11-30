@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 )
@@ -191,7 +191,7 @@ func newReleaseCreateCmd() *cobra.Command {
 			result := release.CreateRelease(cfg.Workspace, subject, body, opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return exit(ExitCode(result.Error.Code))
 			}
 
 			if cfg.JSONOutput {
@@ -206,7 +206,7 @@ func newReleaseCreateCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "Git tag name, such as v1.0.0")
-	cmd.Flags().StringVarP(&version, "version", "v", "", "Semver version, such as 1.0.0")
+	cmd.Flags().StringVarP(&version, "version", "v", "", "Version, such as 1.0.0; a leading v is removed")
 	cmd.Flags().BoolVar(&prerelease, "prerelease", false, "Mark as pre-release")
 	cmd.Flags().StringVar(&artifactsStr, "artifacts", "", "Comma-separated artifact filenames")
 	cmd.Flags().StringVar(&artifactURL, "artifact-url", "", "Base URL for externally hosted artifacts")
@@ -214,7 +214,7 @@ func newReleaseCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&signedBy, "signed-by", "", "Key fingerprint for release signature")
 	cmd.Flags().StringVar(&sbom, "sbom", "", "SBOM filename, such as sbom.spdx.json")
 	cmd.Flags().StringVarP(&labelsStr, "labels", "l", "", "Comma-separated labels, such as area/tui")
-	cmd.Flags().BoolVar(&allowDuplicate, "allow-duplicate", false, "Allow creating a release with a tag that already exists")
+	cmd.Flags().BoolVar(&allowDuplicate, "allow-duplicate", false, "Allow the tag or version of another live release")
 
 	return cmd
 }
@@ -279,7 +279,11 @@ func newReleaseShowCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <release-ref>",
 		Short: "Show release details",
-		Args:  cobra.ExactArgs(1),
+		Long: `Show the fields, the SBOM summary and the body of a release.
+
+<release-ref> is a reference to a release, or the tag or the version of a
+release of any repository in the cache, with or without a leading v.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -324,7 +328,12 @@ func newReleaseEditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit <release-ref>",
 		Short: "Edit a release",
-		Args:  cobra.ExactArgs(1),
+		Long: `Write an edit of a release with the fields that the flags change.
+
+<release-ref> is a reference to a release, or the tag or the version of a
+release of this repository, such as v1.0.0 or 1.0.0. A tag or a version of
+two live releases is an error that lists the reference of each.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -375,7 +384,7 @@ func newReleaseEditCmd() *cobra.Command {
 			result := release.EditRelease(ws, args[0], opts)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return exit(ExitCode(result.Error.Code))
 			}
 			printLatestNotice(cmd, before, release.LatestStableVersion(repoURL))
 
@@ -392,7 +401,7 @@ func newReleaseEditCmd() *cobra.Command {
 
 	cmd.Flags().StringVar(&body, "body", "", "Updated release body")
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "Updated git tag")
-	cmd.Flags().StringVarP(&version, "version", "v", "", "Updated version")
+	cmd.Flags().StringVarP(&version, "version", "v", "", "Updated version, such as 1.0.0; a leading v is removed")
 	cmd.Flags().StringVar(&sbom, "sbom", "", "Updated SBOM filename")
 	cmd.Flags().StringVar(&artifactsStr, "artifacts", "", "Comma-separated artifact filenames")
 	cmd.Flags().StringVar(&artifactURL, "artifact-url", "", "Base URL for externally hosted artifacts")
@@ -409,7 +418,12 @@ func newReleaseRetractCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "retract <release-ref>",
 		Short: "Retract a release",
-		Args:  cobra.ExactArgs(1),
+		Long: `Write a retraction of a release.
+
+<release-ref> is a reference to a release, or the tag or the version of a
+release of this repository, such as v1.0.0 or 1.0.0. A tag or a version of
+two live releases is an error that lists the reference of each.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -472,7 +486,13 @@ func newReleaseArtifactsRecordCmd() *cobra.Command {
 		Long: `Commit the given files and their SHA-256 checksums to the release's local
 artifact ref (refs/gitmsg/release/<version>/artifacts). Nothing is uploaded:
 "record" writes the release's artifact record, "release artifacts push"
-uploads the files to the s3 push remote's bucket.`,
+uploads the files to the s3 push remote's bucket.
+
+<version> is the tag or the version of a release, with or without a leading
+v. The ref is at the version of that release, such as 1.0.0, or at the text
+without a leading v when no release has it. A ref that an older version of
+gitsocial wrote at v1.0.0 or at the tag stays, and the readers read the ref
+of the version first.`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
@@ -489,7 +509,7 @@ uploads the files to the s3 push remote's bucket.`,
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
 			} else {
-				PrintSuccess(cmd, fmt.Sprintf("Recorded %d artifact(s) on %s", len(result.Data.Files), version))
+				PrintSuccess(cmd, fmt.Sprintf("Recorded %d artifact(s) on %s", len(result.Data.Files), result.Data.Version))
 				for _, f := range result.Data.Files {
 					fmt.Fprintf(cmd.OutOrStdout(), "  %s  %s  %d bytes\n", f.SHA256[:12], f.Filename, f.Size)
 				}
@@ -504,7 +524,11 @@ func newReleaseArtifactsListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list <version>",
 		Short: "List artifacts for a release",
-		Args:  cobra.ExactArgs(1),
+		Long: `List the artifacts of a release from its artifact ref, else the artifact names
+of its record when it has an artifact-url.
+
+<version> is the tag or the version of a release, with or without a leading v.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -550,7 +574,11 @@ func newReleaseArtifactsExportCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "export <version> [filename...]",
 		Short: "Export artifacts to downloads directory",
-		Args:  cobra.MinimumNArgs(1),
+		Long: `Save the artifacts of a release, or the named files, to the downloads directory:
+from its artifact ref, else from the artifact-url of its record.
+
+<version> is the tag or the version of a release, with or without a leading v.`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -560,32 +588,19 @@ func newReleaseArtifactsExportCmd() *cobra.Command {
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			version := args[0]
-			repoURL := ws.RepoURL
-			destDir := git.DownloadsDir()
-			filenames := args[1:]
-			if len(filenames) == 0 {
-				res := release.ListArtifacts(ws, version)
-				if !res.Success {
-					PrintError(cmd, res.Error.Text())
-					return exit(ExitError)
-				}
-				for _, info := range res.Data {
-					filenames = append(filenames, info.Filename)
-				}
-				if len(filenames) == 0 {
-					fmt.Fprintln(cmd.OutOrStdout(), "No artifacts found")
-					return nil
-				}
-			}
-			for _, filename := range filenames {
-				destPath := filepath.Join(destDir, filename)
-				res := release.ExportArtifact(cfg.WorkDir, repoURL, ws.Address, version, filename, destPath)
+			count := release.ExportArtifacts(ws, args[0], args[1:], git.DownloadsDir(), func(filename string, res release.Result[string]) {
 				if !res.Success {
 					PrintError(cmd, fmt.Sprintf("%s: %s", filename, res.Error.Text()))
-					continue
+					return
 				}
 				fmt.Fprintf(cmd.OutOrStdout(), "Saved %s → %s\n", filename, res.Data)
+			})
+			if !count.Success {
+				PrintError(cmd, count.Error.Text())
+				return exit(ExitError)
+			}
+			if count.Data == 0 {
+				fmt.Fprintln(cmd.OutOrStdout(), "No artifacts found")
 			}
 			return nil
 		},
@@ -644,12 +659,12 @@ func printReleaseDetails(out io.Writer, ws gitmsg.Workspace, rel release.Release
 	}
 	if rel.SBOM != "" {
 		sbomLine := rel.SBOM
-		if rel.Version != "" {
+		if version := resolve.VersionOf(rel.Tag, rel.Version); version != "" {
 			repoURL := rel.Repository
 			if repoURL == "" {
 				repoURL = "."
 			}
-			if summary, err := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL); err == nil {
+			if summary, err := release.GetSBOMSummary(ws, repoURL, version, rel.Tag, rel.SBOM, rel.ArtifactURL); err == nil {
 				sbomLine += fmt.Sprintf(" (%s) · %d packages", summary.Format, summary.Packages)
 				fmt.Fprintf(out, "SBOM: %s\n", sbomLine)
 				if summary.Generator != "" {
@@ -712,13 +727,14 @@ func newReleaseSBOMCmd() *cobra.Command {
 				PrintError(cmd, "release has no SBOM")
 				return exit(ExitError)
 			}
-			if rel.Version == "" {
+			version := resolve.VersionOf(rel.Tag, rel.Version)
+			if version == "" {
 				PrintError(cmd, "release has no version: set it with gitsocial release edit --version")
 				return exit(ExitError)
 			}
 
 			if raw {
-				rawRes := release.GetSBOMRaw(ws, rel.Version, rel.SBOM)
+				rawRes := release.GetSBOMRaw(ws, version, rel.Tag, rel.SBOM)
 				if !rawRes.Success {
 					PrintError(cmd, rawRes.Error.Text())
 					return exit(ExitError)
@@ -737,7 +753,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 			if repoURL == "" {
 				repoURL = "."
 			}
-			summary, err := release.GetSBOMSummary(ws, repoURL, rel.Version, rel.SBOM, rel.ArtifactURL)
+			summary, err := release.GetSBOMSummary(ws, repoURL, version, rel.Tag, rel.SBOM, rel.ArtifactURL)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)

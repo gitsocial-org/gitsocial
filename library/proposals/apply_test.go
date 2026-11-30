@@ -150,6 +150,36 @@ func TestApplyRelease(t *testing.T) {
 	}
 }
 
+// TestApplyRelease_tagOfAnotherRelease: the accept of a proposal that changes the tag to the tag of another live release of the owner is refused with no write.
+func TestApplyRelease_tagOfAnotherRelease(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	created := release.CreateRelease(gitmsg.ReadWorkspace(bob), "Release 3.0", "", release.CreateReleaseOptions{Tag: "v3.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease: %s", created.Error.Message)
+	}
+	relRef := created.Data.ID
+	tag := "v2.0.0"
+	if res := release.EditRelease(gitmsg.ReadWorkspace(alice), relRef, release.EditReleaseOptions{Tag: &tag}); !res.Success {
+		t.Fatalf("EditRelease: %s", res.Error.Message)
+	}
+	proposalRef := crossRepoProposal(t, relRef)
+	if res := release.CreateRelease(gitmsg.ReadWorkspace(bob), "Release 2.0", "", release.CreateReleaseOptions{Tag: "v2.0.0", Version: "2.0.0"}); !res.Success {
+		t.Fatalf("CreateRelease: %s", res.Error.Message)
+	}
+	tip, _ := git.ReadRef(bob, "refs/heads/"+release.ReleaseBranch)
+	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); out.Success || out.Error.Code != "DUPLICATE" {
+		t.Errorf("applyProposal = %+v, want DUPLICATE", out)
+	}
+	if after, _ := git.ReadRef(bob, "refs/heads/"+release.ReleaseBranch); after != tip {
+		t.Errorf("the refused accept wrote %s, want no write", after)
+	}
+	if got := release.GetSingleRelease(gitmsg.Workspace{}, relRef); !got.Success || got.Data.Tag != "v3.0.0" {
+		t.Errorf("the release after the refused accept = %+v, want the tag v3.0.0", got)
+	}
+}
+
 // TestApplyReview_contentEdit covers a non-owner PR content (retitle) proposal.
 func TestApplyReview_contentEdit(t *testing.T) {
 	setupCache(t)
