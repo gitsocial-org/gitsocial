@@ -58,7 +58,7 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 			fmt.Fprintf(os.Stderr, "gitsocial s3: site tags: %v\n", err)
 		}
 	}
-	updatePushedSiteItems(out, src)
+	codeRead := updatePushedSiteItems(out, src)
 	out.Progress.Call("maintenance: fork pull requests", 0, 0)
 	maintainSiteForks(client, prefix, out.Refs, cfg, forks, func(msg string) { fmt.Fprintf(os.Stderr, "gitsocial s3: %s\n", msg) })
 	// A shell upload overwrites the dual-owned index.html, so reclaim the front page in the one case the marker below would still be stamped.
@@ -67,7 +67,7 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 		reclaimOK = reclaimSitePagesFront(client, prefix, out.Refs, out.Override, src)
 	}
 	// Stamp the marker only when this pass left nothing a later site pass must still do; a withheld marker costs one extra pass, a wrong one costs a skip.
-	if !upToDate && reclaimOK && out.ManifestOK {
+	if !upToDate && reclaimOK && codeRead && out.ManifestOK {
 		pagesState, pagesPending := sitePagesState(client, prefix, out.Refs, out.Override, src)
 		if !siteItemsBootstrapPending(client, prefix, out.Refs) && !pagesPending {
 			writeSitePushState(client, prefix, shellVersion, digest, pagesState)
@@ -75,8 +75,8 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 	}
 }
 
-// updatePushedSiteItems maintains the artifacts of every pushed data branch, plus the code index; the repair machine heals whatever a failure leaves.
-func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSource) {
+// updatePushedSiteItems maintains the artifacts of every pushed data branch, plus the code index; the repair machine heals whatever a failure leaves, and false means the code index waits for an unreadable bucket HEAD.
+func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSource) bool {
 	client, prefix := out.Client, out.Prefix
 	for dst, sha := range out.Updates {
 		ext := siteItemsExt(dst)
@@ -94,11 +94,17 @@ func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSo
 		}
 	}
 	// The default branch is the HEAD of the bucket, as in a rebuild; the checkout of the pusher has no effect on the code index.
-	defaultBranch := readSiteDefaultBranch(client, prefix)
+	defaultBranch, err := readSiteDefaultBranch(client, prefix)
+	if err != nil {
+		// A guessed default branch moves the corpus tip, so the index waits for the next pass.
+		fmt.Fprintf(os.Stderr, "gitsocial s3: code index: %v; the next pass updates it\n", err)
+		return false
+	}
 	sp := &siteProgress{progress: out.Progress, ext: siteCodeExt, src: src}
 	if err := updateSiteCodeIndex(client, prefix, codeBranchTips(out.Refs, defaultBranch), defaultBranch, sp); err != nil {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: code index: %v\n", err)
 	}
+	return true
 }
 
 // reclaimSitePagesFront re-writes index.html after a shell upload clobbered it, but only when the page set is complete and current; ok=false only on a failed reclaim.
@@ -129,7 +135,9 @@ func reclaimSitePagesFront(client *objstore.Client, prefix string, refs map[stri
 	if !sitePagesTipsCurrent(manifest, tips) {
 		return true // tips moved: pending, a site rebuild redoes it and reclaims
 	}
-	home := readSiteFrontHome(src, site, refs, readSiteDefaultBranch(client, prefix), siteFileDocsFromState(manifest.Files))
+	// A failed read of HEAD gives the front page no default branch, as before.
+	defaultBranch, _ := readSiteDefaultBranch(client, prefix)
+	home := readSiteFrontHome(src, site, refs, defaultBranch, siteFileDocsFromState(manifest.Files))
 	if err := writeSiteFrontPage(client, prefix, site, home); err != nil {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: reclaim front page: %v\n", err)
 		return false

@@ -9,6 +9,8 @@ package site
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -702,5 +704,43 @@ func TestSiteCodeIndex_defaultBranchChangeEqualsEmptyBuild(t *testing.T) {
 			passesUntilComplete(t, client, refs)
 			assertCodeIndexFromEmpty(t, client, 14, 12, 14, "feature")
 		})
+	})
+}
+
+// TestSiteCodeIndex_unreadableHeadSkipsThePass: a hook pass that cannot read the bucket HEAD leaves the code index as it is and says why, and the next pass builds it with the default branch of the bucket.
+func TestSiteCodeIndex_unreadableHeadSkipsThePass(t *testing.T) {
+	withTestShardCount(func() {
+		client, bucket := testClient(t)
+		shas := seedChain(t, client, "", "code", 5)
+		refs := map[string]string{"refs/heads/main": shas[2], "refs/heads/feature": shas[4]}
+		if err := client.Put("HEAD", []byte("ref: refs/heads/main\n")); err != nil {
+			t.Fatal(err)
+		}
+		bucket.FlakyGetStatus("HEAD", 1, 403)
+		stderr := os.Stderr
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stderr = w
+		codeRead := updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
+		os.Stderr = stderr
+		w.Close()
+		out, _ := io.ReadAll(r)
+		if m, err := readItemsManifest(client, "", siteCodeExt); err != nil || m != nil {
+			t.Errorf("a pass with no readable HEAD wrote the code index (manifest %v, %v)", m != nil, err)
+		}
+		if codeRead {
+			t.Error("a pass with no readable HEAD reports the code index as read, so the hook would stamp the skip marker")
+		}
+		if !strings.Contains(string(out), "code index: read the bucket HEAD") {
+			t.Errorf("stderr = %q, want the reason of the skipped code index", out)
+		}
+		if !updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil) {
+			t.Error("the next pass reports the code index as not read")
+		}
+		if got := codeBranchCounts(t, client); got["main"] != 3 || got["feature"] != 2 {
+			t.Errorf("code index by branch after the next pass = %v, want main 3 and feature 2", got)
+		}
 	})
 }

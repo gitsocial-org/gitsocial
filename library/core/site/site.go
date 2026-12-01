@@ -302,18 +302,21 @@ func ensureSiteShell(client *objstore.Client, prefix string) (uploaded bool, err
 	return true, uploadSiteFiles(client, prefix)
 }
 
-// readSiteDefaultBranch returns the repo's default branch name from the bucket's HEAD symref; empty when HEAD is absent or not a symref.
-func readSiteDefaultBranch(client *objstore.Client, prefix string) string {
+// readSiteDefaultBranch returns the repo's default branch name from the bucket's HEAD symref; empty when HEAD is absent or not a symref, and an error when the read fails.
+func readSiteDefaultBranch(client *objstore.Client, prefix string) (string, error) {
 	body, err := client.Get(prefix + "HEAD")
+	if errors.Is(err, objstore.ErrNotFound) {
+		return "", nil
+	}
 	if err != nil {
-		return ""
+		return "", fmt.Errorf("read the bucket HEAD: %w", err)
 	}
 	target := strings.TrimSpace(string(body))
 	ref, ok := strings.CutPrefix(target, "ref:")
 	if !ok {
-		return ""
+		return "", nil
 	}
-	return strings.TrimPrefix(strings.TrimSpace(ref), "refs/heads/")
+	return strings.TrimPrefix(strings.TrimSpace(ref), "refs/heads/"), nil
 }
 
 // SetRemoteHead points the bucket's HEAD symref at a branch, written authoritatively on `gitsocial push --site-only`.
@@ -422,7 +425,8 @@ func rebuildSite(client *objstore.Client, prefix string, src *objstore.LocalComm
 	if err := writeSiteTags(client, prefix, refs, src); err != nil {
 		return false, err
 	}
-	defaultBranch := readSiteDefaultBranch(client, prefix)
+	// A failed read of HEAD gives no default branch here, as before; only the hook skips the code index for it.
+	defaultBranch, _ := readSiteDefaultBranch(client, prefix)
 	if err := rebuildSiteItems(client, prefix, refs, defaultBranch, src, progress); err != nil {
 		return false, err
 	}
