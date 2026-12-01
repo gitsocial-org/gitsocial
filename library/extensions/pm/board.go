@@ -3,6 +3,7 @@ package pm
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -125,7 +126,10 @@ func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
 	if err := json.Unmarshal(data, &owned); err != nil {
 		return err
 	}
-	stored, _ := gitmsg.ReadExtConfig(ws.Dir, "pm")
+	stored, err := gitmsg.ReadExtConfig(ws.Dir, "pm")
+	if err != nil {
+		return fmt.Errorf("read pm config: %w", err)
+	}
 	raw := make(map[string]interface{}, len(stored)+len(owned))
 	for key, value := range stored {
 		raw[key] = value

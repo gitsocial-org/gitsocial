@@ -356,6 +356,28 @@ func TestSetExtConfigValue_refusesObject(t *testing.T) {
 	}
 }
 
+// TestSetExtConfigValue_refusesObjectKeyWithNoValue: a key that holds an object or a list by its definition is refused for a text value also when no value is stored, and no config is written.
+func TestSetExtConfigValue_refusesObjectKeyWithNoValue(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	if err := WriteExtConfig(dir, "pm", map[string]interface{}{"framework": "kanban"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ ext, key, value, want string }{
+		{"core", "site", "x", "gitsocial config site set"},
+		{"core", "site", "true", "gitsocial config site set"},
+		{"pm", "boards", "x", "the board config has no command yet"},
+	} {
+		before, _ := git.ReadRef(dir, extConfigRef(tt.ext))
+		if err := SetExtConfigValue(dir, tt.ext, tt.key, tt.value); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("SetExtConfigValue(%s, %s, %s) error = %v, want a refusal that says %q", tt.ext, tt.key, tt.value, err, tt.want)
+		}
+		if after, _ := git.ReadRef(dir, extConfigRef(tt.ext)); after != before {
+			t.Errorf("SetExtConfigValue(%s, %s, %s) wrote the config", tt.ext, tt.key, tt.value)
+		}
+	}
+}
+
 func TestSetExtConfigValue_existing(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

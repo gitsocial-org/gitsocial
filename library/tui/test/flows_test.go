@@ -366,6 +366,24 @@ func TestFlows(t *testing.T) {
 				t.Error("X and y on the comment row: the comment is not retracted")
 			}
 		}
+		fork := social.CreateComment(gitmsg.ReadWorkspace(iso.ForkDir), iso.PostID, "A comment of the fork", nil)
+		if !fork.Success {
+			t.Fatalf("CreateComment in the fork: %s", fork.Error.Message)
+		}
+		syncAllPanic(iso.ForkDir)
+		assertRendersItem(t, ih, tuicore.LocDetail(iso.PostID), "A comment of the fork")
+		footer := func() string {
+			lines := strings.Split(strings.TrimRight(rendered(ih), "\n"), "\n")
+			return strings.Join(lines[max(0, len(lines)-3):], "\n")
+		}
+		ih.SendKey("home")
+		if !strings.Contains(footer(), "e:edit") || !strings.Contains(footer(), "X:retract") {
+			t.Errorf("footer on the root row = %q, want the edit and retract keys", footer())
+		}
+		ih.SendKey("end")
+		if got := footer(); strings.Contains(got, "e:edit") || strings.Contains(got, "X:retract") {
+			t.Errorf("footer on the comment row of the fork = %q, want no edit and no retract key", got)
+		}
 	})
 	// A file:// URL under a temporary directory keeps the first fetch of an added repository offline.
 	t.Run("ListPickerCreateAndDelete", func(t *testing.T) {

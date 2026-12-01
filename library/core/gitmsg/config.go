@@ -155,16 +155,18 @@ func GetExtConfigValue(workdir, ext, key string) (string, bool) {
 	}
 }
 
-// SetExtConfigValue sets a single config value for an extension; true and false are stored as JSON booleans, and a key that holds an object or a list is refused.
+// SetExtConfigValue sets a single config value for an extension; true and false are stored as JSON booleans, and a key that holds an object or a list, stored or by its definition, is refused.
 func SetExtConfigValue(workdir, ext, key, value string) error {
 	config, _ := ReadExtConfig(workdir, ext)
 	if config == nil {
 		config = make(map[string]interface{})
 	}
-	if IsStructuredConfigValue(config[key]) {
-		if ext == "core" && key == "site" {
-			return fmt.Errorf("site holds an object: set its values with gitsocial config site set <key> <value>")
-		}
+	switch {
+	case ext == "core" && key == "site":
+		return fmt.Errorf("site holds an object: set its values with gitsocial config site set <key> <value>")
+	case ext == "pm" && key == "boards":
+		return fmt.Errorf("boards holds a list of boards: the board config has no command yet")
+	case IsStructuredConfigValue(config[key]):
 		return fmt.Errorf("%s holds an object or a list: set it with the commands of the %s extension", key, ext)
 	}
 
