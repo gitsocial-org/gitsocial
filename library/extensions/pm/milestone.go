@@ -91,7 +91,7 @@ type UpdateMilestoneOptions struct {
 // UpdateMilestone edits an existing milestone using core versioning.
 func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, milestoneRef, "", true)
+	existing, err := pmItemByRef(ws, milestoneRef, string(ItemTypeMilestone), true)
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
@@ -176,7 +176,7 @@ func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone]
 // RetractMilestone marks a milestone as retracted (deleted).
 func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, milestoneRef, "", true)
+	existing, err := pmItemByRef(ws, milestoneRef, string(ItemTypeMilestone), true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}

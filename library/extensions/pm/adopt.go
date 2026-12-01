@@ -15,7 +15,7 @@ import (
 // AdoptIssue adopts a registered fork's issue as a workspace copy without changing it; an issue adopted before returns its copy.
 func AdoptIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, issueRef, "", true)
+	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}

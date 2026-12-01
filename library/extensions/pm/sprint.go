@@ -75,7 +75,7 @@ type UpdateSprintOptions struct {
 // UpdateSprint edits an existing sprint using core versioning.
 func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, sprintRef, "", true)
+	existing, err := pmItemByRef(ws, sprintRef, string(ItemTypeSprint), true)
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
@@ -163,7 +163,7 @@ func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 // RetractSprint marks a sprint as retracted (deleted).
 func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, sprintRef, "", true)
+	existing, err := pmItemByRef(ws, sprintRef, string(ItemTypeSprint), true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}

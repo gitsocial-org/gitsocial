@@ -144,7 +144,7 @@ type UpdateIssueOptions struct {
 // UpdateIssue edits an existing issue using core versioning.
 func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, issueRef, "", true)
+	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
@@ -332,7 +332,7 @@ func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 // RetractIssue marks an issue as retracted (deleted).
 func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	repoURL := ws.RepoURL
-	existing, err := pmItemByRef(ws, issueRef, "", true)
+	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
 	if err != nil {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}

@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
 // TestGetPR_ambiguousPrefix refuses a hash prefix that two pull requests share.
@@ -656,6 +658,27 @@ func TestMergeOperations(t *testing.T) {
 		mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF)
 		if !mergeRes.Success {
 			t.Fatalf("MergePR() failed: %s", mergeRes.Error.Message)
+		}
+	})
+
+	t.Run("MergePR_closesASprint", func(t *testing.T) {
+		dir := initTestRepo(t)
+		git.ExecGit(dir, []string{"checkout", "-b", "feature3"})
+		git.CreateCommit(dir, git.CommitOptions{Message: "Feature 3", AllowEmpty: true})
+		git.ExecGit(dir, []string{"checkout", "main"})
+		sprint := pm.CreateSprint(gitmsg.ReadWorkspace(dir), "A sprint", "", pm.CreateSprintOptions{Start: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)})
+		if !sprint.Success {
+			t.Fatalf("CreateSprint() failed: %s", sprint.Error.Message)
+		}
+		res := CreatePR(gitmsg.ReadWorkspace(dir), "Closes a sprint", "", CreatePROptions{Base: "main", Head: "feature3", Closes: []string{sprint.Data.ID}})
+		if !res.Success {
+			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
+		}
+		if mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF); !mergeRes.Success {
+			t.Fatalf("MergePR() failed: %s", mergeRes.Error.Message)
+		}
+		if got := pm.GetSprint(gitmsg.ReadWorkspace(dir), sprint.Data.ID); !got.Success || got.Data.State != pm.SprintStatePlanned {
+			t.Errorf("the sprint after the merge = %+v, want planned", got)
 		}
 	})
 
