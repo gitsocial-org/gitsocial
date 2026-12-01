@@ -61,7 +61,7 @@ func (p *pmNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter no
 	return result, nil
 }
 
-// getForkIssueNotifications returns notifications for new issues filed from registered forks.
+// getForkIssueNotifications returns notifications for new issues filed from registered forks; a fork row of a hash that the workspace has a live row of gives none, as in GetWorkspaceIssues.
 func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
 	forkURLs := ws.Forks
 	userEmail := resolve.PersonKey(ws.Email)
@@ -80,12 +80,13 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 			WHERE v.type = 'issue'
 			  AND v.repo_url IN (` + ph + `)
 			  AND LOWER(v.author_email) != ?
-			  AND ` + cache.LiveItemFilter
-		args := make([]interface{}, 0, len(forkURLs)+1)
+			  AND ` + cache.LiveItemFilter + `
+			  AND NOT ` + workspaceHasHash
+		args := make([]interface{}, 0, len(forkURLs)+2)
 		for _, u := range forkURLs {
 			args = append(args, u)
 		}
-		args = append(args, userEmail)
+		args = append(args, userEmail, ws.RepoURL)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

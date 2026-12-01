@@ -37,6 +37,7 @@ function adapters(GSR) {
     RefTarget: (i) => GSR.refTarget(i.ref, i.repo || ""),
     RefKey: (i) => GSR.refKey(i.ref, i.repo || ""),
     BranchTarget: (i) => GSR.branchTarget(i.ref, i.repo || ""),
+    BranchLabel: (i) => GSR.branchLabel(i.ref, i.repo || ""),
     Threads: (i) => {
       const s = setOf(GSR, i);
       const out = {};

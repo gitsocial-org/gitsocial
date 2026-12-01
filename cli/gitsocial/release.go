@@ -61,7 +61,7 @@ func newReleaseStatusCmd() *cobra.Command {
 			}
 
 			branch := release.ReleaseBranch
-			res := release.GetReleases("", "", "", 0)
+			res := release.GetReleases(cfg.Workspace.RepoURL, "", "", 0)
 			count := 0
 			if res.Success {
 				count = len(res.Data)
@@ -231,6 +231,7 @@ func newReleaseListCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
+			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
 				fetchResult := release.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
 				if !fetchResult.Success {
@@ -244,9 +245,10 @@ func newReleaseListCmd() *cobra.Command {
 				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 					slog.Debug("sync workspace", "error", err)
 				}
+				listRepo = ws.RepoURL
 			}
 
-			result := release.GetReleases(protocol.NormalizeURL(repoURL), branch, "", limit)
+			result := release.GetReleases(listRepo, branch, "", limit)
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitError)

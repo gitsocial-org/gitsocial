@@ -105,10 +105,10 @@ func (v *issuesView) Refresh(_ *tuicore.State) tea.Cmd {
 	return v.loadIssues()
 }
 
-// issuesScope is the workspace with its forks, for the repository of the route when it names one.
+// issuesScope is the workspace with its forks, or the repository of the route with no fork when the route names one.
 func issuesScope(ws gitmsg.Workspace, repoURL protocol.RepoID) gitmsg.Workspace {
 	if repoURL != "" {
-		ws.RepoURL = repoURL
+		ws.RepoURL, ws.Forks = repoURL, nil
 	}
 	return ws
 }

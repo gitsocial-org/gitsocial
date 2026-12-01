@@ -474,6 +474,11 @@ func TargetsRepository(base string, prRepo, repoURL protocol.RepoID) bool {
 	return target != "" && target == repoURL
 }
 
+// BranchLabel returns the label of a base or head of a pull request of prRepo, by resolve.BranchLabel.
+func BranchLabel(ref string, prRepo protocol.RepoID) string {
+	return resolve.BranchLabel(ref, prRepo)
+}
+
 // GetFeedbackForPR retrieves the feedback of a pull request and of the fork original it adopts, matched by feedbackCondition, one row per feedback: of the rows of one hash, the first that resolve.CanReview admits for the trusted repositories, else the first.
 func GetFeedbackForPR(ws gitmsg.Workspace, pr protocol.CommitKey) Result[[]Feedback] {
 	return feedbackForPR(ws, pr, pr.RepoURL)

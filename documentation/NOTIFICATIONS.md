@@ -255,7 +255,7 @@ The scope of a type tells which repositories can create it. You are the person o
 | `follow` | workspace | a repository adds yours to a list |
 | `issue-assigned` | any | an issue is assigned to you |
 | `issue-closed`, `issue-reopened` | any | someone else closes or reopens an issue assigned to you |
-| `fork-issue` | forks | someone else opens an issue on a registered fork |
+| `fork-issue` | forks | someone else opens an issue on a registered fork that the workspace does not have |
 | `fork-pr` | forks | a non-draft pull request on a registered fork targets your repository |
 | `review-requested` | any | you are added as a reviewer on an open, non-draft pull request |
 | `feedback`, `approved`, `changes-requested` | workspace, any | on a pull request in your workspace or one you authored |

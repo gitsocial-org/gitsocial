@@ -276,6 +276,7 @@ type PMQuery struct {
 	RepoURL   protocol.RepoID
 	RepoURLs  []protocol.RepoID
 	Branch    string
+	Workspace protocol.RepoID // a row of another repository is not listed when this repository has a live row of its hash
 	Labels    []string
 	Assignee  string
 	Since     *time.Time
@@ -353,6 +354,11 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 			args = append(args, q.Branch)
 		}
 
+		if q.Workspace != "" {
+			where = append(where, workspaceRowWins)
+			args = append(args, q.Workspace, q.Workspace)
+		}
+
 		for _, label := range q.Labels {
 			where = append(where, `v.labels LIKE ? ESCAPE '\'`)
 			args = append(args, "%"+cache.EscapeLike(label)+"%")
@@ -416,6 +422,13 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 	})
 }
 
+// workspaceHasHash is the condition that the repository of its one argument has a live row of the hash of a row of a view aliased v, with no filter of the query; it reads the key index.
+const workspaceHasHash = `EXISTS (SELECT 1 FROM core_commits w WHERE w.repo_url = ? AND w.hash = v.hash
+	AND NOT w.is_edit_commit AND NOT w.is_retracted AND (w.stale_since IS NULL OR w.is_virtual = 1))`
+
+// workspaceRowWins, with the workspace as its two arguments, keeps each row of the workspace and a row of another repository only when the workspace has no live row of its hash.
+const workspaceRowWins = `(v.repo_url = ? OR NOT ` + workspaceHasHash + `)`
+
 // stateCondition returns the SQL condition of a list of states: a state as written, and a canceled state by the prefix cancel so that both spellings match (resolve.IsCanceled).
 func stateCondition(states []string) (string, []interface{}) {
 	conds := make([]string, 0, len(states))
@@ -475,6 +488,10 @@ func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
 			where = append(where, "v.branch = ?")
 			args = append(args, q.Branch)
 		}
+		if q.Workspace != "" {
+			where = append(where, workspaceRowWins)
+			args = append(args, q.Workspace, q.Workspace)
+		}
 		where = append(where, cache.LiveItemFilter)
 		query := "SELECT COUNT(*) FROM pm_items_resolved v"
 		if len(where) > 0 {
@@ -507,37 +524,40 @@ func GetIssues(repoURL protocol.RepoID, branch string, states []string, cursor s
 	return result.Ok(issues)
 }
 
-// GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks; an adopted fork original collapses into its copy.
+// GetWorkspaceIssues returns the issues a query matches in the workspace and its registered forks: a fork row of a hash that the workspace has a live row of is not listed, an adopted fork original collapses into its copy, and the limit counts the returned issues.
 func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 	workspaceURL := ws.RepoURL
+	limit := q.Limit
 	q.Types = []string{string(ItemTypeIssue)}
 	q.RepoURL = ""
 	q.RepoURLs = gitmsg.WorkspaceAndForks(ws)
-	items, err := GetPMItems(ws, q)
-	if err != nil {
-		return nil, err
+	if len(ws.Forks) > 0 {
+		q.Workspace = workspaceURL
 	}
 	adopted := adoptedOriginals(ws)
-	// A fork mirror repeats workspace hashes, and the workspace row wins.
-	inWorkspace := make(map[string]bool, len(items))
-	for _, item := range items {
-		if item.RepoURL == workspaceURL {
-			inWorkspace[item.Hash] = true
+	for {
+		items, err := GetPMItems(ws, q)
+		if err != nil {
+			return nil, err
 		}
+		seen := make(map[string]bool, len(items))
+		issues := make([]Issue, 0, len(items))
+		for _, item := range items {
+			if (item.RepoURL != workspaceURL && adopted[adoptedKey(rowKeyOf(item).CommitKey)]) || seen[item.Hash] {
+				continue
+			}
+			seen[item.Hash] = true
+			issues = append(issues, PMItemToIssue(item))
+		}
+		// An adopted original or a hash of two forks drops after the query, so a short page loads again with a larger limit.
+		if limit > 0 && len(issues) > limit {
+			issues = issues[:limit]
+		}
+		if limit <= 0 || len(issues) == limit || len(items) < q.Limit {
+			return issues, nil
+		}
+		q.Limit *= 2
 	}
-	seen := make(map[string]bool, len(items))
-	issues := make([]Issue, 0, len(items))
-	for _, item := range items {
-		if item.RepoURL != workspaceURL && (inWorkspace[item.Hash] || adopted[adoptedKey(rowKeyOf(item).CommitKey)]) {
-			continue
-		}
-		if seen[item.Hash] {
-			continue
-		}
-		seen[item.Hash] = true
-		issues = append(issues, PMItemToIssue(item))
-	}
-	return issues, nil
 }
 
 // GetIssuesWithForks retrieves issues from the workspace and registered forks, newest first.

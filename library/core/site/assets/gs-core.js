@@ -3012,16 +3012,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return at > 0 ? a.slice(0, at) : a;
   }
 
-  // branchPart describes one side of a pull request's branch pair, read through prSide: a branch of this repository linked to its log, a browsable fork branch as owner/repo:branch linked to its URL, anything else as written. Mirrors siteBranchPart in site_pages_html.go.
+  // branchPart describes one side of a pull request's branch pair, read through prSide: a branch of this repository linked to its log, else the label of GSR.branchLabel, linked to its URL for an https repository. Mirrors siteBranchPart in site_pages_html.go.
   function branchPart(field, fork, base) {
     const { url, name } = prSide(field, fork, base);
     if (!url && name) return { label: name, href: "#branch:" + name };
+    const label = GSR.branchLabel(url ? url + "#branch:" + name : field, "");
     if (/^https:\/\//.test(url)) {
-      const repo = url.replace(/\.git$/, "").split("/").filter(Boolean).slice(-2).join("/");
       const ref = url + "#branch:" + name;
-      return { label: repo + ":" + name, href: ref, rel: "noopener", title: ref };
+      return { label, href: ref, rel: "noopener", title: ref };
     }
-    return { label: field || "?" };
+    return { label: label || "?" };
   }
 
   // BOT_LOGINS and BOT_DOMAINS match an automation in either half of the origin author email.

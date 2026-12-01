@@ -184,6 +184,21 @@
     return repo ? { repo, branch } : { repo: "", branch: "" };
   }
 
+  // identityWithoutScheme returns an identity for a label: the part after its scheme://, and a local: identity or a path as it is.
+  function identityWithoutScheme(identity) {
+    const s = identity || "";
+    const cut = s.indexOf("://");
+    return cut >= 0 ? s.slice(cut + 3) : s;
+  }
+
+  // branchLabel returns the label of a base or head field of a message of messageRepo: the branch name for a branch of messageRepo, the identity of another repository with no scheme, a colon and the branch, and the field as it is when branchTarget reads no branch.
+  function branchLabel(ref, messageRepo) {
+    const t = branchTarget(ref, messageRepo);
+    if (!t.branch) return ref || "";
+    if (t.repo === (messageRepo || "")) return t.branch;
+    return identityWithoutScheme(t.repo) + ":" + t.branch;
+  }
+
   // fields returns the resolved fields of a version: its own, with the fixed fields of the first version in place of its own.
   function fields(first, latest) {
     const out = Object.assign({}, latest || {});
@@ -869,7 +884,7 @@
     return q;
   }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

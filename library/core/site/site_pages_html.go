@@ -937,7 +937,7 @@ func sitePageEditedBit(it *sitePageItem) sitePageBit {
 	return sitePageBit{Class: "edited", Text: text, Title: sitePagePreciseTime(pageEffectiveTime(it.Resolved))}
 }
 
-// siteBranchPart builds one side of a pull request's branch pair: a branch of this repository linked to its log, a browsable fork branch as owner/repo:branch linked to its URL, anything else as written. Mirrors branchPart in gs-core.js.
+// siteBranchPart builds one side of a pull request's branch pair: a branch of this repository linked to its log, else the label of resolve.BranchLabel, linked to its URL for an https repository. Mirrors branchPart in gs-core.js.
 func siteBranchPart(field string) sitePageBit {
 	repo, rest, found := strings.Cut(field, "#")
 	if !found {
@@ -950,15 +950,14 @@ func siteBranchPart(field string) sitePageBit {
 	if repo == "" && name != "" {
 		return sitePageBit{Text: name, Href: "../index.html#branch:" + name}
 	}
+	label := resolve.BranchLabel(field, "")
 	if strings.HasPrefix(repo, "https://") {
-		segs := strings.FieldsFunc(strings.TrimSuffix(repo, ".git"), func(r rune) bool { return r == '/' })
-		owner := strings.Join(segs[max(len(segs)-2, 0):], "/")
-		return sitePageBit{Text: owner + ":" + name, Href: field, Rel: "noopener", Title: field}
+		return sitePageBit{Text: label, Href: field, Rel: "noopener", Title: field}
 	}
-	if field == "" {
+	if label == "" {
 		return sitePageTextBit("?")
 	}
-	return sitePageTextBit(field)
+	return sitePageTextBit(label)
 }
 
 // sitePageAnyRefHashRe and sitePageCommitHashRe pull the hash out of a ref of any type and out of a commit ref. Mirror anyRefHash and refHash in gs-core.js.

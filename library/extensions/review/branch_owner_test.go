@@ -685,3 +685,43 @@ func TestGetPullRequestsWithForks_limitAfterTheTarget(t *testing.T) {
 		t.Errorf("CountPRsWithForks = %d, want 2", got)
 	}
 }
+
+// TestBranchLabel names a branch of the repository of the pull request by its name, a branch of another repository by its identity with no scheme, and gives a reference that names no branch as it is.
+func TestBranchLabel(t *testing.T) {
+	const own = "https://forge.example/fork/app"
+	for _, c := range []struct{ ref, want string }{
+		{"#branch:main", "main"},
+		{"feature/auth", "feature/auth"},
+		{own + "#branch:dev", "dev"},
+		{"https://forge.example/fork/app/#branch:dev", "dev"},
+		{"https://forge.example/team/app#branch:main", "forge.example/team/app:main"},
+		{"https://forge.example/team/app.git#branch:main", "forge.example/team/app:main"},
+		{"https://other.example/team/app#branch:main", "other.example/team/app:main"},
+		{"https://gitlab.com/group/sub/app#branch:main", "gitlab.com/group/sub/app:main"},
+		{"https://gitlab.com/group/sub/deep/app#branch:main", "gitlab.com/group/sub/deep/app:main"},
+		{"https://forge.example/solo#branch:main", "forge.example/solo:main"},
+		{"HTTPS://Forge.Example/Fork/App#branch:dev", "forge.example/Fork/App:dev"},
+		{"https://forge.example/team/app#branch:feature/x:y", "forge.example/team/app:feature/x:y"},
+		{"git@forge.example:team/app.git#branch:main", "forge.example/team/app:main"},
+		{"ssh://git@forge.example/team/app#branch:main", "git@forge.example/team/app:main"},
+		{"local:/tmp/some/dir#branch:main", "local:/tmp/some/dir:main"},
+		{"/tmp/some/dir#branch:main", "/tmp/some/dir:main"},
+		{"/tmp/some/dir.git#branch:main", "/tmp/some/dir:main"},
+		{"s3://s3.example.com/bucket/app#branch:main", "s3.example.com/bucket/app:main"},
+		{"s3://bucket/prefix/app#branch:main", "s3://bucket/prefix/app#branch:main"},
+		{"s3://bucket#branch:main", "s3://bucket#branch:main"},
+		{"upstream:main", "upstream:main"},
+		{"refs/heads/main", "refs/heads/main"},
+		{"", ""},
+		{"#branch:", "#branch:"},
+		{"#commit:abc123456789", "#commit:abc123456789"},
+		{"#branch:a b", "#branch:a b"},
+	} {
+		if got := BranchLabel(c.ref, own); got != c.want {
+			t.Errorf("BranchLabel(%q) = %q, want %q", c.ref, got, c.want)
+		}
+	}
+	if got := BranchLabel("#branch:main", "/tmp/some/dir"); got != "main" {
+		t.Errorf("BranchLabel of a relative branch in a local repository = %q, want main", got)
+	}
+}

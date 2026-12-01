@@ -462,3 +462,19 @@ func TestTextWithoutUserInformation(t *testing.T) {
 		}
 	}
 }
+
+// TestIdentityWithoutScheme removes the scheme of an identity and keeps a local: identity and a path as they are.
+func TestIdentityWithoutScheme(t *testing.T) {
+	for in, want := range map[RepoID]string{
+		"https://gitlab.com/group/sub/app": "gitlab.com/group/sub/app",
+		"ssh://git@forge.example/team/app": "git@forge.example/team/app",
+		"s3://s3.example.com/bucket/app":   "s3.example.com/bucket/app",
+		"local:/tmp/some/dir":              "local:/tmp/some/dir",
+		"/tmp/some/dir":                    "/tmp/some/dir",
+		"":                                 "",
+	} {
+		if got := IdentityWithoutScheme(in); got != want {
+			t.Errorf("IdentityWithoutScheme(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

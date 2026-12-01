@@ -401,3 +401,60 @@ func TestPMNotifications_personKey(t *testing.T) {
 		})
 	}
 }
+
+// TestForkIssueNotifications_workspaceRowWins checks that an issue of the workspace that a registered fork mirrors gives no fork-issue notification, an issue that only the fork has gives one, and an adopted original still gives one.
+func TestForkIssueNotifications_workspaceRowWins(t *testing.T) {
+	setupTestDB(t)
+	const workspace, fork = "https://github.com/test/notify", "https://github.com/test/notify-fork"
+	const mirrored, forkOnly, original, copied = "a10000000000", "b10000000000", "c10000000000", "d10000000000"
+	issue := "Issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`
+	for _, repo := range []string{workspace, fork} {
+		processPM(t, repo, mirrored, 0, issue)
+	}
+	processPM(t, fork, forkOnly, 1, issue)
+	processPM(t, fork, original, 2, issue)
+	processPM(t, workspace, copied, 3, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="closed"; adopts="`+fork+`#commit:`+original+`@gitmsg/pm"; v="0.1.0"`)
+	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
+	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
+	if err != nil {
+		t.Fatalf("GetNotifications() error = %v", err)
+	}
+	hashes := map[string]bool{}
+	for _, n := range got {
+		if n.Type == "fork-issue" {
+			hashes[n.Hash] = true
+		}
+	}
+	if want := map[string]bool{forkOnly: true, original: true}; !maps.Equal(hashes, want) {
+		t.Errorf("fork-issue notifications = %v, want %v", hashes, want)
+	}
+}
+
+// TestForkIssueNotifications_staleOrRetractedWorkspaceRow gives a fork-issue notification for a fork issue whose workspace row is stale or retracted.
+func TestForkIssueNotifications_staleOrRetractedWorkspaceRow(t *testing.T) {
+	setupTestDB(t)
+	const workspace, fork = "https://github.com/test/notify-gone", "https://github.com/test/notify-gone-fork"
+	const stale, retracted = "a20000000000", "b20000000000"
+	issue := "Issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`
+	for i, hash := range []string{stale, retracted} {
+		for _, repo := range []string{workspace, fork} {
+			processPM(t, repo, hash, i, issue)
+		}
+	}
+	processPM(t, workspace, "c20000000000", 5, buildRetractContent("#commit:"+retracted+"@gitmsg/pm"))
+	markStale(t, workspace, stale, PMBranch)
+	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
+	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})
+	if err != nil {
+		t.Fatalf("GetNotifications() error = %v", err)
+	}
+	hashes := map[string]bool{}
+	for _, n := range got {
+		if n.Type == "fork-issue" {
+			hashes[n.Hash] = true
+		}
+	}
+	if want := map[string]bool{stale: true, retracted: true}; !maps.Equal(hashes, want) {
+		t.Errorf("fork-issue notifications = %v, want %v", hashes, want)
+	}
+}

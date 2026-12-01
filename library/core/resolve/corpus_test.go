@@ -360,6 +360,14 @@ func corpusReviewAdapters() map[string]func(json.RawMessage) (any, error) {
 			repo, branch := BranchTarget(in.Ref, protocol.RepoID(in.Repo))
 			return map[string]string{"repo": string(repo), "branch": branch}, err
 		},
+		"BranchLabel": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Ref  string `json:"ref"`
+				Repo string `json:"repo"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return BranchLabel(in.Ref, protocol.RepoID(in.Repo)), err
+		},
 		"IsVerdict": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				State string `json:"state"`

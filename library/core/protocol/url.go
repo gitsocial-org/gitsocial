@@ -240,6 +240,14 @@ func GetFullDisplayName(rawURL string) string {
 	return info.Owner + "/" + info.Repo
 }
 
+// IdentityWithoutScheme returns an identity for a label: the part after its scheme://, and a local: identity or a path as it is.
+func IdentityWithoutScheme(identity RepoID) string {
+	if _, rest, ok := strings.Cut(string(identity), "://"); ok {
+		return rest
+	}
+	return string(identity)
+}
+
 // BranchURL generates host-specific branch/tree URL for web viewing
 func BranchURL(repoURL, branch string) string {
 	baseURL := NormalizeURL(repoURL)

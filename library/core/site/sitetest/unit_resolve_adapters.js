@@ -193,9 +193,13 @@ eq([stackedHref("#commit:" + RP + "@gitmsg/review"), stackedHref(FORK + "#commit
 const FP = { type: "pull-request", state: "open", base: "https://example.com/team/app#branch:main", head: "#branch:feature", "base-tip": "b".repeat(12), "head-tip": "c".repeat(12) };
 const fpChips = GS.itemChips(FP, "review", { fork: FORK });
 const [fpBranches, fpTips] = fpChips.filter((c) => c.parts).map((c) => c.parts.map((p) => [p.label, p.href || ""]));
-eq(fpBranches, [["fork/app:feature", FORK + "#branch:feature"], ["main", "#branch:main"]], "itemChips names the head of a fork pull request in the fork and its base in this repository");
+eq(fpBranches, [["example.com/fork/app:feature", FORK + "#branch:feature"], ["main", "#branch:main"]], "itemChips names the head of a fork pull request in the fork by GSR.branchLabel and its base in this repository");
 eq(fpTips, [["c".repeat(12), "#commit:" + "c".repeat(12) + "@"], ["b".repeat(12), "#commit:" + "b".repeat(12) + "@main"]], "itemChips links the head tip of a fork pull request with no branch of this repository and the base tip on the base branch");
-eq(GS.itemChips(FP, "review").find((c) => c.icon === "⎇").parts.map((p) => p.label), ["feature", "team/app:main"], "itemChips of a pull request of this repository reads the fields as written");
+eq(GS.itemChips(FP, "review").find((c) => c.icon === "⎇").parts.map((p) => p.label), ["feature", "example.com/team/app:main"], "itemChips of a pull request of this repository reads the fields as written");
+const branchLabels = (base) => GS.itemChips({ type: "pull-request", head: "#branch:feature", base }, "review").find((c) => c.icon === "⎇").parts.map((p) => [p.label, p.href || ""]);
+eq([branchLabels("https://gitlab.com/group/sub/app#branch:main"), branchLabels("https://gitlab.com/group/sub/deep/app#branch:main"), branchLabels("local:/tmp/some/dir#branch:main"), branchLabels("#commit:abc123456789")],
+  [[["feature", "#branch:feature"], ["gitlab.com/group/sub/app:main", "https://gitlab.com/group/sub/app#branch:main"]], [["feature", "#branch:feature"], ["gitlab.com/group/sub/deep/app:main", "https://gitlab.com/group/sub/deep/app#branch:main"]], [["feature", "#branch:feature"], ["local:/tmp/some/dir:main", ""]], [["feature", "#branch:feature"], ["#commit:abc123456789", ""]]],
+  "itemChips labels a branch of another repository by GSR.branchLabel: the identity with no scheme, a colon and the branch, and links only an https repository");
 
 // A feedback that names a third repository by URL with the hash of an own pull request is no feedback of it, on the card, in the detail and in the timeline.
 const THIRD = "https://example.com/third/app#commit:" + RP + "@gitmsg/review";

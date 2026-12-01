@@ -152,11 +152,11 @@ func newPREditForm(workdir string, pr review.PullRequest, data prFormDataMsg) *p
 	copy(reviewers, pr.Reviewers)
 
 	var base []string
-	if b := shortenBranchRef(pr.Base); b != "" {
+	if b := branchFormValue(pr.Base); b != "" {
 		base = []string{b}
 	}
 	var head []string
-	if h := shortenBranchRef(pr.Head); h != "" {
+	if h := branchFormValue(pr.Head); h != "" {
 		head = []string{h}
 	}
 
@@ -547,6 +547,15 @@ func (v *prEditFormView) Title() string {
 		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("pull-request", ""), v.pr.Subject)
 	}
 	return protocol.TypeGlyph("pull-request", "") + "  Edit Pull Request"
+}
+
+// branchFormValue returns the value that the edit form starts with for a base or head: the name of a relative branch reference, else the reference as it is.
+func branchFormValue(ref string) string {
+	parsed := protocol.ParseRef(ref)
+	if parsed.Type == protocol.RefTypeBranch && parsed.Repository == "" {
+		return parsed.Value
+	}
+	return ref
 }
 
 // firstSliceVal returns the first element of a slice or empty string.

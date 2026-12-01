@@ -320,3 +320,20 @@ func TestReviewStatus_countsOfTheWorkspace(t *testing.T) {
 		t.Errorf("review status:\n%s\nwant one open pull request and one fork", out)
 	}
 }
+
+// TestPRList_baseInAnotherRepository prints the branch name of a base in this repository, and the identity with no scheme and the branch of a base in another repository.
+func TestPRList_baseInAnotherRepository(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:00Z")
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "create", "Own work", "--base", "main", "--head", "feature-merge")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:01Z")
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "create", "Work for elsewhere", "--base", "https://forge.invalid/team/other#branch:main", "--head", "feature-merge")
+	out := mustRunCLI(t, dir, cacheDir, "review", "pr", "list")
+	for _, want := range []string{"Own work  main ← feature-merge  [open]", "Work for elsewhere  forge.invalid/team/other:main ← feature-merge  [open]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pr list:\n%s\nwant a line with %q", out, want)
+		}
+	}
+}

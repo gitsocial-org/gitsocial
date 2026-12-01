@@ -1,4 +1,4 @@
-// release_test.go - The latest.txt notice of release retract and release edit, and the release artifacts latest command
+// release_test.go - The latest.txt notice of release retract and release edit, the release artifacts latest command, and the repository of release list
 package main
 
 import (
@@ -190,5 +190,32 @@ func TestReleaseSBOM_versionByTheRule(t *testing.T) {
 		if out := mustRunCLI(t, dir, cacheDir, "release", "show", hash); !strings.Contains(out, "SBOM: sbom.spdx.json (SPDX-2.3) · 2 packages") {
 			t.Errorf("release show of %s: stdout = %q, want the SBOM summary of the version %s", tc.fields, out, tc.version)
 		}
+	}
+}
+
+// TestReleaseList_workspaceByDefault: with no --repo, release list prints the releases of the workspace only, not a release of another repository in the cache, and release status counts them.
+func TestReleaseList_workspaceByDefault(t *testing.T) {
+	source := destructiveRepo(t)
+	sourceCache := t.TempDir()
+	mustRunCLI(t, source, sourceCache, "release", "create", "A release of the source", "--tag", "v1.0.0", "--version", "1.0.0")
+	bare := filepath.Join(t.TempDir(), "source.git")
+	runGit(t, filepath.Dir(bare), "init", "-q", "--bare", bare)
+	runGit(t, source, "push", "-q", bare, "refs/heads/*:refs/heads/*", "refs/gitmsg/*:refs/gitmsg/*")
+	reader := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	if out := mustRunCLI(t, reader, cacheDir, "release", "list", "--repo", bare); !strings.Contains(out, "A release of the source") {
+		t.Fatalf("release list --repo:\n%s\nwant the release of the source", out)
+	}
+	if out := mustRunCLI(t, reader, cacheDir, "release", "list"); strings.TrimSpace(out) != "No releases found" {
+		t.Errorf("release list in a workspace with no release:\n%s\nwant none", out)
+	}
+	if out := mustRunCLI(t, reader, cacheDir, "--json", "release", "list"); strings.Contains(out, "A release of the source") || strings.TrimSpace(out) != "[]" {
+		t.Errorf("release list --json in a workspace with no release:\n%s\nwant an empty list", out)
+	}
+	if out := mustRunCLI(t, reader, cacheDir, "release", "status"); !strings.Contains(out, "Releases: 0\n") {
+		t.Errorf("release status in a workspace with no release:\n%s\nwant 0 releases", out)
+	}
+	if out := mustRunCLI(t, reader, cacheDir, "--json", "release", "status"); !strings.Contains(out, `"releases": 0`) {
+		t.Errorf("release status --json in a workspace with no release:\n%s\nwant 0 releases", out)
 	}
 }

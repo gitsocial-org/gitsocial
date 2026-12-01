@@ -631,13 +631,13 @@ func (v *prDetailView) buildSections() {
 				}
 				links = append(links, authorLinks(pr)...)
 				if loc := branchRefLocation(pr.Base, pr.Repository); loc != nil {
-					links = append(links, tuicore.CardLink{Label: shortenBranchRef(pr.Base), Location: *loc})
+					links = append(links, tuicore.CardLink{Label: review.BranchLabel(pr.Base, pr.Repository), Location: *loc})
 				}
 				if pr.Base != "" && pr.BaseTip != "" {
 					links = append(links, tuicore.CardLink{Label: "#" + pr.BaseTip, Location: tipLocation(pr.Base, pr.BaseTip, pr.Repository)})
 				}
 				if loc := branchRefLocation(pr.Head, pr.Repository); loc != nil {
-					links = append(links, tuicore.CardLink{Label: shortenBranchRef(pr.Head), Location: *loc})
+					links = append(links, tuicore.CardLink{Label: review.BranchLabel(pr.Head, pr.Repository), Location: *loc})
 				}
 				if pr.Head != "" && pr.HeadTip != "" {
 					links = append(links, tuicore.CardLink{Label: "#" + pr.HeadTip, Location: tipLocation(pr.Head, pr.HeadTip, pr.Repository)})
@@ -1083,7 +1083,7 @@ func (v *prDetailView) runAction(key string) tea.Cmd {
 func (v *prDetailView) showSyncChoice() tea.Cmd {
 	prompt := "Sync branch?"
 	if v.behindCount > 0 {
-		baseName := shortenBranchRef(v.pr.Base)
+		baseName := review.BranchLabel(v.pr.Base, v.pr.Repository)
 		prompt = fmt.Sprintf("%d commits behind %s. Sync?", v.behindCount, baseName)
 	}
 	v.choice.Show(prompt, []tuicore.Choice{
@@ -1232,7 +1232,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 		lines = append(lines, selectionBar+styles.Label.Render("Closed by")+authorRow(*pr.ClosedBy, pr.ClosedAt, opts, styles, anchors))
 	}
 	if pr.Base != "" {
-		display := shortenBranchRef(pr.Base)
+		display := review.BranchLabel(pr.Base, pr.Repository)
 		baseRepo, baseBranch := resolve.BranchTarget(pr.Base, pr.Repository)
 		branchURL := protocol.BranchURL(string(baseRepo), baseBranch)
 		var baseText string
@@ -1254,7 +1254,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 		lines = append(lines, selectionBar+styles.Label.Render("Base")+baseText)
 	}
 	if pr.Head != "" {
-		display := shortenBranchRef(pr.Head)
+		display := review.BranchLabel(pr.Head, pr.Repository)
 		headRepo, headBranch := resolve.BranchTarget(pr.Head, pr.Repository)
 		branchURL := protocol.BranchURL(string(headRepo), headBranch)
 		var headText string
@@ -1276,7 +1276,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 		lines = append(lines, selectionBar+styles.Label.Render("Head")+headText)
 	}
 	if opts.behindCount > 0 && pr.Base != "" {
-		baseName := shortenBranchRef(pr.Base)
+		baseName := review.BranchLabel(pr.Base, pr.Repository)
 		lines = append(lines, selectionBar+styles.Label.Render("Behind")+tuicore.Dim.Render(
 			fmt.Sprintf("%d commits behind %s", opts.behindCount, baseName)))
 	}
@@ -1403,7 +1403,7 @@ func dependencyLocation(ref string, repoURL protocol.RepoID) tuicore.Location {
 
 // branchText renders a branch ref of a pull request of prRepo dim, as a link to its repository view when the ref resolves.
 func branchText(ref string, prRepo protocol.RepoID, anchors *tuicore.AnchorCollector) string {
-	text := tuicore.Dim.Render(shortenBranchRef(ref))
+	text := tuicore.Dim.Render(review.BranchLabel(ref, prRepo))
 	if loc := branchRefLocation(ref, prRepo); loc != nil {
 		return anchors.Mark(text, *loc)
 	}
@@ -1415,7 +1415,7 @@ func branchPairLinks(base, head string, prRepo protocol.RepoID) []tuicore.CardLi
 	var links []tuicore.CardLink
 	for _, ref := range []string{base, head} {
 		if loc := branchRefLocation(ref, prRepo); loc != nil {
-			links = append(links, tuicore.CardLink{Label: shortenBranchRef(ref), Location: *loc})
+			links = append(links, tuicore.CardLink{Label: review.BranchLabel(ref, prRepo), Location: *loc})
 		}
 	}
 	return links

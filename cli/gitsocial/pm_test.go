@@ -1,4 +1,4 @@
-// pm_test.go - Tests for the canceled state in the pm commands: the members of milestone show and sprint show, the issue detail and the list icons
+// pm_test.go - Tests for the canceled state in the pm commands: the members of milestone show and sprint show, the issue detail, the list icons and the reference of a list row
 package main
 
 import (
@@ -54,14 +54,37 @@ func TestPMShow_listsCanceledMember(t *testing.T) {
 	}
 }
 
-// TestPrintLines_canceledIcon checks that a milestone row and a sprint row show the canceled icon for each spelling of the state.
+// TestPrintLines_canceledIcon checks that a milestone row and a sprint row show the canceled icon for each spelling of the state, and the full reference of the item.
 func TestPrintLines_canceledIcon(t *testing.T) {
+	const milestoneID, sprintID = "https://example.test/o/r#commit:aaaaaaaaaaaa@gitmsg/pm", "https://example.test/o/r#commit:bbbbbbbbbbbb@gitmsg/pm"
 	for _, state := range []string{"canceled", "cancel" + "led"} {
 		var out strings.Builder
-		printMilestoneLine(&out, pm.Milestone{ID: "#commit:aaaaaaaaaaaa", Title: "v1", State: pm.State(state)})
-		printSprintLine(&out, pm.Sprint{ID: "#commit:bbbbbbbbbbbb", Title: "Sprint 1", State: pm.SprintState(state)})
-		if got := out.String(); !strings.HasPrefix(got, "◈ ") || !strings.Contains(got, "\n□ ") {
-			t.Errorf("rows in state %s = %q, want the canceled icons", state, got)
+		printMilestoneLine(&out, pm.Milestone{ID: milestoneID, Title: "v1", State: pm.State(state)})
+		printSprintLine(&out, pm.Sprint{ID: sprintID, Title: "Sprint 1", State: pm.SprintState(state)})
+		if got := out.String(); !strings.HasPrefix(got, "◈ "+milestoneID+" v1") || !strings.Contains(got, "\n□ "+sprintID+" Sprint 1") {
+			t.Errorf("rows in state %s = %q, want the canceled icons and the full references", state, got)
+		}
+	}
+}
+
+// TestPMListLines_referenceForShow checks that the reference in a row of milestone list and of sprint list is one that milestone show and sprint show accept.
+func TestPMListLines_referenceForShow(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "pm", "init", "--framework", "scrum"); code != 0 {
+		t.Fatalf("pm init: exit %d\n%s", code, stderr)
+	}
+	pmCreatedID(t, dir, cacheDir, "milestone", "create", "v1")
+	pmCreatedID(t, dir, cacheDir, "sprint", "create", "Sprint 1", "--start", "2026-01-01", "--end", "2026-01-14")
+	for _, kind := range []string{"milestone", "sprint"} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, "pm", kind, "list")
+		fields := strings.Fields(stdout)
+		if code != 0 || len(fields) < 2 {
+			t.Fatalf("pm %s list: exit %d\n%s%s", kind, code, stdout, stderr)
+		}
+		shown, stderr, code := runInProcess(t, dir, cacheDir, "pm", kind, "show", fields[1])
+		if code != 0 || !strings.Contains(shown, fields[1]) {
+			t.Errorf("pm %s show %s: exit %d\n%s%s\nwant the item of the list row", kind, fields[1], code, shown, stderr)
 		}
 	}
 }

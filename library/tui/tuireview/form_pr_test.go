@@ -88,3 +88,21 @@ func TestPRCreatedText_namesTheTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestPREditForm_startsWithTheReference starts the base and the head of the edit form with the reference, not with its label, and a relative branch with its name.
+func TestPREditForm_startsWithTheReference(t *testing.T) {
+	const base, head = "https://forge.example/team/app#branch:main", "https://forge.example/fork/app#branch:feature"
+	for _, pr := range []review.PullRequest{
+		{Repository: "https://forge.example/fork/app", Base: base, Head: head},
+		{Repository: "https://forge.example/fork/app", Base: "#branch:main", Head: "#branch:feature"},
+	} {
+		form := newPREditForm(t.TempDir(), pr, prFormDataMsg{})
+		wantBase, wantHead := pr.Base, pr.Head
+		if pr.Base == "#branch:main" {
+			wantBase, wantHead = "main", "feature"
+		}
+		if firstSliceVal(form.data.Base) != wantBase || firstSliceVal(form.data.Head) != wantHead || form.editBase != wantBase || form.editHead != wantHead {
+			t.Errorf("the form starts with base %v and head %v, want %q and %q", form.data.Base, form.data.Head, wantBase, wantHead)
+		}
+	}
+}

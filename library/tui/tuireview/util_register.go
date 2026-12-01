@@ -258,8 +258,8 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: "stacked", Link: &stacked})
 	}
 
-	baseShort := shortenBranchRef(pr.Base)
-	headShort := shortenBranchRef(pr.Head)
+	baseShort := review.BranchLabel(pr.Base, pr.Repository)
+	headShort := review.BranchLabel(pr.Head, pr.Repository)
 	if baseShort != "" && headShort != "" {
 		subtitleParts = append(subtitleParts,
 			tuicore.HeaderPart{Text: baseShort + " ←", Link: branchRefLocation(pr.Base, pr.Repository)},
@@ -645,16 +645,6 @@ func handleFeedbackCreated(msg feedbackCreatedMsg, ctx tuicore.AppContext) (bool
 			Action:   tuicore.NavReplace,
 		}
 	})
-}
-
-// shortenBranchRef extracts the branch name from a local ref (#branch:main → main).
-// Remote refs (url#branch:name) are returned as-is.
-func shortenBranchRef(ref string) string {
-	parsed := protocol.ParseRef(ref)
-	if parsed.Type == protocol.RefTypeBranch && parsed.Repository == "" {
-		return parsed.Value
-	}
-	return ref
 }
 
 // branchRefLocation resolves a base or head field of a pull request of prRepo to a navigable repository location.

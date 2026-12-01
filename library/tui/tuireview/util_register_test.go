@@ -16,7 +16,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-func TestShortenBranchRef(t *testing.T) {
+// TestBranchFormValue: the edit form starts with the name of a relative branch, and with each other reference as it is.
+func TestBranchFormValue(t *testing.T) {
 	tests := []struct {
 		name string
 		ref  string
@@ -30,9 +31,9 @@ func TestShortenBranchRef(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := shortenBranchRef(tt.ref)
+			got := branchFormValue(tt.ref)
 			if got != tt.want {
-				t.Errorf("shortenBranchRef(%q) = %q, want %q", tt.ref, got, tt.want)
+				t.Errorf("branchFormValue(%q) = %q, want %q", tt.ref, got, tt.want)
 			}
 		})
 	}
@@ -524,5 +525,19 @@ func TestPRLinks_relativeBranchOfTheRow(t *testing.T) {
 		if got := v.targetsWorkspace(); got != c.want {
 			t.Errorf("targetsWorkspace of base %q = %v, want %v", c.pr.Base, got, c.want)
 		}
+	}
+}
+
+// TestPRToCard_baseInAnotherRepository: the card names a base in another repository by its identity with no scheme and its branch, and a head in the repository of the pull request by its branch.
+func TestPRToCard_baseInAnotherRepository(t *testing.T) {
+	pr := review.PullRequest{Repository: "https://forge.example/fork/app", Subject: "Fix", State: review.PRStateOpen,
+		Base: "https://forge.example/team/app#branch:main", Head: "#branch:feature"}
+	subtitle := prToCardWithOptions(pr, prToCardOptions{}).Header.Subtitle
+	parts := make([]string, 0, len(subtitle))
+	for _, p := range subtitle {
+		parts = append(parts, p.Text)
+	}
+	if got := strings.Join(parts, "|"); !strings.Contains(got, "|forge.example/team/app:main ←|feature") {
+		t.Errorf("subtitle = %q, want the base forge.example/team/app:main and the head feature", got)
 	}
 }

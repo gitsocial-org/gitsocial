@@ -141,6 +141,18 @@ func BranchTarget(ref string, messageRepo protocol.RepoID) (repo protocol.RepoID
 	return repo, branch
 }
 
+// BranchLabel returns the label of a base or head field of a message of messageRepo: the branch name for a branch of messageRepo, the identity of another repository with no scheme, a colon and the branch, and the field as it is when BranchTarget reads no branch.
+func BranchLabel(ref string, messageRepo protocol.RepoID) string {
+	repo, branch := BranchTarget(ref, messageRepo)
+	if branch == "" {
+		return ref
+	}
+	if repo == messageRepo {
+		return branch
+	}
+	return protocol.IdentityWithoutScheme(repo) + ":" + branch
+}
+
 // PullRequestRef returns the commit reference that a pull-request field names: the field, with a reference #unknown:<hash>, which a writer gives for a bare hash, read as #commit:<hash>.
 func PullRequestRef(ref string) string {
 	if hash, ok := strings.CutPrefix(ref, "#unknown:"); ok {

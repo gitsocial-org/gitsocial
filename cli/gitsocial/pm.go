@@ -1646,12 +1646,7 @@ func printMilestoneLine(out io.Writer, m pm.Milestone) {
 		dueStr = fmt.Sprintf(" (due: %s)", m.Due.Format("2006-01-02"))
 	}
 
-	id := m.ID
-	if len(id) > 12 {
-		id = id[:12]
-	}
-
-	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, id, m.Title, dueStr)
+	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, m.ID, m.Title, dueStr)
 }
 
 // printMilestoneDetails prints a milestone's fields and body.
@@ -1691,12 +1686,7 @@ func printSprintLine(out io.Writer, s pm.Sprint) {
 
 	dateRange := fmt.Sprintf("%s - %s", s.Start.Format("Jan 2"), s.End.Format("Jan 2"))
 
-	id := s.ID
-	if len(id) > 12 {
-		id = id[:12]
-	}
-
-	fmt.Fprintf(out, "%s %s %s (%s)\n", stateIcon, id, s.Title, dateRange)
+	fmt.Fprintf(out, "%s %s %s (%s)\n", stateIcon, s.ID, s.Title, dateRange)
 }
 
 // printSprintDetails prints a sprint's fields and body.

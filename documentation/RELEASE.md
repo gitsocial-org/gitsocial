@@ -75,7 +75,7 @@ gitsocial release artifacts latest [--update] [--remote <name>]
 
 - A release message with no `type` is a release, and a message of another type on `gitmsg/release` is not listed.
 - Artifact storage, checksums and SBOM: [GITRELEASE.md §3](../specs/GITRELEASE.md#3-artifact-storage).
-- `release list` excludes retracted releases ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). It sorts by tag when the tags are semver, and otherwise by time, newest first.
+- `release list` with no `--repo` lists the releases of the workspace, and `release status` counts them. It excludes retracted releases ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). It sorts by tag when the tags are semver, and otherwise by time, newest first.
 - SBOM summaries are cached in `release_sbom_cache` ([ARCHITECTURE.md](ARCHITECTURE.md#schema)).
 - New releases on followed repositories create [notifications](NOTIFICATIONS.md#types).
 - In the TUI, `V` opens releases ([TUI-KEYS.md](TUI-KEYS.md#release-extension)).

@@ -1866,12 +1866,14 @@ func TestSitePages_externalURLNofollow(t *testing.T) {
 	}
 }
 
-// TestSitePages_branchPairLinks asserts the branch pair chip of a pull request page links the branch log of this repository, a browsable fork head its URL as owner/repo:branch, and any other head stays as written.
+// TestSitePages_branchPairLinks asserts the branch pair chip of a pull request page links the branch log of this repository and a browsable fork head its URL, labels a branch of another repository by resolve.BranchLabel, and a head that names no branch stays as written.
 func TestSitePages_branchPairLinks(t *testing.T) {
 	for _, c := range []struct{ name, head, want string }{
 		{"a branch of this repository", "#branch:feature/x", `<span class="chip chip-ref">⎇ <a href="../index.html#branch:feature/x">feature/x</a> → <a href="../index.html#branch:main">main</a></span>`},
 		{"a browsable fork head", "https://example.com/fork#branch:feature", `<span class="chip chip-ref">⎇ <a href="https://example.com/fork#branch:feature" title="https://example.com/fork#branch:feature" rel="noopener">example.com/fork:feature</a> → <a href="../index.html#branch:main">main</a></span>`},
-		{"a fork head that is no URL", "s3://fake.example.com/other-demo#branch:feature", `<span class="chip chip-ref">⎇ s3://fake.example.com/other-demo#branch:feature → <a href="../index.html#branch:main">main</a></span>`},
+		{"a nested fork head", "https://gitlab.com/group/sub/deep/app#branch:feature", `<span class="chip chip-ref">⎇ <a href="https://gitlab.com/group/sub/deep/app#branch:feature" title="https://gitlab.com/group/sub/deep/app#branch:feature" rel="noopener">gitlab.com/group/sub/deep/app:feature</a> → <a href="../index.html#branch:main">main</a></span>`},
+		{"a fork head that is no URL", "s3://fake.example.com/other-demo#branch:feature", `<span class="chip chip-ref">⎇ fake.example.com/other-demo:feature → <a href="../index.html#branch:main">main</a></span>`},
+		{"a head that names no branch", "#commit:abc123456789", `<span class="chip chip-ref">⎇ #commit:abc123456789 → <a href="../index.html#branch:main">main</a></span>`},
 		{"no head", "", `<span class="chip chip-ref">⎇ ? → <a href="../index.html#branch:main">main</a></span>`},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -882,8 +882,8 @@ func newReviewPRStackCmd() *cobra.Command {
 							icon = "● "
 						}
 					}
-					baseShort := shortenBranchRef(pr.Base)
-					headShort := shortenBranchRef(pr.Head)
+					baseShort := review.BranchLabel(pr.Base, pr.Repository)
+					headShort := review.BranchLabel(pr.Head, pr.Repository)
 					fmt.Fprintf(cmd.OutOrStdout(), "  %s#%-2d %s  %s ← %s  [%s]\n",
 						icon, entry.Position+1, pr.Subject, baseShort, headShort, pr.State)
 				}
@@ -917,7 +917,7 @@ func newReviewPRRebaseStackCmd() *cobra.Command {
 				return PrintJSON(cmd, result.Data)
 			} else {
 				for _, pr := range result.Data {
-					fmt.Fprintf(cmd.OutOrStdout(), "  Rebased: %s (%s ← %s)\n", pr.Subject, shortenBranchRef(pr.Base), shortenBranchRef(pr.Head))
+					fmt.Fprintf(cmd.OutOrStdout(), "  Rebased: %s (%s ← %s)\n", pr.Subject, review.BranchLabel(pr.Base, pr.Repository), review.BranchLabel(pr.Head, pr.Repository))
 				}
 				PrintSuccess(cmd, fmt.Sprintf("Rebased %d PR(s) in the stack", len(result.Data)))
 			}
@@ -1289,8 +1289,8 @@ func printPRLine(out io.Writer, pr review.PullRequest) {
 		stateStr = "draft"
 	}
 	dateStr := pr.Timestamp.Format("2006-01-02")
-	baseShort := shortenBranchRef(pr.Base)
-	headShort := shortenBranchRef(pr.Head)
+	baseShort := review.BranchLabel(pr.Base, pr.Repository)
+	headShort := review.BranchLabel(pr.Head, pr.Repository)
 	fmt.Fprintf(out, "%s %s  %s ← %s  [%s]  %s\n", icon, pr.Subject, baseShort, headShort, stateStr, dateStr)
 }
 
@@ -1529,13 +1529,4 @@ func readStdin(in io.Reader) string {
 		lines = append(lines, scanner.Text())
 	}
 	return strings.Join(lines, "\n")
-}
-
-// shortenBranchRef returns the branch name from a branch ref.
-func shortenBranchRef(ref string) string {
-	// Extract branch name from "#branch:name" or full URL refs
-	if idx := strings.LastIndex(ref, "#branch:"); idx >= 0 {
-		return ref[idx+len("#branch:"):]
-	}
-	return ref
 }
