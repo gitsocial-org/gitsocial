@@ -116,24 +116,45 @@ func EnsureRepository(baseDir string, repoURL protocol.RepoID, address protocol.
 }
 
 type FetchOptions struct {
-	Since string
-	Depth int
+	Since     string
+	Depth     int
+	Unshallow bool // fetch the full history of a shallow store
+}
+
+// IsShallow reports whether the store has only part of its history.
+func IsShallow(storageDir string) (bool, error) {
+	result, err := git.ExecGit(storageDir, []string{"rev-parse", "--is-shallow-repository"})
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(result.Stdout) == "true", nil
+}
+
+// historyArgs returns the flags that set the history of one fetch; git refuses --unshallow on a complete store.
+func historyArgs(storageDir string, opts *FetchOptions) []string {
+	if opts == nil {
+		return nil
+	}
+	if opts.Since != "" {
+		return []string{"--shallow-since=" + opts.Since}
+	}
+	if !opts.Unshallow {
+		return nil
+	}
+	if shallow, err := IsShallow(storageDir); err != nil || !shallow {
+		return nil
+	}
+	return []string{"--unshallow"}
 }
 
 // FetchRepository fetches the gitmsg/* branches and refs, plus the named branch, or every branch when branch is "*".
 func FetchRepository(storageDir string, branch string, opts *FetchOptions) error {
 	branchRefspec := "+refs/heads/gitmsg/*:refs/heads/gitmsg/*"
-	args := []string{"fetch", "upstream", branchRefspec}
-
-	if opts != nil {
-		if opts.Since != "" {
-			args = append(args, "--shallow-since="+opts.Since)
-		} else if opts.Depth > 0 {
-			args = append(args, fmt.Sprintf("--depth=%d", opts.Depth))
-		}
+	history := historyArgs(storageDir, opts)
+	if len(history) == 0 && opts != nil && opts.Depth > 0 {
+		history = []string{fmt.Sprintf("--depth=%d", opts.Depth)}
 	}
-
-	args = append(args, "--no-tags")
+	args := append(append([]string{"fetch", "upstream", branchRefspec}, history...), "--no-tags")
 
 	_, err := git.ExecGit(storageDir, args)
 	if err != nil {
@@ -154,10 +175,7 @@ func FetchRepository(storageDir string, branch string, opts *FetchOptions) error
 
 	if branch == "*" {
 		// Follow all branches: fetch all refs/heads/*
-		allArgs := []string{"fetch", "upstream", "+refs/heads/*:refs/heads/*", "--no-tags"}
-		if opts != nil && opts.Since != "" {
-			allArgs = append(allArgs, "--shallow-since="+opts.Since)
-		}
+		allArgs := append([]string{"fetch", "upstream", "+refs/heads/*:refs/heads/*", "--no-tags"}, historyArgs(storageDir, opts)...)
 		if _, fetchErr := git.ExecGit(storageDir, allArgs); fetchErr != nil {
 			slog.Debug("fetch all branches", "error", fetchErr, "dir", storageDir)
 		}
@@ -165,10 +183,7 @@ func FetchRepository(storageDir string, branch string, opts *FetchOptions) error
 		// GITSOCIAL.md 2: the entry names the branch, and no reader opens a remote's config to find one.
 		if branch != "" && !strings.HasPrefix(branch, "gitmsg/") {
 			defaultRefspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, branch)
-			defaultArgs := []string{"fetch", "upstream", defaultRefspec, "--no-tags"}
-			if opts != nil && opts.Since != "" {
-				defaultArgs = append(defaultArgs, "--shallow-since="+opts.Since)
-			}
+			defaultArgs := append([]string{"fetch", "upstream", defaultRefspec, "--no-tags"}, historyArgs(storageDir, opts)...)
 			if _, fetchErr := git.ExecGit(storageDir, defaultArgs); fetchErr != nil {
 				slog.Debug("fetch default branch", "error", fetchErr, "branch", branch)
 			}

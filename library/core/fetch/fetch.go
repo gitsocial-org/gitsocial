@@ -248,19 +248,31 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	// per-commit branch tracking so each commit lands under its actual refname.
 	var count int
 	if isFollowed {
-		if !meta.HasCommits {
+		shallow, shallowErr := storage.IsShallow(storageDir)
+		if shallowErr != nil {
+			return 0, fmt.Errorf("read shallow state: %w", shallowErr)
+		}
+		switch {
+		case !meta.HasCommits:
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
 				return 0, fmt.Errorf("fetch full: %w", err)
 			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, processors)
-		} else {
-			since := sinceWithOverlap(meta.NewestCommitTime)
-			// A full timestamp for --shallow-since too: a bare date leaves out what landed earlier today.
-			fetchOpts := &storage.FetchOptions{Since: since.Format(time.RFC3339)}
-			if err := storage.FetchRepository(storageDir, branch, fetchOpts); err != nil {
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, true, processors)
+		case shallow:
+			// A followed repository has its full history, so a shallow store is fetched in full again.
+			if err := storage.FetchRepository(storageDir, branch, &storage.FetchOptions{Unshallow: true}); err != nil {
+				log.Debug("unshallow fetch failed, continuing with cached data", "url", repoURL, "error", err)
+			}
+			if shallow, err = storage.IsShallow(storageDir); err != nil {
+				return 0, fmt.Errorf("read shallow state: %w", err)
+			}
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, !shallow, processors)
+		default:
+			// A plain fetch of a complete store brings only the new objects, and the store stays complete.
+			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
 				log.Debug("incremental fetch failed, continuing with cached data", "url", repoURL, "error", err)
 			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, since, processors)
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, sinceWithOverlap(meta.NewestCommitTime), true, processors)
 		}
 	} else {
 		fetchOpts := &storage.FetchOptions{Since: defaultSince}
@@ -287,8 +299,8 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 	return &start
 }
 
-// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set; a range with no commit starts at the date of the command.
-func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, processors []CommitProcessor) (int, error) {
+// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and marks stale only from a complete store; a range with no commit starts at the date of the command.
+func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, complete bool, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
 		return 0, fmt.Errorf("get commits: %w", err)
@@ -297,7 +309,10 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 	if err != nil {
 		return 0, err
 	}
-	if liveHashes, err := git.GetAllCommitHashes(storageDir); err != nil {
+	// A commit that a shallow store does not hold is not known to be gone.
+	if !complete {
+		log.Debug("skip stale mark of a shallow store", "repo", repoURL)
+	} else if liveHashes, err := git.GetAllCommitHashes(storageDir); err != nil {
 		log.Warn("list live commits", "error", err, "repo", repoURL)
 	} else if staled, err := cache.MarkCommitsStaleByRepo(repoURL, liveHashes); err != nil {
 		log.Warn("mark stale commits", "error", err, "repo", repoURL)

@@ -15,7 +15,7 @@ type RepositoryFetchMeta struct {
 	NewestCommitTime time.Time
 }
 
-// GetRepositoryFetchMeta returns commit statistics for a repository.
+// GetRepositoryFetchMeta returns the statistics of the commits that a fetch brought to a repository; a virtual row does not count.
 func GetRepositoryFetchMeta(url protocol.RepoID) (*RepositoryFetchMeta, error) {
 	db := dbPtr.Load()
 	if db == nil {
@@ -25,7 +25,7 @@ func GetRepositoryFetchMeta(url protocol.RepoID) (*RepositoryFetchMeta, error) {
 
 	row := db.QueryRow(`
 		SELECT COUNT(*), MIN(timestamp), MAX(timestamp)
-		FROM core_commits WHERE repo_url = ?`, url)
+		FROM core_commits WHERE repo_url = ? AND is_virtual = 0`, url)
 
 	var minTS, maxTS sql.NullString
 	if err := row.Scan(&meta.CommitCount, &minTS, &maxTS); err != nil {
@@ -73,16 +73,17 @@ type Repository struct {
 	LastFetch   sql.NullString
 }
 
-// InsertRepository stores or updates repository metadata.
+// InsertRepository stores or updates repository metadata; an update with no last fetch time keeps the stored one.
 func InsertRepository(repo Repository) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen
 	}
 	_, err := db.Exec(`
-		INSERT OR REPLACE INTO core_repositories
+		INSERT INTO core_repositories
 		(url, branch, storage_path, last_fetch)
-		VALUES (?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(url) DO UPDATE SET branch = excluded.branch, storage_path = excluded.storage_path, last_fetch = COALESCE(excluded.last_fetch, last_fetch)`,
 		repo.URL,
 		repo.Branch,
 		repo.StoragePath,

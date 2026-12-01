@@ -504,6 +504,17 @@ Fork refs sit outside `refs/gitmsg/`, keyed by `fetch.URLHash` of the fork ident
 
 All-branch following stores each commit under its real refname. Deduplication and stale marking of a followed repository work per repository through `FilterUnfetchedCommitsByRepo` and `MarkCommitsStaleByRepo`.
 
+| Rule | Test |
+|---|---|
+| A fetch of a followed repository keeps a complete store complete, and a second fetch marks no older commit stale | `TestFetchRepository_secondFetchKeepsTheHistory` |
+| The first fetch after the follow brings the full history; a virtual row is not a fetched row | `TestFetchRepository_followAfterAVirtualRow` |
+| A followed repository with a shallow store gets its full history again, and its stale rows become live | `TestFetchRepository_repairsAShallowStore`, `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
+| The window fetch of a repository that is not followed makes a shallow store and marks no row stale | `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
+| A failed fetch keeps the last fetch time of the repository | `TestFetchRepository_failedFetchKeepsTheLastFetchTime` |
+| A commit that a force push removes is stale; the stale mark does not read a shallow store | `TestFetchRepository_forcePushStalesTheDroppedCommit`, `TestFetchRepository_repairsAShallowStore` |
+
+Known limits: the incremental fetch reads the commits after the newest cached commit less one minute, so a new commit with an older author time is not read; a window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.
+
 ### Workspace home branch
 
 The workspace sync stores each commit under one branch, its home, and the home is a function of the current refs. A cache built from empty has the same live rows as a cache that followed each change. `core/fetch/home.go` computes the home, and `SyncWorkspaceOrigin` and each `SyncWorkspace*` function ingest through it, with the workspace sync function of each extension and the mention and trailer processors.
