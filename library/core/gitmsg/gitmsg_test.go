@@ -3,6 +3,7 @@ package gitmsg
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -329,6 +330,29 @@ func TestSetExtConfigValue_boolean(t *testing.T) {
 		if got, ok := GetExtConfigValue(dir, "review", "require-review"); !ok || got != tt.value {
 			t.Errorf("after set %q, GetExtConfigValue() = %q, %v, want %q, true", tt.value, got, ok, tt.value)
 		}
+	}
+}
+
+// TestSetExtConfigValue_refusesObject: a set of a key whose stored value is an object or a list is refused, the error names the command of the site keys, and the config is equal after.
+func TestSetExtConfigValue_refusesObject(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	stored := map[string]interface{}{"site": map[string]interface{}{"title": "A title"}, "boards": []interface{}{"one"}}
+	if err := WriteExtConfig(dir, "core", stored); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := git.ReadRef(dir, extConfigRef("core"))
+	for _, tt := range []struct{ key, value, want string }{{"site", "x", "gitsocial config site set"}, {"site", "true", "gitsocial config site set"}, {"boards", "x", "boards"}} {
+		if err := SetExtConfigValue(dir, "core", tt.key, tt.value); err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("SetExtConfigValue(%s, %s) error = %v, want a refusal that names %q", tt.key, tt.value, err, tt.want)
+		}
+	}
+	InvalidateExtConfig(dir, "core")
+	config, _ := ReadExtConfig(dir, "core")
+	site, isObject := config["site"].(map[string]interface{})
+	boards, isList := config["boards"].([]interface{})
+	if after, _ := git.ReadRef(dir, extConfigRef("core")); after != before || !isObject || !isList || fmt.Sprint(site) != "map[title:A title]" || fmt.Sprint(boards) != "[one]" {
+		t.Errorf("config after the refused sets = %v, want it equal", config)
 	}
 }
 

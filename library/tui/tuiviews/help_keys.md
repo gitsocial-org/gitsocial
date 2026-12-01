@@ -935,7 +935,6 @@
 |-----|--------|
 | `e` | Edit |
 | `a` | Add |
-| `D` | Delete key |
 | `j` | Down |
 | `k` | Up |
 | `home` | First |

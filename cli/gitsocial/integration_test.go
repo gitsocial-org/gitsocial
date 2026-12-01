@@ -490,3 +490,18 @@ func TestSocialFollowers_ofTheWorkspace(t *testing.T) {
 		t.Errorf("social followers:\n%s\nwant the follower %s", out, follower)
 	}
 }
+
+// TestConfigSet_refusesTheSiteObject: config set of the site key is refused with the command of the site keys, and the site object is equal after.
+func TestConfigSet_refusesTheSiteObject(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "title", "A title")
+	before := mustRunCLI(t, dir, cacheDir, "--json", "config", "site", "list")
+	_, stderr, code := runInProcess(t, dir, cacheDir, "config", "set", "site", "x")
+	if code == 0 || !strings.Contains(stderr, "gitsocial config site set") {
+		t.Errorf("config set site x: exit %d, stderr %q, want a refusal that names gitsocial config site set", code, stderr)
+	}
+	if after := mustRunCLI(t, dir, cacheDir, "--json", "config", "site", "list"); after != before || !strings.Contains(after, "A title") {
+		t.Errorf("site after the refused set = %s, want %s", after, before)
+	}
+}

@@ -48,7 +48,6 @@ func (v *ConfigView) Bindings() []tuicore.Binding {
 	return []tuicore.Binding{
 		{Key: "e", Label: "edit", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
 		{Key: "a", Label: "add", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
-		{Key: "D", Label: "delete key", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
 		{Key: "j", Label: "down", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
 		{Key: "k", Label: "up", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
 		{Key: "home", Label: "first", Contexts: []tuicore.Context{tuicore.Config}, Handler: noop},
@@ -107,21 +106,24 @@ var keysHiddenByDedicatedViews = map[string]map[string]bool{
 	"core": {"forks": true},
 }
 
+// editableConfigKeys returns the config keys of an extension that the view edits as text: no key of a dedicated view and no object or list.
+func editableConfigKeys(workdir, ext string) []gitmsg.ConfigKeyValue {
+	config, _ := gitmsg.ReadExtConfig(workdir, ext)
+	hidden := keysHiddenByDedicatedViews[ext]
+	var keys []gitmsg.ConfigKeyValue
+	for _, kv := range gitmsg.ListExtConfig(workdir, ext) {
+		if !hidden[kv.Key] && !gitmsg.IsStructuredConfigValue(config[kv.Key]) {
+			keys = append(keys, kv)
+		}
+	}
+	return keys
+}
+
 // loadConfig loads extension configuration from git config.
 func (v *ConfigView) loadConfig(workdir string) tea.Cmd {
 	ext := v.extension
 	return func() tea.Msg {
-		keys := gitmsg.ListExtConfig(workdir, ext)
-		if hidden := keysHiddenByDedicatedViews[ext]; len(hidden) > 0 {
-			filtered := keys[:0]
-			for _, kv := range keys {
-				if !hidden[kv.Key] {
-					filtered = append(filtered, kv)
-				}
-			}
-			keys = filtered
-		}
-		return ConfigViewLoadedMsg{Extension: ext, Keys: keys}
+		return ConfigViewLoadedMsg{Extension: ext, Keys: editableConfigKeys(workdir, ext)}
 	}
 }
 
@@ -282,7 +284,7 @@ func (v *ConfigView) submitAdd(workdir string) tea.Cmd {
 		v.err = err.Error()
 		return nil
 	}
-	v.keys = gitmsg.ListExtConfig(workdir, v.extension)
+	v.keys = editableConfigKeys(workdir, v.extension)
 	v.err = ""
 	return nil
 }
@@ -303,7 +305,7 @@ func (v *ConfigView) handleEditModeKey(msg tea.KeyPressMsg, workdir string) tea.
 				v.err = err.Error()
 				return nil
 			}
-			v.keys = gitmsg.ListExtConfig(workdir, v.extension)
+			v.keys = editableConfigKeys(workdir, v.extension)
 			v.editMode = false
 			v.input.Blur()
 			v.err = ""

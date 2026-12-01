@@ -123,6 +123,8 @@ gitsocial config site set <key> <value>          # see STATIC-SITE.md
 gitsocial config credentials set <host>          # see S3.md
 ```
 
+`set` refuses a key that holds an object or a list, such as `site`: set the site keys with `config site set`.
+
 ### gitsocial settings
 
 User settings, stored in the personal bare repository and synced between machines with `gitsocial personal sync`. Keys are in [SETTINGS.md](SETTINGS.md).
