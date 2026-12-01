@@ -303,6 +303,23 @@ func TestCLI_noTokenOfTheOrigin(t *testing.T) {
 	})
 }
 
+// TestCLI_noTokenOfThePersonalRemote: personal init and personal status, plain and with --json, name the remote of the personal repo with no token.
+func TestCLI_noTokenOfThePersonalRemote(t *testing.T) {
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	const remote = "https://user:tok@example.invalid/me/personal.git"
+	for _, args := range [][]string{
+		{"personal", "init", "--remote", remote}, {"--json", "personal", "init", "--remote", remote},
+		{"personal", "status"}, {"--json", "personal", "status"},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+		if code != 0 || strings.Contains(stdout+stderr, "tok@") || !strings.Contains(stdout, "example.invalid/me/personal.git") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want the remote with no token", args, code, stdout, stderr)
+		}
+	}
+}
+
 // TestWorkspaceSync_identityRuleChange: over a cache whose workspace rows the code before the user information rule keyed by an identity with the token, the first command that syncs builds the rows under the new identity, the timeline and the issue list show each item one time, and the read state of a notification holds.
 func TestWorkspaceSync_identityRuleChange(t *testing.T) {
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/personal")

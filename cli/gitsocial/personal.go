@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 )
@@ -52,7 +53,7 @@ func newPersonalInitCmd() *cobra.Command {
 			}
 			cfg := GetConfig(cmd)
 			if cfg != nil && cfg.JSONOutput {
-				return PrintJSON(cmd, map[string]string{"path": path, "remote": remote})
+				return PrintJSON(cmd, map[string]string{"path": path, "remote": protocol.WithoutUserInformation(remote)})
 			}
 			PrintSuccess(cmd, fmt.Sprintf("personal repo at %s", path))
 			if remote != "" {
@@ -162,7 +163,7 @@ func newPersonalStatusCmd() *cobra.Command {
 			remote := ""
 			if exists {
 				if out, err := git.ExecGit(path, []string{"config", "--get", "remote.origin.url"}); err == nil {
-					remote = trimNewline(out.Stdout)
+					remote = protocol.WithoutUserInformation(trimNewline(out.Stdout))
 				}
 			}
 			cfg := GetConfig(cmd)
