@@ -38,6 +38,7 @@ gitsocial memo list | show <ref>
 ```
 
 - The default tier is the session.
+- `edit` and `retract` write to the repository of the memo: a session memo is changed in its own session, from any session, and no new session is created.
 - `promote` writes a copy of the memo to the tier that `--to` names, as a new commit with no reference to the source. The source stays until you retract it or `gc` deletes its session.
 - Project memos travel with `gitsocial push` and `gitsocial fetch`.
 

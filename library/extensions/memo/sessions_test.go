@@ -225,3 +225,41 @@ func TestGCSessionsOlderThan_cutoffOfTheValue(t *testing.T) {
 		t.Errorf("GCSessionsOlderThan a day after the last use = %+v, want no session deleted", res)
 	}
 }
+
+// TestEditMemo_sessionOfAnotherSession: an edit and a retract of a session memo from another session, and with no session ID, write to the session of the memo and make no session repository.
+func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	ws := gitmsg.ReadWorkspace(initTestRepo(t))
+	t.Setenv("MEMO_SESSION_ID", "s1")
+	created := CreateMemo(ws, "A session memo", "", CreateMemoOptions{})
+	if !created.Success {
+		t.Fatalf("CreateMemo: %s", created.Error.Message)
+	}
+	dir, err := SessionDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MEMO_SESSION_ID", "s2")
+	if res := InitSession(ws, "s2"); !res.Success {
+		t.Fatalf("InitSession: %s", res.Error.Message)
+	}
+	entries, _ := os.ReadDir(dir)
+	subject := "An edited session memo"
+	if res := EditMemo(ws, created.Data.ID, EditMemoOptions{Subject: &subject}); !res.Success || res.Data.Subject != subject {
+		t.Errorf("EditMemo from session s2 = %+v, want the edited subject", res)
+	}
+	if got := GetSingleMemo(ws, created.Data.ID, nil); !got.Success || got.Data.Subject != subject {
+		t.Errorf("the memo after the edit = %+v, want the subject %q", got, subject)
+	}
+	os.Unsetenv("MEMO_SESSION_ID")
+	if res := RetractMemo(ws, created.Data.ID); !res.Success {
+		t.Fatalf("RetractMemo with no session ID: %s", res.Error.Message)
+	}
+	if got := GetSingleMemo(ws, created.Data.ID, nil); got.Success && !got.Data.IsRetracted {
+		t.Errorf("the memo after the retract = %+v, want it retracted", got)
+	}
+	if after, _ := os.ReadDir(dir); len(after) != len(entries) {
+		t.Errorf("session repositories after the edit and the retract = %d, want %d", len(after), len(entries))
+	}
+}

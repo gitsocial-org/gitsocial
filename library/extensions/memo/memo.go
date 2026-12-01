@@ -82,7 +82,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[Memo]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoDir, repoURL, _, err := ResolveTierTarget(ws, sourceTier)
+	repoDir, repoURL, err := memoRepository(ws, sourceTier, existing.RepoURL)
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
@@ -148,7 +148,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 	if sourceTier == TierExternal || sourceTier == TierInherited {
 		return result.Err[bool]("READONLY_TIER", string(sourceTier)+"-tier memos are read-only")
 	}
-	repoDir, repoURL, _, err := ResolveTierTarget(ws, sourceTier)
+	repoDir, repoURL, err := memoRepository(ws, sourceTier, existing.RepoURL)
 	if err != nil {
 		return result.Err[bool]("TIER_INIT_FAILED", err.Error())
 	}
@@ -178,6 +178,19 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
+}
+
+// memoRepository returns the repository path and the cache identity that an edit of a memo writes to: the session repository of the memo itself for the session tier, else the repository of the tier.
+func memoRepository(ws gitmsg.Workspace, tier Tier, repoURL protocol.RepoID) (string, protocol.RepoID, error) {
+	if tier == TierSession {
+		path := PathFromLocalURL(string(repoURL))
+		if !git.BareRepoExists(path) {
+			return "", "", fmt.Errorf("session repository not found: %s", path)
+		}
+		return path, repoURL, nil
+	}
+	repoDir, tierURL, _, err := ResolveTierTarget(ws, tier)
+	return repoDir, tierURL, err
 }
 
 // buildMemoContent assembles a memo commit body and GitMsg trailer.
