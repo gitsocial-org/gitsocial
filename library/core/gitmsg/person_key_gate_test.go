@@ -100,7 +100,7 @@ func wrapsPerson(f gateFile, expr ast.Expr) bool {
 	return slices.ContainsFunc(call.Args, isPersonOperand)
 }
 
-// personLocals returns the name of each local of a function that is assigned from a person identifier or selector.
+// personLocals returns the name of each local of a function that is assigned from a person identifier or selector, or that ranges over one.
 func personLocals(node ast.Node) map[string]bool {
 	out := map[string]bool{}
 	ast.Inspect(node, func(n ast.Node) bool {
@@ -110,6 +110,11 @@ func personLocals(node ast.Node) map[string]bool {
 				if _, call := a.Rhs[i].(*ast.CallExpr); ok && !call && isPersonOperand(a.Rhs[i]) {
 					out[id.Name] = true
 				}
+			}
+		}
+		if r, ok := n.(*ast.RangeStmt); ok && r.Value != nil && isPersonOperand(r.X) {
+			if id, ok := r.Value.(*ast.Ident); ok {
+				out[id.Name] = true
 			}
 		}
 		return true

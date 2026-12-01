@@ -130,7 +130,7 @@ func moduleRoot(t *testing.T) string {
 	}
 }
 
-// parseGateFiles parses each non-test Go file under the directories of root.
+// parseGateFiles parses each non-test Go file under the directories of root, outside testdata and each directory that the go tool skips (a name that starts with . or _).
 func parseGateFiles(t *testing.T, root string, dirs ...string) []gateFile {
 	t.Helper()
 	var out []gateFile
@@ -139,7 +139,7 @@ func parseGateFiles(t *testing.T, root string, dirs ...string) []gateFile {
 			if err != nil {
 				return err
 			}
-			if d.IsDir() && d.Name() == "testdata" {
+			if d.IsDir() && (d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".") || strings.HasPrefix(d.Name(), "_")) {
 				return filepath.SkipDir
 			}
 			if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
