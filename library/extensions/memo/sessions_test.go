@@ -232,6 +232,7 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 	freshHome(t)
 	ws := gitmsg.ReadWorkspace(initTestRepo(t))
 	t.Setenv("MEMO_SESSION_ID", "s1")
+	t.Setenv("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
 	created := CreateMemo(ws, "A session memo", "", CreateMemoOptions{})
 	if !created.Success {
 		t.Fatalf("CreateMemo: %s", created.Error.Message)
@@ -246,6 +247,7 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(dir)
 	subject := "An edited session memo"
+	t.Setenv("GIT_AUTHOR_DATE", "2026-01-01T00:00:01Z")
 	if res := EditMemo(ws, created.Data.ID, EditMemoOptions{Subject: &subject}); !res.Success || res.Data.Subject != subject {
 		t.Errorf("EditMemo from session s2 = %+v, want the edited subject", res)
 	}
@@ -253,6 +255,7 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 		t.Errorf("the memo after the edit = %+v, want the subject %q", got, subject)
 	}
 	os.Unsetenv("MEMO_SESSION_ID")
+	t.Setenv("GIT_AUTHOR_DATE", "2026-01-01T00:00:02Z")
 	if res := RetractMemo(ws, created.Data.ID); !res.Success {
 		t.Fatalf("RetractMemo with no session ID: %s", res.Error.Message)
 	}
