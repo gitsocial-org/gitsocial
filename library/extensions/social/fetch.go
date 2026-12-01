@@ -38,14 +38,12 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts *FetchOptions) (gitmsg.Wor
 		return ws, failureWithDetails[fetch.Stats](result.Error.Code, result.Error.Message, result.Error.Details)
 	}
 
+	syncListsToCache(ws, result.Data)
 	var repos []fetch.RepoInfo
 	for _, list := range result.Data {
 		if opts.ListID != "" && list.ID != opts.ListID {
 			continue
 		}
-
-		syncListToCache(ws, list)
-
 		for _, repoRef := range list.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
 			if id.Repository == "" {
@@ -169,29 +167,19 @@ func parseSocialRefField(fieldValue string, repoURL protocol.RepoID, branch stri
 	return protocol.ResolvedRef{RepoURL: parsed.Repository, Hash: parsed.Value, Branch: cmp.Or(parsed.Branch, branch)}
 }
 
-// syncListToCache persists a list and its repositories to the cache database, keyed by the common git directory.
-func syncListToCache(ws gitmsg.Workspace, list List) {
-	repos := make([]cache.ListRepository, 0, len(list.Repositories))
-	for _, repoRef := range list.Repositories {
-		id := protocol.ParseRepositoryID(repoRef)
-		repos = append(repos, cache.ListRepository{
-			ListID:  list.ID,
-			RepoURL: id.Repository,
-			Branch:  id.Branch,
-			AddedAt: ws.Now,
-		})
+// syncListsToCache stores the lists of the refs as all the lists of the workspace in the cache, keyed by the common git directory, so a deleted list leaves the cache.
+func syncListsToCache(ws gitmsg.Workspace, lists []List) {
+	cached := make([]cache.CachedList, 0, len(lists))
+	for _, list := range lists {
+		repos := make([]cache.ListRepository, 0, len(list.Repositories))
+		for _, repoRef := range list.Repositories {
+			id := protocol.ParseRepositoryID(repoRef)
+			repos = append(repos, cache.ListRepository{ListID: list.ID, RepoURL: id.Repository, Branch: id.Branch, AddedAt: ws.Now})
+		}
+		cached = append(cached, cache.CachedList{ID: list.ID, Name: list.Name, Version: list.Version, CreatedAt: ws.Now, UpdatedAt: ws.Now, Repositories: repos})
 	}
-
-	if err := cache.InsertList(cache.CachedList{
-		ID:           list.ID,
-		Name:         list.Name,
-		Version:      list.Version,
-		CreatedAt:    ws.Now,
-		UpdatedAt:    ws.Now,
-		GitDir:       ws.CommonDir,
-		Repositories: repos,
-	}); err != nil {
-		log.Warn("insert list to cache failed", "list", list.ID, "error", err)
+	if err := cache.ReplaceLists(ws.CommonDir, cached); err != nil {
+		log.Warn("store the lists in the cache", "error", err)
 	}
 }
 

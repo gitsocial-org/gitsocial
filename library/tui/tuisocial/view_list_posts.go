@@ -110,30 +110,31 @@ func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadListPosts(listID)
 }
 
-// loadListPosts fetches posts for a local list. The total count is loaded
-// asynchronously so the page render isn't blocked on COUNT(*).
+// loadListPosts fetches the page of a local list and, in its own command so the render does not wait for it, the total count, with one workspace value for both.
 func (v *listPostsView) loadListPosts(listID string) tea.Cmd {
 	workdir := v.workdir
 	limit := v.pag.Limit()
-	pageCmd := func() tea.Msg {
-		var list *social.List
+	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		listResult := social.GetList(ws, listID)
-		if listResult.Success {
-			list = listResult.Data
+		pageCmd := func() tea.Msg {
+			var list *social.List
+			listResult := social.GetList(ws, listID)
+			if listResult.Success {
+				list = listResult.Data
+			}
+			result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
+			if !result.Success {
+				return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
+			}
+			posts, hasMore := tuicore.TrimPage(result.Data, limit)
+			MarkUnpushedHeads(ws, posts)
+			return listPostsLoadedMsg{Workspace: ws, ListID: listID, List: list, Posts: posts, HasMore: hasMore}
 		}
-		result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
-		if !result.Success {
-			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
+		countCmd := func() tea.Msg {
+			return listPostsCountLoadedMsg{ListID: listID, Total: social.CountListPosts(ws, listID)}
 		}
-		posts, hasMore := tuicore.TrimPage(result.Data, limit)
-		MarkUnpushedHeads(ws, posts)
-		return listPostsLoadedMsg{Workspace: ws, ListID: listID, List: list, Posts: posts, HasMore: hasMore}
+		return tea.BatchMsg{pageCmd, countCmd}
 	}
-	countCmd := func() tea.Msg {
-		return listPostsCountLoadedMsg{ListID: listID, Total: social.CountListPosts(gitmsg.ReadWorkspace(workdir), listID)}
-	}
-	return tea.Batch(pageCmd, countCmd)
 }
 
 // loadMoreListPosts fetches the next page of list posts.

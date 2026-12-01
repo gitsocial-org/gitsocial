@@ -205,8 +205,7 @@ CREATE TABLE IF NOT EXISTS core_list_repositories (
     repo_url TEXT NOT NULL,
     branch TEXT NOT NULL CHECK (branch <> ''),
     added_at TEXT,
-    PRIMARY KEY (git_dir, list_id, repo_url),
-    FOREIGN KEY (git_dir, list_id) REFERENCES core_lists(git_dir, id) ON DELETE CASCADE
+    PRIMARY KEY (git_dir, list_id, repo_url)
 );
 CREATE INDEX IF NOT EXISTS idx_core_list_repos_url ON core_list_repositories(repo_url);
 

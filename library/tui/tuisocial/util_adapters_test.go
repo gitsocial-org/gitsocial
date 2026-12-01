@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -320,5 +321,29 @@ func TestListPosts_loadMarksTheUnpushedHead(t *testing.T) {
 func TestPostToCard_meByKey(t *testing.T) {
 	if !PostToCardWithOptions(social.Post{Author: resolve.Author{Email: "Bob@Example.com"}}, nil, PostToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
 		t.Error("post card has no me mark")
+	}
+}
+
+// TestListPosts_loadReadsTheWorkspaceOnce: the page and the count of one load of a list use one workspace value.
+func TestListPosts_loadReadsTheWorkspaceOnce(t *testing.T) {
+	root := t.TempDir()
+	seedFollowedPullRequest(t, root)
+	reads := 0
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if workdir == root && slices.Contains(args, "--git-common-dir") {
+			reads++
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	defer restore()
+	batch, ok := newListPostsView(root).loadListPosts("following")().(tea.BatchMsg)
+	if !ok {
+		t.Fatalf("loadListPosts() gives %T, want a batch", batch)
+	}
+	for _, cmd := range batch {
+		cmd()
+	}
+	if reads != 1 {
+		t.Errorf("workspace reads of one load = %d, want 1", reads)
 	}
 }

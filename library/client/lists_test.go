@@ -437,3 +437,94 @@ func TestLists_bareRepositoryEachSpelling(t *testing.T) {
 		t.Errorf("cached lists after a sync of each spelling = %d, want 1: one key for each spelling", keys)
 	}
 }
+
+// TestLists_deletedListLeavesTheCache: after a list is deleted or a member removed in the refs, the next sync of the lists removes its rows, and no reader shows its members.
+func TestLists_deletedListLeavesTheCache(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	ws, _ := twoClones(t)
+	const member, other = "https://example.test/o/team", "https://example.test/o/other"
+	rel := seedTeamList(t, ws, member)
+	if r := social.CreateList(ws, "keep", "keep"); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	if r, _ := social.AddRepositoryToList(ws, "keep", other, "main", false); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
+	if got := cachedLists(t, ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(map[string][]string{"keep": {other}, "team": {member}}) {
+		t.Fatalf("cached lists before the delete = %v", got)
+	}
+	if r := social.DeleteList(ws, "team"); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	if r := social.RemoveRepositoryFromList(ws, "keep", other); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
+	if got := cachedLists(t, ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(map[string][]string{"keep": {}}) {
+		t.Errorf("cached lists after the sync = %v, want the list keep with no member", got)
+	}
+	if got := postRepos(t, ws, "list:team"); len(got) != 0 {
+		t.Errorf("posts of the deleted list = %v, want none", got)
+	}
+	if got := postRepos(t, ws, "timeline"); len(got) != 0 {
+		t.Errorf("timeline after the delete = %v, want none", got)
+	}
+	if got := notificationKeys(t, ws, "new-release"); slices.Contains(got, rel.Hash) {
+		t.Errorf("new-release after the delete = %v, want no release of the deleted list", got)
+	}
+	rows, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		return n, db.QueryRow(`SELECT COUNT(*) FROM core_list_repositories`).Scan(&n)
+	})
+	if err != nil || rows != 0 {
+		t.Errorf("member rows after the sync = %d, %v, want 0", rows, err)
+	}
+}
+
+// TestListReaders_listNameOfTwoKeys: the list: filter of the search finds a list by its name among the lists of the workspace only, when another workspace has a list of the same name.
+func TestListReaders_listNameOfTwoKeys(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	wsA, wsB := twoClones(t)
+	const repoA, repoB = "https://example.test/o/name-a", "https://example.test/o/name-b"
+	for _, l := range []struct {
+		gitDir, id string
+		repo       protocol.RepoID
+	}{{wsA.CommonDir, "a-team", repoA}, {wsB.CommonDir, "b-team", repoB}} {
+		if err := cache.InsertList(cache.CachedList{ID: l.id, Name: "Team", Version: "0.1.0", GitDir: l.gitDir,
+			Repositories: []cache.ListRepository{{ListID: l.id, RepoURL: l.repo, Branch: "main"}}}); err != nil {
+			t.Fatal(err)
+		}
+		seedListPost(t, protocol.CommitKey{RepoURL: l.repo, Hash: l.id[:1] + "10000000000"}, "x@example.test", nil)
+	}
+	res, err := search.Search(wsA, search.Params{Query: "list:Team"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := make([]string, 0, len(res.Results))
+	for _, r := range res.Results {
+		found = append(found, string(r.RepoURL))
+	}
+	if got := sortedSet(found); !slices.Equal(got, []string{repoA}) {
+		t.Errorf("search list:Team in workspace A = %v, want %v", got, []string{repoA})
+	}
+}
+
+// TestAddRepositoryToList_cacheKeyOfTheWorkspace: a member that a linked worktree adds is in the cached list of the common git directory at once, with no sync.
+func TestAddRepositoryToList_cacheKeyOfTheWorkspace(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	mainTree, _ := twoClones(t)
+	linked := filepath.Join(t.TempDir(), "linked")
+	mustGitIn(t, mainTree.Dir, "worktree", "add", "-q", "-b", "wt", linked)
+	if r := social.CreateList(mainTree, "team", "team"); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	social.SyncWorkspaceBatch(mainTree, nil, mainTree.RepoURL, "main")
+	const member = "https://example.test/o/added"
+	if r, _ := social.AddRepositoryToList(gitmsg.ReadWorkspace(linked), "team", member, "main", false); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	if got := cachedLists(t, mainTree.CommonDir); !slices.Equal(got["team"], []string{member}) {
+		t.Errorf("cached members of team after the add in the linked worktree = %v, want %v", got["team"], []string{member})
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -374,4 +375,63 @@ func skipDir(err error) error {
 		return err
 	}
 	return filepath.SkipDir
+}
+
+// TestListWriters_onlyTheirKey: two git directories with one list ID and one member keep their rows when the other inserts its list, adds a member or removes one.
+func TestListWriters_onlyTheirKey(t *testing.T) {
+	setupTestDB(t)
+	const a, b, r1, r2 = "/a/.git", "/b/.git", "https://example.test/o/r1", "https://example.test/o/r2"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for _, dir := range []string{a, b} {
+		if err := InsertList(CachedList{ID: "team", Name: "team", Version: "0.1.0", GitDir: dir, CreatedAt: at, UpdatedAt: at,
+			Repositories: []ListRepository{{ListID: "team", RepoURL: r1, Branch: "main", AddedAt: at}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	members := func(dir string) (string, time.Time) {
+		t.Helper()
+		lists, err := GetLists(dir)
+		if err != nil || len(lists) != 1 {
+			t.Fatalf("GetLists(%s) = %v, %v, want one list", dir, lists, err)
+		}
+		out := make([]string, 0, len(lists[0].Repositories))
+		for _, r := range lists[0].Repositories {
+			out = append(out, string(r.RepoURL))
+		}
+		slices.Sort(out)
+		return strings.Join(out, " "), lists[0].UpdatedAt
+	}
+	if got, _ := members(a); got != r1 {
+		t.Errorf("members of %s after the insert of %s = %q, want %q", a, b, got, r1)
+	}
+	if err := AddRepositoryToList(a, "team", r2, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got, updated := members(b); got != r1 || !updated.Equal(at) {
+		t.Errorf("list of %s after an add in %s = %q at %v, want %q at %v", b, a, got, updated, r1, at)
+	}
+	if err := RemoveRepositoryFromList(a, "team", r1); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := members(b); got != r1 {
+		t.Errorf("members of %s after a remove in %s = %q, want %q", b, a, got, r1)
+	}
+	if got, _ := members(a); got != r2 {
+		t.Errorf("members of %s after its add and remove = %q, want %q", a, got, r2)
+	}
+}
+
+// TestWorkspaceListRepositories_joinsByTheKey: a member row of a git directory counts only when that git directory has its list, not when another one has a list of the same ID.
+func TestWorkspaceListRepositories_joinsByTheKey(t *testing.T) {
+	setupTestDB(t)
+	const a, b, repo = "/a/.git", "/b/.git", "https://example.test/o/orphan"
+	if err := InsertList(CachedList{ID: "team", Name: "team", Version: "0.1.0", GitDir: b}); err != nil {
+		t.Fatal(err)
+	}
+	if err := AddRepositoryToList(a, "team", repo, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if IsRepositoryInAnyList(repo, a) {
+		t.Errorf("a member of %s with no list there is followed, want it not followed: the list of %s has the same ID", a, b)
+	}
 }

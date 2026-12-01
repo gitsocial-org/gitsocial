@@ -179,6 +179,7 @@ A function below a command works on one value, `gitmsg.Workspace`: the directory
 | Only `ReadWorkspace` reads the identity, the forks and the user, and only a command calls it | `TestLibrary_oneWorkspacePerCommand`, with an empty list |
 | One `notifications` call reads the user email and the forks one time, with the providers of each extension | `TestGetAll_opensNoWorkspace` |
 | In the TUI, a fork that is registered after the start is in the next load of the pull request list | `TestPRsLoad_seesANewFork` |
+| In the TUI, one load of the posts of a list reads the value one time for its page and its count | `TestListPosts_loadReadsTheWorkspaceOnce` |
 | A change of the origin is in the next command of the same process | `TestReadWorkspace_readsTheOriginEachTime` |
 | The address of an origin with user information keeps it, the identity has none, and the push goes by the remote name | `TestReadWorkspace_addressKeepsUserInformation` |
 | A hook after a fetch gets the workspace and the storage directory as two typed parameters | `TestPostFetchHook_getsTheWorkspace` |
@@ -340,7 +341,12 @@ Each open pool holds `cache.lock` shared for its life, and a reseed holds it exc
 | A reseed keeps the notification state; a read marker of version 7 becomes a row that is sent and read | `TestOpen_reseedKeepsNotificationState` |
 | A list of the cache has the key of the common git directory of its workspace and its ID; two workspaces with one list ID, `memo-inherits` included, do not change the lists, the timelines, the counts, the followed repositories, the `new-release` notifications or the analytics of each other | `TestLists_twoWorkspacesOneID` |
 | Each reader of a list reads the lists of the common git directory of its workspace: the lists, the followed repositories, the posts and the count of a list, the timeline, the thread, follow and `new-release` notifications, the analytics, and the `list:` filter, the `list:` scope and the timeline of the search | `TestListReaders_workspaceOfTheList` |
-| `cache.WorkspaceListRepositories` is the one SQL text of the repositories of the lists of a workspace, and each SQL text outside `core/cache` that reads the members of a list gives the common git directory | `TestWorkspaceListRepositories_oneDefinition` |
+| An SQL text outside `core/cache/lists.go` that names both list tables, a copy of the fragment `cache.WorkspaceListRepositories`, fails the test, and so does an SQL text outside `core/cache` that reads the members of a list with no `git_dir`; the test reads the source, and `TestListReaders_workspaceOfTheList` holds what each reader gives | `TestWorkspaceListRepositories_oneDefinition` |
+| The fragment joins a member to its list by the git directory and the ID, so a member counts only when its own git directory has the list | `TestWorkspaceListRepositories_joinsByTheKey` |
+| A write of a list, an add and a remove of a member change the rows of their own git directory only, also for one member in one list ID of two git directories | `TestListWriters_onlyTheirKey`, `TestAddRepositoryToList_cacheKeyOfTheWorkspace` |
+| The `list:` filter of the search finds a list by its name among the lists of the workspace only | `TestListReaders_listNameOfTwoKeys` |
+| Each sync of the lists replaces the set of its git directory in one transaction, so after `social list delete` or `social list remove` and the next `fetch` or workspace sync no reader shows the old members; the delete and the remove change only the refs, and the add also adds the member to the cache at once | `TestLists_deletedListLeavesTheCache` |
+| The schema version is 12; a change of it is a change of this test | `TestSchemaVersion_number` |
 | A linked worktree reads the lists that a sync of its main tree wrote, with no sync of its own: the posts of a list, the search by a list, the timeline and the notifications | `TestLists_linkedWorktreeSharesTheLists` |
 | Each spelling of a bare repository (an absolute path, a relative path, a trailing slash, the current directory) reads and writes the lists of one key | `TestLists_bareRepositoryEachSpelling` |
 

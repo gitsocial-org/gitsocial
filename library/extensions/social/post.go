@@ -20,7 +20,9 @@ import (
 // SyncWorkspaceBatch ingests pre-fetched workspace commits and the workspace lists.
 func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
 	processWorkspaceBatch(commits, repoURL, defaultBranch)
-	syncListsToCache(ws)
+	if result := GetLists(ws); result.Success {
+		syncListsToCache(ws, result.Data)
+	}
 }
 
 // processWorkspaceBatch ingests pre-fetched workspace commits as social items.
@@ -51,17 +53,6 @@ func processWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, defaul
 		if err := InsertSocialItem(vi); err != nil {
 			log.Debug("insert virtual social item failed", "hash", vi.Hash, "error", err)
 		}
-	}
-}
-
-// syncListsToCache persists all workspace lists to the cache database.
-func syncListsToCache(ws gitmsg.Workspace) {
-	result := GetLists(ws)
-	if !result.Success {
-		return
-	}
-	for _, list := range result.Data {
-		syncListToCache(ws, list)
 	}
 }
 

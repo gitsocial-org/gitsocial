@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -41,11 +42,46 @@ func InsertList(list CachedList) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := writeList(tx, list.GitDir, list); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
-	_, err = tx.Exec(`
+// ReplaceLists stores the lists as all the lists of the common git directory, in one transaction: each list with its repositories, and each other list of the directory goes with its members.
+func ReplaceLists(gitDir string, lists []CachedList) error {
+	db := dbPtr.Load()
+	if db == nil {
+		return ErrNotOpen
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	args := []interface{}{gitDir}
+	for _, list := range lists {
+		if err := writeList(tx, gitDir, list); err != nil {
+			return err
+		}
+		args = append(args, list.ID)
+	}
+	kept := "(" + strings.TrimSuffix(strings.Repeat("?,", len(lists)), ",") + ")"
+	if _, err := tx.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id NOT IN "+kept, args...); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM core_lists WHERE git_dir = ? AND id NOT IN "+kept, args...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// writeList stores one list of the common git directory with its repositories, in place of the list of the same ID.
+func writeList(tx *sql.Tx, gitDir string, list CachedList) error {
+	_, err := tx.Exec(`
 		INSERT OR REPLACE INTO core_lists (git_dir, id, name, source, version, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		list.GitDir,
+		gitDir,
 		list.ID,
 		list.Name,
 		list.Source,
@@ -57,7 +93,7 @@ func InsertList(list CachedList) error {
 		return err
 	}
 
-	_, err = tx.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id = ?", list.GitDir, list.ID)
+	_, err = tx.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id = ?", gitDir, list.ID)
 	if err != nil {
 		return err
 	}
@@ -66,7 +102,7 @@ func InsertList(list CachedList) error {
 		_, err = tx.Exec(`
 			INSERT OR REPLACE INTO core_list_repositories (git_dir, list_id, repo_url, branch, added_at)
 			VALUES (?, ?, ?, ?, ?)`,
-			list.GitDir,
+			gitDir,
 			list.ID,
 			repo.RepoURL,
 			repo.Branch,
@@ -76,8 +112,7 @@ func InsertList(list CachedList) error {
 			return err
 		}
 	}
-
-	return tx.Commit()
+	return nil
 }
 
 // GetLists returns the lists of a common git directory with their repositories.

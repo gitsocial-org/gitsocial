@@ -51,8 +51,8 @@ func TestSyncListToCache(t *testing.T) {
 		Version:      "0.1.0",
 		Repositories: []string{"https://github.com/a/b#branch:main"},
 	}
-	// syncListToCache logs warnings but doesn't fail
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/test"), list)
+	// syncListsToCache logs warnings but doesn't fail
+	syncListsToCache(gitmsg.ReadWorkspace("/tmp/test"), []List{list})
 }
 
 func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
@@ -188,7 +188,7 @@ func TestSyncListToCache_multipleRepos(t *testing.T) {
 			"https://github.com/c/d#branch:dev",
 		},
 	}
-	syncListToCache(gitmsg.ReadWorkspace("/tmp/multi"), list)
+	syncListsToCache(gitmsg.ReadWorkspace("/tmp/multi"), []List{list})
 }
 
 func TestCacheExternalRepoLists_noLists(t *testing.T) {
@@ -217,7 +217,7 @@ func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
 	if err := gitmsg.WriteList(root, socialExtension, list.ID, gitmsg.ListData{ID: list.ID, Name: list.Name, Version: list.Version, Repositories: list.Repositories}); err != nil {
 		t.Fatal(err)
 	}
-	syncListsToCache(sub)
+	SyncWorkspaceBatch(sub, nil, sub.RepoURL, "main")
 	ids, err := cache.GetListIDs(gitmsg.ReadWorkspace(root).CommonDir)
 	if err != nil || !slices.Contains(ids, list.ID) {
 		t.Errorf("GetListIDs(git directory of the root) = %v, %v, want %s", ids, err, list.ID)
@@ -227,7 +227,7 @@ func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
 // TestListReaders_subdirectoryReadsTheRoot: after a fetch stored the lists under the common git directory, the activity and the thread notifications in a subdirectory read them.
 func TestListReaders_subdirectoryReadsTheRoot(t *testing.T) {
 	_, sub, list := listsFromSubdirectory(t)
-	syncListToCache(sub, list)
+	syncListsToCache(sub, []List{list})
 	repos, err := listRepositories(sub)
 	if err != nil || !slices.Equal(repos, []protocol.RepoID{"https://github.com/sub/repo"}) {
 		t.Errorf("listRepositories(sub) = %v, %v, want the list repository", repos, err)
