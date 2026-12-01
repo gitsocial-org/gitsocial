@@ -111,6 +111,10 @@ func newSocialInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Initialize GitSocial in this repository",
+		Long: `Initialize GitSocial in this repository.
+
+An init of an initialized repository keeps the config; --branch then
+changes only the branch.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
@@ -122,10 +126,15 @@ func newSocialInitCmd() *cobra.Command {
 				branch = "gitmsg/social"
 			}
 
-			if err := gitmsg.SetExtConfigValue(cfg.WorkDir, "social", "branch", branch); err != nil {
-				PrintError(cmd, "save social config: "+err.Error())
-				return exit(ExitError)
+			// An init of an initialized extension writes only the branch, when given or absent.
+			_, hasBranch := gitmsg.GetExtConfigValue(cfg.WorkDir, "social", "branch")
+			if !gitmsg.IsExtInitialized(cfg.WorkDir, "social") || cmd.Flags().Changed("branch") || !hasBranch {
+				if err := gitmsg.SetExtConfigValue(cfg.WorkDir, "social", "branch", branch); err != nil {
+					PrintError(cmd, "save social config: "+err.Error())
+					return exit(ExitError)
+				}
 			}
+			branch = gitmsg.GetExtBranch(cfg.WorkDir, "social")
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{

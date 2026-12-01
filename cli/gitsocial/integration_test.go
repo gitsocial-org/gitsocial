@@ -498,6 +498,27 @@ func TestPMInit_keepsConfig(t *testing.T) {
 	}
 }
 
+// TestSocialInit_keepsConfig checks that a second social init keeps the config and that --branch changes only the branch.
+func TestSocialInit_keepsConfig(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "social", "init", "--branch", "gitmsg/posts")
+	mustRunCLI(t, dir, cacheDir, "social", "config", "set", "note", "kept")
+	if out := mustRunCLI(t, dir, cacheDir, "social", "init"); !strings.Contains(out, "gitmsg/posts") {
+		t.Errorf("second social init output = %q, want the branch gitmsg/posts", out)
+	}
+	if branch, _ := gitmsg.GetExtConfigValue(dir, "social", "branch"); branch != "gitmsg/posts" {
+		t.Errorf("branch after a second init = %q, want gitmsg/posts", branch)
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "social", "init", "--branch", "gitmsg/notes"); !strings.Contains(out, "gitmsg/notes") {
+		t.Errorf("social init --branch gitmsg/notes output = %q, want the branch gitmsg/notes", out)
+	}
+	branch, _ := gitmsg.GetExtConfigValue(dir, "social", "branch")
+	if note, _ := gitmsg.GetExtConfigValue(dir, "social", "note"); branch != "gitmsg/notes" || note != "kept" {
+		t.Errorf("config after init --branch = branch %q, note %q, want gitmsg/notes and kept", branch, note)
+	}
+}
+
 // TestSocialFollowers_ofTheWorkspace checks that social followers lists a repository that follows the workspace.
 func TestSocialFollowers_ofTheWorkspace(t *testing.T) {
 	dir, cacheDir := initCLITestRepo(t), t.TempDir()

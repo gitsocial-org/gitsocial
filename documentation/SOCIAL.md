@@ -11,7 +11,7 @@ gitsocial social init [-b <branch>]
 gitsocial social config get|set|list
 ```
 
-`init` is idempotent. It creates `refs/gitmsg/social/config` and the `gitmsg/social` branch. `-b` names the branch that `post`, `comment`, `repost` and `quote` write to.
+`init` is idempotent. It creates `refs/gitmsg/social/config` and the `gitmsg/social` branch. `-b` names the branch that `post`, `comment`, `repost` and `quote` write to. A second `init` keeps the config, and with `-b` it changes only the branch.
 
 On each branch that the timeline reads, a commit without a `GitMsg:` trailer is a post, so a plain `git commit` is also a post. Commits with a trailer are comments, reposts, quotes, edits or retractions.
 
