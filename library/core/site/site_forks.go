@@ -152,7 +152,7 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 			canonical.Pending = true
 		} else {
 			canonical.Head = pull.Head
-			name, size := reuseForkPack(client, prefix, prior, pull.Head)
+			name, size := reuseForkPack(client, prefix, prior, forkPackKey(pull.Head, entries))
 			var err error
 			if name == "" {
 				name, size, err = putForkPack(client, prefix, src, refs, pull)
@@ -184,7 +184,7 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 	return area, sweepForkPacks(client, prefix, named)
 }
 
-// priorForkPacks maps each head the current manifest lists to its pack entry, so an unchanged head is not packed again.
+// priorForkPacks maps the head and the commits of each pull request the current manifest lists to its pack entry, so an unchanged pull request is not packed again.
 func priorForkPacks(client *objstore.Client, prefix string) map[string]siteForkEntry {
 	var m siteForkManifest
 	found, err := objstore.ReadCompressedJSON(client, prefix+siteForksManifestKey, &m)
@@ -192,17 +192,33 @@ func priorForkPacks(client *objstore.Client, prefix string) map[string]siteForkE
 	if err != nil || !found || m.Version != siteForksVersion {
 		return out
 	}
-	for _, e := range m.Items {
-		if e.Head != "" && e.Pack != "" {
-			out[e.Head] = e
+	// A canonical entry starts the entries of its pull request, and its edits follow it.
+	for start := 0; start < len(m.Items); {
+		end := start + 1
+		for end < len(m.Items) && m.Items[end].Head == "" && !m.Items[end].Pending && !m.Items[end].TooLarge {
+			end++
 		}
+		if canonical := m.Items[start]; canonical.Head != "" && canonical.Pack != "" {
+			out[forkPackKey(canonical.Head, m.Items[start:end])] = canonical
+		}
+		start = end
 	}
 	return out
 }
 
-// reuseForkPack returns the prior pack of a head when the bucket still has it, else "".
-func reuseForkPack(client *objstore.Client, prefix string, prior map[string]siteForkEntry, head string) (string, int64) {
-	e, ok := prior[head]
+// forkPackKey names the pack of a pull request by its head and the sorted shas of its commits, so a new edit builds a new pack.
+func forkPackKey(head string, entries []siteForkEntry) string {
+	shas := make([]string, len(entries))
+	for i, e := range entries {
+		shas[i] = e.SHA
+	}
+	slices.Sort(shas)
+	return head + " " + strings.Join(shas, " ")
+}
+
+// reuseForkPack returns the prior pack of a pull request when its head and commits are the same and the bucket still has it, else "".
+func reuseForkPack(client *objstore.Client, prefix string, prior map[string]siteForkEntry, key string) (string, int64) {
+	e, ok := prior[key]
 	if !ok || !bucketHasForkPack(client, prefix, e.Pack) {
 		return "", 0
 	}

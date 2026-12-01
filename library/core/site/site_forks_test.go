@@ -59,6 +59,46 @@ func readForkManifest(t *testing.T, client *objstore.Client) siteForkManifest {
 	return m
 }
 
+// TestForkPack_holdsEachListedCommit: a new edit of a fork pull request with the same head is in the pack of the next pass, and a pass with the same set of commits reuses the pack.
+func TestForkPack_holdsEachListedCommit(t *testing.T) {
+	client, bucket, refs, _, pull := forkFixture(t)
+	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+		t.Fatal(err)
+	}
+	tree := gitRun(t, pull.Dir, "mktree", "--missing")
+	canonical := gitRun(t, pull.Dir, "rev-parse", pull.Commits[0])
+	edit := gitRun(t, pull.Dir, "commit-tree", tree, "-m", "Fix the bug, third title\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; edits=\"#commit:"+canonical+"\"; v=\"0.1.0\"")
+	pull.Commits = append(pull.Commits, edit[:12])
+	if _, err := writeSiteForks(client, "", refs, sourceOf(pull)); err != nil {
+		t.Fatal(err)
+	}
+	m := readForkManifest(t, client)
+	dir := t.TempDir()
+	for _, ext := range []string{".idx", ".pack"} {
+		data, err := client.Get(siteForksPackPrefix + m.Items[0].Pack + ext)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "p"+ext), data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	objects := gitRun(t, pull.Dir, "verify-pack", "-v", filepath.Join(dir, "p.idx"))
+	for _, e := range m.Items {
+		if !strings.Contains(objects, e.SHA) {
+			t.Errorf("the pack %s holds no listed commit %s", m.Items[0].Pack, e.SHA)
+		}
+	}
+	packKey := siteForksPackPrefix + m.Items[0].Pack + ".pack"
+	before := bucket.PutCount(packKey)
+	if _, err := writeSiteForks(client, "", map[string]string{}, sourceOf(pull)); err != nil {
+		t.Fatal(err)
+	}
+	if got := readForkManifest(t, client).Items[0].Pack; got != m.Items[0].Pack || bucket.PutCount(packKey) != before {
+		t.Errorf("a pass with the same commits packs %s, want %s reused", got, m.Items[0].Pack)
+	}
+}
+
 // bucketSnapshot returns every key outside the fork area with its body.
 func bucketSnapshot(t *testing.T, client *objstore.Client) map[string]string {
 	t.Helper()
