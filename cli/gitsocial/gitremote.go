@@ -2,11 +2,13 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -24,8 +26,7 @@ gitremote-helpers(7). git invokes it through the helper alias; it is not
 a command to run by hand.`,
 		Hidden: true,
 		Args:   cobra.RangeArgs(1, 2),
-		// No PersistentPreRunE side effects wanted here (cache open, logging
-		// re-init) — but they are harmless and give the helper log config.
+		// PersistentPreRunE gives the helper its log config and opens no cache.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Two args: <remote-name> <url> (a configured remote, whose per-remote
 			// site overrides the helper reads). One arg: an anonymous URL, no name
@@ -48,8 +49,11 @@ a command to run by hand.`,
 	}
 }
 
-// openForkPulls reads the fork pull requests without the GIT_DIR git exports to the helper, which would point every git command of the review extension at the pushed repository.
+// openForkPulls opens the cache and reads the fork pull requests without the GIT_DIR git exports to the helper, which would point every git command of the review extension at the pushed repository.
 func openForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
+	if err := cache.Open(cacheDir); err != nil {
+		return nil, fmt.Errorf("open cache: %w", err)
+	}
 	if gitDir, ok := os.LookupEnv("GIT_DIR"); ok {
 		os.Unsetenv("GIT_DIR")
 		defer os.Setenv("GIT_DIR", gitDir)

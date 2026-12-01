@@ -1227,3 +1227,55 @@ func TestS3Helper_realBucket(t *testing.T) {
 	gitIn(t, clone, env, "fsck", "--strict")
 	t.Logf("provider round trip OK: remote=%s region=%s", remote, region)
 }
+
+// TestS3Helper_childUsesTheCacheOfItsParent: the remote helper of a push with no site step opens no cache, a plain git push with GITSOCIAL_CACHE_DIR opens that cache for the fork pull request area, and a gitsocial push with --cache-dir gives its cache to the helper; none of them makes the default cache directory.
+func TestS3Helper_childUsesTheCacheOfItsParent(t *testing.T) {
+	fullTierOnly(t)
+	home := t.TempDir()
+	defaultCache := filepath.Join(home, ".cache", "gitsocial")
+	src := initCLITestRepo(t)
+	fixture := &s3Fixture{bucket: "cache-bucket", objects: map[string][]byte{}}
+	server := httptest.NewServer(fixture)
+	t.Cleanup(server.Close)
+	remote := s3FixtureRemote(server.URL, "cache-bucket/repo")
+	env := s3HelperEnv(t, server.URL, append(os.Environ(), "HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GITSOCIAL_CACHE_DIR="))
+	noDefault := func(step string) {
+		t.Helper()
+		if _, err := os.Stat(defaultCache); !os.IsNotExist(err) {
+			t.Errorf("%s: the default cache directory %s exists (%v), want none", step, defaultCache, err)
+		}
+	}
+	commitIn(t, src, env, "a.txt", "first")
+	gitIn(t, src, env, "push", remote, "main")
+	noDefault("a plain push with no site step")
+	unused := filepath.Join(t.TempDir(), "unused")
+	commitIn(t, src, env, "a.txt", "second")
+	gitIn(t, src, append(env, "GITSOCIAL_CACHE_DIR="+unused), "push", remote, "main")
+	if _, err := os.Stat(unused); !os.IsNotExist(err) {
+		t.Errorf("a push with no site step opened the cache %s (%v), want none", unused, err)
+	}
+	for _, args := range [][]string{{"config", "site", "set", "publish", "true"}, {"config", "site", "set", "forkPullRequests", "true"}} {
+		if _, stderr, code := runCLI(t, src, t.TempDir(), args...); code != 0 {
+			t.Fatalf("gitsocial %v: exit %d: %s", args, code, stderr)
+		}
+	}
+	fromEnv := filepath.Join(t.TempDir(), "env")
+	gitIn(t, src, append(env, "GITSOCIAL_CACHE_DIR="+fromEnv), "push", remote, "main", "refs/gitmsg/core/config")
+	if _, err := os.Stat(filepath.Join(fromEnv, "cache.db")); err != nil {
+		t.Errorf("a push with the fork pull request area did not open the cache of GITSOCIAL_CACHE_DIR: %v", err)
+	}
+	noDefault("a plain push with GITSOCIAL_CACHE_DIR")
+	gitIn(t, src, env, "remote", "set-url", "origin", remote)
+	commitIn(t, src, env, "a.txt", "third")
+	// A changed state ref makes the last transfer of the push run the site step in the helper.
+	if _, stderr, code := runCLI(t, src, t.TempDir(), "config", "site", "set", "title", "Cache"); code != 0 {
+		t.Fatalf("gitsocial config site set title: exit %d: %s", code, stderr)
+	}
+	fromFlag := filepath.Join(t.TempDir(), "flag")
+	cmd := exec.Command(cliBinary(t), "-C", src, "--cache-dir", fromFlag, "push")
+	cmd.Env = env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("gitsocial push: %v\n%s", err, out)
+	}
+	noDefault("a gitsocial push with --cache-dir")
+}

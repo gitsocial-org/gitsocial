@@ -36,6 +36,8 @@ fixture_build_bins() {
 	(cd "$repo" && go build -o "$locals3bin" ./library/core/objstore/locals3)
 	export XDG_CONFIG_HOME="$out/xdg"
 	cache="$out/cache"
+	# A plain git push starts the remote helper with no --cache-dir; this keeps an older helper on the PATH off the default cache.
+	export GITSOCIAL_CACHE_DIR="$cache"
 }
 
 # fixture_start_locals3 serves $served on an ephemeral port, sets $port and

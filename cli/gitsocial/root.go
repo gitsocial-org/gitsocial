@@ -60,12 +60,14 @@ func newRootCmd() *cobra.Command {
 
 			cmd.SetContext(WithConfig(context.Background(), cfg))
 
+			// The remote helper opens the cache only for the fork pull request area of a site step.
+			if cmd.Name() == "__git-remote-s3" {
+				return nil
+			}
 			if err := cache.Open(cfg.CacheDir); err != nil {
 				return err
 			}
-			if cmd.Name() != "__git-remote-s3" {
-				moveOldWorkspaceIdentity(cmd, cfg)
-			}
+			moveOldWorkspaceIdentity(cmd, cfg)
 			return nil
 		},
 	}

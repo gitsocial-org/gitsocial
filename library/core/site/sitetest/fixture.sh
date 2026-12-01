@@ -4,8 +4,9 @@
 # Reconstructs a thread-demo-equivalent bucket plus a tiny upstream (other-demo)
 # entirely from bin/gitsocial + git + the disk-backed locals3 server, so the
 # default site-test battery has a reproducible served surface with no scratchpad
-# dependence. All state is isolated under <out> (its own XDG_CONFIG_HOME and
-# --cache-dir); the real user config and cache are never touched. Idempotent: a
+# dependence. All state is isolated under <out> (its own XDG_CONFIG_HOME, and its
+# --cache-dir and GITSOCIAL_CACHE_DIR, which the remote helper of a plain git push
+# reads); the real user config and cache are never touched. Idempotent: a
 # second run is a no-op while the served manifest is present.
 set -euo pipefail
 
