@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -235,4 +236,27 @@ func ExitCode(code string) int {
 	default:
 		return ExitError
 	}
+}
+
+// readStdin reads all of the input as lines with no final newline and no carriage return at a line end.
+func readStdin(in io.Reader) (string, error) {
+	data, err := io.ReadAll(in)
+	if err != nil {
+		return "", err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSuffix(line, "\r")
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// readStdinSubjectBody reads all of the input and splits it at the first blank line into a subject and a body, each trimmed.
+func readStdinSubjectBody(in io.Reader) (string, string, error) {
+	content, err := readStdin(in)
+	if err != nil {
+		return "", "", err
+	}
+	subject, body, _ := strings.Cut(content, "\n\n")
+	return strings.TrimSpace(subject), strings.TrimSpace(body), nil
 }

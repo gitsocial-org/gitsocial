@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -145,20 +144,10 @@ func newReleaseCreateCmd() *cobra.Command {
 			body := ""
 
 			if subject == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if subject, body, err = readStdinSubjectBody(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
-				}
-				content := strings.Join(lines, "\n")
-				parts := strings.SplitN(content, "\n\n", 2)
-				subject = strings.TrimSpace(parts[0])
-				if len(parts) > 1 {
-					body = strings.TrimSpace(parts[1])
 				}
 			}
 

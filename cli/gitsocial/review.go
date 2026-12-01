@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"log/slog"
@@ -169,7 +168,11 @@ func newReviewPRCreateCmd() *cobra.Command {
 			body := ""
 
 			if subject == "-" {
-				subject, body = readStdinSubjectBody(cmd.InOrStdin())
+				var err error
+				if subject, body, err = readStdinSubjectBody(cmd.InOrStdin()); err != nil {
+					PrintError(cmd, "read stdin: "+err.Error())
+					return exit(ExitError)
+				}
 			}
 			if strings.TrimSpace(subject) == "" {
 				PrintError(cmd, "pull request subject cannot be empty")
@@ -1085,7 +1088,11 @@ func newFeedbackCommentCmd() *cobra.Command {
 
 			content := args[0]
 			if content == "-" {
-				content = readStdin(cmd.InOrStdin())
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
+					PrintError(cmd, "read stdin: "+err.Error())
+					return exit(ExitError)
+				}
 			}
 			if strings.TrimSpace(content) == "" {
 				PrintError(cmd, "feedback comment cannot be empty")
@@ -1502,31 +1509,4 @@ func printFeedbackLine(out io.Writer, r review.Feedback) {
 
 	dateStr := r.Timestamp.Format("2006-01-02 15:04")
 	fmt.Fprintf(out, "%s%s%s  %s  %s\n", icon, r.Author.Name, location, dateStr, text.Fit(strings.ReplaceAll(r.Content, "\n", " "), 60))
-}
-
-// readStdinSubjectBody reads in until EOF and splits it into a subject and a body.
-func readStdinSubjectBody(in io.Reader) (string, string) {
-	scanner := bufio.NewScanner(in)
-	var lines []string
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-	content := strings.Join(lines, "\n")
-	parts := strings.SplitN(content, "\n\n", 2)
-	subject := strings.TrimSpace(parts[0])
-	body := ""
-	if len(parts) > 1 {
-		body = strings.TrimSpace(parts[1])
-	}
-	return subject, body
-}
-
-// readStdin reads in until EOF and returns it as one string.
-func readStdin(in io.Reader) string {
-	scanner := bufio.NewScanner(in)
-	var lines []string
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-	}
-	return strings.Join(lines, "\n")
 }

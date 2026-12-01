@@ -449,6 +449,33 @@ func TestCLI_pmIssueCreate_bodyFromStdin(t *testing.T) {
 	}
 }
 
+// TestCLI_stdinLongLine: a `-` argument takes an input line of 70,000 characters, and the commit of the item holds it, for one command of each file that reads stdin.
+func TestCLI_stdinLongLine(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	runGit(t, dir, "branch", "feature-long")
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "release", "init")
+	long := strings.Repeat("x", 70000)
+	for _, tt := range []struct {
+		branch string
+		args   []string
+	}{
+		{"gitmsg/review", []string{"review", "pr", "create", "-", "--base", "main", "--head", "feature-long"}},
+		{"gitmsg/pm", []string{"pm", "issue", "create", "-"}},
+		{"gitmsg/release", []string{"release", "create", "-", "--tag", "v9.0.0", "--version", "9.0.0"}},
+		{"gitmsg/social", []string{"social", "post", "-"}},
+	} {
+		if _, stderr, code := runInProcessStdin(t, dir, cacheDir, "A subject\n\n"+long+"\n", tt.args...); code != 0 {
+			t.Errorf("%v: exit %d, stderr %q", tt.args, code, stderr)
+			continue
+		}
+		if body, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%B", tt.branch).Output(); err != nil || !strings.Contains(string(body), long) {
+			t.Errorf("%v: the commit body holds no line of 70,000 characters", tt.args)
+		}
+	}
+}
+
 // TestPMInit_keepsConfig checks that a second init keeps the config and that --framework changes only the framework.
 func TestPMInit_keepsConfig(t *testing.T) {
 	dir := initCLITestRepo(t)

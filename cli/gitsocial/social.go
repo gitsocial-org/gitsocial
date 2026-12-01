@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"log/slog"
@@ -219,16 +218,11 @@ func newSocialPostCmd() *cobra.Command {
 			content := args[0]
 
 			if content == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
 				}
-				content = strings.Join(lines, "\n")
 			}
 
 			if strings.TrimSpace(content) == "" {
@@ -277,16 +271,11 @@ func newSocialEditCmd() *cobra.Command {
 			content := args[1]
 
 			if content == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
 				}
-				content = strings.Join(lines, "\n")
 			}
 
 			if strings.TrimSpace(content) == "" {
@@ -374,16 +363,11 @@ func newSocialCommentCmd() *cobra.Command {
 			content := args[1]
 
 			if content == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
 				}
-				content = strings.Join(lines, "\n")
 			}
 
 			ws := cfg.Workspace
@@ -466,16 +450,11 @@ func newSocialQuoteCmd() *cobra.Command {
 			content := args[1]
 
 			if content == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
 				}
-				content = strings.Join(lines, "\n")
 			}
 
 			ws := cfg.Workspace

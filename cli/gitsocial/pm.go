@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"log/slog"
@@ -378,20 +377,10 @@ func newPMIssueCreateCmd() *cobra.Command {
 			body := ""
 
 			if subject == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if subject, body, err = readStdinSubjectBody(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
-				}
-				content := strings.Join(lines, "\n")
-				parts := strings.SplitN(content, "\n\n", 2)
-				subject = strings.TrimSpace(parts[0])
-				if len(parts) > 1 {
-					body = strings.TrimSpace(parts[1])
 				}
 			}
 
@@ -716,16 +705,11 @@ func newPMIssueCommentCmd() *cobra.Command {
 			if len(args) > 1 {
 				content = strings.Join(args[1:], " ")
 			} else {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if content, err = readStdin(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
 				}
-				content = strings.Join(lines, "\n")
 			}
 
 			if strings.TrimSpace(content) == "" {
@@ -944,20 +928,10 @@ func newPMMilestoneCreateCmd() *cobra.Command {
 			body := ""
 
 			if title == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if title, body, err = readStdinSubjectBody(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
-				}
-				content := strings.Join(lines, "\n")
-				parts := strings.SplitN(content, "\n\n", 2)
-				title = strings.TrimSpace(parts[0])
-				if len(parts) > 1 {
-					body = strings.TrimSpace(parts[1])
 				}
 			}
 
@@ -1359,20 +1333,10 @@ func newPMSprintCreateCmd() *cobra.Command {
 			body := ""
 
 			if title == "-" {
-				scanner := bufio.NewScanner(cmd.InOrStdin())
-				var lines []string
-				for scanner.Scan() {
-					lines = append(lines, scanner.Text())
-				}
-				if err := scanner.Err(); err != nil {
+				var err error
+				if title, body, err = readStdinSubjectBody(cmd.InOrStdin()); err != nil {
 					PrintError(cmd, "read stdin: "+err.Error())
 					return exit(ExitError)
-				}
-				content := strings.Join(lines, "\n")
-				parts := strings.SplitN(content, "\n\n", 2)
-				title = strings.TrimSpace(parts[0])
-				if len(parts) > 1 {
-					body = strings.TrimSpace(parts[1])
 				}
 			}
 
