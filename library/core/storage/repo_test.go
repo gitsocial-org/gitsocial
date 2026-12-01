@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1059,5 +1060,30 @@ func TestFitFilter_smartByFormRunsNoGit(t *testing.T) {
 	}
 	if filter, _ := filterConfig(t, storageDir); filter != "blob:none" {
 		t.Errorf("filter of a local path = %q, want blob:none", filter)
+	}
+}
+
+func TestHistoryArgs_unshallowOnlyForAShallowStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	bare := pushToBare(t, initSourceRepo(t))
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(bare), protocol.Address(bare), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	if err := FetchRepository(storageDir, "main", nil); err != nil {
+		t.Fatalf("FetchRepository() error = %v", err)
+	}
+	unshallow := &FetchOptions{Unshallow: true}
+	if got := historyArgs(storageDir, unshallow); got != nil {
+		t.Errorf("historyArgs() of a complete store = %v, want none", got)
+	}
+	if err := FetchRepository(storageDir, "main", &FetchOptions{Depth: 1}); err != nil {
+		t.Fatalf("FetchRepository() with depth error = %v", err)
+	}
+	if got := historyArgs(storageDir, unshallow); !slices.Equal(got, []string{"--unshallow"}) {
+		t.Errorf("historyArgs() of a shallow store = %v, want [--unshallow]", got)
 	}
 }

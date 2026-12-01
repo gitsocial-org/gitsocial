@@ -4,8 +4,10 @@ package fetch
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -1828,5 +1830,98 @@ func TestFetchRepository_dumbHTTPRemote(t *testing.T) {
 	}
 	if live, stale := liveAndStale(t, string(repo)); live != 6 || stale != 0 {
 		t.Errorf("after the second fetch live = %d stale = %d, want 6 and 0", live, stale)
+	}
+}
+
+func TestFetchRepository_shallowStoreOverDumbHTTP(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := monthlySource(t)
+	bare, url := servedSource(t, src)
+	repo := protocol.RepoID(url)
+	cacheDir := t.TempDir()
+	fetchFollowed(t, cacheDir, url)
+	storageDir := storage.GetStorageDir(cacheDir, repo)
+	if _, err := git.ExecGit(storageDir, []string{"fetch", "file://" + bare, "+refs/heads/gitmsg/*:refs/heads/gitmsg/*", "--depth=1", "--no-tags"}); err != nil {
+		t.Fatalf("shallow fetch: %v", err)
+	}
+	datedCommit(t, src, "post 6", time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC))
+	publish(t, src, bare)
+	fetchFollowed(t, cacheDir, url)
+	if live, stale := liveAndStale(t, string(repo)); live != 6 || stale != 0 {
+		t.Errorf("after the fetch of a shallow store live = %d stale = %d, want 6 and 0", live, stale)
+	}
+	if err := os.RemoveAll(bare); err != nil {
+		t.Fatalf("remove the remote: %v", err)
+	}
+	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(url), true, "gitmsg/social", true, "", "", nil, nil); err == nil {
+		t.Error("a fetch that reached no remote reported success")
+	}
+}
+
+// bulkSource makes a repository with count commits on gitmsg/social, one each day of 2025, through one fast-import.
+func bulkSource(t *testing.T, count int) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := git.Init(dir, "gitmsg/social"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	var stream strings.Builder
+	start := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	for i := range count {
+		message := fmt.Sprintf("post %d\n", i)
+		fmt.Fprintf(&stream, "commit refs/heads/gitmsg/social\ncommitter T <t@t.com> %d +0000\ndata %d\n%s\n", start.AddDate(0, 0, i).Unix(), len(message), message)
+	}
+	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(stream.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fast-import: %v\n%s", err, out)
+	}
+	return dir
+}
+
+func TestFetchRepository_followAfterAWindowWithNoRow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := bulkSource(t, 150)
+	cacheDir := t.TempDir()
+	// No commit is in the window, so the window fetch falls back to the last 100 commits and writes no row.
+	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), false, "gitmsg/social", false, "2026-06-01", "", nil, nil); err != nil {
+		t.Fatalf("window fetch: %v", err)
+	}
+	if live, _ := liveAndStale(t, src); live != 0 || !storeIsShallow(t, cacheDir, src) {
+		t.Fatalf("after the window live = %d shallow = %v, want 0 and true", live, storeIsShallow(t, cacheDir, src))
+	}
+	fetchFollowed(t, cacheDir, src)
+	if live, stale := liveAndStale(t, src); live != 150 || stale != 0 {
+		t.Errorf("after the follow live = %d stale = %d, want 150 and 0", live, stale)
+	}
+	if storeIsShallow(t, cacheDir, src) {
+		t.Error("the store is shallow after the follow")
+	}
+}
+
+func TestFetchAllBranches_shallowStoreMarksNoRowStale(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := monthlySource(t)
+	cacheDir := t.TempDir()
+	fetchFollowed(t, cacheDir, src)
+	storageDir := storage.GetStorageDir(cacheDir, protocol.RepoID(src))
+	if _, err := git.ExecGit(storageDir, []string{"fetch", "upstream", "+refs/heads/gitmsg/*:refs/heads/gitmsg/*", "--depth=1", "--no-tags"}); err != nil {
+		t.Fatalf("shallow fetch: %v", err)
+	}
+	if _, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, storageDir, protocol.RepoID(src), "gitmsg/social", nil, false, nil); err != nil {
+		t.Fatalf("fetchAllBranches() error = %v", err)
+	}
+	if live, stale := liveAndStale(t, src); live != 5 || stale != 0 {
+		t.Errorf("after a read of a shallow store live = %d stale = %d, want 5 and 0", live, stale)
 	}
 }

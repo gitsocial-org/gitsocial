@@ -247,7 +247,7 @@ Outside the tree:
 | `core/resolve`<br>Read rules | `Entry`, `Item`, `Author`, `Verdict`, `Member`, `Counts`, `ThreadNode`, `Placed`, `TimelineEntry`, `HierarchyNode`, `LinkSet`, `Membership`, `Framework`, `FrameworkBoard`, `LabelConfig`, `Board`, `Column`, `ReviewerState`, `Summary`, `FeedbackAnchor`, `ReleaseVersion`, `StateTip`, `StateRefName`, `List`, `SearchToken`, `SearchQuery` | `Items`, `RefTarget`, `RefKey`, `BranchTarget`, `BranchLabel`, `Fields`, `FixedFields`, `LaterVersion`, `Action`, `Actions`, `DisplayAuthor`, `DisplayTime`, `ParseTime`, `Adopted`, `Editor`, `DefaultType`, `Labels`, `LatestVerdicts`, `PersonKey`, `SamePerson`, `HasPerson`, `Threads`, `InteractionCounts`, `OrderThread`, `ThreadMaxDepth`, `Timeline`, `IsCanceled`, `ItemState`, `IsOpen`, `Hierarchy`, `Links`, `Members`, `LabelValue`, `DueDate`, `Overdue`, `Frameworks`, `ResolveBoard`, `BoardColumn`, `SwimlaneFields`, `LaneValue`, `LaneOrder`, `RefTargets`, `IsVerdict`, `CanReview`, `ReviewSummary`, `IsDraft`, `PullRequestRef`, `Feedback`, `Anchor`, `DiffLineKeys`, `Suggestion`, `ItemType`, `VersionOf`, `VersionLabel`, `LatestRelease`, `AssetURL`, `TagBase`, `CompareTags`, `TagOrder`, `Expired`, `StateRef`, `StateLive`, `Lists`, `Forks`, `ParseSearch` |
 | `core/cache`<br>SQLite operations | `Repository`, `Commit`, `RowKey`, `TrailerRef` | `Open`, `DB`, `ExecLocked`, `QueryLocked`, `InsertCommits`, `FilterUnfetchedCommitsByRepo`, `MarkCommitsStaleByRepo`, `MarkCommitsStaleByHome`, `LiveRow`, `ResetRepositoryData`, `ToNullString`, `ToNullInt64`, `GetTrailerRefsTo`, `TrailerRef`, `GetRepositoryBranches`, `ItemCandidates` |
 | `core/gitmsg`<br>Protocol-level storage | `Workspace` | `ReadWorkspace`, `WorkspaceAndForks`, `IsWorkspaceOrFork`, `FetchWorkspaceStateRefs`, `AddWorkspaceForks`, `Push`, `ReadExtConfig`, `WriteList`, `GetHistory`, `GetExtBranch`, `IsBranchConfigurable`, `IsExtInitialized`, `EnumerateLists`, `ReadList`, `ReadStateRef`, `AddFork`, `AddForks`, `RemoveFork`, `UserRef`, `UserRefGroups` |
-| `core/storage`<br>Bare repo management | | `EnsureRepository`, `GetStorageDir`, `FetchRepository` |
+| `core/storage`<br>Bare repo management | | `EnsureRepository`, `GetStorageDir`, `FetchRepository`, `FitFilter` |
 | `core/objstore`<br>S3 remote | `Client`, `Config`, `HelperEnv`, `Progress`, `LocalCommitSource`, `PushOutcome`, `PostPushHook`, `SiteOverride` | `NewClient`, `ClientForRemote`, `ParseS3URL`, `RunHelper`, `HelperEnvFromOS`, `ListRemoteRefs`, `ReadRemoteRefs`, `RebuildRefManifest`, `LogDumbTransportInfo`, `RefsHeadDigest`, `ReadPackedObject`, `ThinUpstreamURL`, `CompressJSON`, `ReadCompressedJSON`, `PutCompressed`, `UploadConcurrency`, `RunParallel`, `PushArtifactObjects`, `ReadArtifactsLatest`, `WriteArtifactsLatest`, `PutObjectToRemote` |
 | `core/site`<br>Static site | `SiteCustomization`, `ForkPull`, `ForkPullSource`, `ForkPullArea` | `Rebuild`, `PostPushMaintenance`, `SetRemoteHead`, `WriteSiteStats`, `ReadWorkspaceSiteCustomization`, `WriteWorkspaceSiteCustomization`, `NormalizeSiteURL`, `NormalizeSiteImage`, `NormalizeSiteGlobs`, `ValidSiteAccent` |
 | `core/fetch`<br>Fetch orchestration | | `FetchAll`, `FetchRepository`, `FetchForks`, `FetchForkBranches`, `CommitProcessor`, `PostFetchHook`, `DefaultBranch` |
@@ -504,16 +504,30 @@ Fork refs sit outside `refs/gitmsg/`, keyed by `fetch.URLHash` of the fork ident
 
 All-branch following stores each commit under its real refname. Deduplication and stale marking of a followed repository work per repository through `FilterUnfetchedCommitsByRepo` and `MarkCommitsStaleByRepo`.
 
+A store has the partial clone filter `blob:none` only when its remote can apply it: a local path, `file`, `ssh` and `git` keep it, an `http` or `https` remote keeps it when its protocol v2 capabilities name `filter` for `fetch`, and a dumb http server or an `s3` remote gets a plain fetch.
+
 | Rule | Test |
 |---|---|
 | A fetch of a followed repository keeps a complete store complete, and a second fetch marks no older commit stale | `TestFetchRepository_secondFetchKeepsTheHistory` |
-| The first fetch after the follow brings the full history; a virtual row is not a fetched row | `TestFetchRepository_followAfterAVirtualRow` |
+| The first fetch of a followed repository with no fetched row brings the full history, also from a shallow store; a virtual row is not a fetched row | `TestFetchRepository_followAfterAVirtualRow`, `TestFetchRepository_followAfterAWindowWithNoRow` |
+| A failed unshallow is followed by a plain fetch: the new commits arrive, the store stays shallow and no row is marked stale; when the plain fetch fails too, the fetch fails | `TestFetchRepository_shallowStoreOverDumbHTTP`, `TestFetchAllBranches_shallowStoreMarksNoRowStale` |
+| `--unshallow` goes only to a shallow store | `TestHistoryArgs_unshallowOnlyForAShallowStore` |
+| A dumb http or `s3` remote, and a smart one with no `filter` capability, give a store with no filter; a fetch over dumb http starts a small fixed count of git processes | `TestFitFilter_dumbHTTPRemoteHasNoFilter`, `TestFitFilter_smartHTTPRemote`, `TestFitFilter_smartHTTPRemoteThatCannotFilter`, `TestFitFilter_remoteHelperHasNoFilter`, `TestFitFilter_smartByFormRunsNoGit`, `TestFetchRepository_dumbHTTPRemote` |
 | A followed repository with a shallow store gets its full history again, and its stale rows become live | `TestFetchRepository_repairsAShallowStore`, `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
 | The window fetch of a repository that is not followed makes a shallow store and marks no row stale | `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
 | A failed fetch keeps the last fetch time of the repository | `TestFetchRepository_failedFetchKeepsTheLastFetchTime` |
 | A commit that a force push removes is stale; the stale mark does not read a shallow store | `TestFetchRepository_forcePushStalesTheDroppedCommit`, `TestFetchRepository_repairsAShallowStore` |
 
-Known limits: the incremental fetch reads the commits after the newest cached commit less one minute, so a new commit with an older author time is not read; a window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.
+Known limits:
+
+- The incremental fetch reads each commit whose committer time is after the newest author time in the cache less one minute (`git log --since`).
+- A new commit with an old author time and a new committer time, such as a rebase, a cherry-pick or an amend, is read.
+- A commit whose committer time is before that time and that arrives later, such as a fast-forward or a merge of an older branch or a delayed push, is not read, also at later fetches.
+- A repository that was fetched as a registered fork or on one branch, and is then followed on a different branch or on `*`, gets only the commits after its newest cached commit on the new branches.
+- The store does not prune, so a branch that a source deletes stays in the store and its commits are not marked stale.
+- The fetch of a repository that is not followed marks no row stale.
+- A window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.
+- A store whose http remote passed the filter check keeps the filter when that remote later serves only the dumb transport.
 
 ### Workspace home branch
 

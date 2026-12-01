@@ -256,20 +256,25 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 			return 0, fmt.Errorf("read shallow state: %w", shallowErr)
 		}
 		switch {
-		case !meta.HasCommits:
-			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-				return 0, fmt.Errorf("fetch full: %w", err)
-			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, true, processors)
 		case shallow:
-			// A followed repository has its full history, so a shallow store is fetched in full again.
+			// A followed repository has its full history, so a shallow store is fetched in full again, also with no fetched row.
 			if err := storage.FetchRepository(storageDir, branch, &storage.FetchOptions{Unshallow: true}); err != nil {
-				log.Debug("unshallow fetch failed, continuing with cached data", "url", repoURL, "error", err)
+				// A transport that refuses a shallow request, such as dumb http, still gives the new commits to a plain fetch.
+				log.Warn("unshallow fetch failed, fetching the new commits only", "url", repoURL, "error", err)
+				if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
+					return 0, fmt.Errorf("fetch shallow store: %w", err)
+				}
 			}
 			if shallow, err = storage.IsShallow(storageDir); err != nil {
 				return 0, fmt.Errorf("read shallow state: %w", err)
 			}
 			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, !shallow, processors)
+		case !meta.HasCommits:
+			// A plain fetch keeps a complete store complete, so the stale mark reads the full history.
+			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
+				return 0, fmt.Errorf("fetch full: %w", err)
+			}
+			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, true, processors)
 		default:
 			// A plain fetch of a complete store brings only the new objects, and the store stays complete.
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
