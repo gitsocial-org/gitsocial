@@ -42,6 +42,8 @@ const (
 	siteForksLockKey = siteForksPrefix + "lock"
 	// siteForksVersion is the manifest schema version; another version reads as absent.
 	siteForksVersion = 1
+	// siteForksPackVersion is the version of the pack rule: a pack holds each commit that its entries list. A manifest of an older pack version gives no pack to reuse.
+	siteForksPackVersion = 1
 	// siteForkPackCap is the pack size over which a head is not written and its entry says tooLarge.
 	siteForkPackCap = 32 << 20
 )
@@ -51,9 +53,10 @@ var errForkPackTooLarge = errors.New("pack over the cap")
 
 // siteForkManifest is the area's listing: the entries of each open fork pull request and the bytes of the packs it names.
 type siteForkManifest struct {
-	Version int             `json:"version"`
-	Bytes   int64           `json:"bytes"`
-	Items   []siteForkEntry `json:"items"`
+	Version     int             `json:"version"`
+	PackVersion int             `json:"packVersion,omitempty"`
+	Bytes       int64           `json:"bytes"`
+	Items       []siteForkEntry `json:"items"`
 }
 
 // siteForkEntry is a shard entry plus the fork URL; the canonical alone carries the head with its pack, or pending, or tooLarge.
@@ -129,7 +132,7 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 			src.Close()
 		}
 	}()
-	manifest := siteForkManifest{Version: siteForksVersion, Items: []siteForkEntry{}}
+	manifest := siteForkManifest{Version: siteForksVersion, PackVersion: siteForksPackVersion, Items: []siteForkEntry{}}
 	named := map[string]bool{}
 	area := &ForkPullArea{}
 	prior := priorForkPacks(client, prefix)
@@ -184,12 +187,12 @@ func writeSiteForks(client *objstore.Client, prefix string, refs map[string]stri
 	return area, sweepForkPacks(client, prefix, named)
 }
 
-// priorForkPacks maps the head and the commits of each pull request the current manifest lists to its pack entry, so an unchanged pull request is not packed again.
+// priorForkPacks maps the head and the commits of each pull request the current manifest lists to its pack entry, so an unchanged pull request is not packed again; a manifest of an older pack version maps none.
 func priorForkPacks(client *objstore.Client, prefix string) map[string]siteForkEntry {
 	var m siteForkManifest
 	found, err := objstore.ReadCompressedJSON(client, prefix+siteForksManifestKey, &m)
 	out := map[string]siteForkEntry{}
-	if err != nil || !found || m.Version != siteForksVersion {
+	if err != nil || !found || m.Version != siteForksVersion || m.PackVersion != siteForksPackVersion {
 		return out
 	}
 	// A canonical entry starts the entries of its pull request, and its edits follow it.
