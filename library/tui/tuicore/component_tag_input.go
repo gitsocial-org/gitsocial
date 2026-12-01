@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -285,7 +286,8 @@ func (t *TagField) updateInputMode(km tea.KeyPressMsg) (huh.Model, tea.Cmd) {
 		if t.input == "" && t.tagCount() > 0 {
 			t.tagCursor = t.tagCount() - 1
 		} else if len(t.input) > 0 {
-			t.input = t.input[:len(t.input)-1]
+			_, size := utf8.DecodeLastRuneInString(t.input)
+			t.input = t.input[:len(t.input)-size]
 			t.showSuggestions = t.input != "" && len(t.suggestions) > 0
 			t.filterSuggestions()
 		}
