@@ -3,7 +3,6 @@ package tuipm
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -12,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -385,7 +385,7 @@ func (v *issuesView) applyFilter() {
 		var mine []pm.Issue
 		for _, issue := range v.allIssues {
 			for _, a := range issue.Assignees {
-				if strings.EqualFold(a, v.ws.Email) {
+				if resolve.SamePerson(a, v.ws.Email) {
 					mine = append(mine, issue)
 					break
 				}

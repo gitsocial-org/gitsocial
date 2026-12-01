@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"charm.land/lipgloss/v2"
 )
 
 // FormatTime and FormatFullTime name the same day for a value from another zone.
@@ -250,5 +252,16 @@ func TestRenderMath_functions(t *testing.T) {
 	got := renderMath(`$\sin$`)
 	if got != "sin" {
 		t.Errorf("renderMath(sin) = %q, want %q", got, "sin")
+	}
+}
+
+// TestAuthorStyle_personKey checks that the own style applies to an author in another case of the email of the user, and not to an empty email.
+func TestAuthorStyle_personKey(t *testing.T) {
+	base := lipgloss.NewStyle()
+	if got := AuthorStyle("Bob@Example.com", "bob@example.com", base); got.GetForeground() != MeTitle.GetForeground() {
+		t.Errorf("AuthorStyle() foreground = %v, want the own style", got.GetForeground())
+	}
+	if got := AuthorStyle("", "", base); got.GetForeground() != base.GetForeground() {
+		t.Errorf("AuthorStyle() of empty emails = %v, want the base style", got.GetForeground())
 	}
 }

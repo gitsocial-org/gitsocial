@@ -6,5 +6,6 @@
   {"name":"the value of the priority label","fn":"LaneValue","in":{"fields":{"labels":"kind/bug,priority/high"},"author":{"name":"Ada","email":"ada@example.com"},"field":"priority"},"want":"high"},
   {"name":"an issue with no priority label is the lane none","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":"priority"},"want":""},
   {"name":"the value of the kind label","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":"kind"},"want":"bug"},
-  {"name":"no lane field gives none","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":""},"want":""}
+  {"name":"no lane field gives none","fn":"LaneValue","in":{"fields":{"labels":"kind/bug"},"author":{"name":"Ada","email":"ada@example.com"},"field":""},"want":""},
+  {"name":"the first assignee in another case is the key of the person","fn":"LaneValue","in":{"fields":{"assignees":" Bob@Example.COM, carol@example.com"},"author":{"name":"Ada","email":"ada@example.com"},"field":"assignees"},"want":"bob@example.com"}
 ]

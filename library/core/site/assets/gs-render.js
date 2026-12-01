@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, eqFold, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -86,9 +86,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return local ? letter(local) : "?";
   }
 
-  // avatarHue returns FNV-1a 32 of the lowercase email, else of the name, modulo AVATAR_HUES (siteAvatarHue).
+  // avatarHue returns FNV-1a 32 of the key of the person of the email (GSR.personKey), else of the lowercase name, modulo AVATAR_HUES (siteAvatarHue).
   function avatarHue(name, email) {
-    const key = ((email || "").trim() || (name || "").trim()).toLowerCase();
+    const key = GSR.personKey(email) || (name || "").trim().toLowerCase();
     let hash = 0x811c9dc5;
     for (const byte of new TextEncoder().encode(key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
     return hash % AVATAR_HUES;
@@ -3319,7 +3319,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       if (laneMembers.size > 1) {
         const index = el("div", { class: "board-lane-index mono" }, []);
         for (const [lane, m] of laneMembers) {
-          const link = el("button", { class: "board-lane-jump", type: "button" }, [swimlaneLabel(lane) + " (" + m.any + ")"]);
+          const link = el("button", { class: "board-lane-jump", type: "button" }, [swimlaneLabel(lane, issues, field) + " (" + m.any + ")"]);
           link.addEventListener("click", () => { const t = laneEls.get(lane); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); });
           index.append(link);
         }
@@ -3331,7 +3331,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         laneEls.set(lane, section);
         const laneHead = el("div", { class: "board-lane-head", role: "button", tabindex: "0" }, [
           el("span", { class: "board-lane-caret" }, [collapsed ? "▸" : "▾"]),
-          el("span", {}, [swimlaneLabel(lane) + " (" + m.any + ")"]),
+          el("span", {}, [swimlaneLabel(lane, issues, field) + " (" + m.any + ")"]),
         ]);
         laneHead.addEventListener("click", () => { state.toggleLane(lane); draw(); });
         section.append(laneHead);
@@ -4823,13 +4823,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // notifyType returns the notification type that ties an item to the email, or ""; byShort finds the post that a comment answers.
   function notifyType(item, email, byShort) {
     const h = item.header || {};
-    const listed = (field) => String(h[field] || "").split(",").some((v) => eqFold(v, email));
-    for (const m of String(item.content || "").matchAll(MENTION_RE)) if (eqFold(m[2], email)) return "mention";
+    const listed = (field) => GSR.hasPerson(String(h[field] || "").split(","), email);
+    for (const m of String(item.content || "").matchAll(MENTION_RE)) if (GSR.samePerson(m[2], email)) return "mention";
     if (item._ext === "pm" && listed("assignees")) return "issue-assigned";
     if (item._ext === "review" && listed("reviewers")) return "review-requested";
     if (facetType(item, item._ext) === "comment") {
       const original = byShort.get(anyRefHash(h.original || ""));
-      if (original && eqFold(effectiveAuthorEmail(original.commit, original.header), email)) return "comment";
+      if (original && GSR.samePerson(effectiveAuthorEmail(original.commit, original.header), email)) return "comment";
     }
     return "";
   }
@@ -4842,7 +4842,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!want) return fresh.map((item) => pick(item, ""));
     const out = [];
     for (const item of fresh) {
-      if (eqFold(effectiveAuthorEmail(item.commit, item.header), want)) continue;
+      if (GSR.samePerson(effectiveAuthorEmail(item.commit, item.header), want)) continue;
       const type = notifyType(item, want, byShort);
       if (type) out.push(pick(item, type));
     }

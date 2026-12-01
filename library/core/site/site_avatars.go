@@ -22,6 +22,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const (
@@ -45,10 +46,10 @@ type AvatarManifest struct {
 	Keys []string `json:"keys"`
 }
 
-// AvatarKey returns FNV-1a 64 of the lowercase trimmed email as 16 hex characters. Mirrors avatarKey in gs-core.js.
+// AvatarKey returns FNV-1a 64 of the key of the person of an email (resolve.PersonKey) as 16 hex characters. Mirrors avatarKey in gs-core.js.
 func AvatarKey(email string) string {
 	hash := fnv.New64a()
-	_, _ = hash.Write([]byte(strings.ToLower(strings.TrimSpace(email)))) // a hash write never fails
+	_, _ = hash.Write([]byte(resolve.PersonKey(email))) // a hash write never fails
 	return fmt.Sprintf("%016x", hash.Sum64())
 }
 

@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -22,15 +23,22 @@ var validGroupByFields = map[string]bool{
 	"base":      true,
 }
 
+// isPersonField reports whether the values of a group-by field are emails, grouped by the key of the person.
+func isPersonField(field string) bool {
+	return field == "author" || field == "assignee" || field == "reviewer"
+}
+
 // IsValidGroupBy checks if a field name is valid for grouping.
 func IsValidGroupBy(field string) bool {
 	return validGroupByFields[field]
 }
 
-// groupBy groups scored items by the specified field and builds the Groups slice on Result.
+// groupBy groups scored items by the specified field and builds the Groups slice on Result; a group of a person is one for each key of the person and shows its first email as it is written.
 func groupBy(items []ScoredItem, field string, top int, countOnly bool) []Group {
 	type groupEntry struct {
+		key   string
 		items []ScoredItem
+		last  int
 	}
 	groups := make(map[string]*groupEntry)
 	var order []string
@@ -38,21 +46,29 @@ func groupBy(items []ScoredItem, field string, top int, countOnly bool) []Group 
 	for i := range items {
 		keys := extractGroupKeys(items[i], field)
 		for _, key := range keys {
-			g, exists := groups[key]
-			if !exists {
-				g = &groupEntry{}
-				groups[key] = g
-				order = append(order, key)
+			id := key
+			if isPersonField(field) && key != "(none)" {
+				id = resolve.PersonKey(key)
 			}
-			g.items = append(g.items, items[i])
+			g, exists := groups[id]
+			if !exists {
+				g = &groupEntry{key: key, last: -1}
+				groups[id] = g
+				order = append(order, id)
+			}
+			// Two spellings of one person in one item count the item one time.
+			if g.last == i && isPersonField(field) {
+				continue
+			}
+			g.items, g.last = append(g.items, items[i]), i
 		}
 	}
 
 	result := make([]Group, 0, len(order))
-	for _, key := range order {
-		g := groups[key]
+	for _, id := range order {
+		g := groups[id]
 		group := Group{
-			Key:   key,
+			Key:   g.key,
 			Count: len(g.items),
 		}
 		if !countOnly {

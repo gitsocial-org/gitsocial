@@ -12,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -77,5 +78,36 @@ func TestPRDetailStaleMarker_headOfTheWorkspace(t *testing.T) {
 	v.observation = &review.PRObservation{HeadExists: true, HeadTip: "bbb222333444"}
 	if got := v.tipStaleMarker("head", v.pr.HeadTip); !strings.Contains(got, "updated to #bbb222333444") {
 		t.Errorf("marker = %q, want the updated marker", got)
+	}
+}
+
+// TestPRViews_personKey: the "m" key of the list, the me mark of the pull request and feedback cards and the version of a review in the detail find a person in another case of the email.
+func TestPRViews_personKey(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	const user = "bob@example.com"
+	mine, other := resolve.Author{Email: "Bob@Example.COM"}, resolve.Author{Email: "carol@example.com"}
+	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
+	list := newPRsView(t.TempDir())
+	list.SetSize(100, 40)
+	list.Update(prsLoadedMsg{ws: gitmsg.Workspace{Email: user}, prs: []review.PullRequest{{ID: "#commit:aaa000000001", Author: mine}, {ID: "#commit:aaa000000002", Author: other}}}, state)
+	list.Update(tea.KeyPressMsg{Code: 'm', Text: "m"}, state)
+	if got := len(list.cardList.Items()); got != 1 {
+		t.Errorf("pull requests after the mine key = %d, want the 1 of the user", got)
+	}
+	if !prToCardWithOptions(review.PullRequest{Author: mine}, prToCardOptions{UserEmail: user}).Header.IsMe {
+		t.Error("pull request card has no me mark")
+	}
+	if !feedbackToCard(review.Feedback{Author: mine}, user, false, false, nil).Header.IsMe {
+		t.Error("feedback card has no me mark")
+	}
+	v := newPRDetailView(t.TempDir())
+	v.SetSize(120, 80)
+	v.ws = gitmsg.Workspace{Email: "dave@example.com"}
+	v.pr = &review.PullRequest{ID: "#commit:aaa000000001", State: review.PRStateOpen}
+	v.reviews = []review.Feedback{{ID: "#commit:fb0000000001", Author: mine, Content: "Looks good"}}
+	v.versionReviews = []review.VersionAwareReview{{ReviewerEmail: "BOB@example.com", Stale: true, ReviewedLabel: "v1"}}
+	v.buildSections()
+	if got := v.sectionList.View(); !strings.Contains(got, "reviewed v1 [stale]") {
+		t.Errorf("detail = %q, want the version of the review of the same person", got)
 	}
 }

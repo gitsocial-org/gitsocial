@@ -29,7 +29,7 @@ gitsocial pm issue comment <ref> "Repro steps below"
 gitsocial pm issue comments <ref>
 ```
 
-- `-f` takes the field terms `state:`, `assignees:`, `milestone:`, `parent:`, `root:` and `due:`, a leading `-` to exclude, and quoted free text for full-text search. Each other `<scope>:<value>` term matches the label `<scope>/<value>`, so `priority:high` finds `priority/high`.
+- `-f` takes the field terms `state:`, `assignees:`, `milestone:`, `parent:`, `root:` and `due:`, a leading `-` to exclude, and quoted free text for full-text search. Each other `<scope>:<value>` term matches the label `<scope>/<value>`, so `priority:high` finds `priority/high`. `assignees:<email>` finds each issue that has that person as one of its assignees, with no case for the ASCII letters ([the key of a person](ARCHITECTURE.md#the-key-of-a-person)), and `-assignees:<email>` finds each other issue. `assignees:<email>,<email>` finds each issue that has each of the persons as an assignee.
 - `due:` takes `today`, `overdue`, `week` or `<n>d`.
 - `--sort` takes `created`, `due` or `priority`, each with `:asc` or `:desc`. `updated` is also accepted and sorts the same as `created`.
 - A sub-issue names its `--parent`, and GitSocial derives `root` from it. An issue with `root` and no `parent` is a sub-issue of its root.

@@ -809,3 +809,31 @@ func TestFilterUnfetchedCommits_virtualRowIsUnfetched(t *testing.T) {
 		t.Errorf("FilterUnfetchedCommits() after the fetch = %v, %v, want none", got, err)
 	}
 }
+
+// TestContributors_oneForEachKey checks that two spellings of one email are one contributor, with the email of the latest commit, in a repository, across all repositories and in the analytics.
+func TestContributors_oneForEachKey(t *testing.T) {
+	setupTestDBWithAllSchemas(t)
+	const repo = "https://github.com/user/case"
+	now := time.Now().UTC()
+	InsertCommits([]Commit{
+		{Hash: "aaa111222334", RepoURL: repo, Branch: "main", AuthorName: "Bob", AuthorEmail: "Bob@Example.com", Message: "m1", Timestamp: now.Add(-2 * time.Hour)},
+		{Hash: "bbb111222334", RepoURL: repo, Branch: "main", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "m2", Timestamp: now.Add(-time.Hour)},
+		{Hash: "ccc111222334", RepoURL: repo, Branch: "main", AuthorName: "Carol", AuthorEmail: "carol@example.com", Message: "m3", Timestamp: now.Add(-3 * time.Hour)},
+	})
+	for name, read := range map[string]func() ([]Contributor, error){
+		"GetContributors":    func() ([]Contributor, error) { return GetContributors(repo) },
+		"GetAllContributors": GetAllContributors,
+	} {
+		got, err := read()
+		if err != nil || len(got) != 2 || got[0].Email != "bob@example.com" || got[1].Email != "carol@example.com" {
+			t.Errorf("%s() = %+v, %v, want bob@example.com, then carol@example.com", name, got, err)
+		}
+	}
+	data, err := GetAnalytics(repo, now)
+	if err != nil {
+		t.Fatalf("GetAnalytics() error = %v", err)
+	}
+	if data.TotalContributors != 2 || len(data.Contributors) != 2 || data.Contributors[0].Count != 2 || data.Contributors[0].Email != "Bob@Example.com" {
+		t.Errorf("analytics contributors = %d, %+v, want 2, the first Bob@Example.com with 2 commits", data.TotalContributors, data.Contributors)
+	}
+}

@@ -82,3 +82,75 @@ func TestCanceledState_pmReaders(t *testing.T) {
 		t.Errorf("state-change phrases = %q, want %q: one for each spelling of the canceled state", phrases, want)
 	}
 }
+
+// TestAssigneesFilter_memberByKey checks that assignees:<email> finds each issue that has the person as an assignee, in any case of the email and with other assignees, also after an edit, and that the negation finds the others.
+func TestAssigneesFilter_memberByKey(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/assignee-filter"
+	issue := func(assignees string) string {
+		return "Issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; assignees="` + assignees + `"; v="0.1.0"`
+	}
+	processPM(t, repo, "c1a2c3d4e5f6", 1, issue("Bob@Example.com"))
+	processPM(t, repo, "c2a2c3d4e5f6", 2, issue("carol@x.com, bob@example.com"))
+	processPM(t, repo, "c3a2c3d4e5f6", 3, issue("carol@x.com"))
+	processPM(t, repo, "c4a2c3d4e5f6", 4, issue("carol@x.com"))
+	processPM(t, repo, "e4a2c3d4e5f6", 5, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; assignees="BOB@example.com, dave@x.com"; edits="#commit:c4a2c3d4e5f6@gitmsg/pm"; v="0.1.0"`)
+	processPM(t, repo, "c5a2c3d4e5f6", 6, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	hashes := func(filter string) []string {
+		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: filter})
+		if err != nil {
+			t.Fatalf("GetPMItems(%s) error = %v", filter, err)
+		}
+		out := make([]string, 0, len(items))
+		for _, it := range items {
+			out = append(out, it.Hash)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, filter := range []string{"assignees:bob@example.com", "assignees:Bob@Example.COM"} {
+		if got, want := hashes(filter), []string{"c1a2c3d4e5f6", "c2a2c3d4e5f6", "c4a2c3d4e5f6"}; !slices.Equal(got, want) {
+			t.Errorf("GetPMItems(%s) = %v, want %v", filter, got, want)
+		}
+	}
+	if got, want := hashes("-assignees:bob@example.com"), []string{"c3a2c3d4e5f6", "c5a2c3d4e5f6"}; !slices.Equal(got, want) {
+		t.Errorf("GetPMItems(-assignees:bob@example.com) = %v, want %v", got, want)
+	}
+}
+
+// TestAssigneesFilter_commaText checks that assignees:<a>,<b> finds each issue that has each entry as an assignee, by the key and in each order, and that the negation finds the others.
+func TestAssigneesFilter_commaText(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/assignee-comma"
+	issue := func(assignees string) string {
+		return "Issue\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; assignees="` + assignees + `"; v="0.1.0"`
+	}
+	processPM(t, repo, "d1a2c3d4e5f6", 1, issue("carol@example.com,Bob@Example.com"))
+	processPM(t, repo, "d2a2c3d4e5f6", 2, issue("Bob@Example.com"))
+	processPM(t, repo, "d3a2c3d4e5f6", 3, issue("carol@example.com, bob@example.com, dave@example.com"))
+	processPM(t, repo, "d4a2c3d4e5f6", 4, "Issue\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`)
+	tests := []struct {
+		filter string
+		want   []string
+	}{
+		{"assignees:carol@example.com", []string{"d1a2c3d4e5f6", "d3a2c3d4e5f6"}},
+		{"assignees:carol@example.com,Bob@Example.com", []string{"d1a2c3d4e5f6", "d3a2c3d4e5f6"}},
+		{"assignees:bob@example.com,CAROL@example.com", []string{"d1a2c3d4e5f6", "d3a2c3d4e5f6"}},
+		{"assignees:carol@example.com,erin@example.com", []string{}},
+		{"-assignees:carol@example.com,Bob@Example.com", []string{"d2a2c3d4e5f6", "d4a2c3d4e5f6"}},
+	}
+	for _, tt := range tests {
+		items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repo, FilterStr: tt.filter})
+		if err != nil {
+			t.Fatalf("GetPMItems(%s) error = %v", tt.filter, err)
+		}
+		got := []string{}
+		for _, it := range items {
+			got = append(got, it.Hash)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("GetPMItems(%s) = %v, want %v", tt.filter, got, tt.want)
+		}
+	}
+}

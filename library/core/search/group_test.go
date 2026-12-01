@@ -767,3 +767,20 @@ func TestSearch_hashPrefixRange(t *testing.T) {
 		t.Errorf("hash term in upper case matched %d items, %v, want 1", len(items), err)
 	}
 }
+
+// TestSearchGroup_personByKey checks that two spellings of one email are one group of an author, an assignee and a reviewer, with the first email as it is written, and that an item counts one time in it.
+func TestSearchGroup_personByKey(t *testing.T) {
+	items := []ScoredItem{
+		{Item: Item{Hash: "aaaaaaaaaaaaaaaa", AuthorEmail: "Bob@Example.com", Assignees: "Bob@Example.com, carol@example.com", Reviewers: "Bob@Example.com"}},
+		{Item: Item{Hash: "bbbbbbbbbbbbbbbb", AuthorEmail: "bob@example.com", Assignees: "bob@example.com, BOB@example.com", Reviewers: "bob@example.com"}},
+	}
+	for field, want := range map[string][]string{
+		"author":   {"Bob@Example.com=2"},
+		"assignee": {"Bob@Example.com=2", "carol@example.com=1"},
+		"reviewer": {"Bob@Example.com=2"},
+	} {
+		if got := keysAndCounts(groupBy(items, field, 0, false)); !reflect.DeepEqual(got, want) {
+			t.Errorf("group by %s = %v, want %v", field, got, want)
+		}
+	}
+}

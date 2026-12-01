@@ -38,5 +38,6 @@
   {"name":"review requested with a mixed-case email","fn":"Action","in":{"prev":{"state":"open","reviewers":"Bob@Example.com"},"cur":{"state":"open","reviewers":"bob@example.com, Carol@Example.com"}},"want":"review-requested"},
   {"name":"same reviewer in another case","fn":"Action","in":{"prev":{"reviewers":"Bob@Example.com"},"cur":{"reviewers":"BOB@example.com"}},"want":""},
   {"name":"closed and assigned with a mixed-case email","fn":"Action","in":{"prev":{"state":"open","assignees":"a@example.com"},"cur":{"state":"closed","assignees":"a@example.com,B@Example.com"}},"want":"closed"},
-  {"name":"a first review with a state that is no verdict","fn":"Action","in":{"prev":null,"cur":{"type":"feedback","review-state":"commented"}},"want":"commented"}
+  {"name":"a first review with a state that is no verdict","fn":"Action","in":{"prev":null,"cur":{"type":"feedback","review-state":"commented"}},"want":"commented"},
+  {"name":"an assignee that differs in the case of a non-ASCII letter is another person","fn":"Action","in":{"prev":{"assignees":"\u00e9mile@example.com"},"cur":{"assignees":"\u00c9mile@example.com"}},"want":"assigned"}
 ]

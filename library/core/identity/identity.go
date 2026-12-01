@@ -1,7 +1,11 @@
 // identity.go - Core identity types
 package identity
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+)
 
 // Identity describes a key/email binding declared by an external authority
 // (DNS well-known, forge GPG endpoint, forge commits API).
@@ -23,7 +27,7 @@ func (id *Identity) KeyType() string {
 	return ""
 }
 
-// NormalizeEmail lowercases and trims an email for consistent ref lookup.
+// NormalizeEmail returns the key of the person of an email (resolve.PersonKey), the form of each binding lookup.
 func NormalizeEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+	return resolve.PersonKey(email)
 }

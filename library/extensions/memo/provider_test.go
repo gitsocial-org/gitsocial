@@ -79,3 +79,57 @@ func TestMemoCommentNotifications_originalByRepositoryAndHash(t *testing.T) {
 		t.Errorf("getMemoCommentNotifications() = %d, %v, want the comment", len(got), err)
 	}
 }
+
+// TestMemoCommentNotifications_emailCase: a comment of another person on the own memo is a notification for each case of the email of the author, and the own comment in another case is none.
+func TestMemoCommentNotifications_emailCase(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	const repoURL, memo = "https://github.com/test/case-memo", "3e5000000011"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	if err := cache.InsertCommits([]cache.Commit{
+		{Hash: memo, RepoURL: repoURL, Branch: MemoBranch, AuthorName: "Me", AuthorEmail: "Me@X.com", Message: "A memo", Timestamp: at},
+		{Hash: "3e5000000012", RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@x.com", Message: "Looks good", Timestamp: at.Add(time.Hour)},
+		{Hash: "3e5000000013", RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: "ME@x.com", Message: "Thanks", Timestamp: at.Add(2 * time.Hour)},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: memo, Branch: MemoBranch}); err != nil {
+		t.Fatalf("InsertMemoItem() error = %v", err)
+	}
+	for _, hash := range []string{"3e5000000012", "3e5000000013"} {
+		if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: hash, Branch: "gitmsg/social", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
+			t.Fatalf("InsertSocialItem() error = %v", err)
+		}
+	}
+	got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{})
+	if err != nil || len(got) != 1 || got[0].Hash != "3e5000000012" {
+		t.Errorf("getMemoCommentNotifications() = %+v, %v, want the comment of the other person only", got, err)
+	}
+}
+
+// TestInheritedPolicyNotifications_ownEachCase: a critical memo of the user on an inherited repository, in another case of the email, is no notification.
+func TestInheritedPolicyNotifications_ownEachCase(t *testing.T) {
+	for _, tt := range []struct {
+		author, user string
+		want         int
+	}{{"bot@x.com", "me@x.com", 1}, {"ME@X.com", "me@x.com", 0}, {"me@x.com", "Me@X.com", 0}} {
+		setupTestDB(t)
+		freshHome(t)
+		dir := initTestRepo(t)
+		inheritedURL := protocol.NormalizeURL("https://example.com/org-policies.git")
+		if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
+			t.Fatalf("AddInherit: %s", r.Error.Message)
+		}
+		message := buildMemoContent("Encrypt at rest", "Each store", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")
+		if err := cache.InsertCommits([]cache.Commit{{Hash: "3e4000000013", RepoURL: inheritedURL, Branch: MemoBranch, AuthorName: "A", AuthorEmail: tt.author, Message: message, Timestamp: time.Now()}}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: "3e4000000013", Branch: MemoBranch, Type: "memo"}); err != nil {
+			t.Fatalf("InsertMemoItem() error = %v", err)
+		}
+		if got, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Email: tt.user}, notifications.Filter{}); err != nil || len(got) != tt.want {
+			t.Errorf("author %q, user %q: inherited-policy = %d, %v, want %d", tt.author, tt.user, len(got), err, tt.want)
+		}
+	}
+}

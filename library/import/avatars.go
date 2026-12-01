@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
@@ -239,18 +240,18 @@ func storeAvatar(client *objstore.Client, prefix, storeDir, key string, data []b
 	return site.PutAvatar(client, prefix, key, data, contentType)
 }
 
-// collectAvatarAuthors lists the distinct author emails of the code branches and the gitmsg branches, sorted by email.
+// collectAvatarAuthors lists one author for each key of a person (resolve.PersonKey) of the code branches and the gitmsg branches, sorted by the key.
 func collectAvatarAuthors(ws gitmsg.Workspace) ([]avatarAuthor, error) {
 	byEmail := map[string]*avatarAuthor{}
 	add := func(email, originURL, sha string) {
-		email = strings.ToLower(strings.TrimSpace(email))
-		if email == "" {
+		key := resolve.PersonKey(email)
+		if key == "" {
 			return
 		}
-		a := byEmail[email]
+		a := byEmail[key]
 		if a == nil {
-			a = &avatarAuthor{email: email}
-			byEmail[email] = a
+			a = &avatarAuthor{email: key}
+			byEmail[key] = a
 		}
 		if originURL != "" && len(a.originURLs) < avatarMaxOrigins && !slices.Contains(a.originURLs, originURL) {
 			a.originURLs = append(a.originURLs, originURL)

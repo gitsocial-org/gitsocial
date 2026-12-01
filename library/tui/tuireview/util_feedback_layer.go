@@ -129,7 +129,7 @@ func feedbackRows(fb review.Feedback, userEmail string, showEmail bool, anchor d
 // authorAttrs picks the cell FG + Bold for an author name, mirroring
 // tuicore.AuthorStyle's MeTitle-vs-Dim choice.
 func authorAttrs(authorEmail, userEmail string) (fg string, bold bool) {
-	if userEmail != "" && authorEmail != "" && strings.EqualFold(authorEmail, userEmail) {
+	if userEmail != "" && authorEmail != "" && resolve.SamePerson(authorEmail, userEmail) {
 		return tuicore.ThemeString(tuicore.IdentityMe), true
 	}
 	return tuicore.ThemeString(tuicore.TextSecondary), false

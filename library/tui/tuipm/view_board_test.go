@@ -13,7 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// TestBoardView_lanes asserts the lanes of the board view: resolve.LaneOrder gives a priority outside the known values after them and the lane none last, and resolve.LaneValue gives the display author, the handle of an origin email included.
+// TestBoardView_lanes asserts the lanes of the board view: resolve.LaneOrder gives a priority outside the known values after them and the lane none last, resolve.LaneValue gives the display author, the handle of an origin email included, and one lane for the key of the first assignee, which shows the first assignee as it is written.
 func TestBoardView_lanes(t *testing.T) {
 	issue := func(id, name string, origin *protocol.Origin, labels ...pm.Label) pm.Issue {
 		return pm.Issue{ID: id, Author: resolve.Author{Name: name, Email: "x@example.com"}, Origin: origin, Labels: labels}
@@ -29,6 +29,16 @@ func TestBoardView_lanes(t *testing.T) {
 	v.prefs.SwimlaneField = "author"
 	if got, want := v.getSwimlaneOrder(), []string{"@dave", "Ada", "Carol"}; !slices.Equal(got, want) {
 		t.Errorf("author lanes = %v, want %v", got, want)
+	}
+	v.board.Columns[0].Issues[0].Assignees = []string{"Bob@Example.com"}
+	v.board.Columns[1].Issues[0].Assignees = []string{"bob@example.com"}
+	v.prefs.SwimlaneField = "assignees"
+	lanes := v.getSwimlaneOrder()
+	if want := []string{"bob@example.com", ""}; !slices.Equal(lanes, want) {
+		t.Errorf("assignee lanes = %v, want one lane for the two spellings of one email and the lane none", lanes)
+	}
+	if got := laneText(lanes[0], "assignees", v.groupIssuesBySwimlane(lanes), v.board.Columns); got != "Bob@Example.com" {
+		t.Errorf("lane text = %q, want the first assignee as it is written", got)
 	}
 }
 

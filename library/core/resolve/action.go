@@ -3,8 +3,6 @@ package resolve
 
 import (
 	"maps"
-	"slices"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -59,11 +57,11 @@ func Actions(versions []map[string]string) []string {
 	return actions
 }
 
-// gainsEmail reports whether a comma-separated email list has an entry, compared with no case, that the list before it does not have.
+// gainsEmail reports whether a comma-separated email list has an entry whose person (HasPerson) the list before it does not have.
 func gainsEmail(prev, cur string) bool {
 	before := text.SplitCSV(prev)
 	for _, email := range text.SplitCSV(cur) {
-		if !slices.ContainsFunc(before, func(p string) bool { return strings.EqualFold(p, email) }) {
+		if !HasPerson(before, email) {
 			return true
 		}
 	}

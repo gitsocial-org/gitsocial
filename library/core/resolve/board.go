@@ -160,12 +160,12 @@ func SwimlaneFields() []string {
 	return []string{"", "priority", "kind", "assignees", "author"}
 }
 
-// LaneValue returns the lane of an issue for a lane field: its first assignee, the name of its display author else the email, or the value of its first label of the scope priority or kind; "" for none.
+// LaneValue returns the lane of an issue for a lane field: the key of its first assignee (PersonKey), the name of its display author else the email, or the value of its first label of the scope priority or kind; "" for none.
 func LaneValue(fields map[string]string, author Author, field string) string {
 	switch field {
 	case "assignees":
 		if assignees := Labels(fields["assignees"]); len(assignees) > 0 {
-			return assignees[0]
+			return PersonKey(assignees[0])
 		}
 	case "author":
 		return cmp.Or(author.Name, author.Email)

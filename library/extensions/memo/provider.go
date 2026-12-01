@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type memoNotificationProvider struct{}
@@ -62,7 +63,7 @@ func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter 
 // the predicate stays selective on the (small) extension tables before
 // pulling effective fields from core_commits.
 func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT s.repo_url, s.hash, s.branch,
@@ -88,8 +89,8 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 			 AND s.branch = c.branch
 			` + cache.ReadStateJoin("r", "s.repo_url", "s.hash") + `
 			WHERE s.type = 'comment'
-			  AND COALESCE(mc.origin_author_email, mc.author_email) = ?
-			  AND COALESCE(c.origin_author_email, c.author_email) != ?
+			  AND LOWER(COALESCE(mc.origin_author_email, mc.author_email)) = ?
+			  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) != ?
 			  AND NOT c.is_edit_commit AND NOT c.is_retracted AND c.stale_since IS NULL`
 		args := []interface{}{userEmail, userEmail}
 		if filter.UnreadOnly {
@@ -171,7 +172,7 @@ func scanCommentRows(db *sql.DB, query string, args []interface{}) ([]notificati
 // once per existing critical memo (read-tracking absorbs the noise); subsequent
 // fires are only for newly-pushed criticals.
 func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	inheritedURLs := ListInherits(ws)
 	if len(inheritedURLs) == 0 {
 		return nil, nil
@@ -189,7 +190,7 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 			` + cache.ReadStateJoin("r", "v.repo_url", "v.hash") + `
 			WHERE v.repo_url IN (` + ph + `)
 			  AND NOT v.is_edit_commit AND NOT v.is_retracted AND v.stale_since IS NULL
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ',' || COALESCE(v.labels, '') || ',' LIKE '%,priority/critical,%'`
 		args := make([]interface{}, 0, len(inheritedURLs)+2)
 		for _, u := range inheritedURLs {

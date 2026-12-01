@@ -13,6 +13,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // StyleTextInput applies prompt, text, and placeholder styles to a textinput.
@@ -122,7 +123,7 @@ var (
 
 // AuthorStyle returns MeTitle when authorEmail matches userEmail, otherwise base.
 func AuthorStyle(authorEmail, userEmail string, base lipgloss.Style) lipgloss.Style {
-	if userEmail != "" && authorEmail != "" && strings.EqualFold(authorEmail, userEmail) {
+	if userEmail != "" && authorEmail != "" && resolve.SamePerson(authorEmail, userEmail) {
 		return MeTitle
 	}
 	return base

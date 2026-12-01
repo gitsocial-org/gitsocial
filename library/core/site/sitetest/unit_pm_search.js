@@ -203,6 +203,12 @@ eq((grouped.get("high") || []).map((i) => i.commit.short), [H("1"), H("3")], "hi
 eq((grouped.get("") || []).map((i) => i.commit.short), [H("4")], "ungrouped lane holds the no-priority issue");
 eq(GS.swimlaneLabel(""), "(none)", "ungrouped lane label");
 eq(GS.swimlaneLabel("high"), "high", "value lane label verbatim");
+const caseIssues = [
+  mk(H("5"), 1, { type: "issue", state: "open", assignees: "Bob@Example.com" }, "E", "Ada"),
+  mk(H("6"), 1, { type: "issue", state: "open", assignees: "bob@example.com" }, "F", "Ada"),
+];
+eq(GS.swimlaneOrder(caseIssues, "assignees"), ["bob@example.com"], "two spellings of one assignee are one lane, the key of the person");
+eq(GS.swimlaneLabel("bob@example.com", caseIssues, "assignees"), "Bob@Example.com", "an assignee lane shows the first assignee as it is written");
 // buildBoard carries defaultSwimlane from config
 eq(GS.buildBoard(swIssues, { columns: [{ name: "O", filter: "state:open" }], defaultSwimlane: "kind" }).defaultSwimlane, "kind", "buildBoard carries defaultSwimlane");
 eq(GS.buildBoard(swIssues, null).defaultSwimlane, "", "no config -> no default swimlane");

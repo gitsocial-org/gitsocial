@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -811,7 +812,7 @@ func (v *issueDetailView) Bindings() []tuicore.Binding {
 	}
 }
 
-// buildContributorNameMap builds an email-to-name map from all cached commits.
+// buildContributorNameMap builds a map from the key of a person (resolve.PersonKey) to a name from all cached commits.
 func buildContributorNameMap(repoURL protocol.RepoID) map[string]string {
 	all, err := cache.GetAllContributors()
 	if err != nil {
@@ -820,13 +821,13 @@ func buildContributorNameMap(repoURL protocol.RepoID) map[string]string {
 	m := make(map[string]string, len(all))
 	for _, c := range all {
 		if c.Name != "" {
-			m[c.Email] = c.Name
+			m[resolve.PersonKey(c.Email)] = c.Name
 		}
 	}
 	if repo, err := cache.GetContributors(repoURL); err == nil {
 		for _, c := range repo {
 			if c.Name != "" {
-				m[c.Email] = c.Name
+				m[resolve.PersonKey(c.Email)] = c.Name
 			}
 		}
 	}
@@ -837,7 +838,7 @@ func buildContributorNameMap(repoURL protocol.RepoID) map[string]string {
 func formatAssignees(assignees []string, nameMap map[string]string, anchors *tuicore.AnchorCollector) string {
 	parts := make([]string, len(assignees))
 	for i, email := range assignees {
-		if name, ok := nameMap[email]; ok {
+		if name, ok := nameMap[resolve.PersonKey(email)]; ok {
 			parts[i] = tuicore.MarkFacet(anchors, name, "assignee", email) + "  " + tuicore.Dim.Render(email)
 			continue
 		}

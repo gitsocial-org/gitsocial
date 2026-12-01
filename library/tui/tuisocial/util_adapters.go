@@ -230,7 +230,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	}
 
 	// Me: author email matches current user's email
-	if cardOpts.UserEmail != "" && strings.EqualFold(authorEmail, cardOpts.UserEmail) {
+	if cardOpts.UserEmail != "" && resolve.SamePerson(authorEmail, cardOpts.UserEmail) {
 		card.Header.IsMe = true
 	}
 

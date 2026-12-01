@@ -408,7 +408,7 @@ type Contributor struct {
 	Email string
 }
 
-// GetContributors returns distinct authors for a repository, ordered by most recent activity.
+// GetContributors returns one author for each key of a person (LOWER of the email) in a repository, with the name and email of its latest commit, ordered by most recent activity.
 //
 // SQLite's "bare column" rule: when SELECT pairs a non-aggregated column with
 // MAX()/MIN(), the bare column comes from the row that produced the max/min.
@@ -420,7 +420,7 @@ func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
 			SELECT author_name, author_email, MAX(timestamp) AS latest
 			FROM core_commits
 			WHERE author_email != '' AND repo_url = ?
-			GROUP BY author_email
+			GROUP BY LOWER(author_email)
 			ORDER BY latest DESC`, repoURL)
 		if err != nil {
 			return nil, fmt.Errorf("query contributors: %w", err)
@@ -439,14 +439,14 @@ func GetContributors(repoURL protocol.RepoID) ([]Contributor, error) {
 	})
 }
 
-// GetAllContributors returns distinct authors across all repositories, ordered by most recent activity.
+// GetAllContributors returns one author for each key of a person across all repositories, with the name and email of its latest commit, ordered by most recent activity.
 func GetAllContributors() ([]Contributor, error) {
 	return QueryLocked(func(db *sql.DB) ([]Contributor, error) {
 		rows, err := db.Query(`
 			SELECT author_name, author_email, MAX(timestamp) AS latest
 			FROM core_commits
 			WHERE author_email != ''
-			GROUP BY author_email
+			GROUP BY LOWER(author_email)
 			ORDER BY latest DESC`)
 		if err != nil {
 			return nil, fmt.Errorf("query all contributors: %w", err)

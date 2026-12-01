@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 func TestGetForkPRNotifications_noForks(t *testing.T) {
@@ -792,5 +793,175 @@ func TestGetFeedbackNotifications_pullRequestByRepositoryAndHash(t *testing.T) {
 	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
 	if err != nil || len(notifs) != 1 {
 		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback on the own pull request", len(notifs), err)
+	}
+}
+
+// TestReviewRequested_emailCase: a reviewer whose email differs in case from the reviewers entry gets review-requested, and the summary counts the approvals of two spellings of the reviewer one time.
+func TestReviewRequested_emailCase(t *testing.T) {
+	const repoURL, pr = "https://github.com/test/email-case", "5e71e5700002"
+	for _, tt := range []struct{ stored, user string }{{"Bob@Example.com", "bob@example.com"}, {"bob@example.com", "Bob@Example.com"}} {
+		setupTestDB(t)
+		if err := cache.InsertCommits([]cache.Commit{{
+			Hash: pr, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Alice", AuthorEmail: "alice@x.com",
+			Message: "PR", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC),
+		}}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: pr, Branch: reviewTestBranch, Type: "pull-request",
+			State: "open", Reviewers: "carol@x.com, " + tt.stored}); err != nil {
+			t.Fatalf("InsertReviewItem() error = %v", err)
+		}
+		if got, err := getReviewRequestedNotifications(gitmsg.Workspace{Email: tt.user}, false); err != nil || len(got) != 1 {
+			t.Errorf("field %q, user %q: review-requested = %d, %v, want 1", tt.stored, tt.user, len(got), err)
+		}
+	}
+	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
+	feedback := []Feedback{
+		{ID: "#commit:fb0000000001", Repository: repoURL, Author: resolve.Author{Email: "Bob@Example.com"}, Timestamp: at, ReviewState: "approved"},
+		{ID: "#commit:fb0000000002", Repository: repoURL, Author: resolve.Author{Email: "bob@example.com"}, Timestamp: at.Add(time.Hour), ReviewState: "approved"},
+	}
+	s := ComputeReviewSummary(gitmsg.Workspace{RepoURL: repoURL}, feedback, repoURL, []string{"BOB@example.com"})
+	if s.Approved != 1 || s.Pending != 0 || !s.IsApproved {
+		t.Errorf("summary = %+v, want one approval of the declared reviewer", s)
+	}
+}
+
+// TestOwnActions_emailCase: the own review of the user, in another case of the email, is no feedback notification, and the review of another person on the own pull request in another case of the author is one.
+func TestOwnActions_emailCase(t *testing.T) {
+	setupTestDB(t)
+	const wsURL = "https://github.com/ws/own-case"
+	const other = "https://github.com/other/repo"
+	const prHash, ownPR = "0c0000000001", "0c0000000002"
+	commit := func(repo protocol.RepoID, hash, email string, hour int) cache.Commit {
+		return cache.Commit{Hash: hash, RepoURL: repo, Branch: reviewTestBranch, AuthorName: "X", AuthorEmail: email,
+			Message: "Item", Timestamp: time.Date(2025, 10, 22, hour, 0, 0, 0, time.UTC)}
+	}
+	if err := cache.InsertCommits([]cache.Commit{
+		commit(wsURL, prHash, "carol@x.com", 1), commit(wsURL, "0c0000000011", "ME@Test.com", 2),
+		commit(other, ownPR, "Me@Test.com", 3), commit(other, "0c0000000012", "dave@x.com", 4),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []ReviewItem{
+		{RepoURL: wsURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
+		{RepoURL: wsURL, Hash: "0c0000000011", Branch: reviewTestBranch, Type: "feedback", PullRequestRepoURL: wsURL, PullRequestHash: prHash, PullRequestBranch: reviewTestBranch, ReviewStateField: "approved"},
+		{RepoURL: other, Hash: ownPR, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
+		{RepoURL: other, Hash: "0c0000000012", Branch: reviewTestBranch, Type: "feedback", PullRequestRepoURL: other, PullRequestHash: ownPR, PullRequestBranch: reviewTestBranch, ReviewStateField: "approved"},
+	} {
+		if err := InsertReviewItem(item); err != nil {
+			t.Fatalf("InsertReviewItem() error = %v", err)
+		}
+	}
+	notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Email: "me@test.com"}, false)
+	if err != nil {
+		t.Fatalf("error = %v", err)
+	}
+	if len(notifs) != 1 || notifs[0].Hash != "0c0000000012" {
+		t.Errorf("notifications = %+v, want only the review of dave on the own pull request", notifs)
+	}
+}
+
+// TestBranchNotifications_emailCase: the branch notifications of a pull request go to its author and to its reviewers for each case of the email.
+func TestBranchNotifications_emailCase(t *testing.T) {
+	for _, tt := range []struct {
+		author, user string
+		reviewers    []string
+		want         bool
+	}{
+		{"Bob@Example.com", "bob@example.com", nil, true},
+		{"bob@example.com", "BOB@example.com", nil, true},
+		{"alice@x.com", "bob@example.com", []string{"carol@x.com", " Bob@Example.com"}, true},
+		{"alice@x.com", "bob@example.com", []string{"bob@example.com.test"}, false},
+		{"", "", []string{""}, false},
+	} {
+		pr := PullRequest{Author: resolve.Author{Email: tt.author}, Reviewers: tt.reviewers}
+		if got := prStakeholder(gitmsg.Workspace{Email: tt.user}, pr); got != tt.want {
+			t.Errorf("author %q, reviewers %q, user %q: stakeholder = %v, want %v", tt.author, tt.reviewers, tt.user, got, tt.want)
+		}
+	}
+}
+
+// TestReviewNotifications_personKey: the own action is no notification in each case of the email, a reviewer is an entry and not a part of one, and the author of a pull request gets its close in each case.
+func TestReviewNotifications_personKey(t *testing.T) {
+	const wsURL, forkURL = "https://github.com/ws/person-key", "https://github.com/fork/person-key"
+	const pr, edit = "9e0000000001", "9e0000000002"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	seed := func(t *testing.T, repo protocol.RepoID, author, reviewers, closer string) {
+		t.Helper()
+		setupTestDB(t)
+		commits := []cache.Commit{{Hash: pr, RepoURL: repo, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: author, Message: "PR", Timestamp: ts}}
+		items := []ReviewItem{{RepoURL: repo, Hash: pr, Branch: reviewTestBranch, Type: "pull-request", State: "open", Base: wsURL + "#branch:main", Reviewers: reviewers}}
+		if closer != "" {
+			closed := "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"closed\"; edits=\"#commit:" + pr + "@" + reviewTestBranch + "\"; v=\"0.1.0\""
+			commits = append(commits, cache.Commit{Hash: edit, RepoURL: repo, Branch: reviewTestBranch, AuthorName: "C", AuthorEmail: closer, Message: closed, Timestamp: ts.Add(time.Hour)})
+			items = append(items, ReviewItem{RepoURL: repo, Hash: edit, Branch: reviewTestBranch, Type: "pull-request", State: "closed"})
+		}
+		if err := cache.InsertCommits(commits); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range items {
+			if err := InsertReviewItem(item); err != nil {
+				t.Fatalf("InsertReviewItem() error = %v", err)
+			}
+		}
+	}
+	ws := func(user string) gitmsg.Workspace {
+		return gitmsg.Workspace{RepoURL: wsURL, Forks: []protocol.RepoID{forkURL}, Email: user}
+	}
+	count := func(t *testing.T, ns []notifications.Notification, err error) int {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("error = %v", err)
+		}
+		return len(ns)
+	}
+	for _, tt := range []struct {
+		author, user string
+		want         int
+	}{{"forker@x.com", "bob@example.com", 1}, {"BOB@Example.com", "bob@example.com", 0}, {"bob@example.com", "Bob@Example.com", 0}} {
+		seed(t, forkURL, tt.author, "", "")
+		ns, err := getForkPRNotifications(ws(tt.user), false)
+		if got := count(t, ns, err); got != tt.want {
+			t.Errorf("fork-pr of %q for %q = %d, want %d", tt.author, tt.user, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		author, reviewers, user string
+		want                    int
+	}{
+		{"alice@x.com", "carol@x.com, bob@example.com", "Bob@Example.com", 1},
+		{"BOB@Example.com", "carol@x.com, bob@example.com", "bob@example.com", 0},
+		{"bob@example.com", "carol@x.com, Bob@Example.com", "Bob@Example.com", 0},
+		{"alice@x.com", "jimbob@example.com", "bob@example.com", 0},
+	} {
+		seed(t, wsURL, tt.author, tt.reviewers, "")
+		ns, err := getReviewRequestedNotifications(ws(tt.user), false)
+		if got := count(t, ns, err); got != tt.want {
+			t.Errorf("review-requested of %q by %q for %q = %d, want %d", tt.reviewers, tt.author, tt.user, got, tt.want)
+		}
+	}
+	for _, tt := range []struct {
+		author, closer, user string
+		want                 int
+	}{
+		{"Bob@Example.com", "carol@x.com", "bob@example.com", 1},
+		{"bob@example.com", "carol@x.com", "BOB@example.com", 1},
+		{"bob@example.com", "BOB@Example.com", "bob@example.com", 0},
+		{"Bob@Example.com", "bob@example.com", "BOB@example.com", 0},
+	} {
+		seed(t, wsURL, tt.author, "", tt.closer)
+		ns, err := getPRStateChangeNotifications(ws(tt.user), false)
+		if got := count(t, ns, err); got != tt.want {
+			t.Errorf("pr-closed of %q by %q for %q = %d, want %d", tt.author, tt.closer, tt.user, got, tt.want)
+		}
+	}
+	setupTestDB(t)
+	for _, tt := range []struct {
+		actor, user string
+		want        bool
+	}{{"carol@x.com", "bob@example.com", true}, {"BOB@Example.com", "bob@example.com", false}, {"bob@example.com", "Bob@Example.com", false}} {
+		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ID: "#commit:" + pr}, PRVersion{AuthorEmail: tt.actor, CommitHash: edit, RepoURL: forkURL}, false); got != tt.want {
+			t.Errorf("pr-ready by %q for %q = %v, want %v", tt.actor, tt.user, got, tt.want)
+		}
 	}
 }

@@ -2,13 +2,13 @@
 package social
 
 import (
-	"slices"
 	"sort"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // GetRepositories retrieves repositories based on scope (all or by list).
@@ -160,14 +160,19 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL protocol.RepoID) Resu
 		items = []SocialItem{}
 	}
 
+	// The authors of a repository are one for each key of a person, with the first email as it is written.
 	targetAuthors := make(map[string]bool)
 	repoToAuthors := make(map[protocol.RepoID][]string)
 	for _, item := range items {
-		if !slices.Contains(repoToAuthors[item.RepoURL], item.AuthorEmail) {
+		key := resolve.PersonKey(item.AuthorEmail)
+		if key == "" {
+			continue
+		}
+		if !resolve.HasPerson(repoToAuthors[item.RepoURL], key) {
 			repoToAuthors[item.RepoURL] = append(repoToAuthors[item.RepoURL], item.AuthorEmail)
 		}
 		if item.RepoURL == targetURL {
-			targetAuthors[item.AuthorEmail] = true
+			targetAuthors[key] = true
 		}
 	}
 
@@ -204,7 +209,7 @@ func GetRelatedRepositories(ws gitmsg.Workspace, targetURL protocol.RepoID) Resu
 		}
 		var sharedAuthors []string
 		for _, email := range authors {
-			if targetAuthors[email] {
+			if targetAuthors[resolve.PersonKey(email)] {
 				sharedAuthors = append(sharedAuthors, email)
 			}
 		}

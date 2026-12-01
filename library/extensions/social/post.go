@@ -516,8 +516,8 @@ func batchVerify(posts []Post, key func(*Post) (protocol.CommitKey, string)) []b
 		if commit.RepoURL == "" || commit.Hash == "" || email == "" {
 			continue
 		}
-		email = identity.NormalizeEmail(email)
-		if email == "" {
+		person := identity.NormalizeEmail(email)
+		if person == "" {
 			continue
 		}
 		byEmail := groups[commit.RepoURL]
@@ -525,7 +525,7 @@ func batchVerify(posts []Post, key func(*Post) (protocol.CommitKey, string)) []b
 			byEmail = make(map[string][]int)
 			groups[commit.RepoURL] = byEmail
 		}
-		byEmail[email] = append(byEmail[email], i)
+		byEmail[person] = append(byEmail[person], i)
 		hashes[i] = commit.Hash
 	}
 	out := make([]bool, len(posts))

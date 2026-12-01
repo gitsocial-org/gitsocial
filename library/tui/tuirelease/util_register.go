@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -208,7 +209,7 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 	if rel.Origin != nil && rel.Origin.AuthorEmail != "" {
 		relEmail = rel.Origin.AuthorEmail
 	}
-	if opts.UserEmail != "" && strings.EqualFold(relEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(relEmail, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && rel.Repository == opts.WorkspaceURL {

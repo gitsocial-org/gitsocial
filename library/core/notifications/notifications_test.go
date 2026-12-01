@@ -1030,3 +1030,48 @@ func TestClaim_stampsTheTimeOfTheValue(t *testing.T) {
 		t.Errorf("sent_at, read_at = %q, %q, want the time of the value", sentAt, readAt)
 	}
 }
+
+// TestOwnActions_emailCase: a mention of the user is a notification for each case of the email of the user, and an own mention in another case is none.
+func TestOwnActions_emailCase(t *testing.T) {
+	setupTestDB(t)
+	now := time.Now()
+	seedMentionData(t, "aaa111222333", "Bob", "bob@example.com", now)
+	seedMentionData(t, "bbb111222333", "Alice", "ALICE@Example.com", now.Add(-time.Hour))
+	for _, user := range []string{"alice@example.com", "Alice@Example.COM"} {
+		items, err := (&mentionProvider{}).GetNotifications(gitmsg.Workspace{Email: user}, Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications() error = %v", err)
+		}
+		if len(items) != 1 || items[0].Hash != "aaa111222333" {
+			t.Errorf("user %q: notifications = %+v, want the mention of Bob only", user, items)
+		}
+	}
+}
+
+// TestMentionProcessor_storesTheKey: the mention row holds the key of the person, so the provider finds a mention in another case for each case of the email of the user.
+func TestMentionProcessor_storesTheKey(t *testing.T) {
+	setupTestDB(t)
+	const repoURL, hash = "https://github.com/x/y", "abc123456780"
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO core_commits (repo_url, hash, branch, author_name, author_email, message, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			repoURL, hash, "main", "Bob", "bob@example.com", "m", time.Now().UTC().Format(time.RFC3339))
+		return err
+	}); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
+	MentionProcessor()(git.Commit{Hash: hash, Message: "Hello @Alice.Smith+X@Example.COM"}, nil, repoURL, "main")
+	stored, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var e string
+		err := db.QueryRow(`SELECT email FROM core_mentions WHERE hash = ?`, hash).Scan(&e)
+		return e, err
+	})
+	if err != nil || stored != "alice.smith+x@example.com" {
+		t.Errorf("stored email = %q, %v, want the key of the person", stored, err)
+	}
+	for _, user := range []string{"alice.smith+x@example.com", "Alice.Smith+X@Example.COM"} {
+		items, err := (&mentionProvider{}).GetNotifications(gitmsg.Workspace{Email: user}, Filter{})
+		if err != nil || len(items) != 1 {
+			t.Errorf("user %q: notifications = %+v, %v, want the one mention", user, items, err)
+		}
+	}
+}

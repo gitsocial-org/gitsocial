@@ -141,3 +141,10 @@ func TestReleaseCardRenderer_invalidType(t *testing.T) {
 		t.Errorf("Title = %q, want 'Invalid release'", card.Header.Title)
 	}
 }
+
+// TestReleaseToCard_meByKey: the me mark of a release card finds the user in another case of the email.
+func TestReleaseToCard_meByKey(t *testing.T) {
+	if !releaseToCardWithOptions(release.Release{Author: resolve.Author{Email: "Bob@Example.com"}}, releaseToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
+		t.Error("release card has no me mark")
+	}
+}

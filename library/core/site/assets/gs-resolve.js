@@ -25,8 +25,14 @@
     return ta !== tb ? ta > tb : compareStrings(aHash, bHash) > 0;
   }
 
-  // reviewerKey is the key of a reviewer: the email in lower case with no outer spaces.
-  function reviewerKey(email) { return (email || "").trim().toLowerCase(); }
+  // personKey returns the key of the person of an email: no outer space, tab, carriage return or newline, and the letters A to Z in lower case; each other character stays.
+  function personKey(email) { return String(email || "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "").replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32)); }
+
+  // samePerson tells if two emails name one person: their keys are equal and not empty.
+  function samePerson(a, b) { const key = personKey(a); return key !== "" && key === personKey(b); }
+
+  // hasPerson tells if one entry of a list of emails names the same person as email.
+  function hasPerson(emails, email) { return (emails || []).some((e) => samePerson(e, email)); }
 
   // isVerdict tells if a review-state is a verdict (GITREVIEW.md 1.8): approved or changes-requested, in this case; any other state is a comment.
   function isVerdict(state) { return state === "approved" || state === "changes-requested"; }
@@ -41,7 +47,7 @@
     for (const item of items || []) {
       const v = verdict(item);
       if (!isVerdict(v.state)) continue;
-      const key = reviewerKey(v.email);
+      const key = personKey(v.email);
       const prev = times.get(key);
       if (!prev || laterVersion(v.time, v.hash, prev.time, prev.hash)) { latest.set(key, item); times.set(key, v); }
     }
@@ -51,10 +57,10 @@
   // splitCSV splits a comma-separated list into its entries with no outer spaces, and drops an empty entry.
   function splitCSV(list) { return (list || "").split(",").map((e) => e.trim()).filter(Boolean); }
 
-  // gainsEmail tells if a comma-separated email list has an entry, compared with no case, that the list before it does not have.
+  // gainsEmail tells if a comma-separated email list has an entry whose person (hasPerson) the list before it does not have.
   function gainsEmail(prev, cur) {
-    const before = splitCSV(prev).map((e) => e.toLowerCase());
-    return splitCSV(cur).some((e) => !before.includes(e.toLowerCase()));
+    const before = splitCSV(prev);
+    return splitCSV(cur).some((e) => !hasPerson(before, e));
   }
 
   // stateAction names the change to a state: an item that opens again is reopened, a sprint that goes active is started, and a return to planned is no action.
@@ -277,10 +283,10 @@
     return (refs || []).find((r) => r.ref === adopts && r.ext && r.v && r.author && r.email && r.time) || null;
   }
 
-  // editor returns the display author of the latest version when its email differs from that of the first version, compared with no case and no outer spaces; null when they are the same.
+  // editor returns the display author of the latest version when the key of its email (personKey) differs from that of the first version; null when they are the same.
   function editor(first, latest) {
     const shown = displayAuthor(latest);
-    return shown.email.trim().toLowerCase() === displayAuthor(first).email.trim().toLowerCase() ? null : shown;
+    return personKey(shown.email) === personKey(displayAuthor(first).email) ? null : shown;
   }
 
   // DEFAULT_TYPES are the item types of the extensions when a header names none.
@@ -365,9 +371,9 @@
     return out;
   }
 
-  // mergeHidesClose tells if a merge hides the close of the item of hash: the same display email, the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
+  // mergeHidesClose tells if a merge hides the close of the item of hash: the same key of the display email (personKey), the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
   function mergeHidesClose(closed, merged, hash, repoURL) {
-    if (displayAuthor(closed).email !== displayAuthor(merged).email) return false;
+    if (personKey(displayAuthor(closed).email) !== personKey(displayAuthor(merged).email)) return false;
     const gap = displayTime(closed) - displayTime(merged);
     if (gap < 0 || gap > 60) return false;
     return String((merged.fields || {}).closes || "").split(",").some((ref) => refTarget(ref.trim(), repoURL) === hash);
@@ -564,9 +570,9 @@
   // swimlaneFields returns the fields a board groups its lanes by, "" for no lanes first.
   function swimlaneFields() { return ["", "priority", "kind", "assignees", "author"]; }
 
-  // laneValue returns the lane of an issue for a lane field: its first assignee, the name of its display author else the email, or the value of its first label of the scope priority or kind; "" for none.
+  // laneValue returns the lane of an issue for a lane field: the key of its first assignee (personKey), the name of its display author else the email, or the value of its first label of the scope priority or kind; "" for none.
   function laneValue(f, author, field) {
-    if (field === "assignees") return splitCSV((f || {}).assignees)[0] || "";
+    if (field === "assignees") return personKey(splitCSV((f || {}).assignees)[0]);
     if (field === "author") return (author && (author.name || author.email)) || "";
     if (field === "priority" || field === "kind") return labelValue((f || {}).labels, field) || "";
     return "";
@@ -592,14 +598,14 @@
     for (const v of latest.values()) { if (v.state === "approved") approved++; else changesRequested++; }
     const declared = new Set();
     for (const email of reviewers || []) {
-      const key = reviewerKey(email);
+      const key = personKey(email);
       if (!key || declared.has(key)) continue;
       declared.add(key);
       if (!latest.has(key)) pending++;
     }
     const acted = new Map();
     for (const v of list) {
-      const key = reviewerKey(v.email), t = v.time || 0;
+      const key = personKey(v.email), t = v.time || 0;
       if (!acted.has(key) || t >= acted.get(key)) acted.set(key, t);
     }
     const out = Array.from(acted, ([email, time]) => {
@@ -863,7 +869,7 @@
     return q;
   }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, reviewerKey, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

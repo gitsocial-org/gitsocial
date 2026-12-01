@@ -3,6 +3,7 @@ package pm
 
 import (
 	"database/sql"
+	"maps"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // otherAuthorRepo clones the fixture under its own committer, so its issues come from someone else.
@@ -305,5 +307,97 @@ func TestNotificationText_fields(t *testing.T) {
 		if !got[want] {
 			t.Errorf("no notification %q in %v", want, got)
 		}
+	}
+}
+
+// TestIssueAssigned_emailCase: an assignee whose email differs in case from the assignees field gets issue-assigned and the close of the issue, and a close by the assignee in another case is no notification.
+func TestIssueAssigned_emailCase(t *testing.T) {
+	const repoURL, issue = "https://github.com/test/email-case", "aa0011223366"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct{ stored, user, closer string }{
+		{"Bob@Example.com", "bob@example.com", "carol@x.com"},
+		{"bob@example.com", "Bob@Example.com", "carol@x.com"},
+		{"Bob@Example.com", "bob@example.com", "BOB@example.com"},
+	} {
+		setupTestDB(t)
+		closeMsg := "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"closed\"; assignees=\"carol@x.com, " + tt.stored + "\"; edits=\"#commit:" + issue + "@gitmsg/pm\"; v=\"0.1.0\""
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: issue, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Alice", AuthorEmail: "alice@x.com", Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; assignees=\"carol@x.com, " + tt.stored + "\"; v=\"0.1.0\"", Timestamp: ts},
+			{Hash: "bb0011223366", RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Closer", AuthorEmail: tt.closer, Message: closeMsg, Timestamp: ts.Add(time.Hour)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range []PMItem{
+			{RepoURL: repoURL, Hash: issue, Branch: "gitmsg/pm", Type: "issue", State: "open", Assignees: "carol@x.com, " + tt.stored},
+			{RepoURL: repoURL, Hash: "bb0011223366", Branch: "gitmsg/pm", Type: "issue", State: "closed", Assignees: "carol@x.com, " + tt.stored},
+		} {
+			if err := InsertPMItem(item); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+		}
+		notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Email: tt.user}, notifications.Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications() error = %v", err)
+		}
+		want := map[string]int{"issue-assigned": 1, "issue-closed": 1}
+		if tt.closer != "carol@x.com" {
+			want = map[string]int{"issue-assigned": 1}
+		}
+		if got := notifTypeCounts(notifs); len(got) != len(want) || got["issue-assigned"] != want["issue-assigned"] || got["issue-closed"] != want["issue-closed"] {
+			t.Errorf("field %q, user %q, closer %q: notifications = %v, want %v", tt.stored, tt.user, tt.closer, got, want)
+		}
+	}
+}
+
+// TestPMNotifications_personKey: the own action is no notification in each case of the email, an assignee is an entry and not a part of one, and a user in upper case is an assignee of an entry in lower case.
+func TestPMNotifications_personKey(t *testing.T) {
+	const repoURL, forkURL = "https://github.com/test/person-key", "https://github.com/fork/person-key"
+	const issue, edit = "ab0011223366", "ac0011223366"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name      string
+		repo      protocol.RepoID
+		author    string
+		assignees string
+		closer    string
+		user      string
+		want      map[string]int
+	}{
+		{"user upper", repoURL, "alice@x.com", "carol@x.com, bob@example.com", "carol@x.com", "Bob@Example.com", map[string]int{"issue-assigned": 1, "issue-closed": 1}},
+		{"own issue", repoURL, "BOB@Example.com", "bob@example.com", "", "bob@example.com", map[string]int{}},
+		{"own issue user upper", repoURL, "bob@example.com", "bob@example.com", "", "Bob@Example.com", map[string]int{}},
+		{"own close user upper", repoURL, "alice@x.com", "bob@example.com", "bob@example.com", "Bob@Example.com", map[string]int{"issue-assigned": 1}},
+		{"part of an entry", repoURL, "alice@x.com", "jimbob@example.com", "carol@x.com", "bob@example.com", map[string]int{}},
+		{"fork issue", forkURL, "forker@x.com", "", "", "bob@example.com", map[string]int{"fork-issue": 1}},
+		{"own fork issue", forkURL, "BOB@Example.com", "", "", "bob@example.com", map[string]int{}},
+		{"own fork issue user upper", forkURL, "bob@example.com", "", "", "Bob@Example.com", map[string]int{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupTestDB(t)
+			header := func(state, extra string) string {
+				return "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"" + state + "\"; assignees=\"" + tt.assignees + "\";" + extra + " v=\"0.1.0\""
+			}
+			commits := []cache.Commit{{Hash: issue, RepoURL: tt.repo, Branch: "gitmsg/pm", AuthorName: "A", AuthorEmail: tt.author, Message: header("open", ""), Timestamp: ts}}
+			items := []PMItem{{RepoURL: tt.repo, Hash: issue, Branch: "gitmsg/pm", Type: "issue", State: "open", Assignees: tt.assignees}}
+			if tt.closer != "" {
+				commits = append(commits, cache.Commit{Hash: edit, RepoURL: tt.repo, Branch: "gitmsg/pm", AuthorName: "C", AuthorEmail: tt.closer, Message: header("closed", " edits=\"#commit:"+issue+"@gitmsg/pm\";"), Timestamp: ts.Add(time.Hour)})
+				items = append(items, PMItem{RepoURL: tt.repo, Hash: edit, Branch: "gitmsg/pm", Type: "issue", State: "closed", Assignees: tt.assignees})
+			}
+			if err := cache.InsertCommits(commits); err != nil {
+				t.Fatalf("InsertCommits() error = %v", err)
+			}
+			for _, item := range items {
+				if err := InsertPMItem(item); err != nil {
+					t.Fatalf("InsertPMItem() error = %v", err)
+				}
+			}
+			notifs, err := (&pmNotificationProvider{}).GetNotifications(gitmsg.Workspace{RepoURL: repoURL, Forks: []protocol.RepoID{forkURL}, Email: tt.user}, notifications.Filter{})
+			if err != nil {
+				t.Fatalf("GetNotifications() error = %v", err)
+			}
+			if got := notifTypeCounts(notifs); !maps.Equal(got, tt.want) {
+				t.Errorf("notifications = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

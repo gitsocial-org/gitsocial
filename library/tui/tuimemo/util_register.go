@@ -226,7 +226,7 @@ func memoToCard(d memoItemData) tuicore.Card {
 		Content:      tuicore.CardContent{Text: m.Body},
 		ContentLinks: tuicore.ExtractContentLinks(m.Body, m.Repository, ""),
 	}
-	if d.UserEmail != "" && strings.EqualFold(m.Author.Email, d.UserEmail) {
+	if d.UserEmail != "" && resolve.SamePerson(m.Author.Email, d.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if d.WorkspaceURL != "" && m.Repository == d.WorkspaceURL {

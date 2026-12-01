@@ -4,6 +4,7 @@ package tuimemo
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 )
 
@@ -20,5 +21,12 @@ func TestMemoToCard_expiredBadge(t *testing.T) {
 		if card.Header.Badge != c.want {
 			t.Errorf("expires/%s: badge %q, want %q", c.date, card.Header.Badge, c.want)
 		}
+	}
+}
+
+// TestMemoToCard_meByKey: the me mark of a memo card finds the user in another case of the email.
+func TestMemoToCard_meByKey(t *testing.T) {
+	if !memoToCard(memoItemData{Memo: memo.Memo{Author: resolve.Author{Email: "Bob@Example.com"}}, UserEmail: "bob@example.com"}).Header.IsMe {
+		t.Error("memo card has no me mark")
 	}
 }

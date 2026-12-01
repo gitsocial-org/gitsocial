@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const (
@@ -145,7 +146,7 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 		var sk sql.NullString
 		err := db.QueryRow(`
 			SELECT signer_key FROM core_commits
-			WHERE repo_url = ? AND author_email = ?
+			WHERE repo_url = ? AND LOWER(author_email) = ?
 			  AND signer_key IS NOT NULL AND signer_key != ''
 			ORDER BY timestamp DESC LIMIT 1`, repoURL, email).Scan(&sk)
 		if err != nil {
@@ -481,7 +482,7 @@ func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email 
 		if !keyMatchesFingerprint(signerNorm, k) {
 			continue
 		}
-		if isNoreplyEmail(email) || containsEmail(k.Emails, email) {
+		if isNoreplyEmail(email) || resolve.HasPerson(k.Emails, email) {
 			return &Binding{
 				KeyFingerprint: k.Fingerprint,
 				Email:          email,
@@ -513,7 +514,7 @@ func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, e
 	if !cv.Verified {
 		return nil
 	}
-	if cv.AuthorEmail != "" && cv.AuthorEmail != email {
+	if cv.AuthorEmail != "" && !resolve.SamePerson(cv.AuthorEmail, email) {
 		return nil
 	}
 	return &Binding{
@@ -638,14 +639,4 @@ func nullableString(s string) interface{} {
 // email is structurally bound to the account namespace.
 func isNoreplyEmail(email string) bool {
 	return strings.HasSuffix(email, "@users.noreply.github.com")
-}
-
-// containsEmail reports whether the list holds the email.
-func containsEmail(haystack []string, needle string) bool {
-	for _, e := range haystack {
-		if e == needle {
-			return true
-		}
-	}
-	return false
 }

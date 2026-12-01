@@ -838,14 +838,14 @@ func siteAvatarInitials(name, email string) string {
 	return "?"
 }
 
-// siteAvatarHue returns FNV-1a 32 of the lowercase email, else of the name, modulo siteAvatarHues. Mirrors avatarHue in gs-render.js.
+// siteAvatarHue returns FNV-1a 32 of the key of the person of the email (resolve.PersonKey), else of the lowercase name, modulo siteAvatarHues. Mirrors avatarHue in gs-render.js.
 func siteAvatarHue(name, email string) int {
-	key := strings.TrimSpace(email)
+	key := resolve.PersonKey(email)
 	if key == "" {
-		key = strings.TrimSpace(name)
+		key = strings.ToLower(strings.TrimSpace(name))
 	}
 	hash := fnv.New32a()
-	_, _ = hash.Write([]byte(strings.ToLower(key))) // a hash write never fails
+	_, _ = hash.Write([]byte(key)) // a hash write never fails
 	return int(hash.Sum32() % siteAvatarHues)
 }
 

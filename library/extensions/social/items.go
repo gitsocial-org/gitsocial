@@ -597,11 +597,11 @@ func placeholders(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
 }
 
-// mergeCloseFilter hides the closed action of an issue when the same author merged a pull request that closes it in the 60 seconds before.
+// mergeCloseFilter hides the closed action of an issue when the same author, by the key of the person, merged a pull request that closes it in the 60 seconds before.
 const mergeCloseFilter = ` AND NOT (v.action = 'closed' AND EXISTS (
 	SELECT 1 FROM core_commits_version cv
 	JOIN core_commits mc ON mc.repo_url = v.repo_url AND mc.action = 'merged'
-	 AND mc.effective_author_email = v.author_email
+	 AND LOWER(mc.effective_author_email) = LOWER(v.author_email)
 	 AND mc.effective_timestamp <= v.timestamp
 	 AND mc.effective_timestamp >= strftime('%Y-%m-%dT%H:%M:%SZ', v.timestamp, '-60 seconds')
 	 AND instr(mc.message, 'closes="') > 0 AND instr(mc.message, cv.canonical_hash) > 0

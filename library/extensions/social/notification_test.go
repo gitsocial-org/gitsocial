@@ -385,3 +385,69 @@ func TestGetNotifications_workspaceWithNoOrigin(t *testing.T) {
 		t.Errorf("getNotifications() = %+v, want the one comment", notifs)
 	}
 }
+
+// TestOwnActions_emailCase: a comment of another person on the own post is a notification for each case of the email of the author, and the own comment in another case is none.
+func TestOwnActions_emailCase(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	ws.Email = "me@test.com"
+	const other, post = "https://github.com/case/other", "0ca5e0000001"
+	at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
+	if err := cache.InsertCommits([]cache.Commit{
+		{Hash: post, RepoURL: ws.RepoURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: "Me@Test.com", Message: "Mine", Timestamp: at},
+		{Hash: "0ca5e0000002", RepoURL: other, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@test.com", Message: "Theirs", Timestamp: at.Add(time.Hour)},
+		{Hash: "0ca5e0000003", RepoURL: other, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: "ME@test.com", Message: "Mine too", Timestamp: at.Add(2 * time.Hour)},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	for _, hash := range []string{"0ca5e0000002", "0ca5e0000003"} {
+		if err := InsertSocialItem(SocialItem{RepoURL: other, Hash: hash, Branch: "gitmsg/social", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: ws.RepoURL, Valid: true}, OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
+			t.Fatalf("InsertSocialItem() error = %v", err)
+		}
+	}
+	notifs, err := getNotifications(ws, notificationFilter{})
+	if err != nil || len(notifs) != 1 || notifs[0].Item == nil || notifs[0].Item.Display.CommitHash != "0ca5e0000002" {
+		t.Errorf("getNotifications() = %+v, %v, want the comment of the other person only", notifs, err)
+	}
+}
+
+// TestUserThreads_ownCommentEachCase: a comment of the user in another case of the email puts the user in its thread, so a comment of another person in that thread is a notification.
+func TestUserThreads_ownCommentEachCase(t *testing.T) {
+	for _, tt := range []struct{ user, stored string }{{"me@test.com", "ME@Test.com"}, {"Me@TEST.com", "me@test.com"}} {
+		workdir := initWorkspace(t)
+		ws := gitmsg.ReadWorkspace(workdir)
+		ws.Email = tt.user
+		const followed, other, post = "https://github.com/threads/followed", "https://github.com/threads/other", "7e0000000001"
+		if err := cache.ExecLocked(func(db *sql.DB) error {
+			if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`, "threads-follow", "Follow", "local", "0.1.0", ws.Root); err != nil {
+				return err
+			}
+			_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`, "threads-follow", followed, "*")
+			return err
+		}); err != nil {
+			t.Fatalf("seed list: %v", err)
+		}
+		at := time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: post, RepoURL: followed, Branch: "gitmsg/social", AuthorName: "Coder", AuthorEmail: "coder@test.com", Message: "Post", Timestamp: at},
+			{Hash: "7e0000000002", RepoURL: ws.RepoURL, Branch: "gitmsg/social", AuthorName: "Me", AuthorEmail: tt.stored, Message: "Mine", Timestamp: at.Add(time.Hour)},
+			{Hash: "7e0000000003", RepoURL: other, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@test.com", Message: "Theirs", Timestamp: at.Add(2 * time.Hour)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, c := range []struct {
+			repo protocol.RepoID
+			hash string
+		}{{ws.RepoURL, "7e0000000002"}, {other, "7e0000000003"}} {
+			if err := InsertSocialItem(SocialItem{RepoURL: c.repo, Hash: c.hash, Branch: "gitmsg/social", Type: "comment",
+				OriginalRepoURL: sql.Null[protocol.RepoID]{V: followed, Valid: true}, OriginalHash: post, OriginalBranch: "gitmsg/social"}); err != nil {
+				t.Fatalf("InsertSocialItem() error = %v", err)
+			}
+		}
+		notifs, err := getNotifications(ws, notificationFilter{})
+		if err != nil || len(notifs) != 1 || notifs[0].Item == nil || notifs[0].Item.Display.CommitHash != "7e0000000003" {
+			t.Errorf("user %q, stored %q: notifications = %+v, %v, want the comment of the other person", tt.user, tt.stored, notifs, err)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // Filter represents a single filter condition.
@@ -194,6 +195,25 @@ func (f *Filter) toSQLCondition() (string, []interface{}) {
 			return "substr(" + col + ", 1, 6) != 'cancel'", nil
 		}
 		return "substr(" + col + ", 1, 6) = 'cancel'", nil
+	}
+
+	// An assignees filter holds when each entry of its comma text is an assignee of the item, by the key of the person (resolve.PersonKey).
+	if f.Field == "assignees" {
+		entries := text.SplitCSV(f.Value)
+		members := make([]string, len(entries))
+		args := make([]interface{}, len(entries))
+		for i, entry := range entries {
+			members[i] = "EXISTS (SELECT 1 FROM pm_assignees pa WHERE pa.repo_url = v.repo_url AND pa.hash = v.hash AND pa.branch = v.branch AND LOWER(pa.email) = ?)"
+			args[i] = resolve.PersonKey(entry)
+		}
+		cond := "0"
+		if len(members) > 0 {
+			cond = "(" + strings.Join(members, " AND ") + ")"
+		}
+		if f.Negate {
+			cond = "NOT " + cond
+		}
+		return cond, args
 	}
 
 	if f.Negate {

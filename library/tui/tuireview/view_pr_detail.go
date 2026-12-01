@@ -728,7 +728,7 @@ func (v *prDetailView) buildSections() {
 		versionReviewMap := map[string]*review.VersionAwareReview{}
 		for i := range v.versionReviews {
 			vr := &v.versionReviews[i]
-			versionReviewMap[strings.ToLower(vr.ReviewerEmail)] = vr
+			versionReviewMap[resolve.PersonKey(vr.ReviewerEmail)] = vr
 		}
 		for i, r := range v.reviews {
 			r := r
@@ -736,7 +736,7 @@ func (v *prDetailView) buildSections() {
 			isLastReview := i == len(v.reviews)-1
 			var vr *review.VersionAwareReview
 			if r.Author.Email != "" {
-				vr = versionReviewMap[strings.ToLower(r.Author.Email)]
+				vr = versionReviewMap[resolve.PersonKey(r.Author.Email)]
 			}
 			v.reviewFlatMap = append(v.reviewFlatMap, [2]int{i, -1})
 			items = append(items, tuicore.SectionItem{

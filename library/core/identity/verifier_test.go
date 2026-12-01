@@ -137,20 +137,6 @@ func TestIsNoreplyEmail(t *testing.T) {
 	}
 }
 
-func TestContainsEmail(t *testing.T) {
-	t.Parallel()
-	hay := []string{"a@x.com", "b@x.com", "c@x.com"}
-	if !containsEmail(hay, "b@x.com") {
-		t.Error("expected match")
-	}
-	if containsEmail(hay, "z@x.com") {
-		t.Error("unexpected match")
-	}
-	if containsEmail(nil, "anything") {
-		t.Error("nil haystack should not match")
-	}
-}
-
 func TestHostOf(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -577,5 +563,22 @@ func TestVerifyBinding_EmptyInputsErr(t *testing.T) {
 	}
 	if _, err := VerifyBinding("ABC", "", "", ""); err == nil {
 		t.Error("expected error for empty email")
+	}
+}
+
+// TestFindUserSignerKey_emailCase: the signer key of the user is found on a commit whose author email differs in case from the email of the user.
+func TestFindUserSignerKey_emailCase(t *testing.T) {
+	setupTestCache(t)
+	const repoURL = "https://github.com/alice/case"
+	if err := cache.InsertCommits([]cache.Commit{{
+		Hash: "abc123def457", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: "Alice@Example.com",
+		Message: "test", Timestamp: time.Now(), SignerKey: ptrString("ABCDEFFINGERPRINT"),
+	}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	for _, email := range []string{"alice@example.com", "Alice@Example.com"} {
+		if got := FindUserSignerKey(repoURL, email); got != "ABCDEFFINGERPRINT" {
+			t.Errorf("FindUserSignerKey(%q) = %q, want the key of the commit", email, got)
+		}
 	}
 }

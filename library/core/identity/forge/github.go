@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
+
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // gitHubForge implements Forge against api.github.com and github.com endpoints.
@@ -106,7 +108,7 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 	}
 	v := &CommitVerification{
 		Verified:    payload.Commit.Verification.Verified,
-		AuthorEmail: strings.ToLower(payload.Commit.Author.Email),
+		AuthorEmail: resolve.PersonKey(payload.Commit.Author.Email),
 	}
 	if payload.Author != nil {
 		v.AccountLogin = payload.Author.Login
@@ -152,13 +154,11 @@ func parseGPGKeyring(body []byte) ([]GPGKey, error) {
 		}
 		fp := strings.ToUpper(hex.EncodeToString(entity.PrimaryKey.Fingerprint))
 		gk := GPGKey{Fingerprint: fp}
-		seen := make(map[string]bool)
 		for name, ident := range entity.Identities {
 			email := uidEmail(name, ident)
-			if email == "" || seen[email] {
+			if email == "" || resolve.HasPerson(gk.Emails, email) {
 				continue
 			}
-			seen[email] = true
 			gk.Emails = append(gk.Emails, email)
 		}
 		for _, sub := range entity.Subkeys {
@@ -172,18 +172,18 @@ func parseGPGKeyring(body []byte) ([]GPGKey, error) {
 	return out, nil
 }
 
-// uidEmail extracts the lowercased email from an OpenPGP UID, falling back to
+// uidEmail extracts the key of the email (resolve.PersonKey) from an OpenPGP UID, falling back to
 // parsing the canonical "Name (comment) <email>" string when the structured
 // UserId record lacks an Email.
 func uidEmail(uidKey string, ident *openpgp.Identity) string {
 	if ident != nil && ident.UserId != nil {
-		if e := strings.TrimSpace(ident.UserId.Email); e != "" {
-			return strings.ToLower(e)
+		if e := resolve.PersonKey(ident.UserId.Email); e != "" {
+			return e
 		}
 	}
 	if i := strings.Index(uidKey, "<"); i >= 0 {
 		if j := strings.Index(uidKey[i:], ">"); j > 0 {
-			return strings.ToLower(strings.TrimSpace(uidKey[i+1 : i+j]))
+			return resolve.PersonKey(uidKey[i+1 : i+j])
 		}
 	}
 	return ""

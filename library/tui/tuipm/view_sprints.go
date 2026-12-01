@@ -4,7 +4,6 @@ package tuipm
 import (
 	"cmp"
 	"fmt"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -13,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -377,7 +377,7 @@ func (v *sprintsView) applyFilter() {
 	if v.assigneeFilter == "me" && v.ws.Email != "" {
 		var mine []pm.Sprint
 		for _, sp := range filtered {
-			if strings.EqualFold(sp.Author.Email, v.ws.Email) {
+			if resolve.SamePerson(sp.Author.Email, v.ws.Email) {
 				mine = append(mine, sp)
 			}
 		}

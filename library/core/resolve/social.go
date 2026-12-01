@@ -205,9 +205,9 @@ func Timeline(entries []Entry, items []Item, repoURL protocol.RepoID) []Timeline
 	return out
 }
 
-// mergeHidesClose reports whether a merge hides the close of an item: the same display email, the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
+// mergeHidesClose reports whether a merge hides the close of an item: the same key of the display email (PersonKey), the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
 func mergeHidesClose(closed, merged Entry, item protocol.CommitKey) bool {
-	if DisplayAuthor(closed).Email != DisplayAuthor(merged).Email {
+	if PersonKey(DisplayAuthor(closed).Email) != PersonKey(DisplayAuthor(merged).Email) {
 		return false
 	}
 	if gap := DisplayTime(closed) - DisplayTime(merged); gap < 0 || gap > 60 {

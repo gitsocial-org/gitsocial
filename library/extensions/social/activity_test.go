@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -240,6 +241,26 @@ func TestLevel_activityPhrase(t *testing.T) {
 	} {
 		if got[hash] != want {
 			t.Errorf("%s = %q, want %q", hash, got[hash], want)
+		}
+	}
+}
+
+// TestLevel_allSkipsOwnItemsEachCase: a row by the user in another case of the email gives no event.
+func TestLevel_allSkipsOwnItemsEachCase(t *testing.T) {
+	for _, tt := range []struct{ user, author string }{{"", "TEST@Test.com"}, {"Test@TEST.com", "test@test.com"}} {
+		workdir, workspaceURL, _ := activityWorkspace(t)
+		if tt.user != "" {
+			if _, err := git.ExecGit(workdir, []string{"config", "user.email", tt.user}); err != nil {
+				t.Fatalf("config user.email: %v", err)
+			}
+		}
+		insertActivity(t,
+			activityCommit(workspaceURL, "ac0000000001", "gitmsg/social", tt.author, 0, "Mine", ""),
+			activityCommit(workspaceURL, "ac0000000002", "gitmsg/social", "b@example.com", 10, "Theirs", ""),
+		)
+		setAll(t, workspaceURL, -10)
+		if activity, _ := activityHashes(t, workdir, false); !slices.Equal(activity, []string{"ac0000000002"}) {
+			t.Errorf("user %q, author %q: activity = %v, want only the row of the other author", tt.user, tt.author, activity)
 		}
 	}
 }

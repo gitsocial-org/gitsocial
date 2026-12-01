@@ -1,0 +1,112 @@
+// person_key_test.go - Tests that a binding is stored and found by the key of a person
+package identity
+
+import (
+	"database/sql"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/identity/forge"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+// storedEmails returns each email of a table of the cache.
+func storedEmails(t *testing.T, table string) []string {
+	t.Helper()
+	emails, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT email FROM ` + table)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var e string
+			if err := rows.Scan(&e); err != nil {
+				return nil, err
+			}
+			out = append(out, e)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("read %s: %v", table, err)
+	}
+	return emails
+}
+
+// TestBindings_emailCase: a forge source matches an email in another case, the writer stores the key, and each reader finds the binding for each case of the email.
+func TestBindings_emailCase(t *testing.T) {
+	const fp = "CASEBINDINGFP0001"
+	tests := []struct {
+		name, host, writeEmail string
+		forge                  *recordingForge
+	}{
+		{"forge gpg", "case-gpg.example.com", "Alice@Example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"alice@example.com"}}}}},
+		{"forge gpg upper uid", "case-gpg-uid.example.com", "alice@example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"ALICE@Example.com"}}}}},
+		{"forge api", "case-api.example.com", "alice@example.com", &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", AccountID: "1"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupTestCache(t)
+			tt.forge.host = tt.host
+			if tt.forge.verResult == nil {
+				tt.forge.verResult = &forge.CommitVerification{}
+			}
+			forge.Register(tt.forge)
+			repoURL := protocol.RepoID("https://" + tt.host + "/alice/foo")
+			if err := cache.InsertCommits([]cache.Commit{{Hash: "abc123def456", RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: tt.writeEmail, Message: "m", Timestamp: time.Now(), SignerKey: ptrString(fp)}}); err != nil {
+				t.Fatalf("InsertCommits: %v", err)
+			}
+			b, err := VerifyBinding(fp, tt.writeEmail, repoURL, "abc123def456")
+			if err != nil || !b.Verified {
+				t.Fatalf("VerifyBinding() = %+v, %v, want a verified binding", b, err)
+			}
+			for _, e := range storedEmails(t, "core_verified_bindings") {
+				if e != "alice@example.com" {
+					t.Errorf("stored email = %q, want the key of the person", e)
+				}
+			}
+			for _, email := range []string{"alice@example.com", "ALICE@EXAMPLE.COM", "Alice@Example.com"} {
+				if !IsVerified(fp, email) {
+					t.Errorf("IsVerified(%q) = false", email)
+				}
+				if !IsVerifiedCommit(protocol.CommitKey{RepoURL: repoURL, Hash: "abc123def456"}, email) {
+					t.Errorf("IsVerifiedCommit(%q) = false", email)
+				}
+				if got := IsVerifiedCommitBatch(repoURL, []string{"abc123def456"}, email); !got["abc123def456"] {
+					t.Errorf("IsVerifiedCommitBatch(%q) = %v", email, got)
+				}
+				if got := LookupBinding(fp, email); got == nil || !got.Verified {
+					t.Errorf("LookupBinding(%q) = %+v", email, got)
+				}
+			}
+		})
+	}
+}
+
+// TestResolveIdentity_storesTheKey: the DNS cache stores the key of the person, and an email in another case is served from it.
+func TestResolveIdentity_storesTheKey(t *testing.T) {
+	setupTestCache(t)
+	requests := 0
+	withWellKnownServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(wellKnownJSON))
+	})
+	if _, err := ResolveIdentity("ALICE@Example.com"); err != nil {
+		t.Fatalf("ResolveIdentity() error = %v", err)
+	}
+	if got := storedEmails(t, "core_identity_dns"); len(got) != 1 || got[0] != "alice@example.com" {
+		t.Errorf("stored emails = %q, want the key of the person", got)
+	}
+	for _, email := range []string{"alice@example.com", "Alice@EXAMPLE.com"} {
+		if got, ok := getCachedDNSIdentity(NormalizeEmail(email)); !ok || got.Key != "ABCDEF1234567890" {
+			t.Errorf("getCachedDNSIdentity(%q) = %+v, %v, want the cached key", email, got, ok)
+		}
+	}
+	if requests != 1 {
+		t.Errorf("server requests = %d, want 1", requests)
+	}
+}

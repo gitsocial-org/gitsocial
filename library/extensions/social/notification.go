@@ -14,14 +14,14 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// userThreadsCTE pre-computes the threads the user is in, each by repository and hash; parameters: userEmail, workspaceURL, the git root.
+// userThreadsCTE pre-computes the threads the user is in, each by repository and hash; parameters: the key of the user's email, workspaceURL, the git root.
 const userThreadsCTE = `
 	user_threads AS (
 		SELECT DISTINCT s.original_repo_url, s.original_hash
 		FROM social_items s
 		JOIN core_commits c ON s.repo_url = c.repo_url AND s.hash = c.hash AND s.branch = c.branch
 		WHERE s.type IN ('comment', 'repost', 'quote')
-		  AND COALESCE(c.origin_author_email, c.author_email) = ?
+		  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) = ?
 		  AND s.original_repo_url IS NOT NULL
 		  AND (s.original_repo_url = ?
 		       OR s.original_repo_url IN (
@@ -37,11 +37,11 @@ const followedReposCondition = `
 		JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?)
 `
 
-// notifiableItems selects a notifiable interaction; parameters: workspaceURL, userEmail, workspaceURL, the git root.
+// notifiableItems selects a notifiable interaction; parameters: workspaceURL, the key of the user's email, workspaceURL, the git root.
 const notifiableItems = `
 	s.type IN ('comment', 'repost', 'quote')
 	  AND s.repo_url != ?
-	  AND COALESCE(c.origin_author_email, c.author_email) != ?
+	  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) != ?
 	  AND NOT c.is_edit_commit AND NOT c.is_retracted AND (c.stale_since IS NULL OR c.is_virtual = 1)
 	  AND (
 	    s.original_repo_url = ?
@@ -81,7 +81,8 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 			LEFT JOIN social_interactions i ON s.repo_url = i.repo_url AND s.hash = i.hash AND s.branch = i.branch
 			` + cache.ReadStateJoin("r", "s.repo_url", "s.hash") + `
 			WHERE ` + notifiableItems
-		args := []interface{}{ws.Email, ws.RepoURL, gitRoot, ws.RepoURL, ws.Email, ws.RepoURL, gitRoot}
+		userKey := resolve.PersonKey(ws.Email)
+		args := []interface{}{userKey, ws.RepoURL, gitRoot, ws.RepoURL, userKey, ws.RepoURL, gitRoot}
 
 		if filter.UnreadOnly {
 			query += " AND r.repo_url IS NULL"

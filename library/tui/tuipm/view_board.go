@@ -389,11 +389,11 @@ func (v *boardView) applyFilter() {
 
 // isIssueMine returns true if the issue is authored by or assigned to email.
 func isIssueMine(issue pm.Issue, email string) bool {
-	if strings.EqualFold(issue.Author.Email, email) {
+	if resolve.SamePerson(issue.Author.Email, email) {
 		return true
 	}
 	for _, a := range issue.Assignees {
-		if strings.EqualFold(a, email) {
+		if resolve.SamePerson(a, email) {
 			return true
 		}
 	}
@@ -652,12 +652,7 @@ func (v *boardView) renderWithSwimlanes(colWidth, availableHeight, totalWidth in
 			continue
 		}
 
-		laneLabel := lane
-		if laneLabel == "" {
-			laneLabel = "(none)"
-		}
-
-		header := fmt.Sprintf("─ ▾ %s ", laneLabel)
+		header := fmt.Sprintf("─ ▾ %s ", laneText(lane, v.prefs.SwimlaneField, grouped, v.board.Columns))
 		header += strings.Repeat("─", totalWidth-len(header))
 		lines = append(lines, tuicore.Dim.Render(header))
 		rowCount++
@@ -720,6 +715,23 @@ func (v *boardView) renderIssueCell(issue pm.Issue, width int, isSelected bool) 
 		style = style.Reverse(true)
 	}
 	return style.Render(cell)
+}
+
+// laneText returns the text a lane shows: (none) for the lane none, the first assignee as it is written of the first issue of an assignee lane, else the lane.
+func laneText(lane, field string, grouped map[string]map[string][]pm.Issue, columns []pm.BoardColumn) string {
+	if lane == "" {
+		return "(none)"
+	}
+	if field == "assignees" {
+		for _, col := range columns {
+			if issues := grouped[col.Name][lane]; len(issues) > 0 {
+				if assignees := resolve.Labels(pm.IssueFields(issues[0])["assignees"]); len(assignees) > 0 {
+					return assignees[0]
+				}
+			}
+		}
+	}
+	return lane
 }
 
 // getSwimlaneOrder returns the lanes of the board through resolve.LaneOrder.

@@ -226,7 +226,7 @@ The static site, on a bucket or under `gitsocial serve`, shows browser notificat
 2. Click **Turn on notifications** and allow them in the prompt of the browser. The site asks only after this click.
 3. To filter, type your email in **Notify me about items for**.
 
-With an email, the tab shows the new items that mention the email, assign an issue to it, request its review, or comment on a post that it wrote. An item by that email does not show. Without an email, the tab shows each new post, comment, issue, pull request and release.
+With an email, the tab shows the new items that mention the email, assign an issue to it, request its review, or comment on a post that it wrote, each compared by the [key of the person](ARCHITECTURE.md#the-key-of-a-person). An item by that email does not show. Without an email, the tab shows each new post, comment, issue, pull request and release.
 
 A notification of the tab has the [message text](#message-text) of its type, or of a new item with no email. Line 1 is the subject of the commit: the excerpt of a mention and of a comment, else the subject. A comment has its post in line 2 only when the post is in the items that the tab loaded. The site title, when the site has one, is in line 2 in place of the repository.
 
@@ -236,7 +236,7 @@ The browser keeps the email and the seen items in its local storage for the site
 
 ## Types
 
-The scope of a type tells which repositories can create it. GitSocial does not notify you about your own actions.
+The scope of a type tells which repositories can create it. You are the person of the `user.email` of git, and GitSocial compares it with each email of an item by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), so `Bob@Example.com` in a field names the user `bob@example.com`. GitSocial does not notify you about your own actions.
 
 | Scope | Repositories |
 |---|---|

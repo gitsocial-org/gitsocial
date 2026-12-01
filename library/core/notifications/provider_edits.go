@@ -3,13 +3,13 @@ package notifications
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type editProvider struct{}
@@ -28,21 +28,21 @@ type EditNotification struct {
 	IsRetracted      bool
 }
 
-// editNotificationsFrom joins each edit to its live row and keeps the edits of the user's canonicals by others; it takes the user's email twice.
+// editNotificationsFrom joins each edit to its live row and keeps the edits of the user's canonicals by others; it takes the key of the user's email twice.
 var editNotificationsFrom = `FROM core_commits_version v
 	JOIN core_commits ec ON v.edit_repo_url = ec.repo_url
 	                    AND v.edit_hash = ec.hash
 	                    AND v.edit_branch = ec.branch
 	` + cache.ReadStateJoin("r", "v.edit_repo_url", "v.edit_hash") + `
 	WHERE v.edit_branch = ` + cache.LiveBranch("v.edit_repo_url", "v.edit_hash") + `
-	  AND EXISTS (SELECT 1 FROM core_commits cc WHERE cc.repo_url = v.canonical_repo_url AND cc.hash = v.canonical_hash AND cc.author_email = ?)
-	  AND ec.author_email != ?`
+	  AND EXISTS (SELECT 1 FROM core_commits cc WHERE cc.repo_url = v.canonical_repo_url AND cc.hash = v.canonical_hash AND LOWER(cc.author_email) = ?)
+	  AND LOWER(ec.author_email) != ?`
 
 // GetNotifications returns notifications for edit commits authored by someone
 // other than the current user, where the canonical item being edited was
 // authored by the current user.
 func (p *editProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	userEmail := strings.ToLower(ws.Email)
+	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
 		return nil, nil
 	}

@@ -271,3 +271,24 @@ func TestEditNotifications_movedCanonicalOnce(t *testing.T) {
 		t.Errorf("GetUnreadCount() = %d (%v), want 1", count, err)
 	}
 }
+
+// TestEditNotification_emailCase: an edit of a post by another person notifies its author for each case of the git email, and an edit by the author in another case does not.
+func TestEditNotification_emailCase(t *testing.T) {
+	for _, tt := range []struct{ stored, user string }{
+		{"Alice@Example.com", "Alice@Example.com"},
+		{"Alice@Example.com", "alice@example.com"},
+		{"alice@example.com", "ALICE@example.com"},
+	} {
+		setupTestDB(t)
+		now := time.Now()
+		seedEditPair(t, "ca0111111111", tt.stored, "ed0111111111", "Bob", "bob@example.com", now)
+		seedEditPair(t, "ca0222222222", tt.stored, "ed0222222222", "Alice", "ALICE@EXAMPLE.COM", now.Add(time.Hour))
+		items, err := (&editProvider{}).GetNotifications(gitmsg.Workspace{Email: tt.user}, Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications() error = %v", err)
+		}
+		if len(items) != 1 || items[0].Hash != "ed0111111111" {
+			t.Errorf("author %q, user %q: notifications = %+v, want the edit of Bob only", tt.stored, tt.user, items)
+		}
+	}
+}

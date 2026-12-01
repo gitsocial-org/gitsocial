@@ -18,6 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -313,4 +314,11 @@ func TestListPosts_loadMarksTheUnpushedHead(t *testing.T) {
 		}
 	}
 	t.Errorf("posts of the list = %d, want the pull request %s", len(msg.Posts), prID)
+}
+
+// TestPostToCard_meByKey: the me mark of a post card finds the user in another case of the email.
+func TestPostToCard_meByKey(t *testing.T) {
+	if !PostToCardWithOptions(social.Post{Author: resolve.Author{Email: "Bob@Example.com"}}, nil, PostToCardOptions{UserEmail: "bob@example.com"}).Header.IsMe {
+		t.Error("post card has no me mark")
+	}
 }

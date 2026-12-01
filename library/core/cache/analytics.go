@@ -186,10 +186,10 @@ func GetAnalytics(repoURL protocol.RepoID, now time.Time) (*AnalyticsData, error
 		}
 	}
 
-	// Contributors (30d) — author_name/email are COALESCE'd with origin in the view
-	q = `SELECT v.effective_author_name, v.effective_author_email, COUNT(*) c FROM core_commits v
+	// Contributors (30d), one for each key of a person, with the lowest stored spelling of the email
+	q = `SELECT v.effective_author_name, MIN(v.effective_author_email), COUNT(*) c FROM core_commits v
 		WHERE ` + resolvedFilter + ` AND v.effective_timestamp > ?` + rfv + `
-		GROUP BY v.effective_author_email ORDER BY c DESC LIMIT 8`
+		GROUP BY LOWER(v.effective_author_email) ORDER BY c DESC LIMIT 8`
 	args = append([]any{thirtyDaysAgo}, rfvArgs...)
 	rows, err = db.Query(q, args...)
 	if err == nil {
@@ -204,7 +204,7 @@ func GetAnalytics(repoURL protocol.RepoID, now time.Time) (*AnalyticsData, error
 	}
 
 	// Total unique contributors
-	q = `SELECT COUNT(DISTINCT v.effective_author_email) FROM core_commits v
+	q = `SELECT COUNT(DISTINCT LOWER(v.effective_author_email)) FROM core_commits v
 		WHERE ` + resolvedFilter + ` AND v.effective_timestamp > ?` + rfv
 	args = append([]any{thirtyDaysAgo}, rfvArgs...)
 	row = db.QueryRow(q, args...)

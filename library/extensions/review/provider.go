@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -101,7 +102,7 @@ func (p *reviewNotificationProvider) GetNotifications(ws gitmsg.Workspace, filte
 // getForkPRNotifications returns notifications for PRs created on fork repos targeting the workspace.
 func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
 	forkURLs := ws.Forks
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
@@ -111,7 +112,7 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 		query := notificationSelectFromView + `
 			WHERE v.type = 'pull-request'
 			  AND v.repo_url IN (` + ph + `)
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter + `
 			  AND COALESCE(v.draft, 0) = 0`
 		args := make([]interface{}, 0, len(forkURLs)+2)
@@ -177,7 +178,7 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 // getFeedbackNotifications returns notifications for feedback on the user's PRs (workspace or authored).
 func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
 	workspaceURL := ws.RepoURL
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := feedbackSelectFromView + `
 			WHERE v.type = 'feedback'
@@ -188,10 +189,10 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			      WHERE pr.repo_url = v.pull_request_repo_url
 			        AND pr.hash = v.pull_request_hash
 			        AND pr.type = 'pull-request'
-			        AND pr.author_email = ?
+			        AND LOWER(pr.author_email) = ?
 			    )
 			  )
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args := []interface{}{workspaceURL, userEmail, userEmail}
 		if unreadOnly {
@@ -258,7 +259,7 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 
 // getReviewRequestedNotifications returns notifications for PRs where the user is a requested reviewer.
 func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -269,7 +270,7 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 			  AND ` + open + `
 			  AND COALESCE(v.draft, 0) = 0
 			  AND v.reviewers LIKE '%' || ? || '%' ESCAPE '\'
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args = append(args, cache.EscapeLike(userEmail), userEmail)
 		if unreadOnly {
@@ -287,7 +288,8 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 			if err != nil {
 				return nil, err
 			}
-			if !text.InCSV(item.Reviewers, userEmail) {
+			// LIKE ignores the case of the ASCII letters, so the key finds each spelling; HasPerson keeps an entry and drops a part of one.
+			if !resolve.HasPerson(text.SplitCSV(item.Reviewers), userEmail) {
 				continue
 			}
 			subject, _ := protocol.SplitSubjectBody(item.Content)
@@ -324,7 +326,7 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 
 // getPRStateChangeNotifications returns one notification per edit whose action merges or closes a pull request the user authored.
 func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -347,8 +349,8 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 			WHERE cv.edit_branch = ` + cache.LiveItemBranch("review_items", "cv.edit_repo_url", "cv.edit_hash") + `
 			  AND ec.action IN ('merged', 'closed')
 			  AND pr.type = 'pull-request'
-			  AND pr.author_email = ?
-			  AND COALESCE(ec.origin_author_email, ec.author_email) != ?
+			  AND LOWER(pr.author_email) = ?
+			  AND LOWER(COALESCE(ec.origin_author_email, ec.author_email)) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{userEmail, userEmail}
@@ -470,7 +472,7 @@ func draftReadyEdits(versions []PRVersion) []PRVersion {
 
 // draftReadyNotif builds the pr-ready notification for one transition edit, keyed by the edit hash.
 func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unreadOnly bool) (notifications.Notification, bool) {
-	userEmail := ws.Email
+	userKey := resolve.PersonKey(ws.Email)
 	actorName, actorEmail := edit.AuthorName, edit.AuthorEmail
 	if name := edit.Fields["origin-author-name"]; name != "" {
 		actorName = name
@@ -478,7 +480,7 @@ func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unread
 	if email := edit.Fields["origin-author-email"]; email != "" {
 		actorEmail = email
 	}
-	if actorEmail == userEmail {
+	if resolve.PersonKey(actorEmail) == userKey {
 		return notifications.Notification{}, false
 	}
 	timestamp := edit.Timestamp
@@ -530,16 +532,6 @@ func isNotificationRead(repoURL protocol.RepoID, hash string) bool {
 		return count > 0, err
 	})
 	return err == nil && read
-}
-
-// hasEmail reports whether email is an exact entry, ignoring surrounding space.
-func hasEmail(addresses []string, email string) bool {
-	for _, a := range addresses {
-		if strings.TrimSpace(a) == email {
-			return true
-		}
-	}
-	return false
 }
 
 // scanResolvedRowWithRead scans a notificationSelectFromView row and its read state.

@@ -1,0 +1,7 @@
+[
+  {"name":"one email in two cases","fn":"SamePerson","in":{"a":"Bob@Example.com","b":" bob@example.com"},"want":true},
+  {"name":"two emails","fn":"SamePerson","in":{"a":"bob@example.com","b":"carol@example.com"},"want":false},
+  {"name":"two empty texts name no person","fn":"SamePerson","in":{"a":"","b":""},"want":false},
+  {"name":"spaces and an empty text name no person","fn":"SamePerson","in":{"a":"  ","b":""},"want":false},
+  {"name":"a non-ASCII letter in two cases is two persons","fn":"SamePerson","in":{"a":"Émile@example.com","b":"émile@example.com"},"want":false}
+]

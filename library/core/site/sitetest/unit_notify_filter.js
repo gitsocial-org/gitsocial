@@ -26,6 +26,9 @@ const picked = (email) => GS.pickNotifyItems(fresh, all, email).map((p) => p.ite
 eq(picked(ME), ["a00000000002 mention", "a00000000003 issue-assigned", "a00000000004 review-requested", "a00000000005 comment"],
   "with an email the mention, assignee, reviewer and reply to the reader's post pass, the others drop");
 eq(picked(" ME@example.com "), picked(ME), "the email matches without case or spaces");
+const emile = item("a00000000009", "pm", "alice@example.com", { type: "issue", assignees: "\u00e9mile@example.com" }, "Fix that");
+eq(GS.pickNotifyItems([emile], all, "\u00e9mile@Example.COM").length, 1, "an assignee matches by the key of the person");
+eq(GS.pickNotifyItems([emile], all, "\u00c9mile@example.com").length, 0, "a non-ASCII letter in another case is another person");
 eq(picked(ME).some((p) => p.startsWith("a00000000008")), false, "the reader's own item drops");
 eq(picked(""), fresh.map((it) => it.commit.short + " "), "without an email every new item passes");
 

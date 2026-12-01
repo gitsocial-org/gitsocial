@@ -114,7 +114,7 @@ func TestTimeline_excludesActionOfRetractedItem(t *testing.T) {
 	}
 }
 
-// TestTimeline_mergeHidesIssueClose: a merge that closes an issue gives one entry that names the issue, and a close by another author, of another issue or more than 60 seconds later gives its own entry.
+// TestTimeline_mergeHidesIssueClose: a merge that closes an issue gives one entry that names the issue, also for a close by the email of the merge in another case, and a close by another author, of another issue or more than 60 seconds later gives its own entry.
 func TestTimeline_mergeHidesIssueClose(t *testing.T) {
 	setupTestDB(t)
 	issue := func(hash string, second int) cache.Commit {
@@ -123,9 +123,9 @@ func TestTimeline_mergeHidesIssueClose(t *testing.T) {
 	closeOf := func(hash, target, email string, second int) cache.Commit {
 		return actionsCommit(hash, "gitmsg/pm", email, second, "Issue "+target, `ext="pm"; type="issue"; edits="#commit:`+target+`@gitmsg/pm"; state="closed"`)
 	}
-	const prHeader = `ext="review"; type="pull-request"; closes="#commit:a55000000001@gitmsg/pm,#commit:a55000000002@gitmsg/pm"`
+	const prHeader = `ext="review"; type="pull-request"; closes="#commit:a55000000001@gitmsg/pm,#commit:a55000000002@gitmsg/pm,#commit:a55000000004@gitmsg/pm"`
 	if err := cache.InsertCommits([]cache.Commit{
-		issue("a55000000001", 0), issue("a55000000002", 1), issue("a55000000003", 2),
+		issue("a55000000001", 0), issue("a55000000002", 1), issue("a55000000003", 2), issue("a55000000004", 4),
 		actionsCommit("d00000000001", "gitmsg/review", "a@example.com", 3, "Add the fix", prHeader+`; state="open"`),
 		actionsCommit("de0000000001", "gitmsg/review", "a@example.com", 100, "Add the fix", prHeader+`; edits="#commit:d00000000001@gitmsg/review"; state="merged"`),
 		closeOf("ed0000000001", "a55000000001", "a@example.com", 101),
@@ -133,19 +133,20 @@ func TestTimeline_mergeHidesIssueClose(t *testing.T) {
 		closeOf("ed0000000003", "a55000000003", "a@example.com", 103),
 		actionsCommit("ed0000000004", "gitmsg/pm", "a@example.com", 104, "Issue a55000000001", `ext="pm"; type="issue"; edits="#commit:a55000000001@gitmsg/pm"; state="open"`),
 		closeOf("ed0000000005", "a55000000001", "a@example.com", 161),
+		closeOf("ed0000000006", "a55000000004", "A@Example.com", 105),
 	}); err != nil {
 		t.Fatalf("insert: %v", err)
 	}
 	want := []string{
 		"ed0000000005 closed", "ed0000000004 reopened", "ed0000000003 closed", "ed0000000002 closed", "de0000000001 merged",
-		"d00000000001 ", "a55000000003 ", "a55000000002 ", "a55000000001 ",
+		"a55000000004 ", "d00000000001 ", "a55000000003 ", "a55000000002 ", "a55000000001 ",
 	}
 	if got := timelineActions(t); !sameEntries(got, want) {
 		t.Fatalf("timeline = %v, want %v", got, want)
 	}
 	items, _ := getTimeline(gitmsg.Workspace{RepoURL: actionsWorkspace}, nil, actionsWorkspace, 50, "")
-	if merged := timelinePost(items[4]); len(merged.Closes) != 2 || merged.Closes[0] != "#commit:a55000000001@gitmsg/pm" {
-		t.Errorf("merged entry closes = %v, want the two issues of the pull request", merged.Closes)
+	if merged := timelinePost(items[4]); len(merged.Closes) != 3 || merged.Closes[0] != "#commit:a55000000001@gitmsg/pm" {
+		t.Errorf("merged entry closes = %v, want the three issues of the pull request", merged.Closes)
 	}
 }
 

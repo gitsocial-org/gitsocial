@@ -57,10 +57,9 @@ func branchStateForPR(pr PullRequest) []notifications.Notification {
 	return result
 }
 
-// prStakeholder returns true when the user of the workspace authored the PR or is one of its reviewers.
+// prStakeholder returns true when the user of the workspace authored the PR or is one of its reviewers, by the key of the person.
 func prStakeholder(ws gitmsg.Workspace, pr PullRequest) bool {
-	userEmail := ws.Email
-	return pr.Author.Email == userEmail || hasEmail(pr.Reviewers, userEmail)
+	return resolve.SamePerson(pr.Author.Email, ws.Email) || resolve.HasPerson(pr.Reviewers, ws.Email)
 }
 
 // branchStateNotif assembles one branch state notification.

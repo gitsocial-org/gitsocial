@@ -1,0 +1,10 @@
+[
+  {"name":"an entry in another case","fn":"HasPerson","in":{"emails":["carol@example.com","Bob@Example.com"],"email":"bob@example.com"},"want":true},
+  {"name":"the email in another case","fn":"HasPerson","in":{"emails":["bob@example.com"],"email":"BOB@example.com"},"want":true},
+  {"name":"an entry with outer spaces","fn":"HasPerson","in":{"emails":[" bob@example.com "],"email":"bob@example.com"},"want":true},
+  {"name":"no entry","fn":"HasPerson","in":{"emails":["carol@example.com"],"email":"bob@example.com"},"want":false},
+  {"name":"a part of an entry is no entry","fn":"HasPerson","in":{"emails":["bob@example.com.test"],"email":"bob@example.com"},"want":false},
+  {"name":"an empty email is in no list","fn":"HasPerson","in":{"emails":["",""],"email":""},"want":false},
+  {"name":"an empty list","fn":"HasPerson","in":{"emails":[],"email":"bob@example.com"},"want":false},
+  {"name":"a non-ASCII letter in another case is no entry","fn":"HasPerson","in":{"emails":["Émile@example.com"],"email":"émile@example.com"},"want":false}
+]

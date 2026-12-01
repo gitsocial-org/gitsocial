@@ -33,11 +33,6 @@ type Summary struct {
 	Reviewers        []ReviewerState `json:"reviewers"`
 }
 
-// ReviewerKey is the key of a reviewer: the email in lower case with no outer spaces.
-func ReviewerKey(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
-}
-
 // IsVerdict reports whether a review-state is a verdict (GITREVIEW.md 1.8): approved or changes-requested, in this case; any other state is a comment.
 func IsVerdict(state string) bool {
 	return state == "approved" || state == "changes-requested"
@@ -57,7 +52,7 @@ func LatestVerdicts[T any](items []T, verdict func(T) Verdict) map[string]T {
 		if !IsVerdict(v.State) {
 			continue
 		}
-		key := ReviewerKey(v.Email)
+		key := PersonKey(v.Email)
 		if prev, ok := times[key]; !ok || LaterVersion(v.Time, v.Hash, prev.Time, prev.Hash) {
 			latest[key], times[key] = item, v
 		}
@@ -78,7 +73,7 @@ func ReviewSummary(feedback []Verdict, reviewers []string) Summary {
 	}
 	declared := map[string]bool{}
 	for _, email := range reviewers {
-		if key := ReviewerKey(email); key != "" && !declared[key] {
+		if key := PersonKey(email); key != "" && !declared[key] {
 			declared[key] = true
 			if _, ok := latest[key]; !ok {
 				s.Pending++
@@ -90,7 +85,7 @@ func ReviewSummary(feedback []Verdict, reviewers []string) Summary {
 	acted := map[string]int64{}
 	var keys []string
 	for _, v := range feedback {
-		key := ReviewerKey(v.Email)
+		key := PersonKey(v.Email)
 		if t, ok := acted[key]; !ok || v.Time >= t {
 			if !ok {
 				keys = append(keys, key)

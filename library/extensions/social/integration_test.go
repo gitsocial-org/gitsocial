@@ -3326,6 +3326,48 @@ func TestRelatedRepos(t *testing.T) {
 		}
 	})
 
+	t.Run("GetRelatedRepositories_sharedAuthorsOnlyInAnotherCase", func(t *testing.T) {
+		t.Parallel()
+		workdir := cloneFixture(t)
+		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
+		branch := gitmsg.GetExtBranch(workdir, "social")
+
+		// Create post in workspace
+		CreatePost(gitmsg.ReadWorkspace(workdir), "My post", nil)
+		_ = syncWorkspace(workdir)
+
+		// Create post in another repo by same author
+		authorEmail := ""
+		commit, _ := git.GetCommit(workdir, "HEAD")
+		if commit != nil {
+			authorEmail = commit.Email
+		}
+		otherRepo := "https://github.com/other/authorcasetest"
+		_ = cache.InsertCommits([]cache.Commit{{
+			Hash: "aa1122334466", RepoURL: protocol.RepoID(otherRepo), Branch: branch,
+			AuthorName: "Same Author", AuthorEmail: strings.ToUpper(authorEmail),
+			Message: "shared author post", Timestamp: time.Now(),
+		}})
+		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(otherRepo), Hash: "aa1122334466", Branch: branch, Type: "post"})
+
+		result := GetRelatedRepositories(gitmsg.ReadWorkspace(workdir), workspaceURL)
+		if !result.Success {
+			t.Fatalf("error: %s", result.Error.Message)
+		}
+		found := false
+		for _, r := range result.Data {
+			if r.URL == protocol.RepoID(otherRepo) {
+				found = true
+				if len(r.Relationships.SharedAuthors) == 0 {
+					t.Error("expected shared authors")
+				}
+			}
+		}
+		if !found {
+			t.Error("expected other repo in related repositories via shared author")
+		}
+	})
+
 	t.Run("GetRelatedRepositories_equalScores", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)

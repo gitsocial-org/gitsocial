@@ -328,7 +328,7 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 	if pr.Origin != nil && pr.Origin.AuthorEmail != "" {
 		prEmail = pr.Origin.AuthorEmail
 	}
-	if opts.UserEmail != "" && strings.EqualFold(prEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(prEmail, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && pr.Repository == opts.WorkspaceURL {
@@ -429,7 +429,7 @@ func feedbackToCard(fb review.Feedback, userEmail string, isWorkspace bool, show
 			Badge:       badge,
 			IsEdited:    fb.IsEdited,
 			IsRetracted: fb.IsRetracted,
-			IsMe:        userEmail != "" && strings.EqualFold(fb.Author.Email, userEmail),
+			IsMe:        userEmail != "" && resolve.SamePerson(fb.Author.Email, userEmail),
 			IsOwnRepo:   isWorkspace,
 		},
 		Content:      tuicore.CardContent{Text: fb.Content},

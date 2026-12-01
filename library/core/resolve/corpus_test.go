@@ -677,12 +677,28 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return LaterVersion(in.ATime, in.AHash, in.BTime, in.BHash), err
 		},
-		"ReviewerKey": func(raw json.RawMessage) (any, error) {
+		"PersonKey": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				Email string `json:"email"`
 			}
 			err := json.Unmarshal(raw, &in)
-			return ReviewerKey(in.Email), err
+			return PersonKey(in.Email), err
+		},
+		"SamePerson": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				A string `json:"a"`
+				B string `json:"b"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return SamePerson(in.A, in.B), err
+		},
+		"HasPerson": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Emails []string `json:"emails"`
+				Email  string   `json:"email"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return HasPerson(in.Emails, in.Email), err
 		},
 		"LatestVerdicts": func(raw json.RawMessage) (any, error) {
 			var in struct {

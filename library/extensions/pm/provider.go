@@ -64,7 +64,7 @@ func (p *pmNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter no
 // getForkIssueNotifications returns notifications for new issues filed from registered forks.
 func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
 	forkURLs := ws.Forks
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
@@ -79,7 +79,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 			` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 			WHERE v.type = 'issue'
 			  AND v.repo_url IN (` + ph + `)
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args := make([]interface{}, 0, len(forkURLs)+1)
 		for _, u := range forkURLs {
@@ -157,7 +157,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 
 // getAssignedIssueNotifications returns notifications for issues assigned to the user.
 func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
@@ -168,7 +168,7 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 			` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 			WHERE v.type = 'issue'
 			  AND v.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND v.author_email != ?
+			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args := []interface{}{cache.EscapeLike(userEmail), userEmail}
 		if unreadOnly {
@@ -199,8 +199,8 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 			if err != nil {
 				return nil, err
 			}
-			// Post-filter: exact email match in comma-separated assignees
-			if !text.InCSV(assignees.String, userEmail) {
+			// LIKE ignores the case of the ASCII letters, so the key finds each spelling; HasPerson keeps an entry and drops a part of one.
+			if !resolve.HasPerson(text.SplitCSV(assignees.String), userEmail) {
 				continue
 			}
 			var timestamp time.Time
@@ -247,7 +247,7 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 
 // getIssueStateChangeNotifications returns one notification per edit whose action closes, cancels or reopens an issue assigned to the user.
 func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
-	userEmail := ws.Email
+	userEmail := resolve.PersonKey(ws.Email)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,
@@ -267,7 +267,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
 			  AND pr.type = 'issue'
 			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND COALESCE(ec.origin_author_email, ec.author_email) != ?
+			  AND LOWER(COALESCE(ec.origin_author_email, ec.author_email)) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{cache.EscapeLike(userEmail), userEmail}
@@ -298,7 +298,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 			); err != nil {
 				return nil, err
 			}
-			if !text.InCSV(assignees.String, userEmail) {
+			if !resolve.HasPerson(text.SplitCSV(assignees.String), userEmail) {
 				continue
 			}
 			var timestamp time.Time

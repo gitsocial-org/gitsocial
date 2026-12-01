@@ -3,7 +3,6 @@ package tuireview
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -281,7 +281,7 @@ func (v *prsView) applyFilter() {
 	if v.assigneeFilter == "me" && v.userEmail != "" {
 		var mine []review.PullRequest
 		for _, pr := range filtered {
-			if strings.EqualFold(pr.Author.Email, v.userEmail) {
+			if resolve.SamePerson(pr.Author.Email, v.userEmail) {
 				mine = append(mine, pr)
 			}
 		}

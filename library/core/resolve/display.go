@@ -64,10 +64,10 @@ func Adopted(fields map[string]string, refs []protocol.Ref) (protocol.Ref, bool)
 	return protocol.Ref{}, false
 }
 
-// Editor returns the display author of the latest version when its email differs from that of the first version, compared with no case and no outer spaces; ok is false when they are the same.
+// Editor returns the display author of the latest version when the key of its email (PersonKey) differs from that of the first version; ok is false when they are the same.
 func Editor(first, latest Entry) (Author, bool) {
 	editor := DisplayAuthor(latest)
-	if strings.EqualFold(strings.TrimSpace(editor.Email), strings.TrimSpace(DisplayAuthor(first).Email)) {
+	if PersonKey(editor.Email) == PersonKey(DisplayAuthor(first).Email) {
 		return Author{}, false
 	}
 	return editor, true

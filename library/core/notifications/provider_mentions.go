@@ -3,13 +3,13 @@ package notifications
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type mentionProvider struct{}
@@ -21,7 +21,7 @@ func init() {
 
 // GetNotifications returns mention notifications for the current user.
 func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	userEmail := strings.ToLower(ws.Email)
+	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -35,7 +35,7 @@ func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) (
 			JOIN core_commits c ON m.repo_url = c.repo_url AND m.hash = c.hash AND m.branch = c.branch
 			` + cache.ReadStateJoin("r", "m.repo_url", "m.hash") + `
 			WHERE m.email = ?
-			  AND c.author_email != ?
+			  AND LOWER(c.author_email) != ?
 			  AND c.stale_since IS NULL
 		`
 		args := []interface{}{userEmail, userEmail}

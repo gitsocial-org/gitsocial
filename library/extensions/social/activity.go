@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 )
 
@@ -73,11 +74,11 @@ func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, s
 	}
 	where, sourceArgs = timelineSource(where, sourceArgs, "")
 	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + baseSelectFromView + where +
-		` AND v.timestamp > ? AND v.author_email != ?) t ` + cache.ReadStateJoin("r", "t.repo_url", "t.hash")
+		` AND v.timestamp > ? AND LOWER(v.author_email) != ?) t ` + cache.ReadStateJoin("r", "t.repo_url", "t.hash")
 	if unreadOnly {
 		query += " WHERE r.hash IS NULL"
 	}
-	args := slices.Concat([]interface{}{ws.RepoURL}, sourceArgs, []interface{}{setAt.UTC().Format(time.RFC3339), ws.Email})
+	args := slices.Concat([]interface{}{ws.RepoURL}, sourceArgs, []interface{}{setAt.UTC().Format(time.RFC3339), resolve.PersonKey(ws.Email)})
 	return cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
 		rows, err := db.Query(query, args...)
 		if err != nil {

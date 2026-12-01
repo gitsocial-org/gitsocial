@@ -2,6 +2,8 @@
   {"name":"priority in its order, an unknown value after it and none last","fn":"LaneOrder","in":{"values":["","low","urgent","critical","low","blocker"],"field":"priority"},"want":["critical","low","blocker","urgent",""]},
   {"name":"kind in its order","fn":"LaneOrder","in":{"values":["chore","bug","story"],"field":"kind"},"want":["bug","story","chore"]},
   {"name":"assignees sorted and none last","fn":"LaneOrder","in":{"values":["carol@example.com","","bob@example.com"],"field":"assignees"},"want":["bob@example.com","carol@example.com",""]},
+  {"name":"the lanes of assignees are keys of persons, so amy@example.com comes before Zed@example.com","fn":"LaneOrder","in":{"values":["zed@example.com","amy@example.com"],"field":"assignees"},"want":["amy@example.com","zed@example.com"]},
+  {"name":"the lane of Zed@example.com is its key, which sorts after amy@example.com","fn":"LaneValue","in":{"fields":{"assignees":"Zed@example.com"},"author":{"name":"Ada","email":"ada@example.com"},"field":"assignees"},"want":"zed@example.com"},
   {"name":"no lane none when every issue has a value","fn":"LaneOrder","in":{"values":["Bob","Ada"],"field":"author"},"want":["Ada","Bob"]},
   {"name":"no lane field gives no lanes","fn":"LaneOrder","in":{"values":["a"],"field":""},"want":[]},
   {"name":"no values give no lanes","fn":"LaneOrder","in":{"values":[],"field":"priority"},"want":[]},

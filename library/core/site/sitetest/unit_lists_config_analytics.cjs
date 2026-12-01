@@ -82,6 +82,8 @@ eq("ab-empty", GS.activityBuckets([], "monthly", KINDS), {buckets:[], max:0});
 // topItemAuthors (merge by email, descending by count then name)
 eq("top-authors", GS.topItemAuthors([{author:"Ann",email:"ann@x"},{author:"Ann",email:"ann@x"},{author:"Bob",email:"bob@x"}]),
   [{name:"Ann",email:"ann@x",count:2},{name:"Bob",email:"bob@x",count:1}]);
+eq("top-authors-person-key", GS.topItemAuthors([{author:"Ann",email:"Ann@X.org"},{author:"Ann B",email:"ann@x.org"},{author:"Bob",email:"bob@x.org"}]),
+  [{name:"Ann",email:"Ann@X.org",count:2},{name:"Bob",email:"bob@x.org",count:1}]);
 eq("top-authors-limit", GS.topItemAuthors([{author:"Ann",email:"ann@x"},{author:"Bob",email:"bob@x"}], 1).length, 1);
 
 // listBranches

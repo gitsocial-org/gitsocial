@@ -304,3 +304,54 @@ func TestTrailerProcessor_refKey(t *testing.T) {
 		t.Errorf("trailer refs = %q, %v, want %q", got, err, want)
 	}
 }
+
+// TestTrailerNotification_emailCase: a trailer of another person notifies the author of its target for each case of the git email, and a trailer by the user in another case does not.
+func TestTrailerNotification_emailCase(t *testing.T) {
+	for _, user := range []string{"ALICE@example.com", "alice@example.com"} {
+		setupTestDB(t)
+		const repoURL = "https://github.com/test/email-case"
+		seedTarget(t, repoURL, "a55e00000001", "gitmsg/pm", false)
+		seedTrailer(t, repoURL, "b0b000000001", "main", "a55e00000001", "main")
+		if err := cache.ExecLocked(func(db *sql.DB) error {
+			_, err := db.Exec(`UPDATE core_commits SET author_email = 'Alice@Example.com' WHERE hash = 'a55e00000001'`)
+			return err
+		}); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		items, err := (&trailerProvider{}).GetNotifications(gitmsg.Workspace{Email: user}, Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications() error = %v", err)
+		}
+		if len(items) != 1 || items[0].Hash != "b0b000000001" {
+			t.Errorf("user %q: notifications = %+v, want the trailer of Bob", user, items)
+		}
+		if items, _ := (&trailerProvider{}).GetNotifications(gitmsg.Workspace{Email: "BOB@example.com"}, Filter{}); len(items) != 0 {
+			t.Errorf("own trailer: notifications = %+v, want none", items)
+		}
+	}
+}
+
+// TestTrailerNotification_ownTrailerEachCase: a trailer of the author of its target, in another case of the email, is no notification.
+func TestTrailerNotification_ownTrailerEachCase(t *testing.T) {
+	for _, tt := range []struct{ target, trailer, user string }{
+		{"Alice@Example.com", "ALICE@example.com", "alice@example.com"},
+		{"alice@example.com", "alice@example.com", "Alice@Example.com"},
+	} {
+		setupTestDB(t)
+		const repoURL = "https://github.com/test/own-trailer"
+		seedTarget(t, repoURL, "a55e00000002", "gitmsg/pm", false)
+		seedTrailer(t, repoURL, "b0b000000002", "main", "a55e00000002", "main")
+		if err := cache.ExecLocked(func(db *sql.DB) error {
+			if _, err := db.Exec(`UPDATE core_commits SET author_email = ? WHERE hash = 'a55e00000002'`, tt.target); err != nil {
+				return err
+			}
+			_, err := db.Exec(`UPDATE core_commits SET author_email = ? WHERE hash = 'b0b000000002'`, tt.trailer)
+			return err
+		}); err != nil {
+			t.Fatalf("update: %v", err)
+		}
+		if items, err := (&trailerProvider{}).GetNotifications(gitmsg.Workspace{Email: tt.user}, Filter{}); err != nil || len(items) != 0 {
+			t.Errorf("target %q, trailer %q, user %q: notifications = %+v, %v, want none", tt.target, tt.trailer, tt.user, items, err)
+		}
+	}
+}

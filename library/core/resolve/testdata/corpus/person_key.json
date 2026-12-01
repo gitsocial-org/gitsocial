@@ -1,0 +1,17 @@
+[
+  {"name":"upper case","fn":"PersonKey","in":{"email":"BOB@EXAMPLE.COM"},"want":"bob@example.com"},
+  {"name":"outer space, tab, carriage return and newline","fn":"PersonKey","in":{"email":" \t\r\nBob@Example.com\n\r\t "},"want":"bob@example.com"},
+  {"name":"an inner space stays","fn":"PersonKey","in":{"email":"Bob @Example.com"},"want":"bob @example.com"},
+  {"name":"dotted capital I stays","fn":"PersonKey","in":{"email":"İnci@Example.com"},"want":"İnci@example.com"},
+  {"name":"dotless small i stays","fn":"PersonKey","in":{"email":"ınci@Example.com"},"want":"ınci@example.com"},
+  {"name":"final sigma in upper case stays","fn":"PersonKey","in":{"email":"ΣΑΣ@Example.com"},"want":"ΣΑΣ@example.com"},
+  {"name":"long s stays","fn":"PersonKey","in":{"email":"ſam@Example.com"},"want":"ſam@example.com"},
+  {"name":"sharp s stays","fn":"PersonKey","in":{"email":"Straße@Example.com"},"want":"straße@example.com"},
+  {"name":"capital sharp s stays","fn":"PersonKey","in":{"email":"STRAẞE@Example.com"},"want":"straẞe@example.com"},
+  {"name":"Kelvin sign stays","fn":"PersonKey","in":{"email":"Kelvin@Example.com"},"want":"Kelvin@example.com"},
+  {"name":"full-width letter stays","fn":"PersonKey","in":{"email":"Ｂob@Example.com"},"want":"Ｂob@example.com"},
+  {"name":"no-break space and ideographic space at the ends stay","fn":"PersonKey","in":{"email":" Bob@Example.com　"},"want":" bob@example.com　"},
+  {"name":"a non-ASCII letter next to ASCII letters","fn":"PersonKey","in":{"email":"BjÖrn@Example.com"},"want":"bjÖrn@example.com"},
+  {"name":"empty text","fn":"PersonKey","in":{"email":""},"want":""},
+  {"name":"only spaces","fn":"PersonKey","in":{"email":" \t "},"want":""}
+]

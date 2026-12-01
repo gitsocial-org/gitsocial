@@ -3,7 +3,6 @@ package tuipm
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -54,10 +53,10 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 	var stats []tuicore.CardStat
 	for _, a := range issue.Assignees {
 		label := a
-		if opts.UserEmail != "" && strings.EqualFold(a, opts.UserEmail) {
+		if opts.UserEmail != "" && resolve.SamePerson(a, opts.UserEmail) {
 			isAssigned = true
 			label = "me"
-		} else if name, ok := opts.ContributorNames[a]; ok {
+		} else if name, ok := opts.ContributorNames[resolve.PersonKey(a)]; ok {
 			label = name
 		}
 		loc := tuicore.LocFacet("assignee", a)
@@ -239,7 +238,7 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 		},
 		Stats: stats,
 	}
-	if opts.UserEmail != "" && strings.EqualFold(milestoneEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(milestoneEmail, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && milestone.Repository == opts.WorkspaceURL {
@@ -375,7 +374,7 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 		},
 		Stats: stats,
 	}
-	if opts.UserEmail != "" && strings.EqualFold(sprintEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(sprintEmail, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && sprint.Repository == opts.WorkspaceURL {

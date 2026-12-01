@@ -3,19 +3,19 @@ package notifications
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 type trailerProvider struct{}
 
-// targetAuthoredBy holds when any row of the trailer target, by repository and hash, has the given author; parameter: userEmail.
-const targetAuthoredBy = `EXISTS (SELECT 1 FROM core_commits ref WHERE ref.repo_url = t.ref_repo_url AND ref.hash = t.ref_hash AND ref.author_email = ?)`
+// targetAuthoredBy holds when any row of the trailer target, by repository and hash, has the given author; parameter: the key of the user's email.
+const targetAuthoredBy = `EXISTS (SELECT 1 FROM core_commits ref WHERE ref.repo_url = t.ref_repo_url AND ref.hash = t.ref_hash AND LOWER(ref.author_email) = ?)`
 
 // init registers the trailer notification provider.
 func init() {
@@ -24,7 +24,7 @@ func init() {
 
 // GetNotifications returns notifications for commits that reference items authored by the current user.
 func (p *trailerProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	userEmail := strings.ToLower(ws.Email)
+	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
 		return nil, nil
 	}
@@ -39,7 +39,7 @@ func (p *trailerProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) (
 			JOIN core_commits c ON t.repo_url = c.repo_url AND t.hash = c.hash AND t.branch = c.branch
 			` + cache.ReadStateJoin("r", "t.repo_url", "t.hash") + `
 			WHERE ` + targetAuthoredBy + `
-			  AND c.author_email != ?
+			  AND LOWER(c.author_email) != ?
 			  AND c.stale_since IS NULL
 		`
 		args := []interface{}{userEmail, userEmail}

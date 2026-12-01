@@ -1072,8 +1072,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return GSR.displayAuthor(resolveEntry(commit, header)).email;
   }
 
-  // eqFold compares two strings case-insensitively after trimming.
-  function eqFold(a, b) { return (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase(); }
 
   // withExtV puts the ext and v of a version's own header back on resolved fields, the header shape the views read.
   function withExtV(fields, own) {
@@ -3882,10 +3880,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // AVATARS_DIR is the bucket directory of the author pictures, one object per avatar key (AvatarsDir).
   const AVATARS_DIR = ".gitsocial/site/avatars/";
 
-  // avatarKey returns FNV-1a 64 of the lowercase trimmed email's UTF-8 bytes as 16 hex digits. Mirrors AvatarKey in site_avatars.go.
+  // avatarKey returns FNV-1a 64 of the UTF-8 bytes of the key of the person of an email (GSR.personKey) as 16 hex digits. Mirrors AvatarKey in site_avatars.go.
   function avatarKey(email) {
     let hash = 0xcbf29ce484222325n;
-    for (const b of new TextEncoder().encode(String(email || "").trim().toLowerCase())) hash = ((hash ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn;
+    for (const b of new TextEncoder().encode(GSR.personKey(email))) hash = ((hash ^ BigInt(b)) * 0x100000001b3n) & 0xffffffffffffffffn;
     return hash.toString(16).padStart(16, "0");
   }
 
@@ -3924,8 +3922,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return map;
   }
 
-  // swimlaneLabel names a lane for display; the ungrouped lane reads "(none)".
-  function swimlaneLabel(value) { return value === "" ? "(none)" : value; }
+  // swimlaneLabel names a lane for display: the ungrouped lane reads "(none)", an assignee lane the first assignee as it is written of its first issue, each other lane its value.
+  function swimlaneLabel(value, issues, field) {
+    if (value === "") return "(none)";
+    const first = field === "assignees" ? (issues || []).find((it) => swimlaneValue(it, field) === value) : null;
+    return (first && GSR.labels((first.header || {}).assignees)[0]) || value;
+  }
 
   // buildIssueHierarchy indexes the children of each issue of a resolved issue set through GSR.hierarchy, oldest first.
   function buildIssueHierarchy(issues) {
@@ -4449,7 +4451,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const declared = typeof reviewers === "string" ? reviewers.split(",") : (reviewers || []);
     const s = GSR.reviewSummary(feedbackItems.map((it) => reviewVerdict(it, prRepo, trusted)), declared);
     const names = new Map();
-    for (const it of feedbackItems) names.set(GSR.reviewerKey(effectiveAuthorEmail(it.commit, it.header)), effectiveAuthor(it.commit, it.header));
+    for (const it of feedbackItems) names.set(GSR.personKey(effectiveAuthorEmail(it.commit, it.header)), effectiveAuthor(it.commit, it.header));
     return Object.assign({}, s, { reviewers: s.reviewers.map((r) => Object.assign({ name: names.get(r.email) || r.email }, r)) });
   }
 
@@ -4851,11 +4853,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { buckets, max };
   }
 
-  // topItemAuthors ranks analytics entries by item count, keyed by email so an author's items merge across name spellings.
+  // topItemAuthors ranks analytics entries by item count, keyed by the key of the person of the email (GSR.personKey) so an author's items merge across name spellings.
   function topItemAuthors(entries, limit) {
     const map = new Map();
     for (const e of entries) {
-      const key = (e.email || e.author || "unknown").toLowerCase();
+      const key = e.email ? GSR.personKey(e.email) : (e.author || "unknown").toLowerCase();
       let r = map.get(key);
       if (!r) { r = { name: e.author || e.email || "unknown", email: e.email || "", count: 0 }; map.set(key, r); }
       r.count++;
@@ -4933,7 +4935,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // iconColorClass returns the hue class for a resolved icon key, or "".
   function iconColorClass(key) { return ICON_COLOR[key] || ""; }
 
-  const core = { loadNotifyItems, eqFold,
+  const core = { loadNotifyItems,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
     walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, prSide, resolveItems, resolveEntry, adoptedOf,
