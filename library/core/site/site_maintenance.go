@@ -93,9 +93,10 @@ func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSo
 			fmt.Fprintf(os.Stderr, "gitsocial s3: items index %s: %v\n", ext, err)
 		}
 	}
-	tips := codeBranchTips(out.Refs, out.DefaultBranch)
+	// The default branch is the HEAD of the bucket, as in a rebuild; the checkout of the pusher has no effect on the code index.
+	defaultBranch := readSiteDefaultBranch(client, prefix)
 	sp := &siteProgress{progress: out.Progress, ext: siteCodeExt, src: src}
-	if err := updateSiteCodeIndex(client, prefix, tips, out.DefaultBranch, sp); err != nil {
+	if err := updateSiteCodeIndex(client, prefix, codeBranchTips(out.Refs, defaultBranch), defaultBranch, sp); err != nil {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: code index: %v\n", err)
 	}
 }

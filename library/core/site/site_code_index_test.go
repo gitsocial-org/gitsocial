@@ -489,7 +489,7 @@ func TestSiteCodeBodies_olderBucketRepairs(t *testing.T) {
 		}
 		items, _ := readItemsManifest(client, "", siteCodeExt)
 		head, _ := readItemsHeadEntries(client, siteItemsHeadKey(siteCodeExt))
-		tip := codeCorpusTip(codeTipsOf(refs, "main"))
+		tip := codeCorpusTip(codeTipsOf(refs, "main"), "main")
 		if got := classifyCodeState(items, nil, nil, len(head), 0, tip); got != actionRepair {
 			t.Fatalf("a bucket with no code bodies classified %d, want repair", got)
 		}
@@ -530,5 +530,77 @@ func TestSiteCodeBodies_tailRepairMidBootstrap(t *testing.T) {
 				t.Fatalf("bodies manifest not complete after the backfill")
 			}
 		})
+	})
+}
+
+// codeBranchCounts returns the count of code index entries for each attributed branch.
+func codeBranchCounts(t *testing.T, client *objstore.Client) map[string]int {
+	t.Helper()
+	m, err := readItemsManifest(client, "", siteCodeExt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := readAllShardEntries(client, "", siteCodeExt, itemsCorpus, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]int{}
+	for _, e := range all {
+		by[e.Branch]++
+	}
+	return by
+}
+
+// seedFeatureBucket writes a chain of five commits, main at the third and feature at the fifth, and a bucket HEAD of main.
+func seedFeatureBucket(t *testing.T) (*objstore.Client, map[string]string) {
+	t.Helper()
+	client, _ := testClient(t)
+	shas := seedChain(t, client, "", "code", 5)
+	refs := map[string]string{"refs/heads/main": shas[2], "refs/heads/feature": shas[4]}
+	for ref, sha := range refs {
+		if err := client.Put(ref, []byte(sha+"\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := client.Put("HEAD", []byte("ref: refs/heads/main\n")); err != nil {
+		t.Fatal(err)
+	}
+	return client, refs
+}
+
+// TestSiteCodeIndex_defaultBranchOfTheBucket: the hook of a push from a checkout of feature attributes the commits that main reaches to main, the HEAD of the bucket.
+func TestSiteCodeIndex_defaultBranchOfTheBucket(t *testing.T) {
+	withTestShardCount(func() {
+		client, refs := seedFeatureBucket(t)
+		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
+		if got := codeBranchCounts(t, client); got["main"] != 3 || got["feature"] != 2 {
+			t.Errorf("code index by branch after a push from feature = %v, want main 3 and feature 2", got)
+		}
+		if entries, _, err := readSiteCommitEntries(client, "", "main"); err != nil || len(entries) != 3 {
+			t.Errorf("commits page of main lists %d, %v, want 3", len(entries), err)
+		}
+	})
+}
+
+// TestSiteCodeIndex_rebuildsAfterADefaultBranchChange: an index built with main as the default branch is built again one time when the bucket HEAD names feature.
+func TestSiteCodeIndex_rebuildsAfterADefaultBranchChange(t *testing.T) {
+	withTestShardCount(func() {
+		client, refs := seedFeatureBucket(t)
+		mustUpdateCode(t, client, refs, "main")
+		if err := client.Put("HEAD", []byte("ref: refs/heads/feature\n")); err != nil {
+			t.Fatal(err)
+		}
+		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "main"}, nil)
+		if got := codeBranchCounts(t, client); got["feature"] != 5 {
+			t.Errorf("code index by branch after the default branch moved = %v, want feature 5", got)
+		}
+		before, err := client.Get(siteItemsManifestKey(siteCodeExt))
+		if err != nil {
+			t.Fatal(err)
+		}
+		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "main"}, nil)
+		if after, err := client.Get(siteItemsManifestKey(siteCodeExt)); err != nil || string(after) != string(before) {
+			t.Errorf("a second pass with the same default branch wrote the code index again: %v", err)
+		}
 	})
 }

@@ -51,8 +51,8 @@ type codeTip struct {
 	sha    string
 }
 
-// codeCorpusTip is the corpus's synthetic tip: a digest over the sorted branch tips, truncated to git's sha length so the shared readers accept it.
-func codeCorpusTip(tips []codeTip) string {
+// codeCorpusTip is the corpus's synthetic tip: a digest over the default branch and the sorted branch tips, truncated to git's sha length so the shared readers accept it; a new default branch builds the index again.
+func codeCorpusTip(tips []codeTip, defaultBranch string) string {
 	if len(tips) == 0 {
 		return ""
 	}
@@ -64,6 +64,7 @@ func codeCorpusTip(tips []codeTip) string {
 		return ordered[i].sha < ordered[j].sha
 	})
 	h := sha256.New()
+	fmt.Fprintf(h, "default %s\n", defaultBranch)
 	for _, t := range ordered {
 		fmt.Fprintf(h, "%s %s\n", t.branch, t.sha)
 	}
@@ -216,7 +217,7 @@ func updateSiteCodeIndex(client *objstore.Client, prefix string, tips []codeTip,
 	if len(tips) == 0 {
 		return deleteCodeArtifacts(client, prefix)
 	}
-	newTip := codeCorpusTip(tips)
+	newTip := codeCorpusTip(tips, defaultBranch)
 	manifest, err := readItemsManifest(client, prefix, siteCodeExt)
 	if err != nil {
 		return err
