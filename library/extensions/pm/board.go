@@ -112,7 +112,7 @@ func IssueFields(issue Issue) map[string]string {
 	return map[string]string{"state": string(issue.State), "labels": strings.Join(labels, ","), "assignees": strings.Join(issue.Assignees, ",")}
 }
 
-// SavePMConfig saves the PM configuration to refs/gitmsg/pm/config.
+// SavePMConfig saves the PM configuration to refs/gitmsg/pm/config and keeps each stored key that PMConfig does not own.
 func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
 	if config.Version == "" {
 		config.Version = "0.1.0"
@@ -121,9 +121,20 @@ func SavePMConfig(ws gitmsg.Workspace, config PMConfig) error {
 	if err != nil {
 		return err
 	}
-	var raw map[string]interface{}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	var owned map[string]interface{}
+	if err := json.Unmarshal(data, &owned); err != nil {
 		return err
+	}
+	stored, _ := gitmsg.ReadExtConfig(ws.Dir, "pm")
+	raw := make(map[string]interface{}, len(stored)+len(owned))
+	for key, value := range stored {
+		raw[key] = value
+	}
+	for _, key := range []string{"version", "framework", "boards"} {
+		delete(raw, key)
+	}
+	for key, value := range owned {
+		raw[key] = value
 	}
 	return gitmsg.WriteExtConfig(ws.Dir, "pm", raw)
 }

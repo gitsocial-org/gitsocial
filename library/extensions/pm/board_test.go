@@ -4,6 +4,7 @@ package pm
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
@@ -93,5 +94,22 @@ func TestIssueFields_assignees(t *testing.T) {
 	}
 	if fields["state"] != "open" || fields["labels"] != "priority/high" {
 		t.Errorf("IssueFields() = %v, want the state and the labels", fields)
+	}
+}
+
+// TestSetBoardConfig_keepsOtherKeys: a board write through SavePMConfig keeps each stored key that PMConfig does not own.
+func TestSetBoardConfig_keepsOtherKeys(t *testing.T) {
+	workdir := cloneFixture(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	if err := gitmsg.WriteExtConfig(workdir, "pm", map[string]interface{}{"version": "0.1.0", "framework": "kanban", "branch": "gitmsg/pm", "team-key": "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetBoardConfig(ws, resolve.Board{ID: "team", Name: "Team"}); err != nil {
+		t.Fatalf("SetBoardConfig: %v", err)
+	}
+	gitmsg.InvalidateExtConfig(workdir, "pm")
+	config, _ := gitmsg.ReadExtConfig(workdir, "pm")
+	if config["branch"] != "gitmsg/pm" || config["team-key"] != "kept" || config["framework"] != "kanban" || config["boards"] == nil {
+		t.Errorf("pm config after SetBoardConfig = %v, want branch, team-key, framework and the board", config)
 	}
 }

@@ -598,6 +598,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
 | A second `social init` keeps the configured branch; `social init --branch` changes only the branch | `TestSocialInit_keepsConfig` |
+| The framework picker of the TUI and a board write keep each pm config key that they do not own | `TestConfigView_frameworkKeepsKeys`, `TestSetBoardConfig_keepsOtherKeys` |
 
 The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL.
 
