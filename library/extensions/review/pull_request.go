@@ -421,6 +421,7 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
+	userRef := prRef
 	existing, prRef = throughAdoptedCopy(ws, existing, prRef)
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
@@ -468,6 +469,39 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		}
 	}
 
+	headSourceURL, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL)
+	if headBranch == "" {
+		return result.Err[PullRequest]("MERGE_INCOMPLETE",
+			"cannot merge: head ref missing or not a branch ref")
+	}
+	mergeTip := ""
+	if pr.HeadTip != "" {
+		if mergeTip = recordedHeadTip(pr.HeadTip); mergeTip == "" {
+			return result.Err[PullRequest]("HEAD_NOT_FOUND",
+				fmt.Sprintf("cannot merge: head-tip %q is not a commit hash of 12 or more hex characters", pr.HeadTip))
+		}
+	}
+	// The head is read as pr update records it, so a merge takes only the commit that the pull request records.
+	headNow, err := resolveTipForWrite(ws, headSourceURL, headBranch)
+	if err != nil {
+		if isWorkspaceURL(ws, headSourceURL) {
+			err = fmt.Errorf("branch %q not found locally", headBranch)
+		}
+		return result.Err[PullRequest]("HEAD_NOT_FOUND",
+			fmt.Sprintf("cannot fetch head branch %q from %s: %s", headBranch, headSourceURL, err))
+	}
+	if mergeTip == "" {
+		mergeTip = headNow
+	} else if shortTip(headNow) != mergeTip {
+		return headMovedError(ws, headSourceURL, headBranch, headNow, mergeTip, userRef)
+	}
+	// The temporary branch is written and deleted only when no branch of the user has its name.
+	const tempHeadBranch = "_gitmsg-merge-tmp"
+	if _, err := git.ReadRef(ws.Dir, "refs/heads/"+tempHeadBranch); err == nil {
+		return result.Err[PullRequest]("MERGE_FAILED",
+			fmt.Sprintf("cannot merge: the branch %s exists: rename or delete it, then run pr merge again", tempHeadBranch))
+	}
+
 	// The merge record is same-repo, so a fork pull request is adopted first.
 	homedRef, err := homeForkPR(ws, prRef, existing, pr)
 	if err != nil {
@@ -475,20 +509,11 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	}
 	prRef = homedRef
 
-	// Snapshot merge-base and head hash before the merge (lost after FF merge)
-	headSourceURL, headBranch := resolve.BranchTarget(pr.Head, existing.RepoURL)
-	if headBranch == "" {
-		return result.Err[PullRequest]("MERGE_INCOMPLETE",
-			"cannot merge: head ref missing or not a branch ref")
-	}
-
-	// The head lands in a temporary branch, so the merge reads one ref shape on both paths.
-	const tempHeadBranch = "_gitmsg-merge-tmp"
-	if err := fetchHeadIntoTemp(ws, headSourceURL, headBranch, tempHeadBranch); err != nil {
+	defer func() { _, _ = git.ExecGit(ws.Dir, []string{"branch", "-D", tempHeadBranch}) }()
+	if err := commitIntoTemp(ws, headSourceURL, headBranch, mergeTip, tempHeadBranch); err != nil {
 		return result.Err[PullRequest]("HEAD_NOT_FOUND",
 			fmt.Sprintf("cannot fetch head branch %q from %s: %s", headBranch, headSourceURL, err))
 	}
-	defer func() { _, _ = git.ExecGit(ws.Dir, []string{"branch", "-D", tempHeadBranch}) }()
 	headName := tempHeadBranch
 	if _, err := git.ReadRef(ws.Dir, baseName); err != nil {
 		return result.Err[PullRequest]("BASE_NOT_FOUND",
@@ -835,20 +860,43 @@ func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
 	return config
 }
 
-// fetchHeadIntoTemp points refs/heads/<tempBranch> at branch's tip on sourceURL, fetched from its stored address when no git remote has it.
-func fetchHeadIntoTemp(ws gitmsg.Workspace, sourceURL protocol.RepoID, branch, tempBranch string) error {
-	if remoteName := findRemoteForURL(ws, sourceURL).Name; remoteName != "" {
-		// The data is already local, so the tracking ref is copied, or the local branch.
-		if tip, err := git.ReadRef(ws.Dir, "refs/remotes/"+remoteName+"/"+branch); err == nil && tip != "" {
-			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
+// commitIntoTemp points refs/heads/<tempBranch> at the full commit of tip, after a fetch of branch from the address of sourceURL when the workspace does not have that commit.
+func commitIntoTemp(ws gitmsg.Workspace, sourceURL protocol.RepoID, branch, tip, tempBranch string) error {
+	if !git.CommitExists(ws.Dir, tip) {
+		refspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, tempBranch)
+		if err := git.FetchRefspecFrom(ws.Dir, social.RepositoryAddress(ws, sourceURL), refspec); err != nil {
+			return err
 		}
-		if tip, err := git.ReadRef(ws.Dir, branch); err == nil && tip != "" {
-			return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, tip)
-		}
-		return fmt.Errorf("branch %q not found locally", branch)
 	}
-	refspec := fmt.Sprintf("+refs/heads/%s:refs/heads/%s", branch, tempBranch)
-	return git.FetchRefspecFrom(ws.Dir, social.RepositoryAddress(ws, sourceURL), refspec)
+	full, err := git.ExecGit(ws.Dir, []string{"rev-parse", "--verify", tip + "^{commit}"})
+	if err != nil {
+		return fmt.Errorf("commit %s not found", shortTip(tip))
+	}
+	return git.WriteRef(ws.Dir, "refs/heads/"+tempBranch, strings.TrimSpace(full.Stdout))
+}
+
+// headMovedError refuses a merge whose head branch is not at the stored head-tip: a branch behind the tip is pushed or fetched, each other move is recorded by pr update.
+func headMovedError(ws gitmsg.Workspace, headRepo protocol.RepoID, branch, branchTip, tip, userRef string) Result[PullRequest] {
+	if HeadTipBehind(ws, branchTip, tip) {
+		action := "fetch"
+		if isWorkspaceURL(ws, headRepo) {
+			action = "push or fetch"
+		}
+		return result.Err[PullRequest]("HEAD_MOVED",
+			fmt.Sprintf("cannot merge: head %q on the remote is at %s, behind head-tip %s: %s the branch, then merge again",
+				branch, shortTip(branchTip), tip, action))
+	}
+	return result.Err[PullRequest]("HEAD_MOVED",
+		fmt.Sprintf("cannot merge: head %q is at %s, not at head-tip %s: run gitsocial review pr update %s first",
+			branch, shortTip(branchTip), tip, userRef))
+}
+
+// shortTip returns the first 12 characters of a commit hash.
+func shortTip(tip string) string {
+	if len(tip) > 12 {
+		return tip[:12]
+	}
+	return tip
 }
 
 // retargetDependents retargets open dependents onto the merged pull request's base and returns one error per failed edit.

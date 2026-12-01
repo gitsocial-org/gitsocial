@@ -337,3 +337,30 @@ func TestPRList_baseInAnotherRepository(t *testing.T) {
 		}
 	}
 }
+
+// TestPRUpdate_headTipMovedBack prints one line on stderr when pr update moves head-tip to an ancestor of the stored one, not with --json and not for a move forward.
+func TestPRUpdate_headTipMovedBack(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	local := gitOutput(t, dir, "rev-parse", "feature-merge")
+	older := gitOutput(t, dir, "rev-parse", "main")
+	textID := protocol.RefHash(createdPR(t, dir, cacheDir, "Text", "--base", "main", "--head", "feature-merge").ID)
+	jsonID := protocol.RefHash(createdPR(t, dir, cacheDir, "JSON", "--base", "main", "--head", "feature-merge").ID)
+	const line = "head-tip moved back"
+	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "update", textID); strings.Contains(stderr, line) {
+		t.Errorf("pr update with no change prints the line:\n%s", stderr)
+	}
+	runGit(t, dir, "update-ref", "refs/remotes/origin/feature-merge", older)
+	want := "gitsocial: head-tip moved back from " + local[:12] + " to " + older[:12] + "\n"
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "update", textID); code != ExitSuccess || !strings.Contains(stderr, want) {
+		t.Errorf("pr update to an ancestor: exit %d\n%s\nwant %q", code, stderr, want)
+	}
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "update", jsonID); code != ExitSuccess || strings.Contains(stdout+stderr, line) {
+		t.Errorf("pr update --json to an ancestor: exit %d\n%s%s\nwant no line", code, stdout, stderr)
+	}
+	runGit(t, dir, "update-ref", "refs/remotes/origin/feature-merge", local)
+	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "update", textID); strings.Contains(stderr, line) {
+		t.Errorf("pr update forward prints the line:\n%s", stderr)
+	}
+}

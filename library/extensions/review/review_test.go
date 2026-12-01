@@ -811,6 +811,9 @@ func TestForkMerge(t *testing.T) {
 		if err := gitmsg.AddFork(dir, forkURL); err != nil {
 			t.Fatalf("AddFork: %v", err)
 		}
+		if _, err := git.ExecGit(dir, []string{"branch", "feature5", "main"}); err != nil {
+			t.Fatalf("branch feature5: %v", err)
+		}
 		// The object database is read-only, so the fork registration reads and the copy commit fails.
 		objects := filepath.Join(dir, ".git", "objects")
 		setMode := func(mode os.FileMode) {

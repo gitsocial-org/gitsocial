@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
@@ -33,8 +34,14 @@ func resolveBranchTip(ws gitmsg.Workspace, repoURL protocol.RepoID, branch strin
 		}
 	}
 	if repoURL != "" {
-		if tip, err := git.ReadRemoteRef(ws.Dir, social.RepositoryAddress(ws, repoURL), branch); err == nil && tip != "" {
+		tip, err := git.ReadRemoteRef(ws.Dir, social.RepositoryAddress(ws, repoURL), branch)
+		if err == nil && tip != "" {
 			return tip, nil
+		}
+		// A remote that git cannot read keeps the error of git as the cause.
+		var gitErr *git.GitError
+		if errors.As(err, &gitErr) {
+			return "", fmt.Errorf("branch %q not found on remote %s: %s", branch, repoURL, protocol.TextWithoutUserInformation(err.Error()))
 		}
 	}
 	return "", fmt.Errorf("branch %q not found on remote %s", branch, repoURL)
@@ -64,6 +71,24 @@ func resolveTipForAuthor(ws gitmsg.Workspace, repoURL protocol.RepoID, branch st
 		}
 	}
 	return resolveBranchTip(ws, repoURL, branch)
+}
+
+// recordedHeadTip returns the first 12 characters of a stored head-tip by the hash rule of a commit reference, "" for each other value.
+func recordedHeadTip(value string) string {
+	if strings.Contains(value, "@") {
+		return ""
+	}
+	return resolve.RefTarget("#commit:"+value, "")
+}
+
+// HeadTipBehind reports whether the commit of the head-tip tip is in the object store and branchTip is an ancestor of it, so the branch is behind the recorded tip.
+func HeadTipBehind(ws gitmsg.Workspace, branchTip, tip string) bool {
+	branchTip, tip = recordedHeadTip(branchTip), recordedHeadTip(tip)
+	if branchTip == "" || tip == "" || branchTip == tip {
+		return false
+	}
+	_, err := git.ExecGit(ws.Dir, []string{"merge-base", "--is-ancestor", branchTip, tip})
+	return err == nil
 }
 
 // findRemoteForURL returns the git remote whose URL has the identity, or a remote with no name.

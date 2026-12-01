@@ -528,6 +528,7 @@ branches, which signals that new code is ready for review.`,
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
+			before := review.GetPR(ws, args[0])
 			result := review.UpdatePRTips(ws, args[0])
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -537,6 +538,10 @@ branches, which signals that new code is ready for review.`,
 				return PrintJSON(cmd, result.Data)
 			} else {
 				PrintSuccess(cmd, "Pull request updated with current branch tips")
+			}
+			// A read of an adopted copy through its original has the head-tip of the original, so only the same item is compared.
+			if before.Success && before.Data.ID == result.Data.ID && review.HeadTipBehind(ws, result.Data.HeadTip, before.Data.HeadTip) {
+				fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: head-tip moved back from %s to %s\n", before.Data.HeadTip, result.Data.HeadTip)
 			}
 			return nil
 		},
@@ -550,7 +555,12 @@ func newReviewPRMergeCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "merge <pr-ref>",
 		Short: "Merge a pull request",
-		Args:  cobra.ExactArgs(1),
+		Long: `Merge the commit of the recorded head-tip of a pull request into its base.
+When the head branch moved after the last pr update, the merge fails with
+HEAD_MOVED: run gitsocial review pr update <pr-ref>, then merge again.
+When the head branch on the remote is behind the recorded head-tip, push
+or fetch the branch, then merge again: pr update records the older tip.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
