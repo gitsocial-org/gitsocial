@@ -2,7 +2,9 @@
 package tuipm
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -28,6 +31,7 @@ type milestoneForm struct {
 	tuicore.FormBase
 	workdir       string
 	milestoneID   string // Non-empty for edit mode
+	hadDue        bool   // the edited milestone has a due date, which the form does not clear
 	bodyField     *huh.Text
 	bodyOtherRows int // count of non-body field rows, for body sizing
 	data          milestoneFormData
@@ -53,6 +57,7 @@ func newMilestoneEditForm(workdir string, milestone pm.Milestone) *milestoneForm
 	f.data.State = string(milestone.State)
 	if milestone.Due != nil {
 		f.data.Due = milestone.Due.Format("2006-01-02")
+		f.hadDue = true
 	}
 	f.data.Labels = append([]string(nil), milestone.Labels...)
 	f.buildForm()
@@ -91,7 +96,8 @@ func (f *milestoneForm) buildForm() {
 			Title(pad("Due Date")).
 			Placeholder("YYYY-MM-DD (optional)").
 			Value(&f.data.Due).
-			Inline(true),
+			Inline(true).
+			Validate(func(s string) error { return dueDateError(s, f.hadDue) }),
 	)
 	f.bodyField = huh.NewText().
 		Key("body").
@@ -141,14 +147,16 @@ func (f *milestoneForm) createMilestoneFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	return func() tea.Msg {
+		if err := dueDateError(data.Due, false); err != nil {
+			return milestoneCreatedMsg{Err: err}
+		}
 		opts := pm.CreateMilestoneOptions{
 			State:  pm.State(data.State),
 			Labels: data.Labels,
 		}
 		if data.Due != "" {
-			if t, err := time.Parse("2006-01-02", data.Due); err == nil {
-				opts.Due = &t
-			}
+			t, _ := time.Parse(time.DateOnly, data.Due)
+			opts.Due = &t
 		}
 		result := pm.CreateMilestone(gitmsg.ReadWorkspace(workdir), data.Title, data.Body, opts)
 		if !result.Success {
@@ -205,7 +213,11 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	milestoneID := f.milestoneID
+	hadDue := f.hadDue
 	return func() tea.Msg {
+		if err := dueDateError(data.Due, hadDue); err != nil {
+			return milestoneUpdatedMsg{Err: err}
+		}
 		state := pm.State(data.State)
 		labels := data.Labels
 		opts := pm.UpdateMilestoneOptions{
@@ -215,9 +227,8 @@ func (f *milestoneForm) updateMilestoneFromForm() tea.Cmd {
 			Labels: &labels,
 		}
 		if data.Due != "" {
-			if t, err := time.Parse("2006-01-02", data.Due); err == nil {
-				opts.Due = &t
-			}
+			t, _ := time.Parse(time.DateOnly, data.Due)
+			opts.Due = &t
 		}
 		result := pm.UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestoneID, opts)
 		if !result.Success {
@@ -323,4 +334,15 @@ func (v *milestoneEditFormView) Title() string {
 		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("milestone", ""), v.milestone.Title)
 	}
 	return protocol.TypeGlyph("milestone", "") + "  Edit Milestone"
+}
+
+// dueDateError refuses a due date that is no calendar date, and an empty due date when the milestone has one, as the CLI does.
+func dueDateError(value string, hadDue bool) error {
+	switch {
+	case strings.TrimSpace(value) == "" && hadDue:
+		return errors.New("due date cannot be cleared: enter a YYYY-MM-DD date")
+	case value != "" && !resolve.DueDate(value):
+		return errors.New("invalid due date: use YYYY-MM-DD")
+	}
+	return nil
 }

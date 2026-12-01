@@ -3,6 +3,7 @@ package tuipm
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -29,6 +31,8 @@ type sprintForm struct {
 	tuicore.FormBase
 	workdir       string
 	sprintID      string // Non-empty for edit mode
+	hadStart      bool   // the edited sprint has a start date, which the form does not clear
+	hadEnd        bool   // the edited sprint has an end date, which the form does not clear
 	bodyField     *huh.Text
 	bodyOtherRows int // count of non-body field rows, for body sizing
 	data          sprintFormData
@@ -54,9 +58,11 @@ func newSprintEditForm(workdir string, sprint pm.Sprint) *sprintForm {
 	f.data.State = string(sprint.State)
 	if !sprint.Start.IsZero() {
 		f.data.Start = sprint.Start.Format("2006-01-02")
+		f.hadStart = true
 	}
 	if !sprint.End.IsZero() {
 		f.data.End = sprint.End.Format("2006-01-02")
+		f.hadEnd = true
 	}
 	f.data.Labels = append([]string(nil), sprint.Labels...)
 	f.buildForm()
@@ -96,13 +102,15 @@ func (f *sprintForm) buildForm() {
 			Title(pad("Start Date")).
 			Placeholder("YYYY-MM-DD").
 			Value(&f.data.Start).
-			Inline(true),
+			Inline(true).
+			Validate(func(s string) error { return sprintDateError("start", s, f.needsStart()) }),
 		huh.NewInput().
 			Key("end").
 			Title(pad("End Date")).
 			Placeholder("YYYY-MM-DD").
 			Value(&f.data.End).
-			Inline(true),
+			Inline(true).
+			Validate(func(s string) error { return sprintDateError("end", s, f.needsEnd()) }),
 	)
 	f.bodyField = huh.NewText().
 		Key("body").
@@ -119,6 +127,12 @@ func (f *sprintForm) buildForm() {
 		WithShowErrors(false).
 		WithKeyMap(tuicore.FormKeyMap()))
 }
+
+// needsStart reports whether the start field must have a date: on a create, and on an edit of a sprint that has one.
+func (f *sprintForm) needsStart() bool { return f.sprintID == "" || f.hadStart }
+
+// needsEnd reports whether the end field must have a date: on a create, and on an edit of a sprint that has one.
+func (f *sprintForm) needsEnd() bool { return f.sprintID == "" || f.hadEnd }
 
 // SetSize sets the form dimensions.
 func (f *sprintForm) SetSize(w, h int) {
@@ -158,19 +172,15 @@ func (f *sprintForm) createSprintFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	return func() tea.Msg {
+		start, end, err := sprintDates(data, true, true)
+		if err != nil {
+			return sprintCreatedMsg{Err: err}
+		}
 		opts := pm.CreateSprintOptions{
 			State:  pm.SprintState(data.State),
 			Labels: data.Labels,
-		}
-		if data.Start != "" {
-			if t, err := time.Parse("2006-01-02", data.Start); err == nil {
-				opts.Start = t
-			}
-		}
-		if data.End != "" {
-			if t, err := time.Parse("2006-01-02", data.End); err == nil {
-				opts.End = t
-			}
+			Start:  *start,
+			End:    *end,
 		}
 		result := pm.CreateSprint(gitmsg.ReadWorkspace(workdir), data.Title, data.Body, opts)
 		if !result.Success {
@@ -225,7 +235,12 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 	data := f.data
 	workdir := f.workdir
 	sprintID := f.sprintID
+	needStart, needEnd := f.needsStart(), f.needsEnd()
 	return func() tea.Msg {
+		start, end, err := sprintDates(data, needStart, needEnd)
+		if err != nil {
+			return sprintUpdatedMsg{Err: err}
+		}
 		state := pm.SprintState(data.State)
 		labels := data.Labels
 		opts := pm.UpdateSprintOptions{
@@ -233,16 +248,8 @@ func (f *sprintForm) updateSprintFromForm() tea.Cmd {
 			Body:   &data.Body,
 			State:  &state,
 			Labels: &labels,
-		}
-		if data.Start != "" {
-			if t, err := time.Parse("2006-01-02", data.Start); err == nil {
-				opts.Start = &t
-			}
-		}
-		if data.End != "" {
-			if t, err := time.Parse("2006-01-02", data.End); err == nil {
-				opts.End = &t
-			}
+			Start:  start,
+			End:    end,
 		}
 		result := pm.UpdateSprint(gitmsg.ReadWorkspace(workdir), sprintID, opts)
 		if !result.Success {
@@ -348,4 +355,38 @@ func (v *sprintEditFormView) Title() string {
 		return fmt.Sprintf("%s  Edit: %s", protocol.TypeGlyph("sprint", ""), v.sprint.Title)
 	}
 	return protocol.TypeGlyph("sprint", "") + "  Edit Sprint"
+}
+
+// sprintDateError refuses a sprint date that is no calendar date, and an empty date when required, as the CLI does.
+func sprintDateError(name, value string, required bool) error {
+	if strings.TrimSpace(value) == "" {
+		if !required {
+			return nil
+		}
+		return fmt.Errorf("%s date is required: enter a YYYY-MM-DD date", name)
+	}
+	if !resolve.DueDate(value) {
+		return fmt.Errorf("invalid %s date: use YYYY-MM-DD", name)
+	}
+	return nil
+}
+
+// sprintDates parses the start and the end of the form, nil for an empty field that is not required, or returns the error of the first field that is not valid.
+func sprintDates(data sprintFormData, needStart, needEnd bool) (*time.Time, *time.Time, error) {
+	if err := sprintDateError("start", data.Start, needStart); err != nil {
+		return nil, nil, err
+	}
+	if err := sprintDateError("end", data.End, needEnd); err != nil {
+		return nil, nil, err
+	}
+	return formDate(data.Start), formDate(data.End), nil
+}
+
+// formDate parses a date field that sprintDateError accepted, nil when it is empty.
+func formDate(value string) *time.Time {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	date, _ := time.Parse(time.DateOnly, value)
+	return &date
 }
