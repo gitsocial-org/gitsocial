@@ -81,6 +81,14 @@ type siteMetaEntry struct {
 // entrySHA implements shardEntry for the metadata index corpus.
 func (e siteMetaEntry) entrySHA() string { return e.SHA }
 
+// entryKey implements shardEntry: the sha, and the branch of a code entry, so a new attribution gives a new shard key.
+func (e siteMetaEntry) entryKey() string {
+	if e.Branch == "" {
+		return e.SHA
+	}
+	return e.SHA + " " + e.Branch
+}
+
 // siteBodyIndex is one bodies document: a sealed shard, or the head, of an extension's search corpus.
 type siteBodyIndex struct {
 	Version int             `json:"version"`
@@ -280,6 +288,8 @@ type siteItemsCursor struct {
 	Tip           string `json:"tip"`
 	OldestIndexed string `json:"oldestIndexed"`
 	Complete      bool   `json:"complete"`
+	// DefaultBranch is the default branch of a code bootstrap; omitempty keeps the cursor of an extension byte-identical.
+	DefaultBranch string `json:"defaultBranch,omitempty"`
 }
 
 // readItemsCursor fetches one extension's bootstrap cursor; nil (no error) when
@@ -296,9 +306,10 @@ func readItemsCursor(client *objstore.Client, prefix, ext string) (*siteItemsCur
 	return &c, nil
 }
 
-// putItemsCursor writes one extension's bootstrap cursor (no-cache, brotli q9).
-func putItemsCursor(client *objstore.Client, prefix, ext, tip, oldestIndexed string) error {
-	comp, err := objstore.CompressJSON(&siteItemsCursor{Version: itemsDocVersion(ext), Tip: tip, OldestIndexed: oldestIndexed}, objstore.BrotliQualityFull)
+// putItemsCursor writes one extension's bootstrap cursor at the version of its corpus (no-cache, brotli q9).
+func putItemsCursor(client *objstore.Client, prefix, ext string, cursor siteItemsCursor) error {
+	cursor.Version = itemsDocVersion(ext)
+	comp, err := objstore.CompressJSON(&cursor, objstore.BrotliQualityFull)
 	if err != nil {
 		return err
 	}
@@ -316,7 +327,7 @@ func finalizeCursor(client *objstore.Client, prefix, ext string, pending *siteIt
 	if pending == nil {
 		return deleteItemsCursor(client, prefix, ext)
 	}
-	return putItemsCursor(client, prefix, ext, pending.Tip, pending.OldestIndexed)
+	return putItemsCursor(client, prefix, ext, *pending)
 }
 
 // manifestOldestSha returns the oldest sha an items index covers; this is the backfill frontier, not the cursor's copy of it.

@@ -604,3 +604,103 @@ func TestSiteCodeIndex_rebuildsAfterADefaultBranchChange(t *testing.T) {
 		}
 	})
 }
+
+// seedCodeBucket writes a chain of n commits, main at the commit mainAt and feature at featureAt (from 1), and a bucket HEAD that names head.
+func seedCodeBucket(t *testing.T, n, mainAt, featureAt int, head string) (*objstore.Client, map[string]string) {
+	t.Helper()
+	client, _ := testClient(t)
+	shas := seedChain(t, client, "", "code", n)
+	refs := map[string]string{"refs/heads/main": shas[mainAt-1], "refs/heads/feature": shas[featureAt-1]}
+	for ref, sha := range refs {
+		if err := client.Put(ref, []byte(sha+"\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := client.Put("HEAD", []byte("ref: refs/heads/"+head+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	return client, refs
+}
+
+// passesUntilComplete runs the hook of a push from a checkout of feature until the code index is complete, at most ten passes.
+func passesUntilComplete(t *testing.T, client *objstore.Client, refs map[string]string) {
+	t.Helper()
+	for pass := 0; pass < 10; pass++ {
+		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
+		if m, err := readItemsManifest(client, "", siteCodeExt); err == nil && m != nil && m.Complete {
+			return
+		}
+	}
+	t.Fatal("the code index is not complete after ten passes")
+}
+
+// codeIndexByCommit returns the attributed branch of each commit of the code index.
+func codeIndexByCommit(t *testing.T, client *objstore.Client) map[string]string {
+	t.Helper()
+	m, err := readItemsManifest(client, "", siteCodeExt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, err := readAllShardEntries(client, "", siteCodeExt, itemsCorpus, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := map[string]string{}
+	for _, e := range all {
+		by[e.SHA] = e.Branch
+	}
+	return by
+}
+
+// assertCodeIndexFromEmpty compares the code index of a bucket with the index that the passes build on an empty bucket with the same commits and HEAD.
+func assertCodeIndexFromEmpty(t *testing.T, client *objstore.Client, n, mainAt, featureAt int, head string) {
+	t.Helper()
+	fresh, refs := seedCodeBucket(t, n, mainAt, featureAt, head)
+	passesUntilComplete(t, fresh, refs)
+	got, want := codeIndexByCommit(t, client), codeIndexByCommit(t, fresh)
+	if len(got) != len(want) {
+		t.Fatalf("code index has %d commits, a build from empty %d", len(got), len(want))
+	}
+	for sha, branch := range want {
+		if got[sha] != branch {
+			t.Errorf("commit %s has the branch %q, a build from empty gives %q (by branch %v, want %v)", sha[:8], got[sha], branch, codeBranchCounts(t, client), codeBranchCounts(t, fresh))
+			return
+		}
+	}
+}
+
+// TestSiteCodeIndex_defaultBranchChangeEqualsEmptyBuild: after a change of the default branch, the code index by branch is the index that a build from empty gives, with sealed shards, during a bootstrap and when the walk order changes.
+func TestSiteCodeIndex_defaultBranchChangeEqualsEmptyBuild(t *testing.T) {
+	t.Run("sealed shards with one walk order", func(t *testing.T) {
+		withTestShardCount(func() {
+			client, refs := seedCodeBucket(t, 14, 14, 14, "main")
+			mustUpdateCode(t, client, refs, "feature")
+			passesUntilComplete(t, client, refs)
+			assertCodeIndexFromEmpty(t, client, 14, 14, 14, "main")
+		})
+	})
+	t.Run("during a bootstrap", func(t *testing.T) {
+		withTestShardCount(func() {
+			withTestWalkBudget(6, func() {
+				client, refs := seedCodeBucket(t, 14, 14, 14, "main")
+				updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs}, nil)
+				if c, _ := readItemsCursor(client, "", siteCodeExt); c == nil {
+					t.Fatal("the first pass left no cursor")
+				}
+				if err := client.Put("HEAD", []byte("ref: refs/heads/feature\n")); err != nil {
+					t.Fatal(err)
+				}
+				passesUntilComplete(t, client, refs)
+				assertCodeIndexFromEmpty(t, client, 14, 14, 14, "feature")
+			})
+		})
+	})
+	t.Run("a new walk order", func(t *testing.T) {
+		withTestShardCount(func() {
+			client, refs := seedCodeBucket(t, 14, 12, 14, "feature")
+			mustUpdateCode(t, client, refs, "main")
+			passesUntilComplete(t, client, refs)
+			assertCodeIndexFromEmpty(t, client, 14, 12, 14, "feature")
+		})
+	})
+}

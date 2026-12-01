@@ -14,9 +14,10 @@ import (
 // errNoManifestForBackfill signals a backfill that raced a manifest reset, so the next push bootstraps instead.
 var errNoManifestForBackfill = errors.New("backfill: manifest absent at write time")
 
-// shardEntry is one indexed commit in either corpus; entrySHA returns the sha the content hash is computed over.
+// shardEntry is one indexed commit in either corpus; entrySHA returns its sha, and entryKey the line the content hash is computed over.
 type shardEntry interface {
 	entrySHA() string
+	entryKey() string
 }
 
 // siteShardManifest is the manifest document both corpora share: the ordered sealed shards, the head, the tip and the sizes.
@@ -73,14 +74,14 @@ func shardObjectName(hash string) string {
 // shardUnsaltedVersion is the schema version whose shard keys carry no salt; each later version salts its keys, so a schema tick yields new keys.
 const shardUnsaltedVersion = 4
 
-// shardContentHash keys a sealed shard by its member shas, salted by any version past shardUnsaltedVersion.
+// shardContentHash keys a sealed shard by the key line of each member, salted by any version past shardUnsaltedVersion.
 func shardContentHash[E shardEntry](version int, group []E) string {
 	h := sha256.New()
 	if version != shardUnsaltedVersion {
 		fmt.Fprintf(h, "v%d\n", version)
 	}
 	for _, e := range group {
-		h.Write([]byte(e.entrySHA()))
+		h.Write([]byte(e.entryKey()))
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]

@@ -247,7 +247,7 @@ func updateSiteCodeIndex(client *objstore.Client, prefix string, tips []codeTip,
 	case actionNoOp:
 		return nil
 	case actionBackfill:
-		return backfillCode(client, prefix, cursor, manifest, head, sp)
+		return backfillCode(client, prefix, defaultBranch, cursor, manifest, head, sp)
 	case actionRepair:
 		return repairCodeState(client, prefix, tips, defaultBranch, newTip, manifest, bodies, cursor, sp)
 	default: // actionBootstrap
@@ -282,7 +282,7 @@ func bootstrapCode(client *objstore.Client, prefix string, tips []codeTip, defau
 	}
 	var pending *siteItemsCursor
 	if budgetHit {
-		pending = &siteItemsCursor{Tip: newTip, OldestIndexed: walked[len(walked)-1].SHA}
+		pending = &siteItemsCursor{Tip: newTip, OldestIndexed: walked[len(walked)-1].SHA, DefaultBranch: defaultBranch}
 	}
 	if err := putCodeArtifacts(client, prefix, newTip, bodiesPlan, itemsPlan, pending == nil); err != nil {
 		return err
@@ -308,7 +308,7 @@ func codeIndexedShas(manifest *siteShardManifest, head []siteMetaEntry) map[stri
 }
 
 // backfillCode seals the next older budget segment of an in-progress code bootstrap and prepends it to the manifest, leaving the head alone.
-func backfillCode(client *objstore.Client, prefix string, cursor *siteItemsCursor, manifest *siteShardManifest, head []siteMetaEntry, sp *siteProgress) error {
+func backfillCode(client *objstore.Client, prefix, defaultBranch string, cursor *siteItemsCursor, manifest *siteShardManifest, head []siteMetaEntry, sp *siteProgress) error {
 	frontier, err := manifestOldestSha(client, prefix, siteCodeExt, manifest, head)
 	if err != nil {
 		return err
@@ -340,7 +340,7 @@ func backfillCode(client *objstore.Client, prefix string, cursor *siteItemsCurso
 	}
 	var pending *siteItemsCursor
 	if budgetHit {
-		pending = &siteItemsCursor{Tip: cursor.Tip, OldestIndexed: segment[len(segment)-1].SHA}
+		pending = &siteItemsCursor{Tip: cursor.Tip, OldestIndexed: segment[len(segment)-1].SHA, DefaultBranch: defaultBranch}
 	}
 	if err := prependCodeSegment(client, prefix, segment, pending == nil, sp); err != nil {
 		return err
@@ -415,11 +415,11 @@ func prependCodeSegment(client *objstore.Client, prefix string, segment []walked
 	return err
 }
 
-// repairCodeState rebuilds the code corpus: a full re-walk and reseal when it is complete or its bodies do not share its sealed frontier, the tail alone while a bootstrap is in flight. It keeps no shard by frontier reachability, since membership can shrink inside a sealed one.
+// repairCodeState rebuilds the code corpus: a full re-walk and reseal when it is complete, its bodies do not share its sealed frontier or its bootstrap has another default branch, else the tail alone. It keeps no shard by frontier reachability, since membership can shrink inside a sealed one.
 func repairCodeState(client *objstore.Client, prefix string, tips []codeTip, defaultBranch, newTip string, manifest, bodies *siteShardManifest, cursor *siteItemsCursor, sp *siteProgress) error {
 	itemsFrontier, itemsSealed := manifest.sealedFrontier()
 	bodiesFrontier, bodiesSealed := bodies.sealedFrontier()
-	if cursor == nil || itemsFrontier != bodiesFrontier || itemsSealed != bodiesSealed {
+	if cursor == nil || cursor.DefaultBranch != defaultBranch || itemsFrontier != bodiesFrontier || itemsSealed != bodiesSealed {
 		return rebuildCodeFull(client, prefix, tips, defaultBranch, newTip, sp)
 	}
 	return repairCodeTail(client, prefix, tips, defaultBranch, newTip, manifest, bodies, cursor, sp)
@@ -437,7 +437,7 @@ func rebuildCodeFull(client *objstore.Client, prefix string, tips []codeTip, def
 	}
 	var pending *siteItemsCursor
 	if budgetHit && len(walked) > 0 {
-		pending = &siteItemsCursor{Tip: newTip, OldestIndexed: walked[len(walked)-1].SHA}
+		pending = &siteItemsCursor{Tip: newTip, OldestIndexed: walked[len(walked)-1].SHA, DefaultBranch: defaultBranch}
 	}
 	if err := putCodeArtifacts(client, prefix, newTip, bodiesPlan, itemsPlan, pending == nil); err != nil {
 		return err
@@ -477,7 +477,7 @@ func repairCodeTail(client *objstore.Client, prefix string, tips []codeTip, defa
 	if err := putCodeArtifacts(client, prefix, newTip, bodiesPlan, plan, false); err != nil {
 		return err
 	}
-	pending := &siteItemsCursor{Tip: newTip, OldestIndexed: cursor.OldestIndexed}
+	pending := &siteItemsCursor{Tip: newTip, OldestIndexed: cursor.OldestIndexed, DefaultBranch: defaultBranch}
 	if len(plan.shards) == 0 {
 		pending = nil
 	}

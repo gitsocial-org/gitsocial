@@ -26,6 +26,9 @@ func shardBodyCountFromEnv() int {
 // entrySHA implements shardEntry for the bodies corpus.
 func (e siteBodyEntry) entrySHA() string { return e.SHA }
 
+// entryKey implements shardEntry for the bodies corpus: the sha alone.
+func (e siteBodyEntry) entryKey() string { return e.SHA }
+
 // siteBodiesDir is the per-extension bodies namespace.
 func siteBodiesDir(ext string) string {
 	return siteBodiesKeyPrefix + ext + "/"
