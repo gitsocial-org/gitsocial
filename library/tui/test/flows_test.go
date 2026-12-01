@@ -330,6 +330,43 @@ func TestFlows(t *testing.T) {
 		}
 		assertRendersItem(t, ih, tuicore.LocDetail(iso.PostID), "Error: post not found in thread")
 	})
+	t.Run("PostKeysActOnTheSelectedRow", func(t *testing.T) {
+		iso := SetupFixture(t)
+		ws := gitmsg.ReadWorkspace(iso.Workdir)
+		commentID := ""
+		for _, p := range social.GetPosts(ws, "thread:"+iso.PostID, nil).Data {
+			if p.Type == social.PostTypeComment {
+				commentID = p.ID
+			}
+		}
+		if commentID == "" {
+			t.Fatal("no comment in the thread of the post")
+		}
+		if res := social.EditPost(ws, commentID, "An edited comment", nil); !res.Success {
+			t.Fatalf("EditPost: %s", res.Error.Message)
+		}
+		ih := New(t, iso.Workdir, iso.CacheDir)
+		for _, key := range []struct{ key, path, param string }{{"e", "/social/post-form", "targetID"}, {"h", "/social/history", "postID"}} {
+			assertRendersItem(t, ih, tuicore.LocDetail(iso.PostID), "An edited comment")
+			ih.SendKeys("end", key.key)
+			if loc := ih.model.Router().Location(); loc.Path != key.path || loc.Param(key.param) != commentID {
+				t.Errorf("%s on the comment row: %s %q, want %s %q", key.key, loc.Path, loc.Param(key.param), key.path, commentID)
+			}
+		}
+		assertRendersItem(t, ih, tuicore.LocDetail(iso.PostID), "An edited comment")
+		ih.SendKeys("end", "X")
+		assertContains(t, ih.Rendered(), "Retract this comment? [y/n]")
+		ih.SendKey("y")
+		thread := social.GetPosts(gitmsg.ReadWorkspace(iso.Workdir), "thread:"+iso.PostID, nil)
+		if !thread.Success || len(thread.Data) == 0 || !social.SamePost(thread.Data[0].ID, iso.PostID) || thread.Data[0].IsRetracted {
+			t.Fatalf("the thread after X and y on the comment row = %+v, want the live root first", thread)
+		}
+		for _, p := range thread.Data {
+			if social.SamePost(p.ID, commentID) && !p.IsRetracted {
+				t.Error("X and y on the comment row: the comment is not retracted")
+			}
+		}
+	})
 	// A file:// URL under a temporary directory keeps the first fetch of an added repository offline.
 	t.Run("ListPickerCreateAndDelete", func(t *testing.T) {
 		iso := SetupFixture(t)

@@ -496,14 +496,15 @@ func (v *postView) openRepository() tea.Cmd {
 	}
 }
 
-// showHistory navigates to the edit history view.
+// showHistory navigates to the edit history view of the selected row.
 func (v *postView) showHistory() tea.Cmd {
-	if v.post.ID == "" || !v.post.IsEdited {
+	selected, ok := v.selectedPost()
+	if !ok || !selected.IsEdited {
 		return nil
 	}
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocHistory(v.post.ID),
+			Location: tuicore.LocHistory(selected.ID),
 			Action:   tuicore.NavPush,
 		}
 	}
@@ -696,18 +697,19 @@ func (v *postView) Render(state *tuicore.State) string {
 			"n": true,
 			"N": true,
 		}
-		if !v.post.IsEdited {
+		selected, _ := v.selectedPost()
+		if !selected.IsEdited {
 			exclude["h"] = true
 		}
-		if !v.post.Display.IsWorkspacePost {
+		if !selected.Display.IsWorkspacePost {
 			exclude["D"] = true
 			exclude["d"] = true
 		}
-		if !isPostMutable(v.workdir, v.post) {
+		if !isPostMutable(v.workdir, selected) {
 			exclude["e"] = true
 			exclude["X"] = true
 		}
-		if v.post.Display.CommitHash == "" {
+		if selected.Display.CommitHash == "" {
 			exclude["d"] = true
 		}
 		footer = tuicore.RenderFooterWithPosition(state.Registry, tuicore.Detail, v.sourceIndex+1, v.sourceTotal, exclude, nil)
@@ -1006,12 +1008,21 @@ func (v *postView) Post() social.Post {
 	return v.post
 }
 
-// SelectedDisplayItem returns the main post as a DisplayItem for keybinding handlers.
+// selectedPost returns the selected thread row, else the main post.
+func (v *postView) selectedPost() (social.Post, bool) {
+	if v.selectedIndex >= 0 && v.selectedIndex < len(v.thread) {
+		return v.thread[v.selectedIndex], true
+	}
+	return v.post, v.post.ID != ""
+}
+
+// SelectedDisplayItem returns the selected thread row as a DisplayItem for keybinding handlers.
 func (v *postView) SelectedDisplayItem() (tuicore.DisplayItem, bool) {
-	if v.post.ID == "" {
+	selected, ok := v.selectedPost()
+	if !ok {
 		return nil, false
 	}
-	return tuicore.NewItem(v.post.ID, "social", string(v.post.Type), v.post.Timestamp, v.post), true
+	return tuicore.NewItem(selected.ID, "social", string(selected.Type), selected.Timestamp, selected), true
 }
 
 // DisplayItems returns a single-element slice with the main post.
@@ -1019,38 +1030,42 @@ func (v *postView) DisplayItems() []tuicore.DisplayItem {
 	if v.post.ID == "" {
 		return nil
 	}
-	item, _ := v.SelectedDisplayItem()
-	return []tuicore.DisplayItem{item}
+	return []tuicore.DisplayItem{tuicore.NewItem(v.post.ID, "social", string(v.post.Type), v.post.Timestamp, v.post)}
 }
 
 // SetDisplayItems is a no-op for detail views.
 func (v *postView) SetDisplayItems(_ []tuicore.DisplayItem) {}
 
-// EditPost navigates to the post form in edit mode for the current post.
+// EditPost navigates to the post form in edit mode for the selected row.
 func (v *postView) EditPost() tea.Cmd {
-	if v.post.ID == "" {
+	selected, ok := v.selectedPost()
+	if !ok {
 		return nil
 	}
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocSocialPostForm("edit", v.post.ID),
+			Location: tuicore.LocSocialPostForm("edit", selected.ID),
 			Action:   tuicore.NavPush,
 		}
 	}
 }
 
-// RetractPost shows confirmation prompt before retracting.
+// RetractPost shows a confirmation prompt that names the selected row before retracting it.
 func (v *postView) RetractPost() tea.Cmd {
-	if v.post.ID == "" {
+	selected, ok := v.selectedPost()
+	if !ok {
 		return nil
 	}
-	v.confirm.Show("Retract this post?", false, func() tea.Cmd { return v.doRetract() })
+	kind := "post"
+	if selected.Type == social.PostTypeComment {
+		kind = "comment"
+	}
+	v.confirm.Show("Retract this "+kind+"?", false, func() tea.Cmd { return v.doRetract(selected.ID) })
 	return nil
 }
 
-// doRetract executes the retraction of the current post.
-func (v *postView) doRetract() tea.Cmd {
-	postID := v.post.ID
+// doRetract executes the retraction of one post of the thread.
+func (v *postView) doRetract(postID string) tea.Cmd {
 	workdir := v.workdir
 	return tea.Sequence(
 		func() tea.Msg { return retractStartedMsg{} },
