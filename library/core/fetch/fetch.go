@@ -229,6 +229,9 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	if err != nil {
 		return 0, fmt.Errorf("ensure repository: %w", err)
 	}
+	if err := storage.FitFilter(storageDir, address); err != nil {
+		log.Debug("fit partial clone filter", "url", repoURL, "error", err)
+	}
 
 	if err := cache.InsertRepository(cache.Repository{
 		URL:         repoURL,

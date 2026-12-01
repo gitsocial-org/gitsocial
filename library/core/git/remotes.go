@@ -4,6 +4,7 @@ package git
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -393,4 +394,30 @@ func EnsureRemote(workdir, name string, address protocol.Address) error {
 		return fmt.Errorf("set remote %s url: %w", name, err)
 	}
 	return nil
+}
+
+// RemoteCanFilter asks the http helper of git for the protocol v2 capabilities of a remote, and reports whether its fetch applies a filter; a dumb server answers "fallback".
+func RemoteCanFilter(workdir, remoteName, url string) (bool, error) {
+	scheme, _, _ := strings.Cut(url, "://")
+	out, err := execGitWithStdin(workdir, []string{"-c", "protocol.version=2", "remote-" + strings.ToLower(scheme), remoteName, url}, "stateless-connect git-upload-pack\n")
+	if out == "fallback" {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return advertisesFilter(out), nil
+}
+
+// advertisesFilter reports whether the packet lines of a capability advertisement name filter for the fetch command.
+func advertisesFilter(advertisement string) bool {
+	for _, line := range strings.Split(advertisement, "\n") {
+		if len(line) < 4 {
+			continue
+		}
+		if value, ok := strings.CutPrefix(line[4:], "fetch="); ok && slices.Contains(strings.Fields(value), "filter") {
+			return true
+		}
+	}
+	return false
 }

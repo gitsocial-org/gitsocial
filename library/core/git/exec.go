@@ -277,7 +277,7 @@ func execGitSimple(workdir string, args []string) (string, error) {
 	return result.Stdout, nil
 }
 
-// execGitWithStdin executes a git command with data piped to stdin and returns stdout.
+// execGitWithStdin executes a git command with data piped to stdin and returns stdout, also with the error of a failed command.
 func execGitWithStdin(workdir string, args []string, stdin string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
@@ -292,7 +292,7 @@ func execGitWithStdin(workdir string, args []string, stdin string) (string, erro
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return "", &GitError{
+		return strings.TrimSpace(stdout.String()), &GitError{
 			Op:     "git " + strings.Join(argsForOutput(args), " "),
 			Args:   args,
 			Err:    ErrGitExec,

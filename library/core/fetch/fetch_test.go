@@ -1770,3 +1770,63 @@ func TestFetchRepository_failedFetchKeepsTheLastFetchTime(t *testing.T) {
 		t.Error("a failed fetch deleted the last fetch time")
 	}
 }
+
+// servedSource serves a bare copy of a source repository over the dumb http transport, and returns the bare directory and its URL.
+func servedSource(t *testing.T, src string) (bare, url string) {
+	t.Helper()
+	bare = filepath.Join(t.TempDir(), "source.git")
+	if _, err := git.ExecGit(src, []string{"clone", "-q", "--bare", src, bare}); err != nil {
+		t.Fatalf("clone --bare: %v", err)
+	}
+	return bare, testutil.ServeBare(t, bare, false)
+}
+
+// publish pushes the branches of a source to its bare copy and refreshes the files of the dumb transport.
+func publish(t *testing.T, src, bare string) {
+	t.Helper()
+	if _, err := git.ExecGit(src, []string{"push", "-q", bare, "+refs/heads/*:refs/heads/*"}); err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if _, err := git.ExecGit(bare, []string{"update-server-info"}); err != nil {
+		t.Fatalf("update-server-info: %v", err)
+	}
+}
+
+// tracedFetch fetches a followed repository from address and returns the count of git processes that the fetch started.
+func tracedFetch(t *testing.T, cacheDir string, repo protocol.RepoID, address string) int {
+	t.Helper()
+	traceDir := t.TempDir()
+	t.Setenv("GIT_TRACE2_EVENT", traceDir)
+	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(address), true, "gitmsg/social", true, "", "", nil, nil); err != nil {
+		t.Fatalf("fetchRepository() error = %v", err)
+	}
+	entries, err := os.ReadDir(traceDir)
+	if err != nil {
+		t.Fatalf("read trace dir: %v", err)
+	}
+	return len(entries)
+}
+
+func TestFetchRepository_dumbHTTPRemote(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	src := monthlySource(t)
+	bare, url := servedSource(t, src)
+	repo := protocol.IdentityOf(protocol.Address(url))
+	cacheDir := t.TempDir()
+	if procs := tracedFetch(t, cacheDir, repo, url); procs > 40 {
+		t.Errorf("the first fetch started %d git processes, want at most 40", procs)
+	}
+	if live, stale := liveAndStale(t, string(repo)); live != 5 || stale != 0 {
+		t.Errorf("after the first fetch live = %d stale = %d, want 5 and 0", live, stale)
+	}
+	datedCommit(t, src, "post 6", time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC))
+	publish(t, src, bare)
+	if procs := tracedFetch(t, cacheDir, repo, url); procs > 40 {
+		t.Errorf("the second fetch started %d git processes, want at most 40", procs)
+	}
+	if live, stale := liveAndStale(t, string(repo)); live != 6 || stale != 0 {
+		t.Errorf("after the second fetch live = %d stale = %d, want 6 and 0", live, stale)
+	}
+}

@@ -10,7 +10,11 @@ package testutil
 
 import (
 	"io"
+	"net/http"
+	"net/http/cgi"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -127,4 +131,26 @@ func copyFile(srcPath, dstPath string) error {
 	defer dstFile.Close()
 	_, err = io.Copy(dstFile, srcFile)
 	return err
+}
+
+// ServeBare serves a bare repository on 127.0.0.1 and returns its URL: as static files over the dumb http transport, which needs update-server-info after each push, or through git http-backend over smart http.
+func ServeBare(t *testing.T, bareDir string, smart bool) string {
+	t.Helper()
+	if _, err := git.ExecGit(bareDir, []string{"update-server-info"}); err != nil {
+		t.Fatalf("update-server-info: %v", err)
+	}
+	handler := http.FileServer(http.Dir(filepath.Dir(bareDir)))
+	if smart {
+		out, err := exec.Command("git", "--exec-path").Output()
+		backend := filepath.Join(strings.TrimSpace(string(out)), "git-http-backend")
+		if _, statErr := os.Stat(backend); err != nil || statErr != nil {
+			t.Skip("git has no http-backend")
+		}
+		handler = &cgi.Handler{Path: backend, InheritEnv: []string{"PATH"}, Env: []string{
+			"GIT_PROJECT_ROOT=" + filepath.Dir(bareDir), "GIT_HTTP_EXPORT_ALL=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		}}
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server.URL + "/" + filepath.Base(bareDir)
 }

@@ -115,6 +115,52 @@ func EnsureRepository(baseDir string, repoURL protocol.RepoID, address protocol.
 	return storageDir, nil
 }
 
+// smartByScheme reports whether an address speaks the smart protocol by its form: a local path, file, ssh or git.
+func smartByScheme(address string) bool {
+	scheme, _, ok := strings.Cut(address, "://")
+	if !ok {
+		return true
+	}
+	switch strings.ToLower(scheme) {
+	case "file", "ssh", "git", "git+ssh", "ssh+git":
+		return true
+	}
+	return false
+}
+
+// FitFilter keeps the partial clone filter of a store only when its remote can apply it; on a dumb http server or a remote helper git fetches each missing object in its own process.
+func FitFilter(storageDir string, address protocol.Address) error {
+	if smartByScheme(string(address)) {
+		return nil
+	}
+	result, err := git.ExecGit(storageDir, []string{"config", "--get-regexp", `^remote\.upstream\.(url|partialclonefilter|promisor)$`})
+	if err != nil {
+		return fmt.Errorf("read remote config: %w", err)
+	}
+	config := map[string]string{}
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		key, value, _ := strings.Cut(line, " ")
+		config[key] = value
+	}
+	url := config["remote.upstream.url"]
+	// The promisor key marks a remote that the probe found able to filter.
+	if config["remote.upstream.partialclonefilter"] == "" || config["remote.upstream.promisor"] == "true" || smartByScheme(url) {
+		return nil
+	}
+	canFilter := false
+	if scheme, _, _ := strings.Cut(strings.ToLower(url), "://"); scheme == "http" || scheme == "https" {
+		if canFilter, err = git.RemoteCanFilter(storageDir, "upstream", url); err != nil {
+			return fmt.Errorf("probe the remote: %w", err)
+		}
+	}
+	if canFilter {
+		_, err = git.ExecGit(storageDir, []string{"config", "remote.upstream.promisor", "true"})
+	} else {
+		_, err = git.ExecGit(storageDir, []string{"config", "--unset", "remote.upstream.partialclonefilter"})
+	}
+	return err
+}
+
 type FetchOptions struct {
 	Since     string
 	Depth     int

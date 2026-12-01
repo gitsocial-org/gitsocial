@@ -271,3 +271,22 @@ func TestFetchRemote_withOptions(t *testing.T) {
 		t.Error("FetchRemote() should error for invalid remote URL")
 	}
 }
+
+func TestAdvertisesFilter(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, advertisement string
+		want                bool
+	}{
+		{"filter", "000eversion 2\n0027fetch=shallow wait-for-done filter\n0000", true},
+		{"no filter", "000eversion 2\n0020fetch=shallow wait-for-done\n0000", false},
+		{"filter of another command", "000eversion 2\n0015ls-refs=filter\n0000", false},
+		{"a word with filter in it", "0019fetch=shallow nofilter\n", false},
+		{"empty", "", false},
+	}
+	for _, tt := range tests {
+		if got := advertisesFilter(tt.advertisement); got != tt.want {
+			t.Errorf("%s: advertisesFilter() = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

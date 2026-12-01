@@ -942,3 +942,122 @@ func TestEnsureRepository_debugLineHasNoUserInformation(t *testing.T) {
 		t.Errorf("the debug line = %q, want it with no user information", text)
 	}
 }
+
+// --- FitFilter tests ---
+
+// filterConfig returns the partial clone filter and the promisor mark of the upstream of a store.
+func filterConfig(t *testing.T, storageDir string) (filter, promisor string) {
+	t.Helper()
+	return git.GetGitConfig(storageDir, "remote.upstream.partialclonefilter"), git.GetGitConfig(storageDir, "remote.upstream.promisor")
+}
+
+// servedStore makes a store whose upstream is a bare repository that a server on 127.0.0.1 serves.
+func servedStore(t *testing.T, smart, allowFilter bool) (storageDir, url string) {
+	t.Helper()
+	bare := pushToBare(t, initSourceRepo(t))
+	if allowFilter {
+		git.ExecGit(bare, []string{"config", "uploadpack.allowFilter", "true"})
+	}
+	url = testutil.ServeBare(t, bare, smart)
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(url), protocol.Address(url), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	return storageDir, url
+}
+
+func TestFitFilter_dumbHTTPRemoteHasNoFilter(t *testing.T) {
+	t.Parallel()
+	storageDir, url := servedStore(t, false, false)
+	if err := FitFilter(storageDir, protocol.Address(url)); err != nil {
+		t.Fatalf("FitFilter() error = %v", err)
+	}
+	if filter, _ := filterConfig(t, storageDir); filter != "" {
+		t.Errorf("filter of a dumb http remote = %q, want none", filter)
+	}
+	if err := FetchRepository(storageDir, "main", nil); err != nil {
+		t.Fatalf("FetchRepository() error = %v", err)
+	}
+}
+
+func TestFitFilter_smartHTTPRemote(t *testing.T) {
+	t.Parallel()
+	storageDir, url := servedStore(t, true, true)
+	if err := FitFilter(storageDir, protocol.Address(url)); err != nil {
+		t.Fatalf("FitFilter() error = %v", err)
+	}
+	if filter, promisor := filterConfig(t, storageDir); filter != "blob:none" || promisor != "true" {
+		t.Errorf("filter = %q promisor = %q, want blob:none and true", filter, promisor)
+	}
+	// A checked remote is not probed again, so a remote that is gone gives no error.
+	git.ExecGit(storageDir, []string{"remote", "set-url", "upstream", "http://127.0.0.1:1/gone.git"})
+	if err := FitFilter(storageDir, protocol.Address(url)); err != nil {
+		t.Errorf("FitFilter() of a checked remote error = %v", err)
+	}
+}
+
+func TestFitFilter_smartHTTPRemoteThatCannotFilter(t *testing.T) {
+	t.Parallel()
+	storageDir, url := servedStore(t, true, false)
+	if err := FitFilter(storageDir, protocol.Address(url)); err != nil {
+		t.Fatalf("FitFilter() error = %v", err)
+	}
+	if filter, _ := filterConfig(t, storageDir); filter != "" {
+		t.Errorf("filter of a server with no filter capability = %q, want none", filter)
+	}
+}
+
+func TestFitFilter_unreachableRemoteKeepsTheFilter(t *testing.T) {
+	t.Parallel()
+	url := "http://127.0.0.1:1/gone.git"
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(url), protocol.Address(url), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	if err := FitFilter(storageDir, protocol.Address(url)); err == nil {
+		t.Error("FitFilter() of an unreachable remote gave no error")
+	}
+	if filter, promisor := filterConfig(t, storageDir); filter != "blob:none" || promisor != "" {
+		t.Errorf("filter = %q promisor = %q, want blob:none and no mark", filter, promisor)
+	}
+}
+
+func TestFitFilter_remoteHelperHasNoFilter(t *testing.T) {
+	t.Parallel()
+	url := "s3://bucket/repo"
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(url), protocol.Address(url), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	if err := FitFilter(storageDir, protocol.Address(url)); err != nil {
+		t.Fatalf("FitFilter() error = %v", err)
+	}
+	if filter, _ := filterConfig(t, storageDir); filter != "" {
+		t.Errorf("filter of a remote helper = %q, want none", filter)
+	}
+}
+
+func TestFitFilter_smartByFormRunsNoGit(t *testing.T) {
+	bare := pushToBare(t, initSourceRepo(t))
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(bare), protocol.Address(bare), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	var calls int
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		calls++
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	defer restore()
+	for _, address := range []string{bare, "file://" + bare, "ssh://host/repo.git", "git@host:repo.git", "git://host/repo.git"} {
+		if err := FitFilter(storageDir, protocol.Address(address)); err != nil {
+			t.Errorf("FitFilter(%q) error = %v", address, err)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("FitFilter of a smart address ran %d git processes, want 0", calls)
+	}
+	if filter, _ := filterConfig(t, storageDir); filter != "blob:none" {
+		t.Errorf("filter of a local path = %q, want blob:none", filter)
+	}
+}
