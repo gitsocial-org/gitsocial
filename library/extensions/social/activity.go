@@ -44,12 +44,10 @@ func getActivityNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificat
 	return out, nil
 }
 
-// listRepositories returns the repositories of the lists of the workspace, which the cache keeps under its git root.
+// listRepositories returns the repositories of the lists of the workspace, which the cache keeps under its common git directory.
 func listRepositories(ws gitmsg.Workspace) ([]protocol.RepoID, error) {
-	gitRoot := ws.Root
 	return cache.QueryLocked(func(db *sql.DB) ([]protocol.RepoID, error) {
-		rows, err := db.Query(`SELECT DISTINCT lr.repo_url FROM core_list_repositories lr
-			JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?`, gitRoot)
+		rows, err := db.Query(`SELECT DISTINCT repo_url FROM (`+cache.WorkspaceListRepositories+`)`, ws.CommonDir)
 		if err != nil {
 			return nil, err
 		}

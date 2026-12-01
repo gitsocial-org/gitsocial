@@ -133,7 +133,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 	}
 
 	// Sync to cache for immediate visibility
-	if err := cache.AddRepositoryToList(listID, identity, branch); err != nil {
+	if err := cache.AddRepositoryToList(ws.CommonDir, listID, identity, branch); err != nil {
 		log.Warn("cache sync for list add failed", "list", listID, "repo", identity, "error", err)
 	}
 

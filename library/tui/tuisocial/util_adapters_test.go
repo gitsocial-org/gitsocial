@@ -285,7 +285,7 @@ func seedFollowedPullRequest(t *testing.T, root string) string {
 	}); err != nil {
 		t.Fatalf("insert observation: %v", err)
 	}
-	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", Workdir: root,
+	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", GitDir: root,
 		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: repo, Branch: "*"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}

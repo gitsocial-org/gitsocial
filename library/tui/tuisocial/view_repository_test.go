@@ -63,7 +63,7 @@ func seedBranches(t *testing.T, workdir, repo string) {
 	}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", Workdir: workdir,
+	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", GitDir: gitmsg.ReadWorkspace(workdir).CommonDir,
 		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: protocol.RepoID(repo), Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList() error = %v", err)
 	}

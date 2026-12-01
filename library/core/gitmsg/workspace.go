@@ -2,6 +2,7 @@
 package gitmsg
 
 import (
+	"errors"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,7 @@ import (
 type Workspace struct {
 	Dir           string
 	Root          string // the root of the work tree as git rev-parse --show-toplevel gives it, else Dir
+	CommonDir     string // the common git directory, the one set of refs of each work tree of the repository, as git gives it in absolute form; else Dir as an absolute clean path
 	Repository    bool   // Dir is in a git repository, bare or not
 	RepoURL       protocol.RepoID
 	Address       protocol.Address  // the URL of the origin as git has it, else of the first remote by name
@@ -29,7 +31,7 @@ type Workspace struct {
 
 // ReadWorkspace reads the value of dir with three git processes and the clock; with no remote the identity is local:<git root>, a directory that is no repository has no fork, and a fork read that fails gives no fork.
 func ReadWorkspace(dir string) Workspace {
-	root, cdup, workTree := readRoot(dir)
+	root, cdup, workTree, commonDir := readRoot(dir)
 	address, email, repoConfig := readRemotesAndEmail(dir)
 	repository := workTree || repoConfig
 	tips, err := ReadStateTips(dir, forksRefPrefix)
@@ -45,6 +47,7 @@ func ReadWorkspace(dir string) Workspace {
 	return Workspace{
 		Dir:           dir,
 		Root:          root,
+		CommonDir:     commonDir,
 		Repository:    repository,
 		RepoURL:       identity,
 		Address:       address,
@@ -56,17 +59,29 @@ func ReadWorkspace(dir string) Workspace {
 	}
 }
 
-// readRoot gives the root of the work tree of dir, the path from dir up to it, and whether dir is in a work tree; else dir, "" and false.
-func readRoot(dir string) (string, string, bool) {
-	result, err := git.ExecGit(dir, []string{"rev-parse", "--show-toplevel", "--show-cdup"})
-	if err != nil {
-		return dir, "", false
+// readRoot gives, from one rev-parse, the root of the work tree of dir, the path from dir up to it, whether dir is in a work tree, and the common git directory; out of a work tree dir, "" and false, and git prints the common git directory of a bare repository before it fails on the root.
+func readRoot(dir string) (string, string, bool, string) {
+	result, err := git.ExecGit(dir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel", "--show-cdup"})
+	var out string
+	var gitErr *git.GitError
+	if err == nil {
+		out = result.Stdout
+	} else if errors.As(err, &gitErr) {
+		out = gitErr.Stdout
 	}
-	root, cdup, _ := strings.Cut(result.Stdout, "\n")
-	if root = strings.TrimSpace(root); root == "" {
-		return dir, "", false
+	lines := strings.Split(out, "\n")
+	commonDir := localRoot(dir, "")
+	if first := strings.TrimSpace(lines[0]); first != "" {
+		commonDir = filepath.Clean(first)
 	}
-	return root, strings.TrimSpace(cdup), true
+	if err != nil || len(lines) < 2 || strings.TrimSpace(lines[1]) == "" {
+		return dir, "", false, commonDir
+	}
+	cdup := ""
+	if len(lines) > 2 {
+		cdup = strings.TrimSpace(lines[2])
+	}
+	return strings.TrimSpace(lines[1]), cdup, true, commonDir
 }
 
 // localRoot gives the git root of dir in the spelling of dir, from the path up to it, or dir when it is no work tree, as an absolute clean path with no symlink resolved.

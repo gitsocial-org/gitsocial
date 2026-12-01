@@ -93,7 +93,7 @@ func (v *AnalyticsView) loadAnalytics() tea.Cmd {
 		data, err := cache.GetAnalytics(repoURL, ws.Now)
 		msg := AnalyticsLoadedMsg{Data: data, Err: err}
 		if showNetwork {
-			msg.Network = cache.GetNetworkAnalytics(ws.Root, ws.Now)
+			msg.Network = cache.GetNetworkAnalytics(ws.CommonDir, ws.Now)
 		}
 		return msg
 	}

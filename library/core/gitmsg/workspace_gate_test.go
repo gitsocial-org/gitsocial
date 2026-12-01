@@ -192,7 +192,7 @@ func packageLevels(pkg string) []string {
 
 // pieceNames holds the names of the pieces of the value, in lower case, that no parameter or field of the workspace level has.
 func pieceNames() []string {
-	return []string{"workdir", "workspacedir", "dir", "wd", "workspaceurl", "workspacerepourl", "forkurls", "trusted", "useremail", "today", "now", "gitroot"}
+	return []string{"workdir", "workspacedir", "dir", "wd", "workspaceurl", "workspacerepourl", "forkurls", "trusted", "useremail", "today", "now", "gitroot", "commondir"}
 }
 
 // otherDirNames holds each name, in lower case, of a directory that is not the workspace, with its reason.

@@ -169,7 +169,7 @@ func parseSocialRefField(fieldValue string, repoURL protocol.RepoID, branch stri
 	return protocol.ResolvedRef{RepoURL: parsed.Repository, Hash: parsed.Value, Branch: cmp.Or(parsed.Branch, branch)}
 }
 
-// syncListToCache persists a list and its repositories to the cache database, keyed by the git root.
+// syncListToCache persists a list and its repositories to the cache database, keyed by the common git directory.
 func syncListToCache(ws gitmsg.Workspace, list List) {
 	repos := make([]cache.ListRepository, 0, len(list.Repositories))
 	for _, repoRef := range list.Repositories {
@@ -188,7 +188,7 @@ func syncListToCache(ws gitmsg.Workspace, list List) {
 		Version:      list.Version,
 		CreatedAt:    ws.Now,
 		UpdatedAt:    ws.Now,
-		Workdir:      ws.Root,
+		GitDir:       ws.CommonDir,
 		Repositories: repos,
 	}); err != nil {
 		log.Warn("insert list to cache failed", "list", list.ID, "error", err)

@@ -1038,15 +1038,15 @@ func TestGetSocialItemByRef_withWorkspaceURL(t *testing.T) {
 func TestGetTimeline_withListIDs(t *testing.T) {
 	setupTestDB(t)
 	cache.ExecLocked(func(db *sql.DB) error {
-		db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
+		db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
 			"tl-list-ids", "Test", "local", "0.1.0", "/tmp")
-		db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`,
-			"tl-list-ids", itemsTestRepoURL, itemsTestBranch)
+		db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`,
+			"/tmp", "tl-list-ids", itemsTestRepoURL, itemsTestBranch)
 		return nil
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "tlli12345678")
 	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "tlli12345678", Branch: itemsTestBranch, Type: "post"})
-	items, err := getTimeline(gitmsg.Workspace{}, []string{"tl-list-ids"}, "", 10, "")
+	items, err := getTimeline(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp"}, []string{"tl-list-ids"}, "", 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1059,10 +1059,10 @@ func TestGetTimeline_withListIDsAndWorkspace(t *testing.T) {
 	setupTestDB(t)
 	wsURL := "https://github.com/ws/timeline"
 	cache.ExecLocked(func(db *sql.DB) error {
-		db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
+		db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
 			"tl-both", "Test", "local", "0.1.0", "/tmp")
-		db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`,
-			"tl-both", itemsTestRepoURL, itemsTestBranch)
+		db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`,
+			"/tmp", "tl-both", itemsTestRepoURL, itemsTestBranch)
 		return nil
 	})
 	insertItemsTestCommit(t, itemsTestRepoURL, "tlbth_list_1")
@@ -1075,7 +1075,7 @@ func TestGetTimeline_withListIDsAndWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(wsURL), Hash: "tlbth_ws___1", Branch: "main", Type: "post"})
-	items, err := getTimeline(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, []string{"tl-both"}, protocol.RepoID(wsURL), 10, "")
+	items, err := getTimeline(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp", RepoURL: protocol.RepoID(wsURL)}, []string{"tl-both"}, protocol.RepoID(wsURL), 10, "")
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -1257,10 +1257,10 @@ func TestGetListPosts_followerMark(t *testing.T) {
 	wsURL := "https://github.com/ws/listfollow"
 	repoURL := "https://github.com/list/follower"
 	cache.ExecLocked(func(db *sql.DB) error {
-		db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
+		db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
 			"follow-list", "Follow", "local", "0.1.0", "/tmp")
-		db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`,
-			"follow-list", repoURL, itemsTestBranch)
+		db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`,
+			"/tmp", "follow-list", repoURL, itemsTestBranch)
 		return nil
 	})
 	insertItemsTestCommit(t, repoURL, "c11100000001")
@@ -1269,7 +1269,7 @@ func TestGetListPosts_followerMark(t *testing.T) {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 
-	result := getListPosts(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, "follow-list", &GetPostsOptions{})
+	result := getListPosts(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp", RepoURL: protocol.RepoID(wsURL)}, "follow-list", &GetPostsOptions{})
 	if !result.Success {
 		t.Fatalf("getListPosts() failed: %s", result.Error.Message)
 	}

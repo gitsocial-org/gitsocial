@@ -211,20 +211,20 @@ func listsFromSubdirectory(t *testing.T) (root string, sub gitmsg.Workspace, lis
 	return root, gitmsg.ReadWorkspace(dir), list
 }
 
-// TestSyncListsToCache_subdirectoryKeysTheRoot: a workspace sync from a subdirectory stores the lists under the git root, where the timeline reads them.
+// TestSyncListsToCache_subdirectoryKeysTheRoot: a workspace sync from a subdirectory stores the lists under the common git directory of the root, where the timeline reads them.
 func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
 	root, sub, list := listsFromSubdirectory(t)
 	if err := gitmsg.WriteList(root, socialExtension, list.ID, gitmsg.ListData{ID: list.ID, Name: list.Name, Version: list.Version, Repositories: list.Repositories}); err != nil {
 		t.Fatal(err)
 	}
 	syncListsToCache(sub)
-	ids, err := cache.GetListIDs(root)
+	ids, err := cache.GetListIDs(gitmsg.ReadWorkspace(root).CommonDir)
 	if err != nil || !slices.Contains(ids, list.ID) {
-		t.Errorf("GetListIDs(root) = %v, %v, want %s", ids, err, list.ID)
+		t.Errorf("GetListIDs(git directory of the root) = %v, %v, want %s", ids, err, list.ID)
 	}
 }
 
-// TestListReaders_subdirectoryReadsTheRoot: after a fetch stored the lists under the git root, the activity and the thread notifications in a subdirectory read them.
+// TestListReaders_subdirectoryReadsTheRoot: after a fetch stored the lists under the common git directory, the activity and the thread notifications in a subdirectory read them.
 func TestListReaders_subdirectoryReadsTheRoot(t *testing.T) {
 	_, sub, list := listsFromSubdirectory(t)
 	syncListToCache(sub, list)

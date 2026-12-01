@@ -265,7 +265,7 @@ func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post]
 		unpushed, _ = git.GetAllUnpushedCommits(ws.Dir)
 	}
 
-	listIDs, _ := cache.GetListIDs(ws.Root)
+	listIDs, _ := cache.GetListIDs(ws.CommonDir)
 	items, err := getTimeline(ws, listIDs, ws.RepoURL, opts.Limit, opts.Cursor)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read timeline", err)
@@ -286,7 +286,7 @@ func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post]
 
 // CountTimeline returns the total number of timeline posts for the workspace.
 func CountTimeline(ws gitmsg.Workspace) int {
-	listIDs, _ := cache.GetListIDs(ws.Root)
+	listIDs, _ := cache.GetListIDs(ws.CommonDir)
 	count, _ := getTimelineCount(ws, listIDs)
 	return count
 }
@@ -300,9 +300,9 @@ func CountRepository(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string
 	return count
 }
 
-// CountListPosts returns the total number of posts in a list.
-func CountListPosts(listID string) int {
-	count, _ := countTimeline(listTimelineWheres([]string{listID}, ""))
+// CountListPosts returns the total number of posts in a list of the workspace.
+func CountListPosts(ws gitmsg.Workspace, listID string) int {
+	count, _ := countTimeline(listTimelineWheres(ws, []string{listID}, ""))
 	return count
 }
 
@@ -361,7 +361,7 @@ func getRepositoryPosts(ws gitmsg.Workspace, repoURL protocol.RepoID, branch str
 	return success(posts)
 }
 
-// getListPosts retrieves posts from repositories in a specific list.
+// getListPosts retrieves posts from repositories in a specific list of the workspace.
 func getListPosts(ws gitmsg.Workspace, listID string, opts *GetPostsOptions) Result[[]Post] {
 	limit := 0
 	cursor := ""
@@ -370,7 +370,7 @@ func getListPosts(ws gitmsg.Workspace, listID string, opts *GetPostsOptions) Res
 		cursor = opts.Cursor
 	}
 	// A list scope reads the lists alone; the follower mark still reads against the workspace.
-	wheres, whereArgs := listTimelineWheres([]string{listID}, cursor)
+	wheres, whereArgs := listTimelineWheres(ws, []string{listID}, cursor)
 	items, err := queryTimeline(wheres, whereArgs, ws.RepoURL, limit)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)

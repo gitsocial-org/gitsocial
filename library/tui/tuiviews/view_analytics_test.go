@@ -31,7 +31,7 @@ func TestAnalyticsNetwork_listUnderTheGitRoot(t *testing.T) {
 	if err := cache.InsertCommits([]cache.Commit{{Hash: "post00000001", RepoURL: followed, Branch: "main", AuthorName: "Ada", AuthorEmail: "ada@example.com", Message: "Hello", Timestamp: time.Now().UTC().Add(-time.Hour)}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
-	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", Workdir: root,
+	if err := cache.InsertList(cache.CachedList{ID: "following", Name: "Following", GitDir: filepath.Join(root, ".git"),
 		Repositories: []cache.ListRepository{{ListID: "following", RepoURL: followed, Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList() error = %v", err)
 	}

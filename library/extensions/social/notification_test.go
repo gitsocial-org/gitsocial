@@ -126,13 +126,13 @@ func TestGetFollowNotifications_withData(t *testing.T) {
 	}})
 	// Insert list repo mapping for branch resolution
 	_ = cache.ExecLocked(func(db *sql.DB) error {
-		db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
+		db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
 			"list1", "Test", "local", "0.1.0", "/tmp")
-		db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`,
-			"list1", followerURL, "main")
+		db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`,
+			"/tmp", "list1", followerURL, "main")
 		return nil
 	})
-	notifs, err := getFollowNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL)}, false)
+	notifs, err := getFollowNotifications(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp", RepoURL: protocol.RepoID(wsURL)}, false)
 	if err != nil {
 		t.Fatalf("error = %v", err)
 	}
@@ -229,12 +229,12 @@ func TestUserThreads_movedOriginal(t *testing.T) {
 	followed := "https://github.com/moved/followed"
 	other := "https://github.com/moved/other"
 	if err := cache.ExecLocked(func(db *sql.DB) error {
-		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
-			"moved-follow", "Follow", "local", "0.1.0", workdir); err != nil {
+		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
+			"moved-follow", "Follow", "local", "0.1.0", gitmsg.ReadWorkspace(workdir).CommonDir); err != nil {
 			return err
 		}
-		_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`,
-			"moved-follow", followed, "*")
+		_, err := db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`,
+			gitmsg.ReadWorkspace(workdir).CommonDir, "moved-follow", followed, "*")
 		return err
 	}); err != nil {
 		t.Fatalf("seed list: %v", err)
@@ -420,10 +420,10 @@ func TestUserThreads_ownCommentEachCase(t *testing.T) {
 		ws.Email = tt.user
 		const followed, other, post = "https://github.com/threads/followed", "https://github.com/threads/other", "7e0000000001"
 		if err := cache.ExecLocked(func(db *sql.DB) error {
-			if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`, "threads-follow", "Follow", "local", "0.1.0", ws.Root); err != nil {
+			if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`, "threads-follow", "Follow", "local", "0.1.0", ws.CommonDir); err != nil {
 				return err
 			}
-			_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`, "threads-follow", followed, "*")
+			_, err := db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`, ws.CommonDir, "threads-follow", followed, "*")
 			return err
 		}); err != nil {
 			t.Fatalf("seed list: %v", err)

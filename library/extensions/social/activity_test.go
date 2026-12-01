@@ -161,11 +161,11 @@ func TestLevel_allOnlyInScope(t *testing.T) {
 		t.Errorf("activity of a repository that the workdir does not use = %v, want none", activity)
 	}
 	if err := cache.ExecLocked(func(db *sql.DB) error {
-		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`,
-			"activity-follow", "Follow", "local", "0.1.0", workdir); err != nil {
+		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`,
+			"activity-follow", "Follow", "local", "0.1.0", gitmsg.ReadWorkspace(workdir).CommonDir); err != nil {
 			return err
 		}
-		_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`, "activity-follow", followed, "*")
+		_, err := db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`, gitmsg.ReadWorkspace(workdir).CommonDir, "activity-follow", followed, "*")
 		return err
 	}); err != nil {
 		t.Fatalf("seed list: %v", err)

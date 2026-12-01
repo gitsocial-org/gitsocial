@@ -171,6 +171,56 @@ func TestReadWorkspace_noRemoteHasNoAddress(t *testing.T) {
 	}
 }
 
+// TestReadWorkspace_commonGitDir: the common git directory of each repository form is the absolute path that git gives, the same for each spelling of one repository; a directory that is no repository gives its absolute clean path.
+func TestReadWorkspace_commonGitDir(t *testing.T) {
+	real := func(path string) string {
+		t.Helper()
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved
+	}
+	mainTree := initTestRepo(t)
+	sub := filepath.Join(mainTree, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	mustGit(t, mainTree, "worktree", "add", "-q", "-b", "wt", linked)
+	parent := t.TempDir()
+	bare := filepath.Join(parent, "ws.git")
+	mustGit(t, parent, "init", "-q", "--bare", bare)
+	if err := os.MkdirAll(filepath.Join(bare, "refs", "heads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	super := initTestRepo(t)
+	mustGit(t, super, "-c", "protocol.file.allow=always", "submodule", "add", "-q", mainTree, "inner")
+	none := t.TempDir()
+	mainGitDir := real(filepath.Join(mainTree, ".git"))
+	tests := []struct{ name, dir, want string }{
+		{"work tree", mainTree, mainGitDir},
+		{"work tree with a trailing slash", mainTree + "/", mainGitDir},
+		{"subdirectory", sub, mainGitDir},
+		{"linked worktree", linked, mainGitDir},
+		{".git directory", filepath.Join(mainTree, ".git"), mainGitDir},
+		{"bare repository", bare, real(bare)},
+		{"bare repository with a trailing slash", bare + "/", real(bare)},
+		{"directory in a bare repository", filepath.Join(bare, "refs", "heads"), real(bare)},
+		{"submodule", filepath.Join(super, "inner"), real(filepath.Join(super, ".git", "modules", "inner"))},
+		{"no repository", none + "/", none},
+	}
+	for _, tt := range tests {
+		if got := ReadWorkspace(tt.dir).CommonDir; got != tt.want {
+			t.Errorf("CommonDir of the %s %q = %q, want %q", tt.name, tt.dir, got, tt.want)
+		}
+	}
+	t.Chdir(parent)
+	if got := ReadWorkspace("ws.git").CommonDir; got != real(bare) {
+		t.Errorf("CommonDir of the relative path of the bare repository = %q, want %q", got, real(bare))
+	}
+}
+
 func TestReadWorkspace_gitProcesses(t *testing.T) {
 	dir := initTestRepo(t)
 	mustGit(t, dir, "remote", "add", "origin", "https://example.com/owner/repo")

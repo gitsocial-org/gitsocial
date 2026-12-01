@@ -131,7 +131,7 @@ func (v *listPostsView) loadListPosts(listID string) tea.Cmd {
 		return listPostsLoadedMsg{Workspace: ws, ListID: listID, List: list, Posts: posts, HasMore: hasMore}
 	}
 	countCmd := func() tea.Msg {
-		return listPostsCountLoadedMsg{ListID: listID, Total: social.CountListPosts(listID)}
+		return listPostsCountLoadedMsg{ListID: listID, Total: social.CountListPosts(gitmsg.ReadWorkspace(workdir), listID)}
 	}
 	return tea.Batch(pageCmd, countCmd)
 }

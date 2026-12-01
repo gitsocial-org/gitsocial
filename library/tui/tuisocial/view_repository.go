@@ -31,7 +31,7 @@ type repositoryView struct {
 	lastFetch   time.Time
 	cardlist    *tuicore.CardList
 	workdir     string
-	gitRoot     string           // the root of the workspace, where the list rows are
+	gitDir      string           // the common git directory of the workspace, where the list rows are
 	ws          gitmsg.Workspace // the value of the last load, for nested items
 	showEmail   bool
 	cacheDir    string
@@ -157,7 +157,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	v.cacheDir = state.CacheDir
 	v.workdir = state.Workdir
 	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.gitRoot = ws.Root
+	v.gitDir = ws.CommonDir
 
 	// Restore cursor position when returning from detail view (by ID, so it
 	// survives reordering and newly-fetched posts).
@@ -214,7 +214,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	}
 
 	// Check if unfollowed and has no cached data - auto-fetch
-	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitRoot)
+	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitDir)
 	hasRanges := cache.HasFetchRanges(v.id)
 	if !isFollowed && !hasRanges {
 		return v.fetchInitialMonths(state)
@@ -544,7 +544,7 @@ func (v *repositoryView) Render(state *tuicore.State) string {
 	if v.isFetching {
 		content = tuicore.Dim.Render(v.fetchingLabel)
 	} else if len(v.cardlist.Items()) == 0 {
-		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitRoot) {
+		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitDir) {
 			content = tuicore.Dim.Render("No posts in " + social.FormatMonthRangeDisplay(v.fetchedMonths))
 		} else {
 			content = tuicore.Dim.Render("No posts")
@@ -636,7 +636,7 @@ func (v *repositoryView) Title() string {
 	if !v.lastFetch.IsZero() {
 		dimParts = append(dimParts, tuicore.FormatTime(v.lastFetch))
 	}
-	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitRoot) {
+	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitDir) {
 		dimParts = append(dimParts, social.FormatMonthRangeDisplay(v.fetchedMonths))
 	}
 	indicator := formatListIndicator(listNames, 2)

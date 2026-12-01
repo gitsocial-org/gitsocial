@@ -51,7 +51,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		params.Labels = parsed.Labels
 	}
 
-	listIDs, _ := cache.GetListIDs(ws.Root)
+	listIDs, _ := cache.GetListIDs(ws.CommonDir)
 
 	q := searchQuery{ws: ws, ownRepo: true}
 
@@ -81,7 +81,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 
 	// Apply list filter from query text (overrides scope, except for repos: scope)
 	if parsed.List != "" && len(q.RepoURLs) == 0 {
-		q.ListID = resolveListID(parsed.List)
+		q.ListID = resolveListID(ws, parsed.List)
 		q.ListIDs = nil
 		q.ownRepo = false
 	}
@@ -231,11 +231,9 @@ func inferTypeFromFilters(params Params) string {
 	return ""
 }
 
-// resolveListID resolves a list filter value to an ID.
-// Accepts either an ID directly or a case-insensitive name match.
-// Searches all lists (not just current workdir) since lists are global in the cache.
-func resolveListID(value string) string {
-	lists, err := cache.GetLists("")
+// resolveListID resolves a list filter value to the ID of a list of the workspace: an ID directly or a case-insensitive name match.
+func resolveListID(ws gitmsg.Workspace, value string) string {
+	lists, err := cache.GetLists(ws.CommonDir)
 	if err != nil {
 		return value
 	}

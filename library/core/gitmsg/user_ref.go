@@ -13,9 +13,9 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// UserRefGroups returns the standard order of the groups of repositories for a reference with no repository: the workspace, the registered forks in their order, then the followed repositories by identity, read from the lists of the root of the workspace; each other repository of the cache is the last group.
+// UserRefGroups returns the standard order of the groups of repositories for a reference with no repository: the workspace, the registered forks in their order, then the followed repositories by identity, read from the lists of the common git directory of the workspace; each other repository of the cache is the last group.
 func UserRefGroups(ws Workspace) [][]protocol.RepoID {
-	lists, err := cache.GetLists(ws.Root)
+	lists, err := cache.GetLists(ws.CommonDir)
 	if err != nil {
 		log.Debug("read the followed repositories", "error", err)
 	}

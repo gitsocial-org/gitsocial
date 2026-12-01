@@ -610,13 +610,14 @@ const mergeCloseFilter = ` AND NOT (v.action = 'closed' AND EXISTS (
 // timelineBranchFilter leaves the state refs out of each timeline source.
 const timelineBranchFilter = " AND v.branch NOT LIKE 'refs/gitmsg/%'"
 
-// listTimelineWhere selects the rows of the repositories of the lists.
-func listTimelineWhere(listIDs []string) (string, []interface{}) {
-	args := make([]interface{}, 0, len(listIDs))
+// listTimelineWhere selects the rows of the repositories of the lists of the workspace.
+func listTimelineWhere(ws gitmsg.Workspace, listIDs []string) (string, []interface{}) {
+	args := make([]interface{}, 0, len(listIDs)+1)
+	args = append(args, ws.CommonDir)
 	for _, id := range listIDs {
 		args = append(args, id)
 	}
-	return " WHERE v.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE list_id IN (" +
+	return " WHERE v.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE git_dir = ? AND list_id IN (" +
 		placeholders(len(listIDs)) + "))" + timelineBranchFilter, args
 }
 
@@ -647,19 +648,19 @@ func timelineSource(where string, args []interface{}, cursor string) (string, []
 	return where, args
 }
 
-// listTimelineWheres returns the WHERE clause of the lists source alone, with its args.
-func listTimelineWheres(listIDs []string, cursor string) ([]string, [][]interface{}) {
+// listTimelineWheres returns the WHERE clause of the source of the lists of the workspace alone, with its args.
+func listTimelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]string, [][]interface{}) {
 	if len(listIDs) == 0 {
 		return nil, nil
 	}
-	where, args := listTimelineWhere(listIDs)
+	where, args := listTimelineWhere(ws, listIDs)
 	where, args = timelineSource(where, args, cursor)
 	return []string{where}, [][]interface{}{args}
 }
 
 // timelineWheres returns one WHERE clause per timeline source, with its args: the lists, the workspace and its forks.
 func timelineWheres(ws gitmsg.Workspace, listIDs []string, cursor string) ([]string, [][]interface{}) {
-	wheres, args := listTimelineWheres(listIDs, cursor)
+	wheres, args := listTimelineWheres(ws, listIDs, cursor)
 	appendSource := func(where string, sourceArgs []interface{}) {
 		where, sourceArgs = timelineSource(where, sourceArgs, cursor)
 		wheres = append(wheres, where)

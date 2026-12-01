@@ -224,7 +224,7 @@ func TestIsRepositoryInAnyList(t *testing.T) {
 
 	InsertList(CachedList{
 		ID: "list1", Name: "My List", Version: "0.1.0",
-		CreatedAt: time.Now(), UpdatedAt: time.Now(), Workdir: "/workspace",
+		CreatedAt: time.Now(), UpdatedAt: time.Now(), GitDir: "/workspace",
 		Repositories: []ListRepository{{ListID: "list1", RepoURL: "https://github.com/user/repo", Branch: "main", AddedAt: time.Now()}},
 	})
 

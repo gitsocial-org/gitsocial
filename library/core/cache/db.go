@@ -54,7 +54,7 @@ func RegisterSchema(name, schema string) {
 // schemaVersion is bumped whenever the core schema changes in a way that
 // requires reseeding the cache. Open() compares user_version to this and
 // nukes-and-recreates the file when it lags. Bump on every breaking change.
-const schemaVersion = 11
+const schemaVersion = 12
 
 const coreSchema = `
 -- Core: Raw commits (1:1 with git, per repo+branch). The is_retracted/has_edits/
@@ -187,24 +187,26 @@ CREATE TABLE IF NOT EXISTS core_fetch_ranges (
 );
 CREATE INDEX IF NOT EXISTS idx_core_fetch_ranges_repo ON core_fetch_ranges(repo_url);
 
--- Core: Lists
+-- Core: Lists of a workspace, keyed by its common git directory (git_dir) and the list ID
 CREATE TABLE IF NOT EXISTS core_lists (
-    id TEXT PRIMARY KEY,
+    git_dir TEXT NOT NULL,
+    id TEXT NOT NULL,
     name TEXT NOT NULL,
     source TEXT,
     version TEXT DEFAULT '0.1.0',
     created_at TEXT,
     updated_at TEXT,
-    workdir TEXT DEFAULT ''
+    PRIMARY KEY (git_dir, id)
 );
-CREATE INDEX IF NOT EXISTS idx_core_lists_workdir ON core_lists(workdir);
 
 CREATE TABLE IF NOT EXISTS core_list_repositories (
-    list_id TEXT REFERENCES core_lists(id) ON DELETE CASCADE,
+    git_dir TEXT NOT NULL,
+    list_id TEXT NOT NULL,
     repo_url TEXT NOT NULL,
     branch TEXT NOT NULL CHECK (branch <> ''),
     added_at TEXT,
-    PRIMARY KEY (list_id, repo_url)
+    PRIMARY KEY (git_dir, list_id, repo_url),
+    FOREIGN KEY (git_dir, list_id) REFERENCES core_lists(git_dir, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_core_list_repos_url ON core_list_repositories(repo_url);
 

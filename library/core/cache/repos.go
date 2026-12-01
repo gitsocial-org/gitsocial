@@ -47,19 +47,15 @@ func GetRepositoryFetchMeta(url protocol.RepoID) (*RepositoryFetchMeta, error) {
 	return meta, nil
 }
 
-// IsRepositoryInAnyList checks if a repository URL is in any list for the given workdir.
+// IsRepositoryInAnyList checks if a repository URL is in any list of the common git directory.
 // This is the canonical way to determine if a repo is "followed".
-func IsRepositoryInAnyList(url protocol.RepoID, workdir string) bool {
+func IsRepositoryInAnyList(url protocol.RepoID, gitDir string) bool {
 	db := dbPtr.Load()
 	if db == nil {
 		return false
 	}
 	var exists int
-	row := db.QueryRow(`
-		SELECT 1 FROM core_list_repositories lr
-		JOIN core_lists l ON lr.list_id = l.id
-		WHERE lr.repo_url = ? AND l.workdir = ?
-		LIMIT 1`, url, workdir)
+	row := db.QueryRow(`SELECT 1 FROM (`+WorkspaceListRepositories+`) WHERE repo_url = ? LIMIT 1`, gitDir, url)
 	if err := row.Scan(&exists); err != nil {
 		return false
 	}

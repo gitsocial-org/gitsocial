@@ -165,7 +165,7 @@ Internal helpers                      return error
 
 ### The workspace value
 
-A function below a command works on one value, `gitmsg.Workspace`: the directory, the git root, the identity, the address of the origin, the registered forks, the user email and the time of the command. `gitmsg.ReadWorkspace` is the one function that reads it, with three git processes.
+A function below a command works on one value, `gitmsg.Workspace`: the directory, the git root, the common git directory, the identity, the address of the origin, the registered forks, the user email and the time of the command. `gitmsg.ReadWorkspace` is the one function that reads it, with three git processes. The common git directory (`ws.CommonDir`) holds the refs of each work tree of a repository; the `rev-parse` of the root gives it in absolute form, so a linked worktree has the directory of its main tree, a bare repository has itself for each spelling, and a directory that is no repository has its absolute clean path.
 
 - The directory level (`core/git`, `core/gitmsg`, `core/cache`, `core/objstore`, `core/storage` and the other `core` packages that know no workspace) takes a directory. The workspace level (the extensions, `core/fetch`, `core/notifications`, `core/search`, `core/site`, `client`, `import` and `proposals`) takes the value as its first parameter, and gives `ws.Dir` to the directory level. A directory that is not the workspace has a name that says which one.
 - The root hook of the CLI reads the value into the config of the command. `import` reads it again after its prompt, `mirror` and `serve` read it for each step or loop, and `import.Run` returns the value that it reads at its end, so the fetch after a long import has the time after it.
@@ -184,6 +184,7 @@ A function below a command works on one value, `gitmsg.Workspace`: the directory
 | A hook after a fetch gets the workspace and the storage directory as two typed parameters | `TestPostFetchHook_getsTheWorkspace` |
 | The address and the email are those of `git ls-remote --get-url` and `git config user.email`, with `insteadOf` and its ties, an empty `url`, an include and the global config | `TestReadWorkspace_addressAndEmailEqualThePresentReaders`, `TestReadWorkspace_addressEqualsGit`, `TestReadWorkspace_emailOfEachConfigScope` |
 | The root is that of `git rev-parse --show-toplevel`, else the directory | `TestReadWorkspace_rootOfTheWorkTree` |
+| The common git directory is that of `git rev-parse --path-format=absolute --git-common-dir`, one for a work tree, a subdirectory, a linked worktree, the `.git` directory and each spelling of a bare repository; a directory that is no repository gives its absolute clean path | `TestReadWorkspace_commonGitDir` |
 | A repository is the workspace or a fork by its identity, or by the `NormalizeURL` of its address | `TestIsWorkspaceOrFork_equalsEachFormOfItsCallers` |
 | An import returns the value with the forks that it registers, read at its end | `TestRun_returnsTheValueAfterTheForks`, `TestRun_returnsTheValueReadAtItsEnd` |
 
@@ -336,6 +337,11 @@ Each open pool holds `cache.lock` shared for its life, and a reseed holds it exc
 | A reseed is refused while another process holds the cache open | `TestOpen_reseedRefusedWhileOpen` |
 | A leftover `cache.lock` is not an error | `TestOpen_staleLockFile` |
 | A reseed keeps the notification state; a read marker of version 7 becomes a row that is sent and read | `TestOpen_reseedKeepsNotificationState` |
+| A list of the cache has the key of the common git directory of its workspace and its ID; two workspaces with one list ID, `memo-inherits` included, do not change the lists, the timelines, the counts, the followed repositories, the `new-release` notifications or the analytics of each other | `TestLists_twoWorkspacesOneID` |
+| Each reader of a list reads the lists of the common git directory of its workspace: the lists, the followed repositories, the posts and the count of a list, the timeline, the thread, follow and `new-release` notifications, the analytics, and the `list:` filter, the `list:` scope and the timeline of the search | `TestListReaders_workspaceOfTheList` |
+| `cache.WorkspaceListRepositories` is the one SQL text of the repositories of the lists of a workspace, and each SQL text outside `core/cache` that reads the members of a list gives the common git directory | `TestWorkspaceListRepositories_oneDefinition` |
+| A linked worktree reads the lists that a sync of its main tree wrote, with no sync of its own: the posts of a list, the search by a list, the timeline and the notifications | `TestLists_linkedWorktreeSharesTheLists` |
+| Each spelling of a bare repository (an absolute path, a relative path, a trailing slash, the current directory) reads and writes the lists of one key | `TestLists_bareRepositoryEachSpelling` |
 
 ### Schema
 
@@ -344,7 +350,7 @@ Every extension table is keyed by `(repo_url, hash, branch)` into `core_commits`
 - `core_commits(repo_url, hash, branch, author_name, author_email, message, timestamp, edits, is_virtual, origin_author_name, origin_author_email, action, ...)` plus the generated `effective_*` columns
 - `core_commits_version(edit_repo_url, edit_hash, edit_branch, canonical_repo_url, canonical_hash, canonical_branch, is_retracted)`: edit to canonical, authoritative for versioning
 - `core_repositories`, `core_repository_meta`, `core_sync_tips`: followed and workspace repositories, their metadata, and the tips of the last workspace fetch
-- `core_lists`, `core_list_repositories`: lists and their members
+- `core_lists(git_dir, id, ...)`, `core_list_repositories(git_dir, list_id, repo_url, branch, ...)`: the lists of a workspace and their members, keyed by the common git directory of the workspace (`ws.CommonDir`) and the list ID, so two clones have two keys and a linked worktree has the key of its main tree. After a reseed, the lists of a workspace are in the cache again at its first `fetch` or its first command that syncs the workspace: `social timeline`, `history`, `mirror`, `search` with a memo tier, the TUI, and the `pm`, `review`, `release` and `memo` commands that read items; until then `notifications`, `search`, `social list show` and `status` show no list
 - `core_fetch_ranges`: fetched time windows per repository
 - `core_notification_state(repo_url, hash, sent_at, read_at)`: one row per notification event that was sent or read; the state of a commit holds for its hash, with no branch and in each repository ([NOTIFICATIONS.md](NOTIFICATIONS.md#types))
 - `core_mentions`, `core_labels`, `core_trailer_refs`: `@` mentions, labels, and `Closes:`/`Refs:` trailers per commit

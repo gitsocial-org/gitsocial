@@ -22,6 +22,7 @@ type GitError struct {
 	Args   []string
 	Err    error
 	Stderr string
+	Stdout string // what the command wrote before it failed
 	Code   int
 }
 

@@ -213,6 +213,14 @@ func TestOpen_reseedKeepsNotificationState(t *testing.T) {
 			INSERT INTO core_notification_state VALUES ('https://github.com/test/repo', 'abc123456789', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
 			INSERT INTO core_notification_state VALUES ('https://github.com/test/repo', 'def123456789', '2026-01-01T00:00:00Z', NULL);
 		`, map[string][2]bool{"abc123456789": {true, true}, "def123456789": {true, false}}},
+		{"version 11 lists keyed by the ID alone", `
+			CREATE TABLE core_lists (id TEXT PRIMARY KEY, name TEXT NOT NULL, source TEXT, version TEXT DEFAULT '0.1.0', created_at TEXT, updated_at TEXT, workdir TEXT DEFAULT '');
+			CREATE TABLE core_list_repositories (list_id TEXT, repo_url TEXT NOT NULL, branch TEXT NOT NULL, added_at TEXT, PRIMARY KEY (list_id, repo_url));
+			INSERT INTO core_lists (id, name, workdir) VALUES ('team', 'team', '/ws');
+			INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES ('team', 'https://github.com/test/member', 'main');
+			CREATE TABLE core_notification_state (repo_url TEXT NOT NULL, hash TEXT NOT NULL, sent_at TEXT NOT NULL, read_at TEXT, PRIMARY KEY (repo_url, hash));
+			INSERT INTO core_notification_state VALUES ('https://github.com/test/repo', 'abc123456789', '2026-01-01T00:00:00Z', NULL);
+		`, map[string][2]bool{"abc123456789": {true, false}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,6 +250,10 @@ func TestOpen_reseedKeepsNotificationState(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("state after the reseed = %v, want %v", got, tt.want)
+			}
+			var members int
+			if err := DB().QueryRow(`SELECT COUNT(*) FROM core_list_repositories WHERE git_dir <> ''`).Scan(&members); err != nil || members != 0 {
+				t.Errorf("list members after the reseed = %d, %v, want an empty table keyed by the workspace", members, err)
 			}
 		})
 	}

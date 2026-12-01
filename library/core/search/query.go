@@ -339,8 +339,8 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 	}
 
 	if q.ListID != "" {
-		where = append(where, "r.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE list_id = ?)")
-		args = append(args, q.ListID)
+		where = append(where, "r.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE git_dir = ? AND list_id = ?)")
+		args = append(args, q.ws.CommonDir, q.ListID)
 	}
 
 	ownRepo := q.ownRepo && q.ws.RepoURL != ""
@@ -350,7 +350,8 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		if len(q.ListIDs) > 0 {
 			ph := strings.Repeat("?,", len(q.ListIDs))
 			ph = ph[:len(ph)-1]
-			orClauses = append(orClauses, "r.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE list_id IN ("+ph+"))")
+			orClauses = append(orClauses, "r.repo_url IN (SELECT repo_url FROM core_list_repositories WHERE git_dir = ? AND list_id IN ("+ph+"))")
+			args = append(args, q.ws.CommonDir)
 			for _, id := range q.ListIDs {
 				args = append(args, id)
 			}

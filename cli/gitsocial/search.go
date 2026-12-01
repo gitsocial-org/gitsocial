@@ -57,7 +57,7 @@ Inline filters:
   type:<type>         item type
   hash:<prefix>       commit hash prefix
   commit:<prefix>     commit hash prefix, the long form of hash:
-  list:<name>         list name or ID
+  list:<name>         a list of the workspace, by name or ID
   after:YYYY-MM-DD    items after the date
   before:YYYY-MM-DD   items before the date
   assignee:<email>    assignee email or a part of it

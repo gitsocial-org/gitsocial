@@ -299,7 +299,7 @@ func TestSearch_timelineHasTheForksOfTheValue(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			result, err := Search(gitmsg.Workspace{Dir: dir, Root: dir, RepoURL: workspace, Forks: tt.forks}, Params{Query: "needle"})
+			result, err := Search(gitmsg.Workspace{Dir: dir, Root: dir, CommonDir: dir, RepoURL: workspace, Forks: tt.forks}, Params{Query: "needle"})
 			if err != nil {
 				t.Fatalf("Search: %v", err)
 			}

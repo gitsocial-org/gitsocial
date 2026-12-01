@@ -13,14 +13,14 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// seedList stores a list of the git root with one repository.
-func seedList(t *testing.T, listID, gitRoot, repoURL string) {
+// seedList stores a list of the common git directory with one repository.
+func seedList(t *testing.T, listID, gitDir, repoURL string) {
 	t.Helper()
 	if err := cache.ExecLocked(func(db *sql.DB) error {
-		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, workdir) VALUES (?, ?, ?, ?, ?)`, listID, listID, "local", "0.1.0", gitRoot); err != nil {
+		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`, listID, listID, "local", "0.1.0", gitDir); err != nil {
 			return err
 		}
-		_, err := db.Exec(`INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES (?, ?, ?)`, listID, repoURL, itemsTestBranch)
+		_, err := db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`, gitDir, listID, repoURL, itemsTestBranch)
 		return err
 	}); err != nil {
 		t.Fatalf("seed list: %v", err)
@@ -90,12 +90,12 @@ func TestListScope_onlyTheList(t *testing.T) {
 	seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: "1500000000a1", Branch: itemsTestBranch, Type: "post"}, "a@example.com", at)
 	seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: "1500000000a2", Branch: itemsTestBranch, Type: "post"}, "a@example.com", at.Add(time.Hour))
 	seedSocialRow(t, SocialItem{RepoURL: workspaceURL, Hash: "1500000000b1", Branch: itemsTestBranch, Type: "post"}, "me@example.com", at)
-	ws := gitmsg.Workspace{RepoURL: workspaceURL}
+	ws := gitmsg.Workspace{Root: "/tmp/listscope", CommonDir: "/tmp/listscope", RepoURL: workspaceURL}
 
 	if res := getListPosts(ws, "scope-list", &GetPostsOptions{}); !res.Success || len(res.Data) != 2 {
 		t.Errorf("list posts = %+v, want the two posts of the list", res)
 	}
-	if n := CountListPosts("scope-list"); n != 2 {
+	if n := CountListPosts(ws, "scope-list"); n != 2 {
 		t.Errorf("CountListPosts = %d, want 2", n)
 	}
 	cursor := at.Add(30 * time.Minute).Format(time.RFC3339)
@@ -113,7 +113,7 @@ func TestCountTimeline_subdirectoryReadsTheListsOfTheRoot(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	const followedURL = "https://github.com/countroot/followed"
-	seedList(t, "root-list", workdir, followedURL)
+	seedList(t, "root-list", gitmsg.ReadWorkspace(workdir).CommonDir, followedURL)
 	seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: "c00000000001", Branch: itemsTestBranch, Type: "post"}, "a@example.com", time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC))
 	if n := CountTimeline(gitmsg.ReadWorkspace(sub)); n != 1 {
 		t.Errorf("CountTimeline from a subdirectory = %d, want the post of the list of the git root", n)
@@ -129,7 +129,7 @@ func TestNotifications_ownCommentElsewhere(t *testing.T) {
 	seedSocialRow(t, commentOn(otherURL, "0c0000000002", workspaceURL, "0c0000000001"), me, at.Add(time.Hour))
 	seedSocialRow(t, commentOn(otherURL, "0c0000000003", workspaceURL, "0c0000000001"), "b@example.com", at.Add(2*time.Hour))
 	dir := t.TempDir()
-	notifs, err := getNotifications(gitmsg.Workspace{Dir: dir, Root: dir, RepoURL: workspaceURL, Email: me}, notificationFilter{})
+	notifs, err := getNotifications(gitmsg.Workspace{Dir: dir, Root: dir, CommonDir: dir, RepoURL: workspaceURL, Email: me}, notificationFilter{})
 	if err != nil {
 		t.Fatalf("getNotifications: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestTimeline_followerMark(t *testing.T) {
 	const workspaceURL, followerURL = "https://github.com/tlfollow/ws", "https://github.com/tlfollow/follower"
 	seedList(t, "tl-list", "/tmp/tlfollow", followerURL)
 	seedSocialRow(t, SocialItem{RepoURL: followerURL, Hash: "f00000000001", Branch: itemsTestBranch, Type: "post"}, "a@example.com", time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC))
-	ws := gitmsg.Workspace{RepoURL: workspaceURL, Root: "/tmp/tlfollow"}
+	ws := gitmsg.Workspace{RepoURL: workspaceURL, Root: "/tmp/tlfollow", CommonDir: "/tmp/tlfollow"}
 	if err := insertFollower(ws, protocol.CommitKey{RepoURL: followerURL}, "tl-list", time.Now()); err != nil {
 		t.Fatalf("insertFollower: %v", err)
 	}

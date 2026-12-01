@@ -44,7 +44,7 @@ func (p *releaseNotificationProvider) GetNotifications(ws gitmsg.Workspace, filt
 	return getNewReleaseNotifications(ws, filter.UnreadOnly, filter.Limit)
 }
 
-// getNewReleaseNotifications returns notifications for releases from repos in user's lists, read under the git root of the workspace as the list writers store them.
+// getNewReleaseNotifications returns notifications for releases from repos in user's lists, read under the common git directory of the workspace as the list writers store them.
 func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
@@ -55,10 +55,9 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 			FROM release_items_resolved v
 			` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 			WHERE v.repo_url != ?
-			  AND v.repo_url IN (SELECT lr.repo_url FROM core_list_repositories lr
-			                     JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?)
+			  AND v.repo_url IN (` + cache.WorkspaceListRepositories + `)
 			  AND ` + cache.LiveItemFilter
-		args := []interface{}{ws.RepoURL, ws.Root}
+		args := []interface{}{ws.RepoURL, ws.CommonDir}
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

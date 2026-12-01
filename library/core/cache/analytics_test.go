@@ -333,8 +333,8 @@ func TestGetNetworkAnalytics_withData(t *testing.T) {
 	insertTestCommit(t, repoURL, "commit1_net", now.Add(-1*time.Hour))
 
 	// Create a list with the repo
-	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
+	InsertList(CachedList{ID: "list-1", Name: "following", GitDir: "/tmp/test"})
+	AddRepositoryToList("/tmp/test", "list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na == nil {
@@ -360,8 +360,8 @@ func TestGetNetworkAnalytics_withSocialData(t *testing.T) {
 		return nil
 	})
 
-	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
+	InsertList(CachedList{ID: "list-1", Name: "following", GitDir: "/tmp/test"})
+	AddRepositoryToList("/tmp/test", "list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Social == nil {
@@ -384,8 +384,8 @@ func TestGetNetworkAnalytics_withPMData(t *testing.T) {
 		return nil
 	})
 
-	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
+	InsertList(CachedList{ID: "list-1", Name: "following", GitDir: "/tmp/test"})
+	AddRepositoryToList("/tmp/test", "list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.PM == nil {
@@ -408,8 +408,8 @@ func TestGetNetworkAnalytics_withReleaseData(t *testing.T) {
 		return nil
 	})
 
-	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
+	InsertList(CachedList{ID: "list-1", Name: "following", GitDir: "/tmp/test"})
+	AddRepositoryToList("/tmp/test", "list-1", protocol.RepoID(repoURL), "main")
 
 	na := GetNetworkAnalytics("/tmp/test", time.Now())
 	if na.Release == nil {
@@ -674,8 +674,8 @@ func TestReviewAnalytics_pullRequestWithNoStateIsOpen(t *testing.T) {
 	if data.Review == nil || data.Review.OpenPRs != 1 || data.Review.ClosedPRs != 1 {
 		t.Errorf("review analytics = %+v, want 1 open and 1 closed", data.Review)
 	}
-	InsertList(CachedList{ID: "list-1", Name: "following", Workdir: "/tmp/test"})
-	AddRepositoryToList("list-1", protocol.RepoID(repoURL), "main")
+	InsertList(CachedList{ID: "list-1", Name: "following", GitDir: "/tmp/test"})
+	AddRepositoryToList("/tmp/test", "list-1", protocol.RepoID(repoURL), "main")
 	if na := GetNetworkAnalytics("/tmp/test", time.Now()); na.Review == nil || na.Review.TotalOpen != 1 {
 		t.Errorf("network review = %+v, want 1 open", na.Review)
 	}

@@ -183,6 +183,7 @@ func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResul
 			Args:   args,
 			Err:    ErrGitExec,
 			Stderr: strings.TrimSpace(stderr.String()),
+			Stdout: strings.TrimSpace(stdout.String()),
 			Code:   exitCode,
 		}
 	}

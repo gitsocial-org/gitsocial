@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -20,16 +19,13 @@ import (
 func TestUserRefGroups_subdirectory(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	root, err := git.GetRootDir(dir)
-	if err != nil {
-		t.Fatalf("GetRootDir: %v", err)
-	}
+	gitDir := ReadWorkspace(dir).CommonDir
 	sub := filepath.Join(dir, "sub")
 	if err := os.Mkdir(sub, 0o755); err != nil {
 		t.Fatalf("Mkdir: %v", err)
 	}
 	const first, second = "https://example.com/a/followed", "https://example.com/b/followed"
-	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", Workdir: root, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: second, Branch: "main"}, {ListID: "reading", RepoURL: first, Branch: "main"}}}); err != nil {
+	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", GitDir: gitDir, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: second, Branch: "main"}, {ListID: "reading", RepoURL: first, Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}
 	for _, at := range []string{dir, sub} {
@@ -51,10 +47,10 @@ func TestUserReference_order(t *testing.T) {
 		other2           = "https://example.com/team/another"
 	)
 	dir := t.TempDir()
-	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", Workdir: dir, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: followed, Branch: "main"}}}); err != nil {
+	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "reading", Version: "0.1.0", GitDir: dir, Repositories: []cache.ListRepository{{ListID: "reading", RepoURL: followed, Branch: "main"}}}); err != nil {
 		t.Fatalf("InsertList: %v", err)
 	}
-	groups := UserRefGroups(Workspace{Dir: dir, Root: dir, RepoURL: ws, Forks: []protocol.RepoID{forkB, forkA}})
+	groups := UserRefGroups(Workspace{Dir: dir, Root: dir, CommonDir: dir, RepoURL: ws, Forks: []protocol.RepoID{forkB, forkA}})
 	if got := len(groups); got != 3 || groups[2][0] != followed {
 		t.Fatalf("UserRefGroups() = %q, want the workspace, the forks and the followed repository", groups)
 	}

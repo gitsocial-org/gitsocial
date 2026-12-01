@@ -329,15 +329,12 @@ type NetworkReviewRepo struct {
 	Merged int
 }
 
-// getListRepoURLs returns all repo URLs in the workspace's lists.
-func getListRepoURLs(db *sql.DB, workdir string) []protocol.RepoID {
+// getListRepoURLs returns all repo URLs in the lists of the common git directory.
+func getListRepoURLs(db *sql.DB, gitDir string) []protocol.RepoID {
 	if db == nil {
 		return nil
 	}
-	rows, err := db.Query(`SELECT DISTINCT lr.repo_url
-		FROM core_list_repositories lr
-		JOIN core_lists l ON lr.list_id = l.id
-		WHERE l.workdir = ?`, workdir)
+	rows, err := db.Query(`SELECT DISTINCT repo_url FROM (`+WorkspaceListRepositories+`)`, gitDir)
 	if err != nil {
 		return nil
 	}
@@ -371,15 +368,15 @@ func listFilter(alias string, urls []protocol.RepoID) (string, []any) {
 	return " AND " + col + " IN (" + placeholders + ")", args
 }
 
-// GetNetworkAnalytics returns cross-repo analytics scoped to repos in the workspace's lists, with the date windows before now.
-func GetNetworkAnalytics(workdir string, now time.Time) *NetworkAnalytics {
+// GetNetworkAnalytics returns cross-repo analytics scoped to repos in the lists of the common git directory, with the date windows before now.
+func GetNetworkAnalytics(gitDir string, now time.Time) *NetworkAnalytics {
 	na := &NetworkAnalytics{}
 	db := dbPtr.Load()
 	if db == nil {
 		return na
 	}
 
-	listRepos := getListRepoURLs(db, workdir)
+	listRepos := getListRepoURLs(db, gitDir)
 	if len(listRepos) == 0 {
 		return na
 	}

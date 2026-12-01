@@ -80,7 +80,7 @@ func TestSchema_rejectsEmptyBranch(t *testing.T) {
 	setupTestDB(t)
 	inserts := map[string]string{
 		"core_commits":           `INSERT INTO core_commits (repo_url, hash, branch, message, timestamp) VALUES ('https://github.com/user/repo', 'abc123456789', '', 'm', '2025-10-21T12:00:00Z')`,
-		"core_list_repositories": `INSERT INTO core_list_repositories (list_id, repo_url, branch) VALUES ('reading', 'https://github.com/user/repo', '')`,
+		"core_list_repositories": `INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES ('/ws', 'reading', 'https://github.com/user/repo', '')`,
 	}
 	for table, insert := range inserts {
 		_, err := DB().Exec(insert)

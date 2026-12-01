@@ -215,7 +215,7 @@ Inline prefixes, in the order the parser reads them:
 | `type:<type>` | item type, the values `--type` takes |
 | `hash:<prefix>` | commit hash prefix |
 | `commit:<prefix>` | commit hash prefix, the long form of `hash:` |
-| `list:<name>` | list name or ID |
+| `list:<name>` | a list of the workspace, by its name or ID |
 | `after:<YYYY-MM-DD>` | items from the start of the date, UTC |
 | `before:<YYYY-MM-DD>` | items up to the start of the date, UTC |
 | `assignee:<email>` | assignee email, or a part of it; implies `type:issue` |

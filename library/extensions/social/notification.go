@@ -14,7 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// userThreadsCTE pre-computes the threads the user is in, each by repository and hash; parameters: the key of the user's email, workspaceURL, the git root.
+// userThreadsCTE pre-computes the threads the user is in, each by repository and hash; parameters: the key of the user's email, workspaceURL, the common git directory.
 const userThreadsCTE = `
 	user_threads AS (
 		SELECT DISTINCT s.original_repo_url, s.original_hash
@@ -24,20 +24,16 @@ const userThreadsCTE = `
 		  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) = ?
 		  AND s.original_repo_url IS NOT NULL
 		  AND (s.original_repo_url = ?
-		       OR s.original_repo_url IN (
-		           SELECT lr.repo_url FROM core_list_repositories lr
-		           JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?))
+		       OR s.original_repo_url IN (` + cache.WorkspaceListRepositories + `))
 	)
 `
 
-// followedReposCondition keeps thread notifications to followed repositories; parameter: the git root.
+// followedReposCondition keeps thread notifications to followed repositories; parameter: the common git directory.
 const followedReposCondition = `
-	s.original_repo_url IN (
-		SELECT lr.repo_url FROM core_list_repositories lr
-		JOIN core_lists l ON lr.list_id = l.id WHERE l.workdir = ?)
+	s.original_repo_url IN (` + cache.WorkspaceListRepositories + `)
 `
 
-// notifiableItems selects a notifiable interaction; parameters: workspaceURL, the key of the user's email, workspaceURL, the git root.
+// notifiableItems selects a notifiable interaction; parameters: workspaceURL, the key of the user's email, workspaceURL, the common git directory.
 const notifiableItems = `
 	s.type IN ('comment', 'repost', 'quote')
 	  AND s.repo_url != ?
@@ -58,7 +54,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 	if ws.RepoURL == "" {
 		return nil, nil
 	}
-	gitRoot := ws.Root
+	gitDir := ws.CommonDir
 
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]notificationRow, error) {
 		// Drive from social_items, indexed by type; the view scans core_commits.
@@ -82,7 +78,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 			` + cache.ReadStateJoin("r", "s.repo_url", "s.hash") + `
 			WHERE ` + notifiableItems
 		userKey := resolve.PersonKey(ws.Email)
-		args := []interface{}{userKey, ws.RepoURL, gitRoot, ws.RepoURL, userKey, ws.RepoURL, gitRoot}
+		args := []interface{}{userKey, ws.RepoURL, gitDir, ws.RepoURL, userKey, ws.RepoURL, gitDir}
 
 		if filter.UnreadOnly {
 			query += " AND r.repo_url IS NULL"
@@ -187,7 +183,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 	return notifications, nil
 }
 
-// getFollowNotifications retrieves notifications for new followers.
+// getFollowNotifications retrieves notifications for new followers, with the branch of the follower in the list of the same ID of the common git directory.
 func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notification, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]Notification, error) {
 		query := `
@@ -195,7 +191,7 @@ func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificatio
 			       COALESCE((SELECT author_name FROM core_commits WHERE repo_url = f.repo_url ORDER BY timestamp DESC LIMIT 1), ''),
 			       COALESCE((SELECT author_email FROM core_commits WHERE repo_url = f.repo_url ORDER BY timestamp DESC LIMIT 1), ''),
 			       CASE WHEN r.repo_url IS NOT NULL THEN 1 ELSE 0 END as is_read,
-			       COALESCE((SELECT branch FROM core_list_repositories WHERE list_id = f.list_id AND repo_url = f.repo_url LIMIT 1), 'main')
+			       COALESCE((SELECT branch FROM core_list_repositories WHERE git_dir = ? AND list_id = f.list_id AND repo_url = f.repo_url LIMIT 1), 'main')
 			FROM social_followers f
 			` + cache.ReadStateJoin("r", "f.repo_url", "'follow'") + `
 			WHERE f.workspace_url = ?
@@ -205,7 +201,7 @@ func getFollowNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]Notificatio
 		}
 		query += " ORDER BY f.detected_at DESC"
 
-		rows, err := db.Query(query, ws.RepoURL)
+		rows, err := db.Query(query, ws.CommonDir, ws.RepoURL)
 		if err != nil {
 			return nil, err
 		}

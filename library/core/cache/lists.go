@@ -3,11 +3,14 @@ package cache
 
 import (
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
+
+// WorkspaceListRepositories is the one SQL subquery of the repositories of the lists of a workspace; its one parameter is the common git directory.
+const WorkspaceListRepositories = `SELECT lr.repo_url FROM core_list_repositories lr
+	JOIN core_lists l ON l.git_dir = lr.git_dir AND l.id = lr.list_id WHERE lr.git_dir = ?`
 
 type CachedList struct {
 	ID           string
@@ -16,7 +19,7 @@ type CachedList struct {
 	Version      string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
-	Workdir      string
+	GitDir       string // the common git directory of the workspace of the list
 	Repositories []ListRepository
 }
 
@@ -27,7 +30,7 @@ type ListRepository struct {
 	AddedAt time.Time
 }
 
-// InsertList stores a list with all its repositories.
+// InsertList stores a list of the common git directory in its GitDir with all its repositories.
 func InsertList(list CachedList) error {
 	db := dbPtr.Load()
 	if db == nil {
@@ -40,29 +43,30 @@ func InsertList(list CachedList) error {
 	defer func() { _ = tx.Rollback() }()
 
 	_, err = tx.Exec(`
-		INSERT OR REPLACE INTO core_lists (id, name, source, version, created_at, updated_at, workdir)
+		INSERT OR REPLACE INTO core_lists (git_dir, id, name, source, version, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		list.GitDir,
 		list.ID,
 		list.Name,
 		list.Source,
 		list.Version,
 		list.CreatedAt.Format(time.RFC3339),
 		list.UpdatedAt.Format(time.RFC3339),
-		list.Workdir,
 	)
 	if err != nil {
 		return err
 	}
 
-	_, err = tx.Exec("DELETE FROM core_list_repositories WHERE list_id = ?", list.ID)
+	_, err = tx.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id = ?", list.GitDir, list.ID)
 	if err != nil {
 		return err
 	}
 
 	for _, repo := range list.Repositories {
 		_, err = tx.Exec(`
-			INSERT OR REPLACE INTO core_list_repositories (list_id, repo_url, branch, added_at)
-			VALUES (?, ?, ?, ?)`,
+			INSERT OR REPLACE INTO core_list_repositories (git_dir, list_id, repo_url, branch, added_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			list.GitDir,
 			list.ID,
 			repo.RepoURL,
 			repo.Branch,
@@ -76,28 +80,19 @@ func InsertList(list CachedList) error {
 	return tx.Commit()
 }
 
-// GetLists returns all lists for a workdir with their repositories.
-func GetLists(workdir string) ([]CachedList, error) {
+// GetLists returns the lists of a common git directory with their repositories.
+func GetLists(gitDir string) ([]CachedList, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
 	}
-	query := `SELECT id, name, source, version, created_at, updated_at, workdir FROM core_lists`
-	var args []interface{}
-	if workdir != "" {
-		query += " WHERE workdir = ?"
-		args = append(args, workdir)
-	}
-	query += " ORDER BY name"
-
-	rows, err := db.Query(query, args...)
+	rows, err := db.Query(`SELECT id, name, source, version, created_at, updated_at, git_dir FROM core_lists WHERE git_dir = ? ORDER BY name`, gitDir)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	var lists []CachedList
-	var listIDs []string
 	listIndex := make(map[string]int)
 
 	for rows.Next() {
@@ -111,7 +106,7 @@ func GetLists(workdir string) ([]CachedList, error) {
 			&list.Version,
 			&createdAt,
 			&updatedAt,
-			&list.Workdir,
+			&list.GitDir,
 		)
 		if err != nil {
 			return nil, err
@@ -125,27 +120,17 @@ func GetLists(workdir string) ([]CachedList, error) {
 		}
 
 		listIndex[list.ID] = len(lists)
-		listIDs = append(listIDs, list.ID)
 		lists = append(lists, list)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 
-	if len(listIDs) == 0 {
+	if len(lists) == 0 {
 		return lists, nil
 	}
 
-	placeholders := strings.Repeat("?,", len(listIDs))
-	placeholders = placeholders[:len(placeholders)-1]
-	repoQuery := `SELECT list_id, repo_url, branch, added_at FROM core_list_repositories WHERE list_id IN (` + placeholders + `)`
-
-	repoArgs := make([]interface{}, len(listIDs))
-	for i, id := range listIDs {
-		repoArgs[i] = id
-	}
-
-	repoRows, err := db.Query(repoQuery, repoArgs...)
+	repoRows, err := db.Query(`SELECT list_id, repo_url, branch, added_at FROM core_list_repositories WHERE git_dir = ?`, gitDir)
 	if err != nil {
 		return nil, err
 	}
@@ -168,56 +153,49 @@ func GetLists(workdir string) ([]CachedList, error) {
 	return lists, repoRows.Err()
 }
 
-// AddRepositoryToList adds a repository to a list.
-func AddRepositoryToList(listID string, repoURL protocol.RepoID, branch string) error {
+// AddRepositoryToList adds a repository to a list of a common git directory.
+func AddRepositoryToList(gitDir, listID string, repoURL protocol.RepoID, branch string) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen
 	}
 	_, err := db.Exec(`
-		INSERT OR REPLACE INTO core_list_repositories (list_id, repo_url, branch, added_at)
-		VALUES (?, ?, ?, ?)`,
-		listID, repoURL, branch, time.Now().Format(time.RFC3339))
+		INSERT OR REPLACE INTO core_list_repositories (git_dir, list_id, repo_url, branch, added_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		gitDir, listID, repoURL, branch, time.Now().Format(time.RFC3339))
 	if err != nil {
 		return err
 	}
 
-	_, err = db.Exec("UPDATE core_lists SET updated_at = ? WHERE id = ?",
-		time.Now().Format(time.RFC3339), listID)
+	_, err = db.Exec("UPDATE core_lists SET updated_at = ? WHERE git_dir = ? AND id = ?",
+		time.Now().Format(time.RFC3339), gitDir, listID)
 	return err
 }
 
-// RemoveRepositoryFromList removes a repository from a list.
-func RemoveRepositoryFromList(listID string, repoURL protocol.RepoID) error {
+// RemoveRepositoryFromList removes a repository from a list of a common git directory.
+func RemoveRepositoryFromList(gitDir, listID string, repoURL protocol.RepoID) error {
 	db := dbPtr.Load()
 	if db == nil {
 		return ErrNotOpen
 	}
-	_, err := db.Exec("DELETE FROM core_list_repositories WHERE list_id = ? AND repo_url = ?",
-		listID, repoURL)
+	_, err := db.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id = ? AND repo_url = ?",
+		gitDir, listID, repoURL)
 	if err != nil {
 		return err
 	}
 
-	_, err = db.Exec("UPDATE core_lists SET updated_at = ? WHERE id = ?",
-		time.Now().Format(time.RFC3339), listID)
+	_, err = db.Exec("UPDATE core_lists SET updated_at = ? WHERE git_dir = ? AND id = ?",
+		time.Now().Format(time.RFC3339), gitDir, listID)
 	return err
 }
 
-// GetListIDs returns all list IDs for a workdir.
-func GetListIDs(workdir string) ([]string, error) {
+// GetListIDs returns the list IDs of a common git directory.
+func GetListIDs(gitDir string) ([]string, error) {
 	db := dbPtr.Load()
 	if db == nil {
 		return nil, ErrNotOpen
 	}
-	query := "SELECT id FROM core_lists"
-	var args []interface{}
-	if workdir != "" {
-		query += " WHERE workdir = ?"
-		args = append(args, workdir)
-	}
-
-	rows, err := db.Query(query, args...)
+	rows, err := db.Query("SELECT id FROM core_lists WHERE git_dir = ?", gitDir)
 	if err != nil {
 		return nil, err
 	}
