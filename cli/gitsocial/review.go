@@ -559,7 +559,9 @@ func newReviewPRMergeCmd() *cobra.Command {
 When the head branch moved after the last pr update, the merge fails with
 HEAD_MOVED: run gitsocial review pr update <pr-ref>, then merge again.
 When the head branch on the remote is behind the recorded head-tip, push
-or fetch the branch, then merge again: pr update records the older tip.`,
+or fetch the branch, then merge again: pr update records the older tip.
+With require-review on, an approval of an older version of the code fails
+with REVIEW_STALE: each reviewer that the error names approves again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {

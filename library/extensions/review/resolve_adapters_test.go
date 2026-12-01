@@ -15,7 +15,13 @@ import (
 // insertKeyFeedback caches one feedback of repoURL whose pull-request reference names prRepo and prHash.
 func insertKeyFeedback(t *testing.T, repoURL, prRepo, prHash, hash, email, state string) {
 	t.Helper()
-	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, AuthorName: "R", AuthorEmail: email, Message: "review", Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)}}); err != nil {
+	insertFeedbackAt(t, repoURL, prRepo, prHash, hash, email, state, time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC))
+}
+
+// insertFeedbackAt caches one feedback as insertKeyFeedback does, with the author time at.
+func insertFeedbackAt(t *testing.T, repoURL, prRepo, prHash, hash, email, state string, at time.Time) {
+	t.Helper()
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: reviewTestBranch, AuthorName: "R", AuthorEmail: email, Message: "review", Timestamp: at}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: hash, Branch: reviewTestBranch, Type: "feedback",

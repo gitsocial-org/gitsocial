@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -231,46 +232,78 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	}
 
 	currentVersion := len(versions) - 1
-	latestHeadTip := versions[currentVersion].HeadTip
-
 	var reviews []VersionAwareReview
 	verdict := func(f Feedback) resolve.Verdict {
 		return feedbackVerdict(ws, f, pr.Repository)
 	}
 	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, verdict) {
-		// Find which version was current when feedback was given
-		reviewedVersion := 0
-		for i, v := range versions {
-			if !v.Timestamp.After(info.Timestamp) {
-				reviewedVersion = i
-			}
-		}
-		rv := versions[reviewedVersion]
-		headChanged := rv.HeadTip != latestHeadTip
-		codeChanged := headChanged
-		if headChanged && rv.BaseTip != "" && rv.HeadTip != "" && versions[currentVersion].BaseTip != "" && latestHeadTip != "" {
-			if equal, err := git.PatchesEqual(ws.Dir, rv.BaseTip, rv.HeadTip, versions[currentVersion].BaseTip, latestHeadTip); err == nil {
-				codeChanged = !equal
-			} else {
-				// Without the patch comparison a rebase reads as a code change, the safe direction.
-				log.Debug("PatchesEqual failed; treating head move as code change",
-					"reviewedHead", rv.HeadTip, "latestHead", latestHeadTip, "error", err)
-			}
-		}
-		stale := codeChanged && reviewedVersion < currentVersion
+		reviewedVersion, headChanged, codeChanged := reviewedVersionOf(ws, versions, info.Timestamp)
 		reviews = append(reviews, VersionAwareReview{
 			ReviewerName:    info.Author.Name,
 			ReviewerEmail:   info.Author.Email,
 			State:           info.ReviewState,
 			ReviewedAt:      info.Timestamp,
 			ReviewedVersion: reviewedVersion,
-			ReviewedLabel:   rv.Label,
+			ReviewedLabel:   versions[reviewedVersion].Label,
 			CurrentVersion:  currentVersion,
 			CurrentLabel:    versions[currentVersion].Label,
 			HeadChanged:     headChanged,
 			CodeChanged:     codeChanged,
-			Stale:           stale,
+			Stale:           codeChanged && reviewedVersion < currentVersion,
 		})
 	}
 	return result.Ok(reviews)
+}
+
+// reviewedVersionOf returns the last version whose time is not after the time of a review, the first version when none is, and whether the head-tip and the patches changed from it to the latest version.
+func reviewedVersionOf(ws gitmsg.Workspace, versions []PRVersion, at time.Time) (int, bool, bool) {
+	reviewed := 0
+	for i, v := range versions {
+		if !v.Timestamp.After(at) {
+			reviewed = i
+		}
+	}
+	rv, latest := versions[reviewed], versions[len(versions)-1]
+	headChanged := rv.HeadTip != latest.HeadTip
+	codeChanged := headChanged
+	if headChanged && rv.BaseTip != "" && rv.HeadTip != "" && latest.BaseTip != "" && latest.HeadTip != "" {
+		if equal, err := git.PatchesEqual(ws.Dir, rv.BaseTip, rv.HeadTip, latest.BaseTip, latest.HeadTip); err == nil {
+			codeChanged = !equal
+		} else {
+			// Without the patch comparison a rebase reads as a code change, the safe direction.
+			log.Debug("PatchesEqual failed; treating head move as code change",
+				"reviewedHead", rv.HeadTip, "latestHead", latest.HeadTip, "error", err)
+		}
+	}
+	return reviewed, headChanged, codeChanged
+}
+
+// staleApprovers returns, sorted, the email of each latest approval of an older version that the merge gate needs again: each of a declared reviewer, and each one when no approval is of the present version; a review is stale as GetVersionAwareReviews decides it.
+func staleApprovers(ws gitmsg.Workspace, feedback []Feedback, prRepo protocol.RepoID, reviewers []string, versions []PRVersion) []string {
+	declared := map[string]bool{}
+	for _, email := range reviewers {
+		declared[resolve.PersonKey(email)] = true
+	}
+	var needed, others []string
+	fresh := false
+	verdict := func(f Feedback) resolve.Verdict { return feedbackVerdict(ws, f, prRepo) }
+	for key, f := range resolve.LatestVerdicts(feedback, verdict) {
+		if f.ReviewState != ReviewStateApproved {
+			continue
+		}
+		reviewed, _, codeChanged := reviewedVersionOf(ws, versions, f.Timestamp)
+		switch {
+		case !codeChanged || reviewed == len(versions)-1:
+			fresh = true
+		case declared[key]:
+			needed = append(needed, f.Author.Email)
+		default:
+			others = append(others, f.Author.Email)
+		}
+	}
+	if !fresh {
+		needed = append(needed, others...)
+	}
+	slices.Sort(needed)
+	return needed
 }

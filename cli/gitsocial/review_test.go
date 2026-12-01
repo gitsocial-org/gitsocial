@@ -3,6 +3,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -85,6 +87,37 @@ func TestMergePR_requireReviewFromConfigSet(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "require-review is on") {
 		t.Errorf("pr merge stderr = %q, want the require-review refusal", stderr)
+	}
+}
+
+// TestPRMerge_staleApprovalText checks the text of the refusal of an approval of an older head-tip, on stderr, and only in the JSON error on stdout with --json.
+func TestPRMerge_staleApprovalText(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "config", "set", "require-review", "true")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:00Z")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Needs a review", "--base", "main", "--head", "feature-merge")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:01Z")
+	mustRunCLI(t, dir, cacheDir, "review", "feedback", "approve", prID, "-m", "LGTM")
+	t.Setenv("GIT_AUTHOR_DATE", "2025-10-21T12:00:02Z")
+	runGit(t, dir, "checkout", "feature-merge")
+	if err := os.WriteFile(filepath.Join(dir, "more.txt"), []byte("more work\n"), 0o600); err != nil {
+		t.Fatalf("write more.txt: %v", err)
+	}
+	runGit(t, dir, "add", "more.txt")
+	runGit(t, dir, "commit", "-m", "more work")
+	runGit(t, dir, "checkout", "main")
+	runGit(t, dir, "update-ref", "refs/remotes/origin/feature-merge", gitOutput(t, dir, "rev-parse", "feature-merge"))
+	mustRunCLI(t, dir, cacheDir, "review", "pr", "update", prID)
+	const want = "the approval of cli-test@test.com is of an older version of the code: each must approve again"
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "merge", prID)
+	if code != ExitError || !strings.Contains(stderr, "error: cannot merge: "+want) || strings.Contains(stdout, want) {
+		t.Errorf("pr merge with a stale approval: exit %d\nstdout %q\nstderr %q\nwant the refusal on stderr", code, stdout, stderr)
+	}
+	stdout, stderr, code = runInProcess(t, dir, cacheDir, "--json", "review", "pr", "merge", prID)
+	if code != ExitError || !strings.Contains(stdout, `"error"`) || !strings.Contains(stdout, want) || strings.Contains(stderr, want) {
+		t.Errorf("pr merge --json with a stale approval: exit %d\nstdout %q\nstderr %q\nwant the refusal in the JSON error alone", code, stdout, stderr)
 	}
 }
 

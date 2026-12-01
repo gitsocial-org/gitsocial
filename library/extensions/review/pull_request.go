@@ -454,6 +454,15 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 			return result.Err[PullRequest]("REVIEW_REQUIRED",
 				"cannot merge: require-review is on and the pull request is not approved")
 		}
+		versions := GetPRVersions(ws, prRef)
+		if !versions.Success {
+			return result.ErrFrom[PullRequest](versions.Error)
+		}
+		// An approval counts only for the version that it reviewed; a stale change request keeps its block above.
+		if stale := staleApprovers(ws, feedback.Data, repoURL, pr.Reviewers, versions.Data); len(stale) > 0 {
+			return result.Err[PullRequest]("REVIEW_STALE",
+				fmt.Sprintf("cannot merge: the approval of %s is of an older version of the code: each must approve again", strings.Join(stale, ", ")))
+		}
 	}
 
 	// Enforce merge ordering: all depends-on targets must be merged first
