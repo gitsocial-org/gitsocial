@@ -124,7 +124,7 @@ func GetIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 type UpdateIssueOptions struct {
 	State     *State
 	Assignees *[]string
-	Due       *time.Time
+	Due       *time.Time // a zero time clears the due date
 	Milestone *string
 	Sprint    *string
 	Parent    *string
@@ -224,7 +224,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		createOpts.Assignees = *opts.Assignees
 	}
 	if opts.Due != nil {
-		createOpts.Due = opts.Due
+		createOpts.Due = nonZero(opts.Due)
 	}
 	if opts.Milestone != nil {
 		createOpts.Milestone = *opts.Milestone

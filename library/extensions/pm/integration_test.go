@@ -83,6 +83,30 @@ func TestUpdateIssue_clearsLabels(t *testing.T) {
 	}
 }
 
+// TestUpdate_zeroDueClears checks that an issue edit and a milestone edit with a zero due time write no due date.
+func TestUpdate_zeroDueClears(t *testing.T) {
+	t.Parallel()
+	workdir := cloneFixture(t)
+	due := time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
+	issue := CreateIssue(gitmsg.ReadWorkspace(workdir), "Clear due", "", CreateIssueOptions{Due: &due})
+	milestone := CreateMilestone(gitmsg.ReadWorkspace(workdir), "Clear due", "", CreateMilestoneOptions{Due: &due})
+	if !issue.Success || !milestone.Success {
+		t.Fatalf("create: %+v %+v", issue.Error, milestone.Error)
+	}
+	if res := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, UpdateIssueOptions{Due: &time.Time{}}); !res.Success {
+		t.Fatalf("UpdateIssue: %s", res.Error.Message)
+	}
+	if res := UpdateMilestone(gitmsg.ReadWorkspace(workdir), milestone.Data.ID, UpdateMilestoneOptions{Due: &time.Time{}}); !res.Success {
+		t.Fatalf("UpdateMilestone: %s", res.Error.Message)
+	}
+	if got := GetIssue(gitmsg.Workspace{}, issue.Data.ID); got.Data.Due != nil {
+		t.Errorf("issue due = %v, want none", got.Data.Due)
+	}
+	if got := GetMilestone(gitmsg.Workspace{}, milestone.Data.ID); got.Data.Due != nil {
+		t.Errorf("milestone due = %v, want none", got.Data.Due)
+	}
+}
+
 func TestIssueCRUD(t *testing.T) {
 	t.Parallel()
 

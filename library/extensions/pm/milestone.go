@@ -78,7 +78,7 @@ func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 
 type UpdateMilestoneOptions struct {
 	State  *State
-	Due    *time.Time
+	Due    *time.Time // a zero time clears the due date
 	Title  *string
 	Body   *string
 	Labels *[]string
@@ -109,7 +109,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		state = *opts.State
 	}
 	if opts.Due != nil {
-		due = opts.Due
+		due = nonZero(opts.Due)
 	}
 	if opts.Title != nil {
 		title = *opts.Title
@@ -210,6 +210,14 @@ func GetMilestoneIssues(milestoneID string, states []string) Result[[]Issue] {
 		return result.Err[[]Issue]("QUERY_FAILED", err.Error())
 	}
 	return result.Ok(issues)
+}
+
+// nonZero returns a time, nil for a zero time.
+func nonZero(t *time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return t
 }
 
 // buildMilestoneContent formats a milestone message from its fields.
