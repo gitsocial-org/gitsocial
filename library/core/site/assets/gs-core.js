@@ -4086,7 +4086,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const TYPE_GLYPH = { post: "•", comment: "↩", repost: "↻", quote: "↻", milestone: "◇", sprint: "◷", "pull-request": "△", feedback: "↩", release: "⏏", memo: "☞", commit: "•" };
 
   // STATE_GLYPH gives a merged pull request and a done milestone their filled shape, and a sprint one shape per state: the quadrant turns as the sprint runs. Mirrors sitePageGlyph in site_pages_html.go.
-  const STATE_GLYPH = { "pull-request": { merged: "▲" }, milestone: { closed: "◆", canceled: "◆" }, sprint: { active: "◶", completed: "◵", canceled: "⊘" } };
+  const STATE_GLYPH = { "pull-request": { merged: "▲", closed: "▽" }, milestone: { closed: "◆", canceled: "◆" }, sprint: { active: "◶", completed: "◵", canceled: "⊘" } };
 
   // typeGlyph returns an item's leading type glyph, or "" when the type is unknown; an issue, a milestone and a sprint vary by state.
   function typeGlyph(item, ext) {

@@ -16,8 +16,11 @@ func TypeGlyph(itemType, state string) string {
 		}
 		return "☐"
 	case "pull-request":
-		if state == "merged" {
+		switch state {
+		case "merged":
 			return "▲"
+		case "closed":
+			return "▽"
 		}
 		return "△"
 	case "milestone":

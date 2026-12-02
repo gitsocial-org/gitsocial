@@ -870,7 +870,7 @@
     {"type": "issue", "state": "canceled", "glyph": "☒"},
     {"type": "issue", "state": "cancelled", "glyph": "☒"},
     {"type": "pull-request", "state": "open", "glyph": "△"},
-    {"type": "pull-request", "state": "closed", "glyph": "△"},
+    {"type": "pull-request", "state": "closed", "glyph": "▽"},
     {"type": "pull-request", "state": "merged", "glyph": "▲"},
     {"type": "milestone", "state": "open", "glyph": "◇"},
     {"type": "milestone", "state": "closed", "glyph": "◆"},

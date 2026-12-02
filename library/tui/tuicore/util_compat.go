@@ -15,6 +15,7 @@ var ambiguousFallbacks = map[rune]string{
 	'※': "*", // REFERENCE MARK (config/core)
 	'△': "^", // WHITE UP-POINTING TRIANGLE (pull requests)
 	'▲': "^", // BLACK UP-POINTING TRIANGLE (merged pull requests)
+	'▽': "v", // WHITE DOWN-POINTING TRIANGLE (closed pull requests)
 	'◇': "~", // WHITE DIAMOND (milestones)
 	'◆': "~", // BLACK DIAMOND (closed milestones)
 	'•': "*", // BULLET (posts)

@@ -13,7 +13,7 @@ func TestTypeGlyph_matchesSiteTable(t *testing.T) {
 		{"issue", "canceled", "☒"},
 		{"pull-request", "", "△"},
 		{"pull-request", "open", "△"},
-		{"pull-request", "closed", "△"},
+		{"pull-request", "closed", "▽"},
 		{"pull-request", "merged", "▲"},
 		{"milestone", "", "◇"},
 		{"milestone", "open", "◇"},
