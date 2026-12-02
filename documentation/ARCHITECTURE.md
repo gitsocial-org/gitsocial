@@ -375,6 +375,24 @@ A read rule is a pure function in `core/resolve`, and `gs-resolve.js` has the sa
 
 Edit resolution applies only to same-repository edits (GITMSG.md §1.5), so a cross-repository edit is a proposal that has no effect until the owner accepts it. `proposals.Accept` writes an accepting edit: a same-repository edit of the owner that carries `accepts=<proposal>`. The accepting edit has priority in resolution, and its processing writes the `core_edit_acceptances` row. `proposals.Decline` publishes a marker at `refs/gitmsg/core/declines/*`. Both clear the marker of the proposer, and accept has priority over decline.
 
+The accepting edit is a merge of three versions: the baseline, the proposal and the current version. The baseline is the latest version of the owner with an author time before that of the proposal, else the first version; an accepting edit of an older proposal is a version of the owner. The accept applies each field that the proposal changed against the baseline, a cleared field included, and keeps each other field of the current version. A reference, or an element of a list of references, with the text of the baseline is no change; each other field compares by what it names: a reference by `resolve.RefKey` in the repository of its message, a `base` or `head` by `resolve.BranchTarget`, a list as a set and an assignee or a reviewer by `resolve.PersonKey`. When the owner changed the same field in another way after the baseline, the accept refuses with `CONFLICT` and names the field; the history view of the TUI shows that message. When both made the same change, the accepting edit changes no field and records the acceptance. A field that the accept must write and cannot apply gives `UNSUPPORTED_FIELD` with its name: the `state`, `draft`, `merge-base` and `merge-head` of a pull request, a retraction, a field that the extension does not define, a date that does not parse, and an empty `start` or `end` of a sprint. A refusal writes nothing.
+
+| Rule | Test |
+|---|---|
+| The baseline of an accept is the latest version of the owner with an author time before that of the proposal, else the first version | `TestAccept_baselineAtTheTimeOfTheProposal` |
+| An edit of the owner after the proposal stays in each field that the proposal did not change | `TestAccept_keepsALaterEditOfTheOwner` |
+| A reference or an element of a list of references with the text of the baseline is no change, so an inherited relative `closes`, `depends-on`, `base` or `head` keeps the repository of the owner; each other field of the item stays after an accept of one field | `TestAccept_inheritedReferences`, `TestAccept_eachField` |
+| A field that the current version has with the proposed value is no refusal | `TestAccept_writesOnlyWhatIsLeft` |
+| When the owner and the proposal changed one field in two ways after the baseline, the accept refuses with `CONFLICT`, names the field and writes nothing; the same change is no conflict | `TestAccept_conflictOnOneField` |
+| The accept applies each field of an issue, a milestone, a sprint, a release and a pull request, a cleared field included; a field that it cannot apply gives `UNSUPPORTED_FIELD` with its name and no write | `TestAccept_eachField`, `TestAccept_clearedField` |
+
+Known limits of the accept:
+
+- A version of the owner in the same second as the proposal is not in the baseline, so when the proposer saw it and the owner changed that field again later, the accept refuses with `CONFLICT`.
+- The baseline is found by the author time, so a proposer who did not fetch the latest edit of the owner puts back the older value of each field that this edit changed, with no `CONFLICT`.
+- A relative reference that the proposal adds or changes names the repository of the fork, and the accept writes it with no check that the item exists.
+- A sprint proposal of another implementation with no `state` field sets the sprint to open, because a field that an edit does not carry has no value.
+
 A change to an item of a registered fork adopts the item and does not make a proposal (GITMSG.md §1.5). The first change writes a copy on the branch of this repository, and the copy carries `adopts=<original>` and a `GitMsg-Ref:` reference section with the author of the original. Each later change edits the copy.
 
 ### Resolved views

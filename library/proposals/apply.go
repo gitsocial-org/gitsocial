@@ -1,18 +1,11 @@
-// apply.go - Proposal-apply engine (Phase 2 of the acceptance model). Turns a
-// cross-repo proposal (an edit whose canonical this workspace owns) into the
-// owner's authoritative same-repo edit by re-issuing the proposal's field deltas
-// through the extension's existing Update*/Edit* path. The mirror is same-repo,
-// so it wins resolution under the gating; the owner's concurrent edits survive
-// because only the proposal's deltas are applied (S3).
-//
-// social and memo cannot have cross-repo proposals (their edit APIs reject
-// cross-repo writes), so accept covers pm, release, and review content edits.
-// PR lifecycle (close/merge/draft) is handled by the base-owner re-home model,
-// not accept.
+// apply.go - The accept of a cross-repository proposal: the same-repository edit of the owner that applies the changes of the proposal through the writer of the extension
 package proposals
 
 import (
 	"fmt"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -38,17 +31,12 @@ type Outcome struct {
 	MirrorBranch  string
 }
 
-// applyProposal authors a same-repo mirror edit for a cross-repo proposal whose
-// canonical this workspace owns. proposalRef must be a fully-qualified commit ref
-// to the proposing edit.
+// applyProposal writes the same-repository edit of the owner that accepts a proposal of a canonical of this workspace, or writes nothing and returns an error; proposalRef names the proposing edit.
 func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	edit, ok := proposalKey(proposalRef)
 	if !ok {
 		return result.Err[Outcome]("INVALID_REF", "proposal ref must be a fully-qualified commit ref")
 	}
-
-	// 1. Resolve canonical + authorize: the proposal must be a cross-repo edit
-	// whose canonical this workspace owns.
 	ver, err := cache.GetCanonical(edit)
 	if err != nil {
 		return result.Err[Outcome]("LOOKUP_FAILED", err.Error())
@@ -62,14 +50,10 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver.CanonicalRepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
-
-	// 2. Refuse if the canonical has been retracted (S5).
 	canonical := protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}
 	if lv, lerr := cache.GetLatestVersion(canonical); lerr == nil && lv.IsRetracted {
 		return result.Err[Outcome]("CANONICAL_RETRACTED", "the item has been retracted")
 	}
-
-	// 3. Read the proposal and its parent (the version it edited) to derive deltas.
 	proposalCommit, err := cache.GetCommit(edit)
 	if err != nil {
 		return result.Err[Outcome]("LOOKUP_FAILED", "proposal: "+err.Error())
@@ -78,14 +62,33 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if pMsg == nil {
 		return result.Err[Outcome]("PARSE_FAILED", "proposal message is not a GitMsg")
 	}
-	parMsg := parentMessage(pMsg, ver)
+	first, baseline, current, err := ownerVersions(canonical, proposalCommit.Timestamp)
+	if err != nil {
+		return result.Err[Outcome]("LOOKUP_FAILED", "versions: "+err.Error())
+	}
+	ext := first.Header.Ext
+	typ := resolve.ItemType(ext, first.Header.Fields["type"])
+	applicable := applicableFields(ext, typ)
+	switch {
+	case ext != "pm" && ext != "release" && ext != "review":
+		return result.Err[Outcome]("UNSUPPORTED_EXT", fmt.Sprintf("accept not supported for %q", ext))
+	case applicable == nil:
+		return result.Err[Outcome]("UNSUPPORTED_TYPE", fmt.Sprintf("accept not supported for %s type %q", ext, typ))
+	}
+	base := versionFields(baseline)
+	changed, apply, conflicts := mergeFields(inheritedReferences(versionFields(pMsg), base, canonical.RepoURL), base, versionFields(current), edit.RepoURL, canonical.RepoURL)
+	if len(changed) == 0 {
+		return noDelta()
+	}
+	// A field is refused only when the accept would have to write it.
+	if unsupported := slices.DeleteFunc(slices.Sorted(maps.Keys(apply)), func(name string) bool { return slices.Contains(applicable, name) }); len(unsupported) > 0 {
+		return result.Err[Outcome]("UNSUPPORTED_FIELD", fmt.Sprintf("the accept cannot apply %s: decline the proposal", fieldNames(unsupported)))
+	}
+	if len(conflicts) > 0 {
+		return result.Err[Outcome]("CONFLICT", fmt.Sprintf("the owner changed %s after the proposal: edit the item or decline the proposal", fieldNames(conflicts)))
+	}
 	canonicalRef := protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch)
-
-	// Provenance snapshot: a GitMsg-Ref naming the proposal, preserving the
-	// proposer's identity, fields, and content so the record survives fork deletion
-	// (GITMSG.md §1.5). It keeps the proposal's real type; the "this is an
-	// acceptance" relationship is carried by the mirror's accepts= header, set by
-	// each extension's Update*/Edit* from this ref.
+	// The attribution keeps the identity, the fields and the content of the proposal after the fork is deleted (GITMSG.md 1.5).
 	snapshotFields := map[string]string{}
 	for k, v := range pMsg.Header.Fields {
 		if k == "edits" || k == "accepts" || v == "" {
@@ -103,22 +106,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 		Fields:   snapshotFields,
 		Metadata: protocol.QuoteContent(pMsg.Content),
 	}
-
-	// 4. Dispatch on the canonical's extension. Field translation is per-extension;
-	// the commit/version/cache mechanics are reused from each Update*/Edit*.
-	var res Result[Outcome]
-	switch pMsg.Header.Ext {
-	case "pm":
-		res = applyPM(ws, canonicalRef, pMsg, parMsg, attribution)
-	case "release":
-		res = applyRelease(ws, canonicalRef, pMsg, parMsg, attribution)
-	case "review":
-		res = applyReview(ws, canonicalRef, pMsg, parMsg, attribution)
-	default:
-		return result.Err[Outcome]("UNSUPPORTED_EXT", fmt.Sprintf("accept not supported for %q", pMsg.Header.Ext))
-	}
-
-	// The mirror is now the canonical's latest same-repo edit; record its coords.
+	res := applyChanges(ws, canonicalRef, typ, apply, edit.RepoURL, attribution)
 	if res.Success {
 		if lv, lverr := cache.GetLatestVersion(canonical); lverr == nil && lv.HasEdits {
 			if mirror, ok, err := cache.LiveRow(lv.CommitKey); err == nil && ok {
@@ -127,6 +115,14 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 		}
 	}
 	return res
+}
+
+// fieldNames returns the names of fields for a message: "the field a" or "the fields a, b".
+func fieldNames(names []string) string {
+	if len(names) == 1 {
+		return "the field " + names[0]
+	}
+	return "the fields " + strings.Join(names, ", ")
 }
 
 // proposalKey returns the commit key of the edit that a proposal reference names through resolve.RefKey; ok is false for a reference with no repository and no branch text, which names no proposal.
@@ -138,172 +134,234 @@ func proposalKey(proposalRef string) (protocol.CommitKey, bool) {
 	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}, true
 }
 
-// parentMessage returns the message of the version the proposal edited (its
-// delta baseline), falling back to the canonical's current message.
-func parentMessage(pMsg *protocol.Message, ver *cache.Version) *protocol.Message {
-	if editsRef := pMsg.Header.Fields["edits"]; editsRef != "" {
-		p := protocol.ParseRef(editsRef)
-		if p.Value != "" {
-			repo := p.Repository
-			if repo == "" {
-				repo = ver.CanonicalRepoURL
-			}
-			if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: repo, Hash: p.Value}); err == nil {
-				if m := protocol.ParseMessage(c.Message); m != nil {
-					return m
-				}
-			}
-		}
+// applicableFields returns the fields of an item type that the accept can apply, with its subject and body.
+func applicableFields(ext, typ string) []string {
+	switch ext + "/" + typ {
+	case "pm/issue":
+		return []string{"subject", "body", "state", "assignees", "due", "milestone", "sprint", "parent", "root", "blocks", "blocked-by", "related", "labels"}
+	case "pm/milestone":
+		return []string{"subject", "body", "state", "due", "labels"}
+	case "pm/sprint":
+		return []string{"subject", "body", "state", "start", "end", "labels"}
+	case "release/release":
+		return []string{"subject", "body", "tag", "version", "prerelease", "artifacts", "artifact-url", "checksums", "signed-by", "sbom", "labels"}
+	case "review/pull-request":
+		return []string{"subject", "body", "base", "base-tip", "head", "head-tip", "depends-on", "closes", "reviewers", "labels"}
 	}
-	if c, err := cache.GetCommit(protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}); err == nil {
-		if m := protocol.ParseMessage(c.Message); m != nil {
-			return m
-		}
-	}
-	return &protocol.Message{Header: protocol.Header{Fields: map[string]string{}}}
+	return nil
 }
 
-// applyPM applies a pm proposal's deltas via the existing pm Update* path.
-func applyPM(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
-	pf, parf := pMsg.Header.Fields, parMsg.Header.Fields
-	content, contentOK := contentDelta(pMsg, parMsg)
-	switch pf["type"] {
-	case "issue", "":
-		opts := pm.UpdateIssueOptions{}
-		if v, ok := changedField(pf, parf, "state"); ok {
-			s := pm.State(v)
-			opts.State = &s
-		}
-		if v, ok := changedField(pf, parf, "assignees"); ok {
-			a := text.SplitCSV(v)
-			opts.Assignees = &a
-		}
-		if v, ok := changedField(pf, parf, "due"); ok {
-			if t, perr := time.Parse("2006-01-02", v); perr == nil {
-				opts.Due = &t
-			}
-		}
-		if v, ok := changedField(pf, parf, "labels"); ok {
-			l := pm.ParseLabels(v)
-			opts.Labels = &l
-		}
-		if contentOK {
-			subj, body := protocol.SplitSubjectBody(content)
-			opts.Subject, opts.Body = &subj, &body
-		}
-		if opts == (pm.UpdateIssueOptions{}) {
-			return noDelta()
+// applyChanges writes the edit of the owner with the changes of the proposal through the writer of the item type.
+func applyChanges(ws gitmsg.Workspace, canonicalRef, typ string, apply map[string]string, from protocol.RepoID, attribution *protocol.Ref) Result[Outcome] {
+	switch typ {
+	case "issue":
+		opts, err := issueOptions(apply, from)
+		if err != nil {
+			return result.ErrFrom[Outcome](err)
 		}
 		opts.Attribution = attribution
 		return outcome(pm.UpdateIssue(ws, canonicalRef, opts), "pm", canonicalRef)
 	case "milestone":
-		opts := pm.UpdateMilestoneOptions{}
-		if v, ok := changedField(pf, parf, "state"); ok {
-			s := pm.State(v)
-			opts.State = &s
-		}
-		if v, ok := changedField(pf, parf, "due"); ok {
-			if t, perr := time.Parse("2006-01-02", v); perr == nil {
-				opts.Due = &t
-			}
-		}
-		if v, ok := changedField(pf, parf, "labels"); ok {
-			l := text.SplitCSV(v)
-			opts.Labels = &l
-		}
-		if contentOK {
-			subj, body := protocol.SplitSubjectBody(content)
-			opts.Title, opts.Body = &subj, &body
-		}
-		if opts == (pm.UpdateMilestoneOptions{}) {
-			return noDelta()
+		opts, err := milestoneOptions(apply)
+		if err != nil {
+			return result.ErrFrom[Outcome](err)
 		}
 		opts.Attribution = attribution
 		return outcome(pm.UpdateMilestone(ws, canonicalRef, opts), "pm", canonicalRef)
 	case "sprint":
-		opts := pm.UpdateSprintOptions{}
-		if v, ok := changedField(pf, parf, "state"); ok {
-			s := pm.SprintState(v)
-			opts.State = &s
-		}
-		if v, ok := changedField(pf, parf, "start"); ok {
-			if t, perr := time.Parse("2006-01-02", v); perr == nil {
-				opts.Start = &t
-			}
-		}
-		if v, ok := changedField(pf, parf, "end"); ok {
-			if t, perr := time.Parse("2006-01-02", v); perr == nil {
-				opts.End = &t
-			}
-		}
-		if v, ok := changedField(pf, parf, "labels"); ok {
-			l := text.SplitCSV(v)
-			opts.Labels = &l
-		}
-		if contentOK {
-			subj, body := protocol.SplitSubjectBody(content)
-			opts.Title, opts.Body = &subj, &body
-		}
-		if opts == (pm.UpdateSprintOptions{}) {
-			return noDelta()
+		opts, err := sprintOptions(apply)
+		if err != nil {
+			return result.ErrFrom[Outcome](err)
 		}
 		opts.Attribution = attribution
 		return outcome(pm.UpdateSprint(ws, canonicalRef, opts), "pm", canonicalRef)
+	case "release":
+		opts := releaseOptions(apply)
+		opts.Attribution = attribution
+		return outcome(release.EditRelease(ws, canonicalRef, opts), "release", canonicalRef)
 	default:
-		return result.Err[Outcome]("UNSUPPORTED_TYPE", fmt.Sprintf("accept not supported for pm type %q", pf["type"]))
+		opts := prOptions(apply, from)
+		opts.Attribution = attribution
+		return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
 	}
 }
 
-// applyRelease applies a release proposal's deltas via release.EditRelease.
-func applyRelease(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
-	pf, parf := pMsg.Header.Fields, parMsg.Header.Fields
+// issueOptions returns the options of the issue writer for the changes of a proposal of repository from.
+func issueOptions(apply map[string]string, from protocol.RepoID) (pm.UpdateIssueOptions, *result.Error) {
+	opts := pm.UpdateIssueOptions{}
+	for name, v := range apply {
+		ref, refs := fullRef(v, from), fullRefs(v, from)
+		switch name {
+		case "subject":
+			opts.Subject = &v
+		case "body":
+			opts.Body = &v
+		case "state":
+			s := pm.State(resolve.ItemState(v))
+			opts.State = &s
+		case "assignees":
+			a := text.SplitCSV(v)
+			opts.Assignees = &a
+		case "due":
+			d, err := dateField(name, v, true)
+			if err != nil {
+				return opts, err
+			}
+			opts.Due = &d
+		case "milestone":
+			opts.Milestone = &ref
+		case "sprint":
+			opts.Sprint = &ref
+		case "parent":
+			opts.Parent = &ref
+		case "root":
+			opts.Root = &ref
+		case "blocks":
+			opts.Blocks = &refs
+		case "blocked-by":
+			opts.BlockedBy = &refs
+		case "related":
+			opts.Related = &refs
+		case "labels":
+			l := pm.ParseLabels(v)
+			opts.Labels = &l
+		}
+	}
+	return opts, nil
+}
+
+// milestoneOptions returns the options of the milestone writer for the changes of a proposal.
+func milestoneOptions(apply map[string]string) (pm.UpdateMilestoneOptions, *result.Error) {
+	opts := pm.UpdateMilestoneOptions{}
+	for name, v := range apply {
+		switch name {
+		case "subject":
+			opts.Title = &v
+		case "body":
+			opts.Body = &v
+		case "state":
+			s := pm.State(resolve.ItemState(v))
+			opts.State = &s
+		case "due":
+			d, err := dateField(name, v, true)
+			if err != nil {
+				return opts, err
+			}
+			opts.Due = &d
+		case "labels":
+			l := text.SplitCSV(v)
+			opts.Labels = &l
+		}
+	}
+	return opts, nil
+}
+
+// sprintOptions returns the options of the sprint writer for the changes of a proposal; a sprint must have its start and end.
+func sprintOptions(apply map[string]string) (pm.UpdateSprintOptions, *result.Error) {
+	opts := pm.UpdateSprintOptions{}
+	for name, v := range apply {
+		switch name {
+		case "subject":
+			opts.Title = &v
+		case "body":
+			opts.Body = &v
+		case "state":
+			s := pm.SprintState(resolve.ItemState(v))
+			opts.State = &s
+		case "start", "end":
+			d, err := dateField(name, v, false)
+			if err != nil {
+				return opts, err
+			}
+			if name == "start" {
+				opts.Start = &d
+			} else {
+				opts.End = &d
+			}
+		case "labels":
+			l := text.SplitCSV(v)
+			opts.Labels = &l
+		}
+	}
+	return opts, nil
+}
+
+// releaseOptions returns the options of the release writer for the changes of a proposal.
+func releaseOptions(apply map[string]string) release.EditReleaseOptions {
 	opts := release.EditReleaseOptions{}
-	if content, ok := contentDelta(pMsg, parMsg); ok {
-		subj, body := protocol.SplitSubjectBody(content)
-		opts.Subject, opts.Body = &subj, &body
+	for name, v := range apply {
+		switch name {
+		case "subject":
+			opts.Subject = &v
+		case "body":
+			opts.Body = &v
+		case "tag":
+			opts.Tag = &v
+		case "version":
+			opts.Version = &v
+		case "prerelease":
+			b := v == "true"
+			opts.Prerelease = &b
+		case "artifacts":
+			l := text.SplitCSV(v)
+			opts.Artifacts = &l
+		case "artifact-url":
+			opts.ArtifactURL = &v
+		case "checksums":
+			opts.Checksums = &v
+		case "signed-by":
+			opts.SignedBy = &v
+		case "sbom":
+			opts.SBOM = &v
+		case "labels":
+			l := text.SplitCSV(v)
+			opts.Labels = &l
+		}
 	}
-	if v, ok := changedField(pf, parf, "tag"); ok {
-		opts.Tag = &v
-	}
-	if v, ok := changedField(pf, parf, "version"); ok {
-		opts.Version = &v
-	}
-	if v, ok := changedField(pf, parf, "prerelease"); ok {
-		b := v == "true"
-		opts.Prerelease = &b
-	}
-	if v, ok := changedField(pf, parf, "labels"); ok {
-		l := text.SplitCSV(v)
-		opts.Labels = &l
-	}
-	if opts == (release.EditReleaseOptions{}) {
-		return noDelta()
-	}
-	opts.Attribution = attribution
-	return outcome(release.EditRelease(ws, canonicalRef, opts), "release", canonicalRef)
+	return opts
 }
 
-// applyReview applies a PR content/label proposal via review.UpdatePR. PR
-// lifecycle (state/draft) is base-owner re-home / author-only, never accepted.
-func applyReview(ws gitmsg.Workspace, canonicalRef string, pMsg, parMsg *protocol.Message, attribution *protocol.Ref) Result[Outcome] {
-	if pMsg.Header.Fields["type"] != "pull-request" {
-		return result.Err[Outcome]("UNSUPPORTED_TYPE", "accept only supports pull-request content edits")
-	}
-	pf, parf := pMsg.Header.Fields, parMsg.Header.Fields
+// prOptions returns the options of the pull request writer for the changes of a proposal of repository from.
+func prOptions(apply map[string]string, from protocol.RepoID) review.UpdatePROptions {
 	opts := review.UpdatePROptions{}
-	if content, ok := contentDelta(pMsg, parMsg); ok {
-		subj, body := protocol.SplitSubjectBody(content)
-		opts.Subject, opts.Body = &subj, &body
+	for name, v := range apply {
+		branch, refs, list := fullBranch(v, from), fullRefs(v, from), text.SplitCSV(v)
+		switch name {
+		case "subject":
+			opts.Subject = &v
+		case "body":
+			opts.Body = &v
+		case "base":
+			opts.Base = &branch
+		case "head":
+			opts.Head = &branch
+		case "base-tip":
+			opts.BaseTip = &v
+		case "head-tip":
+			opts.HeadTip = &v
+		case "depends-on":
+			opts.DependsOn = &refs
+		case "closes":
+			opts.Closes = &refs
+		case "reviewers":
+			opts.Reviewers = &list
+		case "labels":
+			opts.Labels = &list
+		}
 	}
-	if v, ok := changedField(pf, parf, "labels"); ok {
-		l := text.SplitCSV(v)
-		opts.Labels = &l
+	return opts
+}
+
+// dateField returns the date of a date field of a proposal, the zero time for an empty field when clearable is set, and an error that names the field for each other value.
+func dateField(name, value string, clearable bool) (time.Time, *result.Error) {
+	if value == "" && clearable {
+		return time.Time{}, nil
 	}
-	if opts == (review.UpdatePROptions{}) {
-		return result.Err[Outcome]("NO_DELTA", "no acceptable content or label change")
+	d, err := time.Parse(time.DateOnly, strings.TrimSpace(value))
+	if err != nil {
+		return time.Time{}, &result.Error{Code: "UNSUPPORTED_FIELD", Message: fmt.Sprintf("the accept cannot apply the field %s: %q is not a date", name, value)}
 	}
-	opts.Attribution = attribution
-	return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
+	return d, nil
 }
 
 // outcome converts an extension's typed Result into an Outcome.
@@ -317,23 +375,4 @@ func outcome[T any](res result.Result[T], ext, canonicalRef string) Result[Outco
 // noDelta returns the error a proposal with no acceptable change takes.
 func noDelta() Result[Outcome] {
 	return result.Err[Outcome]("NO_DELTA", "proposal makes no acceptable change")
-}
-
-// contentDelta returns the proposal's content when it differs from the parent's.
-func contentDelta(p, par *protocol.Message) (string, bool) {
-	if p.Content != par.Content {
-		return p.Content, true
-	}
-	return "", false
-}
-
-// changedField returns the proposal's value for key when it differs from the
-// parent's (i.e. the proposal changed it). Empty proposal values are treated as
-// "not set", never as a deletion.
-func changedField(proposal, parent map[string]string, key string) (string, bool) {
-	v := proposal[key]
-	if v == "" || v == parent[key] {
-		return "", false
-	}
-	return v, true
 }
