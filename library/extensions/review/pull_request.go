@@ -219,9 +219,10 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	}
 
 	pr := ReviewItemToPullRequest(*existing)
-	// A proposal is a message of the workspace, so an inherited relative branch names the repository of the item by URL.
+	// A proposal is a message of the workspace, so an inherited relative branch or commit names the repository of the item by URL.
 	if existing.RepoURL != repoURL {
 		pr.Base, pr.Head = qualifiedBranchRef(pr.Base, existing.RepoURL), qualifiedBranchRef(pr.Head, existing.RepoURL)
+		pr.DependsOn, pr.Closes = qualifiedCommitRefs(pr.DependsOn, existing.RepoURL), qualifiedCommitRefs(pr.Closes, existing.RepoURL)
 	}
 	createOpts := CreatePROptions{
 		Base:      pr.Base,
@@ -359,6 +360,18 @@ func qualifiedBranchRef(ref string, repoURL protocol.RepoID) string {
 		return ref
 	}
 	return protocol.CreateRef(protocol.RefTypeBranch, branch, repo, "")
+}
+
+// qualifiedCommitRefs renders each commit reference of a message of repoURL with the repository that resolve.RefKey reads, and keeps a text that names no commit.
+func qualifiedCommitRefs(refs []string, repoURL protocol.RepoID) []string {
+	out := make([]string, len(refs))
+	for i, ref := range refs {
+		out[i] = ref
+		if key, ok := resolve.RefKey(ref, repoURL); ok {
+			out[i] = protocol.CreateRef(protocol.RefTypeCommit, key.Hash, key.RepoURL, key.Branch)
+		}
+	}
+	return out
 }
 
 // homeForkPR copies a fork-authored pull request onto the workspace review branch and returns its ref.

@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
 // workspaceList returns the hashes of the pull requests that the workspace lists with its registered forks.
@@ -410,6 +411,38 @@ func TestUpdatePR_proposalQualifiesBranches(t *testing.T) {
 		}
 		if got, want := msg.Header.Fields["head"], forkURL+"#branch:feature"; got != want {
 			t.Errorf("%s: head = %q, want %q", c.name, got, want)
+		}
+	}
+}
+
+// TestUpdatePR_proposalQualifiesReferences writes the inherited depends-on and closes of a proposal with the URL of the repository of the item.
+func TestUpdatePR_proposalQualifiesReferences(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, _, forkURL := forkPRFixture(t)
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
+	other := CreatePR(gitmsg.ReadWorkspace(bob), "Other", "", CreatePROptions{Base: "main", Head: "other", AllowUnpublishedHead: true})
+	if !issue.Success || !other.Success {
+		t.Fatalf("create: %+v %+v", issue.Error, other.Error)
+	}
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix", "", CreatePROptions{Base: "main", Head: "feature", Closes: []string{issue.Data.ID}, DependsOn: []string{other.Data.ID}})
+	if !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	subject := "Fix, proposed"
+	if res := UpdatePR(gitmsg.ReadWorkspace(alice), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
+		t.Fatalf("UpdatePR: %s", res.Error.Message)
+	}
+	msg := protocol.ParseMessage(reviewTip(t, alice))
+	if msg == nil {
+		t.Fatal("the proposal has no header")
+	}
+	want := map[string]string{
+		"closes":     forkURL + "#commit:" + protocol.RefHash(issue.Data.ID) + "@gitmsg/pm",
+		"depends-on": forkURL + "#commit:" + protocol.RefHash(other.Data.ID) + "@gitmsg/review",
+	}
+	for field, value := range want {
+		if got := msg.Header.Fields[field]; got != value {
+			t.Errorf("%s = %q, want %q", field, got, value)
 		}
 	}
 }
