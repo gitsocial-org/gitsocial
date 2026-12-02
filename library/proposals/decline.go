@@ -40,7 +40,19 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 	_ = cache.RecordDecline(edit)
 	return result.Ok(Outcome{
-		Ext:          string(ver.CanonicalRepoURL),
+		Ext:          extensionOf(protocol.CommitKey{RepoURL: ver.CanonicalRepoURL, Hash: ver.CanonicalHash}),
 		CanonicalRef: protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch),
 	})
+}
+
+// extensionOf returns the extension of the cached message of a commit, "" when it has no GitMsg message.
+func extensionOf(key protocol.CommitKey) string {
+	c, err := cache.GetCommit(key)
+	if err != nil {
+		return ""
+	}
+	if msg := protocol.ParseMessage(c.Message); msg != nil {
+		return msg.Header.Ext
+	}
+	return ""
 }

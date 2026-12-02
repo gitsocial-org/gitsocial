@@ -110,3 +110,15 @@ func TestDecline_acceptDominates(t *testing.T) {
 		t.Error("accept-after-decline should leave the marker clear")
 	}
 }
+
+// TestDecline_extensionOfTheItem checks that the outcome of a decline names the extension of the item, not its repository.
+func TestDecline_extensionOfTheItem(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	_, proposalRef := openIssueProposal(t, bob, alice)
+	out := Decline(gitmsg.ReadWorkspace(bob), proposalRef)
+	if !out.Success || out.Data.Ext != "pm" {
+		t.Errorf("Decline = %+v, want success with the extension pm", out)
+	}
+}
