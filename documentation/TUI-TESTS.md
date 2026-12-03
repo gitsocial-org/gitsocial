@@ -73,7 +73,7 @@ func (h *Harness) BindingsForContext(ctx tuicore.Context) []tuicore.Binding
 
 Every `SendKey` and `Navigate` drains the commands it produces. Key names: `enter`, `esc`, `tab`, `shift+tab`, the arrows, `ctrl+c`, `ctrl+d`, `ctrl+u`, `space`, `backspace`, `home`, `end`, `pgup`, `pgdown`; every other string is sent as runes.
 
-Assertions: `stripANSI`, `rendered(h)`, `assertContains(t, output, substr)`, `assertRendersItem(t, h, loc, want...)`, `assertNotEmpty`, `assertMaxWidth(t, output, maxCols)`, `assertFitsTerminal(t, h)`, `assertFrameFits(t, frame, cols, lines)`.
+Assertions: `stripANSI`, `rendered(h)`, `assertContains(t, output, substr)`, `assertRendersItem(t, h, loc, want...)`, `assertNotEmpty`, `assertMaxWidth(t, output, maxCols)`, `assertFitsTerminal(t, h)`, `assertFrameFits(t, frame, cols, lines)`, and `navColumn(frame)` for the item rows of the navigation panel.
 
 Prefer `assertRendersItem`. It navigates, requires every named fragment of seeded content, and fails on an empty expectation. `assertNotEmpty` passes when a view shows only its frame (borders, title and footer), so use it only for a view with no seeded data.
 

@@ -107,6 +107,18 @@ func assertFitsTerminal(t *testing.T, h *Harness) {
 	assertMaxWidth(t, h.Rendered(), h.width)
 }
 
+// navColumn returns the item rows of the navigation panel of a frame, with no text of the content panel.
+func navColumn(frame string) string {
+	var rows []string
+	for _, line := range strings.Split(stripANSI(frame), "\n") {
+		if rest, ok := strings.CutPrefix(line, "│"); ok {
+			row, _, _ := strings.Cut(rest, "│")
+			rows = append(rows, row)
+		}
+	}
+	return strings.Join(rows, "\n")
+}
+
 // renderedAfterLoad samples the view, and if anything wanted is missing gives
 // the async load one more drain before sampling again. A view whose load
 // overran the harness command budget renders its loading frame, so a single

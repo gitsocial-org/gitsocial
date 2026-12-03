@@ -1012,8 +1012,19 @@ func TestFlows(t *testing.T) {
 		}
 		out := nh.Rendered()
 		assertFrameFits(t, out, 80, 24)
-		for _, want := range []string{"GitSocial", "Personal", "Session"} {
+		for _, want := range []string{"GitSocial", "Personal"} {
 			assertContains(t, out, want)
+		}
+		for _, open := range []string{"1", "5"} {
+			for _, step := range []struct{ key, label string }{{open, ""}, {"9", "Settings"}, {open, ""}, {"end", "Error Log"}, {"esc", "Error Log"}, {"tab", ""}, {"home", "Search"}} {
+				nh.SendKey(step.key)
+				nav := navColumn(nh.Rendered())
+				for _, want := range []string{step.label, filepath.Base(f.Workdir)} {
+					if !strings.Contains(nav, want) {
+						t.Errorf("%s, then %s at 80x24: the nav panel has no %q:\n%s", open, step.key, want, nav)
+					}
+				}
+			}
 		}
 		nh.SendKeys("esc", "esc")
 		nh.Navigate("/help")

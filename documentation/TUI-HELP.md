@@ -38,3 +38,6 @@ enable or disable it in Settings.
 - Footer: the keys for the current view
 
 `tab` moves focus between the two panels.
+
+When the navigation panel is too short for all its items, it scrolls to
+show the selected item, and the directory line stays at the bottom.

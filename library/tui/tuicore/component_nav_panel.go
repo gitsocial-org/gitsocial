@@ -493,6 +493,9 @@ func (p *NavPanel) View() string {
 		}
 		return zone.Mark(p.zonePrefix+itemID, line)
 	}
+	var cursorBuf *strings.Builder
+	cursorRow := 0
+	noteCursor := func(b *strings.Builder) { cursorBuf, cursorRow = b, strings.Count(b.String(), "\n") }
 
 	// Build top section (search, notifications, extensions)
 	var topContent strings.Builder
@@ -502,6 +505,7 @@ func (p *NavPanel) View() string {
 	searchText := "  " + SafeIcon("⌕") + "  Search"
 	searchSelected := activeID == NavIDSearch
 	if searchSelected {
+		noteCursor(&topContent)
 		topContent.WriteString(markLine(NavIDSearch, formatNavItem(searchText, "/", innerWidth, selectedStyle, true)))
 	} else {
 		topContent.WriteString(markLine(NavIDSearch, formatNavItem(searchText, "/", innerWidth, normalStyle, false)))
@@ -516,6 +520,7 @@ func (p *NavPanel) View() string {
 	}
 	notifSelected := activeID == NavIDNotifications
 	if notifSelected {
+		noteCursor(&topContent)
 		topContent.WriteString(markLine(NavIDNotifications, formatNavItem(notifText, "@", innerWidth, selectedStyle, true)))
 	} else {
 		topContent.WriteString(markLine(NavIDNotifications, formatNavItem(notifText, "@", innerWidth, normalStyle, false)))
@@ -526,6 +531,7 @@ func (p *NavPanel) View() string {
 	analyticsText := "  " + SafeIcon("◧") + "  Analytics"
 	analyticsSelected := activeID == NavIDAnalytics
 	if analyticsSelected {
+		noteCursor(&topContent)
 		topContent.WriteString(markLine(NavIDAnalytics, formatNavItem(analyticsText, "%", innerWidth, selectedStyle, true)))
 	} else {
 		topContent.WriteString(markLine(NavIDAnalytics, formatNavItem(analyticsText, "%", innerWidth, normalStyle, false)))
@@ -547,6 +553,7 @@ func (p *NavPanel) View() string {
 		key := getDomainKey(item.ID)
 
 		if isSelected {
+			noteCursor(&topContent)
 			topContent.WriteString(markLine(item.ID, formatNavItem(label, key, innerWidth, selectedStyle, true)))
 		} else {
 			topContent.WriteString(markLine(item.ID, formatNavItem(label, key, innerWidth, normalStyle, false)))
@@ -554,7 +561,7 @@ func (p *NavPanel) View() string {
 		topContent.WriteString("\n")
 
 		if currentDomain == item.ID || isSelected || item.ID == "social" {
-			p.renderChildren(&topContent, item.ID, activeID, padToWidth, selectedStyle, normalStyle)
+			p.renderChildren(&topContent, item.ID, activeID, padToWidth, selectedStyle, normalStyle, noteCursor)
 		}
 	}
 
@@ -566,6 +573,7 @@ func (p *NavPanel) View() string {
 		key := getDomainKey(dmItem.ID)
 
 		if isSelected {
+			noteCursor(&dmContent)
 			dmContent.WriteString(markLine(dmItem.ID, formatNavItem(label, key, innerWidth, selectedStyle, true)))
 		} else {
 			dmContent.WriteString(markLine(dmItem.ID, formatNavItem(label, key, innerWidth, normalStyle, false)))
@@ -573,7 +581,7 @@ func (p *NavPanel) View() string {
 		dmContent.WriteString("\n")
 
 		if currentDomain == dmItem.ID || isSelected {
-			p.renderChildren(&dmContent, dmItem.ID, activeID, padToWidth, selectedStyle, normalStyle)
+			p.renderChildren(&dmContent, dmItem.ID, activeID, padToWidth, selectedStyle, normalStyle, noteCursor)
 		}
 	}
 
@@ -587,6 +595,9 @@ func (p *NavPanel) View() string {
 			continue
 		}
 		isSelected := activeID == item.ID
+		if isSelected {
+			noteCursor(&bottomContent)
+		}
 		label := "  " + iconWithSpacing(SafeIcon(item.Icon)) + item.Label
 
 		// Cache item has special right-aligned size display
@@ -620,7 +631,7 @@ func (p *NavPanel) View() string {
 		bottomContent.WriteString("\n")
 
 		if currentDomain == item.ID || isSelected {
-			p.renderChildren(&bottomContent, item.ID, activeID, padToWidth, selectedStyle, normalStyle)
+			p.renderChildren(&bottomContent, item.ID, activeID, padToWidth, selectedStyle, normalStyle, noteCursor)
 		}
 	}
 
@@ -632,48 +643,15 @@ func (p *NavPanel) View() string {
 	}
 	errorLogSelected := activeID == NavIDErrorLog
 	if errorLogSelected {
+		noteCursor(&bottomContent)
 		bottomContent.WriteString(markLine(NavIDErrorLog, formatNavItem(errorLogText, "!", innerWidth, selectedStyle, true)))
 	} else {
 		bottomContent.WriteString(markLine(NavIDErrorLog, formatNavItem(errorLogText, "!", innerWidth, normalStyle, false)))
 	}
 	bottomContent.WriteString("\n")
 
-	// Calculate heights and combine: top + padding + dm + bottom + footer
-	topLines := strings.Split(strings.TrimSuffix(topContent.String(), "\n"), "\n")
-	var dmLines []string
-	if dmContent.Len() > 0 {
-		dmLines = strings.Split(strings.TrimSuffix(dmContent.String(), "\n"), "\n")
-	}
-	bottomLines := strings.Split(strings.TrimSuffix(bottomContent.String(), "\n"), "\n")
 	innerHeight := p.height - 2
-	footerHeight := 2 // separator + directory path line
-
-	topCount := len(topLines)
-	dmCount := len(dmLines)
-	bottomCount := len(bottomLines)
-	paddingNeeded := innerHeight - topCount - dmCount - bottomCount - footerHeight
-	if paddingNeeded < 0 {
-		paddingNeeded = 0
-	}
-
-	var contentLines []string
-	contentLines = append(contentLines, topLines...)
-	for i := 0; i < paddingNeeded; i++ {
-		contentLines = append(contentLines, "")
-	}
-	contentLines = append(contentLines, dmLines...)
-	contentLines = append(contentLines, bottomLines...)
-
-	// Separator before directory path
-	contentLines = append(contentLines, Dim.Render(" "+strings.Repeat("─", innerWidth-2)+" "))
-
-	// Directory path with background (similar to footer)
-	footerStyle := lipgloss.NewStyle().
-		Foreground(TextSecondary).
-		Background(bgFooter)
-	dirPath := p.truncatePath(innerWidth)
-	dirLine := footerStyle.Width(innerWidth).Render(dirPath)
-	contentLines = append(contentLines, dirLine)
+	contentLines := p.contentLines(&topContent, &dmContent, &bottomContent, cursorBuf, cursorRow, innerWidth)
 
 	// Build frame
 	title := SafeIcon("※") + "  GitSocial"
@@ -709,8 +687,69 @@ func (p *NavPanel) View() string {
 	return p.cachedView
 }
 
+// contentLines stacks the top, DM and bottom sections over the footer, with the window of item lines that shows the cursor row of cursorBuf.
+func (p *NavPanel) contentLines(top, dm, bottom, cursorBuf *strings.Builder, cursorRow, innerWidth int) []string {
+	// Calculate heights and combine: top + padding + dm + bottom + footer
+	topLines := strings.Split(strings.TrimSuffix(top.String(), "\n"), "\n")
+	var dmLines []string
+	if dm.Len() > 0 {
+		dmLines = strings.Split(strings.TrimSuffix(dm.String(), "\n"), "\n")
+	}
+	bottomLines := strings.Split(strings.TrimSuffix(bottom.String(), "\n"), "\n")
+	innerHeight := p.height - 2
+	footerHeight := 2 // separator + directory path line
+
+	topCount := len(topLines)
+	dmCount := len(dmLines)
+	bottomCount := len(bottomLines)
+	paddingNeeded := innerHeight - topCount - dmCount - bottomCount - footerHeight
+	if paddingNeeded < 0 {
+		paddingNeeded = 0
+	}
+
+	var contentLines []string
+	contentLines = append(contentLines, topLines...)
+	for i := 0; i < paddingNeeded; i++ {
+		contentLines = append(contentLines, "")
+	}
+	contentLines = append(contentLines, dmLines...)
+	contentLines = append(contentLines, bottomLines...)
+	cursorLine := -1
+	switch cursorBuf {
+	case top:
+		cursorLine = cursorRow
+	case dm:
+		cursorLine = topCount + paddingNeeded + cursorRow
+	case bottom:
+		cursorLine = topCount + paddingNeeded + dmCount + cursorRow
+	}
+	itemHeight := max(innerHeight-footerHeight, 1)
+	offset := navScrollOffset(cursorLine, len(contentLines), itemHeight)
+	contentLines = contentLines[offset:min(len(contentLines), offset+itemHeight)]
+
+	// Separator before directory path
+	contentLines = append(contentLines, Dim.Render(" "+strings.Repeat("─", innerWidth-2)+" "))
+
+	// Directory path with background (similar to footer)
+	footerStyle := lipgloss.NewStyle().
+		Foreground(TextSecondary).
+		Background(bgFooter)
+	dirPath := p.truncatePath(innerWidth)
+	dirLine := footerStyle.Width(innerWidth).Render(dirPath)
+	contentLines = append(contentLines, dirLine)
+	return contentLines
+}
+
+// navScrollOffset returns the first item line to show: the smallest offset that keeps the cursor line in a window of height lines.
+func navScrollOffset(cursor, count, height int) int {
+	if count <= height || cursor < height {
+		return 0
+	}
+	return min(cursor-height+1, count-height)
+}
+
 // renderChildren renders child navigation items.
-func (p *NavPanel) renderChildren(content *strings.Builder, parentID, activeID string, padToWidth func(string) string, selectedStyle, normalStyle lipgloss.Style) {
+func (p *NavPanel) renderChildren(content *strings.Builder, parentID, activeID string, padToWidth func(string) string, selectedStyle, normalStyle lipgloss.Style, noteCursor func(*strings.Builder)) {
 	children := p.registry.GetChildren(parentID)
 
 	for _, child := range children {
@@ -738,6 +777,7 @@ func (p *NavPanel) renderChildren(content *strings.Builder, parentID, activeID s
 		line := TruncateToWidth(indent+prefix+icon+label, p.width-2)
 		var rendered string
 		if isSelected {
+			noteCursor(content)
 			rendered = padToWidth(selectedStyle.Render(line))
 		} else {
 			rendered = normalStyle.Render(line)
@@ -746,7 +786,7 @@ func (p *NavPanel) renderChildren(content *strings.Builder, parentID, activeID s
 		content.WriteString("\n")
 
 		if p.registry.HasChildren(child.ID) {
-			p.renderChildren(content, child.ID, activeID, padToWidth, selectedStyle, normalStyle)
+			p.renderChildren(content, child.ID, activeID, padToWidth, selectedStyle, normalStyle, noteCursor)
 		}
 	}
 }
