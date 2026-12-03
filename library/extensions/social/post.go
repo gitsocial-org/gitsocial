@@ -177,7 +177,11 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 			fields["labels"] = labelStr
 		}
 		header := protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}
-		message = protocol.FormatMessage(content, header, nil)
+		formatted, err := protocol.FormatMessage(content, header, nil)
+		if err != nil {
+			return failure[Post]("INVALID_ARGUMENT", err.Error())
+		}
+		message = formatted
 	}
 
 	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})

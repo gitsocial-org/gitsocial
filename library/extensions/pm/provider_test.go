@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // otherAuthorRepo clones the fixture under its own committer, so its issues come from someone else.
@@ -441,7 +442,7 @@ func TestForkIssueNotifications_staleOrRetractedWorkspaceRow(t *testing.T) {
 			processPM(t, repo, hash, i, issue)
 		}
 	}
-	processPM(t, workspace, "c20000000000", 5, buildRetractContent("#commit:"+retracted+"@gitmsg/pm"))
+	processPM(t, workspace, "c20000000000", 5, testutil.Must(buildRetractContent("#commit:"+retracted+"@gitmsg/pm")))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
 	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})

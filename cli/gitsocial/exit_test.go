@@ -30,3 +30,16 @@ func TestCLI_inProcessFailure_exitCodes(t *testing.T) {
 		})
 	}
 }
+
+// TestCLI_quoteInALabel holds pm issue create with a quote in a label to exit 1, an error that names the field, and no issue.
+func TestCLI_quoteInALabel(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	_, stderr, code := runInProcess(t, dir, cacheDir, "pm", "issue", "create", "L", "--labels", `a"b,kind/x`)
+	if code != ExitError || !strings.Contains(stderr, "field labels has a quote or a line break") {
+		t.Errorf("pm issue create: exit %d, stderr %q, want exit %d and the field name", code, stderr, ExitError)
+	}
+	if stdout, _, _ := runInProcess(t, dir, cacheDir, "pm", "issue", "list", "--state", "all"); strings.Contains(stdout, "L") {
+		t.Errorf("pm issue list = %q, want no issue", stdout)
+	}
+}

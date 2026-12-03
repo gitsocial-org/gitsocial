@@ -257,3 +257,48 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 		t.Errorf("UpdateIssue with a new milestone that names an issue = %+v, want NOT_FOUND", r)
 	}
 }
+
+// TestWriters_refuseAQuoteInAValue holds each pm writer to INVALID_ARGUMENT with the field name, and no commit, for a quote or a line break in a value.
+func TestWriters_refuseAQuoteInAValue(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	start, end := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)
+	issue := CreateIssue(ws, "An issue", "", CreateIssueOptions{})
+	milestone := CreateMilestone(ws, "A milestone", "", CreateMilestoneOptions{})
+	sprint := CreateSprint(ws, "A sprint", "", CreateSprintOptions{Start: start, End: end})
+	if !issue.Success || !milestone.Success || !sprint.Success {
+		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
+	}
+	labels := []Label{{Value: `a"b`}, {Scope: "kind", Value: "x"}}
+	names := []string{"a\nb"}
+	assignees := []string{`a"@example.com`}
+	writers := map[string]func() *result.Error{
+		"CreateIssue": func() *result.Error { return CreateIssue(ws, "Another", "", CreateIssueOptions{Labels: labels}).Error },
+		"UpdateIssue": func() *result.Error {
+			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Assignees: &assignees}).Error
+		},
+		"CreateMilestone": func() *result.Error {
+			return CreateMilestone(ws, "Another", "", CreateMilestoneOptions{Labels: names}).Error
+		},
+		"UpdateMilestone": func() *result.Error {
+			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Labels: &names}).Error
+		},
+		"CreateSprint": func() *result.Error {
+			return CreateSprint(ws, "Another", "", CreateSprintOptions{Start: start, End: end, Labels: names}).Error
+		},
+		"UpdateSprint": func() *result.Error {
+			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Labels: &names}).Error
+		},
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, "field ") {
+			t.Errorf("%s with a quote = %+v, want INVALID_ARGUMENT that names the field", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}

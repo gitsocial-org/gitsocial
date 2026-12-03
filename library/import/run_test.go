@@ -957,3 +957,36 @@ func TestImportRelease_versionOfTheSpecForm(t *testing.T) {
 		t.Errorf("releases = %d, want %d", len(releases.Data), len(want))
 	}
 }
+
+// TestImport_quoteInAForgeValue: a forge author and label with a quote get the safe form, and a pull request or a release whose branch or tag has a quote is left out with an import error while the others are written.
+func TestImport_quoteInAForgeValue(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	adapter.pmPlan.Issues[0].AuthorName, adapter.pmPlan.Issues[0].Labels = `Ann "A" Lee`, []string{`say "hi"`}
+	pr := adapter.revPlan.PRs[0]
+	pr.ExternalID, pr.Number, pr.Title, pr.HeadBranch = "8", 8, "Quoted head", `feature/"x"`
+	adapter.revPlan.PRs = append(adapter.revPlan.PRs, pr)
+	rel := adapter.relPlan.Releases[0]
+	rel.ExternalID, rel.Name, rel.Tag, rel.Version = `v2"`, "Quoted tag", `v2"`, ""
+	adapter.relPlan.Releases = append(adapter.relPlan.Releases, rel)
+	stats, _, err := Run(adapter, opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if stats.Issues != 2 || stats.PRs != 1 || stats.Releases != 1 {
+		t.Errorf("stats = %+v, want 2 issues, 1 pull request and 1 release", stats)
+	}
+	left := map[string]bool{}
+	for _, e := range stats.Errors {
+		if strings.Contains(e.Message, "has a quote or a line break") {
+			left[e.Type+" "+e.ExternalID] = true
+		}
+	}
+	if !left["pr 8"] || !left[`release v2"`] || len(left) != 2 {
+		t.Errorf("errors = %+v, want the pull request 8 and the release v2\"", stats.Errors)
+	}
+	issue := findCommit(t, opts.Workspace.Dir, "gitmsg/pm", "First issue")
+	if issue.Header.Fields["origin-author-name"] != "Ann 'A' Lee" || issue.Header.Fields["labels"] != "area/say-'hi'" {
+		t.Errorf("issue fields = %v, want the safe form of the author and the label", issue.Header.Fields)
+	}
+}

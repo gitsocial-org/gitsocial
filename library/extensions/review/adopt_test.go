@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // registeredForkPR opens a pull request from a fork the upstream registers, returning the upstream workdir and the pull request.
@@ -96,6 +97,41 @@ func TestAdoptPR(t *testing.T) {
 	}
 	if n := adoptionCount(t, alice); n != 1 {
 		t.Errorf("adopting copies = %d, want 1", n)
+	}
+}
+
+// TestAdoptPR_storedValueWithALineBreak asserts that an adoption, an edit, a close and a merge of a fork pull request whose stored labels hold a carriage return refuse with INVALID_ARGUMENT and write no commit.
+func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	bws := gitmsg.ReadWorkspace(bob)
+	branch := gitmsg.GetExtBranch(bob, "review")
+	hash, err := git.CreateCommitOnBranch(bob, branch, "Fix\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\""+upstreamURL+"#branch:main\"; head=\"feature\"; labels=\"kind/a\rb\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheReviewFromCommit(bws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: bws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		t.Fatal(err)
+	}
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatal(err)
+	}
+	ref := protocol.CreateRef(protocol.RefTypeCommit, hash[:12], bws.RepoURL, branch)
+	ws := gitmsg.ReadWorkspace(alice)
+	tip, _ := git.ReadRef(alice, gitmsg.GetExtBranch(alice, "review"))
+	labels := []string{"kind/x"}
+	for name, res := range map[string]Result[PullRequest]{
+		"AdoptPR":  AdoptPR(ws, ref),
+		"UpdatePR": UpdatePR(ws, ref, UpdatePROptions{Labels: &labels}),
+		"ClosePR":  ClosePR(ws, ref),
+		"MergePR":  MergePR(ws, ref, ""),
+	} {
+		if res.Success || res.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(res.Error.Message, "field labels") {
+			t.Errorf("%s = %+v, want INVALID_ARGUMENT that names the field", name, res.Error)
+		}
+	}
+	if after, _ := git.ReadRef(alice, gitmsg.GetExtBranch(alice, "review")); after != tip {
+		t.Errorf("a refused writer moved the review branch from %q to %q", tip, after)
 	}
 }
 
@@ -304,7 +340,7 @@ func TestBatchSummary_twoOriginalsWithOneHash(t *testing.T) {
 	const workspace, forkA, forkB, original = "https://github.com/test/home", "https://github.com/test/fork-a", "https://github.com/test/fork-b", "0f0000000001"
 	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
 	for copyHash, fork := range map[string]string{"c0a000000001": forkA, "c0b000000001": forkB} {
-		message := protocol.FormatMessage("Copy", protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "adopts": fork + "#commit:" + original + "@gitmsg/review"}}, nil)
+		message := testutil.Must(protocol.FormatMessage("Copy", protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "adopts": fork + "#commit:" + original + "@gitmsg/review"}}, nil))
 		if err := cache.InsertCommits([]cache.Commit{{Hash: copyHash, RepoURL: workspace, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: "a@t.com", Message: message, Timestamp: ts}}); err != nil {
 			t.Fatal(err)
 		}

@@ -25,7 +25,7 @@ func joinTitleBody(title, body string) string {
 }
 
 // buildMilestoneMessage constructs a milestone commit message matching pm.buildMilestoneContent.
-func buildMilestoneMessage(title, body string, due *time.Time, origin *protocol.Origin) string {
+func buildMilestoneMessage(title, body string, due *time.Time, origin *protocol.Origin) (string, error) {
 	content := joinTitleBody(title, body)
 	fields := map[string]string{
 		"type":  "milestone",
@@ -40,7 +40,7 @@ func buildMilestoneMessage(title, body string, due *time.Time, origin *protocol.
 }
 
 // buildIssueMessage constructs an issue commit message matching pm.buildIssueContentWithEdits.
-func buildIssueMessage(subject, body string, assignees []string, milestone, labels string, origin *protocol.Origin) string {
+func buildIssueMessage(subject, body string, assignees []string, milestone, labels string, origin *protocol.Origin) (string, error) {
 	content := joinTitleBody(subject, body)
 	fields := map[string]string{
 		"type":  "issue",
@@ -61,7 +61,7 @@ func buildIssueMessage(subject, body string, assignees []string, milestone, labe
 }
 
 // buildReleaseMessage constructs a release commit message matching release.buildReleaseContent.
-func buildReleaseMessage(rel ImportRelease, origin *protocol.Origin) string {
+func buildReleaseMessage(rel ImportRelease, origin *protocol.Origin) (string, error) {
 	content := joinTitleBody(rel.Name, rel.Body)
 	fields := map[string]string{
 		"type": "release",
@@ -96,7 +96,7 @@ func buildReleaseMessage(rel ImportRelease, origin *protocol.Origin) string {
 }
 
 // buildPRMessage constructs a pull request commit message matching review.buildPRContentWithState.
-func buildPRMessage(subject, body string, draft bool, base, baseTip, head, headTip string, reviewers, labels []string, origin *protocol.Origin) string {
+func buildPRMessage(subject, body string, draft bool, base, baseTip, head, headTip string, reviewers, labels []string, origin *protocol.Origin) (string, error) {
 	content := joinTitleBody(subject, body)
 	fields := map[string]string{
 		"type":  "pull-request",
@@ -129,7 +129,7 @@ func buildPRMessage(subject, body string, draft bool, base, baseTip, head, headT
 }
 
 // buildPostMessage constructs a social post commit message matching social.CreatePost.
-func buildPostMessage(content string, origin *protocol.Origin) string {
+func buildPostMessage(content string, origin *protocol.Origin) (string, error) {
 	fields := map[string]string{"type": "post"}
 	protocol.ApplyOrigin(fields, origin)
 	header := protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}
@@ -137,7 +137,7 @@ func buildPostMessage(content string, origin *protocol.Origin) string {
 }
 
 // buildCommentMessage constructs a social comment commit message matching social.createInteraction.
-func buildCommentMessage(content, originalRef, replyToRef string, refs []protocol.Ref, origin *protocol.Origin) string {
+func buildCommentMessage(content, originalRef, replyToRef string, refs []protocol.Ref, origin *protocol.Origin) (string, error) {
 	fields := map[string]string{
 		"type":     "comment",
 		"original": originalRef,

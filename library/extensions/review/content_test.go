@@ -7,10 +7,11 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestBuildPRContent_minimal(t *testing.T) {
-	content := buildPRContentWithState("Add feature", "", CreatePROptions{}, "", PRStateOpen, nil)
+	content := testutil.Must(buildPRContentWithState("Add feature", "", CreatePROptions{}, "", PRStateOpen, nil))
 	if !strings.Contains(content, "Add feature") {
 		t.Error("content should contain subject")
 	}
@@ -38,7 +39,7 @@ func TestBuildPRContent_allFields(t *testing.T) {
 		MergeBase: "abc123",
 		MergeHead: "def456",
 	}
-	content := buildPRContentWithState("Add feature", "Detailed description", opts, "", PRStateOpen, nil)
+	content := testutil.Must(buildPRContentWithState("Add feature", "Detailed description", opts, "", PRStateOpen, nil))
 	if !strings.Contains(content, "Detailed description") {
 		t.Error("content should contain body")
 	}
@@ -67,7 +68,7 @@ func TestBuildPRContent_allFields(t *testing.T) {
 }
 
 func TestBuildPRContentWithState_withEdits(t *testing.T) {
-	content := buildPRContentWithState("Updated PR", "", CreatePROptions{}, "#commit:abc123@gitmsg/review", PRStateMerged, nil)
+	content := testutil.Must(buildPRContentWithState("Updated PR", "", CreatePROptions{}, "#commit:abc123@gitmsg/review", PRStateMerged, nil))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -90,14 +91,14 @@ func TestBuildPRContentWithState_withRefs(t *testing.T) {
 		V:      "0.1.0",
 		Fields: map[string]string{"type": "pull-request"},
 	}}
-	content := buildPRContentWithState("Fork PR", "", CreatePROptions{Base: "#branch:main"}, "", PRStateOpen, refs)
+	content := testutil.Must(buildPRContentWithState("Fork PR", "", CreatePROptions{Base: "#branch:main"}, "", PRStateOpen, refs))
 	if !strings.Contains(content, "GitMsg-Ref") {
 		t.Error("should contain GitMsg-Ref section")
 	}
 }
 
 func TestBuildRetractContent_review(t *testing.T) {
-	content := buildRetractContent("#commit:abc123@gitmsg/review")
+	content := testutil.Must(buildRetractContent("#commit:abc123@gitmsg/review"))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -118,7 +119,7 @@ func TestBuildFeedbackContent_minimal(t *testing.T) {
 		PullRequest: "#commit:pr123@gitmsg/review",
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent(gitmsg.Workspace{}, "Looks good", opts, "")
+	content := testutil.Must(buildFeedbackContent(gitmsg.Workspace{}, "Looks good", opts, ""))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -146,7 +147,7 @@ func TestBuildFeedbackContent_allFields(t *testing.T) {
 		ReviewState: ReviewStateChangesRequested,
 		Suggestion:  true,
 	}
-	content := buildFeedbackContent(gitmsg.Workspace{}, "Fix this", opts, "")
+	content := testutil.Must(buildFeedbackContent(gitmsg.Workspace{}, "Fix this", opts, ""))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -179,7 +180,7 @@ func TestBuildFeedbackContent_withEdits(t *testing.T) {
 		PullRequest: "#commit:pr123@gitmsg/review",
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent(gitmsg.Workspace{}, "Updated feedback", opts, "#commit:fb123@gitmsg/review")
+	content := testutil.Must(buildFeedbackContent(gitmsg.Workspace{}, "Updated feedback", opts, "#commit:fb123@gitmsg/review"))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -206,7 +207,7 @@ func TestBuildFeedbackContent_withPRRef(t *testing.T) {
 		PullRequest: repoURL + "#commit:" + hash + "@" + reviewTestBranch,
 		ReviewState: ReviewStateApproved,
 	}
-	content := buildFeedbackContent(gitmsg.Workspace{}, "LGTM", opts, "")
+	content := testutil.Must(buildFeedbackContent(gitmsg.Workspace{}, "LGTM", opts, ""))
 	if !strings.Contains(content, "GitMsg-Ref") {
 		t.Error("should contain GitMsg-Ref section when PR exists")
 	}

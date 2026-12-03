@@ -633,6 +633,10 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
 | A second `social init` keeps the configured branch; `social init --branch` changes only the branch | `TestSocialInit_keepsConfig` |
 | The framework picker of the TUI and a board write keep each pm config key that they do not own | `TestConfigView_frameworkKeepsKeys`, `TestSetBoardConfig_keepsOtherKeys` |
+| Each field that a writer gives to `protocol.FormatMessage`, in the header and in a reference section, parses back from the message; a field value with a `"`, a line feed or a carriage return is refused with `INVALID_ARGUMENT` and the name of the field, in each writer of each extension, the CLI and the TUI forms, before the wait for the next second and before any commit | `TestFormatMessage_roundTrip`, `TestWriters_refuseAQuoteInAValue`, `TestCLI_quoteInALabel`, `TestIssueForm_quoteInALabel` |
+| A value that a writer copies from a commit or a forge has each `"` as `'` and each line break as a space (`protocol.SafeValue`): the author, the email and the other fields of a reference section, the origin fields and a forge label; the commit keeps its true author. An import leaves out an item with another field that it cannot write, such as a branch or a tag with a `"`, and gives an import error for it | `TestCreateRefSection_authorWithAQuote`, `TestApplyOrigin_authorWithAQuote`, `TestCreateComment_authorWithAQuote`, `TestMapLabel_quoteGetsTheSafeForm`, `TestImport_quoteInAForgeValue` |
+
+Known limits of the field values: a message of an older binary or of another writer with a `"` in a field value stays cut at the `"`. An email with a `"` that a writer copies into a reference section or an origin field gets a `'` in its place, and is then not the person of that email. An item of another writer with a stored field value that holds a carriage return cannot be edited, closed, adopted or accepted: each of these writers carries the value and refuses it with `INVALID_ARGUMENT`; a retraction carries no such value.
 
 The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL.
 
@@ -795,6 +799,7 @@ Known limits of the import:
 - A run that stops after the first versions and before the edits leaves a closed item open until an `--update`.
 - A local edit of a field that the forge owns, such as the title, the labels or the links of a kind, is replaced at the next forge change of that field.
 - A link that the forge removes stays when the forge then gives no link of that kind, because the mapping does not tell a link of the forge from a local one.
+- An item whose forge tag, base or head branch, or assignee or reviewer value has a `"` is left out with an import error, and each later run gives that error again.
 
 | Rule | Test |
 |---|---|

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // TestGetWorkspaceIssues_limitAfterTheForkFilter applies the limit after the fork filter: a fork that mirrors each issue takes no place of the page, the order stays newest first, and the next page has the rest.
@@ -180,7 +181,7 @@ func TestGetWorkspaceIssues_staleOrRetractedWorkspaceRow(t *testing.T) {
 			processPM(t, repo, hash, i, openIssue)
 		}
 	}
-	processPM(t, workspace, "c00000000000", 5, buildRetractContent("#commit:"+retracted+"@gitmsg/pm"))
+	processPM(t, workspace, "c00000000000", 5, testutil.Must(buildRetractContent("#commit:"+retracted+"@gitmsg/pm")))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}
 	issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: 20})

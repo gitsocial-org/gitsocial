@@ -1,4 +1,4 @@
-// form_dates_test.go - The date fields of the milestone form and the sprint form
+// form_dates_test.go - The date fields of the milestone form and the sprint form, and the refusal of a value of the issue form
 package tuipm
 
 import (
@@ -155,5 +155,20 @@ func TestSprintForm_dates(t *testing.T) {
 	renamed.data.Title = "Dateless renamed"
 	if msg := renamed.updateSprintFromForm()().(sprintUpdatedMsg); msg.Err != nil || msg.Sprint.Title != "Dateless renamed" || !msg.Sprint.Start.IsZero() || !msg.Sprint.End.IsZero() {
 		t.Errorf("title edit of a sprint with no dates = %+v, want the new title and no dates", msg)
+	}
+}
+
+// TestIssueForm_quoteInALabel gives the issue form the refusal of a label with a quote, with the field name and no write.
+func TestIssueForm_quoteInALabel(t *testing.T) {
+	workdir := formRepo(t)
+	f := newIssueForm(workdir)
+	f.data.Subject, f.data.Labels = "L", []string{`a"b`, "kind/x"}
+	before := pmTip(workdir)
+	msg := f.createIssueFromForm()().(issueCreatedMsg)
+	if msg.Err == nil || !strings.Contains(msg.Err.Error(), "field labels has a quote or a line break") {
+		t.Errorf("create with a quote in a label: err = %v, want the field name", msg.Err)
+	}
+	if after := pmTip(workdir); after != before {
+		t.Errorf("create with a quote in a label wrote %s", after)
 	}
 }

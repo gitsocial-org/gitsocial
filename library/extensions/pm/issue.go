@@ -48,7 +48,10 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 		}
 	}
 
-	content := buildIssueContentWithEdits(subject, body, opts, "", nil)
+	content, err := buildIssueContentWithEdits(subject, body, opts, "", nil)
+	if err != nil {
+		return result.Err[Issue]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
@@ -298,9 +301,12 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	var content string
 	if adopt {
 		createOpts.Adopts = forkRef
-		content = buildIssueContentWithEdits(subject, body, createOpts, "", append([]protocol.Ref{adoptedRef}, refs...))
+		content, err = buildIssueContentWithEdits(subject, body, createOpts, "", append([]protocol.Ref{adoptedRef}, refs...))
 	} else {
-		content = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
+		content, err = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
+	}
+	if err != nil {
+		return result.Err[Issue]("INVALID_ARGUMENT", err.Error())
 	}
 
 	if opts.AuthorTime.IsZero() && !adopt {
@@ -367,7 +373,10 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildRetractContent(canonicalRef)
+	content, err := buildRetractContent(canonicalRef)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -382,7 +391,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 }
 
 // buildIssueContentWithEdits formats an issue message that edits a canonical ref.
-func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, editsRef string, refs []protocol.Ref) string {
+func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, editsRef string, refs []protocol.Ref) (string, error) {
 	content := subject
 	if body != "" {
 		content += "\n\n" + body

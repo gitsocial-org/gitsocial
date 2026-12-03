@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -170,10 +171,10 @@ func TestJoinLabels_dedupAndSort(t *testing.T) {
 }
 
 func TestBuildMemoContent_includesSubjectAndLabels(t *testing.T) {
-	content := buildMemoContent("Subject", "Body", CreateMemoOptions{
+	content := testutil.Must(buildMemoContent("Subject", "Body", CreateMemoOptions{
 		Tier:   TierSession,
 		Labels: []string{"kind/policy", "priority/high"},
-	}, "")
+	}, ""))
 	if !strings.Contains(content, "Subject") {
 		t.Error("missing subject")
 	}
@@ -776,8 +777,8 @@ func TestListMemos_inheritedSurfaces(t *testing.T) {
 	}
 
 	// Build a real memo commit message so the protocol parser populates labels.
-	commitMsg := buildMemoContent("Policy: encrypt at rest", "All PII must be encrypted at rest.",
-		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, "")
+	commitMsg := testutil.Must(buildMemoContent("Policy: encrypt at rest", "All PII must be encrypted at rest.",
+		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, ""))
 	hash := "deadbeef1234567890abcdef1234567890abcdef"
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
@@ -917,7 +918,7 @@ func TestGetSingleMemo_ambiguousPrefix(t *testing.T) {
 		if err := cache.InsertCommits([]cache.Commit{{
 			Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: MemoBranch,
 			AuthorName: "Test User", AuthorEmail: "test@test.com",
-			Message:   buildMemoContent("memo "+hash, "", CreateMemoOptions{}, ""),
+			Message:   testutil.Must(buildMemoContent("memo "+hash, "", CreateMemoOptions{}, "")),
 			Timestamp: time.Now(),
 		}}); err != nil {
 			t.Fatalf("InsertCommits: %v", err)
@@ -1074,8 +1075,8 @@ func TestMemoNotificationProvider_inheritedPolicy(t *testing.T) {
 	}
 
 	// Seed an inherited critical memo (someone else authored it).
-	commitMsg := buildMemoContent("Encrypt at rest", "PII must be encrypted at rest",
-		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, "")
+	commitMsg := testutil.Must(buildMemoContent("Encrypt at rest", "PII must be encrypted at rest",
+		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, ""))
 	hash := "deadbeef0000deadbeef0000deadbeef00000001"
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: inheritedURL, Branch: MemoBranch,
@@ -1315,8 +1316,8 @@ func TestProcessors_populatesMemoItems(t *testing.T) {
 
 	remoteURL := "https://example.com/inherited-policies"
 	hash := "1234567890ab1234567890ab1234567890ab1234"
-	commitMsg := buildMemoContent("Inherited policy", "Body",
-		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, "")
+	commitMsg := testutil.Must(buildMemoContent("Inherited policy", "Body",
+		CreateMemoOptions{Labels: []string{"kind/policy", "priority/critical"}}, ""))
 
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
@@ -1400,7 +1401,7 @@ func TestProcessors_skipsOtherBranches(t *testing.T) {
 
 	remoteURL := "https://example.com/off-branch-memos"
 	hash := "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
-	commitMsg := buildMemoContent("A memo on main", "Body", CreateMemoOptions{}, "")
+	commitMsg := testutil.Must(buildMemoContent("A memo on main", "Body", CreateMemoOptions{}, ""))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        hash,
 		RepoURL:     protocol.RepoID(remoteURL),
@@ -1445,5 +1446,48 @@ func TestCollapseExpand_roundTrip(t *testing.T) {
 	// A non-home local path is returned unchanged.
 	if got := CollapseLocalURL("local:/etc/gitsocial/something"); got != "local:/etc/gitsocial/something" {
 		t.Errorf("non-home path collapsed: %q", got)
+	}
+}
+
+// TestWriters_refuseAQuoteInAValue holds each memo writer to INVALID_ARGUMENT with the field name, and no commit, for a quote or a line break in a value.
+func TestWriters_refuseAQuoteInAValue(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if r := InitProject(ws); !r.Success {
+		t.Fatalf("InitProject: %s", r.Error.Message)
+	}
+	memo := CreateMemo(ws, "A memo", "", CreateMemoOptions{Tier: TierProject})
+	if !memo.Success {
+		t.Fatalf("CreateMemo: %s", memo.Error.Message)
+	}
+	if r := InitPersonal(); !r.Success {
+		t.Fatalf("InitPersonal: %s", r.Error.Message)
+	}
+	personalDir, personalURL, personalBranch, err := ResolveTierTarget(ws, TierPersonal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := git.CreateCommitOnBranch(personalDir, personalBranch, "Stored\n\nGitMsg: ext=\"memo\"; type=\"memo\"; labels=\"kind/a\rb\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}); err != nil {
+		t.Fatal(err)
+	}
+	labels := []string{`a"b`, "kind/x"}
+	tip, _ := git.ReadRef(dir, MemoBranch)
+	for name, err := range map[string]*result.Error{
+		"CreateMemo":  CreateMemo(ws, "Another", "", CreateMemoOptions{Tier: TierProject, Labels: labels}).Error,
+		"EditMemo":    EditMemo(ws, memo.Data.ID, EditMemoOptions{Labels: &labels}).Error,
+		"PromoteMemo": PromoteMemo(ws, stored[:12], TierProject).Error,
+	} {
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, "field ") {
+			t.Errorf("%s with a quote = %+v, want INVALID_ARGUMENT that names the field", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(dir, MemoBranch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }

@@ -3480,7 +3480,7 @@ func TestProcessWorkspaceBatch_withComments(t *testing.T) {
 		"original": "#commit:abc012345678@" + branch,
 		"reply-to": "#commit:def012345678@" + branch,
 	}}
-	content := protocol.FormatMessage("A reply", header, nil)
+	content := testutil.Must(protocol.FormatMessage("A reply", header, nil))
 	commits := []git.Commit{{
 		Hash: "aaa012345678", Author: "Test", Email: "test@t.com",
 		Message: content, Timestamp: time.Now(),
@@ -3544,7 +3544,7 @@ func TestProcessWorkspaceBatch_withVirtualRef(t *testing.T) {
 		Fields:   map[string]string{"type": "post"},
 		Metadata: "> Quoted content from remote",
 	}}
-	content := protocol.FormatMessage("A post", header, refs)
+	content := testutil.Must(protocol.FormatMessage("A post", header, refs))
 	commits := []git.Commit{{
 		Hash: "bbb012345678", Author: "Test", Email: "test@t.com",
 		Message: content, Timestamp: time.Now(),
@@ -3864,7 +3864,7 @@ func TestProcessWorkspaceBatch_originalNoBranch(t *testing.T) {
 		"type":     "comment",
 		"original": "#commit:aabb00112233", // no @branch
 	}}
-	content := protocol.FormatMessage("Comment", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Comment", header, nil))
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "onb_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
@@ -3896,7 +3896,7 @@ func TestProcessWorkspaceBatch_replyToNoBranch(t *testing.T) {
 		"original": "#commit:aabb00112233@" + branch,
 		"reply-to": "#commit:ccdd00112233", // no @branch
 	}}
-	content := protocol.FormatMessage("Nested reply", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Nested reply", header, nil))
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "rnb_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
@@ -3928,7 +3928,7 @@ func TestProcessSocialCommit_originalNoBranch(t *testing.T) {
 		"type":     "comment",
 		"original": "#commit:aabb00223344", // no @branch
 	}}
-	content := protocol.FormatMessage("Fetched comment", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Fetched comment", header, nil))
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "pso_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",
@@ -3957,7 +3957,7 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 		"original": "#commit:aabb00223344@" + branch,
 		"reply-to": "#commit:ccdd00223344", // no @branch
 	}}
-	content := protocol.FormatMessage("Fetched reply", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Fetched reply", header, nil))
 	_ = cache.InsertCommits([]cache.Commit{{
 		Hash: "psr_112233445", RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "t@t.com",

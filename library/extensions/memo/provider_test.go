@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestNotificationText_fields(t *testing.T) {
@@ -41,7 +42,7 @@ func TestNotificationText_fields(t *testing.T) {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
 	const policy = "3e4000000003"
-	message := buildMemoContent("Encrypt at rest", "Each store", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")
+	message := testutil.Must(buildMemoContent("Encrypt at rest", "Each store", CreateMemoOptions{Labels: []string{"priority/critical"}}, ""))
 	if err := cache.InsertCommits([]cache.Commit{{Hash: policy, RepoURL: inheritedURL, Branch: MemoBranch, AuthorName: "Bot", AuthorEmail: "bot@x.com", Message: message, Timestamp: time.Now()}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
@@ -121,7 +122,7 @@ func TestInheritedPolicyNotifications_ownEachCase(t *testing.T) {
 		if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 			t.Fatalf("AddInherit: %s", r.Error.Message)
 		}
-		message := buildMemoContent("Encrypt at rest", "Each store", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")
+		message := testutil.Must(buildMemoContent("Encrypt at rest", "Each store", CreateMemoOptions{Labels: []string{"priority/critical"}}, ""))
 		if err := cache.InsertCommits([]cache.Commit{{Hash: "3e4000000013", RepoURL: inheritedURL, Branch: MemoBranch, AuthorName: "A", AuthorEmail: tt.author, Message: message, Timestamp: time.Now()}}); err != nil {
 			t.Fatalf("InsertCommits() error = %v", err)
 		}

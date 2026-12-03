@@ -63,7 +63,10 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 			fmt.Sprintf("head branch %q is not on origin or in the workspace: push it first", opts.Head))
 	}
 
-	content := buildPRContentWithState(subject, body, opts, "", PRStateOpen, nil)
+	content, err := buildPRContentWithState(subject, body, opts, "", PRStateOpen, nil)
+	if err != nil {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
@@ -216,10 +219,11 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 		if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
 		} else if adoptablePR(ws, existing) {
-			hash, err := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
-			if err != nil {
-				return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
+			hash, herr := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
+			if herr != nil {
+				return result.Err[PullRequest](herr.Code, herr.Message)
 			}
+			var err error
 			if existing, err = GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
 				return result.Err[PullRequest]("GET_FAILED", err.Error())
 			}
@@ -343,7 +347,10 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 		refs = append(append([]protocol.Ref{}, existing.References...), *opts.Attribution)
 		createOpts.Accepts = opts.Attribution.Ref
 	}
-	content := buildPRContentWithState(subject, body, createOpts, canonicalRef, state, refs)
+	content, err := buildPRContentWithState(subject, body, createOpts, canonicalRef, state, refs)
+	if err != nil {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+	}
 
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -385,8 +392,8 @@ func qualifiedCommitRefs(refs []string, repoURL protocol.RepoID) []string {
 	return out
 }
 
-// homeForkPR copies a fork-authored pull request onto the workspace review branch and returns its ref.
-func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr PullRequest) (string, error) {
+// homeForkPR copies a fork-authored pull request onto the workspace review branch and returns its ref, or an error with INVALID_ARGUMENT for a value that the copy cannot write and COMMIT_FAILED else.
+func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr PullRequest) (string, *result.Error) {
 	if existing.RepoURL == ws.RepoURL {
 		return prRef, nil
 	}
@@ -427,13 +434,16 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 		Fields:   map[string]string{"type": string(ItemTypePullRequest)},
 		Metadata: protocol.QuoteContent(joinSubjectBody(pr.Subject, pr.Body)),
 	}}
-	content := buildPRContentWithState(pr.Subject, pr.Body, copyOpts, "", pr.State, refs)
+	content, err := buildPRContentWithState(pr.Subject, pr.Body, copyOpts, "", pr.State, refs)
+	if err != nil {
+		return "", &result.Error{Code: "INVALID_ARGUMENT", Message: "copy fork PR: " + err.Error()}
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
-		return "", fmt.Errorf("copy fork PR: %w", err)
+		return "", &result.Error{Code: "COMMIT_FAILED", Message: "copy fork PR: " + err.Error()}
 	}
 	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
-		return "", fmt.Errorf("cache copied PR: %w", err)
+		return "", &result.Error{Code: "COMMIT_FAILED", Message: "cache copied PR: " + err.Error()}
 	}
 	return hash, nil
 }
@@ -536,9 +546,9 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	}
 
 	// The merge record is same-repo, so a fork pull request is adopted first.
-	homedRef, err := homeForkPR(ws, prRef, existing, pr)
-	if err != nil {
-		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
+	homedRef, herr := homeForkPR(ws, prRef, existing, pr)
+	if herr != nil {
+		return result.Err[PullRequest](herr.Code, herr.Message)
 	}
 	prRef = homedRef
 
@@ -662,9 +672,9 @@ func ClosePR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if !gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL) {
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("close", existing.RepoURL))
 	}
-	homedRef, err := homeForkPR(ws, prRef, existing, pr)
-	if err != nil {
-		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
+	homedRef, herr := homeForkPR(ws, prRef, existing, pr)
+	if herr != nil {
+		return result.Err[PullRequest](herr.Code, herr.Message)
 	}
 	closed := PRStateClosed
 	return UpdatePR(ws, homedRef, UpdatePROptions{State: &closed})
@@ -845,7 +855,10 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildRetractContent(canonicalRef)
+	content, err := buildRetractContent(canonicalRef)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -956,7 +969,7 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 }
 
 // buildPRContentWithState builds a pull request's commit message with the given state and references.
-func buildPRContentWithState(subject, body string, opts CreatePROptions, editsRef string, state PRState, refs []protocol.Ref) string {
+func buildPRContentWithState(subject, body string, opts CreatePROptions, editsRef string, state PRState, refs []protocol.Ref) (string, error) {
 	content := joinSubjectBody(subject, body)
 	fields := map[string]string{
 		"type":  string(ItemTypePullRequest),
@@ -1016,7 +1029,7 @@ func buildPRContentWithState(subject, body string, opts CreatePROptions, editsRe
 }
 
 // buildRetractContent builds the commit message that retracts a pull request.
-func buildRetractContent(editsRef string) string {
+func buildRetractContent(editsRef string) (string, error) {
 	header := protocol.Header{
 		Ext: "review",
 		V:   "0.1.0",

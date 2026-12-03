@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // initConflictingPRRepo builds a repo whose `conflict-head` branch and `main` change the same line.
@@ -568,7 +569,7 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	}
 	closes, dependsOn := protocol.LocalizeRef(milestone.Data.ID, ws.RepoURL), protocol.LocalizeRef(issue.Data.ID, ws.RepoURL)
 	branch := gitmsg.GetExtBranch(dir, "review")
-	content := buildPRContentWithState("Older data", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature", Closes: []string{closes}, DependsOn: []string{dependsOn}}, "", PRStateOpen, nil)
+	content := testutil.Must(buildPRContentWithState("Older data", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature", Closes: []string{closes}, DependsOn: []string{dependsOn}}, "", PRStateOpen, nil))
 	hash, err := git.CreateCommitOnBranch(dir, branch, content)
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
@@ -590,5 +591,46 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 	changed := []string{other.Data.ID}
 	if r := UpdatePR(gitmsg.ReadWorkspace(dir), hash, UpdatePROptions{Closes: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
 		t.Errorf("UpdatePR with a new closes that names a milestone = %+v, want NOT_FOUND", r)
+	}
+}
+
+// TestWriters_refuseAQuoteInAValue holds each review writer to INVALID_ARGUMENT with the field name, and no commit, for a quote or a line break in a value.
+func TestWriters_refuseAQuoteInAValue(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	fb := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+	if !fb.Success {
+		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
+	}
+	labels := []string{`a"b`, "kind/x"}
+	state := ReviewState("approved\n")
+	writers := map[string]func() *result.Error{
+		"CreatePR": func() *result.Error {
+			return CreatePR(gitmsg.ReadWorkspace(dir), "Another", "", CreatePROptions{Base: "main", Head: "feature", Labels: labels}).Error
+		},
+		"UpdatePR": func() *result.Error {
+			return UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Labels: &labels}).Error
+		},
+		"CreateFeedback": func() *result.Error {
+			return CreateFeedback(gitmsg.ReadWorkspace(dir), "Fix", CreateFeedbackOptions{PullRequest: pr.Data.ID, Commit: "abc123456789", File: `a"b.go`, NewLine: 1}).Error
+		},
+		"UpdateFeedback": func() *result.Error {
+			return UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{ReviewState: &state}).Error
+		},
+	}
+	branch := gitmsg.GetExtBranch(dir, "review")
+	tip, _ := git.ReadRef(dir, branch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, "field ") {
+			t.Errorf("%s with a quote = %+v, want INVALID_ARGUMENT that names the field", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(dir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }

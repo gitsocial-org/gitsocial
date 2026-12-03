@@ -47,7 +47,10 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 	if state == "" {
 		state = StateOpen
 	}
-	content := buildMilestoneContent(title, body, state, opts.Due, opts.Labels, "", "", opts.Origin, nil)
+	content, err := buildMilestoneContent(title, body, state, opts.Due, opts.Labels, "", "", opts.Origin, nil)
+	if err != nil {
+		return result.Err[Milestone]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
@@ -138,7 +141,10 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		refs = []protocol.Ref{*opts.Attribution}
 		accepts = opts.Attribution.Ref
 	}
-	content := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
+	content, err := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
+	if err != nil {
+		return result.Err[Milestone]("INVALID_ARGUMENT", err.Error())
+	}
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	}
@@ -191,7 +197,10 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildRetractContent(canonicalRef)
+	content, err := buildRetractContent(canonicalRef)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -226,7 +235,7 @@ func nonZero(t *time.Time) *time.Time {
 }
 
 // buildMilestoneContent formats a milestone message from its fields.
-func buildMilestoneContent(title, body string, state State, due *time.Time, labels []string, editsRef, accepts string, origin *protocol.Origin, refs []protocol.Ref) string {
+func buildMilestoneContent(title, body string, state State, due *time.Time, labels []string, editsRef, accepts string, origin *protocol.Origin, refs []protocol.Ref) (string, error) {
 	content := title
 	if body != "" {
 		content += "\n\n" + body

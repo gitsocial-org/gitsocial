@@ -53,7 +53,10 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 		opts.PullRequest = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, pr.Hash, pr.RepoURL, pr.Branch), repoURL)
 	}
 
-	commitContent := buildFeedbackContent(ws, content, opts, "")
+	commitContent, err := buildFeedbackContent(ws, content, opts, "")
+	if err != nil {
+		return result.Err[Feedback]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
@@ -125,7 +128,10 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	commitContent := buildFeedbackContent(ws, content, createOpts, canonicalRef)
+	commitContent, err := buildFeedbackContent(ws, content, createOpts, canonicalRef)
+	if err != nil {
+		return result.Err[Feedback]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
@@ -158,7 +164,10 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildRetractContent(canonicalRef)
+	content, err := buildRetractContent(canonicalRef)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -253,7 +262,7 @@ func GetBatchReviewSummaries(ws gitmsg.Workspace, keys []PRKey) map[string]Revie
 }
 
 // buildFeedbackContent builds a feedback commit's message from its options.
-func buildFeedbackContent(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions, editsRef string) string {
+func buildFeedbackContent(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions, editsRef string) (string, error) {
 	fields := map[string]string{
 		"type":         string(itemTypeFeedback),
 		"pull-request": opts.PullRequest,

@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // unread returns one unread mention on a commit.
@@ -236,7 +237,7 @@ func TestNotificationText_fields(t *testing.T) {
 	setupTestDB(t)
 	workdir := setupGitRepo(t) // alice@example.com
 	const repoURL, otherURL = "https://github.com/x/y", "https://github.com/z/fork"
-	comment := protocol.FormatMessage("Ping @alice@example.com about this\n\nThe rest", protocol.Header{Ext: "social", V: "0.1.0", Fields: map[string]string{"type": "comment"}}, nil)
+	comment := testutil.Must(protocol.FormatMessage("Ping @alice@example.com about this\n\nThe rest", protocol.Header{Ext: "social", V: "0.1.0", Fields: map[string]string{"type": "comment"}}, nil))
 	if err := cache.ExecLocked(func(db *sql.DB) error {
 		for _, c := range [][3]string{{"ae0000000001", "gitmsg/social", comment}, {"ae0000000002", "main", "Ask @alice@example.com\n\nbody"}} {
 			if _, err := db.Exec(`INSERT INTO core_commits (repo_url, hash, branch, author_name, author_email, message, timestamp) VALUES (?, ?, ?, 'Bob', 'bob@example.com', ?, '2025-10-21T12:00:00Z')`, repoURL, c[0], c[1], c[2]); err != nil {
@@ -265,7 +266,7 @@ func TestNotificationText_fields(t *testing.T) {
 	now := time.Now()
 	seedEdit(t, "ca0000000001", "alice@example.com", "ed0000000001", "Bob", "bob@example.com", now, false)
 	seedEdit(t, "ca0000000002", "alice@example.com", "ed0000000002", "Bob", "bob@example.com", now, true)
-	proposal := protocol.FormatMessage("my version", protocol.Header{Ext: "social", V: "0.1.0", Fields: map[string]string{"type": "post", "edits": repoURL + "#commit:ca0000000001@main"}}, nil)
+	proposal := testutil.Must(protocol.FormatMessage("my version", protocol.Header{Ext: "social", V: "0.1.0", Fields: map[string]string{"type": "post", "edits": repoURL + "#commit:ca0000000001@main"}}, nil))
 	if err := cache.InsertCommits([]cache.Commit{{RepoURL: otherURL, Hash: "ed0000000003", Branch: "gitmsg/social", AuthorName: "Carol", AuthorEmail: "carol@example.com", Message: proposal, Timestamp: now.Add(2 * time.Minute)}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}

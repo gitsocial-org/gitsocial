@@ -40,6 +40,10 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err := validateLabels(opts.Labels); err != nil {
 		return result.Err[Memo]("INVALID_LABELS", err.Error())
 	}
+	content, err := buildMemoContent(subject, body, opts, "")
+	if err != nil {
+		return result.Err[Memo]("INVALID_ARGUMENT", err.Error())
+	}
 	tier := opts.Tier
 	if tier == "" {
 		tier = TierSession
@@ -48,8 +52,6 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err != nil {
 		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
 	}
-
-	content := buildMemoContent(subject, body, opts, "")
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
@@ -121,7 +123,10 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildMemoContent(subject, body, createOpts, canonicalRef)
+	content, err := buildMemoContent(subject, body, createOpts, canonicalRef)
+	if err != nil {
+		return result.Err[Memo]("INVALID_ARGUMENT", err.Error())
+	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
@@ -170,7 +175,10 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 			"retracted": "true",
 		},
 	}
-	content := protocol.FormatMessage("", header, nil)
+	content, err := protocol.FormatMessage("", header, nil)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
@@ -196,7 +204,7 @@ func memoRepository(ws gitmsg.Workspace, tier Tier, repoURL protocol.RepoID) (st
 }
 
 // buildMemoContent assembles a memo commit body and GitMsg trailer.
-func buildMemoContent(subject, body string, opts CreateMemoOptions, editsRef string) string {
+func buildMemoContent(subject, body string, opts CreateMemoOptions, editsRef string) (string, error) {
 	content := subject
 	if body != "" {
 		content += "\n\n" + body

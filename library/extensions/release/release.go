@@ -75,7 +75,10 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 		}
 	}
 	branch := gitmsg.GetExtBranch(ws.Dir, "release")
-	content := buildReleaseContent(subject, body, opts, "", nil)
+	content, err := buildReleaseContent(subject, body, opts, "", nil)
+	if err != nil {
+		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
@@ -171,7 +174,10 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		refs = []protocol.Ref{*opts.Attribution}
 		createOpts.Accepts = opts.Attribution.Ref
 	}
-	content := buildReleaseContent(subject, body, createOpts, canonicalRef, refs)
+	content, err := buildReleaseContent(subject, body, createOpts, canonicalRef, refs)
+	if err != nil {
+		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
+	}
 
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -215,7 +221,10 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 			"retracted": "true",
 		},
 	}
-	content := protocol.FormatMessage("", header, nil)
+	content, err := protocol.FormatMessage("", header, nil)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -322,7 +331,7 @@ func changedDuplicate(existing *ReleaseItem, tag, version string) *result.Error 
 }
 
 // buildReleaseContent formats a release message from its subject, body and options.
-func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsRef string, refs []protocol.Ref) string {
+func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsRef string, refs []protocol.Ref) (string, error) {
 	content := subject
 	if body != "" {
 		content += "\n\n" + body

@@ -379,8 +379,13 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  pm  milestone: %s\n", m.Title)
 		}
 		origin := buildOrigin(m.AuthorName, m.AuthorEmail, m.CreatedAt, platform, opts.RepoURL, platformPath(platform, "milestone", fmt.Sprintf("%d", m.Number)))
+		msg, err := buildMilestoneMessage(m.Title, m.Body, m.DueDate, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: m.ExternalID, Type: "milestone", Message: err.Error()})
+			continue
+		}
 		milestones = append(milestones, m)
-		msMessages = append(msMessages, buildMilestoneMessage(m.Title, m.Body, m.DueDate, origin))
+		msMessages = append(msMessages, msg)
 		msTimes = append(msTimes, m.CreatedAt)
 	}
 	if len(msMessages) > 0 {
@@ -407,8 +412,13 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		}
 		origin := buildOrigin(issue.AuthorName, issue.AuthorEmail, issue.CreatedAt, platform, opts.RepoURL, platformPath(platform, "issue", issue.ExternalID))
 		labels := strings.Join(MapLabels(issue.Labels, opts.LabelMode), ",")
+		msg, err := buildIssueMessage(issue.Title, issue.Body, issue.Assignees, milestoneRef(issue.MilestoneID, platform, mapping), labels, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue", Message: err.Error()})
+			continue
+		}
 		issues = append(issues, issue)
-		issueMessages = append(issueMessages, buildIssueMessage(issue.Title, issue.Body, issue.Assignees, milestoneRef(issue.MilestoneID, platform, mapping), labels, origin))
+		issueMessages = append(issueMessages, msg)
 		issueTimes = append(issueTimes, issue.CreatedAt)
 	}
 	if len(issueMessages) > 0 {
@@ -472,8 +482,13 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 			r.Version = ""
 		}
 		origin := buildOrigin(r.AuthorName, r.AuthorEmail, r.CreatedAt, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
+		msg, err := buildReleaseMessage(r, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: r.ExternalID, Type: "release", Message: err.Error()})
+			continue
+		}
 		releases = append(releases, r)
-		messages = append(messages, buildReleaseMessage(r, origin))
+		messages = append(messages, msg)
 		times = append(times, r.CreatedAt)
 	}
 	if len(messages) == 0 {
@@ -549,9 +564,14 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 			headTip = localBranchTip(opts.Workspace, pr.HeadBranch)
 		}
 		origin := buildOrigin(pr.AuthorName, pr.AuthorEmail, pr.CreatedAt, platform, opts.RepoURL, platformPath(platform, "pr", pr.ExternalID))
+		msg, err := buildPRMessage(pr.Title, pr.Body, pr.IsDraft, prBase(pr), baseTip, prHead(pr), headTip, pr.Reviewers, MapLabels(pr.Labels, opts.LabelMode), origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: pr.ExternalID, Type: "pr", Message: err.Error()})
+			continue
+		}
 		prs = append(prs, pr)
 		prTimes = append(prTimes, pr.CreatedAt)
-		prMessages = append(prMessages, buildPRMessage(pr.Title, pr.Body, pr.IsDraft, prBase(pr), baseTip, prHead(pr), headTip, pr.Reviewers, MapLabels(pr.Labels, opts.LabelMode), origin))
+		prMessages = append(prMessages, msg)
 	}
 	if len(prMessages) > 0 {
 		hashes, err := commitFirstVersions(opts.Workspace, branch, prMessages, prTimes)
@@ -718,7 +738,11 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  social  post: %s\n", text.Fit(post.Content, 60))
 		}
 		origin := buildOrigin(post.AuthorName, post.AuthorEmail, post.CreatedAt, platform, opts.RepoURL, platformPath(platform, "post", post.ExternalID))
-		msg := buildPostMessage(post.Content, origin)
+		msg, err := buildPostMessage(post.Content, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: post.ExternalID, Type: "post", Message: err.Error()})
+			continue
+		}
 		postEntries = append(postEntries, postEntry{item: post, message: msg})
 		postMessages = append(postMessages, msg)
 		postTimes = append(postTimes, post.CreatedAt)
@@ -862,7 +886,11 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			commentPath = platformPath(platform, "post", comment.PostID) + "#discussioncomment-" + comment.ExternalID
 		}
 		origin := buildOrigin(comment.AuthorName, comment.AuthorEmail, comment.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg := buildCommentMessage(comment.Content, originalRef, replyToRef, refs, origin)
+		msg, err := buildCommentMessage(comment.Content, originalRef, replyToRef, refs, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: comment.ExternalID, Type: "comment", Message: err.Error()})
+			continue
+		}
 		entries = append(entries, commentEntry{item: comment, message: msg, postHash: postHash, parentHash: parentHash})
 		messages = append(messages, msg)
 		times = append(times, comment.CreatedAt)
@@ -1060,7 +1088,11 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		}
 		commentPath := platformPath(platform, parentKeyType, c.PostID) + platformCommentFragment(platform, c.ExternalID)
 		origin := buildOrigin(c.AuthorName, c.AuthorEmail, c.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg := buildCommentMessage(c.Content, originalRef, "", refs, origin)
+		msg, err := buildCommentMessage(c.Content, originalRef, "", refs, origin)
+		if err != nil {
+			stats.Errors = append(stats.Errors, ImportError{ExternalID: c.ExternalID, Type: commentKeyType, Message: err.Error()})
+			continue
+		}
 		entries = append(entries, commentEntry{item: c, message: msg, parentHash: parentHash})
 		messages = append(messages, msg)
 		times = append(times, c.CreatedAt)

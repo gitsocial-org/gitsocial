@@ -89,7 +89,7 @@ func execTestSQL(t *testing.T, query string, args ...interface{}) {
 // core_commits.labels and the core_labels linking table from the GitMsg header.
 func seedCommit(t *testing.T, hash, authorName, authorEmail, subject, ext string, fields map[string]string, minutesAgo int) {
 	t.Helper()
-	message := protocol.FormatMessage(subject, protocol.Header{Ext: ext, V: "1", Fields: fields}, nil)
+	message := testutil.Must(protocol.FormatMessage(subject, protocol.Header{Ext: ext, V: "1", Fields: fields}, nil))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: testRepoURL, Branch: "main",
 		AuthorName: authorName, AuthorEmail: authorEmail,

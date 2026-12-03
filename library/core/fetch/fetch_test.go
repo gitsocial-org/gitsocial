@@ -290,11 +290,11 @@ func TestProcessCommits_parsesGitMsgHeaders(t *testing.T) {
 	branch := "main"
 	now := time.Now()
 
-	gitmsgMessage := protocol.FormatMessage("Hello world", protocol.Header{
+	gitmsgMessage := testutil.Must(protocol.FormatMessage("Hello world", protocol.Header{
 		Ext:    "social",
 		V:      "1",
 		Fields: map[string]string{"type": "post"},
-	}, nil)
+	}, nil))
 
 	commits := []git.Commit{
 		{Hash: "aaa111", Message: gitmsgMessage, Author: "Alice", Email: "alice@test.com", Timestamp: now},
@@ -1545,11 +1545,11 @@ func TestFetchAll_reconcilesVersions(t *testing.T) {
 
 	// Insert EDIT commit first — canonical doesn't exist yet, so no version record is created
 	// Hash in ref must be hex-only (ParseRef regex: [a-f0-9]+), truncated to 12 chars
-	editMsg := protocol.FormatMessage("edited content", protocol.Header{
+	editMsg := testutil.Must(protocol.FormatMessage("edited content", protocol.Header{
 		Ext:    "social",
 		V:      "1",
 		Fields: map[string]string{"type": "post", "edits": repoURL + "#commit:aaa111bbb222"},
-	}, nil)
+	}, nil))
 	cache.InsertCommits([]cache.Commit{
 		{Hash: "eee555fff666", RepoURL: protocol.RepoID(repoURL), Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com", Message: editMsg, Timestamp: now},
 	})

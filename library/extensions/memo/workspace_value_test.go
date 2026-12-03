@@ -96,7 +96,7 @@ func TestMemoNotifications_noEmail(t *testing.T) {
 	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(inheritedURL)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	message := buildMemoContent("Encrypt at rest", "", CreateMemoOptions{Labels: []string{"priority/critical"}}, "")
+	message := testutil.Must(buildMemoContent("Encrypt at rest", "", CreateMemoOptions{Labels: []string{"priority/critical"}}, ""))
 	if err := cache.InsertCommits([]cache.Commit{{Hash: "fe5000000001", RepoURL: inheritedURL, Branch: MemoBranch, AuthorName: "Bot", AuthorEmail: "bot@x.com", Message: message}}); err != nil {
 		t.Fatalf("InsertCommits: %v", err)
 	}

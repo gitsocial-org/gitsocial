@@ -184,3 +184,11 @@ func CheckVersionTimes(t *testing.T, label string, times []int64) {
 		}
 	}
 }
+
+// Must returns the value of a call that a test expects to succeed, and panics on its error.
+func Must[T any](value T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return value
+}

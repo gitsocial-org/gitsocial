@@ -78,18 +78,18 @@ func CreateRefSection(ref Ref) string {
 	fields = append(fields, fmt.Sprintf(`ext="%s"`, ref.Ext))
 
 	if t, ok := ref.Fields["type"]; ok {
-		fields = append(fields, fmt.Sprintf(`type="%s"`, t))
+		fields = append(fields, fmt.Sprintf(`type="%s"`, SafeValue(t)))
 	}
 
-	fields = append(fields, fmt.Sprintf(`author="%s"`, ref.Author))
-	fields = append(fields, fmt.Sprintf(`email="%s"`, ref.Email))
+	fields = append(fields, fmt.Sprintf(`author="%s"`, SafeValue(ref.Author)))
+	fields = append(fields, fmt.Sprintf(`email="%s"`, SafeValue(ref.Email)))
 	fields = append(fields, fmt.Sprintf(`time="%s"`, ref.Time))
 
 	// Extension-declared priority fields (before alphabetical remainder)
 	placed := map[string]bool{"type": true}
 	for _, k := range ref.FieldOrder {
 		if v, ok := ref.Fields[k]; ok {
-			fields = append(fields, fmt.Sprintf(`%s="%s"`, k, v))
+			fields = append(fields, fmt.Sprintf(`%s="%s"`, k, SafeValue(v)))
 			placed[k] = true
 		}
 	}
@@ -102,7 +102,7 @@ func CreateRefSection(ref Ref) string {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		fields = append(fields, fmt.Sprintf(`%s="%s"`, k, ref.Fields[k]))
+		fields = append(fields, fmt.Sprintf(`%s="%s"`, k, SafeValue(ref.Fields[k])))
 	}
 
 	fields = append(fields, fmt.Sprintf(`ref="%s"`, ref.Ref))
@@ -154,16 +154,46 @@ func UnquoteContent(metadata string) string {
 	return strings.Join(out, "\n")
 }
 
-// FormatMessage assembles content, header, and refs into a commit message.
-func FormatMessage(content string, header Header, references []Ref) string {
+// FormatMessage assembles content, header, and refs into a commit message; it refuses a value that a reader cannot parse, with the field name.
+func FormatMessage(content string, header Header, references []Ref) (string, error) {
+	if err := checkFieldValues(header.Fields, map[string]string{"ext": header.Ext, "v": header.V}); err != nil {
+		return "", err
+	}
 	parts := make([]string, 0, 2+len(references)+1)
 	parts = append(parts, strings.TrimSpace(content))
 	parts = append(parts, "") // blank line separating body from trailer block
 	parts = append(parts, CreateHeader(header))
 
 	for _, ref := range references {
+		if err := checkFieldValues(map[string]string{"ext": ref.Ext, "ref": ref.Ref, "time": ref.Time, "v": ref.V}); err != nil {
+			return "", err
+		}
 		parts = append(parts, CreateRefSection(ref))
 	}
 
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, "\n"), nil
+}
+
+// checkFieldValues returns an error that names the first field, by name, whose value has a quote or a line break.
+func checkFieldValues(sets ...map[string]string) error {
+	var names []string
+	values := map[string]string{}
+	for _, set := range sets {
+		for name, value := range set {
+			names = append(names, name)
+			values[name] = value
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if strings.ContainsAny(values[name], "\"\n\r") {
+			return fmt.Errorf("field %s has a quote or a line break: remove it", name)
+		}
+	}
+	return nil
+}
+
+// SafeValue returns a value that a writer derives from a commit or a forge, with each quote as ' and each line break as a space.
+func SafeValue(value string) string {
+	return strings.NewReplacer(`"`, "'", "\r\n", " ", "\n", " ", "\r", " ").Replace(value)
 }

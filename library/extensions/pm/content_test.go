@@ -5,10 +5,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestBuildIssueContent_subjectOnly(t *testing.T) {
-	got := buildIssueContentWithEdits("Fix login bug", "", CreateIssueOptions{}, "", nil)
+	got := testutil.Must(buildIssueContentWithEdits("Fix login bug", "", CreateIssueOptions{}, "", nil))
 	if !strings.Contains(got, "Fix login bug") {
 		t.Errorf("should contain subject, got %q", got)
 	}
@@ -21,7 +23,7 @@ func TestBuildIssueContent_subjectOnly(t *testing.T) {
 }
 
 func TestBuildIssueContent_subjectAndBody(t *testing.T) {
-	got := buildIssueContentWithEdits("Fix login bug", "Detailed description", CreateIssueOptions{}, "", nil)
+	got := testutil.Must(buildIssueContentWithEdits("Fix login bug", "Detailed description", CreateIssueOptions{}, "", nil))
 	if !strings.Contains(got, "Fix login bug") {
 		t.Error("should contain subject")
 	}
@@ -42,7 +44,7 @@ func TestBuildIssueContent_withAllFields(t *testing.T) {
 		Root:      "#commit:root012@gitmsg/pm",
 		Labels:    []Label{{Scope: "priority", Value: "high"}, {Value: "urgent"}},
 	}
-	got := buildIssueContentWithEdits("Full issue", "Body text", opts, "", nil)
+	got := testutil.Must(buildIssueContentWithEdits("Full issue", "Body text", opts, "", nil))
 	if !strings.Contains(got, `state="closed"`) {
 		t.Error("should contain state=closed")
 	}
@@ -70,21 +72,21 @@ func TestBuildIssueContent_withAllFields(t *testing.T) {
 }
 
 func TestBuildIssueContentWithEdits(t *testing.T) {
-	got := buildIssueContentWithEdits("Updated subject", "", CreateIssueOptions{}, "#commit:abc123@gitmsg/pm", nil)
+	got := testutil.Must(buildIssueContentWithEdits("Updated subject", "", CreateIssueOptions{}, "#commit:abc123@gitmsg/pm", nil))
 	if !strings.Contains(got, `edits="#commit:abc123@gitmsg/pm"`) {
 		t.Errorf("should contain edits ref, got %q", got)
 	}
 }
 
 func TestBuildIssueContentWithEdits_noEdits(t *testing.T) {
-	got := buildIssueContentWithEdits("Subject", "", CreateIssueOptions{}, "", nil)
+	got := testutil.Must(buildIssueContentWithEdits("Subject", "", CreateIssueOptions{}, "", nil))
 	if strings.Contains(got, "edits=") {
 		t.Error("should not contain edits field when empty")
 	}
 }
 
 func TestBuildMilestoneContent_titleOnly(t *testing.T) {
-	got := buildMilestoneContent("v1.0", "", StateOpen, nil, nil, "", "", nil, nil)
+	got := testutil.Must(buildMilestoneContent("v1.0", "", StateOpen, nil, nil, "", "", nil, nil))
 	if !strings.Contains(got, "v1.0") {
 		t.Error("should contain title")
 	}
@@ -101,7 +103,7 @@ func TestBuildMilestoneContent_titleOnly(t *testing.T) {
 
 func TestBuildMilestoneContent_withDueAndEdits(t *testing.T) {
 	due := time.Date(2025, 6, 30, 0, 0, 0, 0, time.UTC)
-	got := buildMilestoneContent("v2.0", "Major release", StateClosed, &due, nil, "#commit:orig123@gitmsg/pm", "", nil, nil)
+	got := testutil.Must(buildMilestoneContent("v2.0", "Major release", StateClosed, &due, nil, "#commit:orig123@gitmsg/pm", "", nil, nil))
 	if !strings.Contains(got, "Major release") {
 		t.Error("should contain body")
 	}
@@ -116,7 +118,7 @@ func TestBuildMilestoneContent_withDueAndEdits(t *testing.T) {
 func TestBuildSprintContent_basic(t *testing.T) {
 	start := time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2025, 10, 14, 0, 0, 0, 0, time.UTC)
-	got := buildSprintContent("Sprint 1", "", SprintStatePlanned, start, end, nil, "", "", nil, nil)
+	got := testutil.Must(buildSprintContent("Sprint 1", "", SprintStatePlanned, start, end, nil, "", "", nil, nil))
 	if !strings.Contains(got, "Sprint 1") {
 		t.Error("should contain title")
 	}
@@ -137,7 +139,7 @@ func TestBuildSprintContent_basic(t *testing.T) {
 func TestBuildSprintContent_withBodyAndEdits(t *testing.T) {
 	start := time.Date(2025, 11, 1, 0, 0, 0, 0, time.UTC)
 	end := time.Date(2025, 11, 14, 0, 0, 0, 0, time.UTC)
-	got := buildSprintContent("Sprint 2", "Sprint goals", SprintStateActive, start, end, nil, "#commit:orig456@gitmsg/pm", "", nil, nil)
+	got := testutil.Must(buildSprintContent("Sprint 2", "Sprint goals", SprintStateActive, start, end, nil, "#commit:orig456@gitmsg/pm", "", nil, nil))
 	if !strings.Contains(got, "Sprint goals") {
 		t.Error("should contain body")
 	}
@@ -150,7 +152,7 @@ func TestBuildSprintContent_withBodyAndEdits(t *testing.T) {
 }
 
 func TestBuildRetractContent(t *testing.T) {
-	got := buildRetractContent("#commit:abc123@gitmsg/pm")
+	got := testutil.Must(buildRetractContent("#commit:abc123@gitmsg/pm"))
 	if !strings.Contains(got, `edits="#commit:abc123@gitmsg/pm"`) {
 		t.Error("should contain edits ref")
 	}

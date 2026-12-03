@@ -221,7 +221,10 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		FieldOrder: socialFieldOrder,
 	}
 
-	message := protocol.FormatMessage(content, header, gitRefs)
+	message, err := protocol.FormatMessage(content, header, gitRefs)
+	if err != nil {
+		return failure[Post]("INVALID_ARGUMENT", err.Error())
+	}
 
 	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
 	if err != nil {
@@ -408,9 +411,6 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		protocol.ApplyOrigin(fields, opts.Origin)
 		editTime = opts.AuthorTime
 	}
-	if editTime.IsZero() {
-		cache.WaitForSecondAfterLatestVersion(canonical)
-	}
 
 	header := protocol.Header{
 		Ext:        "social",
@@ -419,7 +419,13 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 		FieldOrder: socialFieldOrder,
 	}
 
-	message := protocol.FormatMessage(newContent, header, nil)
+	message, err := protocol.FormatMessage(newContent, header, nil)
+	if err != nil {
+		return failure[Post]("INVALID_ARGUMENT", err.Error())
+	}
+	if editTime.IsZero() {
+		cache.WaitForSecondAfterLatestVersion(canonical)
+	}
 
 	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, editTime)
 	if err != nil {
@@ -504,7 +510,10 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	}
 
 	// A retraction carries no content.
-	message := protocol.FormatMessage("", header, nil)
+	message, err := protocol.FormatMessage("", header, nil)
+	if err != nil {
+		return failure[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(canonical)
 	hash, author, authorTime, _, err := commitSocialMessage(ws, branch, message, time.Time{})

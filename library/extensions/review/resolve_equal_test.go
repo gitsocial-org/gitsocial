@@ -17,6 +17,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // equalCase is one case of the corpus that starts from messages.
@@ -195,7 +196,7 @@ func cacheEqualsMembership(t *testing.T) {
 	add := func(repo, base string) {
 		hash := fmt.Sprintf("%012x", len(rows)+1)
 		header := protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "base": base, "head": "#branch:feature"}}
-		message := protocol.FormatMessage("Pull request "+hash, header, nil)
+		message := testutil.Must(protocol.FormatMessage("Pull request "+hash, header, nil))
 		parsed := protocol.ParseMessage(message).Header.Fields["base"]
 		if target, _ := resolve.BranchTarget(parsed, protocol.RepoID(repo)); repo == workspace || target == workspace {
 			want[hash] = true

@@ -218,7 +218,7 @@ func filledFields(q parsedQuery) []string {
 // seedTextCommit writes one social commit with the given subject into the open test cache.
 func seedTextCommit(t *testing.T, repoURL, hash, subject string) {
 	t.Helper()
-	message := protocol.FormatMessage(subject, protocol.Header{Ext: "social", V: "1", Fields: map[string]string{"type": "post"}}, nil)
+	message := testutil.Must(protocol.FormatMessage(subject, protocol.Header{Ext: "social", V: "1", Fields: map[string]string{"type": "post"}}, nil))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: "main",
 		AuthorName: "Alice", AuthorEmail: "alice@test.com",

@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestGetForkPRNotifications_noForks(t *testing.T) {
@@ -707,8 +708,8 @@ func TestNotificationText_fields(t *testing.T) {
 	header := func(fields map[string]string) protocol.Header {
 		return protocol.Header{Ext: "review", V: "0.1.0", Fields: fields}
 	}
-	orphan := protocol.FormatMessage("Nice work", header(map[string]string{"type": "feedback"}),
-		[]protocol.Ref{{Ext: "review", Ref: "#commit:" + gone + "@" + reviewTestBranch, V: "0.1.0", Author: "Me", Email: "me@test.com", Time: "2025-10-21T12:00:00Z", Fields: map[string]string{"type": "pull-request"}, Metadata: "> Gone from the cache"}})
+	orphan := testutil.Must(protocol.FormatMessage("Nice work", header(map[string]string{"type": "feedback"}),
+		[]protocol.Ref{{Ext: "review", Ref: "#commit:" + gone + "@" + reviewTestBranch, V: "0.1.0", Author: "Me", Email: "me@test.com", Time: "2025-10-21T12:00:00Z", Fields: map[string]string{"type": "pull-request"}, Metadata: "> Gone from the cache"}}))
 	rows := []struct {
 		repo, hash, author, message string
 		item                        ReviewItem
@@ -758,7 +759,7 @@ func TestNotificationText_fields(t *testing.T) {
 		}
 	}
 	const mergeHash = "900000000008"
-	merged := protocol.FormatMessage("Add a dark theme", header(map[string]string{"type": "pull-request", "state": "merged", "edits": "#commit:900000000001@" + reviewTestBranch}), nil)
+	merged := testutil.Must(protocol.FormatMessage("Add a dark theme", header(map[string]string{"type": "pull-request", "state": "merged", "edits": "#commit:900000000001@" + reviewTestBranch}), nil))
 	if err := cache.InsertCommits([]cache.Commit{{Hash: mergeHash, RepoURL: wsURL, Branch: reviewTestBranch, AuthorName: "Bob", AuthorEmail: "bob@test.com", Message: merged, Timestamp: ts.Add(24 * time.Hour)}}); err != nil {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}

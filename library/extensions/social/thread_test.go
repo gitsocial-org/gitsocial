@@ -9,8 +9,10 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // queryPlan returns the EXPLAIN QUERY PLAN lines SQLite reports for a query.
@@ -533,5 +535,66 @@ func TestGetComments_retractedParentKeepsReply(t *testing.T) {
 	}
 	if len(posts) != 1 || posts[0].Content != "Nested" || posts[0].Depth != 1 {
 		t.Fatalf("GetComments() = %+v, want the nested reply at depth 1", posts)
+	}
+}
+
+// TestCreateComment_authorWithAQuote holds a comment on a post of a git user with a quote in the name to a reference section that parses, with '.
+func TestCreateComment_authorWithAQuote(t *testing.T) {
+	workdir := initWorkspace(t)
+	if _, err := git.ExecGit(workdir, []string{"config", "user.name", `Ann "A" Lee`}); err != nil {
+		t.Fatal(err)
+	}
+	post := CreatePost(gitmsg.ReadWorkspace(workdir), "A post", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+	}
+	comment := CreateComment(gitmsg.ReadWorkspace(workdir), post.Data.ID, "A comment", nil)
+	if !comment.Success {
+		t.Fatalf("CreateComment() failed: %s", comment.Error.Message)
+	}
+	commit, err := git.GetCommit(workdir, protocol.ParseRef(comment.Data.ID).Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := protocol.ParseMessage(commit.Message)
+	if msg == nil || len(msg.References) != 1 || msg.References[0].Author != "Ann 'A' Lee" || msg.References[0].Email == "" {
+		t.Fatalf("comment message = %q, want a reference section with the author Ann 'A' Lee", commit.Message)
+	}
+}
+
+// TestWriters_refuseAQuoteInAValue holds each social writer to INVALID_ARGUMENT with the field name, and no commit, for a quote or a line break in a value.
+func TestWriters_refuseAQuoteInAValue(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	post := CreatePost(ws, "A post", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+	}
+	labels := []string{`a"b`, "kind/x"}
+	writers := map[string]func() *result.Error{
+		"CreatePost": func() *result.Error { return CreatePost(ws, "Another", &CreatePostOptions{Labels: labels}).Error },
+		"CreateComment": func() *result.Error {
+			return CreateComment(ws, post.Data.ID, "Hi", &CreateCommentOptions{Labels: labels}).Error
+		},
+		"CreateQuote": func() *result.Error {
+			return CreateQuote(ws, post.Data.ID, "Hi", &CreateQuoteOptions{Labels: []string{"a\nb"}}).Error
+		},
+		"CreateRepost": func() *result.Error {
+			return CreateRepost(ws, post.Data.ID, &CreateRepostOptions{Labels: labels}).Error
+		},
+		"EditPost": func() *result.Error {
+			return EditPost(ws, post.Data.ID, "Edited", &EditPostOptions{Labels: &labels}).Error
+		},
+	}
+	branch := gitmsg.GetExtBranch(workdir, "social")
+	tip, _ := git.ReadRef(workdir, branch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, "field ") {
+			t.Errorf("%s with a quote = %+v, want INVALID_ARGUMENT that names the field", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }

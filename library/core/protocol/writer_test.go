@@ -406,52 +406,89 @@ func TestFormatMessage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := FormatMessage(tt.content, tt.header, tt.references)
+			result, err := FormatMessage(tt.content, tt.header, tt.references)
+			if err != nil {
+				t.Fatal(err)
+			}
 			tt.check(t, result)
 		})
 	}
 }
 
-func TestFormatMessage_Roundtrip(t *testing.T) {
-	header := Header{
-		Ext: "social",
-		V:   "0.1.0",
-		Fields: map[string]string{
-			"type": "comment",
-		},
+// TestFormatMessage_roundTrip holds each field kind of a header and a reference section to the value that ParseMessage gives back.
+func TestFormatMessage_roundTrip(t *testing.T) {
+	header := Header{Ext: "pm", V: "0.1.0", FieldOrder: []string{"state"}, Fields: map[string]string{
+		"ext-v": "1.0", "type": "issue", "edits": "#commit:abc123456789@gitmsg/pm", "accepts": "https://example.com/f#commit:abc123456780", "adopts": "#commit:abc123456781",
+		"state": "open", "labels": "kind/bug,area/x y", "assignees": "a@example.com", "due": "2026-01-02",
+	}}
+	ApplyOrigin(header.Fields, &Origin{AuthorName: `Ann "A"` + "\nLee", AuthorEmail: `a"@example.com`, Platform: "github", Time: "2025-10-21T12:00:00Z", URL: "https://example.com/i/1"})
+	refs := []Ref{{Ext: "social", Author: `Bob "B" Roe`, Email: "b\r\n@example.com", Time: "2025-10-21T12:00:00Z", Ref: "#commit:abc123456782", V: "0.1.0", Fields: map[string]string{"type": "post", "state": `x"y`}, Metadata: "> said \"hi\""}}
+	formatted, err := FormatMessage("Subject\n\nBody with \"quotes\"", header, refs)
+	if err != nil {
+		t.Fatalf("FormatMessage() error = %v", err)
 	}
-	refs := []Ref{
-		{
-			Ext:    "social",
-			Author: "Alice",
-			Email:  "alice@example.com",
-			Time:   "2025-10-21T12:00:00Z",
-			Ref:    "#commit:abc123456789",
-			V:      "0.1.0",
-			Fields: map[string]string{},
-		},
-	}
-
-	formatted := FormatMessage("Test content", header, refs)
 	parsed := ParseMessage(formatted)
-
 	if parsed == nil {
-		t.Fatal("roundtrip: ParseMessage returned nil")
+		t.Fatal("ParseMessage() = nil")
 	}
-	if parsed.Content != "Test content" {
-		t.Errorf("roundtrip: Content = %q", parsed.Content)
+	want := map[string]string{}
+	for k, v := range header.Fields {
+		want[k] = v
 	}
-	if parsed.Header.Ext != "social" {
-		t.Errorf("roundtrip: Ext = %q", parsed.Header.Ext)
+	want["origin-author-name"], want["origin-author-email"] = "Ann 'A' Lee", "a'@example.com"
+	if parsed.Header.Ext != "pm" || parsed.Header.V != "0.1.0" || len(parsed.Header.Fields) != len(want) {
+		t.Fatalf("header = %+v, want %v", parsed.Header, want)
 	}
-	if parsed.Header.Fields["type"] != "comment" {
-		t.Errorf("roundtrip: type = %q", parsed.Header.Fields["type"])
+	for k, v := range want {
+		if parsed.Header.Fields[k] != v {
+			t.Errorf("field %s = %q, want %q", k, parsed.Header.Fields[k], v)
+		}
+	}
+	if parsed.Content != "Subject\n\nBody with \"quotes\"" {
+		t.Errorf("content = %q", parsed.Content)
 	}
 	if len(parsed.References) != 1 {
-		t.Fatalf("roundtrip: References = %d, want 1", len(parsed.References))
+		t.Fatalf("references = %d, want 1", len(parsed.References))
 	}
-	if parsed.References[0].Author != "Alice" {
-		t.Errorf("roundtrip: Author = %q", parsed.References[0].Author)
+	ref := parsed.References[0]
+	if ref.Ext != "social" || ref.Author != "Bob 'B' Roe" || ref.Email != "b @example.com" || ref.Time != "2025-10-21T12:00:00Z" || ref.Ref != "#commit:abc123456782" || ref.V != "0.1.0" || ref.Fields["type"] != "post" || ref.Fields["state"] != "x'y" || ref.Metadata != "> said \"hi\"" {
+		t.Errorf("reference = %+v", ref)
+	}
+	for _, tc := range []struct {
+		name   string
+		header Header
+		refs   []Ref
+	}{
+		{"labels", Header{Ext: "pm", V: "0.1.0", Fields: map[string]string{"labels": `a"b,kind/x`}}, nil},
+		{"title", Header{Ext: "pm", V: "0.1.0", Fields: map[string]string{"title": "a\nb"}}, nil},
+		{"tag", Header{Ext: "release", V: "0.1.0", Fields: map[string]string{"tag": "a\rb"}}, nil},
+		{"ext", Header{Ext: `p"m`, V: "0.1.0"}, nil},
+		{"v", Header{Ext: "pm", V: "0\n1"}, nil},
+		{"ref", Header{Ext: "pm", V: "0.1.0"}, []Ref{{Ext: "pm", Author: "A", Email: "a@example.com", Time: "t", Ref: `#commit:"x`, V: "0.1.0"}}},
+		{"time", Header{Ext: "pm", V: "0.1.0"}, []Ref{{Ext: "pm", Author: "A", Email: "a@example.com", Time: "2025-10-21\n12:00:00Z", Ref: "#commit:abc123456789", V: "0.1.0"}}},
+		{"ext", Header{Ext: "pm", V: "0.1.0"}, []Ref{{Ext: `s"ocial`, Author: "A", Email: "a@example.com", Time: "t", Ref: "#commit:abc123456789", V: "0.1.0"}}},
+	} {
+		if _, err := FormatMessage("x", tc.header, tc.refs); err == nil || !strings.Contains(err.Error(), "field "+tc.name+" ") {
+			t.Errorf("FormatMessage() with a quote in %s: error = %v, want one that names the field", tc.name, err)
+		}
+	}
+}
+
+// TestCreateRefSection_authorWithAQuote holds the author, the email and the copied fields of a reference section to the safe form.
+func TestCreateRefSection_authorWithAQuote(t *testing.T) {
+	section := CreateRefSection(Ref{Ext: "social", Author: `Ann "A" Lee`, Email: "a\"@example.com", Time: "2025-10-21T12:00:00Z", Ref: "#commit:abc123456789", V: "0.1.0", FieldOrder: []string{"due"}, Fields: map[string]string{"type": "po\"st", "due": "d\"1", "state": "x\"y"}})
+	ref := ParseRefSection(section)
+	if ref == nil || ref.Author != "Ann 'A' Lee" || ref.Email != "a'@example.com" || ref.Fields["type"] != "po'st" || ref.Fields["due"] != "d'1" || ref.Fields["state"] != "x'y" {
+		t.Fatalf("ParseRefSection() = %+v, want the safe form", ref)
+	}
+}
+
+// TestApplyOrigin_authorWithAQuote holds the origin fields to the safe form.
+func TestApplyOrigin_authorWithAQuote(t *testing.T) {
+	fields := map[string]string{"type": "post"}
+	ApplyOrigin(fields, &Origin{AuthorName: "Ann \"A\"\nLee", AuthorEmail: `a"@example.com`})
+	if fields["origin-author-name"] != "Ann 'A' Lee" || fields["origin-author-email"] != "a'@example.com" {
+		t.Fatalf("ApplyOrigin() = %v, want the safe form", fields)
 	}
 }
 

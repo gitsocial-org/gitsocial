@@ -1046,7 +1046,7 @@ func buildOrderClause(sortField, sortOrder string) string {
 }
 
 // buildRetractContent creates a retraction commit message using protocol functions.
-func buildRetractContent(editsRef string) string {
+func buildRetractContent(editsRef string) (string, error) {
 	header := protocol.Header{
 		Ext: "pm",
 		V:   "0.1.0",

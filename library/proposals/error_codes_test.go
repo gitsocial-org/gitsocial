@@ -194,10 +194,10 @@ func TestApply_unsupportedExt(t *testing.T) {
 		t.Fatalf("CreatePost: %s", post.Error.Message)
 	}
 	// social.EditPost refuses a cross-repo edit, so the proposal arrives as a commit synced in, the way a fork's edit does.
-	proposal := protocol.FormatMessage("Shipping tomorrow", protocol.Header{
+	proposal := testutil.Must(protocol.FormatMessage("Shipping tomorrow", protocol.Header{
 		Ext: "social", V: "0.1.0",
 		Fields: map[string]string{"type": "post", "edits": post.Data.ID},
-	}, nil)
+	}, nil))
 	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, "social"), proposal); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}

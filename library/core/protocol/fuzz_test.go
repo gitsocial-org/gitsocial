@@ -122,7 +122,11 @@ func FuzzParseMessage(f *testing.F) {
 			}
 		}
 		// A re-formatted message parses back to the same content and references.
-		again := ParseMessage(FormatMessage(parsed.Content, parsed.Header, parsed.References))
+		formatted, err := FormatMessage(parsed.Content, parsed.Header, parsed.References)
+		if err != nil {
+			t.Fatalf("FormatMessage() of a parsed message: %v", err)
+		}
+		again := ParseMessage(formatted)
 		if again == nil {
 			t.Fatalf("FormatMessage() output does not parse: content %q, ext %q", parsed.Content, parsed.Header.Ext)
 		}

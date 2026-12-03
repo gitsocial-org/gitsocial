@@ -19,6 +19,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // clock returns a function that gives the next commit an author and committer time one second after the time before.
@@ -111,7 +112,7 @@ func rawProposal(t *testing.T, alice, ext, itemRef, content string, fields map[s
 	for k, v := range fields {
 		header.Fields[k] = v
 	}
-	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, ext), protocol.FormatMessage(content, header, nil)); err != nil {
+	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, ext), testutil.Must(protocol.FormatMessage(content, header, nil))); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
 	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch, review.SyncWorkspaceBatch}); err != nil {

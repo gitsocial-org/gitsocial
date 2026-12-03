@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestSocialProcessors_returnsSlice(t *testing.T) {
@@ -72,7 +73,7 @@ func TestProcessSocialCommit_withVirtualRefs(t *testing.T) {
 		Fields:   map[string]string{"type": "post"},
 		Metadata: "> Quoted content from remote",
 	}}
-	content := protocol.FormatMessage("A post", header, refs)
+	content := testutil.Must(protocol.FormatMessage("A post", header, refs))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
@@ -106,7 +107,7 @@ func TestProcessSocialCommit_originalWithLocalRef(t *testing.T) {
 		"type":     "comment",
 		"original": "#commit:abc012345678@main",
 	}}
-	content := protocol.FormatMessage("Nice!", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Nice!", header, nil))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",
@@ -144,7 +145,7 @@ func TestProcessSocialCommit_replyToRef(t *testing.T) {
 		"original": "#commit:abc012345678@main",
 		"reply-to": "#commit:def012345678@main",
 	}}
-	content := protocol.FormatMessage("Reply", header, nil)
+	content := testutil.Must(protocol.FormatMessage("Reply", header, nil))
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash: hash, RepoURL: protocol.RepoID(repoURL), Branch: branch,
 		AuthorName: "Test", AuthorEmail: "test@t.com",

@@ -108,25 +108,15 @@ func EffectiveTime(header *Header, gitTime time.Time) time.Time {
 	return t
 }
 
-// ApplyOrigin adds origin-* fields to a header fields map.
+// ApplyOrigin adds origin-* fields to a header fields map, each in the safe form of SafeValue.
 func ApplyOrigin(fields map[string]string, origin *Origin) {
 	if origin == nil {
 		return
 	}
-	if origin.AuthorEmail != "" {
-		fields["origin-author-email"] = origin.AuthorEmail
-	}
-	if origin.AuthorName != "" {
-		fields["origin-author-name"] = origin.AuthorName
-	}
-	if origin.Platform != "" {
-		fields["origin-platform"] = origin.Platform
-	}
-	if origin.Time != "" {
-		fields["origin-time"] = origin.Time
-	}
-	if origin.URL != "" {
-		fields["origin-url"] = origin.URL
+	for name, value := range map[string]string{"origin-author-email": origin.AuthorEmail, "origin-author-name": origin.AuthorName, "origin-platform": origin.Platform, "origin-time": origin.Time, "origin-url": origin.URL} {
+		if value != "" {
+			fields[name] = SafeValue(value)
+		}
 	}
 }
 

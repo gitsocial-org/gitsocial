@@ -80,9 +80,9 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if !adoptablePR(ws, existing) {
 		return result.Err[PullRequest]("NOT_A_FORK", "only a registered fork's pull request to this repository can be adopted")
 	}
-	hash, err := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
-	if err != nil {
-		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
+	hash, herr := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
+	if herr != nil {
+		return result.Err[PullRequest](herr.Code, herr.Message)
 	}
 	copied, err := GetReviewItem(protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash})
 	if err != nil {

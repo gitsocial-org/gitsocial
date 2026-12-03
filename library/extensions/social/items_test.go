@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // --- Pure function tests ---
@@ -275,7 +276,7 @@ func TestExtractOriginalExtType_validRef(t *testing.T) {
 		Time:   "2025-06-15T12:00:00Z",
 		Fields: map[string]string{"type": "issue"},
 	}
-	msg := protocol.FormatMessage("content", header, []protocol.Ref{ref})
+	msg := testutil.Must(protocol.FormatMessage("content", header, []protocol.Ref{ref}))
 	ext, typ := extractOriginalExtType(msg)
 	if ext != "pm" {
 		t.Errorf("ext = %q, want pm", ext)

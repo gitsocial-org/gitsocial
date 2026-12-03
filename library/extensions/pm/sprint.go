@@ -29,7 +29,10 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 	if state == "" {
 		state = SprintStatePlanned
 	}
-	content := buildSprintContent(title, body, state, opts.Start, opts.End, opts.Labels, "", "", opts.Origin, nil)
+	content, err := buildSprintContent(title, body, state, opts.Start, opts.End, opts.Labels, "", "", opts.Origin, nil)
+	if err != nil {
+		return result.Err[Sprint]("INVALID_ARGUMENT", err.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
@@ -124,7 +127,10 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		refs = []protocol.Ref{*opts.Attribution}
 		accepts = opts.Attribution.Ref
 	}
-	content := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
+	content, err := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
+	if err != nil {
+		return result.Err[Sprint]("INVALID_ARGUMENT", err.Error())
+	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -175,7 +181,10 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content := buildRetractContent(canonicalRef)
+	content, err := buildRetractContent(canonicalRef)
+	if err != nil {
+		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -202,7 +211,7 @@ func GetSprintIssues(sprintID string, states []string) Result[[]Issue] {
 }
 
 // buildSprintContent formats a sprint message from its fields.
-func buildSprintContent(title, body string, state SprintState, start, end time.Time, labels []string, editsRef, accepts string, origin *protocol.Origin, refs []protocol.Ref) string {
+func buildSprintContent(title, body string, state SprintState, start, end time.Time, labels []string, editsRef, accepts string, origin *protocol.Origin, refs []protocol.Ref) (string, error) {
 	content := title
 	if body != "" {
 		content += "\n\n" + body

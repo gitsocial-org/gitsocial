@@ -103,3 +103,17 @@ func TestMapLabels_Empty(t *testing.T) {
 		t.Errorf("MapLabels(empty) = %v, want empty", got)
 	}
 }
+
+// TestMapLabel_quoteGetsTheSafeForm holds a forge label with a quote or a line break to the safe form, in each mode that keeps the label.
+func TestMapLabel_quoteGetsTheSafeForm(t *testing.T) {
+	for _, c := range []struct{ input, mode, want string }{
+		{`say "hi"`, "raw", "say 'hi'"},
+		{"two\nlines", "raw", "two lines"},
+		{`say "hi"`, "auto", "area/say-'hi'"},
+		{"a\r\nb", "auto", "area/a-b"},
+	} {
+		if got := MapLabel(c.input, c.mode); got != c.want {
+			t.Errorf("MapLabel(%q, %s) = %q, want %q", c.input, c.mode, got, c.want)
+		}
+	}
+}

@@ -47,15 +47,18 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 		return result.Err[Memo]("INVALID_ARGS", "promotion must move to a more durable tier")
 	}
 	memo := MemoItemToMemo(ws, *existing, inheritedURLs)
-	repoDir, repoURL, branch, terr := ResolveTierTarget(ws, target)
-	if terr != nil {
-		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
-	}
-	content := buildMemoContent(memo.Subject, memo.Body, CreateMemoOptions{
+	content, cerr := buildMemoContent(memo.Subject, memo.Body, CreateMemoOptions{
 		Tier:   target,
 		Labels: memo.Labels,
 		Origin: existing.Origin,
 	}, "")
+	if cerr != nil {
+		return result.Err[Memo]("INVALID_ARGUMENT", cerr.Error())
+	}
+	repoDir, repoURL, branch, terr := ResolveTierTarget(ws, target)
+	if terr != nil {
+		return result.Err[Memo]("TIER_INIT_FAILED", terr.Error())
+	}
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())

@@ -12,10 +12,12 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestBuildReleaseContent_minimal(t *testing.T) {
-	content := buildReleaseContent("Release v1.0", "", CreateReleaseOptions{}, "", nil)
+	content := testutil.Must(buildReleaseContent("Release v1.0", "", CreateReleaseOptions{}, "", nil))
 	if !strings.Contains(content, "Release v1.0") {
 		t.Error("content should contain subject")
 	}
@@ -41,7 +43,7 @@ func TestBuildReleaseContent_allFields(t *testing.T) {
 		Checksums:   "sha256:abc123",
 		SignedBy:    "release@example.com",
 	}
-	content := buildReleaseContent("Release v1.0.0", "Changelog here", opts, "", nil)
+	content := testutil.Must(buildReleaseContent("Release v1.0.0", "Changelog here", opts, "", nil))
 	if !strings.Contains(content, "Changelog here") {
 		t.Error("content should contain body")
 	}
@@ -73,7 +75,7 @@ func TestBuildReleaseContent_allFields(t *testing.T) {
 }
 
 func TestBuildReleaseContent_withEdits(t *testing.T) {
-	content := buildReleaseContent("Updated release", "", CreateReleaseOptions{Tag: "v1.0.0"}, "#commit:abc123456789", nil)
+	content := testutil.Must(buildReleaseContent("Updated release", "", CreateReleaseOptions{Tag: "v1.0.0"}, "#commit:abc123456789", nil))
 	msg := protocol.ParseMessage(content)
 	if msg == nil {
 		t.Fatal("ParseMessage returned nil")
@@ -84,7 +86,7 @@ func TestBuildReleaseContent_withEdits(t *testing.T) {
 }
 
 func TestBuildReleaseContent_withBody(t *testing.T) {
-	content := buildReleaseContent("Title", "Body text", CreateReleaseOptions{}, "", nil)
+	content := testutil.Must(buildReleaseContent("Title", "Body text", CreateReleaseOptions{}, "", nil))
 	if !strings.Contains(content, "Title") || !strings.Contains(content, "Body text") {
 		t.Error("content should contain subject and body")
 	}
@@ -888,5 +890,29 @@ func TestEditRelease_tagOfAnotherRelease(t *testing.T) {
 	body, tag, version := "Notes", "nightly", "nightly"
 	if res := EditRelease(ws, hash, EditReleaseOptions{Body: &body, Tag: &tag, Version: &version}); !res.Success || res.Data.Version != "nightly" {
 		t.Errorf("EditRelease(--body) of a release with the version nightly = %+v, want the version kept", res)
+	}
+}
+
+// TestWriters_refuseAQuoteInAValue holds each release writer to INVALID_ARGUMENT with the field name, and no commit, for a quote or a line break in a value.
+func TestWriters_refuseAQuoteInAValue(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	created := CreateRelease(ws, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease: %s", created.Error.Message)
+	}
+	tag, signer := `a"b`, "key\nid"
+	before := releaseTip(t, dir)
+	for name, err := range map[string]*result.Error{
+		"CreateRelease": CreateRelease(ws, "Another", "", CreateReleaseOptions{Tag: tag}).Error,
+		"EditRelease":   EditRelease(ws, created.Data.ID, EditReleaseOptions{SignedBy: &signer}).Error,
+	} {
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, "field ") {
+			t.Errorf("%s with a quote = %+v, want INVALID_ARGUMENT that names the field", name, err)
+		}
+	}
+	if after := releaseTip(t, dir); after != before {
+		t.Errorf("a refused writer moved the branch from %s to %s", before, after)
 	}
 }

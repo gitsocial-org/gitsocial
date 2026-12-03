@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 const editTestRepoURL = "https://github.com/x/y"
@@ -27,9 +28,9 @@ func seedEdit(t *testing.T, canonicalHash, canonicalAuthor, editHash, editAuthor
 	if retracted {
 		fields["retracted"] = "true"
 	}
-	editMessage := protocol.FormatMessage("edit msg", protocol.Header{
+	editMessage := testutil.Must(protocol.FormatMessage("edit msg", protocol.Header{
 		Ext: "social", V: "0.1.0", Fields: fields,
-	}, nil)
+	}, nil))
 	// The edit is a minute later, so ORDER BY timestamp DESC is stable.
 	err := cache.InsertCommits([]cache.Commit{
 		{
@@ -237,9 +238,9 @@ func TestEditNotifications_movedCanonicalOnce(t *testing.T) {
 	setupTestDB(t)
 	workdir := setupGitRepo(t) // alice@example.com
 	ts := time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)
-	edit := protocol.FormatMessage("edit msg", protocol.Header{
+	edit := testutil.Must(protocol.FormatMessage("edit msg", protocol.Header{
 		Ext: "social", V: "0.1.0", Fields: map[string]string{"type": "post", "edits": "#commit:ca0999999999@feature/x"},
-	}, nil)
+	}, nil))
 	for _, branch := range []string{"feature/x", "main"} {
 		if err := cache.InsertCommits([]cache.Commit{
 			{RepoURL: editTestRepoURL, Hash: "ca0999999999", Branch: branch, AuthorName: "Alice", AuthorEmail: "alice@example.com", Message: "canonical msg", Timestamp: ts},

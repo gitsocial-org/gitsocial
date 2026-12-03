@@ -1,10 +1,15 @@
 // labels.go - Label mapping from external platforms to GitSocial scoped labels
 package importpkg
 
-import "strings"
+import (
+	"strings"
 
-// MapLabel converts an external label to a GitSocial scoped label.
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
+
+// MapLabel converts an external label to a GitSocial scoped label, from the safe form of protocol.SafeValue.
 func MapLabel(label, mode string) string {
+	label = protocol.SafeValue(label)
 	switch mode {
 	case "raw":
 		return label
