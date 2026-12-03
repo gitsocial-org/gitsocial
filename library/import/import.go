@@ -908,7 +908,8 @@ func ensureCommitPresent(ws gitmsg.Workspace, address protocol.Address, sha stri
 	if ws.Dir == "" || address == "" || sha == "" {
 		return
 	}
-	if _, err := git.ReadRef(ws.Dir, sha); err == nil {
+	// rev-parse of a full hash succeeds for an absent object, so the object itself is tested.
+	if git.CommitExists(ws.Dir, sha) {
 		return
 	}
 	if err := git.FetchRefspecFrom(ws.Dir, address, sha); err != nil {

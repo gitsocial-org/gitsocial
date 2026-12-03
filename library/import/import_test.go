@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
@@ -387,5 +389,28 @@ func TestIssueOrderTopDown(t *testing.T) {
 				t.Errorf("issueOrderTopDown() = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestEnsureCommitPresent_fetchesAnAbsentCommit: a merge commit that only the source repository has is fetched into the workspace under a local ref.
+func TestEnsureCommitPresent_fetchesAnAbsentCommit(t *testing.T) {
+	opts := newRunOptions(t)
+	source := t.TempDir()
+	avatarGit(t, source, "Source", "source@example.com", "init", "-q", "-b", "main")
+	avatarGit(t, source, "Source", "source@example.com", "commit", "-q", "--allow-empty", "-m", "base")
+	avatarGit(t, source, "Source", "source@example.com", "commit", "-q", "--allow-empty", "-m", "merge")
+	sha, err := git.ExecGit(source, []string{"rev-parse", "HEAD"})
+	if err != nil {
+		t.Fatalf("rev-parse: %v", err)
+	}
+	if git.CommitExists(opts.Workspace.Dir, sha.Stdout) {
+		t.Fatal("the workspace has the commit before the fetch")
+	}
+	ensureCommitPresent(opts.Workspace, protocol.Address(source), sha.Stdout)
+	if !git.CommitExists(opts.Workspace.Dir, sha.Stdout) {
+		t.Error("the commit is not in the workspace after ensureCommitPresent")
+	}
+	if ref, err := git.ReadRef(opts.Workspace.Dir, "refs/gitsocial/import/merge/"+sha.Stdout); err != nil || !strings.HasPrefix(sha.Stdout, ref) {
+		t.Errorf("the local ref = %q, %v", ref, err)
 	}
 }
