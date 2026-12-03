@@ -289,7 +289,9 @@ func TestMergePR_refusesAHeadTipThatIsNoHash(t *testing.T) {
 	setupTestDB(t)
 	dir, tip := pushedFeatureRepo(t)
 	full, _ := git.ReadRef(dir, "feature")
-	for _, value := range []string{full + "~1", full + "^", full[:1], full[:3], full[:11], strings.ToUpper(full), full + "@feature", "zzzzzzzzzzzz"} {
+	// upper is the hash with "a" as its first character, in upper case, so it has an upper-case letter also when the hash has only digits.
+	upper := strings.ToUpper("a" + full[1:])
+	for _, value := range []string{full + "~1", full + "^", full[:1], full[:3], full[:11], upper, full + "@feature", "zzzzzzzzzzzz"} {
 		created := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature", HeadTip: value})
 		if !created.Success {
 			t.Fatalf("CreatePR: %s", created.Error.Message)
