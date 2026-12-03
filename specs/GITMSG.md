@@ -27,7 +27,7 @@ GitMsg uses standard git trailers (`git-interpret-trailers(1)`). The `GitMsg:` t
 
 ### 1.2. Header Requirements
 
-The `GitMsg:` trailer MUST use semicolon-separated `field="value"` pairs as its value. All field values MUST be UTF-8 encoded (RFC 3629).
+The `GitMsg:` trailer MUST use semicolon-separated `field="value"` pairs as its value. All field values MUST be UTF-8 encoded (RFC 3629). A field value, in the header and in a reference section [[§1.3](#13-reference-sections)], MUST NOT contain a `"`, a line feed or a carriage return.
 
 The `GitMsg:` trailer MUST contain `ext` (extension namespace) and `v` (protocol version) fields. Extensions with message types MUST include a `type` field. Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking. Extension-specific fields are OPTIONAL.
 
