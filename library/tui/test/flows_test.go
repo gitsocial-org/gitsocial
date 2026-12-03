@@ -324,6 +324,9 @@ func TestFlows(t *testing.T) {
 		if strings.Contains(rendered(ih), "[y/n]") {
 			t.Error("y leaves the retract confirm open")
 		}
+		if got := ih.CurrentPath(); got != "/social/timeline" {
+			t.Errorf("an applied retraction of the post: path = %q, want /social/timeline", got)
+		}
 		assertRendersItem(t, ih, tuicore.LocDetail(iso.PostID), "Error: post not found in thread")
 	})
 	t.Run("PostKeysActOnTheSelectedRow", func(t *testing.T) {
@@ -353,6 +356,9 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys("end", "X")
 		assertContains(t, ih.Rendered(), "Retract this comment? [y/n]")
 		ih.SendKey("y")
+		if got := ih.CurrentPath(); got != "/social/detail" {
+			t.Errorf("an applied retraction of a comment row: path = %q, want /social/detail", got)
+		}
 		thread := social.GetPosts(gitmsg.ReadWorkspace(iso.Workdir), "thread:"+iso.PostID, nil)
 		if !thread.Success || len(thread.Data) == 0 || !social.SamePost(thread.Data[0].ID, iso.PostID) || thread.Data[0].IsRetracted {
 			t.Fatalf("the thread after X and y on the comment row = %+v, want the live root first", thread)
