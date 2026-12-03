@@ -134,7 +134,11 @@ func (v *SearchView) Activate(state *tuicore.State) tea.Cmd {
 	v.results.SetActive(false)
 	v.pag.Reset()
 	v.searchOffset = 0
-	v.inputMode = true
+	// A preview from the nav panel keeps the keys with the panel.
+	v.inputMode = state.Focused
+	if !v.inputMode {
+		return nil
+	}
 	return v.input.Focus()
 }
 

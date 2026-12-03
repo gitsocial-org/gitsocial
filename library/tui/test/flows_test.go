@@ -981,12 +981,13 @@ func TestFlows(t *testing.T) {
 		}
 		assertContains(t, rendered(nh), "Error Log")
 	})
-	// Search previews in input mode, so its esc goes back and returns the focus to the content panel.
+	// The preview of Search does not focus its input, so the keys stay with the panel until enter.
 	t.Run("NavPanelJumpsAndFold", func(t *testing.T) {
 		nh := New(t, f.Workdir, f.CacheDir)
 		nh.SendKeys("tab", "5")
 		for _, step := range []struct{ key, path string }{
-			{"2", "/pm/board"}, {"3", "/review/prs"}, {"4", "/release/list"}, {"1", "/social/timeline"}, {"k", "/analytics"}, {"k", "/notifications"}, {"end", "/errorlog"}, {"home", "/search"}, {"esc", "/social/timeline"},
+			{"2", "/pm/board"}, {"3", "/review/prs"}, {"4", "/release/list"}, {"1", "/social/timeline"}, {"k", "/analytics"}, {"k", "/notifications"}, {"end", "/errorlog"}, {"home", "/search"},
+			{"j", "/notifications"}, {"k", "/search"}, {"esc", "/search"},
 		} {
 			nh.SendKey(step.key)
 			if got := nh.CurrentPath(); got != step.path {
@@ -994,9 +995,10 @@ func TestFlows(t *testing.T) {
 			}
 		}
 		nh.SendKey("down")
-		if got := nh.CurrentPath(); got != "/social/timeline" {
-			t.Fatalf("down after esc: path = %q, want /social/timeline", got)
+		if got := nh.CurrentPath(); got != "/search" {
+			t.Fatalf("down after esc: path = %q, want /search", got)
 		}
+		nh.Navigate("/social/timeline")
 		nh.SetSize(80, 24)
 		nh.SendKeys("tab", "6", "down", "down")
 		if got := nh.CurrentPath(); got != "/memo/personal" {
@@ -1013,12 +1015,14 @@ func TestFlows(t *testing.T) {
 		if got := nh.CurrentPath(); got != "/search" {
 			t.Fatalf("down from a route with no panel item: path = %q, want /search", got)
 		}
-		nh.SendKey("esc")
-		nh.SetSize(120, 40)
-		if got := nh.CurrentPath(); got == "/search" {
-			t.Errorf("esc on the previewed search stays on /search")
+		nh.SendKeys("enter", "z", "z")
+		if got := nh.CurrentPath(); got != "/search" {
+			t.Fatalf("enter, z, z on the search item: path = %q, want /search", got)
 		}
-		assertContains(t, rendered(nh), "Analytics")
+		nh.SetSize(120, 40)
+		out = rendered(nh)
+		assertContains(t, out, "> zz")
+		assertContains(t, out, "Analytics")
 	})
 	t.Run("NotificationOpensEditedIssue", func(t *testing.T) {
 		h.Navigate("/notifications")
