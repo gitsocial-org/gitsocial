@@ -241,16 +241,28 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	if opts.Sprint != nil {
 		createOpts.Sprint = *opts.Sprint
 	}
+	selfRef := protocol.LocalizeRef(
+		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
+		repoURL,
+	)
 	if opts.Parent != nil {
 		createOpts.Parent = *opts.Parent
 		if opts.Root == nil {
-			selfRef := protocol.LocalizeRef(
-				protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
-				repoURL,
-			)
 			if err := resolveHierarchy(ws, &createOpts, selfRef); err != nil {
 				return result.Err[Issue]("INVALID_PARENT", err.Error())
 			}
+		}
+	}
+	// A new parent or root of the workspace that keeps its given text gets the self and cycle check of resolveHierarchy.
+	for _, given := range []struct {
+		value  *string
+		stored string
+	}{{opts.Parent, stored.Parent}, {opts.Root, stored.Root}} {
+		if opts.Root == nil || given.value == nil || *given.value == given.stored || protocol.ParseRef(*given.value).Repository != "" {
+			continue
+		}
+		if _, _, err := DeriveHierarchy(ws, *given.value, selfRef); err != nil {
+			return result.Err[Issue]("INVALID_PARENT", err.Error())
 		}
 	}
 	if opts.Root != nil {

@@ -358,3 +358,52 @@ func TestCloseIssue_retractedByAnotherBranchText(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdateIssue_cycleWithAGivenRoot refuses an edit whose parent makes a hierarchy cycle also when it gives the root, with the code of the edit that gives only the parent, and writes nothing.
+func TestUpdateIssue_cycleWithAGivenRoot(t *testing.T) {
+	workdir := initWorkspace(t)
+	top := CreateIssue(gitmsg.ReadWorkspace(workdir), "Top", "", CreateIssueOptions{})
+	if !top.Success {
+		t.Fatalf("CreateIssue: %s", top.Error.Message)
+	}
+	child := CreateIssue(gitmsg.ReadWorkspace(workdir), "Child", "", CreateIssueOptions{Parent: top.Data.ID})
+	if !child.Success {
+		t.Fatalf("CreateIssue child: %s", child.Error.Message)
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	parentOnly := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Parent: &child.Data.ID})
+	if parentOnly.Success {
+		t.Fatalf("UpdateIssue with a parent that makes a cycle succeeded")
+	}
+	withRoot := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Parent: &child.Data.ID, Root: &child.Data.ID})
+	if withRoot.Success || withRoot.Error.Code != parentOnly.Error.Code {
+		t.Errorf("UpdateIssue with a parent and a root that make a cycle = %+v, want %s", withRoot, parentOnly.Error.Code)
+	}
+	if now, _ := git.ReadRef(workdir, branch); now != tip {
+		t.Error("a refused edit wrote a commit")
+	}
+}
+
+// TestUpdateIssue_cycleWithARootAlone refuses an edit that gives only a root that makes a hierarchy cycle or names the issue itself, with INVALID_PARENT, and writes nothing.
+func TestUpdateIssue_cycleWithARootAlone(t *testing.T) {
+	workdir := initWorkspace(t)
+	top := CreateIssue(gitmsg.ReadWorkspace(workdir), "Top", "", CreateIssueOptions{})
+	if !top.Success {
+		t.Fatalf("CreateIssue: %s", top.Error.Message)
+	}
+	child := CreateIssue(gitmsg.ReadWorkspace(workdir), "Child", "", CreateIssueOptions{Parent: top.Data.ID})
+	if !child.Success {
+		t.Fatalf("CreateIssue child: %s", child.Error.Message)
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	for _, root := range []string{child.Data.ID, top.Data.ID} {
+		if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Root: &root}); r.Success || r.Error.Code != "INVALID_PARENT" {
+			t.Errorf("UpdateIssue of the top issue with the root %s = %+v, want INVALID_PARENT", root, r)
+		}
+	}
+	if now, _ := git.ReadRef(workdir, branch); now != tip {
+		t.Error("a refused edit wrote a commit")
+	}
+}
