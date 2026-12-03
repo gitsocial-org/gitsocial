@@ -297,54 +297,38 @@ func CreateCommit(workdir string, opts CommitOptions) (string, error) {
 	return strings.TrimSpace(hash), nil
 }
 
-// CreateCommitOnBranch commits a message onto a branch, carrying the branch tip's tree.
+// CreateCommitOnBranch commits a message onto a branch, carrying the branch tip's tree, and returns the first 12 characters of the hash.
 func CreateCommitOnBranch(workdir, branch, message string) (string, error) {
 	branchRef := "refs/heads/" + branch
-
-	result, err := ExecGit(workdir, []string{"rev-parse", "--verify", "--quiet", branchRef})
-	if err == nil && result.Stdout != "" {
-		parentHash := strings.TrimSpace(result.Stdout)
-		// The message replaces the commit, never the files: a code branch keeps its tree.
-		tree, err := execGitSimple(workdir, []string{"rev-parse", "--verify", parentHash + "^{tree}"})
-		if err != nil {
+	args := []string{"commit-tree", emptyTree, "-m", message}
+	refError := "create branch reference"
+	// One rev-parse gives the tip and its tree; a branch with no tip starts from the empty tree.
+	if result, err := ExecGit(workdir, []string{"rev-parse", "--revs-only", branchRef, branchRef + "^{tree}", "--"}); err == nil && result.Stdout != "" {
+		lines := strings.Fields(result.Stdout)
+		if len(lines) != 2 {
 			return "", fmt.Errorf("%w: read the branch tree", ErrGitCommit)
 		}
-		args := []string{"commit-tree", strings.TrimSpace(tree), "-m", message, "-p", parentHash}
-		commitHash, err := execGitSimple(workdir, args)
-		if err != nil {
-			return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
-		}
-		commitHash = strings.TrimSpace(commitHash)
-
-		_, err = ExecGit(workdir, []string{"update-ref", branchRef, commitHash})
-		if err != nil {
-			return "", fmt.Errorf("%w: update branch reference", ErrGitCommit)
-		}
-
-		shortHash, err := execGitSimple(workdir, []string{"rev-parse", "--short=12", commitHash})
-		if err != nil {
-			return commitHash[:12], nil
-		}
-		return strings.TrimSpace(shortHash), nil
+		// The message replaces the commit, never the files: a code branch keeps its tree.
+		args = []string{"commit-tree", lines[1], "-m", message, "-p", lines[0]}
+		refError = "update branch reference"
 	}
-
-	// The branch has no tip, so this first commit starts it from the empty tree.
-	commitHash, err := execGitSimple(workdir, []string{"commit-tree", emptyTree, "-m", message})
+	commitHash, err := execGitSimple(workdir, args)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
 	}
 	commitHash = strings.TrimSpace(commitHash)
-
-	_, err = ExecGit(workdir, []string{"update-ref", branchRef, commitHash})
-	if err != nil {
-		return "", fmt.Errorf("%w: create branch reference", ErrGitCommit)
+	if _, err := ExecGit(workdir, []string{"update-ref", branchRef, commitHash}); err != nil {
+		return "", fmt.Errorf("%w: %s", ErrGitCommit, refError)
 	}
+	return shortHash(commitHash), nil
+}
 
-	shortHash, err := execGitSimple(workdir, []string{"rev-parse", "--short=12", commitHash})
-	if err != nil {
-		return commitHash[:12], nil
+// shortHash returns the first 12 characters of a commit hash, or the hash when it is shorter.
+func shortHash(hash string) string {
+	if len(hash) >= 12 {
+		return hash[:12]
 	}
-	return strings.TrimSpace(shortHash), nil
+	return hash
 }
 
 // ReadRef reads the value of a git reference.
@@ -840,14 +824,7 @@ func CommitFiles(workdir, ref, message string, files map[string][]byte) (string,
 	if _, err := ExecGit(workdir, []string{"update-ref", ref, commitHash}); err != nil {
 		return "", fmt.Errorf("update-ref %s: %w", ref, err)
 	}
-	shortHash, err := execGitSimple(workdir, []string{"rev-parse", "--short=12", commitHash})
-	if err != nil {
-		if len(commitHash) >= 12 {
-			return commitHash[:12], nil
-		}
-		return commitHash, nil
-	}
-	return strings.TrimSpace(shortHash), nil
+	return shortHash(commitHash), nil
 }
 
 // RangeDiff runs git range-diff between two commit ranges. Handles the

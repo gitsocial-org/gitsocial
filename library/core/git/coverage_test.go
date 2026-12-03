@@ -900,3 +900,31 @@ func TestGetFetchStartDate_alwaysMonday(t *testing.T) {
 		t.Errorf("GetFetchStartDate() = %s (%s), should be a Monday", date, parsed.Weekday())
 	}
 }
+
+// TestCreateCommitOnBranch_threeProcesses: a commit on a branch with a tip starts one rev-parse, one commit-tree and one update-ref, keeps the tree of the tip, and returns 12 characters.
+func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
+	dir := initTestRepo(t)
+	if _, err := CreateCommitOnBranch(dir, "feat", "first"); err != nil {
+		t.Fatalf("first commit: %v", err)
+	}
+	var started []string
+	restore := SetExecutor(func(ctx context.Context, workdir string, args []string) (*ExecResult, error) {
+		started = append(started, args[0])
+		return DefaultExec(ctx, workdir, args)
+	})
+	hash, err := CreateCommitOnBranch(dir, "feat", "second")
+	restore()
+	if err != nil {
+		t.Fatalf("second commit: %v", err)
+	}
+	if want := []string{"rev-parse", "commit-tree", "update-ref"}; strings.Join(started, ",") != strings.Join(want, ",") {
+		t.Errorf("git processes = %v, want %v", started, want)
+	}
+	tip, err := execGitSimple(dir, []string{"rev-parse", "refs/heads/feat"})
+	if err != nil || len(hash) != 12 || !strings.HasPrefix(tip, hash) {
+		t.Errorf("hash = %q, tip = %q, err = %v", hash, tip, err)
+	}
+	if parent, err := execGitSimple(dir, []string{"rev-parse", "refs/heads/feat~1^{tree}"}); err != nil || parent != emptyTree {
+		t.Errorf("the tree of the parent = %q, %v", parent, err)
+	}
+}
