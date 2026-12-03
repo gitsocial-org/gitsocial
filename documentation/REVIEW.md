@@ -48,6 +48,8 @@ gitsocial review feedback comment "Consider caching this" --pr <pr-ref> --commit
 gitsocial review suggestion apply <feedback-ref>       # write the suggested lines to the working tree
 ```
 
+`<pr-ref>` is a hash, a prefix of a hash or a reference of a pull request. A reference that names no pull request is refused, and nothing is written. The feedback stores the full reference of the pull request.
+
 Feedback applies to the version that the reviewer saw, and a later version does not dismiss it. See [Versions](#versions).
 
 ## Forks

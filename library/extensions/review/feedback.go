@@ -45,7 +45,13 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 	}
 
 	repoURL := ws.RepoURL
-	opts.PullRequest = protocol.LocalizeRef(opts.PullRequest, repoURL)
+	if opts.PullRequest != "" {
+		pr, err := pullRequestItem(ws, opts.PullRequest, true)
+		if err != nil {
+			return result.Err[Feedback]("NOT_FOUND", err.Error())
+		}
+		opts.PullRequest = protocol.LocalizeRef(protocol.CreateRef(protocol.RefTypeCommit, pr.Hash, pr.RepoURL, pr.Branch), repoURL)
+	}
 
 	commitContent := buildFeedbackContent(ws, content, opts, "")
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
@@ -295,7 +301,7 @@ func buildFeedbackContent(ws gitmsg.Workspace, content string, opts CreateFeedba
 					Email:    item.AuthorEmail,
 					Time:     item.Timestamp.Format("2006-01-02T15:04:05Z"),
 					Fields:   map[string]string{"type": string(ItemTypePullRequest)},
-					Metadata: subjectOf(item.Content),
+					Metadata: protocol.QuoteContent(subjectOf(item.Content)),
 				})
 			}
 		}

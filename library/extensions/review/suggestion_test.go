@@ -222,9 +222,13 @@ func TestApplySuggestion_endLineBeyondFile(t *testing.T) {
 func TestCreateFeedback_suggestionNeedsFence(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Suggested work", "", CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+	if !pr.Success {
+		t.Fatalf("CreatePR: %s", pr.Error.Message)
+	}
 
 	opts := CreateFeedbackOptions{
-		PullRequest: "#commit:ab0c12345678@gitmsg/review",
+		PullRequest: pr.Data.ID,
 		Commit:      "abc123456789",
 		File:        "main.go",
 		NewLine:     2,
