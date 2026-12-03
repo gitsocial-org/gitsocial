@@ -780,6 +780,32 @@ Known limits: the site shows a memo whose `expires/` date is past (a static page
 | The latest stable release of the Go records and the `latest` chip of the app read each release through `resolve.VersionOf`: a version with a `v` or outer spaces, a tag with no version, a tag with no `v` | `TestLatestStableVersion_versionOf`, `unit_resolve_adapters.js` |
 | The grammar of a search query has one parser, `resolve.ParseSearch`: a token `<prefix>:<value>` with a known prefix in lower case and a value is a filter, `@<name>` is a filter, each space character ends a token, and `after:` and `before:` with a date are the start of their UTC day; each stack applies the filters that it has, and reads each other token as text | `TestCorpus/parse_search.json`, `unit_resolve.js`, `TestParseSearchQuery_resolveGrammar`, `TestParseSearchQuery_unknownKeyStaysInText`, `unit_resolve_adapters.js`, `unit_pm_search.js` |
 
+An import writes the first versions of new items with one git fast-import for each kind: the milestones, the issues, the comments of the issues, the releases, the pull requests, the comments of the pull requests, the posts, and the comments of the posts for each level of replies. It writes each edit through the writer of its extension: `pm.UpdateMilestone`, `pm.UpdateIssue`, `review.UpdatePR`, `release.EditRelease` and `social.EditPost`. An edit carries only the fields that the forge changed, and the writer carries each other field of the current version.
+
+The git author time of an imported commit is the forge time of its event: the creation for a first version, the close or the merge for a state edit, and the time of the run when the forge gives none or a later time. Each other edit has the time of the run. An edit is at least one second after the latest version of its item, so it is the latest version also when a run starts in the second of the run before it. The cache time is the author time, so a reader of the raw cache time shows the forge time, and a cache that is built again from the commits has the same rows. The `origin-time` field holds the forge time that a list shows.
+
+Known limits of the import:
+- A hand edit in the same second as an edit of the import has the same author time, and the higher hash decides which one is the latest version.
+- A run that stops after the first versions and before the edits leaves a closed item open until an `--update`.
+- A local edit of a field that the forge owns, such as the title, the labels or the links of a kind, is replaced at the next forge change of that field.
+- A link that the forge removes stays when the forge then gives no link of that kind, because the mapping does not tell a link of the forge from a local one.
+
+| Rule | Test |
+|---|---|
+| One run writes at most one edit of an item: the close, the links, the parent and the stack parent of a new item are one edit, and an `--update` with no forge change writes none | `TestImport_oneEditForEachItem` |
+| An `--update` edit carries each field that the forge did not change: the links, the parent, the milestone, the labels, the assignees, the reviewers, the stack, and a local due date, sprint and `closes`; it compares the draft flag with the forge | `TestImportUpdate_carriesEachField` |
+| The cache time of each imported commit is its git author time, and the readers show the time of the forge | `TestImport_cacheTimeIsTheAuthorTime` |
+| After an `--update` of closed issues and pull requests, the cache lists, `gitmsg.GetHistory` and a cache built again from the commits show the edit | `TestImportUpdate_closedItemShowsTheUpdate` |
+| The author time of an imported first version is the forge creation time, of a close or merge edit the forge time of that event, and the time of the run when the forge gives none | `TestImport_authorTimeIsTheForgeTime`, `TestRun_fixedTimeOfTheValue` |
+| No imported commit has an author time after the time of the run, and an edit at most one second after the latest version of its item | `TestImport_noAuthorTimeInTheFuture`, `TestRun_fixedTimeOfTheValue` |
+| A merged pull request with no merge record is tried again at the next `--update` | `TestImportUpdate_mergedWithNoRecordIsTriedAgain` |
+| A dry run of an `--update` starts no git command that writes, and fetches no merge commit | `TestImportUpdate_dryRunWritesNothing` |
+| An `--update` clears a due date of a milestone that the forge removed, and takes the checksums, the signer and the SBOM of a release | `TestImportUpdate_takesTheRemovedAndTheNewFields` |
+| A forge item with no update time stores none | `TestImport_noUpdatedAtForAZeroTime` |
+| A parent that the writer refuses is left out, and the other fields of the edit are written | `TestImportUpdate_refusedParentKeepsTheClose` |
+| A merge commit that only the source repository has is fetched before the merge record is read | `TestEnsureCommitPresent_fetchesAnAbsentCommit` |
+| The import of a fixed fixture of 2000 issues, 20 milestones and 300 pull requests takes 1.5 times the first import of `main` and 1.9 times its `--update` | the measurement in the body of the commit that added the writers |
+
 ## TUI
 
 Two panels on Bubbletea: navigation on the left, content on the right. Keys are in [TUI-KEYS.md](TUI-KEYS.md), layouts in [TUI-DIAGRAMS.md](TUI-DIAGRAMS.md), the headless test suite in [TUI-TESTS.md](TUI-TESTS.md).

@@ -144,9 +144,9 @@ func (m *MappingFile) GetHash(key string) string {
 	return ""
 }
 
-// SetUpdatedAt records the platform's updated_at timestamp for a mapped item.
+// SetUpdatedAt records the platform's updated_at timestamp for a mapped item; a zero time is not stored.
 func (m *MappingFile) SetUpdatedAt(key string, t time.Time) {
-	if item, ok := m.Items[key]; ok {
+	if item, ok := m.Items[key]; ok && !t.IsZero() {
 		item.UpdatedAt = t.Format(time.RFC3339)
 		m.Items[key] = item
 	}

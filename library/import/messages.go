@@ -1,4 +1,4 @@
-// messages.go - Message builders for fast-import batch creation
+// messages.go - Builders of the first versions that fast-import writes
 package importpkg
 
 import (
@@ -25,14 +25,11 @@ func joinTitleBody(title, body string) string {
 }
 
 // buildMilestoneMessage constructs a milestone commit message matching pm.buildMilestoneContent.
-func buildMilestoneMessage(title, body, state string, due *time.Time, editsRef string, origin *protocol.Origin) string {
+func buildMilestoneMessage(title, body string, due *time.Time, origin *protocol.Origin) string {
 	content := joinTitleBody(title, body)
 	fields := map[string]string{
 		"type":  "milestone",
-		"state": state,
-	}
-	if editsRef != "" {
-		fields["edits"] = editsRef
+		"state": "open",
 	}
 	if due != nil {
 		fields["due"] = due.Format("2006-01-02")
@@ -43,23 +40,14 @@ func buildMilestoneMessage(title, body, state string, due *time.Time, editsRef s
 }
 
 // buildIssueMessage constructs an issue commit message matching pm.buildIssueContentWithEdits.
-func buildIssueMessage(subject, body, state string, assignees []string, due *time.Time, milestone, labels string, editsRef string, origin *protocol.Origin) string {
+func buildIssueMessage(subject, body string, assignees []string, milestone, labels string, origin *protocol.Origin) string {
 	content := joinTitleBody(subject, body)
-	if state == "" {
-		state = "open"
-	}
 	fields := map[string]string{
 		"type":  "issue",
-		"state": state,
-	}
-	if editsRef != "" {
-		fields["edits"] = editsRef
+		"state": "open",
 	}
 	if len(assignees) > 0 {
 		fields["assignees"] = strings.Join(assignees, ",")
-	}
-	if due != nil {
-		fields["due"] = due.Format("2006-01-02")
 	}
 	if milestone != "" {
 		fields["milestone"] = milestone
@@ -73,13 +61,10 @@ func buildIssueMessage(subject, body, state string, assignees []string, due *tim
 }
 
 // buildReleaseMessage constructs a release commit message matching release.buildReleaseContent.
-func buildReleaseMessage(rel ImportRelease, editsRef string, origin *protocol.Origin) string {
+func buildReleaseMessage(rel ImportRelease, origin *protocol.Origin) string {
 	content := joinTitleBody(rel.Name, rel.Body)
 	fields := map[string]string{
 		"type": "release",
-	}
-	if editsRef != "" {
-		fields["edits"] = editsRef
 	}
 	if rel.ArtifactURL != "" {
 		fields["artifact-url"] = rel.ArtifactURL
@@ -111,20 +96,14 @@ func buildReleaseMessage(rel ImportRelease, editsRef string, origin *protocol.Or
 }
 
 // buildPRMessage constructs a pull request commit message matching review.buildPRContentWithState.
-func buildPRMessage(subject, body, state string, draft bool, base, baseTip, head, headTip string, reviewers, labels []string, mergeBase, mergeHead, editsRef string, origin *protocol.Origin) string {
+func buildPRMessage(subject, body string, draft bool, base, baseTip, head, headTip string, reviewers, labels []string, origin *protocol.Origin) string {
 	content := joinTitleBody(subject, body)
-	if state == "" {
-		state = "open"
-	}
 	fields := map[string]string{
 		"type":  "pull-request",
-		"state": state,
+		"state": "open",
 	}
 	if draft {
 		fields["draft"] = "true"
-	}
-	if editsRef != "" {
-		fields["edits"] = editsRef
 	}
 	if base != "" {
 		fields["base"] = base
@@ -144,23 +123,14 @@ func buildPRMessage(subject, body, state string, draft bool, base, baseTip, head
 	if headTip != "" {
 		fields["head-tip"] = headTip
 	}
-	if mergeBase != "" {
-		fields["merge-base"] = mergeBase
-	}
-	if mergeHead != "" {
-		fields["merge-head"] = mergeHead
-	}
 	protocol.ApplyOrigin(fields, origin)
 	header := protocol.Header{Ext: "review", V: "0.1.0", Fields: fields, FieldOrder: prFieldOrder}
 	return protocol.FormatMessage(content, header, nil)
 }
 
 // buildPostMessage constructs a social post commit message matching social.CreatePost.
-func buildPostMessage(content, editsRef string, origin *protocol.Origin) string {
+func buildPostMessage(content string, origin *protocol.Origin) string {
 	fields := map[string]string{"type": "post"}
-	if editsRef != "" {
-		fields["edits"] = editsRef
-	}
 	protocol.ApplyOrigin(fields, origin)
 	header := protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}
 	return protocol.FormatMessage(content, header, nil)

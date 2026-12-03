@@ -57,8 +57,8 @@ func personKeyAllowed() map[string]string {
 		"1 library/core/site.sitePageAuthorBit != email":                                   "a display: the title shows the email when the label is not that text",
 		"1 library/extensions/social.matchesLogFilters strings.ToLower entry.Author.Email": "a text search: a part of the email, with no case",
 		"1 library/import.RunAvatars index a.email":                                        "the memo key of an avatar author, which collectAvatarAuthors makes with resolve.PersonKey",
-		"1 library/import.updatePM == sortedCSV(item.Assignees)":                           "the change test of the stored text against the forge: a new spelling is a change to write",
-		"1 library/import.updateReview == sortedCSV(item.Reviewers)":                       "the change test of the stored text against the forge: a new spelling is a change to write",
+		"1 library/import.issueChanges != sortedCSV(item.Assignees)":                       "the change test of the stored text against the forge: a new spelling is a change to write",
+		"1 library/import.prChanges != sortedCSV(item.Reviewers)":                          "the change test of the stored text against the forge: a new spelling is a change to write",
 	}
 }
 

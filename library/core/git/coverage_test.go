@@ -930,6 +930,36 @@ func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
 	}
 }
 
+// TestFastImportCommits_authorTimeOfEachCommit: each commit has its given author time, and the committer time of the clock.
+func TestFastImportCommits_authorTimeOfEachCommit(t *testing.T) {
+	dir := initTestRepo(t)
+	times := []time.Time{time.Date(2024, 6, 15, 12, 0, 0, 0, time.UTC), time.Date(2023, 1, 2, 3, 4, 5, 0, time.UTC)}
+	before := time.Now().Add(-time.Second)
+	hashes, err := FastImportCommits(dir, "gitmsg/test", []string{"one", "two"}, times)
+	if err != nil {
+		t.Fatalf("FastImportCommits() error = %v", err)
+	}
+	for i, hash := range hashes {
+		out, err := execGitSimple(dir, []string{"log", "-1", "--format=%at %ct", hash})
+		if err != nil {
+			t.Fatalf("log: %v", err)
+		}
+		var at, ct int64
+		if _, err := fmt.Sscanf(out, "%d %d", &at, &ct); err != nil {
+			t.Fatalf("parse %q: %v", out, err)
+		}
+		if at != times[i].Unix() {
+			t.Errorf("commit %d author time = %d, want %d", i, at, times[i].Unix())
+		}
+		if ct < before.Unix() {
+			t.Errorf("commit %d committer time = %d, want the clock", i, ct)
+		}
+	}
+	if _, err := FastImportCommits(dir, "gitmsg/test", []string{"three"}, nil); err == nil {
+		t.Error("FastImportCommits() with no author time should fail")
+	}
+}
+
 // TestCreateCommitOnBranchAt_authorTime: the commit has the given author time and the committer time of the clock, and the next commit of the process has the time of git again.
 func TestCreateCommitOnBranchAt_authorTime(t *testing.T) {
 	dir := initTestRepo(t)

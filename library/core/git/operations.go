@@ -1124,11 +1124,13 @@ func GetAuthorIdentity(workdir string) (name, email string, err error) {
 	return strings.TrimSpace(n), strings.TrimSpace(e), nil
 }
 
-// FastImportCommits creates multiple empty-tree commits on a branch via git fast-import.
-// Returns the 12-char short hash of each created commit.
-func FastImportCommits(workdir, branch string, messages []string) ([]string, error) {
+// FastImportCommits creates empty-tree commits on a branch via git fast-import, commit i with the author time authorTimes[i] and the committer time of the clock, and returns the 12-char short hash of each.
+func FastImportCommits(workdir, branch string, messages []string, authorTimes []time.Time) ([]string, error) {
 	if len(messages) == 0 {
 		return nil, nil
+	}
+	if len(authorTimes) != len(messages) {
+		return nil, fmt.Errorf("fast-import: %d author times for %d messages", len(authorTimes), len(messages))
 	}
 	name, email, err := GetAuthorIdentity(workdir)
 	if err != nil {
@@ -1145,7 +1147,8 @@ func FastImportCommits(workdir, branch string, messages []string) ([]string, err
 	for i, msg := range messages {
 		fmt.Fprintf(&stream, "commit %s\n", branchRef)
 		fmt.Fprintf(&stream, "mark :%d\n", i+1)
-		fmt.Fprintf(&stream, "committer %s <%s> %d +0000\n", name, email, now+int64(i))
+		fmt.Fprintf(&stream, "author %s <%s> %d +0000\n", name, email, authorTimes[i].Unix())
+		fmt.Fprintf(&stream, "committer %s <%s> %d +0000\n", name, email, now)
 		fmt.Fprintf(&stream, "data %d\n%s\n", len(msg), msg)
 		if i == 0 {
 			if branchTip != "" {

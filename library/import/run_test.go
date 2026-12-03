@@ -23,7 +23,10 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
-var runRepoTemplate string
+var (
+	runRepoTemplate string
+	runCacheDir     string
+)
 
 // TestMain builds one repo template and one cache for the package.
 func TestMain(m *testing.M) {
@@ -39,6 +42,7 @@ func TestMain(m *testing.M) {
 	if err := cache.Open(cacheDir); err != nil {
 		panic(err)
 	}
+	runCacheDir = cacheDir
 	code := m.Run()
 	cache.Reset()
 	os.RemoveAll(cacheDir)
@@ -811,59 +815,46 @@ func TestInsertItems_storedNullColumns(t *testing.T) {
 	}
 }
 
-// TestRun_rowStampIsTheTimeOfTheValue: an imported row with no forge time, and each update row, has the time of the value, not the zero time.
-func TestRun_rowStampIsTheTimeOfTheValue(t *testing.T) {
+// TestRun_fixedTimeOfTheValue: with the time of the value fixed and no forge time, each first version has that time, the close edit one second more, and an --update with the same time an edit one second after the close, which the reader shows; no commit is later.
+func TestRun_fixedTimeOfTheValue(t *testing.T) {
 	opts := newRunOptions(t)
-	opts.Workspace.Now = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	adapter := newFakeAdapter()
-	pmPlan, socPlan := adapter.pmPlan, adapter.socPlan
-	pmPlan.Milestones[0].CreatedAt, pmPlan.Milestones[0].State = time.Time{}, "closed"
-	for i := range pmPlan.Issues {
-		pmPlan.Issues[i].CreatedAt, pmPlan.Issues[i].ClosedAt = time.Time{}, time.Time{}
-	}
-	pmPlan.Comments[0].CreatedAt = time.Time{}
-	adapter.relPlan.Releases[0].CreatedAt = time.Time{}
-	adapter.revPlan.PRs[0].CreatedAt, adapter.revPlan.PRs[0].State = time.Time{}, "closed"
-	socPlan.Posts[0].CreatedAt, socPlan.Comments[0].CreatedAt = time.Time{}, time.Time{}
-	if _, _, err := Run(adapter, opts); err != nil {
+	fixed := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	opts.Workspace.Now = fixed
+	a := &fakeAdapter{pmPlan: &PMPlan{Issues: []ImportIssue{
+		{ExternalID: "1", Number: 1, Title: "Open", State: "open"},
+		{ExternalID: "2", Number: 2, Title: "Closed", State: "closed"},
+	}}, relPlan: &ReleasePlan{}, revPlan: &ReviewPlan{}, socPlan: &SocialPlan{}}
+	if _, _, err := Run(a, opts); err != nil {
 		t.Fatalf("Run() error = %v", err)
 	}
-	pmPlan.Milestones[0].Title += " (new)"
-	pmPlan.Issues[0].Title += " (new)"
-	adapter.relPlan.Releases[0].Body += " (new)"
-	adapter.revPlan.PRs[0].Title += " (new)"
-	socPlan.Posts[0].Content += " (new)"
-	update := opts
-	update.Update = true
-	if _, _, err := Run(adapter, update); err != nil {
+	a.pmPlan.Issues[1].Title = "Closed renamed"
+	up := opts
+	up.Update = true
+	if _, _, err := Run(a, up); err != nil {
 		t.Fatalf("update Run() error = %v", err)
 	}
-	stamps, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
-		rows, err := db.Query(`SELECT hash, timestamp FROM core_commits WHERE repo_url = ?`, opts.Workspace.RepoURL)
-		if err != nil {
-			return nil, err
+	var firsts, edits []time.Time
+	for _, c := range branchCommits(t, opts.Workspace.Dir, "gitmsg/pm") {
+		if msg := protocol.ParseMessage(c.Message); msg != nil && msg.Header.Fields["edits"] != "" {
+			edits = append([]time.Time{c.Timestamp}, edits...)
+		} else {
+			firsts = append(firsts, c.Timestamp)
 		}
-		defer rows.Close()
-		out := map[string]string{}
-		for rows.Next() {
-			var hash, stamp string
-			if err := rows.Scan(&hash, &stamp); err != nil {
-				return nil, err
-			}
-			out[hash] = stamp
-		}
-		return out, rows.Err()
-	})
-	if err != nil {
-		t.Fatalf("read the stamps: %v", err)
 	}
-	want := opts.Workspace.Now.Format(time.RFC3339)
-	for _, branch := range []string{"gitmsg/pm", "gitmsg/release", "gitmsg/review", "gitmsg/social"} {
-		for _, c := range branchCommits(t, opts.Workspace.Dir, branch) {
-			if got := stamps[c.Hash]; got != want {
-				t.Errorf("row of %s on %s has the time %q, want the time of the value %q", c.Hash, branch, got, want)
-			}
+	for _, at := range firsts {
+		if !at.Equal(fixed) {
+			t.Errorf("a first version has the author time %v, want %v", at, fixed)
 		}
+	}
+	if len(edits) != 2 || !edits[0].Equal(fixed.Add(time.Second)) || !edits[1].Equal(fixed.Add(2*time.Second)) {
+		t.Errorf("the edits have the author times %v, want %v and %v", edits, fixed.Add(time.Second), fixed.Add(2*time.Second))
+	}
+	m, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	if err != nil {
+		t.Fatalf("ReadMapping() error = %v", err)
+	}
+	if issue := pm.GetIssue(opts.Workspace, "#commit:"+m.GetHash(MappingKey("github", "issue", "2"))[:12]); issue.Data.Subject != "Closed renamed" || issue.Data.State != pm.StateClosed {
+		t.Errorf("issue 2 = %q %q, want the renamed closed issue", issue.Data.Subject, issue.Data.State)
 	}
 }
 

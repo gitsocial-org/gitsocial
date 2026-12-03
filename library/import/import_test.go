@@ -381,7 +381,7 @@ func TestIssueOrderTopDown(t *testing.T) {
 		{"chain", []ImportIssue{{ExternalID: "3", ParentID: "2"}, {ExternalID: "2", ParentID: "1"}, {ExternalID: "1"}}, "1,2,3"},
 		{"wide tree", []ImportIssue{{ExternalID: "2", ParentID: "1"}, {ExternalID: "3", ParentID: "1"}, {ExternalID: "1"}, {ExternalID: "4", ParentID: "2"}}, "1,2,3,4"},
 		{"missing parent", []ImportIssue{{ExternalID: "2", ParentID: "9"}, {ExternalID: "1"}}, "2,1"},
-		{"cycle", []ImportIssue{{ExternalID: "1", ParentID: "2"}, {ExternalID: "2", ParentID: "1"}, {ExternalID: "3"}}, "3"},
+		{"cycle", []ImportIssue{{ExternalID: "1", ParentID: "2"}, {ExternalID: "2", ParentID: "1"}, {ExternalID: "3"}}, "3,1,2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
