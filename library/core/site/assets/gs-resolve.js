@@ -759,12 +759,12 @@
     return best;
   }
 
-  // assetURL returns the download link of a release asset (GITRELEASE.md 3.2): the artifact-url with no trailing slash, a slash and the file name; "" when the artifact-url is empty or the link does not start with http:// or https://, in any case, or with a slash.
+  // assetURL returns the download link of a release asset (GITRELEASE.md 3.2): the artifact-url with no trailing slash, a slash and the file name; "" when the artifact-url is empty or the link does not start with http:// or https://, in any case, or with a slash that no second slash or backslash follows.
   function assetURL(base, name) {
     const b = String(base == null ? "" : base).replace(/\/+$/, "");
     if (!b) return "";
     const href = b + "/" + name;
-    return /^(https?:\/\/|\/)/i.test(href) ? href : "";
+    return /^(https?:\/\/|\/(?![\/\\]))/i.test(href) ? href : "";
   }
 
   // tagBase returns a tag name without its hash suffix: a dot, a plus or a minus and 7 to 40 lower-case hex characters at its end.

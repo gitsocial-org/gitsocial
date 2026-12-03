@@ -11,5 +11,8 @@
   {"name":"a scheme in upper case","fn":"AssetURL","in":{"base":"HTTPS://dl.example.com/v1","name":"a.tar.gz"},"want":"HTTPS://dl.example.com/v1/a.tar.gz"},
   {"name":"http","fn":"AssetURL","in":{"base":"http://localhost:8080/artifacts/1.0.0","name":"SHA256SUMS"},"want":"http://localhost:8080/artifacts/1.0.0/SHA256SUMS"},
   {"name":"no artifact-url","fn":"AssetURL","in":{"base":"","name":"a.tar.gz"},"want":""},
-  {"name":"an artifact-url of slashes alone","fn":"AssetURL","in":{"base":"//","name":"a.tar.gz"},"want":""}
+  {"name":"an artifact-url of slashes alone","fn":"AssetURL","in":{"base":"//","name":"a.tar.gz"},"want":""},
+  {"name":"two slashes name another host and are no link","fn":"AssetURL","in":{"base":"//evil.example/x","name":"a.tar.gz"},"want":""},
+  {"name":"a slash and a backslash name another host and are no link","fn":"AssetURL","in":{"base":"/\\evil.example/x","name":"a.tar.gz"},"want":""},
+  {"name":"a path from the root of two parts","fn":"AssetURL","in":{"base":"/a/b","name":"a.tar.gz"},"want":"/a/b/a.tar.gz"}
 ]

@@ -3,6 +3,7 @@ package release
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -914,5 +915,73 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	}
 	if after := releaseTip(t, dir); after != before {
 		t.Errorf("a refused writer moved the branch from %s to %s", before, after)
+	}
+}
+
+// badAssetNames are names of an artifact that are no plain filename.
+var badAssetNames = []string{"../escape.txt", "a/b", `a\b`, ".", "..", "", "a%2Fb", "a?b", "a#b", "a,b", "a\tb", "a\x7fb", " a", "a ", "  "}
+
+// TestCreateRelease_artifactNames refuses each artifacts, checksums and sbom name that is no plain filename and each artifact-url that is no link, with no write.
+func TestCreateRelease_artifactNames(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	var cases []CreateReleaseOptions
+	for _, name := range badAssetNames {
+		cases = append(cases, CreateReleaseOptions{Artifacts: []string{"ok.tar.gz", name}})
+		if name != "" {
+			cases = append(cases, CreateReleaseOptions{Checksums: name}, CreateReleaseOptions{SBOM: name})
+		}
+	}
+	for _, url := range []string{"javascript:alert(1)", "ftp://dl.example.com", "dl.example.com/v1", "//evil.example/x", `/\evil.example/x`} {
+		cases = append(cases, CreateReleaseOptions{ArtifactURL: url})
+	}
+	for i, opts := range cases {
+		before := releaseTip(t, dir)
+		opts.Tag = fmt.Sprintf("v0.0.%d", i)
+		if res := CreateRelease(ws, "Release", "", opts); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("CreateRelease(%+v) = %+v, want INVALID_ARGUMENT", opts, res)
+		}
+		if after := releaseTip(t, dir); after != before {
+			t.Errorf("CreateRelease(%+v) wrote %s, want no write", opts, after)
+		}
+	}
+	ok := CreateRelease(ws, "Release", "", CreateReleaseOptions{Tag: "v1.0.0", Artifacts: []string{"a.tar.gz", "b c.zip"}, Checksums: "SHA256SUMS", SBOM: "sbom.spdx.json", ArtifactURL: "/artifacts/1.0.0"})
+	if !ok.Success {
+		t.Errorf("CreateRelease() with plain names = %+v, want success", ok.Error)
+	}
+}
+
+// TestEditRelease_artifactNames refuses a changed name that is no plain filename and a changed artifact-url that is no link, with no write, and keeps a stored value that the edit does not change.
+func TestEditRelease_artifactNames(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	created := CreateRelease(ws, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease: %s", created.Error.Message)
+	}
+	artifacts, name, url := []string{"../escape.txt"}, "../S", "javascript:alert(1)"
+	for _, opts := range []EditReleaseOptions{{Artifacts: &artifacts}, {Checksums: &name}, {SBOM: &name}, {ArtifactURL: &url}} {
+		before := releaseTip(t, dir)
+		if res := EditRelease(ws, created.Data.ID, opts); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("EditRelease(%+v) = %+v, want INVALID_ARGUMENT", opts, res)
+		}
+		if after := releaseTip(t, dir); after != before {
+			t.Errorf("EditRelease(%+v) wrote %s, want no write", opts, after)
+		}
+	}
+	old := "Release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"javascript:x\"; artifacts=\"../x\"; checksums=\"../S\"; sbom=\"a/b\"; tag=\"v2.0.0\"; v=\"0.1.0\""
+	hash, err := git.CreateCommitOnBranch(dir, gitmsg.GetExtBranch(dir, "release"), old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: gitmsg.GetExtBranch(dir, "release")}); err != nil {
+		t.Fatal(err)
+	}
+	subject, same, sameURL := "Edited", []string{"../x"}, "javascript:x"
+	res := EditRelease(ws, hash[:12], EditReleaseOptions{Subject: &subject, Artifacts: &same, ArtifactURL: &sameURL})
+	if !res.Success || res.Data.Subject != "Edited" || len(res.Data.Artifacts) != 1 || res.Data.Artifacts[0] != "../x" || res.Data.SBOM != "a/b" {
+		t.Errorf("EditRelease() of an older record = %+v, want the edit with the stored names kept", res)
 	}
 }

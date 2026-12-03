@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,6 +69,9 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 		return result.ErrFrom[Release](verr)
 	}
 	opts.Version = version
+	if aerr := assetFieldsError(&opts.Artifacts, &opts.Checksums, &opts.SBOM, &opts.ArtifactURL); aerr != nil {
+		return result.ErrFrom[Release](aerr)
+	}
 	if !opts.AllowDuplicate {
 		if derr := duplicateRelease(ws.RepoURL, "", opts.Tag, resolve.VersionOf(opts.Tag, version)); derr != nil {
 			derr.Message += ": pass --allow-duplicate"
@@ -142,6 +146,10 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	}
 	if derr := changedDuplicate(existing, createOpts.Tag, createOpts.Version); derr != nil {
 		return result.ErrFrom[Release](derr)
+	}
+	// A name or an artifact-url that the edit does not change is kept as stored, so an older record stays editable.
+	if aerr := assetFieldsError(changed(opts.Artifacts, rel.Artifacts), changed(opts.Checksums, rel.Checksums), changed(opts.SBOM, rel.SBOM), changed(opts.ArtifactURL, rel.ArtifactURL)); aerr != nil {
+		return result.ErrFrom[Release](aerr)
 	}
 	if opts.Prerelease != nil {
 		createOpts.Prerelease = *opts.Prerelease
@@ -297,6 +305,44 @@ func writerVersion(text string) (string, *result.Error) {
 		return "", &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("version %q is not major.minor.patch with an optional -suffix, such as 1.0.0 or 2.0.0-rc.1", text)}
 	}
 	return version, nil
+}
+
+// PlainFilename reports whether a name of an artifact is a plain filename: not empty, not . or .., with no outer space and no slash, backslash, %, ?, #, comma or control character.
+func PlainFilename(name string) bool {
+	if name == "" || name == "." || name == ".." || name != strings.TrimSpace(name) || strings.ContainsAny(name, `/\%?#,`) {
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f })
+}
+
+// assetFieldsError returns an error with INVALID_ARGUMENT for a name of the artifacts, checksums or sbom field that is no plain filename, or an artifact-url that resolve.AssetURL does not make a link of; a nil field is not checked, and an empty checksums, sbom or artifact-url is none.
+func assetFieldsError(artifacts *[]string, checksums, sbom, artifactURL *string) *result.Error {
+	var names []string
+	if artifacts != nil {
+		names = append(names, *artifacts...)
+	}
+	for _, name := range []*string{checksums, sbom} {
+		if name != nil && *name != "" {
+			names = append(names, *name)
+		}
+	}
+	for _, name := range names {
+		if !PlainFilename(name) {
+			return &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("artifact name %q is not a plain filename: use a name with no slash, %%, ?, #, comma, control character or outer space", name)}
+		}
+	}
+	if artifactURL != nil && *artifactURL != "" && resolve.AssetURL(*artifactURL, "x") == "" {
+		return &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("artifact-url %q is not an http or https URL or a path from the root: a path starts with one slash", *artifactURL)}
+	}
+	return nil
+}
+
+// changed returns the value that an edit gives when it differs from the stored value, else nil.
+func changed[T any](given *T, stored T) *T {
+	if given == nil || reflect.DeepEqual(*given, stored) {
+		return nil
+	}
+	return given
 }
 
 // duplicateRelease returns an error with DUPLICATE when a live release of a repository, other than the release with the hash self, has the tag or the version; an empty tag or version is not compared, and a failed read is logged and blocks nothing.

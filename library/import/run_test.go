@@ -990,3 +990,48 @@ func TestImport_quoteInAForgeValue(t *testing.T) {
 		t.Errorf("issue fields = %v, want the safe form of the author and the label", issue.Header.Fields)
 	}
 }
+
+// TestImportRelease_assetNameThatIsNoFilename: a forge asset name with a slash is left out of the release, and the release is written.
+func TestImportRelease_assetNameThatIsNoFilename(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	adapter.relPlan.Releases[0].Artifacts = []string{"ok.zip", "dir/x.zip", "../up.zip"}
+	adapter.relPlan.Releases[0].SBOM = "dir/sbom.spdx.json"
+	adapter.relPlan.Releases[0].Checksums = "SHA256SUMS"
+	stats, _, err := Run(adapter, opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if stats.Releases != 1 || len(stats.Errors) != 0 {
+		t.Errorf("stats = %+v, want 1 release and no error", stats)
+	}
+	msg := findCommit(t, opts.Workspace.Dir, "gitmsg/release", "v1.0.0")
+	if msg.Header.Fields["artifacts"] != "ok.zip" || msg.Header.Fields["sbom"] != "" || msg.Header.Fields["checksums"] != "SHA256SUMS" {
+		t.Errorf("release fields = %v, want only the plain names", msg.Header.Fields)
+	}
+}
+
+// TestImportUpdate_assetNameThatIsNoFilename: an --update leaves out a forge asset name that is no plain filename and writes the other changes of the release.
+func TestImportUpdate_assetNameThatIsNoFilename(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	adapter.relPlan.Releases[0].Artifacts = []string{"ok.zip"}
+	adapter.relPlan.Releases[0].Checksums = "SHA256SUMS"
+	if _, _, err := Run(adapter, opts); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	adapter.relPlan.Releases[0].Artifacts = []string{"ok.zip", "dir/x.zip"}
+	adapter.relPlan.Releases[0].SBOM = "../sbom.spdx.json"
+	adapter.relPlan.Releases[0].Checksums = "SHA512SUMS"
+	stats, _, err := Run(adapter, nextRun(opts))
+	if err != nil {
+		t.Fatalf("update Run() error = %v", err)
+	}
+	if stats.UpdatedReleases != 1 || len(stats.Errors) != 0 {
+		t.Errorf("stats = %+v, want 1 updated release and no error", stats)
+	}
+	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	if !rel.Success || len(rel.Data) != 1 || len(rel.Data[0].Artifacts) != 1 || rel.Data[0].Artifacts[0] != "ok.zip" || rel.Data[0].SBOM != "" || rel.Data[0].Checksums != "SHA512SUMS" {
+		t.Errorf("release = %+v, want only the plain names and the new checksums", rel.Data)
+	}
+}

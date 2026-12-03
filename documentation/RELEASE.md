@@ -17,7 +17,7 @@ gitsocial release config get|set|list
 
 ```
 gitsocial release create "v1.0.0" --tag v1.0.0 --version 1.0.0 \
-    --artifacts dist/app-linux-amd64.tar.gz,dist/app-darwin-arm64.tar.gz \
+    --artifacts app-linux-amd64.tar.gz,app-darwin-arm64.tar.gz \
     --artifact-url https://releases.example.com/v1.0.0 \
     --checksums SHA256SUMS --sbom sbom.spdx.json --signed-by 0xABCD1234 --prerelease
 ```
@@ -25,6 +25,7 @@ gitsocial release create "v1.0.0" --tag v1.0.0 --version 1.0.0 \
 - The tag must exist. A second live release of the repository with the same tag or the same version needs `--allow-duplicate`; a release of a followed repository does not count.
 - `--version` is `major.minor.patch` with an optional `-suffix`, such as `1.0.0` or `2.0.0-rc.1`. The command removes a leading `v` and refuses each other form, also in `release edit`. With no `--version`, the version of a release is its tag without the `v` when the tag starts with `v` and a digit or with a digit.
 - `--artifact-url` is the base URL for the file names in `--artifacts`.
+- `--artifacts`, `--checksums` and `--sbom` take plain filenames: not empty, not `.` or `..`, with no outer space and no `/`, `\`, `%`, `?`, `#`, comma or control character. `--artifact-url` is an `http://` or `https://` URL or a path from the root, and a path from the root starts with one `/` that no `/` or `\` follows. The command refuses each other value, also in `release edit`; an edit keeps a stored value that it does not change.
 - A field value cannot contain a `"` or a line break: the command refuses it and names the field.
 - The body can come from stdin: `cat CHANGELOG.md | gitsocial release create - --tag v1.0.0 --version 1.0.0`.
 

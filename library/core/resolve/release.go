@@ -108,7 +108,7 @@ func LatestRelease(releases []ReleaseVersion) int {
 	return best
 }
 
-// AssetURL returns the download link of a release asset (GITRELEASE.md 3.2): the artifact-url with no trailing slash, a slash and the file name; "" when the artifact-url is empty or the link does not start with http:// or https://, in any case, or with a slash.
+// AssetURL returns the download link of a release asset (GITRELEASE.md 3.2): the artifact-url with no trailing slash, a slash and the file name; "" when the artifact-url is empty or the link does not start with http:// or https://, in any case, or with a slash that no second slash or backslash follows.
 func AssetURL(base, name string) string {
 	base = strings.TrimRight(base, "/")
 	if base == "" {
@@ -116,7 +116,7 @@ func AssetURL(base, name string) string {
 	}
 	href := base + "/" + name
 	lower := strings.ToLower(href)
-	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || strings.HasPrefix(href, "/") {
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") || (strings.HasPrefix(href, "/") && !strings.ContainsAny(href[1:2], `/\`)) {
 		return href
 	}
 	return ""

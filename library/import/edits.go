@@ -489,6 +489,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 		if err != nil {
 			continue
 		}
+		r = plainAssets(r)
 		var upd releasepkg.EditReleaseOptions
 		changed := false
 		curName, curBody := protocol.SplitSubjectBody(item.Content)

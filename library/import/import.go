@@ -441,6 +441,31 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	return stats
 }
 
+// plainAssets returns a forge release with each asset name that is no plain filename (releasepkg.PlainFilename) left out, with one warn line for each.
+func plainAssets(r ImportRelease) ImportRelease {
+	plain := func(name string) bool {
+		if name == "" || releasepkg.PlainFilename(name) {
+			return true
+		}
+		log.Warn("forge asset name is not a plain filename, leaving it out", "release", r.Tag, "name", name)
+		return false
+	}
+	var artifacts []string
+	for _, name := range r.Artifacts {
+		if plain(name) {
+			artifacts = append(artifacts, name)
+		}
+	}
+	r.Artifacts = artifacts
+	if !plain(r.Checksums) {
+		r.Checksums = ""
+	}
+	if !plain(r.SBOM) {
+		r.SBOM = ""
+	}
+	return r
+}
+
 // milestoneRef returns the reference to the imported milestone of an external milestone ID, or "" when it is not mapped.
 func milestoneRef(id, platform string, mapping *MappingFile) string {
 	if id == "" {
@@ -481,6 +506,7 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		if !releasepkg.IsSpecVersion(r.Version) {
 			r.Version = ""
 		}
+		r = plainAssets(r)
 		origin := buildOrigin(r.AuthorName, r.AuthorEmail, r.CreatedAt, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
 		msg, err := buildReleaseMessage(r, origin)
 		if err != nil {

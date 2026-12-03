@@ -148,6 +148,7 @@ func repoIDExcludedOwners() map[string]string {
 		"library/extensions/release.ArtifactPushResult BaseURL":       "the download URL of the artifacts of a release",
 		"library/extensions/release.CreateReleaseOptions ArtifactURL": "the download URL of the artifacts of a release",
 		"library/extensions/release.EditReleaseOptions ArtifactURL":   "the download URL of the artifacts of a release",
+		"library/extensions/release.assetFieldsError artifactURL":     "the download URL of the artifacts of a release",
 		"library/extensions/release.GetSBOMSummary artifactURL":       "the download URL of the artifacts of a release",
 		"library/extensions/release.Release ArtifactURL":              "the download URL of the artifacts of a release",
 		"library/extensions/release.ReleaseItem ArtifactURL":          "the download URL of the artifacts of a release",
