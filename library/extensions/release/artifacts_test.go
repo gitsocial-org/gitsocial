@@ -2,11 +2,18 @@
 package release
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // TestArtifacts_oneRefForEachForm: record, list, export and the SBOM readers use the ref of the version for v1.0.0 and 1.0.0, and a text with no release is read by the same rule.
@@ -144,5 +151,67 @@ func TestArtifacts_noLookOfAnotherRelease(t *testing.T) {
 	}
 	if list := ListArtifacts(ws, "vault"); !list.Success || len(list.Data) != 1 || list.Data[0].Filename != "vault.tar.gz" {
 		t.Errorf("ListArtifacts(vault) = %+v, want its own file", list)
+	}
+}
+
+// TestExportArtifacts_nameOutsideTheDirectory: an export, a single export and the SBOM readers of a record that an older writer stored with ../x write no file and read no URL, and give an error that names the name.
+func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(spdxSBOM))
+	}))
+	defer srv.Close()
+	branch := gitmsg.GetExtBranch(workdir, "release")
+	message := "Old release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"" + srv.URL + "/dl\"; artifacts=\"../x\"; sbom=\"../s.spdx.json\"; tag=\"v3.0.0\"; version=\"3.0.0\"; v=\"0.1.0\""
+	hash, err := git.CreateCommitOnBranch(workdir, branch, message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		t.Fatal(err)
+	}
+	parent := t.TempDir()
+	destDir := filepath.Join(parent, "downloads")
+	if err := os.Mkdir(destDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var results []Result[string]
+	ExportArtifacts(ws, "v3.0.0", nil, destDir, func(_ string, res Result[string]) { results = append(results, res) })
+	single := ExportArtifact(workdir, ws.RepoURL, ws.Address, "v3.0.0", "../x", filepath.Join(destDir, "../x"))
+	results = append(results, single)
+	for _, res := range results {
+		if res.Success || !strings.Contains(res.Error.Message, `"../x"`) {
+			t.Errorf("export of ../x = %+v, want an error that names the name", res)
+		}
+	}
+	if len(results) != 2 {
+		t.Errorf("export results = %d, want 2", len(results))
+	}
+	if _, err := os.Stat(filepath.Join(parent, "x")); err == nil {
+		t.Error("the export wrote a file outside the directory")
+	}
+	if _, err := GetSBOMSummary(ws, ws.RepoURL, "3.0.0", "v3.0.0", "../s.spdx.json", srv.URL+"/dl"); err == nil || !strings.Contains(err.Error(), `"../s.spdx.json"`) {
+		t.Errorf("GetSBOMSummary(../s.spdx.json) error = %v, want one that names the name", err)
+	}
+	if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", "../s.spdx.json"); res.Success || !strings.Contains(res.Error.Message, `"../s.spdx.json"`) {
+		t.Errorf("GetSBOMRaw(../s.spdx.json) = %+v, want an error that names the name", res)
+	}
+	for _, name := range []string{"a%2Fb", "a?b", "a#b", "a\tb", " a"} {
+		if res := ExportArtifact(workdir, ws.RepoURL, ws.Address, "v3.0.0", name, filepath.Join(destDir, "x")); res.Success || !strings.Contains(res.Error.Message, fmt.Sprintf("%q", name)) {
+			t.Errorf("ExportArtifact(%q) = %+v, want an error that names the name", name, res)
+		}
+		if _, err := GetSBOMSummary(ws, ws.RepoURL, "3.0.0", "v3.0.0", name, srv.URL+"/dl"); err == nil {
+			t.Errorf("GetSBOMSummary(%q) error = nil, want one", name)
+		}
+		if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", name); res.Success {
+			t.Errorf("GetSBOMRaw(%q) = %+v, want an error", name, res)
+		}
+	}
+	if requests != 0 {
+		t.Errorf("the readers made %d requests, want none", requests)
 	}
 }

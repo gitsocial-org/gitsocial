@@ -566,7 +566,8 @@ func newReleaseArtifactsExportCmd() *cobra.Command {
 		Use:   "export <version> [filename...]",
 		Short: "Export artifacts to downloads directory",
 		Long: `Save the artifacts of a release, or the named files, to the downloads directory:
-from its artifact ref, else from the artifact-url of its record.
+from its artifact ref, else from the artifact-url of its record. A name that
+is no plain filename is refused, and no file is written for it.
 
 <version> is the tag or the version of a release, with or without a leading v.`,
 		Args: cobra.MinimumNArgs(1),

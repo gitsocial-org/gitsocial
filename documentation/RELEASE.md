@@ -53,7 +53,7 @@ gitsocial release artifacts export <version>            # download the artifacts
 gitsocial release sbom <ref>                            # format, packages, generator, licenses
 ```
 
-`artifacts list` and `export` read the git artifact ref if it exists, and otherwise download from `<artifact-url>/<name>`.
+`artifacts list` and `export` read the git artifact ref if it exists, and otherwise download from `<artifact-url>/<name>`. `export` and `sbom` refuse a name that is no plain filename, which an older version of GitSocial could store, and write no file for it; `release show` gives such an SBOM name with no summary and no error.
 
 Each artifact command takes the tag or the version of a release, with or without a leading `v`. The artifact ref and the bucket key are at the version of that release, such as `refs/gitmsg/release/1.0.0/artifacts` for the tag `v1.0.0`; when no release has the text, they are at the text without a leading `v`. An older version of GitSocial wrote the ref at the text that the user typed: `refs/gitmsg/release/v1.0.0/artifacts`, or the tag of a release such as `refs/gitmsg/release/release-2024/artifacts`. Such a ref stays. Each reader reads the ref of the version first, then the ref of `v` and the version when the version starts with a digit, then the ref of the tag of the release.
 

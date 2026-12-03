@@ -152,6 +152,9 @@ func ExportArtifacts(ws gitmsg.Workspace, text string, names []string, destDir s
 
 // exportArtifact writes an artifact of the release of a version and its record, nil for none, to destPath, as ExportArtifact does.
 func exportArtifact(repoDir string, address protocol.Address, version string, item *ReleaseItem, filename, destPath string) Result[string] {
+	if !PlainFilename(filename) {
+		return result.Err[string]("INVALID_ARGUMENT", storedNameMessage(filename))
+	}
 	content, err := git.GetFileContent(repoDir, readArtifactRef(repoDir, version, tagOf(item)), filename)
 	if err != nil {
 		if item != nil && item.ArtifactURL != "" {
@@ -179,6 +182,11 @@ func exportArtifact(repoDir string, address protocol.Address, version string, it
 		return result.Err[string]("WRITE_FAILED", fmt.Sprintf("write artifact: %s", err))
 	}
 	return result.Ok(destPath)
+}
+
+// storedNameMessage returns the error text of a stored name of an artifact that is no plain filename.
+func storedNameMessage(name string) string {
+	return fmt.Sprintf("artifact name %q is not a plain filename: edit the release with a plain filename", name)
 }
 
 // externalArtifactNames returns the artifact file names of a release record with an artifact-url, nil for no record or no artifact-url.

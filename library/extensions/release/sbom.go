@@ -307,8 +307,11 @@ func getCachedSBOMSummary(repoURL protocol.RepoID, version string) (*SBOMSummary
 	})
 }
 
-// GetSBOMSummary returns the parsed SBOM of the release of a version (resolve.VersionOf) and a tag, from the cache when it has it, else from the artifact ref (readArtifactRef), else over HTTP from artifactURL.
+// GetSBOMSummary returns the parsed SBOM of the release of a version (resolve.VersionOf) and a tag, from the cache when it has it, else from the artifact ref (readArtifactRef), else over HTTP from artifactURL; a name that is no plain filename is an error.
 func GetSBOMSummary(ws gitmsg.Workspace, repoURL protocol.RepoID, version, tag, sbomFilename, artifactURL string) (*SBOMSummary, error) {
+	if !PlainFilename(sbomFilename) {
+		return nil, fmt.Errorf("%s", storedNameMessage(sbomFilename))
+	}
 	if cached, err := getCachedSBOMSummary(repoURL, version); err == nil {
 		return cached, nil
 	}
@@ -362,6 +365,9 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 
 // GetSBOMRaw returns the raw SBOM file of the release of a version (resolve.VersionOf) and a tag from its artifact ref (readArtifactRef).
 func GetSBOMRaw(ws gitmsg.Workspace, version, tag, sbomFilename string) Result[string] {
+	if !PlainFilename(sbomFilename) {
+		return result.Err[string]("INVALID_ARGUMENT", storedNameMessage(sbomFilename))
+	}
 	content, err := git.GetFileContent(ws.Dir, readArtifactRef(ws.Dir, version, tag), sbomFilename)
 	if err != nil {
 		return result.Err[string]("READ_FAILED", err.Error())
