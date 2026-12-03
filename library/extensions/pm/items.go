@@ -4,6 +4,7 @@ package pm
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -244,22 +245,28 @@ func notFoundMessage(kind, ref string, err error) string {
 	return err.Error()
 }
 
-// ResolveHeaderRef returns the workspace-relative ref a header field stores for a user ref that names a PM item, read as for a write.
-func ResolveHeaderRef(ws gitmsg.Workspace, ref string) (string, error) {
+// ResolveHeaderRef returns the workspace-relative ref that a header field stores for a user ref that names a PM item of a type, read as for a write; a ref that names the commit of a stored text of the field is that text, with no lookup, and an item of another type is not found.
+func ResolveHeaderRef(ws gitmsg.Workspace, ref, field string, itemType ItemType, stored []string) (string, error) {
+	if text, ok := StoredRef(ref, stored, ws.RepoURL); ok {
+		return text, nil
+	}
 	return protocol.HeaderRef(ref, ws.RepoURL, func(ref string) (string, error) {
-		item, err := pmItemByRef(ws, ref, "", true)
+		item, err := pmItemByRef(ws, ref, string(itemType), true)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", fmt.Errorf("%s: no %s %s", field, itemType, ref)
+		}
 		if err != nil {
-			return "", errors.New(notFoundMessage("item", ref, err))
+			return "", fmt.Errorf("%s: %w", field, err)
 		}
 		return protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch), nil
 	})
 }
 
 // ResolveHeaderRefs applies ResolveHeaderRef to each ref of a list field.
-func ResolveHeaderRefs(ws gitmsg.Workspace, refs []string) ([]string, error) {
+func ResolveHeaderRefs(ws gitmsg.Workspace, refs []string, field string, itemType ItemType, stored []string) ([]string, error) {
 	out := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		resolved, err := ResolveHeaderRef(ws, ref)
+		resolved, err := ResolveHeaderRef(ws, ref, field, itemType, stored)
 		if err != nil {
 			return nil, err
 		}
@@ -1049,4 +1056,18 @@ func buildRetractContent(editsRef string) string {
 		},
 	}
 	return protocol.FormatMessage("", header, nil)
+}
+
+// StoredRef returns the stored text of a reference field that names the commit that a given reference names, each read by resolve.RefKey in the repository of the workspace, where an edit writes the stored texts.
+func StoredRef(given string, stored []string, repo protocol.RepoID) (string, bool) {
+	key, ok := resolve.RefKey(strings.TrimSpace(given), repo)
+	if !ok {
+		return "", false
+	}
+	for _, text := range stored {
+		if storedKey, ok := resolve.RefKey(text, repo); ok && storedKey.RepoURL == key.RepoURL && storedKey.Hash == key.Hash {
+			return text, true
+		}
+	}
+	return "", false
 }

@@ -10,7 +10,9 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
 // initConflictingPRRepo builds a repo whose `conflict-head` branch and `main` change the same line.
@@ -510,4 +512,83 @@ func errCode(e *result.Error) string {
 		return ""
 	}
 	return e.Code
+}
+
+// TestPRWriters_refuseReferenceOfAnotherType refuses a closes that names no issue and a depends-on that names no pull request, by a bare hash and by the URL of the workspace, in a create and an edit, and writes nothing.
+func TestPRWriters_refuseReferenceOfAnotherType(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
+	milestone := pm.CreateMilestone(gitmsg.ReadWorkspace(dir), "A milestone", "", pm.CreateMilestoneOptions{})
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(dir), "An issue", "", pm.CreateIssueOptions{})
+	if !pr.Success || !milestone.Success || !issue.Success {
+		t.Fatalf("create: %+v %+v %+v", pr.Error, milestone.Error, issue.Error)
+	}
+	tips := func() string {
+		review, _ := git.ReadRef(dir, gitmsg.GetExtBranch(dir, "review"))
+		pmTip, _ := git.ReadRef(dir, gitmsg.GetExtBranch(dir, "pm"))
+		return review + pmTip
+	}
+	before := tips()
+	for _, tc := range []struct {
+		field string
+		ids   []string
+	}{{"closes", []string{milestone.Data.ID, pr.Data.ID}}, {"depends-on", []string{issue.Data.ID, milestone.Data.ID}}} {
+		for _, id := range tc.ids {
+			for _, ref := range []string{id, protocol.RefHash(id)} {
+				create, edit := CreatePROptions{Base: "main", Head: "feature"}, UpdatePROptions{}
+				if tc.field == "closes" {
+					create.Closes, edit.Closes = []string{ref}, &[]string{ref}
+				} else {
+					create.DependsOn, edit.DependsOn = []string{ref}, &[]string{ref}
+				}
+				if r := CreatePR(gitmsg.ReadWorkspace(dir), "Another", "", create); r.Success || r.Error.Code != "NOT_FOUND" || !strings.Contains(r.Error.Message, tc.field) {
+					t.Errorf("CreatePR with %s %s = %+v, want NOT_FOUND that names the field", tc.field, ref, r)
+				}
+				if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, edit); r.Success || r.Error.Code != "NOT_FOUND" {
+					t.Errorf("UpdatePR with %s %s = %+v, want NOT_FOUND", tc.field, ref, r)
+				}
+			}
+		}
+	}
+	if after := tips(); after != before {
+		t.Error("a refused write wrote a commit")
+	}
+}
+
+// TestUpdatePR_carriesAStoredReferenceOfAnotherType carries a stored closes that names a milestone and a stored depends-on that names an issue, from older data, when an edit gives them again, as the TUI form does; a new one of another type is still refused.
+func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	milestone := pm.CreateMilestone(ws, "A milestone", "", pm.CreateMilestoneOptions{})
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(dir), "An issue", "", pm.CreateIssueOptions{})
+	if !milestone.Success || !issue.Success {
+		t.Fatalf("create: %+v %+v", milestone.Error, issue.Error)
+	}
+	closes, dependsOn := protocol.LocalizeRef(milestone.Data.ID, ws.RepoURL), protocol.LocalizeRef(issue.Data.ID, ws.RepoURL)
+	branch := gitmsg.GetExtBranch(dir, "review")
+	content := buildPRContentWithState("Older data", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature", Closes: []string{closes}, DependsOn: []string{dependsOn}}, "", PRStateOpen, nil)
+	hash, err := git.CreateCommitOnBranch(dir, branch, content)
+	if err != nil {
+		t.Fatalf("write the pull request: %v", err)
+	}
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		t.Fatalf("cache the pull request: %v", err)
+	}
+	subject := "Renamed"
+	given := []string{milestone.Data.ID}
+	givenDeps := []string{issue.Data.ID}
+	if r := UpdatePR(gitmsg.ReadWorkspace(dir), hash, UpdatePROptions{Subject: &subject, Closes: &given, DependsOn: &givenDeps}); !r.Success {
+		t.Fatalf("UpdatePR that gives the stored closes and depends-on again = %+v, want the edit", r.Error)
+	}
+	out, _ := git.ExecGit(dir, []string{"log", "-1", "--format=%B", branch})
+	if !strings.Contains(out.Stdout, `closes="`+closes+`"`) || !strings.Contains(out.Stdout, `depends-on="`+dependsOn+`"`) {
+		t.Errorf("the edit wrote %q, want the stored references as they are", out.Stdout)
+	}
+	other := pm.CreateMilestone(gitmsg.ReadWorkspace(dir), "Another milestone", "", pm.CreateMilestoneOptions{AllowDuplicate: true})
+	changed := []string{other.Data.ID}
+	if r := UpdatePR(gitmsg.ReadWorkspace(dir), hash, UpdatePROptions{Closes: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
+		t.Errorf("UpdatePR with a new closes that names a milestone = %+v, want NOT_FOUND", r)
+	}
 }

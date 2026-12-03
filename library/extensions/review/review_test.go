@@ -670,11 +670,18 @@ func TestMergeOperations(t *testing.T) {
 		if !sprint.Success {
 			t.Fatalf("CreateSprint() failed: %s", sprint.Error.Message)
 		}
-		res := CreatePR(gitmsg.ReadWorkspace(dir), "Closes a sprint", "", CreatePROptions{Base: "main", Head: "feature3", Closes: []string{sprint.Data.ID}})
-		if !res.Success {
-			t.Fatalf("CreatePR() failed: %s", res.Error.Message)
+		// The writer refuses a closes of a sprint, so the message is written as an older writer did.
+		ws := gitmsg.ReadWorkspace(dir)
+		branch := gitmsg.GetExtBranch(dir, "review")
+		content := buildPRContentWithState("Closes a sprint", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature3", Closes: []string{protocol.LocalizeRef(sprint.Data.ID, ws.RepoURL)}}, "", PRStateOpen, nil)
+		hash, err := git.CreateCommitOnBranch(dir, branch, content)
+		if err != nil {
+			t.Fatalf("write the pull request: %v", err)
 		}
-		if mergeRes := MergePR(gitmsg.ReadWorkspace(dir), res.Data.ID, MergeStrategyFF); !mergeRes.Success {
+		if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+			t.Fatalf("cache the pull request: %v", err)
+		}
+		if mergeRes := MergePR(gitmsg.ReadWorkspace(dir), hash, MergeStrategyFF); !mergeRes.Success {
 			t.Fatalf("MergePR() failed: %s", mergeRes.Error.Message)
 		}
 		if got := pm.GetSprint(gitmsg.ReadWorkspace(dir), sprint.Data.ID); !got.Success || got.Data.State != pm.SprintStatePlanned {

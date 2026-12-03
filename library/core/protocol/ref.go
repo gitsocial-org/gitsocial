@@ -321,20 +321,23 @@ func LocalizeRef(ref string, workspaceRepoURL RepoID) string {
 	return ref
 }
 
-// HeaderRef rewrites a user ref to the workspace-relative form a header stores; a commit ref with a repository passes through, and lookup names the full ref for anything else, a bare hash and #commit:<hash> included.
+// HeaderRef rewrites a user ref to the workspace-relative form a header stores; a commit ref of another repository passes through, a commit ref of the workspace is checked by lookup and kept as written, and lookup names the full ref for anything else, a bare hash and #commit:<hash> included.
 func HeaderRef(ref string, workspaceURL RepoID, lookup func(string) (string, error)) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return "", nil
 	}
-	if parsed := ParseRef(ref); parsed.Type != RefTypeCommit || parsed.Value == "" || parsed.Repository == "" {
-		full, err := lookup(ref)
-		if err != nil {
-			return "", err
-		}
-		ref = full
+	parsed := ParseRef(ref)
+	full, err := ref, error(nil)
+	if parsed.Type != RefTypeCommit || parsed.Value == "" || parsed.Repository == "" {
+		full, err = lookup(ref)
+	} else if parsed.Repository == workspaceURL {
+		_, err = lookup(ref)
 	}
-	return LocalizeRef(ref, workspaceURL), nil
+	if err != nil {
+		return "", err
+	}
+	return LocalizeRef(full, workspaceURL), nil
 }
 
 // EnsureBranchRef normalizes a value to a proper #branch: ref if it isn't already a recognized ref type.

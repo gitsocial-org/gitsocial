@@ -569,3 +569,29 @@ func TestAccept_writesOnlyWhatIsLeft(t *testing.T) {
 		t.Errorf("after the accept: subject %q state %q, want New and closed", got.Subject, got.State)
 	}
 }
+
+// TestAccept_carriesAStoredLinkToARetractedIssue accepts a proposal that adds a link to an issue whose stored link names an issue that the owner retracted: the stored link is carried with no lookup.
+func TestAccept_carriesAStoredLinkToARetractedIssue(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	tick := clock(t)
+	tick()
+	b := mustOK(t, "B", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "B", "", pm.CreateIssueOptions{}))
+	tick()
+	a := mustOK(t, "A", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "A", "", pm.CreateIssueOptions{Blocks: []string{b.ID}}))
+	tick()
+	mustOK(t, "retract B", pm.RetractIssue(gitmsg.ReadWorkspace(bob), b.ID))
+	tick()
+	c := mustOK(t, "C", pm.CreateIssue(gitmsg.ReadWorkspace(alice), "C", "", pm.CreateIssueOptions{}))
+	tick()
+	rawProposal(t, alice, "pm", a.ID, "A", map[string]string{"type": "issue", "state": "open", "blocks": b.ID + "," + c.ID})
+	proposal := crossRepoProposal(t, a.ID)
+	tick()
+	if res := Accept(gitmsg.ReadWorkspace(bob), proposal); !res.Success {
+		t.Fatalf("Accept = %s (%s), want the link of the proposal added", res.Error.Message, res.Error.Code)
+	}
+	if blocks := latestFields(t, a.ID)["blocks"]; !strings.Contains(blocks, protocol.RefHash(b.ID)) || !strings.Contains(blocks, protocol.RefHash(c.ID)) {
+		t.Errorf("blocks after the accept = %q, want the stored link and the new one", blocks)
+	}
+}

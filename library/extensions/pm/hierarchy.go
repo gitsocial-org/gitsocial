@@ -27,7 +27,7 @@ func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, ro
 	if strings.TrimSpace(parentRef) == "" {
 		return "", "", nil
 	}
-	parentItem, err := pmItemByRef(ws, parentRef, "", true)
+	parentItem, err := pmItemByRef(ws, parentRef, string(ItemTypeIssue), true)
 	if err != nil {
 		return "", "", errors.New(notFoundMessage("parent issue", parentRef, err))
 	}

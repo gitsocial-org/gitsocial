@@ -65,48 +65,55 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 	return result.Ok(PMItemToIssue(*item))
 }
 
-// resolveIssueRefs rewrites the ref fields of an issue to the workspace-relative refs its header stores; a parent with no root is left to resolveHierarchy.
+// resolveIssueRefs rewrites the ref fields of a new issue to the workspace-relative refs its header stores, through resolveGivenRefs; a parent with no root is left to resolveHierarchy.
 func resolveIssueRefs(ws gitmsg.Workspace, opts *CreateIssueOptions) error {
-	var err error
-	fields := []*string{&opts.Milestone, &opts.Sprint, &opts.Root}
+	given := UpdateIssueOptions{Milestone: &opts.Milestone, Sprint: &opts.Sprint, Parent: &opts.Parent, Blocks: &opts.Blocks, BlockedBy: &opts.BlockedBy, Related: &opts.Related}
 	if opts.Root != "" {
-		fields = append(fields, &opts.Parent)
+		given.Root = &opts.Root
 	}
-	for _, field := range fields {
-		if *field, err = ResolveHeaderRef(ws, *field); err != nil {
-			return err
-		}
+	resolved, err := resolveGivenRefs(ws, given, CreateIssueOptions{})
+	if err != nil {
+		return err
 	}
-	for _, field := range []*[]string{&opts.Blocks, &opts.BlockedBy, &opts.Related} {
-		if *field, err = ResolveHeaderRefs(ws, *field); err != nil {
-			return err
-		}
+	opts.Milestone, opts.Sprint, opts.Parent = *resolved.Milestone, *resolved.Sprint, *resolved.Parent
+	opts.Blocks, opts.BlockedBy, opts.Related = *resolved.Blocks, *resolved.BlockedBy, *resolved.Related
+	if resolved.Root != nil {
+		opts.Root = *resolved.Root
 	}
 	return nil
 }
 
-// resolveGivenRefs rewrites each reference field that an edit gives to the workspace-relative ref its header stores, so a carried field keeps its stored text; a parent with no root is left to resolveHierarchy.
-func resolveGivenRefs(ws gitmsg.Workspace, opts UpdateIssueOptions) (UpdateIssueOptions, error) {
-	fields := []**string{&opts.Milestone, &opts.Sprint, &opts.Root}
-	if opts.Root != nil {
-		fields = append(fields, &opts.Parent)
+// resolveGivenRefs rewrites each reference field that an edit gives to the workspace-relative ref its header stores, with the type of the item that each field names; a reference to the commit of a value that the item stores in that field keeps the stored text, and a parent with no root is left to resolveHierarchy.
+func resolveGivenRefs(ws gitmsg.Workspace, opts UpdateIssueOptions, stored CreateIssueOptions) (UpdateIssueOptions, error) {
+	fields := []struct {
+		value    **string
+		name     string
+		itemType ItemType
+		stored   string
+	}{{&opts.Milestone, "milestone", ItemTypeMilestone, stored.Milestone}, {&opts.Sprint, "sprint", ItemTypeSprint, stored.Sprint}, {&opts.Root, "root", ItemTypeIssue, stored.Root}, {&opts.Parent, "parent", ItemTypeIssue, stored.Parent}}
+	if opts.Root == nil {
+		fields = fields[:3]
 	}
 	for _, field := range fields {
-		if *field != nil {
-			resolved, err := ResolveHeaderRef(ws, **field)
+		if *field.value != nil {
+			resolved, err := ResolveHeaderRef(ws, **field.value, field.name, field.itemType, []string{field.stored})
 			if err != nil {
 				return opts, err
 			}
-			*field = &resolved
+			*field.value = &resolved
 		}
 	}
-	for _, field := range []**[]string{&opts.Blocks, &opts.BlockedBy, &opts.Related} {
-		if *field != nil {
-			resolved, err := ResolveHeaderRefs(ws, **field)
+	for _, field := range []struct {
+		value  **[]string
+		name   string
+		stored []string
+	}{{&opts.Blocks, "blocks", stored.Blocks}, {&opts.BlockedBy, "blocked-by", stored.BlockedBy}, {&opts.Related, "related", stored.Related}} {
+		if *field.value != nil {
+			resolved, err := ResolveHeaderRefs(ws, **field.value, field.name, ItemTypeIssue, field.stored)
 			if err != nil {
 				return opts, err
 			}
-			*field = &resolved
+			*field.value = &resolved
 		}
 	}
 	return opts, nil
@@ -148,9 +155,6 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
 	if err != nil {
 		return result.Err[Issue]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
-	}
-	if opts, err = resolveGivenRefs(ws, opts); err != nil {
-		return result.Err[Issue]("NOT_FOUND", err.Error())
 	}
 	// A change to a fork original the workspace has adopted edits the copy instead (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
@@ -206,6 +210,10 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		case LinkTypeRelated:
 			createOpts.Related = append(createOpts.Related, ref)
 		}
+	}
+	stored := createOpts
+	if opts, err = resolveGivenRefs(ws, opts, stored); err != nil {
+		return result.Err[Issue]("NOT_FOUND", err.Error())
 	}
 
 	subject := issue.Subject

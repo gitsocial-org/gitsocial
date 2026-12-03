@@ -46,7 +46,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	opts.Head = protocol.EnsureBranchRef(opts.Head)
 	opts.Base = protocol.LocalizeRef(opts.Base, repoURL)
 	opts.Head = protocol.LocalizeRef(opts.Head, repoURL)
-	if err := resolvePRRefs(ws, &opts); err != nil {
+	if err := resolvePRRefs(ws, &opts, CreatePROptions{}); err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 
@@ -88,19 +88,26 @@ func branchTipForAuthor(ws gitmsg.Workspace, ref string, repoURL protocol.RepoID
 	return ""
 }
 
-// resolvePRRefs rewrites closes and depends-on to the workspace-relative refs a header stores.
-func resolvePRRefs(ws gitmsg.Workspace, opts *CreatePROptions) error {
+// resolvePRRefs rewrites closes and depends-on to the workspace-relative refs a header stores; a reference to the commit of a value that the pull request stores in that field keeps the stored text.
+func resolvePRRefs(ws gitmsg.Workspace, opts *CreatePROptions, stored CreatePROptions) error {
 	repoURL := ws.RepoURL
-	closes, err := pm.ResolveHeaderRefs(ws, opts.Closes)
+	closes, err := pm.ResolveHeaderRefs(ws, opts.Closes, "closes", pm.ItemTypeIssue, stored.Closes)
 	if err != nil {
 		return err
 	}
 	dependsOn := make([]string, 0, len(opts.DependsOn))
 	for _, ref := range opts.DependsOn {
+		if text, ok := pm.StoredRef(ref, stored.DependsOn, repoURL); ok {
+			dependsOn = append(dependsOn, text)
+			continue
+		}
 		resolved, err := protocol.HeaderRef(ref, repoURL, func(ref string) (string, error) {
 			item, err := reviewItemByRef(ws, ref, true)
+			if errors.Is(err, sql.ErrNoRows) || (err == nil && item.Type != string(ItemTypePullRequest)) {
+				return "", fmt.Errorf("depends-on: no pull request %s", ref)
+			}
 			if err != nil {
-				return "", errors.New(notFoundMessage("pull request", ref, err))
+				return "", fmt.Errorf("depends-on: %w", err)
 			}
 			return protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch), nil
 		})
@@ -274,7 +281,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	if opts.Closes != nil {
 		given.Closes = *opts.Closes
 	}
-	if err := resolvePRRefs(ws, &given); err != nil {
+	if err := resolvePRRefs(ws, &given, createOpts); err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	if opts.DependsOn != nil {

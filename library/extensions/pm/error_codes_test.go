@@ -3,12 +3,14 @@ package pm
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -143,5 +145,115 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestPMWriters_refuseReferenceOfAnotherType refuses a reference field that names an item of another type, by a bare hash and by the URL of the workspace, and writes nothing; a reference of another repository is written with no lookup.
+func TestPMWriters_refuseReferenceOfAnotherType(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	issue := CreateIssue(ws, "An issue", "", CreateIssueOptions{})
+	milestone := CreateMilestone(ws, "A milestone", "", CreateMilestoneOptions{})
+	sprint := CreateSprint(ws, "A sprint", "", CreateSprintOptions{Start: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)})
+	if !issue.Success || !milestone.Success || !sprint.Success {
+		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	for _, id := range []string{issue.Data.ID, milestone.Data.ID, sprint.Data.ID} {
+		for _, ref := range []string{id, protocol.RefHash(id)} {
+			cases := map[string]CreateIssueOptions{}
+			if id != milestone.Data.ID {
+				cases["milestone"] = CreateIssueOptions{Milestone: ref}
+			}
+			if id != sprint.Data.ID {
+				cases["sprint"] = CreateIssueOptions{Sprint: ref}
+			}
+			if id != issue.Data.ID {
+				cases["parent"] = CreateIssueOptions{Parent: ref}
+				cases["root"] = CreateIssueOptions{Root: ref}
+				cases["blocks"] = CreateIssueOptions{Blocks: []string{ref}}
+				cases["blocked-by"] = CreateIssueOptions{BlockedBy: []string{ref}}
+				cases["related"] = CreateIssueOptions{Related: []string{ref}}
+			}
+			for field, opts := range cases {
+				want := "NOT_FOUND"
+				if field == "parent" {
+					want = "INVALID_PARENT"
+				}
+				if r := CreateIssue(gitmsg.ReadWorkspace(workdir), "A child", "", opts); r.Success || r.Error.Code != want || !strings.Contains(r.Error.Message, field) {
+					t.Errorf("CreateIssue with %s %s = %+v, want %s that names the field", field, ref, r, want)
+				}
+				edit := UpdateIssueOptions{Milestone: nonEmpty(opts.Milestone), Sprint: nonEmpty(opts.Sprint), Parent: nonEmpty(opts.Parent), Root: nonEmpty(opts.Root), Blocks: nonEmptyList(opts.Blocks), BlockedBy: nonEmptyList(opts.BlockedBy), Related: nonEmptyList(opts.Related)}
+				if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, edit); r.Success || r.Error.Code != want {
+					t.Errorf("UpdateIssue with %s %s = %+v, want %s", field, ref, r, want)
+				}
+			}
+		}
+	}
+	if now, _ := git.ReadRef(workdir, branch); now != tip {
+		t.Fatalf("a refused write wrote a commit")
+	}
+	other := "https://example.com/other/repo#commit:abcdefabcdef"
+	r := CreateIssue(gitmsg.ReadWorkspace(workdir), "In another milestone", "", CreateIssueOptions{Milestone: other, Blocks: []string{other}})
+	if !r.Success || r.Data.Milestone == nil || r.Data.Milestone.RepoURL != "https://example.com/other/repo" || len(r.Data.Blocks) != 1 {
+		t.Errorf("CreateIssue with a reference of another repository = %+v, want it written", r)
+	}
+}
+
+// nonEmpty returns a pointer to a text, nil for "".
+func nonEmpty(text string) *string {
+	if text == "" {
+		return nil
+	}
+	return &text
+}
+
+// nonEmptyList returns a pointer to a list, nil for an empty one.
+func nonEmptyList(list []string) *[]string {
+	if len(list) == 0 {
+		return nil
+	}
+	return &list
+}
+
+// TestUpdateIssue_carriesAStoredReferenceOfAnotherType carries a stored reference that an edit gives again, as the TUI form does, with no lookup: a milestone that names an issue in older data, by its stored text and by the URL of the workspace, and a link to a retracted issue; a new reference of another type is still refused.
+func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	other := CreateIssue(ws, "Other issue", "", CreateIssueOptions{})
+	blocked := CreateIssue(ws, "Blocked issue", "", CreateIssueOptions{})
+	if !other.Success || !blocked.Success {
+		t.Fatalf("create: %+v %+v", other.Error, blocked.Error)
+	}
+	oh, bh := protocol.RefHash(other.Data.ID), protocol.RefHash(blocked.Data.ID)
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	stored := "#commit:" + oh + "@gitmsg/pm"
+	hash, err := git.CreateCommitOnBranch(workdir, branch, "Older data\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; milestone=\""+stored+"\"; blocks=\"#commit:"+bh+"@gitmsg/pm\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatalf("write the issue: %v", err)
+	}
+	if err := cacheIssueFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		t.Fatalf("cache the issue: %v", err)
+	}
+	if r := RetractIssue(gitmsg.ReadWorkspace(workdir), blocked.Data.ID); !r.Success {
+		t.Fatalf("RetractIssue: %s", r.Error.Message)
+	}
+	newBlock := CreateIssue(gitmsg.ReadWorkspace(workdir), "New blocked issue", "", CreateIssueOptions{})
+	for _, milestone := range []string{stored, other.Data.ID} {
+		subject := "Renamed by " + milestone
+		blocks := []string{blocked.Data.ID, newBlock.Data.ID}
+		r := UpdateIssue(gitmsg.ReadWorkspace(workdir), hash, UpdateIssueOptions{Subject: &subject, Milestone: &milestone, Blocks: &blocks})
+		if !r.Success {
+			t.Fatalf("UpdateIssue that gives the stored milestone %s again = %+v, want the edit", milestone, r.Error)
+		}
+		out, _ := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", branch})
+		if !strings.Contains(out.Stdout, `milestone="`+stored+`"`) || !strings.Contains(out.Stdout, bh) {
+			t.Errorf("the edit wrote %q, want the stored milestone and link as they are", out.Stdout)
+		}
+	}
+	changed := protocol.RefHash(blocked.Data.ID)
+	if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), hash, UpdateIssueOptions{Milestone: &changed}); r.Success || r.Error.Code != "NOT_FOUND" {
+		t.Errorf("UpdateIssue with a new milestone that names an issue = %+v, want NOT_FOUND", r)
 	}
 }
