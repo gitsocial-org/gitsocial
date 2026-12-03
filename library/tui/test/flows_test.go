@@ -984,9 +984,9 @@ func TestFlows(t *testing.T) {
 	// The preview of Search does not focus its input, so the keys stay with the panel until enter.
 	t.Run("NavPanelJumpsAndFold", func(t *testing.T) {
 		nh := New(t, f.Workdir, f.CacheDir)
-		nh.SendKeys("tab", "5")
+		nh.SendKey("tab")
 		for _, step := range []struct{ key, path string }{
-			{"2", "/pm/board"}, {"3", "/review/prs"}, {"4", "/release/list"}, {"1", "/social/timeline"}, {"k", "/analytics"}, {"k", "/notifications"}, {"end", "/errorlog"}, {"home", "/search"},
+			{"5", "/memo/project"}, {"6", "/config/forks"}, {"7", "/config/identity"}, {"8", "/cache"}, {"9", "/settings"}, {"2", "/pm/board"}, {"3", "/review/prs"}, {"4", "/release/list"}, {"1", "/social/timeline"}, {"k", "/analytics"}, {"k", "/notifications"}, {"end", "/errorlog"}, {"home", "/search"},
 			{"j", "/notifications"}, {"k", "/search"}, {"esc", "/search"},
 		} {
 			nh.SendKey(step.key)
@@ -1000,9 +1000,9 @@ func TestFlows(t *testing.T) {
 		}
 		nh.Navigate("/social/timeline")
 		nh.SetSize(80, 24)
-		nh.SendKeys("tab", "6", "down", "down")
+		nh.SendKeys("tab", "5", "down", "down")
 		if got := nh.CurrentPath(); got != "/memo/personal" {
-			t.Fatalf("6, down, down at 80x24: path = %q, want /memo/personal", got)
+			t.Fatalf("5, down, down at 80x24: path = %q, want /memo/personal", got)
 		}
 		out := nh.Rendered()
 		assertFrameFits(t, out, 80, 24)

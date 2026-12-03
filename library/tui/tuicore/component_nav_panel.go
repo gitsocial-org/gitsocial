@@ -97,14 +97,14 @@ func (p *NavPanel) Update(msg tea.Msg) (*NavPanel, tea.Cmd) {
 			return p, func() tea.Msg { return FocusMsg{Panel: 0} }
 		case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 			idx := int(msg.String()[0] - '1')
-			topLevel := p.registry.GetTopLevel()
-			if idx < len(topLevel) {
-				item := topLevel[idx]
-				children := p.registry.GetChildren(item.ID)
-				if len(children) > 0 {
-					p.cursorID = children[0].ID
-				} else {
-					p.cursorID = item.ID
+			domains := p.shownDomains()
+			if idx < len(domains) {
+				p.cursorID = domains[idx].ID
+				for _, child := range p.registry.GetChildren(domains[idx].ID) {
+					if child.Enabled {
+						p.cursorID = child.ID
+						break
+					}
 				}
 				p.viewDirty = true
 			}
@@ -185,6 +185,17 @@ func (p *NavPanel) buildFlatItems() []tuinav.NavItem {
 	items = append(items, tuinav.NavItem{ID: NavIDErrorLog, Label: "Error Log", Icon: "⚠", Enabled: true})
 
 	return items
+}
+
+// shownDomains returns the domains that the panel shows, in the order shown, for the digit keys.
+func (p *NavPanel) shownDomains() []tuinav.NavItem {
+	var domains []tuinav.NavItem
+	for _, item := range p.getFlatItems() {
+		if p.domainOf(item.ID) == item.ID {
+			domains = append(domains, item)
+		}
+	}
+	return domains
 }
 
 // flattenChildren recursively flattens child nav items.
