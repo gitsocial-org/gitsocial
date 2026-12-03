@@ -1061,6 +1061,14 @@ func TestFlows(t *testing.T) {
 		if got := h.CurrentPath(); got == "/diff" {
 			t.Error("esc in the split diff stays on /diff")
 		}
+		h.NavigateTo(tuicore.LocCommitDiff(strings.TrimSpace(gitOut(t, f.Workdir, "rev-parse", "HEAD"))))
+		h.SendKeys("v", "v", "@")
+		if got := h.CurrentPath(); got != "/notifications" {
+			t.Fatalf("@ from the fullscreen diff: path = %q, want /notifications", got)
+		}
+		if !strings.Contains(rendered(h), "GitSocial") {
+			t.Error("@ from the fullscreen diff leaves the nav panel hidden")
+		}
 	})
 	t.Run("RefLinksResolve", func(t *testing.T) {
 		iso := SetupFixture(t)

@@ -1067,6 +1067,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 			m.toggleFocus()
 		},
 		Navigate: func(ctx tuicore.Context) tea.Cmd {
+			m.showNav()
 			m.setFocus(FocusContent)
 			switch ctx {
 			case tuicore.Timeline:
@@ -1138,11 +1139,7 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 
 // handleNavigate processes navigation messages and updates location.
 func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
-	// Restore nav panel if hidden (leaving fullscreen diff)
-	if m.navHidden {
-		m.navHidden = false
-		m.applyLayout(m.layout.Width, m.layout.Height)
-	}
+	m.showNav()
 	// A textual ref resolves here, where the cache can say what it is.
 	if msg.Location.Path == "/ref" {
 		msg.Location = resolveRefLocation(msg.Location.Param("ref"), gitmsg.ReadWorkspace(m.workdir))
@@ -1202,6 +1199,14 @@ func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
 		m.setFocus(FocusContent)
 	}
 	return tea.Batch(m.host.ActivateView(), m.maybeLocalSync())
+}
+
+// showNav shows the nav panel again when the fullscreen diff hid it.
+func (m *Model) showNav() {
+	if m.navHidden {
+		m.navHidden = false
+		m.applyLayout(m.layout.Width, m.layout.Height)
+	}
 }
 
 // setFocus sets the focused panel and updates panel states.
