@@ -440,7 +440,6 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 	}
 
 	subject := "Fix the bug, again"
-	nextSecond()
 	if res := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Subject: &subject}); !res.Success {
 		t.Fatalf("UpdatePR subject: %s", res.Error.Message)
 	}
@@ -448,11 +447,9 @@ func TestDraftReady_oncePerTransition(t *testing.T) {
 		t.Fatalf("after a subject edit: got %d pr-ready, want 1", got)
 	}
 
-	nextSecond()
 	if res := ConvertToDraft(gitmsg.ReadWorkspace(bob), created.Data.ID); !res.Success {
 		t.Fatalf("ConvertToDraft: %s", res.Error.Message)
 	}
-	nextSecond()
 	if res := MarkReady(gitmsg.ReadWorkspace(bob), created.Data.ID); !res.Success {
 		t.Fatalf("second MarkReady: %s", res.Error.Message)
 	}

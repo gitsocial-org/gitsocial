@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -486,6 +487,59 @@ func GetVersionHistory(canonical protocol.CommitKey) ([]Version, error) {
 		})
 		return versions, rows.Err()
 	})
+}
+
+// maxEditWait is the longest time that an edit waits for the second after the latest version of its item.
+const maxEditWait = 2 * time.Second
+
+// LatestVersionTime returns the author time of the latest version of an item in the cache, its own row or a same-repository edit, zero when the cache has none.
+func LatestVersionTime(item protocol.CommitKey) (time.Time, error) {
+	latest, err := QueryLocked(func(db *sql.DB) (int64, error) {
+		rows, err := db.Query(`SELECT c.timestamp FROM core_commits c WHERE c.repo_url = ? AND c.hash = ?
+			UNION ALL SELECT c.timestamp `+sameRepoEdits(""), item.RepoURL, item.Hash, item.RepoURL, item.Hash)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		var latest int64
+		for rows.Next() {
+			var timestamp string
+			if err := rows.Scan(&timestamp); err != nil {
+				return 0, err
+			}
+			latest = max(latest, unixTime(timestamp))
+		}
+		return latest, rows.Err()
+	})
+	if err != nil || latest == 0 {
+		return time.Time{}, err
+	}
+	return time.Unix(latest, 0).UTC(), nil
+}
+
+// WaitForSecondAfterLatestVersion waits until the clock is in a later second than the latest version of an item in the cache, so a commit with the time of git is the latest version; it logs a read error and a version that is still ahead after maxEditWait.
+func WaitForSecondAfterLatestVersion(item protocol.CommitKey) {
+	latest, err := LatestVersionTime(item)
+	if err != nil {
+		log.Warn("read the latest version of an item", "repo", item.RepoURL, "hash", item.Hash, "error", err)
+		return
+	}
+	waitForSecondAfter(item, latest, time.Now, time.Sleep)
+}
+
+// waitForSecondAfter sleeps until now is in a later second than latest, at most maxEditWait, and logs a latest time that the wait does not pass.
+func waitForSecondAfter(item protocol.CommitKey, latest time.Time, now func() time.Time, sleep func(time.Duration)) {
+	start := now()
+	if latest.IsZero() || start.Unix() > latest.Unix() {
+		return
+	}
+	wait := time.Unix(latest.Unix()+1, 0).Sub(start)
+	if wait <= maxEditWait {
+		sleep(wait)
+		return
+	}
+	sleep(maxEditWait)
+	log.Warn("the latest version of an item is ahead of the clock", "repo", item.RepoURL, "hash", item.Hash, "latest", latest, "clock", now().UTC())
 }
 
 // HasEdits returns true if the canonical commit, matched by repository and hash, has any edits.

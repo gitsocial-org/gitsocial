@@ -138,7 +138,6 @@ func TestFlows(t *testing.T) {
 		}
 		assertContains(t, ih.Rendered(), "long.txt")
 	})
-	// Two edits of one pull request in the same second tie on timestamp, so each edit of this flow waits for the next second.
 	t.Run("PRDetailStackActions", func(t *testing.T) {
 		iso := SetupFixture(t)
 		childID := setupStack(t, iso)
@@ -160,7 +159,6 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys("a", "u")
 		mainTip := strings.TrimSpace(gitOut(t, iso.Workdir, "rev-parse", "--short=12", "main"))
 		assertRendersItem(t, ih, loc, "main · #"+mainTip)
-		waitNextSecond()
 		ih.SendKeys("a", "d")
 		assertRendersItem(t, ih, loc, "draft")
 		ih.SendKey("j")
@@ -186,10 +184,8 @@ func TestFlows(t *testing.T) {
 		assertRendersItem(t, ih, loc, "Merged by", "[merged]")
 		childLoc := tuicore.LocReviewPRDetail(childID)
 		assertRendersItem(t, ih, childLoc, "Stacked: add dark mode toggle UI")
-		waitNextSecond()
 		ih.SendKeys("C", "y")
 		assertRendersItem(t, ih, childLoc, "Closed by", "[closed]")
-		waitNextSecond()
 		ih.SendKeys("a", "x")
 		assertContains(t, ih.Rendered(), "Retract this pull request? [y/n]")
 		ih.SendKey("y")
@@ -565,7 +561,6 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("h on an edited issue: path = %q, want /pm/issue/history", got)
 		}
 		ih.SendKey("esc")
-		waitNextSecond()
 		ih.SendKey("X")
 		assertContains(t, rendered(ih), "Retract this issue? [y/n]")
 		ih.SendKey("y")
@@ -631,20 +626,16 @@ func TestFlows(t *testing.T) {
 			assertContains(t, out, want)
 		}
 		ih.SendKeys("<", "right", ">", "right", "right", "right", "left", "left", "left", "down", "end", "up", "home", "down")
-		waitNextSecond()
 		ih.SendKey(">")
 		out = rendered(ih)
 		assertContains(t, out, "Backlog (1)")
 		assertContains(t, out, "In Progress (1")
-		waitNextSecond()
 		ih.SendKey(">")
 		assertContains(t, rendered(ih), "Review (1")
-		waitNextSecond()
 		ih.SendKey(">")
 		out = rendered(ih)
 		assertContains(t, out, "Review (0")
 		assertContains(t, out, "Done (2)")
-		waitNextSecond()
 		ih.SendKey("<")
 		out = rendered(ih)
 		assertContains(t, out, "Review (1")
@@ -1222,10 +1213,4 @@ func gitOut(t *testing.T, workdir string, args ...string) string {
 		t.Fatalf("git %v: %v", args, err)
 	}
 	return res.Stdout
-}
-
-// waitNextSecond sleeps into the next wall-clock second, so the next commit's timestamp follows the last one.
-func waitNextSecond() {
-	now := time.Now()
-	time.Sleep(now.Truncate(time.Second).Add(time.Second).Sub(now))
 }

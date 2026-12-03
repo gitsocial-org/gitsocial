@@ -169,11 +169,9 @@ func TestMergePR_refusesAMovedHead(t *testing.T) {
 			if _, err := git.ReadRef(dir, MergedHeadRefPrefix+protocol.RefHash(created.Data.ID)); err == nil {
 				t.Error("the refusal wrote a merged head ref")
 			}
-			nextSecond()
 			if upd := UpdatePRTips(gitmsg.ReadWorkspace(dir), created.Data.ID); !upd.Success {
 				t.Fatalf("UpdatePRTips: %s", upd.Error.Message)
 			}
-			nextSecond()
 			merged := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyMerge)
 			if !merged.Success {
 				t.Fatalf("MergePR after pr update: %s", merged.Error.Message)

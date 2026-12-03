@@ -1244,3 +1244,61 @@ func TestResolveToCanonical_noBranchFromTheCaller(t *testing.T) {
 		t.Errorf("LiveRow() = %+v, %v, %v; want the live row main", row, ok, err)
 	}
 }
+
+// TestLatestVersionTime_sameRepositoryVersions reads the latest author time of the item and its same-repository edits; a proposal does not count, and an item that the cache does not have gives zero.
+func TestLatestVersionTime_sameRepositoryVersions(t *testing.T) {
+	setupTestDB(t)
+	insertCanonicalAndEdit(t)
+	InsertCommits([]Commit{{
+		Hash:      "proposal1234",
+		RepoURL:   "https://github.com/other/repo",
+		Branch:    "main",
+		Message:   "Proposed post\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"https://github.com/user/repo#commit:canonical1234@main\"; v=\"0.1.0\"",
+		Timestamp: time.Date(2025, 10, 21, 14, 0, 0, 0, time.UTC),
+	}})
+	canonical := protocol.ResolvedRef{RepoURL: "https://github.com/user/repo", Hash: "canonical1234", Branch: "main"}
+	for _, edit := range []RowKey{
+		{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, Branch: "main"},
+		{CommitKey: protocol.CommitKey{RepoURL: "https://github.com/other/repo", Hash: "proposal1234"}, Branch: "main"},
+	} {
+		if err := InsertVersion(edit, canonical, false); err != nil {
+			t.Fatalf("InsertVersion: %v", err)
+		}
+	}
+	edit := time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		item protocol.CommitKey
+		want time.Time
+	}{
+		{protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "canonical1234"}, edit},
+		{protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "edit12345678"}, edit},
+		{protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "abcdefabcdef"}, time.Time{}},
+	} {
+		if got, err := LatestVersionTime(tc.item); err != nil || !got.Equal(tc.want) {
+			t.Errorf("LatestVersionTime(%s) = %v, %v, want %v", tc.item.Hash, got, err, tc.want)
+		}
+	}
+}
+
+// TestWaitForSecondAfter_waitsOnlyInTheSecondOfTheLatestVersion sleeps to the next second when the clock is in the second of the latest version or before it, sleeps no time when the clock is in a later second or the item has no version, and sleeps at most maxEditWait.
+func TestWaitForSecondAfter_waitsOnlyInTheSecondOfTheLatestVersion(t *testing.T) {
+	latest := time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		latest time.Time
+		now    time.Time
+		want   time.Duration
+	}{
+		{"a later second", latest, latest.Add(time.Second), 0},
+		{"no version", time.Time{}, latest, 0},
+		{"the same second", latest, latest.Add(300 * time.Millisecond), 700 * time.Millisecond},
+		{"one second before", latest, latest.Add(-time.Second), 2 * time.Second},
+		{"ten seconds before", latest, latest.Add(-10 * time.Second), maxEditWait},
+	} {
+		var slept time.Duration
+		waitForSecondAfter(protocol.CommitKey{Hash: "abcdefabcdef"}, tc.latest, func() time.Time { return tc.now }, func(d time.Duration) { slept += d })
+		if slept != tc.want {
+			t.Errorf("%s: slept %v, want %v", tc.name, slept, tc.want)
+		}
+	}
+}

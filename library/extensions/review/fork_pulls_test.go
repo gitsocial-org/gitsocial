@@ -32,7 +32,6 @@ func TestForkPulls_selection(t *testing.T) {
 		t.Fatalf("AddFork: %v", err)
 	}
 	open := createForkPR(t, bob, "Open one", upstreamURL+"#branch:main")
-	nextSecond()
 	if res := UpdatePR(gitmsg.ReadWorkspace(bob), open, UpdatePROptions{Body: ptr("more detail")}); !res.Success {
 		t.Fatalf("UpdatePR: %s", res.Error.Message)
 	}

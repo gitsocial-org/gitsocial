@@ -121,6 +121,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 	)
 	commitContent := buildFeedbackContent(ws, content, createOpts, canonicalRef)
 
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
 	if err != nil {
 		return result.Err[Feedback]("COMMIT_FAILED", err.Error())
@@ -153,6 +154,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())

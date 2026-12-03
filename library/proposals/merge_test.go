@@ -143,6 +143,28 @@ func TestAccept_baselineAtTheTimeOfTheProposal(t *testing.T) {
 	}
 }
 
+// TestAccept_versionInTheSecondOfTheProposal writes a version of the owner and at once a proposal and a later edit, 3 times; the two clones share one cache, so the proposal waits for the second after that version, which is then in the baseline, and the later change of the owner is no CONFLICT.
+func TestAccept_versionInTheSecondOfTheProposal(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	b, c := "B", "C"
+	for run := range 3 {
+		ref := mustOK(t, "CreateIssue", pm.CreateIssue(gitmsg.ReadWorkspace(bob), "A", "", pm.CreateIssueOptions{})).ID
+		mustOK(t, "edit B", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &b}))
+		mustOK(t, "proposal", pm.CloseIssue(gitmsg.ReadWorkspace(alice), ref))
+		proposal := crossRepoProposal(t, ref)
+		mustOK(t, "edit C", pm.UpdateIssue(gitmsg.ReadWorkspace(bob), ref, pm.UpdateIssueOptions{Subject: &c}))
+		if res := Accept(gitmsg.ReadWorkspace(bob), proposal); !res.Success {
+			t.Errorf("run %d: Accept = %s (%s), want the close applied", run, res.Error.Message, res.Error.Code)
+			continue
+		}
+		if got := mustOK(t, "GetIssue", pm.GetIssue(gitmsg.Workspace{}, ref)); got.Subject != "C" || got.State != pm.StateClosed {
+			t.Errorf("run %d: after the accept: subject %q state %q, want C and closed", run, got.Subject, got.State)
+		}
+	}
+}
+
 // TestAccept_keepsALaterEditOfTheOwner checks that an edit of the owner after the proposal stays in each field that the proposal did not change.
 func TestAccept_keepsALaterEditOfTheOwner(t *testing.T) {
 	setupCache(t)

@@ -125,6 +125,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		accepts = opts.Attribution.Ref
 	}
 	content := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Sprint]("COMMIT_FAILED", err.Error())
@@ -176,6 +177,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())

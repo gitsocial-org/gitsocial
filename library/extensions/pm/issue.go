@@ -283,6 +283,9 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		content = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
 	}
 
+	if opts.AuthorTime.IsZero() && !adopt {
+		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
+	}
 	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
@@ -346,6 +349,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())

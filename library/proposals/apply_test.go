@@ -6,7 +6,6 @@ package proposals
 import (
 	"database/sql"
 	"testing"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -102,11 +101,6 @@ func TestApplyPM_carryForward(t *testing.T) {
 	if res := pm.UpdateIssue(gitmsg.ReadWorkspace(bob), issueRef, pm.UpdateIssueOptions{Assignees: &assignees}); !res.Success {
 		t.Fatalf("assign: %s", res.Error.Message)
 	}
-
-	// Git commit timestamps are second-resolution; ensure the accept mirror
-	// sorts after Bob's concurrent edit so resolution picks the mirror (which
-	// carries both changes), as it would in real, non-same-second usage.
-	time.Sleep(1100 * time.Millisecond)
 
 	// Bob accepts: only the state delta should apply; his assignee must survive.
 	if out := applyProposal(gitmsg.ReadWorkspace(bob), proposalRef); !out.Success {

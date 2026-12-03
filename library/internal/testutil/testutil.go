@@ -16,8 +16,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -153,4 +155,32 @@ func ServeBare(t *testing.T, bareDir string, smart bool) string {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	return server.URL + "/" + filepath.Base(bareDir)
+}
+
+// TipAuthorTime returns the author time, in seconds, of the tip of a branch of a repository.
+func TipAuthorTime(t *testing.T, dir, branch string) int64 {
+	t.Helper()
+	out, err := exec.Command("git", "-C", dir, "log", "-1", "--format=%at", branch).Output()
+	if err != nil {
+		t.Fatalf("read the tip of %s: %v", branch, err)
+	}
+	at, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		t.Fatalf("parse the author time %q: %v", out, err)
+	}
+	return at
+}
+
+// CheckVersionTimes fails a test when an author time of the versions of an item, in the order of the writes, is not in a later second than the one before it, or is after the clock.
+func CheckVersionTimes(t *testing.T, label string, times []int64) {
+	t.Helper()
+	now := time.Now().Unix()
+	for i, at := range times {
+		if i > 0 && at <= times[i-1] {
+			t.Errorf("%s: version %d has the author time %d, want a later second than %d", label, i+1, at, times[i-1])
+		}
+		if at > now {
+			t.Errorf("%s: version %d has the author time %d, after the clock %d", label, i+1, at, now)
+		}
+	}
 }

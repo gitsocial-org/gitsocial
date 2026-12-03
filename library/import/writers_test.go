@@ -152,12 +152,10 @@ func TestImportUpdate_carriesEachField(t *testing.T) {
 		t.Fatalf("CreateSprint() = %+v", sprint.Error)
 	}
 	due, sprintRef, closes := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), sprint.Data.ID, []string{itemRef(mappedHash(t, opts, "issue", "3"))}
-	// The hand edits are in a later second than the edits of the import, as two edits in one second are ordered by their hash.
-	handTime := opts.Workspace.Now.Add(2 * time.Second)
-	if r := pm.UpdateIssue(opts.Workspace, childRef, pm.UpdateIssueOptions{Due: &due, Sprint: &sprintRef, AuthorTime: handTime}); !r.Success {
+	if r := pm.UpdateIssue(opts.Workspace, childRef, pm.UpdateIssueOptions{Due: &due, Sprint: &sprintRef}); !r.Success {
 		t.Fatalf("local edit of the issue: %+v", r.Error)
 	}
-	if r := review.UpdatePR(opts.Workspace, stackedRef, review.UpdatePROptions{Closes: &closes, AuthorTime: handTime}); !r.Success {
+	if r := review.UpdatePR(opts.Workspace, stackedRef, review.UpdatePROptions{Closes: &closes}); !r.Success {
 		t.Fatalf("local edit of the pull request: %+v", r.Error)
 	}
 	a.pmPlan.Issues[1].Title = "Child renamed"

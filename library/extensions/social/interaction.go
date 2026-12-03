@@ -4,6 +4,7 @@ package social
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -335,13 +336,16 @@ func localItemRef(ws gitmsg.Workspace, ref protocol.ResolvedRef) string {
 	return protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 }
 
-// canonicalRef returns the reference of the canonical of a post under the branch of its live row, or under the given branch when it has no row.
-func canonicalRef(target protocol.CommitKey, branch string) string {
-	canonical, _ := cache.ResolveToCanonical(target) // a failed lookup leaves the empty key
+// canonicalRef returns the commit key of the canonical of a post and its reference under the branch of its live row, or under the given branch when it has no row.
+func canonicalRef(target protocol.CommitKey, branch string) (protocol.CommitKey, string, error) {
+	canonical, err := cache.ResolveToCanonical(target)
+	if err != nil {
+		return protocol.CommitKey{}, "", fmt.Errorf("resolve the canonical of %s: %w", target.Hash, err)
+	}
 	if row, ok, err := cache.LiveRow(canonical); err == nil && ok {
 		branch = row.Branch
 	}
-	return protocol.CreateRef(protocol.RefTypeCommit, canonical.Hash, canonical.RepoURL, branch)
+	return canonical, protocol.CreateRef(protocol.RefTypeCommit, canonical.Hash, canonical.RepoURL, branch), nil
 }
 
 // EditPostOptions configures post edits; a nil Labels keeps the labels of the current version, and an empty one clears them.
@@ -380,7 +384,10 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if targetRepoURL == "" {
 		targetRepoURL = repoURL
 	}
-	canonicalID := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
+	canonical, canonicalID, err := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
+	if err != nil {
+		return failureWithDetails[Post]("CACHE_ERROR", "read the post", err)
+	}
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 
@@ -400,6 +407,9 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if opts != nil {
 		protocol.ApplyOrigin(fields, opts.Origin)
 		editTime = opts.AuthorTime
+	}
+	if editTime.IsZero() {
+		cache.WaitForSecondAfterLatestVersion(canonical)
 	}
 
 	header := protocol.Header{
@@ -473,7 +483,10 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	if targetRepoURL == "" {
 		targetRepoURL = repoURL
 	}
-	canonicalID := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
+	canonical, canonicalID, err := canonicalRef(protocol.CommitKey{RepoURL: targetRepoURL, Hash: targetItem.Hash}, branch)
+	if err != nil {
+		return failureWithDetails[bool]("CACHE_ERROR", "read the post", err)
+	}
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 
@@ -493,6 +506,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	// A retraction carries no content.
 	message := protocol.FormatMessage("", header, nil)
 
+	cache.WaitForSecondAfterLatestVersion(canonical)
 	hash, author, authorTime, _, err := commitSocialMessage(ws, branch, message, time.Time{})
 	if err != nil {
 		return failureWithDetails[bool]("COMMIT_ERROR", "create commit", err)

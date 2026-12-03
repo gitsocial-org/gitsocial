@@ -1059,7 +1059,6 @@ func TestUpdatePR_mergedKeepsMergeFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetStateChangeInfo() after the merge: %v", err)
 	}
-	nextSecond()
 	labels := []string{"kind/bug"}
 	edited := UpdatePR(gitmsg.ReadWorkspace(dir), prID, UpdatePROptions{Labels: &labels})
 	if !edited.Success {

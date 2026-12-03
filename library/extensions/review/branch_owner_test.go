@@ -200,7 +200,6 @@ func TestUpdatePRTips_headOfAForkRow(t *testing.T) {
 	if _, err := git.ExecGit(bob, []string{"push", "origin", "feature"}); err != nil {
 		t.Fatalf("push the fork feature: %v", err)
 	}
-	nextSecond()
 	res := UpdatePRTips(gitmsg.ReadWorkspace(alice), created.Data.ID)
 	if !res.Success || res.Data.HeadTip != forkTip[:12] {
 		t.Errorf("UpdatePRTips = %+v, want the head tip of the fork %s, not %s of the workspace", res, forkTip[:12], fullRef(t, alice, "refs/heads/feature")[:12])
@@ -228,7 +227,6 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 	if _, err := git.ExecGit(alice, []string{"push", "origin", "main"}); err != nil {
 		t.Fatalf("push the upstream main: %v", err)
 	}
-	nextSecond()
 	base := upstreamURL + "#branch:main"
 	edited := UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Base: &base})
 	if !edited.Success {
@@ -244,7 +242,6 @@ func TestForkPR_repairEditKeepsItem(t *testing.T) {
 		t.Errorf("after the repair the workspace lists %v, want %s", got, protocol.RefHash(created.Data.ID))
 	}
 	pushBranch(t, bob, "second")
-	nextSecond()
 	head := "second"
 	edited = UpdatePR(gitmsg.ReadWorkspace(bob), created.Data.ID, UpdatePROptions{Head: &head})
 	if want := fullRef(t, bob, "refs/heads/second")[:12]; !edited.Success || edited.Data.HeadTip != want || edited.Data.BaseTip != upstreamMain[:12] {
@@ -506,7 +503,6 @@ func TestSyncPRBranch_baseInAnotherRepository(t *testing.T) {
 			t.Fatalf("git %v: %v", args, err)
 		}
 	}
-	nextSecond()
 	res := SyncPRBranch(gitmsg.ReadWorkspace(bob), created.Data.ID, "rebase")
 	if !res.Success {
 		t.Fatalf("SyncPRBranch: %s", res.Error.Message)
@@ -554,7 +550,6 @@ func syncFixture(t *testing.T, sameFile bool) (fork, prID string) {
 	if !created.Success {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
-	nextSecond()
 	return bob, created.Data.ID
 }
 

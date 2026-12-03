@@ -139,6 +139,9 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		accepts = opts.Attribution.Ref
 	}
 	content := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
+	if opts.AuthorTime.IsZero() {
+		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
+	}
 	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
@@ -190,6 +193,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	)
 	content := buildRetractContent(canonicalRef)
 
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())

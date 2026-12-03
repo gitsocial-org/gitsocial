@@ -122,6 +122,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 		repoURL,
 	)
 	content := buildMemoContent(subject, body, createOpts, canonicalRef)
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
@@ -170,6 +171,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		},
 	}
 	content := protocol.FormatMessage("", header, nil)
+	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
