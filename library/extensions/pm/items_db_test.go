@@ -591,3 +591,53 @@ func TestGetIssue_prefixReadsTheItemType(t *testing.T) {
 		t.Errorf("GetIssue(f) = %+v, want the error %q", res, want)
 	}
 }
+
+// TestPrioritySort_wholeLabel checks that the priority sort of the list reader and of a parsed query reads a complete label of the list, without case, and gives rank 5 to each other value.
+func TestPrioritySort_wholeLabel(t *testing.T) {
+	setupTestDB(t)
+	repoURL := protocol.RepoID("https://github.com/test/repo")
+	labels := map[string]string{"pc1_12345678": "Priority/Critical", "ph1_12345678": "kind/bug, priority/high", "pl1_12345678": "priority/low",
+		"px1_12345678": "priority/highest", "py1_12345678": "xpriority/high", "pz1_12345678": "priority/higher", "pn1_12345678": ""}
+	for hash, value := range labels {
+		insertPMTestCommitWithLabels(t, hash, value)
+		if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: "open"}); err != nil {
+			t.Fatalf("InsertPMItem() error = %v", err)
+		}
+	}
+	check := func(reader string, hashes []string) {
+		t.Helper()
+		if len(hashes) != len(labels) || strings.Join(hashes[:3], " ") != "pc1_12345678 ph1_12345678 pl1_12345678" {
+			t.Errorf("%s order = %v, want critical, high, low, then the rest", reader, hashes)
+		}
+	}
+	items, err := GetPMItems(gitmsg.Workspace{}, PMQuery{RepoURL: repoURL, SortField: "priority", SortOrder: "asc"})
+	if err != nil {
+		t.Fatalf("GetPMItems() error = %v", err)
+	}
+	listed := make([]string, 0, len(items))
+	for _, item := range items {
+		listed = append(listed, item.Hash)
+	}
+	check("GetPMItems", listed)
+	q := Query{SortField: "priority", SortOrder: "asc"}
+	parsed, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(baseSelectFromView+" WHERE v.repo_url = ? AND "+cache.LiveItemFilter+" ORDER BY "+q.BuildOrderClause(), repoURL)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			item, err := scanResolvedRow(rows)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, item.Hash)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("query error = %v", err)
+	}
+	check("Query.BuildOrderClause", parsed)
+}

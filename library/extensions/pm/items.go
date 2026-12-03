@@ -1011,6 +1011,10 @@ func PMItemToSprint(item PMItem) Sprint {
 	}
 }
 
+// priorityRank is the SQL sort rank of a row of a view aliased v by its complete labels, without case: 1 to 4 for priority/critical, high, medium and low (the known values of resolve), else 5.
+const priorityRank = `COALESCE((SELECT MIN(CASE LOWER(pl.label) WHEN 'priority/critical' THEN 1 WHEN 'priority/high' THEN 2 WHEN 'priority/medium' THEN 3 WHEN 'priority/low' THEN 4 END)
+	FROM core_labels pl WHERE pl.repo_url = v.repo_url AND pl.hash = v.hash AND pl.branch = v.branch), 5)`
+
 // buildOrderClause creates SQL ORDER BY clause from sort parameters.
 func buildOrderClause(sortField, sortOrder string) string {
 	col := "v.timestamp"
@@ -1024,12 +1028,7 @@ func buildOrderClause(sortField, sortOrder string) string {
 	case "start":
 		col = "v.start_date"
 	case "priority":
-		col = "CASE " +
-			"WHEN v.labels LIKE '%priority/critical%' THEN 1 " +
-			"WHEN v.labels LIKE '%priority/high%' THEN 2 " +
-			"WHEN v.labels LIKE '%priority/medium%' THEN 3 " +
-			"WHEN v.labels LIKE '%priority/low%' THEN 4 " +
-			"ELSE 5 END"
+		col = priorityRank
 	}
 
 	order := "DESC"

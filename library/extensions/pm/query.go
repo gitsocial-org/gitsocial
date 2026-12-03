@@ -286,13 +286,7 @@ func (q *Query) BuildOrderClause() string {
 	case "due":
 		col = "v.due"
 	case "priority":
-		// Sort by priority label value
-		col = "CASE " +
-			"WHEN v.labels LIKE '%priority/critical%' THEN 1 " +
-			"WHEN v.labels LIKE '%priority/high%' THEN 2 " +
-			"WHEN v.labels LIKE '%priority/medium%' THEN 3 " +
-			"WHEN v.labels LIKE '%priority/low%' THEN 4 " +
-			"ELSE 5 END"
+		col = priorityRank
 	}
 
 	order := "DESC"
