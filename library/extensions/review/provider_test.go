@@ -794,6 +794,56 @@ func TestGetFeedbackNotifications_pullRequestByRepositoryAndHash(t *testing.T) {
 	}
 }
 
+// TestGetFeedbackNotifications_adoptedOriginal checks that a feedback on the fork original of a pull request that the workspace adopts notifies the user one time, and that a feedback on an original with no copy or by the user does not.
+func TestGetFeedbackNotifications_adoptedOriginal(t *testing.T) {
+	const wsURL, forkURL = "https://github.com/ws/fbadopt", "https://github.com/fork/fbadopt"
+	const original, copyHash, fbHash = "ad0a00000001", "ad0b00000001", "ad0c00000001"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	seed := func(t *testing.T, originalAuthor, feedbackAuthor string, adopted bool) {
+		t.Helper()
+		setupTestDB(t)
+		if err := cache.InsertCommits([]cache.Commit{{Hash: original, RepoURL: forkURL, Branch: reviewTestBranch, AuthorName: "O", AuthorEmail: originalAuthor, Message: "Fix the bug", Timestamp: ts}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := InsertReviewItem(ReviewItem{RepoURL: forkURL, Hash: original, Branch: reviewTestBranch, Type: "pull-request", State: "open", Base: wsURL + "#branch:main"}); err != nil {
+			t.Fatal(err)
+		}
+		if adopted {
+			message := testutil.Must(protocol.FormatMessage("Fix the bug", protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "open", "adopts": forkURL + "#commit:" + original + "@" + reviewTestBranch}}, nil))
+			if err := cache.InsertCommits([]cache.Commit{{Hash: copyHash, RepoURL: wsURL, Branch: reviewTestBranch, AuthorName: "Me", AuthorEmail: "me@test.com", Message: message, Timestamp: ts.Add(time.Hour)}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := InsertReviewItem(ReviewItem{RepoURL: wsURL, Hash: copyHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		insertKeyFeedback(t, forkURL, forkURL, original, fbHash, feedbackAuthor, "approved")
+	}
+	for _, tt := range []struct {
+		name, originalAuthor, feedbackAuthor string
+		adopted                              bool
+		want                                 int
+	}{
+		{"a feedback of another person on an adopted original", "bob@x.com", "carol@x.com", true, 1},
+		{"a feedback on an original with no copy", "bob@x.com", "carol@x.com", false, 0},
+		{"a feedback of the user on an adopted original", "bob@x.com", "Me@Test.com", true, 0},
+		{"a feedback on an adopted original of the user", "me@test.com", "carol@x.com", true, 1},
+	} {
+		seed(t, tt.originalAuthor, tt.feedbackAuthor, tt.adopted)
+		notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: wsURL, Forks: []protocol.RepoID{forkURL}, Email: "me@test.com"}, false)
+		if err != nil {
+			t.Fatalf("%s: error = %v", tt.name, err)
+		}
+		if len(notifs) != tt.want {
+			t.Errorf("%s: notifications = %d (%+v), want %d", tt.name, len(notifs), notifs, tt.want)
+			continue
+		}
+		if tt.want == 1 && (notifs[0].Hash != fbHash || notifs[0].Type != "approved" || notifs[0].Subject != "Fix the bug") {
+			t.Errorf("%s: notification = %+v, want the approval with the subject of the pull request", tt.name, notifs[0])
+		}
+	}
+}
+
 // TestReviewRequested_emailCase: a reviewer whose email differs in case from the reviewers entry gets review-requested, and the summary counts the approvals of two spellings of the reviewer one time.
 func TestReviewRequested_emailCase(t *testing.T) {
 	const repoURL, pr = "https://github.com/test/email-case", "5e71e5700002"

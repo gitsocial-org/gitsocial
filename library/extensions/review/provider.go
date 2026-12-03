@@ -175,10 +175,24 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 	})
 }
 
-// getFeedbackNotifications returns notifications for feedback on the user's PRs (workspace or authored).
+// getFeedbackNotifications returns notifications for feedback on the user's PRs (workspace, adopted original or authored).
 func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifications.Notification, error) {
 	workspaceURL := ws.RepoURL
 	userEmail := resolve.PersonKey(ws.Email)
+	// The LIKE only narrows the rows; the parse of adoptionTargets reads the field.
+	originals, err := adoptionTargets(`v.repo_url = ? AND v.raw_message LIKE '%adopts="%' AND `+cache.LiveItemFilter, []interface{}{workspaceURL})
+	if err != nil {
+		return nil, err
+	}
+	adopted, adoptedArgs := "", []interface{}(nil)
+	if len(originals) > 0 {
+		targets := make([]prTarget, 0, len(originals))
+		for _, t := range originals {
+			targets = append(targets, t)
+		}
+		cond, args := feedbackCondition(targets)
+		adopted, adoptedArgs = "OR "+cond, args
+	}
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := feedbackSelectFromView + `
 			WHERE v.type = 'feedback'
@@ -191,10 +205,12 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			        AND pr.type = 'pull-request'
 			        AND LOWER(pr.author_email) = ?
 			    )
+			    ` + adopted + `
 			  )
 			  AND LOWER(v.author_email) != ?
 			  AND ` + cache.LiveItemFilter
-		args := []interface{}{workspaceURL, userEmail, userEmail}
+		args := append([]interface{}{workspaceURL, userEmail}, adoptedArgs...)
+		args = append(args, userEmail)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}

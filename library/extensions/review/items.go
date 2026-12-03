@@ -561,37 +561,45 @@ func pullRequestTargets(keys []PRKey) ([]prTarget, error) {
 		listed[k.Hash] = true
 		prHashes[i] = k.Hash
 	}
-	adopts, err := cache.QueryLocked(func(db *sql.DB) (map[string]string, error) {
-		cond, args := inHashes("v.hash", prHashes)
+	originals, err := adoptionTargets(inHashes("v.hash", prHashes))
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		// A listed original keeps its own feedback.
+		if orig, ok := originals[k.Hash]; ok && !listed[orig.hash] {
+			targets = append(targets, orig)
+		}
+	}
+	return targets, nil
+}
+
+// adoptionTargets returns, by the hash of each pull request that cond selects in the view v, the fork original that it adopts as its target.
+func adoptionTargets(cond string, args []interface{}) (map[string]prTarget, error) {
+	return cache.QueryLocked(func(db *sql.DB) (map[string]prTarget, error) {
 		rows, err := db.Query(`SELECT DISTINCT v.hash, v.raw_message FROM review_items_resolved v
 			WHERE v.type = 'pull-request' AND `+cond, args...)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
-		out := map[string]string{}
+		out := map[string]prTarget{}
 		for rows.Next() {
 			var hash string
 			var message sql.NullString
 			if err := rows.Scan(&hash, &message); err != nil {
 				return nil, err
 			}
-			if msg := protocol.ParseMessage(message.String); msg != nil && msg.Header.Fields["adopts"] != "" {
-				out[hash] = msg.Header.Fields["adopts"]
+			msg := protocol.ParseMessage(message.String)
+			if msg == nil {
+				continue
+			}
+			if orig := protocol.ParseRef(msg.Header.Fields["adopts"]); orig.Type == protocol.RefTypeCommit && orig.Value != "" {
+				out[hash] = prTarget{pr: hash, hash: orig.Value, repo: orig.Repository}
 			}
 		}
 		return out, rows.Err()
 	})
-	if err != nil {
-		return nil, err
-	}
-	for _, k := range keys {
-		// A listed original keeps its own feedback.
-		if orig := protocol.ParseRef(adopts[k.Hash]); orig.Type == protocol.RefTypeCommit && orig.Value != "" && !listed[orig.Value] {
-			targets = append(targets, prTarget{pr: k.Hash, hash: orig.Value, repo: orig.Repository})
-		}
-	}
-	return targets, nil
 }
 
 // StateChangeInfo holds author, timestamp, and metadata for a PR state transition.

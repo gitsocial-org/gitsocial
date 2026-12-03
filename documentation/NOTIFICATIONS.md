@@ -258,7 +258,7 @@ The scope of a type tells which repositories can create it. You are the person o
 | `fork-issue` | forks | someone else opens an issue on a registered fork that the workspace does not have |
 | `fork-pr` | forks | a non-draft pull request on a registered fork targets your repository |
 | `review-requested` | any | you are added as a reviewer on an open, non-draft pull request |
-| `feedback`, `approved`, `changes-requested` | workspace, any | on a pull request in your workspace or one you authored |
+| `feedback`, `approved`, `changes-requested` | workspace, any | on a pull request in your workspace or one you authored, or on the fork original of a pull request that your workspace adopts |
 | `pr-merged`, `pr-closed` | any | someone else merges or closes a pull request you authored |
 | `pr-ready` | forks | a draft pull request on a registered fork is marked ready |
 | `head-advanced`, `base-advanced` | workspace, forks | a branch of an open pull request is ahead of its recorded tip, until `pr update` records the new tip |
