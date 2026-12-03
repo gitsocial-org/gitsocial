@@ -1155,9 +1155,19 @@ func TestFlows(t *testing.T) {
 		if got := ph.model.Host().State().ChoicePrompt; got != "" {
 			t.Fatalf("esc leaves the remote picker open: %q", got)
 		}
-		ph.SendKeys("p", "enter", "n")
+		ph.SendKeys("p", "enter")
+		assertContains(t, stripANSI(ph.model.Host().State().ChoicePrompt), "Push to [picked] backup (backup.example.com)")
+		ph.SendKey("n")
 		if got := ph.CurrentPath(); got != "/config" {
 			t.Errorf("the picker moves the view: path = %q, want /config", got)
+		}
+		ph.SendKeys("p", "D")
+		assertContains(t, stripANSI(ph.model.Host().State().ChoicePrompt), "Set which remote as a default, then push?")
+		ph.SendKey("1")
+		assertContains(t, stripANSI(ph.model.Host().State().ChoicePrompt), "Push to [picked] backup")
+		ph.SendKey("n")
+		if got := strings.TrimSpace(gitOut(t, workdir, "config", "--get-all", "gitsocial.pushRemote")); got != "backup" {
+			t.Errorf("D then 1: gitsocial.pushRemote = %q, want backup", got)
 		}
 	})
 }

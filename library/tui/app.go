@@ -729,6 +729,9 @@ func (m *Model) handlePushMsg(msg tea.Msg) (bool, tea.Cmd) {
 		m.host.SetPushingInfo(m.pushStep(msg))
 		return true, drainBgImportCmd(m.bgPushCh)
 
+	case pushRemotePickMsg:
+		return true, m.handlePushRemotePick(msg)
+
 	case tuisocial.PushCompletedMsg:
 		m.isPushing = false
 		m.bgPushCh = nil
@@ -1285,28 +1288,45 @@ func breakdownTotal(breakdown map[string]int) int {
 
 // showPushRemotePicker offers the s3 remotes, then chains into the confirm for the pick.
 func (m *Model) showPushRemotePicker(s3 []string, defaultRemote string, persist bool) tea.Cmd {
+	host := m.host
 	m.pushChoice.Show(buildRemotePickerPrompt(defaultRemote, persist), buildRemotePickerChoices(s3, persist), func(key string) tea.Cmd {
-		m.host.State().ChoicePrompt = ""
-		switch key {
-		case "enter":
-			return m.showPushConfirm([]string{defaultRemote}, "picked", false)
-		case "D":
-			return m.showPushRemotePicker(s3, defaultRemote, true)
+		host.State().ChoicePrompt = ""
+		// A message round trip, as for pushAllRemotesMsg: this callback holds a stale copy of the model.
+		return func() tea.Msg {
+			return pushRemotePickMsg{key: key, s3: s3, defaultRemote: defaultRemote, persist: persist}
 		}
-		n, err := strconv.Atoi(key)
-		if err != nil || n < 1 || n > len(s3) {
-			return nil
-		}
-		picked := s3[n-1]
-		if persist {
-			if err := git.AppendConfiguredPushRemote(m.workdir, picked); err != nil {
-				return m.host.SetMessageWithTimeout("Push: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
-			}
-		}
-		return m.showPushConfirm([]string{picked}, "picked", false)
 	})
 	m.host.State().ChoicePrompt = m.pushChoice.Render()
 	return nil
+}
+
+// pushRemotePickMsg carries a key of the remote picker to the live model.
+type pushRemotePickMsg struct {
+	key           string
+	s3            []string
+	defaultRemote string
+	persist       bool
+}
+
+// handlePushRemotePick opens the confirm for the picked remote, or the picker again to set a default.
+func (m *Model) handlePushRemotePick(msg pushRemotePickMsg) tea.Cmd {
+	switch msg.key {
+	case "enter":
+		return m.showPushConfirm([]string{msg.defaultRemote}, "picked", false)
+	case "D":
+		return m.showPushRemotePicker(msg.s3, msg.defaultRemote, true)
+	}
+	n, err := strconv.Atoi(msg.key)
+	if err != nil || n < 1 || n > len(msg.s3) {
+		return nil
+	}
+	picked := msg.s3[n-1]
+	if msg.persist {
+		if err := git.AppendConfiguredPushRemote(m.workdir, picked); err != nil {
+			return m.host.SetMessageWithTimeout("Push: "+err.Error(), tuicore.MessageTypeError, 5*time.Second)
+		}
+	}
+	return m.showPushConfirm([]string{picked}, "picked", false)
 }
 
 // showPushConfirm previews the first remote and confirms against every target;
