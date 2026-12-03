@@ -1,10 +1,13 @@
-// util_register_test.go - Tests for the push completion toast and the desktop messages of a fetch
+// util_register_test.go - Tests for the push completion toast, the desktop messages of a fetch and the retract handler
 package tuisocial
 
 import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -73,5 +76,60 @@ func TestFormatPushCompletion_OneLinePerRemote(t *testing.T) {
 	}
 	if r2 > backup {
 		t.Errorf("completion text = %q, want r2 before backup", text)
+	}
+}
+
+// stubContext is the AppContext the message handlers run against in tests; it records the status message.
+type stubContext struct {
+	state   *tuicore.State
+	message string
+	msgType tuicore.MessageType
+}
+
+func (c *stubContext) Workdir() string                       { return "" }
+func (c *stubContext) CacheDir() string                      { return "" }
+func (c *stubContext) IsFetching() bool                      { return false }
+func (c *stubContext) SetFetching(bool)                      {}
+func (c *stubContext) IsPushing() bool                       { return false }
+func (c *stubContext) SetPushing(bool)                       {}
+func (c *stubContext) Router() *tuicore.Router               { return nil }
+func (c *stubContext) Host() tuicore.HostContext             { return c }
+func (c *stubContext) Nav() tuicore.NavContext               { return nil }
+func (c *stubContext) LoadLists() tea.Cmd                    { return nil }
+func (c *stubContext) LoadUnreadCount() tea.Cmd              { return nil }
+func (c *stubContext) LoadUnpushedCount() tea.Cmd            { return nil }
+func (c *stubContext) RefreshTimeline() tea.Cmd              { return nil }
+func (c *stubContext) RefreshCacheSize() tea.Cmd             { return nil }
+func (c *stubContext) FetchRepo(string) tea.Cmd              { return nil }
+func (c *stubContext) SetFetchStatus(time.Time, int)         {}
+func (c *stubContext) SetFetchingInfo(int, int)              {}
+func (c *stubContext) SetSaving(bool)                        {}
+func (c *stubContext) SetRetracting(bool)                    {}
+func (c *stubContext) Update(tea.Msg) tea.Cmd                { return nil }
+func (c *stubContext) ActivateView() tea.Cmd                 { return nil }
+func (c *stubContext) RefreshView() tea.Cmd                  { return nil }
+func (c *stubContext) GetSourceItem(int) (string, int, bool) { return "", 0, false }
+func (c *stubContext) UpdateSourceIndex(int, int)            {}
+func (c *stubContext) State() *tuicore.State                 { return c.state }
+
+func (c *stubContext) SetMessage(msg string, msgType tuicore.MessageType) {
+	c.message, c.msgType = msg, msgType
+}
+
+func (c *stubContext) SetMessageWithTimeout(msg string, msgType tuicore.MessageType, _ time.Duration) tea.Cmd {
+	c.SetMessage(msg, msgType)
+	return nil
+}
+
+// TestPostRetracted_errorShowsItsText: a failed retraction of a post shows the error text, as the other retract handlers do.
+func TestPostRetracted_errorShowsItsText(t *testing.T) {
+	err := errors.New("post not found")
+	ctx := &stubContext{state: &tuicore.State{}}
+	handled, cmd := handleSocialMessages(postRetractedMsg{PostID: "#commit:0123456789ab", Err: err}, ctx)
+	if !handled || cmd != nil {
+		t.Errorf("handled = %v, cmd = %v, want true and no command", handled, cmd != nil)
+	}
+	if ctx.message != err.Error() || ctx.msgType != tuicore.MessageTypeError {
+		t.Errorf("message = %q (%v), want the error text", ctx.message, ctx.msgType)
 	}
 }

@@ -527,10 +527,11 @@ func handleRetractStarted(_ retractStartedMsg, ctx tuicore.AppContext) (bool, te
 	return true, nil
 }
 
-// handlePostRetracted clears the busy marker, drops the retracted post from the list and leaves the detail view of that post.
+// handlePostRetracted clears the busy marker, shows an error, or drops the retracted post from the list and leaves the detail view of that post.
 func handlePostRetracted(msg postRetractedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	ctx.Host().SetRetracting(false)
 	if msg.Err != nil {
+		ctx.Host().SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 		return true, nil
 	}
 	if sh, ok := ctx.Host().(socialHost); ok {
