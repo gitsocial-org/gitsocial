@@ -122,20 +122,21 @@ func GetIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 }
 
 type UpdateIssueOptions struct {
-	State     *State
-	Assignees *[]string
-	Due       *time.Time // a zero time clears the due date
-	Milestone *string
-	Sprint    *string
-	Parent    *string
-	Root      *string
-	Blocks    *[]string
-	BlockedBy *[]string
-	Related   *[]string
-	Labels    *[]Label
-	Subject   *string
-	Body      *string
-	Origin    *protocol.Origin
+	State      *State
+	Assignees  *[]string
+	Due        *time.Time // a zero time clears the due date
+	Milestone  *string
+	Sprint     *string
+	Parent     *string
+	Root       *string
+	Blocks     *[]string
+	BlockedBy  *[]string
+	Related    *[]string
+	Labels     *[]Label
+	Subject    *string
+	Body       *string
+	Origin     *protocol.Origin
+	AuthorTime time.Time // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -282,7 +283,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		content = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
 	}
 
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[Issue]("COMMIT_FAILED", err.Error())
 	}

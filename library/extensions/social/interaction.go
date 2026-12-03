@@ -222,7 +222,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 
 	message := protocol.FormatMessage(content, header, gitRefs)
 
-	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -346,7 +346,9 @@ func canonicalRef(target protocol.CommitKey, branch string) string {
 
 // EditPostOptions configures post edits; a nil Labels keeps the labels of the current version, and an empty one clears them.
 type EditPostOptions struct {
-	Labels *[]string
+	Labels     *[]string
+	Origin     *protocol.Origin // the origin of the edit, such as the forge of an import
+	AuthorTime time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 }
 
 // EditPost creates a new version of an existing post with updated content.
@@ -394,6 +396,11 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if labelStr := joinSocialLabels(labels); labelStr != "" {
 		fields["labels"] = labelStr
 	}
+	var editTime time.Time
+	if opts != nil {
+		protocol.ApplyOrigin(fields, opts.Origin)
+		editTime = opts.AuthorTime
+	}
 
 	header := protocol.Header{
 		Ext:        "social",
@@ -404,7 +411,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 
 	message := protocol.FormatMessage(newContent, header, nil)
 
-	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, editTime)
 	if err != nil {
 		return failureWithDetails[Post]("COMMIT_ERROR", "create commit", err)
 	}
@@ -486,7 +493,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	// A retraction carries no content.
 	message := protocol.FormatMessage("", header, nil)
 
-	hash, author, authorTime, _, err := commitSocialMessage(ws, branch, message)
+	hash, author, authorTime, _, err := commitSocialMessage(ws, branch, message, time.Time{})
 	if err != nil {
 		return failureWithDetails[bool]("COMMIT_ERROR", "create commit", err)
 	}

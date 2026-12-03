@@ -299,6 +299,11 @@ func CreateCommit(workdir string, opts CommitOptions) (string, error) {
 
 // CreateCommitOnBranch commits a message onto a branch, carrying the branch tip's tree, and returns the first 12 characters of the hash.
 func CreateCommitOnBranch(workdir, branch, message string) (string, error) {
+	return CreateCommitOnBranchAt(workdir, branch, message, time.Time{})
+}
+
+// CreateCommitOnBranchAt is CreateCommitOnBranch with the author time of the commit; a zero time is the time that git gives.
+func CreateCommitOnBranchAt(workdir, branch, message string, authorTime time.Time) (string, error) {
 	branchRef := "refs/heads/" + branch
 	args := []string{"commit-tree", emptyTree, "-m", message}
 	refError := "create branch reference"
@@ -312,11 +317,15 @@ func CreateCommitOnBranch(workdir, branch, message string) (string, error) {
 		args = []string{"commit-tree", lines[1], "-m", message, "-p", lines[0]}
 		refError = "update branch reference"
 	}
-	commitHash, err := execGitSimple(workdir, args)
+	ctx := context.Background()
+	if !authorTime.IsZero() {
+		ctx = withCallEnv(ctx, fmt.Sprintf("GIT_AUTHOR_DATE=@%d +0000", authorTime.Unix()))
+	}
+	result, err := ExecGitContext(ctx, workdir, args)
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrGitCommit, err)
 	}
-	commitHash = strings.TrimSpace(commitHash)
+	commitHash := strings.TrimSpace(result.Stdout)
 	if _, err := ExecGit(workdir, []string{"update-ref", branchRef, commitHash}); err != nil {
 		return "", fmt.Errorf("%w: %s", ErrGitCommit, refError)
 	}

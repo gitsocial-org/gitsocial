@@ -151,19 +151,28 @@ func SetExecutor(fn ExecFunc) func() {
 	}
 }
 
+// callEnvKey is the context key of the extra environment of one git call.
+type callEnvKey struct{}
+
+// withCallEnv returns a context that gives the git process of one call the extra environment entries ("KEY=value").
+func withCallEnv(ctx context.Context, env ...string) context.Context {
+	return context.WithValue(ctx, callEnvKey{}, env)
+}
+
 // DefaultExec is the real git executor that spawns a subprocess.
 func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResult, error) {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = workdir
-	cmd.Env = envWithS3HelperAlias(testIsolationEnv(append(os.Environ(),
+	callEnv, _ := ctx.Value(callEnvKey{}).([]string)
+	cmd.Env = envWithS3HelperAlias(append(testIsolationEnv(append(os.Environ(),
 		"GIT_TERMINAL_PROMPT=0",
 		// Git Credential Manager: don't pop GUI dialogs for fresh auth — cached
 		// tokens still work, so private-repo fetches the user already
 		// authenticated to keep functioning. Prevents surprise sign-in dialogs
 		// when gitsocial fetches external repos the user has no creds for.
 		"GCM_INTERACTIVE=Never",
-	)))
+	)), callEnv...))
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

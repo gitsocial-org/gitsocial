@@ -4,6 +4,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -926,5 +927,36 @@ func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
 	}
 	if parent, err := execGitSimple(dir, []string{"rev-parse", "refs/heads/feat~1^{tree}"}); err != nil || parent != emptyTree {
 		t.Errorf("the tree of the parent = %q, %v", parent, err)
+	}
+}
+
+// TestCreateCommitOnBranchAt_authorTime: the commit has the given author time and the committer time of the clock, and the next commit of the process has the time of git again.
+func TestCreateCommitOnBranchAt_authorTime(t *testing.T) {
+	dir := initTestRepo(t)
+	at := time.Date(2024, 7, 1, 9, 30, 0, 0, time.UTC)
+	before := time.Now().Add(-time.Second).Unix()
+	hash, err := CreateCommitOnBranchAt(dir, "feat", "dated", at)
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranchAt() error = %v", err)
+	}
+	next, err := CreateCommitOnBranch(dir, "feat", "now")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	for _, c := range []struct {
+		hash   string
+		author func(int64) bool
+	}{{hash, func(v int64) bool { return v == at.Unix() }}, {next, func(v int64) bool { return v >= before }}} {
+		out, err := execGitSimple(dir, []string{"log", "-1", "--format=%at %ct", c.hash})
+		if err != nil {
+			t.Fatalf("log: %v", err)
+		}
+		var authored, committed int64
+		if _, err := fmt.Sscanf(out, "%d %d", &authored, &committed); err != nil {
+			t.Fatalf("parse %q: %v", out, err)
+		}
+		if !c.author(authored) || committed < before {
+			t.Errorf("commit %s: author time %d, committer time %d", c.hash, authored, committed)
+		}
 	}
 }

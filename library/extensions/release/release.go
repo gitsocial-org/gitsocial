@@ -2,11 +2,13 @@
 package release
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -52,6 +54,8 @@ type EditReleaseOptions struct {
 	SignedBy    *string
 	SBOM        *string
 	Labels      *[]string
+	Origin      *protocol.Origin // the origin of the edit; nil keeps the origin of the release
+	AuthorTime  time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -111,7 +115,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		SBOM:        rel.SBOM,
 		Labels:      rel.Labels,
 	}
-	createOpts.Origin = existing.Origin
+	createOpts.Origin = cmp.Or(opts.Origin, existing.Origin)
 
 	subject := rel.Subject
 	body := rel.Body
@@ -169,7 +173,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	}
 	content := buildReleaseContent(subject, body, createOpts, canonicalRef, refs)
 
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
 	}

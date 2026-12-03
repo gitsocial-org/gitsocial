@@ -191,6 +191,7 @@ type UpdatePROptions struct {
 	MergeBase   *string
 	MergeHead   *string
 	Origin      *protocol.Origin
+	AuthorTime  time.Time     // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 	Attribution *protocol.Ref // a provenance reference, set by an acceptance and by nothing else
 }
 
@@ -337,7 +338,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	}
 	content := buildPRContentWithState(subject, body, createOpts, canonicalRef, state, refs)
 
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[PullRequest]("COMMIT_FAILED", err.Error())
 	}

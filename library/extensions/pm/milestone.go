@@ -77,12 +77,13 @@ func GetMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone] {
 }
 
 type UpdateMilestoneOptions struct {
-	State  *State
-	Due    *time.Time // a zero time clears the due date
-	Title  *string
-	Body   *string
-	Labels *[]string
-	Origin *protocol.Origin
+	State      *State
+	Due        *time.Time // a zero time clears the due date
+	Title      *string
+	Body       *string
+	Labels     *[]string
+	Origin     *protocol.Origin
+	AuthorTime time.Time // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
 	Attribution *protocol.Ref
@@ -138,7 +139,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		accepts = opts.Attribution.Ref
 	}
 	content := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
-	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
+	hash, err := git.CreateCommitOnBranchAt(ws.Dir, branch, content, opts.AuthorTime)
 	if err != nil {
 		return result.Err[Milestone]("COMMIT_FAILED", err.Error())
 	}
