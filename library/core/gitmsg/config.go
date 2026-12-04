@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 
@@ -208,7 +209,7 @@ type ConfigKeyValue struct {
 	Value string `json:"value"`
 }
 
-// ListExtConfig returns all config key-value pairs for an extension.
+// ListExtConfig returns all config key-value pairs for an extension, sorted by key.
 func ListExtConfig(workdir, ext string) []ConfigKeyValue {
 	config, _ := ReadExtConfig(workdir, ext)
 	if config == nil {
@@ -226,6 +227,7 @@ func ListExtConfig(workdir, ext string) []ConfigKeyValue {
 		}
 		result = append(result, ConfigKeyValue{Key: key, Value: value})
 	}
+	slices.SortFunc(result, func(a, b ConfigKeyValue) int { return strings.Compare(a.Key, b.Key) })
 	return result
 }
 

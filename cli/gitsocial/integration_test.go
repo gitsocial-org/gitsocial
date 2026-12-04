@@ -4,7 +4,9 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os/exec"
+	"sort"
 	"strings"
 	"testing"
 
@@ -540,6 +542,37 @@ func TestSocialFollowers_ofTheWorkspace(t *testing.T) {
 }
 
 // TestConfigSet_refusesTheSiteObject: config set of the site key is refused with the command of the site keys, and the site object is equal after.
+// TestConfigList_sortedKeys: config list prints the keys of an extension in sorted order, as text and as JSON.
+func TestConfigList_sortedKeys(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	config := map[string]interface{}{"branch": "gitmsg/social"}
+	for i := 0; i < 40; i++ {
+		config[fmt.Sprintf("key%02d", i)] = fmt.Sprintf("value%d", i)
+	}
+	if err := gitmsg.WriteExtConfig(dir, "social", config); err != nil {
+		t.Fatalf("WriteExtConfig() error = %v", err)
+	}
+	text := strings.Split(strings.TrimSpace(mustRunCLI(t, dir, cacheDir, "social", "config", "list")), "\n")
+	lines := make([]string, 0, len(text))
+	for _, line := range text {
+		lines = append(lines, strings.SplitN(line, " = ", 2)[0])
+	}
+	var items []gitmsg.ConfigKeyValue
+	if err := json.Unmarshal([]byte(mustRunCLI(t, dir, cacheDir, "--json", "social", "config", "list")), &items); err != nil {
+		t.Fatalf("config list --json: %v", err)
+	}
+	keys := make([]string, 0, len(items))
+	for _, item := range items {
+		keys = append(keys, item.Key)
+	}
+	for name, got := range map[string][]string{"text": lines, "json": keys} {
+		if len(got) != 42 || !sort.StringsAreSorted(got) {
+			t.Errorf("config list %s keys = %v, want the 42 keys with version in sorted order", name, got)
+		}
+	}
+}
+
 func TestConfigSet_refusesTheSiteObject(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()

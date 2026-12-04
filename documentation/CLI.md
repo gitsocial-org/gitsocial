@@ -125,7 +125,7 @@ gitsocial config site set <key> <value>          # see STATIC-SITE.md
 gitsocial config credentials set <host>          # see S3.md
 ```
 
-`set` refuses a key that holds an object or a list, such as `site`: set the site keys with `config site set`. `site` and the `boards` key of `pm config set` hold an object or a list by their definition, so a text value is refused also when no value is stored; the board config has no command yet.
+`list` and each `<extension> config list` print the keys in sorted order, also with `--json`. `set` refuses a key that holds an object or a list, such as `site`: set the site keys with `config site set`. `site` and the `boards` key of `pm config set` hold an object or a list by their definition, so a text value is refused also when no value is stored; the board config has no command yet.
 
 ### gitsocial settings
 

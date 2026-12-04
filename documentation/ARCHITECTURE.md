@@ -632,6 +632,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | Rule | Test |
 |---|---|
 | `config set` with `true` or `false` stores a JSON boolean | `TestSetExtConfigValue_boolean` |
+| `config list` of each extension, as text and as JSON, and the Config view of the TUI list the keys in sorted order (`gitmsg.ListExtConfig`) | `TestConfigList_sortedKeys` |
 | `config set` of a key that holds a JSON object or list is refused, and the error names the command of the site keys for `site`; `site` of the core config and `boards` of the pm config are refused also with no stored value; the Config view of the TUI lists no such key for an edit, so the object is equal after | `TestSetExtConfigValue_refusesObject`, `TestSetExtConfigValue_refusesObjectKeyWithNoValue`, `TestConfigSet_refusesTheSiteObject`, `TestConfigView_keepsTheSiteObject` |
 | After `review config set require-review true`, a merge with no approving review is refused | `TestMergePR_requireReviewFromConfigSet` |
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
