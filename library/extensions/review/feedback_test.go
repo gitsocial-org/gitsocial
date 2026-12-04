@@ -95,7 +95,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("GetFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR for feedback", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR for feedback", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
@@ -115,7 +115,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("UpdateFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
@@ -152,7 +152,7 @@ func TestFeedbackOperations(t *testing.T) {
 	t.Run("RetractFeedback", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
@@ -213,7 +213,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 	t.Run("UpdateFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
@@ -238,7 +238,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 	t.Run("RetractFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}

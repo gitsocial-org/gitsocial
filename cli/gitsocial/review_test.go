@@ -176,6 +176,25 @@ func TestPRWriters_refuseFeedbackID(t *testing.T) {
 	}
 }
 
+// TestPRCreate_needsBaseAndHead holds pr create with no --base or no --head to exit 1, an error that names the field, and no commit.
+func TestPRCreate_needsBaseAndHead(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	for _, c := range []struct {
+		args  []string
+		field string
+	}{{[]string{"--head", "feature-merge"}, "base"}, {[]string{"--base", "main"}, "head"}, {nil, "base"}} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"review", "pr", "create", "No branch"}, c.args...)...)
+		if code != ExitError || !strings.Contains(stderr, "field "+c.field+" is empty") {
+			t.Errorf("pr create %v: exit %d, want %d and the field %s\n%s%s", c.args, code, ExitError, c.field, stdout, stderr)
+		}
+	}
+	if out := gitOutput(t, dir, "log", "--all", "--format=%s"); strings.Contains(out, "No branch") {
+		t.Errorf("a refused create wrote a commit:\n%s", out)
+	}
+}
+
 // TestPRShow_forkLine prints the Fork line for a relative head of a pull request of another repository, and none for a relative head of the workspace.
 func TestPRShow_forkLine(t *testing.T) {
 	dir := initCLITestRepo(t)

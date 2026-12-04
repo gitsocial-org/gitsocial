@@ -33,7 +33,7 @@ gitsocial review pr draft <ref> | ready <ref>
 gitsocial review pr stack <ref> | rebase-stack <ref> | sync-stack <ref>
 ```
 
-- `--base` and `--head` take `#branch:<name>` or `<name>` for this repository, and `<url>#branch:<name>` for another one.
+- `--base` and `--head` are required. Each takes `#branch:<name>` or `<name>` for this repository, and `<url>#branch:<name>` for another one. `pr create` with no `--base` or no `--head` gives `field base is empty` or `field head is empty` and writes nothing.
 - `<remote>:<branch>` names a branch of a git remote of the clone. `--base upstream:main` writes the identity of the URL of the remote `upstream`, and `origin:main` writes `#branch:main`. The identity has no user information for a `scheme://` URL other than `ssh://`, so a token does not get into a commit; an `ssh://` URL and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`. A name that is not a git remote, an empty remote or branch, and a branch with a `:` or a space are errors.
 - `pr create` prints `For: <repository>`, the repository that the pull request is for. `pr show` prints it when that is not the repository of the pull request.
 - `--stack` sets `depends-on` to the pull request whose head is the base of this one; `--depends-on` sets it explicitly.

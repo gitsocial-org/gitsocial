@@ -40,6 +40,13 @@ type CreatePROptions struct {
 
 // CreatePR creates a new pull request on the review branch.
 func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) Result[PullRequest] {
+	// GITREVIEW.md 1.2: a new pull request carries base and head.
+	if opts.Base == "" {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", "field base is empty: give the target branch")
+	}
+	if opts.Head == "" {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", "field head is empty: give the source branch")
+	}
 	branch := gitmsg.GetExtBranch(ws.Dir, "review")
 	repoURL := ws.RepoURL
 	opts.Base = protocol.EnsureBranchRef(opts.Base)

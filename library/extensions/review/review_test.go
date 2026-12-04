@@ -72,7 +72,7 @@ func TestReviewRetract_readsRetractedWithoutSync(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(gitmsg.ReadWorkspace(dir), "Retract me", "", CreatePROptions{Base: "main"})
+	created := CreatePR(gitmsg.ReadWorkspace(dir), "Retract me", "", CreatePROptions{Base: "main", Head: "feature"})
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
@@ -204,7 +204,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("GetPR_byRawHashPrefix", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "Hash PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Hash PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -295,7 +295,7 @@ func TestPROperations(t *testing.T) {
 
 	t.Run("ClosePR_invalidState", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR to close twice", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR to close twice", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -327,7 +327,7 @@ func TestPROperations(t *testing.T) {
 	t.Run("RetractPR", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "Retractable PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "Retractable PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}
@@ -435,7 +435,7 @@ func TestCreatePR_cacheFailed(t *testing.T) {
 	})
 	dir := initTestRepo(t)
 
-	res := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{})
+	res := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 	if res.Success {
 		t.Error("should fail with cache not open")
 	}
@@ -491,7 +491,7 @@ func TestCommitFailedPaths(t *testing.T) {
 
 	t.Run("CreatePR_commitFailed", func(t *testing.T) {
 		t.Parallel()
-		res := CreatePR(gitmsg.ReadWorkspace(t.TempDir()), "PR", "", CreatePROptions{})
+		res := CreatePR(gitmsg.ReadWorkspace(t.TempDir()), "PR", "", CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
 		if res.Success {
 			t.Error("should fail for non-git directory")
 		}
@@ -503,7 +503,7 @@ func TestCommitFailedPaths(t *testing.T) {
 	t.Run("UpdatePR_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
@@ -521,7 +521,7 @@ func TestCommitFailedPaths(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		ws := gitmsg.ReadWorkspace(dir)
-		created := CreatePR(ws, "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(ws, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR failed: %s", created.Error.Message)
 		}
@@ -617,7 +617,7 @@ func TestMergeOperations(t *testing.T) {
 
 	t.Run("MergePR_invalidState", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main"})
+		created := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !created.Success {
 			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 		}

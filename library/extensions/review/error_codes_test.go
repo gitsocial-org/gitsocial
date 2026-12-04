@@ -16,6 +16,21 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
+// writeRawPR writes and caches a pull request message as given, such as one of an older writer with no base, and returns its hash.
+func writeRawPR(t *testing.T, dir, subject string, opts CreatePROptions) string {
+	t.Helper()
+	ws := gitmsg.ReadWorkspace(dir)
+	branch := gitmsg.GetExtBranch(dir, "review")
+	hash, err := git.CreateCommitOnBranch(dir, branch, testutil.Must(buildPRContentWithState(subject, "", opts, "", PRStateOpen, nil)))
+	if err != nil {
+		t.Fatalf("write the pull request: %v", err)
+	}
+	if err := cacheReviewFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}); err != nil {
+		t.Fatalf("cache the pull request: %v", err)
+	}
+	return hash
+}
+
 // initConflictingPRRepo builds a repo whose `conflict-head` branch and `main` change the same line.
 func initConflictingPRRepo(t *testing.T) string {
 	t.Helper()
@@ -76,11 +91,7 @@ func TestMergePR_incompleteMergeRecord(t *testing.T) {
 
 	t.Run("base is not a branch ref", func(t *testing.T) {
 		dir := initTestRepo(t)
-		created := CreatePR(gitmsg.ReadWorkspace(dir), "No base", "", CreatePROptions{Head: "feature"})
-		if !created.Success {
-			t.Fatalf("CreatePR() failed: %s", created.Error.Message)
-		}
-		res := MergePR(gitmsg.ReadWorkspace(dir), created.Data.ID, MergeStrategyFF)
+		res := MergePR(gitmsg.ReadWorkspace(dir), writeRawPR(t, dir, "No base", CreatePROptions{Head: "#branch:feature"}), MergeStrategyFF)
 		if res.Success || res.Error.Code != "MERGE_INCOMPLETE" {
 			t.Errorf("MergePR() without a base branch = %+v, want MERGE_INCOMPLETE", res)
 		}
@@ -193,11 +204,7 @@ func TestSyncPRBranch_unsetRefs(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
 
-	created := CreatePR(gitmsg.ReadWorkspace(dir), "No base to sync from", "", CreatePROptions{Head: "feature"})
-	if !created.Success {
-		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
-	}
-	res := SyncPRBranch(gitmsg.ReadWorkspace(dir), created.Data.ID, "rebase")
+	res := SyncPRBranch(gitmsg.ReadWorkspace(dir), writeRawPR(t, dir, "No base to sync from", CreatePROptions{Head: "#branch:feature"}), "rebase")
 	if res.Success || res.Error.Code != "INVALID_REFS" {
 		t.Errorf("SyncPRBranch() without a base = %+v, want INVALID_REFS", res)
 	}
@@ -504,6 +511,33 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 	detail := GetPRDetail(gitmsg.Workspace{}, pr.Data.ID)
 	if !detail.Success || detail.Data.ReviewSummary.Approved != 1 {
 		t.Errorf("summary after the refused writes = %+v, want the approval kept", detail.Data.ReviewSummary)
+	}
+}
+
+// TestCreatePR_needsBaseAndHead refuses a new pull request with an empty base, an empty head or both, with INVALID_ARGUMENT that names the field, and writes no commit.
+func TestCreatePR_needsBaseAndHead(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	branch := gitmsg.GetExtBranch(dir, "review")
+	tip, _ := git.ReadRef(dir, branch)
+	for _, tc := range []struct {
+		base, head, field string
+	}{{"", "feature", "base"}, {"main", "", "head"}, {"", "", "base"}} {
+		r := CreatePR(gitmsg.ReadWorkspace(dir), "No branch", "", CreatePROptions{Base: tc.base, Head: tc.head, AllowUnpublishedHead: true})
+		if r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+tc.field) {
+			t.Errorf("CreatePR with base %q and head %q = %+v, want INVALID_ARGUMENT that names %s", tc.base, tc.head, r, tc.field)
+		}
+	}
+	if after, _ := git.ReadRef(dir, branch); after != tip {
+		t.Errorf("a refused create moved %s from %s to %s", branch, tip, after)
+	}
+	older := writeRawPR(t, dir, "Older data", CreatePROptions{})
+	subject := "Older data, edited"
+	if r := UpdatePR(gitmsg.ReadWorkspace(dir), older, UpdatePROptions{Subject: &subject}); !r.Success {
+		t.Errorf("UpdatePR of a pull request with no base or head = %+v, want the edit", r.Error)
+	}
+	if r := ClosePR(gitmsg.ReadWorkspace(dir), older); !r.Success {
+		t.Errorf("ClosePR of a pull request with no base or head = %+v, want the close", r.Error)
 	}
 }
 

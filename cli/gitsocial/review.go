@@ -250,8 +250,8 @@ func newReviewPRCreateCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&base, "base", "", "Target branch, such as main or upstream:main")
-	cmd.Flags().StringVar(&head, "head", "", "Source branch, such as feature or origin:feature")
+	cmd.Flags().StringVar(&base, "base", "", "Target branch, such as main or upstream:main, required")
+	cmd.Flags().StringVar(&head, "head", "", "Source branch, such as feature or origin:feature, required")
 	cmd.Flags().StringVar(&dependsOnStr, "depends-on", "", "Comma-separated PR refs this depends on")
 	cmd.Flags().BoolVar(&stack, "stack", false, "Auto-detect depends-on from base branch matching")
 	cmd.Flags().StringVar(&closesStr, "closes", "", "Comma-separated PM issue refs to close on merge")
