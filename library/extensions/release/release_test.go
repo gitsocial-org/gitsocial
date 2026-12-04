@@ -524,11 +524,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 func TestSaveAndGetReleaseConfig(t *testing.T) {
 	dir := initTestRepo(t)
 
-	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{
-		Version:           "0.1.0",
-		RequireSignature:  true,
-		ChecksumAlgorithm: "sha256",
-	})
+	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
 	if err != nil {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
@@ -539,12 +535,6 @@ func TestSaveAndGetReleaseConfig(t *testing.T) {
 	}
 	if !gitmsg.IsExtInitialized(dir, "release") {
 		t.Error("a saved config should carry the version key IsExtInitialized reads")
-	}
-	if !config.RequireSignature {
-		t.Error("RequireSignature should be true")
-	}
-	if config.ChecksumAlgorithm != "sha256" {
-		t.Errorf("ChecksumAlgorithm = %q, want sha256", config.ChecksumAlgorithm)
 	}
 }
 

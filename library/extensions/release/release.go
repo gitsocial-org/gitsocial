@@ -470,9 +470,7 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 
 // ReleaseConfig holds release extension configuration.
 type ReleaseConfig struct {
-	Version           string `json:"version"`
-	RequireSignature  bool   `json:"require-signature,omitempty"`
-	ChecksumAlgorithm string `json:"checksum-algorithm,omitempty"`
+	Version string `json:"version"`
 }
 
 // SaveReleaseConfig saves the release extension configuration.
@@ -500,11 +498,6 @@ func GetReleaseConfig(ws gitmsg.Workspace) ReleaseConfig {
 	var config ReleaseConfig
 	if v, ok := configMap["version"].(string); ok {
 		config.Version = v
-	}
-	// A config written before booleans were typed holds the string "true".
-	config.RequireSignature = fmt.Sprint(configMap["require-signature"]) == "true"
-	if v, ok := configMap["checksum-algorithm"].(string); ok {
-		config.ChecksumAlgorithm = v
 	}
 	return config
 }
