@@ -41,7 +41,7 @@ func TestArtifacts_oneRefForEachForm(t *testing.T) {
 			t.Errorf("ExportArtifact(%s) = %+v, want the file", text, exp)
 		}
 	}
-	if raw := GetSBOMRaw(ws, "1.0.0", "", "sbom.spdx.json"); !raw.Success {
+	if raw := GetSBOMRaw(ws, "1.0.0", "", "sbom.spdx.json", ""); !raw.Success {
 		t.Errorf("GetSBOMRaw(1.0.0) = %+v, want the SBOM", raw)
 	}
 	if summary, err := GetSBOMSummary(ws, ws.RepoURL, "1.0.0", "", "sbom.spdx.json", ""); err != nil || summary.Packages == 0 {
@@ -67,7 +67,7 @@ func TestArtifacts_oldRefForm(t *testing.T) {
 	if list := ListArtifacts(ws, "1.0.0"); !list.Success || len(list.Data) != 1 {
 		t.Errorf("ListArtifacts(1.0.0) over the older ref = %+v, want its file", list)
 	}
-	if raw := GetSBOMRaw(ws, "1.0.0", "v1.0.0", "sbom.spdx.json"); !raw.Success {
+	if raw := GetSBOMRaw(ws, "1.0.0", "v1.0.0", "sbom.spdx.json", ""); !raw.Success {
 		t.Errorf("GetSBOMRaw(1.0.0) over the older ref = %+v, want the SBOM", raw)
 	}
 	dest := filepath.Join(t.TempDir(), "sbom.spdx.json")
@@ -86,7 +86,7 @@ func TestArtifacts_oldRefForm(t *testing.T) {
 	if list := ListArtifacts(ws, "v1.0.0"); !list.Success || len(list.Data) != 2 {
 		t.Errorf("ListArtifacts(v1.0.0) after the second record = %+v, want its two files", list)
 	}
-	if raw := GetSBOMRaw(ws, "1.0.0", "v1.0.0", "sbom.spdx.json"); !raw.Success || raw.Data != newSBOM {
+	if raw := GetSBOMRaw(ws, "1.0.0", "v1.0.0", "sbom.spdx.json", ""); !raw.Success || raw.Data != newSBOM {
 		t.Errorf("GetSBOMRaw(1.0.0) after the second record = %+v, want the new SBOM", raw)
 	}
 	app := filepath.Join(t.TempDir(), "app.tar.gz")
@@ -115,7 +115,7 @@ func TestArtifacts_refOfTheTag(t *testing.T) {
 				t.Errorf("ExportArtifact(%s) = %+v, want the file under the tag %s", text, exp, rel.tag)
 			}
 		}
-		if raw := GetSBOMRaw(ws, rel.version, rel.tag, "sbom.spdx.json"); !raw.Success {
+		if raw := GetSBOMRaw(ws, rel.version, rel.tag, "sbom.spdx.json", ""); !raw.Success {
 			t.Errorf("GetSBOMRaw(%s) = %+v, want the SBOM under the tag %s", rel.version, raw, rel.tag)
 		}
 		if summary, err := GetSBOMSummary(ws, ws.RepoURL, rel.version, rel.tag, "sbom.spdx.json", ""); err != nil || summary.Packages == 0 {
@@ -197,7 +197,7 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 	if _, err := GetSBOMSummary(ws, ws.RepoURL, "3.0.0", "v3.0.0", "../s.spdx.json", srv.URL+"/dl"); err == nil || !strings.Contains(err.Error(), `"../s.spdx.json"`) {
 		t.Errorf("GetSBOMSummary(../s.spdx.json) error = %v, want one that names the name", err)
 	}
-	if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", "../s.spdx.json"); res.Success || !strings.Contains(res.Error.Message, `"../s.spdx.json"`) {
+	if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", "../s.spdx.json", srv.URL+"/dl"); res.Success || !strings.Contains(res.Error.Message, `"../s.spdx.json"`) {
 		t.Errorf("GetSBOMRaw(../s.spdx.json) = %+v, want an error that names the name", res)
 	}
 	for _, name := range []string{"a%2Fb", "a?b", "a#b", "a\tb", " a"} {
@@ -207,7 +207,7 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 		if _, err := GetSBOMSummary(ws, ws.RepoURL, "3.0.0", "v3.0.0", name, srv.URL+"/dl"); err == nil {
 			t.Errorf("GetSBOMSummary(%q) error = nil, want one", name)
 		}
-		if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", name); res.Success {
+		if res := GetSBOMRaw(ws, "3.0.0", "v3.0.0", name, srv.URL+"/dl"); res.Success {
 			t.Errorf("GetSBOMRaw(%q) = %+v, want an error", name, res)
 		}
 	}

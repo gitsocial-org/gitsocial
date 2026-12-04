@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -190,6 +191,30 @@ func TestReleaseSBOM_versionByTheRule(t *testing.T) {
 		if out := mustRunCLI(t, dir, cacheDir, "release", "show", hash); !strings.Contains(out, "SBOM: sbom.spdx.json (SPDX-2.3) · 2 packages") {
 			t.Errorf("release show of %s: stdout = %q, want the SBOM summary of the version %s", tc.fields, out, tc.version)
 		}
+	}
+}
+
+// TestReleaseSBOM_rawOverTheArtifactURL: release sbom --raw of a release with an artifact-url and no artifact ref reads the SBOM over the URL, as the summary does.
+func TestReleaseSBOM_rawOverTheArtifactURL(t *testing.T) {
+	const sbom = `{"spdxVersion": "SPDX-2.3", "packages": [{"name": "libfoo", "licenseConcluded": "MIT"}]}`
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_, _ = w.Write([]byte(sbom))
+	}))
+	defer srv.Close()
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "release", "init")
+	hash, err := git.CreateCommitOnBranch(dir, "gitmsg/release", "Release 9.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\""+srv.URL+"/dl\"; sbom=\"sbom.spdx.json\"; tag=\"v9.0.0\"; version=\"9.0.0\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "release", "sbom", "--raw", hash); code != ExitSuccess || stdout != sbom {
+		t.Errorf("release sbom --raw: exit %d, stdout %q, stderr %q, want the SBOM of the artifact-url", code, stdout, stderr)
+	}
+	if len(paths) != 1 || paths[0] != "/dl/sbom.spdx.json" {
+		t.Errorf("requests = %v, want one of /dl/sbom.spdx.json", paths)
 	}
 }
 

@@ -315,23 +315,9 @@ func GetSBOMSummary(ws gitmsg.Workspace, repoURL protocol.RepoID, version, tag, 
 	if cached, err := getCachedSBOMSummary(repoURL, version); err == nil {
 		return cached, nil
 	}
-	var data []byte
-	ref := readArtifactRef(ws.Dir, version, tag)
-	if content, err := git.GetFileContent(ws.Dir, ref, sbomFilename); err == nil {
-		data = []byte(content)
-		if oid, _, ok := git.ParseLFSPointer(data); ok {
-			if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
-				data = lfsData
-			}
-		}
-	} else if artifactURL != "" {
-		fetched, fetchErr := fetchSBOMHTTP(artifactURL, sbomFilename)
-		if fetchErr != nil {
-			return nil, fmt.Errorf("read sbom over http: %w", fetchErr)
-		}
-		data = fetched
-	} else {
-		return nil, fmt.Errorf("read sbom artifact: %w", err)
+	data, err := readSBOM(ws, version, tag, sbomFilename, artifactURL)
+	if err != nil {
+		return nil, err
 	}
 	summary, err := ParseSBOM(data)
 	if err != nil {
@@ -339,6 +325,28 @@ func GetSBOMSummary(ws gitmsg.Workspace, repoURL protocol.RepoID, version, tag, 
 	}
 	cacheSBOMSummary(repoURL, version, summary, ws.Now)
 	return summary, nil
+}
+
+// readSBOM returns the SBOM file of the release of a version and a tag from its artifact ref (readArtifactRef), else over HTTP from artifactURL.
+func readSBOM(ws gitmsg.Workspace, version, tag, sbomFilename, artifactURL string) ([]byte, error) {
+	content, err := git.GetFileContent(ws.Dir, readArtifactRef(ws.Dir, version, tag), sbomFilename)
+	if err == nil {
+		data := []byte(content)
+		if oid, _, ok := git.ParseLFSPointer(data); ok {
+			if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
+				return lfsData, nil
+			}
+		}
+		return data, nil
+	}
+	if artifactURL == "" {
+		return nil, fmt.Errorf("read sbom artifact: %w", err)
+	}
+	data, err := fetchSBOMHTTP(artifactURL, sbomFilename)
+	if err != nil {
+		return nil, fmt.Errorf("read sbom over http: %w", err)
+	}
+	return data, nil
 }
 
 // fetchSBOMHTTP downloads an SBOM file from artifactURL/filename.
@@ -363,19 +371,14 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 	return data, nil
 }
 
-// GetSBOMRaw returns the raw SBOM file of the release of a version (resolve.VersionOf) and a tag from its artifact ref (readArtifactRef).
-func GetSBOMRaw(ws gitmsg.Workspace, version, tag, sbomFilename string) Result[string] {
+// GetSBOMRaw returns the raw SBOM file of the release of a version (resolve.VersionOf) and a tag, from its artifact ref (readArtifactRef), else over HTTP from artifactURL.
+func GetSBOMRaw(ws gitmsg.Workspace, version, tag, sbomFilename, artifactURL string) Result[string] {
 	if !PlainFilename(sbomFilename) {
 		return result.Err[string]("INVALID_ARGUMENT", storedNameMessage(sbomFilename))
 	}
-	content, err := git.GetFileContent(ws.Dir, readArtifactRef(ws.Dir, version, tag), sbomFilename)
+	data, err := readSBOM(ws, version, tag, sbomFilename, artifactURL)
 	if err != nil {
 		return result.Err[string]("READ_FAILED", err.Error())
 	}
-	if oid, _, ok := git.ParseLFSPointer([]byte(content)); ok {
-		if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
-			return result.Ok(string(lfsData))
-		}
-	}
-	return result.Ok(content)
+	return result.Ok(string(data))
 }

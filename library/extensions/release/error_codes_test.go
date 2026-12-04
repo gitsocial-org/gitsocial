@@ -41,7 +41,7 @@ func TestArtifacts_readFailed(t *testing.T) {
 	if res := PushArtifacts(gitmsg.ReadWorkspace(workdir), "1.0.0", []string{missing}, ""); res.Success || res.Error.Code != "READ_FAILED" {
 		t.Errorf("PushArtifacts() over a missing file = %+v, want READ_FAILED", res)
 	}
-	if res := GetSBOMRaw(gitmsg.ReadWorkspace(workdir), "1.0.0", "", "sbom.json"); res.Success || res.Error.Code != "READ_FAILED" {
+	if res := GetSBOMRaw(gitmsg.ReadWorkspace(workdir), "1.0.0", "", "sbom.json", ""); res.Success || res.Error.Code != "READ_FAILED" {
 		t.Errorf("GetSBOMRaw() without an artifact ref = %+v, want READ_FAILED", res)
 	}
 }

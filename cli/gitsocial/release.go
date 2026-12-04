@@ -726,7 +726,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 			}
 
 			if raw {
-				rawRes := release.GetSBOMRaw(ws, version, rel.Tag, rel.SBOM)
+				rawRes := release.GetSBOMRaw(ws, version, rel.Tag, rel.SBOM, rel.ArtifactURL)
 				if !rawRes.Success {
 					PrintError(cmd, rawRes.Error.Text())
 					return exit(ExitError)
