@@ -37,6 +37,8 @@ Shows the repository, the cache, and each extension's branch, last fetch and ite
 gitsocial status
 ```
 
+The social line `Items: <n> (<a> list, <b> workspace)` counts each social item of the cache, the items of the repositories of the lists of the workspace, and the items of the workspace.
+
 ### gitsocial fetch
 
 Fetches followed repositories, registered forks and identity bindings, then reports unread notifications.

@@ -108,8 +108,14 @@ func Status(ws gitmsg.Workspace, cacheDir string) Result[StatusData] {
 		log.Debug("get extension stats failed", "error", err)
 	} else if extStats != nil {
 		data.Items = extStats.Items
-		data.FromLists = extStats.BySource["list"]
-		data.FromWorkspace = extStats.BySource["workspace"]
+		data.FromWorkspace = extStats.BySource[string(ws.RepoURL)]
+		members, err := listRepositories(ws)
+		if err != nil {
+			log.Debug("get list repositories failed", "error", err)
+		}
+		for _, repoURL := range members {
+			data.FromLists += extStats.BySource[string(repoURL)]
+		}
 	}
 
 	return success(data)

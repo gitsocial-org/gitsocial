@@ -2051,6 +2051,40 @@ func TestStatusAndRepositories(t *testing.T) {
 		}
 	})
 
+	t.Run("Status_countsWorkspaceAndListItems", func(t *testing.T) {
+		t.Parallel()
+		workdir := cloneFixture(t)
+		for _, text := range []string{"Status one", "Status two"} {
+			if post := CreatePost(gitmsg.ReadWorkspace(workdir), text, nil); !post.Success {
+				t.Fatal(post.Error.Message)
+			}
+		}
+		const followed, other = "https://example.com/status/followed", "https://example.com/status/other"
+		CreateList(gitmsg.ReadWorkspace(workdir), "status-count", "Status Count")
+		if res, _ := AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "status-count", followed, "main", false); !res.Success {
+			t.Fatalf("AddRepositoryToList() failed: %s", res.Error.Message)
+		}
+		if err := syncWorkspace(workdir); err != nil {
+			t.Fatalf("syncWorkspace() error = %v", err)
+		}
+		for i, repo := range []protocol.RepoID{followed, followed, followed, other} {
+			hash := fmt.Sprintf("5a7000%06d", i)
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "main", AuthorName: "Followed", AuthorEmail: "followed@example.com", Message: "post " + hash, Timestamp: time.Now()}}); err != nil {
+				t.Fatalf("InsertCommits() error = %v", err)
+			}
+			if err := InsertSocialItem(SocialItem{RepoURL: repo, Hash: hash, Branch: "main", Type: "post"}); err != nil {
+				t.Fatalf("InsertSocialItem() error = %v", err)
+			}
+		}
+		result := Status(gitmsg.ReadWorkspace(workdir), t.TempDir())
+		if !result.Success {
+			t.Fatalf("Status() failed: %s", result.Error.Message)
+		}
+		if result.Data.FromWorkspace != 2 || result.Data.FromLists != 3 {
+			t.Errorf("Status() = %d list, %d workspace; want 3 list, 2 workspace", result.Data.FromLists, result.Data.FromWorkspace)
+		}
+	})
+
 	t.Run("Status_initialized", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
