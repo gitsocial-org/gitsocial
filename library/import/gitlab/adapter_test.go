@@ -209,9 +209,6 @@ func TestSelfHostedBaseURL(t *testing.T) {
 	if request.path != "/api/v4/projects/acme%2Fwidgets/releases" {
 		t.Errorf("path = %q, want the escaped project path under /api/v4", request.path)
 	}
-	if want := server.server.URL + "/acme/widgets/-/releases/v1.2.0"; plan.Releases[0].ArtifactURL != want {
-		t.Errorf("artifact URL = %q, want %q (built from the self-hosted base)", plan.Releases[0].ArtifactURL, want)
-	}
 	// The noreply domain follows the host, not gitlab.com.
 	if want := "dave@users.noreply." + server.host(); plan.Releases[2].AuthorEmail != want {
 		t.Errorf("author email = %q, want %q", plan.Releases[2].AuthorEmail, want)

@@ -74,8 +74,8 @@ func TestFetchReleases(t *testing.T) {
 	if latest.Checksums != "checksums.txt" || latest.SBOM != "widgets.spdx.json" {
 		t.Errorf("release 1 checksums = %q, sbom = %q", latest.Checksums, latest.SBOM)
 	}
-	if want := server.server.URL + "/acme/widgets/-/releases/v1.2.0"; latest.ArtifactURL != want {
-		t.Errorf("release 1 artifact URL = %q, want %q", latest.ArtifactURL, want)
+	if latest.ArtifactURL != "" {
+		t.Errorf("release 1 artifact URL = %q, want none for links of other names", latest.ArtifactURL)
 	}
 
 	// A release with no name falls back to its tag.
@@ -260,5 +260,32 @@ func TestFetchReleases_assetFieldsOutOfArtifacts(t *testing.T) {
 	r := plan.Releases[0]
 	if r.Checksums != "checksums.txt" || r.SBOM != "app.cdx.json" || strings.Join(r.Artifacts, ",") != "app.tar.gz,app.spdx.json" {
 		t.Errorf("checksums %q, sbom %q, artifacts %v, want checksums.txt, app.cdx.json and the two other names", r.Checksums, r.SBOM, r.Artifacts)
+	}
+}
+
+// TestFetchReleases_artifactURLOfOneDirectory writes the directory of the asset links as artifact-url only when each link is that directory, a slash and its name.
+func TestFetchReleases_artifactURLOfOneDirectory(t *testing.T) {
+	const dir = "https://downloads.example/app/v1"
+	link := func(name, url string) string { return fmt.Sprintf(`{"name":%q,"url":%q}`, name, url) }
+	cases := []struct {
+		name, links, want string
+	}{
+		{"each link in one directory", link("app.tar.gz", dir+"/app.tar.gz") + "," + link("checksums.txt", dir+"/checksums.txt"), dir},
+		{"two directories", link("app.tar.gz", dir+"/app.tar.gz") + "," + link("checksums.txt", "https://downloads.example/other/checksums.txt"), ""},
+		{"a different name", link("app.tar.gz", dir+"/app-linux.tar.gz"), ""},
+		{"an encoded name", link("app 1.tar.gz", dir+"/app%201.tar.gz"), ""},
+		{"no links", "", ""},
+	}
+	for _, c := range cases {
+		page := fmt.Sprintf(`[{"tag_name":"v1.0.0","name":"One","description":"","released_at":"2024-06-15T12:00:00Z",
+			"author":{"username":"alice"},"assets":{"links":[%s]}}]`, c.links)
+		server := newGLServer(t, releaseRoutes(t, jsonRoute(page)))
+		plan, err := newTestAdapter(server).FetchReleases(importpkg.FetchOptions{})
+		if err != nil || len(plan.Releases) != 1 {
+			t.Fatalf("%s: FetchReleases() = %+v, %v, want one release", c.name, plan, err)
+		}
+		if got := plan.Releases[0].ArtifactURL; got != c.want {
+			t.Errorf("%s: artifact-url = %q, want %q", c.name, got, c.want)
+		}
 	}
 }

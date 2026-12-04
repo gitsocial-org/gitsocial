@@ -73,27 +73,6 @@ func TestMapIssueState(t *testing.T) {
 	}
 }
 
-func TestBuildArtifactURL(t *testing.T) {
-	cases := []struct {
-		baseURL, owner, repo, tag, want string
-	}{
-		{
-			"https://gitlab.com", "org", "project", "v1.0.0",
-			"https://gitlab.com/org/project/-/releases/v1.0.0",
-		},
-		{
-			"https://gitlab.example.com", "group", "repo", "v2.0 beta",
-			"https://gitlab.example.com/group/repo/-/releases/v2.0%20beta",
-		},
-	}
-	for _, c := range cases {
-		got := buildArtifactURL(c.baseURL, c.owner, c.repo, c.tag)
-		if got != c.want {
-			t.Errorf("buildArtifactURL(%q, %q, %q, %q) = %q, want %q", c.baseURL, c.owner, c.repo, c.tag, got, c.want)
-		}
-	}
-}
-
 func TestLinkNextPath(t *testing.T) {
 	const base = "https://gitlab.com/api/v4/projects/1/issues"
 	cases := []struct{ header, want string }{

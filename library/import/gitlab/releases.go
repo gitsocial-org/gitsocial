@@ -87,7 +87,7 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 			Tag:         r.TagName,
 			Version:     resolve.VersionOf(r.TagName, ""),
 			Artifacts:   artifacts,
-			ArtifactURL: buildArtifactURL(a.baseURL, a.owner, a.repo, r.TagName),
+			ArtifactURL: linksDirectory(r.Assets.Links),
 			Checksums:   checksums,
 			SBOM:        sbom,
 			AuthorName:  author.name,
@@ -99,8 +99,15 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 	return &importpkg.ReleasePlan{Releases: releases, Filtered: filtered}, nil
 }
 
-// buildArtifactURL returns the release download URL for a tag.
-func buildArtifactURL(baseURL, owner, repo, tag string) string {
-	return fmt.Sprintf("%s/%s/%s/-/releases/%s",
-		baseURL, owner, repo, strings.ReplaceAll(tag, " ", "%20"))
+// linksDirectory returns the directory of the asset links of a release when each link URL is that directory, a slash and the name of the link, and resolve.AssetURL gives that URL back; "" in each other case.
+func linksDirectory(links []glAssetLink) string {
+	dir := ""
+	for i, link := range links {
+		d, ok := strings.CutSuffix(link.URL, "/"+link.Name)
+		if !ok || link.Name == "" || (i > 0 && d != dir) || resolve.AssetURL(d, link.Name) != link.URL {
+			return ""
+		}
+		dir = d
+	}
+	return dir
 }
