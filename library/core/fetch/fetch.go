@@ -307,7 +307,7 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 	return &start
 }
 
-// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and marks stale only from a complete store; a range with no commit starts at the date of the command.
+// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and marks stale only from a complete store; the range has UTC dates, and with no commit it starts at the date of the command.
 func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, complete bool, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
@@ -327,13 +327,13 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 	} else if staled > 0 {
 		log.Debug("marked stale commits", "repo", repoURL, "count", staled)
 	}
-	startDate := ws.Now.Format("2006-01-02")
+	startDate := ws.Today
 	if since != nil {
-		startDate = since.Format("2006-01-02")
+		startDate = since.UTC().Format(time.DateOnly)
 	} else if len(gitCommits) > 0 {
-		startDate = gitCommits[len(gitCommits)-1].Timestamp.Format("2006-01-02")
+		startDate = gitCommits[len(gitCommits)-1].Timestamp.UTC().Format(time.DateOnly)
 	}
-	endDate := ws.Now.Format("2006-01-02")
+	endDate := ws.Today
 	if rangeID, err := cache.InsertFetchRange(repoURL, startDate, endDate); err == nil {
 		if err := cache.UpdateFetchRangeStatus(rangeID, "complete", count, ""); err != nil {
 			log.Debug("update fetch range status", "error", err, "rangeID", rangeID)
@@ -342,7 +342,7 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 	return count, nil
 }
 
-// fetch30DayWindow retrieves commits within a specified date range; a range with no end ends at the date of the command.
+// fetch30DayWindow retrieves commits within a specified date range; a range with no end ends at the UTC date of the command.
 func fetch30DayWindow(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, branch, since, before string, processors []CommitProcessor) (int, error) {
 	sinceTime, _ := time.Parse("2006-01-02", since)
 	opts := &git.GetCommitsOptions{
@@ -363,7 +363,7 @@ func fetch30DayWindow(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 	}
 	endDate := before
 	if endDate == "" {
-		endDate = ws.Now.Format("2006-01-02")
+		endDate = ws.Today
 	}
 	if rangeID, err := cache.InsertFetchRange(repoURL, since, endDate); err == nil {
 		if err := cache.UpdateFetchRangeStatus(rangeID, "complete", count, ""); err != nil {

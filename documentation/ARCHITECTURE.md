@@ -548,6 +548,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | The window fetch of a repository that is not followed makes a shallow store and marks no row stale | `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
 | A failed fetch keeps the last fetch time of the repository | `TestFetchRepository_failedFetchKeepsTheLastFetchTime` |
 | A commit that a force push removes is stale; the stale mark does not read a shallow store | `TestFetchRepository_forcePushStalesTheDroppedCommit`, `TestFetchRepository_repairsAShallowStore` |
+| A fetch range has the UTC date of the command, of the oldest commit or of the start time, and the months of a window fetch of the TUI are those of the UTC date | `TestFetchRange_utcDate`, `TestMonthRanges_utcDate` |
 | The walk of a followed repository reads the branches and no ref under `refs/gitmsg/`, so a commit of a state ref is no row of the cache and is not in the count of the fetch; the `timeline` scope of the social log reads the state refs (`StateRefs`) | `TestGetCommits_allLeavesOutStateRefs`, `TestFetchRepository_storesNoStateRefCommit`, `TestGetLogs_entryTypes` |
 
 Known limits:

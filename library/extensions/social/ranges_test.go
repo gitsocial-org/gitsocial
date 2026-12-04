@@ -42,7 +42,7 @@ func TestInitialFetchMonths(t *testing.T) {
 		t.Fatal("InitialFetchMonths(gitmsg.Workspace{Now: testNow}) returned empty")
 	}
 	// Always includes current month
-	now := time.Now()
+	now := testNow.UTC()
 	current := getMonthRange(now.Year(), now.Month())
 	if months[0].Start != current.Start {
 		t.Errorf("First month start = %q, want %q", months[0].Start, current.Start)
@@ -204,5 +204,22 @@ func TestMonthRanges_takeTheTimeOfTheValue(t *testing.T) {
 	}
 	if got := CurrentYearMonth(ws); got != "2020-03" {
 		t.Errorf("CurrentYearMonth = %q, want 2020-03", got)
+	}
+}
+
+// TestMonthRanges_utcDate: the months of a window fetch are those of the UTC date of the value, also in a zone where the local month differs.
+func TestMonthRanges_utcDate(t *testing.T) {
+	ws := gitmsg.Workspace{Now: time.Date(2026, 11, 30, 20, 0, 0, 0, time.FixedZone("UTC-10", -10*60*60))}
+	if got := InitialFetchMonths(ws); len(got) != 2 || got[0].Start != "2026-12-01" || got[1].Start != "2026-11-01" {
+		t.Errorf("InitialFetchMonths = %v, want December and November 2026", got)
+	}
+	if got := PreviousMonthRange(ws, "not-a-date"); got.Start != "2026-11-01" {
+		t.Errorf("PreviousMonthRange(invalid) = %v, want November 2026", got)
+	}
+	if got := NextMonthRange(ws, "not-a-date"); got.Start != "2027-01-01" {
+		t.Errorf("NextMonthRange(invalid) = %v, want January 2027", got)
+	}
+	if got := CurrentYearMonth(ws); got != "2026-12" {
+		t.Errorf("CurrentYearMonth = %q, want 2026-12", got)
 	}
 }

@@ -1970,3 +1970,58 @@ func TestFetchAllBranches_shallowStoreMarksNoRowStale(t *testing.T) {
 		t.Errorf("after a read of a shallow store live = %d stale = %d, want 5 and 0", live, stale)
 	}
 }
+
+// TestFetchRange_utcDate: a range has the UTC dates of the command and of the commits, also in a zone where the local date differs.
+func TestFetchRange_utcDate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	zone := time.FixedZone("UTC-10", -10*60*60)
+	ws := gitmsg.Workspace{Now: time.Date(2026, 12, 1, 20, 0, 0, 0, zone), Today: "2026-12-02"}
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	cmd := exec.Command("git", "-c", "user.name=Test User", "-c", "user.email=test@test.com", "commit", "--allow-empty", "-m", "late commit")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE=2026-11-20T20:00:00-10:00", "GIT_COMMITTER_DATE=2026-11-20T20:00:00-10:00")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v %s", err, out)
+	}
+	since := time.Date(2026, 11, 25, 20, 0, 0, 0, zone)
+	cases := []struct {
+		name      string
+		fetch     func(protocol.RepoID) error
+		wantStart string
+	}{
+		{"full", func(url protocol.RepoID) error {
+			_, err := fetchAllBranches(ws, dir, url, "main", nil, true, nil)
+			return err
+		}, "2026-11-21"},
+		{"since", func(url protocol.RepoID) error {
+			_, err := fetchAllBranches(ws, dir, url, "main", &since, true, nil)
+			return err
+		}, "2026-11-26"},
+		{"window", func(url protocol.RepoID) error {
+			_, err := fetch30DayWindow(ws, dir, url, "main", "2026-11-01", "", nil)
+			return err
+		}, "2026-11-01"},
+	}
+	for _, c := range cases {
+		url := protocol.RepoID(testRepoURL(t) + "/" + c.name)
+		if err := cache.ResetRepositoryData(url); err != nil {
+			t.Fatalf("ResetRepositoryData() error = %v", err)
+		}
+		if err := c.fetch(url); err != nil {
+			t.Fatalf("%s: fetch error = %v", c.name, err)
+		}
+		ranges, err := cache.GetFetchRanges(url)
+		if err != nil || len(ranges) != 1 {
+			t.Fatalf("%s: GetFetchRanges() = %v, %v, want one range", c.name, ranges, err)
+		}
+		if ranges[0].RangeStart != c.wantStart || ranges[0].RangeEnd != "2026-12-02" {
+			t.Errorf("%s: range = %s to %s, want %s to 2026-12-02", c.name, ranges[0].RangeStart, ranges[0].RangeEnd, c.wantStart)
+		}
+	}
+}

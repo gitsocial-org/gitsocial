@@ -23,10 +23,10 @@ func getMonthRange(year int, month time.Month) MonthRange {
 	}
 }
 
-// InitialFetchMonths returns the month ranges of the first fetch of a repository that is not followed, from the time of the value.
+// InitialFetchMonths returns the month ranges of the first fetch of a repository that is not followed, from the UTC date of the value.
 // Returns current month, plus previous month if today is before the 15th.
 func InitialFetchMonths(ws gitmsg.Workspace) []MonthRange {
-	year, month, day := ws.Now.Year(), ws.Now.Month(), ws.Now.Day()
+	year, month, day := ws.Now.UTC().Date()
 	var months []MonthRange
 	months = append(months, getMonthRange(year, month))
 	if day < 15 {
@@ -44,7 +44,7 @@ func InitialFetchMonths(ws gitmsg.Workspace) []MonthRange {
 func PreviousMonthRange(ws gitmsg.Workspace, yearMonth string) MonthRange {
 	t, err := time.Parse("2006-01", yearMonth)
 	if err != nil {
-		t = ws.Now
+		t = ws.Now.UTC()
 	}
 	prevYear, prevMonth := t.Year(), t.Month()-1
 	if prevMonth < 1 {
@@ -58,7 +58,7 @@ func PreviousMonthRange(ws gitmsg.Workspace, yearMonth string) MonthRange {
 func NextMonthRange(ws gitmsg.Workspace, yearMonth string) MonthRange {
 	t, err := time.Parse("2006-01", yearMonth)
 	if err != nil {
-		t = ws.Now
+		t = ws.Now.UTC()
 	}
 	nextYear, nextMonth := t.Year(), t.Month()+1
 	if nextMonth > 12 {
@@ -92,9 +92,9 @@ func FormatMonthRangeDisplay(months []string) string {
 	return fmt.Sprintf("%s – %s", FormatMonthDisplay(oldest), FormatMonthDisplay(newest))
 }
 
-// CurrentYearMonth returns the month of the time of the value as "2006-01".
+// CurrentYearMonth returns the month of the UTC date of the value as "2006-01".
 func CurrentYearMonth(ws gitmsg.Workspace) string {
-	return ws.Now.Format("2006-01")
+	return ws.Now.UTC().Format("2006-01")
 }
 
 // YearMonthFromRange extracts the year-month string from a MonthRange start date.
