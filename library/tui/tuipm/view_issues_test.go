@@ -123,3 +123,32 @@ func TestLoadIssues_remoteRepositoryHasNoForkOfTheWorkspace(t *testing.T) {
 		t.Errorf("issues = %+v, total %d; want the one issue of the followed repository", msg.Issues, msg.Total)
 	}
 }
+
+// TestLoadIssues_showAllListsACanceledIssue: the "show all" mode of the issue list has no state filter, so it lists a canceled issue as pm issue list --state all does.
+func TestLoadIssues_showAllListsACanceledIssue(t *testing.T) {
+	template, err := testutil.NewRepoTemplate()
+	if err != nil {
+		t.Fatalf("NewRepoTemplate() error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(template) })
+	workdir := testutil.CopyRepo(t, template)
+	testutil.OpenTempCache(t, "")
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(workdir), "Dropped work", "", pm.CreateIssueOptions{})
+	if !issue.Success {
+		t.Fatalf("CreateIssue() failed: %s", issue.Error.Message)
+	}
+	canceled := pm.StateCancelled
+	if updated := pm.UpdateIssue(gitmsg.ReadWorkspace(workdir), issue.Data.ID, pm.UpdateIssueOptions{State: &canceled}); !updated.Success {
+		t.Fatalf("UpdateIssue() failed: %s", updated.Error.Message)
+	}
+	v := newIssuesView(workdir)
+	v.showAll = true
+	msg, ok := v.loadIssues()().(issuesLoadedMsg)
+	if !ok || msg.Err != nil || len(msg.Issues) != 1 || msg.Total != 1 {
+		t.Errorf("first page: %d issues, total %d, error %v; want the canceled issue", len(msg.Issues), msg.Total, msg.Err)
+	}
+	more, ok := v.loadMoreIssues()().(issuesLoadedMsg)
+	if !ok || more.Err != nil || len(more.Issues) != 1 {
+		t.Errorf("page from the start: %d issues, error %v; want the canceled issue", len(more.Issues), more.Err)
+	}
+}

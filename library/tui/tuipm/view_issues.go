@@ -113,6 +113,14 @@ func issuesScope(ws gitmsg.Workspace, repoURL protocol.RepoID) gitmsg.Workspace 
 	return ws
 }
 
+// issueStates is the state filter of the list: open, or no filter for "show all", as pm issue list --state all.
+func issueStates(showAll bool) []string {
+	if showAll {
+		return nil
+	}
+	return []string{"open"}
+}
+
 // loadIssues fetches the first page of issues from the repository and its forks.
 func (v *issuesView) loadIssues() tea.Cmd {
 	v.pag.StartLoading()
@@ -122,12 +130,7 @@ func (v *issuesView) loadIssues() tea.Cmd {
 	workdir := v.workdir
 	limit := v.pag.Limit()
 	return func() tea.Msg {
-		var states []string
-		if showAll {
-			states = []string{"open", "closed"}
-		} else {
-			states = []string{"open"}
-		}
+		states := issueStates(showAll)
 		ws := gitmsg.ReadWorkspace(workdir)
 		scope := issuesScope(ws, repoURL)
 		result := pm.GetIssuesWithForks(scope, states, "", limit+1)
@@ -157,14 +160,8 @@ func (v *issuesView) loadMoreIssues() tea.Cmd {
 	workdir := v.workdir
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
-		var states []string
-		if showAll {
-			states = []string{"open", "closed"}
-		} else {
-			states = []string{"open"}
-		}
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := pm.GetIssuesWithForks(issuesScope(ws, repoURL), states, cursor, tuicore.PageSize+1)
+		result := pm.GetIssuesWithForks(issuesScope(ws, repoURL), issueStates(showAll), cursor, tuicore.PageSize+1)
 		if !result.Success {
 			return issuesLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
