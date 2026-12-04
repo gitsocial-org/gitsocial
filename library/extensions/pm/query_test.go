@@ -266,36 +266,6 @@ func TestBuildWhereClause_dueDate(t *testing.T) {
 	}
 }
 
-func TestBuildOrderClause_default(t *testing.T) {
-	q := ParseQuery(gitmsg.Workspace{}, "")
-	got := q.BuildOrderClause()
-	if got != "v.timestamp DESC" {
-		t.Errorf("BuildOrderClause() = %q, want %q", got, "v.timestamp DESC")
-	}
-}
-
-func TestBuildOrderClause_due(t *testing.T) {
-	q := Query{SortField: "due", SortOrder: "asc"}
-	got := q.BuildOrderClause()
-	if !strings.Contains(got, "v.due") {
-		t.Errorf("BuildOrderClause(due) = %q, should contain v.due", got)
-	}
-	if !strings.Contains(got, "IS NULL THEN 1") {
-		t.Error("BuildOrderClause(due) should put NULLs last")
-	}
-}
-
-func TestBuildOrderClause_priority(t *testing.T) {
-	q := Query{SortField: "priority", SortOrder: "asc"}
-	got := q.BuildOrderClause()
-	if !strings.Contains(got, "CASE") {
-		t.Errorf("BuildOrderClause(priority) = %q, should use CASE", got)
-	}
-	if !strings.Contains(got, "critical") {
-		t.Error("BuildOrderClause(priority) should reference critical")
-	}
-}
-
 func TestFieldToColumn(t *testing.T) {
 	tests := []struct {
 		field string
@@ -349,14 +319,6 @@ func TestDueSQLCondition_operators(t *testing.T) {
 				t.Errorf("args = %v, want [2025-01-01]", args)
 			}
 		})
-	}
-}
-
-func TestBuildOrderClause_updated(t *testing.T) {
-	q := Query{SortField: "updated", SortOrder: "desc"}
-	got := q.BuildOrderClause()
-	if got != "v.timestamp DESC" {
-		t.Errorf("BuildOrderClause(updated) = %q, want %q", got, "v.timestamp DESC")
 	}
 }
 

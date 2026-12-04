@@ -300,6 +300,7 @@ func TestBuildOrderClause(t *testing.T) {
 		{"default", "", "", "v.timestamp DESC"},
 		{"created asc", "created", "asc", "v.timestamp ASC"},
 		{"due desc", "due", "desc", "v.due DESC"},
+		{"due nulls last", "due", "asc", "CASE WHEN v.due IS NULL THEN 1 ELSE 0 END"},
 		{"start asc", "start", "asc", "v.start_date ASC"},
 		{"priority", "priority", "asc", "CASE"},
 	}

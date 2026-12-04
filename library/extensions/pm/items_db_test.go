@@ -592,7 +592,7 @@ func TestGetIssue_prefixReadsTheItemType(t *testing.T) {
 	}
 }
 
-// TestPrioritySort_wholeLabel checks that the priority sort of the list reader and of a parsed query reads a complete label of the list, without case, and gives rank 5 to each other value.
+// TestPrioritySort_wholeLabel checks that the priority sort of the list reader reads a complete label of the list, without case, and gives rank 5 to each other value.
 func TestPrioritySort_wholeLabel(t *testing.T) {
 	setupTestDB(t)
 	repoURL := protocol.RepoID("https://github.com/test/repo")
@@ -619,25 +619,4 @@ func TestPrioritySort_wholeLabel(t *testing.T) {
 		listed = append(listed, item.Hash)
 	}
 	check("GetPMItems", listed)
-	q := Query{SortField: "priority", SortOrder: "asc"}
-	parsed, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
-		rows, err := db.Query(baseSelectFromView+" WHERE v.repo_url = ? AND "+cache.LiveItemFilter+" ORDER BY "+q.BuildOrderClause(), repoURL)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		var out []string
-		for rows.Next() {
-			item, err := scanResolvedRow(rows)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, item.Hash)
-		}
-		return out, rows.Err()
-	})
-	if err != nil {
-		t.Fatalf("query error = %v", err)
-	}
-	check("Query.BuildOrderClause", parsed)
 }

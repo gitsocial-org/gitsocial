@@ -274,30 +274,3 @@ func fieldToColumn(field string) string {
 		return ""
 	}
 }
-
-// BuildOrderClause returns SQL ORDER BY clause.
-func (q *Query) BuildOrderClause() string {
-	col := "v.timestamp"
-	switch q.SortField {
-	case "created":
-		col = "v.timestamp"
-	case "updated":
-		col = "v.timestamp"
-	case "due":
-		col = "v.due"
-	case "priority":
-		col = priorityRank
-	}
-
-	order := "DESC"
-	if q.SortOrder == "asc" {
-		order = "ASC"
-	}
-
-	// For due date, put NULLs last
-	if q.SortField == "due" {
-		return "CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END, " + col + " " + order
-	}
-
-	return col + " " + order
-}
