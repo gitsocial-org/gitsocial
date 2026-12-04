@@ -695,6 +695,7 @@ Known limits: a feedback that names a mirror of the repository of the pull reque
 | Rule | Test |
 |---|---|
 | Two emails that differ in the case of an ASCII letter or in outer spaces, tabs, carriage returns or newlines are one reviewer | `TestCorpus/latest_verdicts.json`, `TestCorpus/reviewer_key.json`, `TestCorpus/review_summary.json`, `unit_resolve.js`, `TestGetVersionAwareReviews_emailCase` |
+| The version-aware reviews of `pr show`, its JSON and the TUI detail are in the order of `resolve.PersonKey` of the email of the reviewer, in each call | `TestGetVersionAwareReviews_orderOfTheKey` |
 | On equal times the review with the higher hash is the latest, for each order of the input | `TestCorpus/latest_verdicts.json`, `TestGetBatchReviewSummaries_tieByHash`, `TestSiteVerdicts_tieEachOrder` |
 | A `review-state` other than `approved` and `changes-requested` is no verdict, in the summary, on the page and in the app | `TestCorpus/is_verdict.json`, `TestCorpus/latest_verdicts.json`, `unit_resolve.js`, `TestMergePR_unknownStateKeepsBlock`, `TestParityFeedbackCard` |
 | With `require-review` on, an approval under a different case of the email permits the merge | `TestMergePR_requireReviewEmailCase` |

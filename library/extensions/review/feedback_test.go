@@ -4,6 +4,7 @@ package review
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -566,6 +567,34 @@ func TestGetVersionAwareReviews_emailCase(t *testing.T) {
 	}
 	if len(res.Data) != 1 || res.Data[0].State != ReviewStateApproved || res.Data[0].ReviewerEmail != "alice@t.com" {
 		t.Errorf("reviews = %+v, want one row with the approval of alice@t.com", res.Data)
+	}
+}
+
+// TestGetVersionAwareReviews_orderOfTheKey checks that the reviews are in the order of the key of the person, in each call.
+func TestGetVersionAwareReviews_orderOfTheKey(t *testing.T) {
+	setupTestDB(t)
+	repoURL := "https://github.com/test/vaorder"
+	prHash := "0da0de000001"
+	insertReviewTestCommit(t, repoURL, prHash)
+	InsertReviewItem(ReviewItem{RepoURL: protocol.RepoID(repoURL), Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	at := time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)
+	insertTestVerdict(t, repoURL, prHash, "0da0def00001", "zed@t.com", "approved", at)
+	insertTestVerdict(t, repoURL, prHash, "0da0def00002", "Amy@t.com", "changes-requested", at.Add(time.Hour))
+	insertTestVerdict(t, repoURL, prHash, "0da0def00003", "bob@t.com", "approved", at.Add(2*time.Hour))
+	insertTestVerdict(t, repoURL, prHash, "0da0def00004", "kim@t.com", "approved", at.Add(3*time.Hour))
+	want := "Amy@t.com bob@t.com kim@t.com zed@t.com"
+	for i := 0; i < 30; i++ {
+		res := GetVersionAwareReviews(gitmsg.ReadWorkspace(t.TempDir()), repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
+		if !res.Success {
+			t.Fatalf("GetVersionAwareReviews() failed: %s", res.Error.Message)
+		}
+		got := make([]string, 0, len(res.Data))
+		for _, r := range res.Data {
+			got = append(got, r.ReviewerEmail)
+		}
+		if strings.Join(got, " ") != want {
+			t.Fatalf("call %d: reviewers = %v, want %s", i, got, want)
+		}
 	}
 }
 

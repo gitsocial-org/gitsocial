@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -209,7 +210,7 @@ type VersionAwareReview struct {
 	Stale           bool        `json:"stale"`
 }
 
-// GetVersionAwareReviews computes per-reviewer review staleness against PR versions, with the verdicts that resolve.CanReview admits for the trusted repositories of the workspace.
+// GetVersionAwareReviews computes per-reviewer review staleness against PR versions, in the order of the key of the person, with the verdicts that resolve.CanReview admits for the trusted repositories of the workspace.
 func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionAwareReview] {
 	vRes := GetPRVersions(ws, prRef)
 	if !vRes.Success {
@@ -236,7 +237,9 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	verdict := func(f Feedback) resolve.Verdict {
 		return feedbackVerdict(ws, f, pr.Repository)
 	}
-	for _, info := range resolve.LatestVerdicts(feedbackRes.Data, verdict) {
+	latest := resolve.LatestVerdicts(feedbackRes.Data, verdict)
+	for _, key := range slices.Sorted(maps.Keys(latest)) {
+		info := latest[key]
 		reviewedVersion, headChanged, codeChanged := reviewedVersionOf(ws, versions, info.Timestamp)
 		reviews = append(reviews, VersionAwareReview{
 			ReviewerName:    info.Author.Name,
