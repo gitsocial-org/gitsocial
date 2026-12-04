@@ -322,6 +322,31 @@ func TestHistory_relativeRefOfTheWorkspace(t *testing.T) {
 	}
 }
 
+// TestHistory_userRef checks that history reads its reference as show does: a prefix of 7 characters, a hash of 40 characters, and a bare hash of an item that only two forks hold, with the hint on stderr.
+func TestHistory_userRef(t *testing.T) {
+	dir, cacheDir, hashes := twoForkWorkspace(t)
+	id := createdID(t, dir, cacheDir, "pm", "issue", "create", "First title")
+	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", id, "--subject", "Second title")
+	full, err := exec.Command("git", "-C", dir, "rev-parse", protocol.RefHash(id)).Output()
+	if err != nil {
+		t.Fatalf("rev-parse: %v", err)
+	}
+	for _, ref := range []string{protocol.RefHash(id)[:7], strings.TrimSpace(string(full))} {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, "history", ref); code != ExitSuccess || !strings.Contains(stdout, "First title") || !strings.Contains(stdout, "Second title") {
+			t.Errorf("history %s: exit %d, stdout %q, stderr %q, want both versions", ref, code, stdout, stderr)
+		}
+	}
+	hint := "gitsocial: the hash is in more than one repository, the first is used: " + userRefFork + "#commit:" + hashes["issue"] + ". To read another, give one of: " + userRefSecondFork + "#commit:" + hashes["issue"] + "\n"
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "history", hashes["issue"]); code != ExitSuccess || !strings.Contains(stdout, "Fork issue") || stderr != hint {
+		t.Errorf("history of a fork item: exit %d, stdout %q, stderr %q, want the item and the hint", code, stdout, stderr)
+	}
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "history", hashes["issue"])
+	var versions []gitmsg.MessageVersion
+	if err := json.Unmarshal([]byte(stdout), &versions); err != nil || code != ExitSuccess || stderr != "" || len(versions) != 1 || versions[0].RepoURL != userRefFork {
+		t.Errorf("history --json of a fork item: exit %d, stdout %q, stderr %q, want the one version of the first fork and no hint", code, stdout, stderr)
+	}
+}
+
 // TestUserRef_noUserInformationInTheMessage: a reference that the user types with user information in its repository part is written with the identity, in each reference field of pm, review and social; git may use no network protocol.
 func TestUserRef_noUserInformationInTheMessage(t *testing.T) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file")

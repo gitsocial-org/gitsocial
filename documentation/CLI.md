@@ -239,6 +239,8 @@ gitsocial show <ref>          # any item; the extension is detected
 gitsocial history <ref>       # the edit history of any message
 ```
 
+`<ref>` names an item as for `show`: a hash, a prefix, `#commit:<hash>` or a reference with a repository ([Refs and keys](ARCHITECTURE.md#refs-and-keys)).
+
 ### gitsocial notifications
 
 ```
