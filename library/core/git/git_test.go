@@ -1208,6 +1208,41 @@ func TestGetCommits_withUntil(t *testing.T) {
 	}
 }
 
+// TestGetCommits_windowOfUTCDays: a window from since to until holds each commit from 00:00:00 UTC of since to 23:59:59 UTC of until, in each zone and at each clock time.
+func TestGetCommits_windowOfUTCDays(t *testing.T) {
+	dir := t.TempDir()
+	if err := Init(dir, "main"); err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	stamps := []string{"2024-02-29T23:59:59Z", "2024-03-01T00:00:00Z", "2024-03-01T00:00:30Z", "2024-03-31T23:59:30Z", "2024-03-31T23:59:59Z", "2024-04-01T00:00:00Z", "2024-04-01T00:00:30Z"}
+	for _, stamp := range stamps {
+		cmd := exec.Command("git", "-c", "user.name=Test User", "-c", "user.email=test@test.com", "commit", "--allow-empty", "-m", stamp)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+stamp, "GIT_COMMITTER_DATE="+stamp)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("commit: %v: %s", err, out)
+		}
+	}
+	since := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2024, 3, 31, 0, 0, 0, 0, time.UTC)
+	want := "2024-03-31T23:59:59Z 2024-03-31T23:59:30Z 2024-03-01T00:00:30Z 2024-03-01T00:00:00Z"
+	// UTC-12 puts a bare date after the end at each clock time, and UTC+14 before it for most clock times.
+	for _, zone := range []string{"UTC0", "XYZ+12", "XYZ-14"} {
+		t.Setenv("TZ", zone)
+		commits, err := GetCommits(dir, &GetCommitsOptions{Branch: "main", Since: &since, Until: &until})
+		if err != nil {
+			t.Fatalf("TZ=%s: GetCommits() error = %v", zone, err)
+		}
+		got := make([]string, 0, len(commits))
+		for _, c := range commits {
+			got = append(got, strings.TrimSpace(c.Message))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("TZ=%s: window = %v, want %s", zone, got, want)
+		}
+	}
+}
+
 func TestGetCommits_includeRefs(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

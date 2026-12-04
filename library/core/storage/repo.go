@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -182,6 +183,10 @@ func historyArgs(storageDir string, opts *FetchOptions) []string {
 		return nil
 	}
 	if opts.Since != "" {
+		// Git reads a bare date at the clock time of the local zone, so a date goes as its UTC midnight.
+		if day, err := time.Parse(time.DateOnly, opts.Since); err == nil {
+			return []string{"--shallow-since=" + day.Format(time.RFC3339)}
+		}
 		return []string{"--shallow-since=" + opts.Since}
 	}
 	if !opts.Unshallow {

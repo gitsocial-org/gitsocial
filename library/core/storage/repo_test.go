@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -517,6 +518,45 @@ func TestFetchRepository_withSinceAndDefaultBranch(t *testing.T) {
 	err = FetchRepository(storageDir, "main", &FetchOptions{Since: "2020-01-01"})
 	if err != nil {
 		t.Fatalf("FetchRepository(Since + main branch) error = %v", err)
+	}
+}
+
+// TestFetchRepository_windowKeepsTheFirstUTCDay: a window fetch from a date keeps each commit from 00:00:00 UTC of that date, in each zone and at each clock time.
+func TestFetchRepository_windowKeepsTheFirstUTCDay(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	source := t.TempDir()
+	if err := git.Init(source, "gitmsg/social/posts"); err != nil {
+		t.Fatalf("Init() error = %v", err)
+	}
+	hashes := map[string]string{}
+	for _, stamp := range []string{"2024-02-29T23:59:30Z", "2024-03-01T00:00:30Z", "2024-03-15T12:00:00Z"} {
+		cmd := exec.Command("git", "-c", "user.name=Test User", "-c", "user.email=test@test.com", "commit", "--allow-empty", "-m", stamp)
+		cmd.Dir = source
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+stamp, "GIT_COMMITTER_DATE="+stamp)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("commit: %v: %s", err, out)
+		}
+		tip, _ := git.ReadRef(source, "HEAD")
+		hashes[stamp] = tip
+	}
+	bare := pushToBare(t, source)
+	for _, zone := range []string{"UTC0", "XYZ+12", "XYZ-14"} {
+		t.Setenv("TZ", zone)
+		storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(bare), protocol.Address(bare), "gitmsg/social/posts", nil)
+		if err != nil {
+			t.Fatalf("EnsureRepository() error = %v", err)
+		}
+		if err := FetchRepository(storageDir, "gitmsg/social/posts", &FetchOptions{Since: "2024-03-01"}); err != nil {
+			t.Fatalf("TZ=%s: FetchRepository() error = %v", zone, err)
+		}
+		if !git.CommitExists(storageDir, hashes["2024-03-01T00:00:30Z"]) {
+			t.Errorf("TZ=%s: the store has no commit of 00:00:30 UTC of the first day", zone)
+		}
+		if git.CommitExists(storageDir, hashes["2024-02-29T23:59:30Z"]) {
+			t.Errorf("TZ=%s: the store has the commit of the day before the window", zone)
+		}
 	}
 }
 

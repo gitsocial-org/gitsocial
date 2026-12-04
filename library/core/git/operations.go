@@ -211,8 +211,9 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		args = append(args, fmt.Sprintf("--since=%s", opts.Since.Format(time.RFC3339)))
 	}
 	if opts.Until != nil {
-		until := opts.Until.Add(24 * time.Hour)
-		args = append(args, fmt.Sprintf("--until=%s", until.Format("2006-01-02")))
+		// Until names the last day of the window; git includes the commit at the second it gets.
+		until := opts.Until.Add(24*time.Hour - time.Second).UTC()
+		args = append(args, fmt.Sprintf("--until=%s", until.Format(time.RFC3339)))
 	}
 
 	timeout := gitTimeout
