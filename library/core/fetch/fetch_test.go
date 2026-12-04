@@ -1659,6 +1659,51 @@ func TestFetchRepository_secondFetchKeepsTheHistory(t *testing.T) {
 	}
 }
 
+func TestFetchRepository_storesNoStateRefCommit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := monthlySource(t)
+	git.ExecGit(src, []string{"config", "user.email", "test@test.com"})
+	git.ExecGit(src, []string{"config", "user.name", "Test User"})
+	writeStateCommit(t, src, "refs/gitmsg/social/config", `{"version":"0.1.0"}`, "")
+	writeStateCommit(t, src, "refs/gitmsg/social/lists/friends/_meta", `{"version":"0.1.0","name":"friends"}`, "")
+	writeStateCommit(t, src, "refs/gitmsg/social/lists/friends/items/0123456789ab", "", "")
+	cacheDir := t.TempDir()
+	count, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
+	if err != nil {
+		t.Fatalf("fetchRepository() error = %v", err)
+	}
+	if count != 5 {
+		t.Errorf("count = %d, want 5", count)
+	}
+	stateRows := func() int {
+		t.Helper()
+		n, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+			var c int
+			err := db.QueryRow(`SELECT COUNT(*) FROM core_commits WHERE repo_url = ? AND branch LIKE 'refs/gitmsg/%' AND stale_since IS NULL`, src).Scan(&c)
+			return c, err
+		})
+		if err != nil {
+			t.Fatalf("count state ref rows: %v", err)
+		}
+		return n
+	}
+	if n := stateRows(); n != 0 {
+		t.Errorf("live rows of a state ref commit = %d, want 0", n)
+	}
+	// A row that an older binary stored for a state ref commit becomes stale at the next fetch of a complete store.
+	old := strings.TrimSpace(fullRef(src, "refs/gitmsg/social/config"))[:12]
+	if err := cache.InsertCommits([]cache.Commit{{Hash: old, RepoURL: protocol.RepoID(src), Branch: "refs/gitmsg/social/config", AuthorName: "T", AuthorEmail: "t@t.com", Message: "{}", Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	fetchFollowed(t, cacheDir, src)
+	if n := stateRows(); n != 0 {
+		t.Errorf("live rows of a state ref commit after the next fetch = %d, want 0", n)
+	}
+}
+
 func TestFetchRepository_repairsAShallowStore(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")

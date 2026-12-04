@@ -42,6 +42,7 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 		// default: current workspace
 	case scope == "timeline":
 		gitOpts.All = true
+		gitOpts.StateRefs = true
 	case strings.HasPrefix(scope, "list:"):
 		return failure[[]LogEntry]("INVALID_SCOPE", "list scope is not supported for logs: use gitsocial search")
 	case strings.HasPrefix(scope, "repository:"):

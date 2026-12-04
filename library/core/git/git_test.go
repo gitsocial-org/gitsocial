@@ -845,6 +845,69 @@ func TestGetCommits_all(t *testing.T) {
 	}
 }
 
+func TestGetCommits_allLeavesOutStateRefs(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	mainTip, _ := ReadRef(dir, "refs/heads/main")
+	social, err := CreateCommitOnBranch(dir, "gitmsg/social", "a post")
+	if err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	state := map[string]bool{}
+	for _, ref := range []string{"refs/gitmsg/social/config", "refs/gitmsg/social/lists/a/_meta"} {
+		hash, err := CreateCommitTree(dir, ref, "")
+		if err != nil {
+			t.Fatalf("CreateCommitTree() error = %v", err)
+		}
+		if err := WriteRef(dir, ref, hash); err != nil {
+			t.Fatalf("WriteRef(%s) error = %v", ref, err)
+		}
+		state[shortHash(hash)] = true
+	}
+
+	commits, err := GetCommits(dir, &GetCommitsOptions{All: true})
+	if err != nil {
+		t.Fatalf("GetCommits() error = %v", err)
+	}
+	got := map[string]string{}
+	for _, c := range commits {
+		got[c.Hash] = c.Refname
+		if state[c.Hash] || strings.HasPrefix(c.Refname, "refs/gitmsg/") {
+			t.Errorf("GetCommits(All) has the state ref commit %s of %s", c.Hash, c.Refname)
+		}
+	}
+	if got[mainTip] != "refs/heads/main" || got[social] != "refs/heads/gitmsg/social" {
+		t.Errorf("GetCommits(All) = %v, want %s of refs/heads/main and %s of refs/heads/gitmsg/social", got, mainTip, social)
+	}
+
+	hashes, err := GetAllCommitHashes(dir)
+	if err != nil {
+		t.Fatalf("GetAllCommitHashes() error = %v", err)
+	}
+	for hash := range state {
+		if hashes[hash] {
+			t.Errorf("GetAllCommitHashes() has the state ref commit %s", hash)
+		}
+	}
+	if !hashes[mainTip] || !hashes[social] {
+		t.Errorf("GetAllCommitHashes() = %v, want %s and %s", hashes, mainTip, social)
+	}
+
+	withState, err := GetCommits(dir, &GetCommitsOptions{All: true, StateRefs: true})
+	if err != nil {
+		t.Fatalf("GetCommits(StateRefs) error = %v", err)
+	}
+	read := map[string]bool{}
+	for _, c := range withState {
+		read[c.Hash] = true
+	}
+	for hash := range state {
+		if !read[hash] {
+			t.Errorf("GetCommits(All, StateRefs) has no state ref commit %s", hash)
+		}
+	}
+}
+
 func TestGetCommits_since(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)

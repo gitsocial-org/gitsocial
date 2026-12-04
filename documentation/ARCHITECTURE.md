@@ -548,6 +548,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | The window fetch of a repository that is not followed makes a shallow store and marks no row stale | `TestFetchRepository_windowOfARepositoryThatIsNotFollowed` |
 | A failed fetch keeps the last fetch time of the repository | `TestFetchRepository_failedFetchKeepsTheLastFetchTime` |
 | A commit that a force push removes is stale; the stale mark does not read a shallow store | `TestFetchRepository_forcePushStalesTheDroppedCommit`, `TestFetchRepository_repairsAShallowStore` |
+| The walk of a followed repository reads the branches and no ref under `refs/gitmsg/`, so a commit of a state ref is no row of the cache and is not in the count of the fetch; the `timeline` scope of the social log reads the state refs (`StateRefs`) | `TestGetCommits_allLeavesOutStateRefs`, `TestFetchRepository_storesNoStateRefCommit`, `TestGetLogs_entryTypes` |
 
 Known limits:
 
@@ -559,6 +560,7 @@ Known limits:
 - The fetch of a repository that is not followed marks no row stale.
 - A window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.
 - A store whose http remote passed the filter check keeps the filter when that remote later serves only the dumb transport.
+- A row that an older binary stored for a commit of a state ref stays live until the next fetch of a complete store marks it stale.
 
 ### Workspace home branch
 

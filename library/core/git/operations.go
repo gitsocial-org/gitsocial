@@ -141,6 +141,7 @@ type GetCommitsOptions struct {
 	Since       *time.Time
 	Until       *time.Time
 	All         bool
+	StateRefs   bool // with All, the walk also reads the refs under refs/gitmsg/
 	IncludeRefs []string
 	// Exclude drops each hash and its ancestors from the walk (git log ^<hash>),
 	// skipping hashes the repository no longer has.
@@ -167,7 +168,10 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		// every ancestor of a tag gets attributed to `refs/tags/X` and stored
 		// with branch="tags/X" instead of "main", duplicating commits on the
 		// timeline once the same hash later resyncs under a branch.
-		args = append(args, "--exclude=refs/gitmsg/config", "--exclude=HEAD", "--exclude=refs/remotes/*/HEAD", "--exclude=refs/tags/*", "--all")
+		if !opts.StateRefs {
+			args = append(args, "--exclude=refs/gitmsg/*")
+		}
+		args = append(args, "--exclude=HEAD", "--exclude=refs/remotes/*/HEAD", "--exclude=refs/tags/*", "--all")
 	} else {
 		branch := opts.Branch
 		if branch == "" {
@@ -498,9 +502,9 @@ func GetCommitGraph(workdir string, refs, exclude []string) ([][]string, error) 
 	return graph, nil
 }
 
-// GetAllCommitHashes returns all commit hashes in the repository (all refs, excluding gitmsg/config).
+// GetAllCommitHashes returns the hash of each commit that a ref reaches, with no state ref under refs/gitmsg/.
 func GetAllCommitHashes(workdir string) (map[string]bool, error) {
-	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", "--exclude=refs/gitmsg/config", "--all"})
+	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", "--exclude=refs/gitmsg/*", "--all"})
 	if err != nil {
 		return nil, fmt.Errorf("rev-list all: %w", err)
 	}
