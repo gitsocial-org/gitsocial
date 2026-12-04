@@ -808,6 +808,7 @@ Known limits of the import:
 - A local edit of a field that the forge owns, such as the title, the labels or the links of a kind, is replaced at the next forge change of that field.
 - A link that the forge removes stays when the forge then gives no link of that kind, because the mapping does not tell a link of the forge from a local one.
 - An item whose forge tag, base or head branch, or assignee or reviewer value has a `"` is left out with an import error, and each later run gives that error again.
+- A release that an older binary imported with its checksum or SBOM name also in `artifacts` keeps that name there after an `--update`, when an earlier `--update` stored the forge time of the release and the forge has not changed the release since; a release with no stored forge time gets one edit with the shorter `artifacts`.
 
 | Rule | Test |
 |---|---|
@@ -823,6 +824,7 @@ Known limits of the import:
 | A forge item with no update time stores none | `TestImport_noUpdatedAtForAZeroTime` |
 | A parent that the writer refuses is left out, and the other fields of the edit are written | `TestImportUpdate_refusedParentKeepsTheClose` |
 | A merge commit that only the source repository has is fetched before the merge record is read | `TestEnsureCommitPresent_fetchesAnAbsentCommit` |
+| The GitHub and the GitLab import put the last checksum asset in `checksums`, the last SBOM asset in `sbom` and each other asset name, a second checksum or SBOM asset included, in `artifacts` (`importpkg.SplitAssets`) | `TestFetchReleases_assetFieldsOutOfArtifacts` (`import/github`, `import/gitlab`) |
 | The import of a fixed fixture of 2000 issues, 20 milestones and 300 pull requests takes 1.5 times the first import of `main` and 1.9 times its `--update` | the measurement in the body of the commit that added the writers |
 
 ## TUI

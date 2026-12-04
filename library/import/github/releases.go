@@ -68,17 +68,11 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 			filtered++
 			continue
 		}
-		var artifacts []string
-		var sbom, checksums string
+		names := make([]string, 0, len(r.Assets))
 		for _, asset := range r.Assets {
-			switch {
-			case isSBOMAsset(asset.Name):
-				sbom = asset.Name
-			case isChecksumAsset(asset.Name):
-				checksums = asset.Name
-			}
-			artifacts = append(artifacts, asset.Name)
+			names = append(names, asset.Name)
 		}
+		artifacts, checksums, sbom := importpkg.SplitAssets(names)
 		name := r.Name
 		if name == "" {
 			name = r.TagName
@@ -150,22 +144,4 @@ func (a *Adapter) batchReleaseUpdatedAt(tags []string) map[string]time.Time {
 func buildArtifactURL(owner, repo, tag string) string {
 	return fmt.Sprintf("https://github.com/%s/%s/releases/download/%s",
 		owner, repo, strings.ReplaceAll(tag, " ", "%20"))
-}
-
-// isSBOMAsset returns true if the filename looks like an SBOM file.
-func isSBOMAsset(name string) bool {
-	lower := strings.ToLower(name)
-	return strings.HasSuffix(lower, ".spdx.json") ||
-		strings.HasSuffix(lower, ".spdx") ||
-		strings.HasSuffix(lower, ".cdx.json") ||
-		strings.HasSuffix(lower, ".cdx.xml") ||
-		strings.Contains(lower, "sbom")
-}
-
-// isChecksumAsset returns true if the filename looks like a checksums file.
-func isChecksumAsset(name string) bool {
-	lower := strings.ToLower(name)
-	return lower == "sha256sums" || lower == "sha256sums.txt" ||
-		lower == "sha512sums" || lower == "sha512sums.txt" ||
-		lower == "checksums.txt" || strings.HasSuffix(lower, ".sha256")
 }

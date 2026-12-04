@@ -68,8 +68,8 @@ func TestFetchReleases(t *testing.T) {
 	if latest.AuthorName != "Alice Example" || latest.AuthorEmail != "alice@example.com" {
 		t.Errorf("release 1 author = %q / %q", latest.AuthorName, latest.AuthorEmail)
 	}
-	if len(latest.Artifacts) != 3 || latest.Artifacts[0] != "widgets_linux_amd64.tar.gz" {
-		t.Errorf("release 1 artifacts = %v, want every asset link name", latest.Artifacts)
+	if len(latest.Artifacts) != 1 || latest.Artifacts[0] != "widgets_linux_amd64.tar.gz" {
+		t.Errorf("release 1 artifacts = %v, want the archive only", latest.Artifacts)
 	}
 	if latest.Checksums != "checksums.txt" || latest.SBOM != "widgets.spdx.json" {
 		t.Errorf("release 1 checksums = %q, sbom = %q", latest.Checksums, latest.SBOM)
@@ -243,5 +243,22 @@ func TestImportRelease_versionOfTheTag(t *testing.T) {
 		if r.Version != want[r.Tag] {
 			t.Errorf("the version of the tag %q = %q, want %q", r.Tag, r.Version, want[r.Tag])
 		}
+	}
+}
+
+// TestFetchReleases_assetFieldsOutOfArtifacts keeps the one checksum name and the one SBOM name out of artifacts, and each other asset link name in it.
+func TestFetchReleases_assetFieldsOutOfArtifacts(t *testing.T) {
+	const page = `[{"tag_name":"v1.0.0","name":"One","description":"","released_at":"2024-06-15T12:00:00Z",
+		"author":{"username":"alice"},"assets":{"links":[
+		{"name":"app.tar.gz","url":"https://example.com/a"},{"name":"checksums.txt","url":"https://example.com/b"},
+		{"name":"app.spdx.json","url":"https://example.com/c"},{"name":"app.cdx.json","url":"https://example.com/d"}]}}]`
+	server := newGLServer(t, releaseRoutes(t, jsonRoute(page)))
+	plan, err := newTestAdapter(server).FetchReleases(importpkg.FetchOptions{})
+	if err != nil || len(plan.Releases) != 1 {
+		t.Fatalf("FetchReleases() = %+v, %v, want one release", plan, err)
+	}
+	r := plan.Releases[0]
+	if r.Checksums != "checksums.txt" || r.SBOM != "app.cdx.json" || strings.Join(r.Artifacts, ",") != "app.tar.gz,app.spdx.json" {
+		t.Errorf("checksums %q, sbom %q, artifacts %v, want checksums.txt, app.cdx.json and the two other names", r.Checksums, r.SBOM, r.Artifacts)
 	}
 }

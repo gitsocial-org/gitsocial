@@ -441,6 +441,50 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	return stats
 }
 
+// SplitAssets returns the forge asset names of a release as its artifacts, checksums and sbom fields: the last checksum name and the last SBOM name, and each other name in artifacts.
+func SplitAssets(names []string) ([]string, string, string) {
+	checksumsAt, sbomAt := -1, -1
+	for i, name := range names {
+		switch {
+		case isSBOMAsset(name):
+			sbomAt = i
+		case isChecksumAsset(name):
+			checksumsAt = i
+		}
+	}
+	var artifacts []string
+	var checksums, sbom string
+	for i, name := range names {
+		switch i {
+		case checksumsAt:
+			checksums = name
+		case sbomAt:
+			sbom = name
+		default:
+			artifacts = append(artifacts, name)
+		}
+	}
+	return artifacts, checksums, sbom
+}
+
+// isSBOMAsset returns true if the filename looks like an SBOM file.
+func isSBOMAsset(name string) bool {
+	lower := strings.ToLower(name)
+	return strings.HasSuffix(lower, ".spdx.json") ||
+		strings.HasSuffix(lower, ".spdx") ||
+		strings.HasSuffix(lower, ".cdx.json") ||
+		strings.HasSuffix(lower, ".cdx.xml") ||
+		strings.Contains(lower, "sbom")
+}
+
+// isChecksumAsset returns true if the filename looks like a checksums file.
+func isChecksumAsset(name string) bool {
+	lower := strings.ToLower(name)
+	return lower == "sha256sums" || lower == "sha256sums.txt" ||
+		lower == "sha512sums" || lower == "sha512sums.txt" ||
+		lower == "checksums.txt" || strings.HasSuffix(lower, ".sha256")
+}
+
 // plainAssets returns a forge release with each asset name that is no plain filename (releasepkg.PlainFilename) left out, with one warn line for each.
 func plainAssets(r ImportRelease) ImportRelease {
 	plain := func(name string) bool {

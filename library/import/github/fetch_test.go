@@ -289,8 +289,8 @@ func TestFetchReleases(t *testing.T) {
 	if first.Checksums != "checksums.txt" || first.SBOM != "widgets.spdx.json" {
 		t.Errorf("release checksums = %q, sbom = %q", first.Checksums, first.SBOM)
 	}
-	if len(first.Artifacts) != 3 {
-		t.Errorf("artifacts = %v, want all three assets", first.Artifacts)
+	if len(first.Artifacts) != 1 || first.Artifacts[0] != "widgets_linux_amd64.tar.gz" {
+		t.Errorf("artifacts = %v, want the archive only", first.Artifacts)
 	}
 	if first.ArtifactURL != "https://github.com/acme/widgets/releases/download/v1.2.0" {
 		t.Errorf("ArtifactURL = %q", first.ArtifactURL)
@@ -331,6 +331,31 @@ func TestFetchReleases_SinceFilterAndSkip(t *testing.T) {
 	}
 	if plan.Filtered != 1 {
 		t.Errorf("Filtered = %d, want 1 (the pre-Since release)", plan.Filtered)
+	}
+}
+
+// TestFetchReleases_assetFieldsOutOfArtifacts keeps the one checksum name and the one SBOM name out of artifacts, and each other asset name in it.
+func TestFetchReleases_assetFieldsOutOfArtifacts(t *testing.T) {
+	const releasesJSON = `[{"tag_name":"v1.0.0","name":"One","body":"","draft":false,
+		"created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"},
+		"assets":[{"name":"app.tar.gz"},{"name":"checksums.txt"},{"name":"app.spdx.json"},{"name":"app.cdx.json"}]}]`
+	adapter := New("acme", "widgets")
+	fakeGHRoutes(t, func(args []string) ghResponse {
+		if p, ok := ghUserProfile(args); ok {
+			return p
+		}
+		if ghArg(args, "graphql") {
+			return ghResponse{stdout: `{"data":{"repository":{}}}`}
+		}
+		return ghResponse{stdout: releasesJSON}
+	})
+	plan, err := adapter.FetchReleases(importpkg.FetchOptions{})
+	if err != nil || len(plan.Releases) != 1 {
+		t.Fatalf("FetchReleases() = %+v, %v, want one release", plan, err)
+	}
+	r := plan.Releases[0]
+	if r.Checksums != "checksums.txt" || r.SBOM != "app.cdx.json" || strings.Join(r.Artifacts, ",") != "app.tar.gz,app.spdx.json" {
+		t.Errorf("checksums %q, sbom %q, artifacts %v, want checksums.txt, app.cdx.json and the two other names", r.Checksums, r.SBOM, r.Artifacts)
 	}
 }
 
