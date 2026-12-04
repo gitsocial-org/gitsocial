@@ -83,6 +83,16 @@ func TestCommandTreeMetadata(t *testing.T) {
 	}
 }
 
+// TestCommandTree_noRPCCommand holds the tree to no command named rpc at any level.
+func TestCommandTree_noRPCCommand(t *testing.T) {
+	t.Parallel()
+	for path, cmd := range walkCommands(buildRootCmd()) {
+		if cmd.Name() == "rpc" {
+			t.Errorf("%s: a command named rpc", path)
+		}
+	}
+}
+
 func TestCommandTreeHelp(t *testing.T) {
 	t.Parallel()
 	for _, path := range commandPaths(t) {
