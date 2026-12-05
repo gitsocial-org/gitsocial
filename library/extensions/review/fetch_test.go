@@ -1,4 +1,4 @@
-// fetch_test.go - Tests for review fetch wrapper functions
+// fetch_test.go - Tests for the review commit processors and the fork fetch with them
 package review
 
 import (
@@ -19,67 +19,6 @@ func TestProcessors(t *testing.T) {
 	}
 	if procs[0] == nil {
 		t.Error("Processors()[0] should not be nil")
-	}
-}
-
-func TestFetchRepository_error(t *testing.T) {
-	cacheDir := t.TempDir()
-	cache.Reset()
-	if err := cache.Open(cacheDir); err != nil {
-		t.Fatalf("cache.Open() error = %v", err)
-	}
-	t.Cleanup(func() {
-		cache.Reset()
-		cache.Open(testCacheDir)
-	})
-
-	res := FetchRepository(gitmsg.Workspace{}, cacheDir, "file:///nonexistent/path/repo", "gitmsg/review")
-	if res.Success {
-		t.Error("FetchRepository() should fail for non-existent repo")
-	}
-}
-
-func TestFetchRepository_defaultBranch(t *testing.T) {
-	cacheDir := t.TempDir()
-	cache.Reset()
-	if err := cache.Open(cacheDir); err != nil {
-		t.Fatalf("cache.Open() error = %v", err)
-	}
-	t.Cleanup(func() {
-		cache.Reset()
-		cache.Open(testCacheDir)
-	})
-
-	res := FetchRepository(gitmsg.Workspace{}, cacheDir, "file:///nonexistent/path/repo", "")
-	if res.Success {
-		t.Error("FetchRepository() should fail for non-existent repo")
-	}
-}
-
-func TestFetchRepository_success(t *testing.T) {
-	cacheDir := t.TempDir()
-	cache.Reset()
-	if err := cache.Open(cacheDir); err != nil {
-		t.Fatalf("cache.Open() error = %v", err)
-	}
-	t.Cleanup(func() {
-		cache.Reset()
-		cache.Open(testCacheDir)
-	})
-
-	srcDir := initTestRepo(t)
-	git.CreateCommitOnBranch(srcDir, "gitmsg/review", "PR\n\n"+`GitMsg: ext="review"; type="pull-request"; state="open"; v="0.1.0"`)
-
-	bareDir := t.TempDir()
-	git.ExecGit(bareDir, []string{"init", "--bare"})
-	git.ExecGit(srcDir, []string{"push", bareDir, "gitmsg/review"})
-
-	res := FetchRepository(gitmsg.ReadWorkspace(srcDir), cacheDir, protocol.Address(bareDir), "gitmsg/review")
-	if !res.Success {
-		t.Fatalf("FetchRepository() failed: %s", res.Error.Message)
-	}
-	if res.Data.Items < 1 {
-		t.Errorf("expected at least 1 item, got %d", res.Data.Items)
 	}
 }
 

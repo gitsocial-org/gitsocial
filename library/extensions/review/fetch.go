@@ -1,4 +1,4 @@
-// fetch.go - Review extension fetch wrapper over core/fetch
+// fetch.go - Review extension commit processors, backfill spec and post-fetch hooks for core/fetch
 package review
 
 import (
@@ -7,14 +7,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
-
-// FetchRepository fetches review data from the address of a remote repository.
-func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) fetch.Result {
-	if branch == "" {
-		branch = ReviewBranch
-	}
-	return fetch.FetchRepository(ws, cacheDir, address, branch, Processors(), nil)
-}
 
 // Processors returns the commit processors for the review extension.
 func Processors() []fetch.CommitProcessor {

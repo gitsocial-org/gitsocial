@@ -1,4 +1,4 @@
-// fetch_test.go - Tests for fetch wrapper functions
+// fetch_test.go - Tests for the PM commit processors
 package pm
 
 import (

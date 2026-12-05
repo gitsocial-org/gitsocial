@@ -1,19 +1,7 @@
-// fetch.go - Release extension fetch wrapper over core/fetch
+// fetch.go - Release extension commit processors and backfill spec for core/fetch
 package release
 
-import (
-	"github.com/gitsocial-org/gitsocial/library/core/fetch"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-)
-
-// FetchRepository fetches release data from the address of a remote repository.
-func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) fetch.Result {
-	if branch == "" {
-		branch = ReleaseBranch
-	}
-	return fetch.FetchRepository(ws, cacheDir, address, branch, Processors(), nil)
-}
+import "github.com/gitsocial-org/gitsocial/library/core/fetch"
 
 // Processors returns the commit processors for the release extension.
 func Processors() []fetch.CommitProcessor {
