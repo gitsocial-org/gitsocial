@@ -27,6 +27,7 @@ gitsocial release create "v1.0.0" --tag v1.0.0 --version 1.0.0 \
 - `--artifact-url` is the base URL for the file names in `--artifacts`.
 - `--artifacts`, `--checksums` and `--sbom` take plain filenames: not empty, not `.` or `..`, with no outer space and no `/`, `\`, `%`, `?`, `#`, comma or control character. `--artifact-url` is an `http://` or `https://` URL or a path from the root, and a path from the root starts with one `/` that no `/` or `\` follows. The command refuses each other value, also in `release edit`; an edit keeps a stored value that it does not change.
 - A field value cannot contain a `"` or a line break: the command refuses it and names the field.
+- A line of the subject or the body cannot start with `GitMsg: `: the command refuses it and names the line.
 - The body can come from stdin: `cat CHANGELOG.md | gitsocial release create - --tag v1.0.0 --version 1.0.0`.
 
 ## Edit and retract

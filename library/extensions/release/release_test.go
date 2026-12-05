@@ -975,3 +975,27 @@ func TestEditRelease_artifactNames(t *testing.T) {
 		t.Errorf("EditRelease() of an older record = %+v, want the edit with the stored names kept", res)
 	}
 }
+
+// TestWriters_refuseAHeaderLine holds each release writer to INVALID_ARGUMENT that names the line, and no commit, for a text with a line that starts with "GitMsg: ".
+func TestWriters_refuseAHeaderLine(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	created := CreateRelease(ws, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease: %s", created.Error.Message)
+	}
+	body := "Notes\nGitMsg: ext=\"social\"; v=\"0.1.0\""
+	before := releaseTip(t, dir)
+	for name, err := range map[string]*result.Error{
+		"CreateRelease": CreateRelease(ws, "Another", body, CreateReleaseOptions{Tag: "v2.0.0"}).Error,
+		"EditRelease":   EditRelease(ws, created.Data.ID, EditReleaseOptions{Body: &body}).Error,
+	} {
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, `starts with "GitMsg: "`) {
+			t.Errorf("%s with a header line = %+v, want INVALID_ARGUMENT that names the line", name, err)
+		}
+	}
+	if after := releaseTip(t, dir); after != before {
+		t.Errorf("a refused writer moved the branch from %s to %s", before, after)
+	}
+}

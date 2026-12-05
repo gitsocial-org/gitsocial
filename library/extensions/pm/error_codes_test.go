@@ -302,3 +302,44 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestWriters_refuseAHeaderLine holds each pm writer to INVALID_ARGUMENT that names the line, and no commit, for a text with a line that starts with "GitMsg: ".
+func TestWriters_refuseAHeaderLine(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	start, end := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)
+	issue := CreateIssue(ws, "An issue", "", CreateIssueOptions{})
+	milestone := CreateMilestone(ws, "A milestone", "", CreateMilestoneOptions{})
+	sprint := CreateSprint(ws, "A sprint", "", CreateSprintOptions{Start: start, End: end})
+	if !issue.Success || !milestone.Success || !sprint.Success {
+		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
+	}
+	body, subject := "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\"", "GitMsg: x"
+	writers := map[string]func() *result.Error{
+		"CreateIssue": func() *result.Error { return CreateIssue(ws, "Another", body, CreateIssueOptions{}).Error },
+		"UpdateIssue": func() *result.Error {
+			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Subject: &subject}).Error
+		},
+		"CreateMilestone": func() *result.Error { return CreateMilestone(ws, subject, "", CreateMilestoneOptions{}).Error },
+		"UpdateMilestone": func() *result.Error {
+			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Body: &body}).Error
+		},
+		"CreateSprint": func() *result.Error {
+			return CreateSprint(ws, "Another", body, CreateSprintOptions{Start: start, End: end}).Error
+		},
+		"UpdateSprint": func() *result.Error {
+			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Title: &subject}).Error
+		},
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, `starts with "GitMsg: "`) {
+			t.Errorf("%s with a header line = %+v, want INVALID_ARGUMENT that names the line", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}

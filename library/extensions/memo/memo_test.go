@@ -1493,3 +1493,46 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestWriters_refuseAHeaderLine holds each memo writer to INVALID_ARGUMENT that names the line, and no commit, for a text with a line that starts with "GitMsg: ", the stored text of another writer included.
+func TestWriters_refuseAHeaderLine(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if r := InitProject(ws); !r.Success {
+		t.Fatalf("InitProject: %s", r.Error.Message)
+	}
+	memo := CreateMemo(ws, "A memo", "", CreateMemoOptions{Tier: TierProject})
+	if !memo.Success {
+		t.Fatalf("CreateMemo: %s", memo.Error.Message)
+	}
+	if r := InitPersonal(); !r.Success {
+		t.Fatalf("InitPersonal: %s", r.Error.Message)
+	}
+	personalDir, personalURL, personalBranch, err := ResolveTierTarget(ws, TierPersonal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := git.CreateCommitOnBranch(personalDir, personalBranch, " GitMsg: x\n\nGitMsg: ext=\"memo\"; type=\"memo\"; v=\"0.1.0\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal); err != nil {
+		t.Fatal(err)
+	}
+	body := "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\""
+	tip, _ := git.ReadRef(dir, MemoBranch)
+	for name, err := range map[string]*result.Error{
+		"CreateMemo":  CreateMemo(ws, "Another", body, CreateMemoOptions{Tier: TierProject}).Error,
+		"EditMemo":    EditMemo(ws, memo.Data.ID, EditMemoOptions{Body: &body}).Error,
+		"PromoteMemo": PromoteMemo(ws, stored[:12], TierProject).Error,
+	} {
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, `starts with "GitMsg: "`) {
+			t.Errorf("%s with a header line = %+v, want INVALID_ARGUMENT that names the line", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(dir, MemoBranch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}

@@ -598,3 +598,34 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestWriters_refuseAHeaderLine holds each social writer to INVALID_ARGUMENT that names the line, and no commit, for a text with a line that starts with "GitMsg: ", a post with no header field included.
+func TestWriters_refuseAHeaderLine(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	post := CreatePost(ws, "A post", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+	}
+	text := "Intro\nGitMsg: ext=\"pm\"; type=\"issue\"; v=\"0.1.0\""
+	writers := map[string]func() *result.Error{
+		"CreatePost": func() *result.Error { return CreatePost(ws, text, nil).Error },
+		"CreatePost labels": func() *result.Error {
+			return CreatePost(ws, text, &CreatePostOptions{Labels: []string{"kind/x"}}).Error
+		},
+		"CreateComment": func() *result.Error { return CreateComment(ws, post.Data.ID, text, nil).Error },
+		"CreateQuote":   func() *result.Error { return CreateQuote(ws, post.Data.ID, text, nil).Error },
+		"EditPost":      func() *result.Error { return EditPost(ws, post.Data.ID, text, nil).Error },
+	}
+	branch := gitmsg.GetExtBranch(workdir, "social")
+	tip, _ := git.ReadRef(workdir, branch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, `starts with "GitMsg: "`) {
+			t.Errorf("%s with a header line = %+v, want INVALID_ARGUMENT that names the line", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}

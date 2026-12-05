@@ -668,3 +668,42 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestWriters_refuseAHeaderLine holds each review writer to INVALID_ARGUMENT that names the line, and no commit, for a text with a line that starts with "GitMsg: ".
+func TestWriters_refuseAHeaderLine(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	fb := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+	if !fb.Success {
+		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
+	}
+	body := "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\""
+	writers := map[string]func() *result.Error{
+		"CreatePR": func() *result.Error {
+			return CreatePR(gitmsg.ReadWorkspace(dir), "Another", body, CreatePROptions{Base: "main", Head: "feature"}).Error
+		},
+		"UpdatePR": func() *result.Error {
+			return UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Body: &body}).Error
+		},
+		"CreateFeedback": func() *result.Error {
+			return CreateFeedback(gitmsg.ReadWorkspace(dir), body, CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved}).Error
+		},
+		"UpdateFeedback": func() *result.Error {
+			return UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{Content: &body}).Error
+		},
+	}
+	tip, _ := git.ReadRef(dir, ReviewBranch)
+	for name, write := range writers {
+		err := write()
+		if err == nil || err.Code != "INVALID_ARGUMENT" || !strings.Contains(err.Message, `starts with "GitMsg: "`) {
+			t.Errorf("%s with a header line = %+v, want INVALID_ARGUMENT that names the line", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(dir, ReviewBranch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}

@@ -43,3 +43,16 @@ func TestCLI_quoteInALabel(t *testing.T) {
 		t.Errorf("pm issue list = %q, want no issue", stdout)
 	}
 }
+
+// TestCLI_headerLineInTheBody holds pm issue create with a body line that starts with "GitMsg: " to exit 1, an error that names the line, and no issue.
+func TestCLI_headerLineInTheBody(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	_, stderr, code := runInProcessStdin(t, dir, cacheDir, "Header\n\nIntro\nGitMsg: ext=\"social\"; v=\"0.1.0\"", "pm", "issue", "create", "-")
+	if code != ExitError || !strings.Contains(stderr, `line 4 of the text starts with "GitMsg: "`) {
+		t.Errorf("pm issue create: exit %d, stderr %q, want exit %d and the line", code, stderr, ExitError)
+	}
+	if stdout, _, _ := runInProcess(t, dir, cacheDir, "pm", "issue", "list", "--state", "all"); strings.Contains(stdout, "Header") {
+		t.Errorf("pm issue list = %q, want no issue", stdout)
+	}
+}

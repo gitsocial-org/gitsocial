@@ -154,8 +154,11 @@ func UnquoteContent(metadata string) string {
 	return strings.Join(out, "\n")
 }
 
-// FormatMessage assembles content, header, and refs into a commit message; it refuses a value that a reader cannot parse, with the field name.
+// FormatMessage assembles content, header, and refs into a commit message; it refuses a value or a text line that a reader cannot parse, with its name.
 func FormatMessage(content string, header Header, references []Ref) (string, error) {
+	if err := CheckText(content); err != nil {
+		return "", err
+	}
 	if err := checkFieldValues(header.Fields, map[string]string{"ext": header.Ext, "v": header.V}); err != nil {
 		return "", err
 	}
@@ -188,6 +191,16 @@ func checkFieldValues(sets ...map[string]string) error {
 	for _, name := range names {
 		if strings.ContainsAny(values[name], "\"\n\r") {
 			return fmt.Errorf("field %s has a quote or a line break: remove it", name)
+		}
+	}
+	return nil
+}
+
+// CheckText returns an error that names the first line of the text, with no outer spaces, that a reader takes as the header.
+func CheckText(content string) error {
+	for i, line := range strings.Split(strings.TrimSpace(content), "\n") {
+		if strings.HasPrefix(line, "GitMsg: ") {
+			return fmt.Errorf("line %d of the text starts with \"GitMsg: \", which a reader takes as the header: change it", i+1)
 		}
 	}
 	return nil

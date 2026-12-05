@@ -991,6 +991,22 @@ func TestImport_quoteInAForgeValue(t *testing.T) {
 	}
 }
 
+// TestImport_headerLineInAForgeBody: an issue whose forge body has a line that starts with "GitMsg: " is left out with an import error, and the others are written.
+func TestImport_headerLineInAForgeBody(t *testing.T) {
+	opts := newRunOptions(t)
+	adapter := newFakeAdapter()
+	issue := adapter.pmPlan.Issues[0]
+	issue.ExternalID, issue.Number, issue.Title, issue.Body = "9", 9, "Header body", "Intro\nGitMsg: ext=\"social\"; v=\"0.1.0\""
+	adapter.pmPlan.Issues = append(adapter.pmPlan.Issues, issue)
+	stats, _, err := Run(adapter, opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if stats.Issues != 2 || len(stats.Errors) != 1 || stats.Errors[0].Type != "issue" || stats.Errors[0].ExternalID != "9" || !strings.Contains(stats.Errors[0].Message, `starts with "GitMsg: "`) {
+		t.Errorf("stats = %+v, want 2 issues and an import error for the issue 9", stats)
+	}
+}
+
 // TestImportRelease_assetNameThatIsNoFilename: a forge asset name with a slash is left out of the release, and the release is written.
 func TestImportRelease_assetNameThatIsNoFilename(t *testing.T) {
 	opts := newRunOptions(t)

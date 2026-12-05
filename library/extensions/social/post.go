@@ -168,6 +168,9 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		labelStr = joinSocialLabels(opts.Labels)
 	}
 
+	if err := protocol.CheckText(content); err != nil {
+		return failure[Post]("INVALID_ARGUMENT", err.Error())
+	}
 	message := content
 	if (opts != nil && opts.Origin != nil) || labelStr != "" {
 		fields := map[string]string{"type": "post"}

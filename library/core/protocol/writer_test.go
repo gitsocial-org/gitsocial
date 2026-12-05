@@ -472,6 +472,20 @@ func TestFormatMessage_roundTrip(t *testing.T) {
 			t.Errorf("FormatMessage() with a quote in %s: error = %v, want one that names the field", tc.name, err)
 		}
 	}
+	for _, content := range []string{"GitMsg: x", "  GitMsg: x\n\nBody", "Subject\n\nGitMsg: ext=\"social\"; v=\"0.1.0\"", "Subject\r\nGitMsg: x"} {
+		if _, err := FormatMessage(content, Header{Ext: "pm", V: "0.1.0"}, nil); err == nil || !strings.Contains(err.Error(), `starts with "GitMsg: "`) {
+			t.Errorf("FormatMessage(%q) error = %v, want one that names the line", content, err)
+		}
+	}
+	for _, content := range []string{"Subject\n\n  GitMsg: x", "Subject\n\ngitmsg: x", "Subject\n\nGitMsg:x", "Subject\n\nGitMsg-Ref: ext=\"social\"; author=\"A\"; email=\"a@example.com\"; time=\"t\"; ref=\"#commit:abc123456789\"; v=\"0.1.0\""} {
+		formatted, err := FormatMessage(content, Header{Ext: "pm", V: "0.1.0"}, nil)
+		if err != nil {
+			t.Fatalf("FormatMessage(%q) error = %v", content, err)
+		}
+		if parsed := ParseMessage(formatted); parsed == nil || parsed.Content != content || parsed.Header.Ext != "pm" || len(parsed.References) != 0 {
+			t.Errorf("ParseMessage() of the text %q = %+v, want the text back", content, parsed)
+		}
+	}
 }
 
 // TestCreateRefSection_authorWithAQuote holds the author, the email and the copied fields of a reference section to the safe form.
