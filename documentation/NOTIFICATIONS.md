@@ -58,6 +58,8 @@ The settings view of the TUI shows the level of the workspace as `notifications.
 | The command sets, prints and removes a level | `TestNotificationsLevel_setAndList` |
 | An `activity` row in the TUI opens what the timeline row of the item opens | `TestActivityRow_timelineTarget` |
 
+Known limit: an `activity` notification comes only for a timeline row whose time is after the set time of `all`. The time of a row is the author time of its commit, or the origin time of an imported item, and the set time is the clock time of the set. So a commit with an author time before the set time that a push or a fetch brings after the set gives no `activity` notification.
+
 ## Desktop notifications
 
 After a fetch, GitSocial sends a desktop message for each unread notification that no process sent before. Up to three notifications give one message each, and more give one summary message. The cache records each notification that is sent, so the TUI and `gitsocial fetch` on one cache send a notification one time.
