@@ -527,7 +527,7 @@ func handleRetractStarted(_ retractStartedMsg, ctx tuicore.AppContext) (bool, te
 	return true, nil
 }
 
-// handlePostRetracted clears the busy marker, shows an error, or drops the retracted post from the list and leaves the detail view of that post.
+// handlePostRetracted clears the busy marker, shows an error, or drops the retracted post from the list, leaves the detail view of that post, and loads the thread of another detail view again.
 func handlePostRetracted(msg postRetractedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	ctx.Host().SetRetracting(false)
 	if msg.Err != nil {
@@ -537,8 +537,11 @@ func handlePostRetracted(msg postRetractedMsg, ctx tuicore.AppContext) (bool, te
 	if sh, ok := ctx.Host().(socialHost); ok {
 		sh.RemoveDisplayItem(msg.PostID)
 	}
-	if loc := ctx.Router().Location(); loc.Path == "/social/detail" && social.SamePost(loc.Param("postID"), msg.PostID) {
-		return true, func() tea.Msg { return tuicore.NavigateMsg{Action: tuicore.NavBack} }
+	if loc := ctx.Router().Location(); loc.Path == "/social/detail" {
+		if social.SamePost(loc.Param("postID"), msg.PostID) {
+			return true, func() tea.Msg { return tuicore.NavigateMsg{Action: tuicore.NavBack} }
+		}
+		return true, ctx.Host().RefreshView()
 	}
 	return true, nil
 }

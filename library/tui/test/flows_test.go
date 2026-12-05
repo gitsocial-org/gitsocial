@@ -359,6 +359,12 @@ func TestFlows(t *testing.T) {
 		if got := ih.CurrentPath(); got != "/social/detail" {
 			t.Errorf("an applied retraction of a comment row: path = %q, want /social/detail", got)
 		}
+		if strings.Contains(rendered(ih), "An edited comment") {
+			t.Error("the thread shows the retracted comment")
+		}
+		ih.SendKeys("end", "X")
+		assertContains(t, ih.Rendered(), "Retract this post? [y/n]")
+		ih.SendKey("n")
 		thread := social.GetPosts(gitmsg.ReadWorkspace(iso.Workdir), "thread:"+iso.PostID, nil)
 		if !thread.Success || len(thread.Data) == 0 || !social.SamePost(thread.Data[0].ID, iso.PostID) || thread.Data[0].IsRetracted {
 			t.Fatalf("the thread after X and y on the comment row = %+v, want the live root first", thread)
