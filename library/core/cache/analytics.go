@@ -245,7 +245,7 @@ func GetAnalytics(repoURL protocol.RepoID, now time.Time) (*AnalyticsData, error
 
 	// Extension: PM
 	if repoHasExtRows(db, "pm_items", repoURL) {
-		data.PM = queryPMAnalytics(db, thirtyDaysAgo, repoURL)
+		data.PM = queryPMAnalytics(db, now, thirtyDaysAgo, repoURL)
 	}
 
 	// Extension: Release
@@ -642,8 +642,8 @@ func querySocialAnalytics(db *sql.DB, thirtyDaysAgo, sixtyDaysAgo string, repoUR
 	return sa
 }
 
-// queryPMAnalytics gathers PM extension metrics. Must be called with mu held.
-func queryPMAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID) *PMAnalytics {
+// queryPMAnalytics gathers PM extension metrics, with the age of an issue at now. Must be called with mu held.
+func queryPMAnalytics(db *sql.DB, now time.Time, thirtyDaysAgo string, repoURL protocol.RepoID) *PMAnalytics {
 	pa := &PMAnalytics{}
 	rfv, rfvArgs := repoFilter("v", repoURL)
 
@@ -695,10 +695,10 @@ func queryPMAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID)
 	}
 
 	// Average age of open issues
-	q = `SELECT CAST(AVG(julianday('now') - julianday(v.effective_timestamp)) AS INTEGER)
+	q = `SELECT CAST(AVG(julianday(?) - julianday(v.effective_timestamp)) AS INTEGER)
 		FROM pm_items p JOIN core_commits v ON p.repo_url=v.repo_url AND p.hash=v.hash AND p.branch=v.branch
 		WHERE p.type='issue' AND p.state='open' AND ` + resolvedFilter + rfv
-	row = db.QueryRow(q, rfvArgs...)
+	row = db.QueryRow(q, append([]any{now.Format(time.RFC3339)}, rfvArgs...)...)
 	logScanErr(row.Scan(&pa.AvgAgeDays))
 
 	// Milestones
@@ -719,7 +719,7 @@ func queryPMAnalytics(db *sql.DB, thirtyDaysAgo string, repoURL protocol.RepoID)
 			var nameRaw, dueRaw *string
 			if rows.Scan(&nameRaw, &dueRaw, &ms.Total, &ms.Closed) == nil {
 				if nameRaw != nil {
-					ms.Name = *nameRaw
+					ms.Name, _ = protocol.SplitSubjectBody(protocol.ExtractCleanContent(*nameRaw))
 				}
 				if dueRaw != nil {
 					ms.Due = *dueRaw

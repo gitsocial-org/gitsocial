@@ -744,3 +744,35 @@ func TestGetAnalytics_milestoneCountsByRepositoryAndHash(t *testing.T) {
 		t.Errorf("Milestones = %+v, want one milestone with its two issues, one closed", data.PM.Milestones)
 	}
 }
+
+// TestPMAnalytics_ageAndMilestoneName gives the average age of the open issues at the time of the command, and the name of a milestone as the subject of its message.
+func TestPMAnalytics_ageAndMilestoneName(t *testing.T) {
+	setupTestDBWithAllSchemas(t)
+	now := time.Date(2020, 1, 11, 12, 0, 0, 0, time.UTC)
+	repoURL := "https://github.com/user/repo"
+	insertTestCommit(t, repoURL, "issue1_hash", now.Add(-10*24*time.Hour))
+	InsertCommits([]Commit{{
+		Hash: "milestone_h", RepoURL: protocol.RepoID(repoURL), Branch: "main",
+		AuthorName: "Test User", AuthorEmail: "test@test.com", Timestamp: now.Add(-time.Hour),
+		Message: "Version one\n\nThe body.\n\nGitMsg: ext=\"pm\"; type=\"milestone\"; state=\"open\"; v=\"0.1.0\"",
+	}})
+	if err := ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, 'milestone_h', 'main', 'milestone', 'open')`, repoURL); err != nil {
+			return err
+		}
+		_, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, 'issue1_hash', 'main', 'issue', 'open')`, repoURL)
+		return err
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	data, err := GetAnalytics(protocol.RepoID(repoURL), now)
+	if err != nil || data.PM == nil {
+		t.Fatalf("GetAnalytics() = %+v, %v", data, err)
+	}
+	if data.PM.AvgAgeDays != 10 {
+		t.Errorf("AvgAgeDays = %d, want 10", data.PM.AvgAgeDays)
+	}
+	if len(data.PM.Milestones) != 1 || data.PM.Milestones[0].Name != "Version one" {
+		t.Errorf("Milestones = %+v, want the name Version one", data.PM.Milestones)
+	}
+}
