@@ -61,5 +61,6 @@ Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fe
 | `GITSOCIAL_PPROF` | `cpu`, `mem` or `trace`: profile this run to `/tmp/gitsocial-*` |
 | `MEMO_SESSION_ID` | the active memo session id |
 | `MEMO_SESSION_DIR` | the memo session directory, default `memo/session` of the cache directory |
+| `GITSOCIAL_CACHE_DIR` | the cache directory of a command with no `--cache-dir`, default `~/.cache/gitsocial`; `gitsocial` sets it for each git process that it starts |
 
 The rest are in [CLI.md](CLI.md#environment-variables).

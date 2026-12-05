@@ -111,6 +111,8 @@ var Registry = []KeySpec{
 		Desc: "Turn desktop messages on or off on this machine; has priority over notifications.desktop."},
 	{Key: "MEMO_SESSION_DIR", Scope: ScopeEnv, Type: KeyString,
 		Desc: "Override the memo session-repos parent directory (default: memo/session of the cache directory)."},
+	{Key: "GITSOCIAL_CACHE_DIR", Scope: ScopeEnv, Type: KeyString,
+		Desc: "Override the cache directory of a command with no --cache-dir (default: ~/.cache/gitsocial)."},
 }
 
 // Lookup returns the KeySpec for a key, or (zero, false) if unregistered.
