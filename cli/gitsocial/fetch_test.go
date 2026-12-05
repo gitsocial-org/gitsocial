@@ -9,11 +9,9 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// TestFetch_forkErrors: a fork that cannot be fetched gives one stderr line and a key of the JSON, and the exit code stays 0.
-func TestFetch_forkErrors(t *testing.T) {
-	if testing.Short() {
-		t.Skip("real git")
-	}
+// forkFetchWorkspace makes a workspace with two registered forks, one with an issue and one at an address that does not exist, and gives the identity of the second.
+func forkFetchWorkspace(t *testing.T) (string, string, string) {
+	t.Helper()
 	origin := t.TempDir()
 	runGit(t, origin, "init", "--bare", "-b", "main")
 	dir := t.TempDir()
@@ -36,8 +34,15 @@ func TestFetch_forkErrors(t *testing.T) {
 	cacheDir := t.TempDir()
 	mustRunCLI(t, dir, cacheDir, "fork", "add", good)
 	mustRunCLI(t, dir, cacheDir, "fork", "add", absent)
-	absentID := string(protocol.NormalizeURL(absent))
+	return dir, cacheDir, string(protocol.NormalizeURL(absent))
+}
 
+// TestFetch_forkErrors: a fork that cannot be fetched gives one stderr line and a key of the JSON, and the exit code stays 0.
+func TestFetch_forkErrors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir, absentID := forkFetchWorkspace(t)
 	out, errOut, code := runInProcess(t, dir, cacheDir, "fetch")
 	if code != 0 {
 		t.Fatalf("fetch exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, errOut)
@@ -48,10 +53,31 @@ func TestFetch_forkErrors(t *testing.T) {
 	if !strings.Contains(out, "from 2 forks") {
 		t.Errorf("stdout = %q, want the count of the two registered forks", out)
 	}
+	checkForkErrorsJSON(t, dir, cacheDir, absentID, "fetch")
+}
 
-	jsonOut, jsonErr, code := runInProcess(t, dir, cacheDir, "--json", "fetch")
+// TestSocialFetch_forkErrors: social fetch gives the stderr line of a fork that cannot be fetched and the key Forks of the JSON, as fetch does.
+func TestSocialFetch_forkErrors(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir, absentID := forkFetchWorkspace(t)
+	out, errOut, code := runInProcess(t, dir, cacheDir, "social", "fetch")
+	if code != 0 {
+		t.Fatalf("social fetch exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if lines := strings.Count(errOut, "error: fork "); lines != 1 || !strings.Contains(errOut, "error: fork "+absentID+": ") {
+		t.Errorf("stderr = %q, want one line for the fork %s", errOut, absentID)
+	}
+	checkForkErrorsJSON(t, dir, cacheDir, absentID, "social", "fetch")
+}
+
+// checkForkErrorsJSON runs a fetch command with --json and checks the key Forks with the one error of the fork absentID, and no stderr line.
+func checkForkErrorsJSON(t *testing.T, dir, cacheDir, absentID string, args ...string) {
+	t.Helper()
+	jsonOut, jsonErr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...)
 	if code != 0 || strings.Contains(jsonErr, "error: fork ") {
-		t.Fatalf("fetch --json exit = %d, stderr = %q, want 0 and no fork line", code, jsonErr)
+		t.Fatalf("%v --json exit = %d, stderr = %q, want 0 and no fork line", args, code, jsonErr)
 	}
 	var got struct {
 		Repositories *int

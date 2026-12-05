@@ -89,9 +89,7 @@ For extension-specific options, use the extension's fetch command directly:
 				fmt.Fprintf(cmd.OutOrStdout(), "Fetched %d items from %d forks\n", forkStats.Items, forkStats.Repositories)
 			}
 			if !cfg.JSONOutput {
-				for _, e := range forkStats.Errors {
-					PrintError(cmd, fmt.Sprintf("fork %s: %s", e.Repository, e.Error))
-				}
+				printForkErrors(cmd, forkStats)
 			}
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -100,10 +98,7 @@ For extension-specific options, use the extension's fetch command directly:
 			stats := result.Data
 
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, struct {
-					fetch.Stats
-					Forks fetch.Stats
-				}{stats, forkStats})
+				return printFetchJSON(cmd, stats, forkStats)
 			} else {
 				for _, e := range stats.Errors {
 					fmt.Fprintf(cmd.OutOrStdout(), "  ✗ %s (%s)\n", e.Repository, e.Error)
@@ -192,6 +187,28 @@ func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, ass
 	ws := cfg.Workspace
 	opts.FetchAllBranches = resolveWorkspaceMode(cmd, ws, cfg.JSONOutput, assumeYes, allBranches)
 	return client.Fetch(ws, cfg.CacheDir, opts)
+}
+
+// printForkErrors prints one error line on stderr for each fork that the fetch could not read.
+func printForkErrors(cmd *cobra.Command, forks fetch.Stats) {
+	for _, e := range forks.Errors {
+		PrintError(cmd, fmt.Sprintf("fork %s: %s", e.Repository, e.Error))
+	}
+}
+
+// logForkErrors logs each fork that the fetch could not read at warn level, for a command that prints no fetch result.
+func logForkErrors(forks fetch.Stats) {
+	for _, e := range forks.Errors {
+		slog.Warn("fork fetch", "fork", e.Repository, "error", e.Error)
+	}
+}
+
+// printFetchJSON prints the stats of a full fetch with the stats of the fork fetch under the key Forks.
+func printFetchJSON(cmd *cobra.Command, stats, forks fetch.Stats) error {
+	return PrintJSON(cmd, struct {
+		fetch.Stats
+		Forks fetch.Stats
+	}{stats, forks})
 }
 
 // printUnread writes the unread notification count to out when it is not zero.

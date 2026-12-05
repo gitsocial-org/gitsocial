@@ -827,7 +827,10 @@ Examples:
 				}
 			}
 
-			_, result, _ := client.Fetch(cfg.Workspace, cfg.CacheDir, opts)
+			_, result, forkStats := client.Fetch(cfg.Workspace, cfg.CacheDir, opts)
+			if !cfg.JSONOutput {
+				printForkErrors(cmd, forkStats)
+			}
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -836,7 +839,7 @@ Examples:
 			stats := result.Data
 
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, stats)
+				return printFetchJSON(cmd, stats, forkStats)
 			} else {
 				for _, e := range stats.Errors {
 					fmt.Fprintf(cmd.OutOrStdout(), "  ✗ %s (%s)\n", e.Repository, e.Error)

@@ -240,7 +240,8 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	if !cfg.JSONOutput {
 		fmt.Fprintf(cmd.OutOrStdout(), "Fetching latest updates...\n")
 	}
-	runFullFetch(cmd, cfg, client.FetchOptions{}, f.yes, f.allBranches)
+	_, _, forkStats := runFullFetch(cmd, cfg, client.FetchOptions{}, f.yes, f.allBranches)
+	logForkErrors(forkStats)
 	// Count items and show confirmation prompt
 	if !cfg.JSONOutput {
 		fmt.Fprintf(cmd.OutOrStdout(), "Counting items...\n")
@@ -316,7 +317,8 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		if !cfg.JSONOutput {
 			fmt.Fprintf(cmd.OutOrStdout(), "\nFetching latest updates...\n")
 		}
-		runFullFetch(cmd, cfg, client.FetchOptions{}, f.yes, f.allBranches)
+		_, _, forkStats := runFullFetch(cmd, cfg, client.FetchOptions{}, f.yes, f.allBranches)
+		logForkErrors(forkStats)
 	}
 	mapPath := importpkg.ResolveMappingPath(cfg.CacheDir, repoURL, f.mapFile)
 	if cfg.JSONOutput {

@@ -515,7 +515,9 @@ func plural(n int) string {
 // mirrorFetch refreshes the workspace: origin when fetchOrigin, and forks and lists under --full-fetch; it stores the value after the state refs in cfg.
 func mirrorFetch(cmd *cobra.Command, cfg *Config, f *mirrorFlags, fetchOrigin bool) {
 	if f.fullFetch {
-		cfg.Workspace, _, _ = runFullFetch(cmd, cfg, client.FetchOptions{}, true, !f.defaultBranchOnly)
+		var forkStats fetch.Stats
+		cfg.Workspace, _, forkStats = runFullFetch(cmd, cfg, client.FetchOptions{}, true, !f.defaultBranchOnly)
+		logForkErrors(forkStats)
 		return
 	}
 	ws := cfg.Workspace
