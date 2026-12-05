@@ -707,3 +707,52 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestWriters_refuseAnItemThatLeftItsBranch holds each review writer that changes an item to NOT_FOUND and no commit when each row of the item is stale; the retraction is written.
+func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	pr := CreatePR(ws, "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	fb := CreateFeedback(ws, "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+	if !fb.Success {
+		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
+	}
+	testutil.MarkStale(t, pr.Data.ID)
+	testutil.MarkStale(t, fb.Data.ID)
+	subject, content := "New", "Edited"
+	writers := map[string]func() *result.Error{
+		"UpdatePR":       func() *result.Error { return UpdatePR(ws, pr.Data.ID, UpdatePROptions{Subject: &subject}).Error },
+		"ClosePR":        func() *result.Error { return ClosePR(ws, pr.Data.ID).Error },
+		"ConvertToDraft": func() *result.Error { return ConvertToDraft(ws, pr.Data.ID).Error },
+		"MergePR":        func() *result.Error { return MergePR(ws, pr.Data.ID, MergeStrategyFF).Error },
+		"SyncPRBranch":   func() *result.Error { return SyncPRBranch(ws, pr.Data.ID, "merge").Error },
+		"UpdateFeedback": func() *result.Error {
+			return UpdateFeedback(ws, fb.Data.ID, UpdateFeedbackOptions{Content: &content}).Error
+		},
+	}
+	tip, _ := git.ReadRef(dir, ReviewBranch)
+	heads := map[string]string{}
+	for _, b := range []string{"main", "feature"} {
+		heads[b], _ = git.ReadRef(dir, "refs/heads/"+b)
+	}
+	for name, write := range writers {
+		if err := write(); err == nil || err.Code != "NOT_FOUND" || !strings.Contains(err.Message, "left its branch") {
+			t.Errorf("%s of an item with only stale rows = %+v, want NOT_FOUND that says that the item left its branch", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(dir, ReviewBranch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+	for b, before := range heads {
+		if after, _ := git.ReadRef(dir, "refs/heads/"+b); after != before {
+			t.Errorf("a refused writer moved %s from %s to %s", b, before, after)
+		}
+	}
+	if r := RetractPR(ws, pr.Data.ID); !r.Success {
+		t.Errorf("RetractPR of a pull request with only stale rows = %+v, want a retraction", r.Error)
+	}
+}

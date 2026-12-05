@@ -1536,3 +1536,30 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
 	}
 }
+
+// TestEditMemo_itemThatLeftItsBranch holds the memo edit to NOT_FOUND and no commit when each row of the memo is stale; the retraction is written.
+func TestEditMemo_itemThatLeftItsBranch(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if r := InitProject(ws); !r.Success {
+		t.Fatalf("InitProject: %s", r.Error.Message)
+	}
+	memo := CreateMemo(ws, "A memo", "", CreateMemoOptions{Tier: TierProject})
+	if !memo.Success {
+		t.Fatalf("CreateMemo: %s", memo.Error.Message)
+	}
+	testutil.MarkStale(t, memo.Data.ID)
+	body := "New"
+	tip, _ := git.ReadRef(dir, MemoBranch)
+	if r := EditMemo(ws, memo.Data.ID, EditMemoOptions{Body: &body}); r.Success || r.Error.Code != "NOT_FOUND" || !strings.Contains(r.Error.Message, "left its branch") {
+		t.Errorf("EditMemo of a memo with only stale rows = %+v, want NOT_FOUND that says that the item left its branch", r.Error)
+	}
+	if after, _ := git.ReadRef(dir, MemoBranch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+	if r := RetractMemo(ws, memo.Data.ID); !r.Success {
+		t.Errorf("RetractMemo of a memo with only stale rows = %+v, want a retraction", r.Error)
+	}
+}

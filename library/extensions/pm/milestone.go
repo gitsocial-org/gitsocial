@@ -100,6 +100,9 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 	if err != nil {
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[Milestone]("NOT_FOUND", err.Error())
+	}
 
 	branch := PMBranch
 

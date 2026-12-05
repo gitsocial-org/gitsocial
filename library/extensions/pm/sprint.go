@@ -83,6 +83,9 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 	if err != nil {
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[Sprint]("NOT_FOUND", err.Error())
+	}
 
 	branch := PMBranch
 

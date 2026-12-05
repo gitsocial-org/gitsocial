@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // queryPlan returns the EXPLAIN QUERY PLAN lines SQLite reports for a query.
@@ -627,5 +628,27 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 	}
 	if after, _ := git.ReadRef(workdir, branch); after != tip {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}
+
+// TestEditPost_itemThatLeftItsBranch holds the post edit to NOT_FOUND and no commit when each row of the post is stale; the retraction is written.
+func TestEditPost_itemThatLeftItsBranch(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	post := CreatePost(ws, "A post", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost() failed: %s", post.Error.Message)
+	}
+	testutil.MarkStale(t, post.Data.ID)
+	branch := gitmsg.GetExtBranch(workdir, "social")
+	tip, _ := git.ReadRef(workdir, branch)
+	if r := EditPost(ws, post.Data.ID, "Edited", nil); r.Success || r.Error.Code != "NOT_FOUND" || !strings.Contains(r.Error.Message, "left its branch") {
+		t.Errorf("EditPost of a post with only stale rows = %+v, want NOT_FOUND that says that the item left its branch", r.Error)
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+	if r := RetractPost(ws, post.Data.ID); !r.Success {
+		t.Errorf("RetractPost of a post with only stale rows = %+v, want a retraction", r.Error)
 	}
 }

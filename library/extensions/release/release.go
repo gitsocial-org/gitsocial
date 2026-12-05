@@ -108,6 +108,9 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	if ferr != nil {
 		return result.ErrFrom[Release](ferr)
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[Release]("NOT_FOUND", err.Error())
+	}
 
 	branch := ReleaseBranch
 

@@ -999,3 +999,26 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 		t.Errorf("a refused writer moved the branch from %s to %s", before, after)
 	}
 }
+
+// TestEditRelease_itemThatLeftItsBranch holds the release edit to NOT_FOUND and no commit when each row of the release is stale; the retraction is written.
+func TestEditRelease_itemThatLeftItsBranch(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	created := CreateRelease(ws, "Release", "", CreateReleaseOptions{Tag: "v1.0.0"})
+	if !created.Success {
+		t.Fatalf("CreateRelease: %s", created.Error.Message)
+	}
+	testutil.MarkStale(t, created.Data.ID)
+	body := "Notes"
+	before := releaseTip(t, dir)
+	if r := EditRelease(ws, created.Data.ID, EditReleaseOptions{Body: &body}); r.Success || r.Error.Code != "NOT_FOUND" || !strings.Contains(r.Error.Message, "left its branch") {
+		t.Errorf("EditRelease of a release with only stale rows = %+v, want NOT_FOUND that says that the item left its branch", r.Error)
+	}
+	if after := releaseTip(t, dir); after != before {
+		t.Errorf("a refused writer moved the branch from %s to %s", before, after)
+	}
+	if r := RetractRelease(ws, created.Data.ID); !r.Success {
+		t.Errorf("RetractRelease of a release with only stale rows = %+v, want a retraction", r.Error)
+	}
+}

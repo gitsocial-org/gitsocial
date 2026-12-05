@@ -227,6 +227,18 @@ func MentionEmails(t *testing.T, ref string) []string {
 	return emails
 }
 
+// MarkStale marks each cache row of the commit of a full reference stale, as a rebase that removed the commit from its branch does.
+func MarkStale(t *testing.T, ref string) {
+	t.Helper()
+	repo, hash := commitOfRef(ref)
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`UPDATE core_commits SET stale_since = '2025-10-22T00:00:00Z' WHERE repo_url = ? AND hash = ?`, repo, hash)
+		return err
+	}); err != nil {
+		t.Fatalf("mark %s stale: %v", ref, err)
+	}
+}
+
 // StoredMessage returns the message of the live cache row of the commit of a full reference.
 func StoredMessage(t *testing.T, ref string) string {
 	t.Helper()

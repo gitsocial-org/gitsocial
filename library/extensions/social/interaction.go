@@ -394,6 +394,9 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if err != nil {
 		return failureWithDetails[Post]("CACHE_ERROR", "read the post", err)
 	}
+	if err := cache.CheckOnBranch(canonical); err != nil {
+		return failure[Post]("NOT_FOUND", err.Error())
+	}
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 

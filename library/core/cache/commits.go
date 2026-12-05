@@ -793,6 +793,23 @@ func LiveRow(key protocol.CommitKey) (RowKey, bool, error) {
 	return RowKey{CommitKey: key, Branch: branch}, true, nil
 }
 
+// CheckOnBranch returns an error that says that the item of a commit left its branch when the commit has rows and none is live or virtual, as after a rebase or a force push; a writer that changes the item refuses it.
+func CheckOnBranch(key protocol.CommitKey) error {
+	left, err := QueryLocked(func(db *sql.DB) (bool, error) {
+		var left bool
+		err := db.QueryRow(`SELECT COUNT(*) > 0 AND COALESCE(SUM(stale_since IS NULL OR is_virtual = 1), 0) = 0 FROM core_commits WHERE repo_url = ? AND hash = ?`,
+			key.RepoURL, key.Hash).Scan(&left)
+		return left, err
+	})
+	if err != nil {
+		return fmt.Errorf("read the rows of %s: %w", key.Hash, err)
+	}
+	if left {
+		return fmt.Errorf("item %s left its branch after a rebase or a force push: only a retraction can change it", key.Hash)
+	}
+	return nil
+}
+
 // FilterUnfetchedCommits returns the hashes with no fetched row under the branch; a virtual row does not count, so the fetch takes it over.
 func FilterUnfetchedCommits(repoURL protocol.RepoID, branch string, hashes []string) ([]string, error) {
 	if len(hashes) == 0 {

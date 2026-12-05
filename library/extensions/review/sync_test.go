@@ -369,6 +369,8 @@ func TestSyncWorkspace(t *testing.T) {
 	t.Run("noBranch", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
+		// own URL: a sync of the shared URL marks the rows of the other parallel tests stale, and a writer refuses such an item
+		git.ExecGit(dir, []string{"remote", "set-url", "origin", "https://github.com/test/sync-no-branch.git"})
 		if err := syncWorkspace(dir); err != nil {
 			t.Fatalf("syncWorkspace() error = %v", err)
 		}

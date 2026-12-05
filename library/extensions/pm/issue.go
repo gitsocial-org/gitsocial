@@ -166,6 +166,9 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 			existing = copied
 		}
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[Issue]("NOT_FOUND", err.Error())
+	}
 
 	branch := PMBranch
 

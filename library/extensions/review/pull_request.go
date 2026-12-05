@@ -226,15 +226,19 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	if existing.RepoURL != repoURL {
 		if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 			existing = copied
-		} else if adoptablePR(ws, existing) {
-			hash, herr := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
-			if herr != nil {
-				return result.Err[PullRequest](herr.Code, herr.Message)
-			}
-			var err error
-			if existing, err = GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
-				return result.Err[PullRequest]("GET_FAILED", err.Error())
-			}
+		}
+	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
+	}
+	if existing.RepoURL != repoURL && adoptablePR(ws, existing) {
+		hash, herr := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
+		if herr != nil {
+			return result.Err[PullRequest](herr.Code, herr.Message)
+		}
+		var err error
+		if existing, err = GetReviewItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
+			return result.Err[PullRequest]("GET_FAILED", err.Error())
 		}
 	}
 
@@ -465,6 +469,9 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 	}
 	userRef := prRef
 	existing, prRef = throughAdoptedCopy(ws, existing, prRef)
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
+	}
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
 		return result.Err[PullRequest]("INVALID_STATE", fmt.Sprintf("cannot merge: pull request is %s", pr.State))
@@ -784,6 +791,9 @@ func SyncPRBranch(ws gitmsg.Workspace, prRef, strategy string) Result[PullReques
 	repoURL := ws.RepoURL
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
+	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	pr := ReviewItemToPullRequest(*existing)

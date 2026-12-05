@@ -80,6 +80,9 @@ func AdoptPR(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 	if !adoptablePR(ws, existing) {
 		return result.Err[PullRequest]("NOT_A_FORK", "only a registered fork's pull request to this repository can be adopted")
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[PullRequest]("NOT_FOUND", err.Error())
+	}
 	hash, herr := homeForkPR(ws, prRef, existing, ReviewItemToPullRequest(*existing))
 	if herr != nil {
 		return result.Err[PullRequest](herr.Code, herr.Message)

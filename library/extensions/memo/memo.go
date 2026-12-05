@@ -80,6 +80,9 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	if err != nil {
 		return result.Err[Memo]("NOT_FOUND", notFoundMessage("memo not found", err))
 	}
+	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
+		return result.Err[Memo]("NOT_FOUND", err.Error())
+	}
 
 	sourceTier := TierForRepoURL(ws, existing.RepoURL, inheritedURLs)
 	if sourceTier == TierExternal || sourceTier == TierInherited {

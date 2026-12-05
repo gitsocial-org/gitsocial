@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // TestCloseIssue_retracted asserts RETRACTED when the issue was retracted before the close ran.
@@ -341,5 +342,60 @@ func TestWriters_refuseAHeaderLine(t *testing.T) {
 	}
 	if after, _ := git.ReadRef(workdir, branch); after != tip {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}
+
+// TestWriters_refuseAnItemThatLeftItsBranch holds each pm writer that changes an item to NOT_FOUND and no commit when each row of the item is stale; the retraction is written, and an item with a live row beside a stale row is written.
+func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	start, end := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)
+	issue := CreateIssue(ws, "An issue", "", CreateIssueOptions{})
+	milestone := CreateMilestone(ws, "A milestone", "", CreateMilestoneOptions{})
+	sprint := CreateSprint(ws, "A sprint", "", CreateSprintOptions{Start: start, End: end})
+	moved := CreateIssue(ws, "A moved issue", "", CreateIssueOptions{})
+	if !issue.Success || !milestone.Success || !sprint.Success || !moved.Success {
+		t.Fatalf("create: %+v %+v %+v %+v", issue.Error, milestone.Error, sprint.Error, moved.Error)
+	}
+	for _, ref := range []string{issue.Data.ID, milestone.Data.ID, sprint.Data.ID} {
+		testutil.MarkStale(t, ref)
+	}
+	insertPMTestCommitOn(t, string(ws.RepoURL), protocol.RefHash(moved.Data.ID), "feature/x")
+	markStale(t, string(ws.RepoURL), protocol.RefHash(moved.Data.ID), "feature/x")
+	subject := "New"
+	writers := map[string]func() *result.Error{
+		"UpdateIssue": func() *result.Error {
+			return UpdateIssue(ws, issue.Data.ID, UpdateIssueOptions{Subject: &subject}).Error
+		},
+		"CloseIssue":  func() *result.Error { return CloseIssue(ws, issue.Data.ID).Error },
+		"ReopenIssue": func() *result.Error { return ReopenIssue(ws, issue.Data.ID).Error },
+		"UpdateMilestone": func() *result.Error {
+			return UpdateMilestone(ws, milestone.Data.ID, UpdateMilestoneOptions{Title: &subject}).Error
+		},
+		"UpdateSprint": func() *result.Error {
+			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Title: &subject}).Error
+		},
+	}
+	branch := gitmsg.GetExtBranch(workdir, "pm")
+	tip, _ := git.ReadRef(workdir, branch)
+	for name, write := range writers {
+		if err := write(); err == nil || err.Code != "NOT_FOUND" || !strings.Contains(err.Message, "left its branch") {
+			t.Errorf("%s of an item with only stale rows = %+v, want NOT_FOUND that says that the item left its branch", name, err)
+		}
+	}
+	if after, _ := git.ReadRef(workdir, branch); after != tip {
+		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+	if r := CloseIssue(ws, moved.Data.ID); !r.Success {
+		t.Errorf("CloseIssue of an item with a live row and a stale row = %+v, want a close", r.Error)
+	}
+	for name, err := range map[string]*result.Error{
+		"RetractIssue":     RetractIssue(ws, issue.Data.ID).Error,
+		"RetractMilestone": RetractMilestone(ws, milestone.Data.ID).Error,
+		"RetractSprint":    RetractSprint(ws, sprint.Data.ID).Error,
+	} {
+		if err != nil {
+			t.Errorf("%s of an item with only stale rows = %+v, want a retraction", name, err)
+		}
 	}
 }
