@@ -392,7 +392,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 
 			opts := pm.CreateIssueOptions{
 				State:  pm.StateOpen,
-				Labels: parseIssueLabels(labelsStr),
+				Labels: pm.ParseLabels(labelsStr),
 			}
 
 			if assigneesStr != "" {
@@ -512,7 +512,7 @@ func newPMIssueEditCmd() *cobra.Command {
 				opts.Due = &t
 			}
 			if cmd.Flags().Changed("labels") {
-				l := parseIssueLabels(labelsStr)
+				l := pm.ParseLabels(labelsStr)
 				opts.Labels = &l
 			}
 			if cmd.Flags().Changed("milestone") {
@@ -582,23 +582,6 @@ func newPMIssueEditCmd() *cobra.Command {
 	cmd.Flags().StringVar(&relatedStr, "related", "", "Hashes of related issues, replacing any set")
 
 	return cmd
-}
-
-// parseIssueLabels parses a comma-separated "scope/value" (or bare "value") string into pm.Label slice.
-func parseIssueLabels(labelsStr string) []pm.Label {
-	var labels []pm.Label
-	for _, l := range strings.Split(labelsStr, ",") {
-		l = strings.TrimSpace(l)
-		if l == "" {
-			continue
-		}
-		if idx := strings.Index(l, "/"); idx > 0 {
-			labels = append(labels, pm.Label{Scope: l[:idx], Value: l[idx+1:]})
-		} else {
-			labels = append(labels, pm.Label{Value: l})
-		}
-	}
-	return labels
 }
 
 // newPMIssueCloseCmd builds the command that closes an issue.

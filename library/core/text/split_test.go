@@ -16,6 +16,9 @@ func TestSplitCSV(t *testing.T) {
 		{"alice@example.com", []string{"alice@example.com"}},
 		{" alice@example.com , bob@example.com ", []string{"alice@example.com", "bob@example.com"}},
 		{"alice@example.com,,", []string{"alice@example.com"}},
+		{"alice@example.com,", []string{"alice@example.com"}},
+		{"alice@example.com,,bob@example.com", []string{"alice@example.com", "bob@example.com"}},
+		{",", []string{}},
 	}
 	for _, c := range cases {
 		if got := SplitCSV(c.input); !reflect.DeepEqual(got, c.want) {

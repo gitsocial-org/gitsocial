@@ -128,21 +128,10 @@ func extractGroupKeys(item ScoredItem, field string) []string {
 
 // splitCSVOrNone splits a comma-separated string into trimmed values, or returns ["(none)"] if empty.
 func splitCSVOrNone(s string) []string {
-	if s == "" {
-		return []string{"(none)"}
+	if values := text.SplitCSV(s); len(values) > 0 {
+		return values
 	}
-	parts := strings.Split(s, ",")
-	result := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			result = append(result, p)
-		}
-	}
-	if len(result) == 0 {
-		return []string{"(none)"}
-	}
-	return result
+	return []string{"(none)"}
 }
 
 // toGroupedItem creates a compact item representation, including context fields based on group-by field.

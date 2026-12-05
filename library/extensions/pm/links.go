@@ -5,11 +5,11 @@ import (
 	"cmp"
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // InsertLinks writes link rows for an issue, replacing any existing links.
@@ -152,7 +152,7 @@ func scanLinks(rows *sql.Rows) ([]Link, error) {
 // ParseRefList reads a comma-separated reference field of a message of defaultRepoURL on defaultBranch through storedRef.
 func ParseRefList(refsStr string, defaultRepoURL protocol.RepoID, defaultBranch string) []protocol.ResolvedRef {
 	var refs []protocol.ResolvedRef
-	for _, part := range splitComma(refsStr) {
+	for _, part := range text.SplitCSV(refsStr) {
 		if ref := storedRef(part, defaultRepoURL, defaultBranch); ref.Hash != "" {
 			refs = append(refs, ref)
 		}
@@ -167,19 +167,4 @@ func storedRef(ref string, repoURL protocol.RepoID, branch string) protocol.Reso
 		return key
 	}
 	return protocol.ResolveRefWithDefaults(ref, repoURL, branch)
-}
-
-// splitComma splits a comma-separated string, trimming whitespace.
-func splitComma(s string) []string {
-	if s == "" {
-		return nil
-	}
-	var parts []string
-	for _, p := range strings.Split(s, ",") {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			parts = append(parts, p)
-		}
-	}
-	return parts
 }

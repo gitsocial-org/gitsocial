@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 type SocialItem struct {
@@ -963,7 +964,7 @@ func scanResolvedRow(s cache.RowScanner, extra ...any) (*SocialItem, error) {
 	item.IsEdited = hasEdits == 1
 	item.IsStale = staleSince.Valid
 	if labelsStr.Valid {
-		item.Labels = splitSocialLabels(labelsStr.String)
+		item.Labels = text.SplitCSV(labelsStr.String)
 	}
 	item.FollowsWorkspace = followsWorkspace == 1
 	item.HasProposedEdits = hasProposed == 1

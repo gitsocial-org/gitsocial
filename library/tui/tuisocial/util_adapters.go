@@ -412,7 +412,7 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 		Body:             body,
 		State:            pm.State(item.State),
 		Assignees:        text.SplitCSV(item.Assignees),
-		Labels:           parseSearchLabels(item.Labels),
+		Labels:           pm.ParseLabels(item.Labels),
 		Comments:         item.Comments,
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
@@ -530,27 +530,6 @@ func searchItemToPost(item search.Item) social.Post {
 		post.HeaderState = item.State
 	}
 	return post
-}
-
-// parseSearchLabels parses comma-separated scoped labels into pm.Label structs.
-func parseSearchLabels(labelsStr string) []pm.Label {
-	if labelsStr == "" {
-		return nil
-	}
-	parts := strings.Split(labelsStr, ",")
-	var labels []pm.Label
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p == "" {
-			continue
-		}
-		if idx := strings.Index(p, "/"); idx > 0 {
-			labels = append(labels, pm.Label{Scope: p[:idx], Value: p[idx+1:]})
-		} else {
-			labels = append(labels, pm.Label{Value: p})
-		}
-	}
-	return labels
 }
 
 // makeGetNotificationsFunc creates a GetNotificationsFunc that wraps core notifications.GetAll.

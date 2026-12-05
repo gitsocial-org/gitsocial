@@ -27,22 +27,6 @@ func joinSocialLabels(labels []string) string {
 	return strings.Join(cleaned, ",")
 }
 
-// splitSocialLabels parses a comma-separated label string into a clean slice.
-func splitSocialLabels(s string) []string {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 type PostType string
 
 const (
