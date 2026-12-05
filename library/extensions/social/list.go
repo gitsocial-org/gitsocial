@@ -94,7 +94,7 @@ func DeleteList(ws gitmsg.Workspace, listID string) Result[struct{}] {
 	return success(struct{}{})
 }
 
-// AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it stored a member and removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it.
+// AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it.
 func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allBranches bool) (Result[string], bool) {
 	data, _ := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if data == nil {
@@ -111,12 +111,17 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 	}
 	repoRef := string(address) + "#branch:" + branch
 
+	// A clean member after an old one that the loop removed is the answer of a success.
+	rewritten := false
 	for _, repo := range data.Repositories {
 		if protocol.ParseRepositoryID(repo).Repository != identity {
 			continue
 		}
 		part, _, _ := strings.Cut(repo, "#branch:")
 		clean, removed := protocol.StripUserInformation(protocol.Address(part))
+		if !removed && rewritten {
+			return success(repo), true
+		}
 		if !removed {
 			return failure[string]("REPOSITORY_EXISTS", "repository already in the list: use --all-branches to follow every branch"), false
 		}
@@ -124,7 +129,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 		if err := gitmsg.RemoveListMember(ws.Dir, socialExtension, listID, repo); err != nil {
 			return failureWithDetails[string]("GIT_ERROR", "update list", err), false
 		}
-		branch, stripped = protocol.ParseRepositoryID(repo).Branch, true
+		branch, stripped, rewritten = protocol.ParseRepositoryID(repo).Branch, true, true
 		repoRef = string(clean) + "#branch:" + branch
 	}
 
