@@ -100,6 +100,11 @@ func TestDiffContext(t *testing.T) {
 	t.Run("remoteHead", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
+		// The diff fetches the base from the origin, so the origin is a local bare repository.
+		origin := t.TempDir()
+		git.ExecGit(origin, []string{"init", "--bare"})
+		git.ExecGit(dir, []string{"push", origin, "main"})
+		git.ExecGit(dir, []string{"remote", "set-url", "origin", origin})
 		cacheDir := t.TempDir()
 		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "#branch:main", "https://github.com/fork/repo#branch:feature")
 		if ctx.Error == "" {
