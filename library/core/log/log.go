@@ -43,7 +43,7 @@ func init() {
 	}))
 }
 
-// Init configures the global logger with the given settings.
+// Init configures the global logger with the given settings and makes it the default of slog.
 func Init(cfg Config) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -54,6 +54,7 @@ func Init(cfg Config) {
 
 	if cfg.Mode == ModeSilent {
 		defaultLogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+		slog.SetDefault(defaultLogger)
 		return
 	}
 
@@ -68,6 +69,7 @@ func Init(cfg Config) {
 	}
 
 	defaultLogger = slog.New(handler)
+	slog.SetDefault(defaultLogger)
 }
 
 // toSlogLevel converts our Level to slog.Level.

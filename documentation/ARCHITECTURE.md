@@ -139,7 +139,7 @@ Inside `core` the packages form a stack, and each imports only what is below it:
 | `core/git` | the executor seam, the command timeout, the s3 helper alias memo |
 | `core/gitmsg` | the config memo of each directory and its count of clears |
 | `core/cache` | the database singleton and the lock of its pool, the extension schema registry |
-| `core/log` | the process logger |
+| `core/log` | the process logger, which `log.Init` also makes the default logger of `slog` |
 | `core/notifications` | the provider registry |
 | `core/identity` | the in-flight map, the DNS policy flag |
 | `core/identity/forge` | the forge registry |

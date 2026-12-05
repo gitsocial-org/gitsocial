@@ -67,7 +67,7 @@ Examples:
 				}
 			}
 
-			slog.Debug("show: no extension matched", "ref", ref)
+			slog.Debug("show: no extension matched", "ref", protocol.TextWithoutUserInformation(ref))
 			PrintError(cmd, "item not found: "+ref)
 			return exit(ExitError)
 		},

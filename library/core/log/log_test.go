@@ -127,3 +127,26 @@ func TestWith(t *testing.T) {
 	l.Warn("test")
 	l.Error("test")
 }
+
+func TestInit_setsTheDefaultOfSlog(t *testing.T) {
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	var buf bytes.Buffer
+	Init(Config{Mode: ModeText, Level: LevelDebug, Output: &buf})
+	slog.Debug("direct line", "key", "val")
+	if !strings.Contains(buf.String(), "direct line") {
+		t.Errorf("direct slog.Debug after Init(debug) wrote %q, want the line", buf.String())
+	}
+}
+
+func TestInit_silentSilencesSlog(t *testing.T) {
+	var old bytes.Buffer
+	previous := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&old, nil)))
+	Init(Config{Mode: ModeSilent})
+	slog.Warn("direct warning")
+	if old.Len() != 0 {
+		t.Errorf("direct slog.Warn after Init(silent) wrote %q to the old default, want nothing", old.String())
+	}
+}
