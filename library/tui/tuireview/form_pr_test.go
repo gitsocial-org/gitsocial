@@ -9,6 +9,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -104,5 +105,28 @@ func TestPREditForm_startsWithTheReference(t *testing.T) {
 		if firstSliceVal(form.data.Base) != wantBase || firstSliceVal(form.data.Head) != wantHead || form.editBase != wantBase || form.editHead != wantHead {
 			t.Errorf("the form starts with base %v and head %v, want %q and %q", form.data.Base, form.data.Head, wantBase, wantHead)
 		}
+	}
+}
+
+// TestPRForm_closesChoicesOfTheWorkspace loads the choices of the closes field: the open issue of the workspace, and not the open issue of another repository of the cache.
+func TestPRForm_closesChoicesOfTheWorkspace(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	workspace := formTestRepo(t, "https://forge.example/team/app.git")
+	other := formTestRepo(t, "https://forge.example/other/app.git")
+	for dir, subject := range map[string]string{workspace: "Own issue", other: "Other issue"} {
+		if res := pm.CreateIssue(gitmsg.ReadWorkspace(dir), subject, "", pm.CreateIssueOptions{}); !res.Success {
+			t.Fatalf("CreateIssue %q: %s", subject, res.Error.Message)
+		}
+	}
+	data, ok := loadPRFormData(workspace)().(prFormDataMsg)
+	if !ok {
+		t.Fatal("loadPRFormData gave no form data")
+	}
+	subjects := make([]string, 0, len(data.Issues))
+	for _, issue := range data.Issues {
+		subjects = append(subjects, issue.Subject)
+	}
+	if len(subjects) != 1 || subjects[0] != "Own issue" {
+		t.Errorf("the closes choices are %v, want only the issue of the workspace", subjects)
 	}
 }

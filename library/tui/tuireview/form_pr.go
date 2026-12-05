@@ -78,7 +78,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 			branches = b
 		}
 		var issues []pm.Issue
-		if res := pm.GetIssues("", "", []string{"open"}, "", 100); res.Success {
+		if res := pm.GetIssues(repoURL, pm.PMBranch, []string{"open"}, "", 100); res.Success {
 			issues = res.Data
 		}
 		var openPRs []review.PullRequest
