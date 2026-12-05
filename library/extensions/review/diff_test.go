@@ -91,7 +91,8 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "https://github.com/upstream/repo#branch:main", "#branch:feature")
+		upstream := filepath.Join(t.TempDir(), "absent-upstream")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, upstream+"#branch:main", "#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote base")
 		}
@@ -106,7 +107,8 @@ func TestDiffContext(t *testing.T) {
 		git.ExecGit(dir, []string{"push", origin, "main"})
 		git.ExecGit(dir, []string{"remote", "set-url", "origin", origin})
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "#branch:main", "https://github.com/fork/repo#branch:feature")
+		fork := filepath.Join(t.TempDir(), "absent-fork")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "#branch:main", fork+"#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote head")
 		}
@@ -116,7 +118,8 @@ func TestDiffContext(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
 		cacheDir := t.TempDir()
-		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, "https://github.com/upstream/repo#branch:main", "https://github.com/fork/repo#branch:feature")
+		upstream, fork := filepath.Join(t.TempDir(), "absent-upstream"), filepath.Join(t.TempDir(), "absent-fork")
+		ctx := ResolveDiffContext(gitmsg.ReadWorkspace(dir), cacheDir, upstream+"#branch:main", fork+"#branch:feature")
 		if ctx.Error == "" {
 			t.Error("Error should report unfetchable remote refs")
 		}

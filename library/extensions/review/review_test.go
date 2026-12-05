@@ -694,7 +694,7 @@ func TestMergeOperations(t *testing.T) {
 		dir := initTestRepo(t)
 		res := CreatePR(gitmsg.ReadWorkspace(dir), "Remote head PR", "", CreatePROptions{
 			Base:                 "#branch:main",
-			Head:                 "https://github.com/remote/repo#branch:feature",
+			Head:                 filepath.Join(t.TempDir(), "absent-remote") + "#branch:feature",
 			AllowUnpublishedHead: true, // remote URL intentionally unreachable
 		})
 		if !res.Success {
