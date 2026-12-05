@@ -151,20 +151,14 @@ func processSocialCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.
 	}
 }
 
-// parseSocialRefField parses an original or reply-to field of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else, for a text that RefKey reads as no commit, the value of today.
+// parseSocialRefField parses an original or reply-to field of a message of repoURL on branch: the key of resolve.RefKey with branch as the hint of a reference that has none, else none.
 func parseSocialRefField(fieldValue string, repoURL protocol.RepoID, branch string) protocol.ResolvedRef {
-	if fieldValue == "" {
+	key, ok := resolve.RefKey(fieldValue, repoURL)
+	if !ok {
 		return protocol.ResolvedRef{}
 	}
-	if key, ok := resolve.RefKey(fieldValue, repoURL); ok {
-		key.Branch = cmp.Or(key.Branch, branch)
-		return key
-	}
-	parsed := protocol.ParseRef(protocol.NormalizeRefWithContext(fieldValue, repoURL, branch))
-	if parsed.Value == "" {
-		return protocol.ResolvedRef{}
-	}
-	return protocol.ResolvedRef{RepoURL: parsed.Repository, Hash: parsed.Value, Branch: cmp.Or(parsed.Branch, branch)}
+	key.Branch = cmp.Or(key.Branch, branch)
+	return key
 }
 
 // syncListsToCache stores the lists of the refs as all the lists of the workspace in the cache, keyed by the common git directory, so a deleted list leaves the cache.

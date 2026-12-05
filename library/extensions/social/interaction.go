@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // resolveItem looks up the social item that a write names, by socialItemByRef in the cache, else by the commit of the workspace or the cached commit when the cache has no item; nil when none is found.
@@ -52,13 +53,15 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 			Type:        postType,
 			Timestamp:   protocol.EffectiveTime(header, commit.Timestamp),
 		}
+		var original string
 		if msg != nil {
 			item.HeaderExt = msg.Header.Ext
 			item.HeaderType = msg.Header.Fields["type"]
 			item.HeaderState = msg.Header.Fields["state"]
+			original = msg.Header.Fields["original"]
 		}
-		if msg != nil && msg.Header.Fields["original"] != "" {
-			normalizedRef := protocol.NormalizeRefWithContext(msg.Header.Fields["original"], ws.RepoURL, branch)
+		if _, isCommit := resolve.RefKey(original, ws.RepoURL); isCommit {
+			normalizedRef := protocol.NormalizeRefWithContext(original, ws.RepoURL, branch)
 			origParsed := protocol.ParseRef(normalizedRef)
 			if origParsed.Value != "" {
 				item.OriginalRepoURL = sql.Null[protocol.RepoID]{V: origParsed.Repository, Valid: true}
