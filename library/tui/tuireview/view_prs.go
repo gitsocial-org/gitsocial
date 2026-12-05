@@ -422,7 +422,7 @@ func (v *prsView) loadPRs() tea.Cmd {
 	states := v.stateFilter()
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		branch := gitmsg.GetExtBranch(ws.Dir, "review")
+		branch := review.ReviewBranch
 
 		res := review.GetPullRequestsWithForks(ws, branch, states, "", limit+1)
 		if !res.Success {
@@ -460,7 +460,7 @@ func (v *prsView) loadMorePRs() tea.Cmd {
 	states := v.stateFilter()
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		branch := gitmsg.GetExtBranch(ws.Dir, "review")
+		branch := review.ReviewBranch
 
 		res := review.GetPullRequestsWithForks(ws, branch, states, cursor, tuicore.PageSize+1)
 		if !res.Success {

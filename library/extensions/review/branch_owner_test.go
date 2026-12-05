@@ -19,7 +19,7 @@ import (
 // workspaceList returns the hashes of the pull requests that the workspace lists with its registered forks.
 func workspaceList(t *testing.T, workdir string) []string {
 	t.Helper()
-	res := GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), gitmsg.GetExtBranch(workdir, "review"), nil, "", 0)
+	res := GetPullRequestsWithForks(gitmsg.ReadWorkspace(workdir), ReviewBranch, nil, "", 0)
 	if !res.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", res.Error.Message)
 	}
@@ -33,7 +33,7 @@ func workspaceList(t *testing.T, workdir string) []string {
 // reviewTip returns the message of the tip of the review branch of a clone.
 func reviewTip(t *testing.T, workdir string) string {
 	t.Helper()
-	tip, err := git.ReadRef(workdir, gitmsg.GetExtBranch(workdir, "review"))
+	tip, err := git.ReadRef(workdir, ReviewBranch)
 	if err != nil {
 		t.Fatalf("read the review branch: %v", err)
 	}
@@ -265,7 +265,7 @@ func TestMergePR_refusesOtherTarget(t *testing.T) {
 		t.Fatalf("CreatePR in the workspace: %s", own.Error.Message)
 	}
 	mainBefore := fullRef(t, alice, "refs/heads/main")
-	reviewBefore := fullRef(t, alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review"))
+	reviewBefore := fullRef(t, alice, "refs/heads/"+ReviewBranch)
 	for _, id := range []string{created.Data.ID, own.Data.ID} {
 		if res := MergePR(gitmsg.ReadWorkspace(alice), id, MergeStrategyMerge); res.Success || res.Error.Code != "INVALID_TARGET" {
 			t.Errorf("MergePR %s: want INVALID_TARGET, got success=%v %+v", id, res.Success, res.Error)
@@ -274,7 +274,7 @@ func TestMergePR_refusesOtherTarget(t *testing.T) {
 	if got := fullRef(t, alice, "refs/heads/main"); got != mainBefore {
 		t.Errorf("the upstream main moved to %s", got)
 	}
-	if got := fullRef(t, alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review")); got != reviewBefore {
+	if got := fullRef(t, alice, "refs/heads/"+ReviewBranch); got != reviewBefore {
 		t.Errorf("the review branch moved to %s", got)
 	}
 }
@@ -294,7 +294,7 @@ func TestMergePR_refusesUnregisteredRepository(t *testing.T) {
 	if got := fullRef(t, alice, "refs/heads/main"); got != mainBefore {
 		t.Errorf("the upstream main moved to %s", got)
 	}
-	if _, err := git.ReadRef(alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review")); err == nil {
+	if _, err := git.ReadRef(alice, "refs/heads/"+ReviewBranch); err == nil {
 		t.Error("the refused merge wrote a commit on the review branch of the upstream")
 	}
 }
@@ -333,7 +333,7 @@ func TestClosePR_authorAndTarget(t *testing.T) {
 	if res := ClosePR(gitmsg.ReadWorkspace(alice), forFork.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" {
 		t.Errorf("ClosePR in the upstream: want INVALID_TARGET, got success=%v %+v", res.Success, res.Error)
 	}
-	if _, err := git.ReadRef(alice, "refs/heads/"+gitmsg.GetExtBranch(alice, "review")); err == nil {
+	if _, err := git.ReadRef(alice, "refs/heads/"+ReviewBranch); err == nil {
 		t.Error("the refused close wrote a commit on the review branch of the upstream")
 	}
 }

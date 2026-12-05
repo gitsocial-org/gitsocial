@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -36,7 +37,7 @@ func loadPRHistoryVersions(workdir string, params map[string]string) ([]tuicore.
 	}
 	branch := parsed.Branch
 	if branch == "" {
-		branch = gitmsg.GetExtBranch(workdir, "review")
+		branch = review.ReviewBranch
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
 	versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)

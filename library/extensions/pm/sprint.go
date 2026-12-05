@@ -24,7 +24,7 @@ type CreateSprintOptions struct {
 
 // CreateSprint creates a new sprint on the PM branch.
 func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOptions) Result[Sprint] {
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	state := opts.State
 	if state == "" {
@@ -84,7 +84,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		return result.Err[Sprint]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	sprint := PMItemToSprint(*existing)
 	state := sprint.State
@@ -176,7 +176,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

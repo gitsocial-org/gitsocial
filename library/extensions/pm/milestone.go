@@ -29,7 +29,7 @@ type CreateMilestoneOptions struct {
 // `DUPLICATE` when a non-retracted milestone with the same title exists,
 // unless opts.AllowDuplicate is set.
 func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilestoneOptions) Result[Milestone] {
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 	repoURL := ws.RepoURL
 
 	if !opts.AllowDuplicate {
@@ -101,7 +101,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		return result.Err[Milestone]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	milestone := PMItemToMilestone(*existing)
 	state := milestone.State
@@ -192,7 +192,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

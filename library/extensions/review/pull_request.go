@@ -48,7 +48,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 	if opts.Head == "" {
 		return result.Err[PullRequest]("INVALID_ARGUMENT", "field head is empty: give the source branch")
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	repoURL := ws.RepoURL
 	opts.Base = protocol.EnsureBranchRef(opts.Base)
 	opts.Head = protocol.EnsureBranchRef(opts.Head)
@@ -221,7 +221,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	// A change to a registered fork's pull request lands on the workspace copy, adopting it first (GITMSG.md 1.5).
 	if existing.RepoURL != repoURL {
 		if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
@@ -409,7 +409,7 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 	if copied := adoptedPRCopy(ws, rowKeyOf(*existing).CommitKey); copied != nil {
 		return copied.Hash, nil
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	copyOpts := CreatePROptions{
 		Base: protocol.LocalizeRef(qualifiedBranchRef(pr.Base, existing.RepoURL), ws.RepoURL),
 		// The copy outlives the fork, so its head names the fork by URL.
@@ -857,7 +857,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their pull request")
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

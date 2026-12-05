@@ -104,7 +104,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.cacheDir = state.CacheDir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		branch := gitmsg.GetExtBranch(workdir, "review")
+		branch := review.ReviewBranch
 		// Start GetUnpushedCommits in parallel with GetPR (only needs branch).
 		// Result arrives on a channel so the wait below can time out: the
 		// marker is cosmetic and must not stall the detail load behind a

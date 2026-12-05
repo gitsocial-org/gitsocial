@@ -101,7 +101,7 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 			return issueDetailLoadedMsg{Err: fmt.Errorf("issue not found: %s", issueID)}
 		}
 		issue := result.Data
-		branch := gitmsg.GetExtBranch(workdir, "pm")
+		branch := pm.PMBranch
 		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
 		ref := protocol.ParseRef(issue.ID)
 		if _, ok := unpushed[ref.Value]; ok {

@@ -130,7 +130,7 @@ func issueHeader(t *testing.T, workdir, issueRef string) string {
 // branch, which is where an edit lands.
 func branchTipHeader(t *testing.T, workdir string) string {
 	t.Helper()
-	out, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", gitmsg.GetExtBranch(workdir, "pm")})
+	out, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", PMBranch})
 	if err != nil {
 		t.Fatalf("read branch tip: %v", err)
 	}
@@ -370,7 +370,7 @@ func TestUpdateIssue_cycleWithAGivenRoot(t *testing.T) {
 	if !child.Success {
 		t.Fatalf("CreateIssue child: %s", child.Error.Message)
 	}
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	parentOnly := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Parent: &child.Data.ID})
 	if parentOnly.Success {
@@ -396,7 +396,7 @@ func TestUpdateIssue_cycleWithARootAlone(t *testing.T) {
 	if !child.Success {
 		t.Fatalf("CreateIssue child: %s", child.Error.Message)
 	}
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	for _, root := range []string{child.Data.ID, top.Data.ID} {
 		if r := UpdateIssue(gitmsg.ReadWorkspace(workdir), top.Data.ID, UpdateIssueOptions{Root: &root}); r.Success || r.Error.Code != "INVALID_PARENT" {

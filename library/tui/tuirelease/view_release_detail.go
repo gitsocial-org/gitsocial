@@ -86,7 +86,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 			return releaseDetailLoadedMsg{}
 		}
 		rel := res.Data
-		branch := gitmsg.GetExtBranch(workdir, "release")
+		branch := release.ReleaseBranch
 		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
 		ref := protocol.ParseRef(rel.ID)
 		if _, ok := unpushed[ref.Value]; ok {

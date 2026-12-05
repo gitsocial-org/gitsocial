@@ -20,7 +20,7 @@ import (
 func writeRawPR(t *testing.T, dir, subject string, opts CreatePROptions) string {
 	t.Helper()
 	ws := gitmsg.ReadWorkspace(dir)
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	hash, err := git.CreateCommitOnBranch(dir, branch, testutil.Must(buildPRContentWithState(subject, "", opts, "", PRStateOpen, nil)))
 	if err != nil {
 		t.Fatalf("write the pull request: %v", err)
@@ -459,7 +459,7 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 	if !fb.Success {
 		t.Fatalf("CreateFeedback() failed: %s", fb.Error.Message)
 	}
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	tip, _ := git.ReadRef(dir, branch)
 	title := "Not a pull request"
 	writers := []struct {
@@ -518,7 +518,7 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 func TestCreatePR_needsBaseAndHead(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	tip, _ := git.ReadRef(dir, branch)
 	for _, tc := range []struct {
 		base, head, field string
@@ -560,8 +560,8 @@ func TestPRWriters_refuseReferenceOfAnotherType(t *testing.T) {
 		t.Fatalf("create: %+v %+v %+v", pr.Error, milestone.Error, issue.Error)
 	}
 	tips := func() string {
-		review, _ := git.ReadRef(dir, gitmsg.GetExtBranch(dir, "review"))
-		pmTip, _ := git.ReadRef(dir, gitmsg.GetExtBranch(dir, "pm"))
+		review, _ := git.ReadRef(dir, ReviewBranch)
+		pmTip, _ := git.ReadRef(dir, pm.PMBranch)
 		return review + pmTip
 	}
 	before := tips()
@@ -602,7 +602,7 @@ func TestUpdatePR_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 		t.Fatalf("create: %+v %+v", milestone.Error, issue.Error)
 	}
 	closes, dependsOn := protocol.LocalizeRef(milestone.Data.ID, ws.RepoURL), protocol.LocalizeRef(issue.Data.ID, ws.RepoURL)
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	content := testutil.Must(buildPRContentWithState("Older data", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature", Closes: []string{closes}, DependsOn: []string{dependsOn}}, "", PRStateOpen, nil))
 	hash, err := git.CreateCommitOnBranch(dir, branch, content)
 	if err != nil {
@@ -656,7 +656,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 			return UpdateFeedback(gitmsg.ReadWorkspace(dir), fb.Data.ID, UpdateFeedbackOptions{ReviewState: &state}).Error
 		},
 	}
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	tip, _ := git.ReadRef(dir, branch)
 	for name, write := range writers {
 		err := write()

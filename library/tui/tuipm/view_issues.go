@@ -75,7 +75,7 @@ func (v *issuesView) Activate(state *tuicore.State) tea.Cmd {
 		v.isRemote = true
 	} else {
 		v.repoURL = ""
-		v.branch = gitmsg.GetExtBranch(v.workdir, "pm")
+		v.branch = pm.PMBranch
 		v.isRemote = false
 	}
 	v.cardList.SetCardOptions(tuicore.CardOptions{

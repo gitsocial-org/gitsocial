@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -23,7 +24,7 @@ func loadPMHistoryVersionsKey(paramKey string) tuicore.LoadDiffVersionsFunc {
 		}
 		branch := parsed.Branch
 		if branch == "" {
-			branch = gitmsg.GetExtBranch(workdir, "pm")
+			branch = pm.PMBranch
 		}
 		ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
 		versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)

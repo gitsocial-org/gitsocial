@@ -367,7 +367,7 @@ func (v *releasesView) loadReleases() tea.Cmd {
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		repoURL := ws.RepoURL
-		branch := gitmsg.GetExtBranch(workdir, "release")
+		branch := release.ReleaseBranch
 
 		res := release.GetReleases(repoURL, branch, "", limit+1)
 		if !res.Success {
@@ -387,7 +387,7 @@ func (v *releasesView) loadMoreReleases() tea.Cmd {
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		repoURL := ws.RepoURL
-		branch := gitmsg.GetExtBranch(workdir, "release")
+		branch := release.ReleaseBranch
 
 		res := release.GetReleases(repoURL, branch, cursor, tuicore.PageSize+1)
 		if !res.Success {

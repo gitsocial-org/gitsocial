@@ -88,7 +88,7 @@ func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 		if !result.Success {
 			return milestoneDetailLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		branch := gitmsg.GetExtBranch(workdir, "pm")
+		branch := pm.PMBranch
 		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
 		ref := protocol.ParseRef(result.Data.ID)
 		if _, ok := unpushed[ref.Value]; ok {

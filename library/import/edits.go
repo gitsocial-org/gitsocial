@@ -306,7 +306,7 @@ func editReview(opts Options, plan *ReviewPlan, mapping *MappingFile, created ma
 		return stats
 	}
 	platform := mapping.Source
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
+	branch := review.ReviewBranch
 	stackParents := map[string]string{}
 	for _, edge := range detectStackEdges(plan.PRs) {
 		stackParents[edge.ChildExternalID] = edge.ParentExternalID

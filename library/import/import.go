@@ -366,7 +366,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	}
 	stats := Stats{}
 	platform := mapping.Source
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "pm")
+	branch := pm.PMBranch
 	var milestones []ImportMilestone
 	var msMessages []string
 	var msTimes []time.Time
@@ -535,7 +535,7 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		}
 		return stats
 	}
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "release")
+	branch := releasepkg.ReleaseBranch
 	var releases []ImportRelease
 	var messages []string
 	var times []time.Time
@@ -613,7 +613,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 		stats.Skipped += cs.Skipped
 		return stats, ws
 	}
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "review")
+	branch := review.ReviewBranch
 	var prs []ImportPR
 	var prMessages []string
 	var prTimes []time.Time

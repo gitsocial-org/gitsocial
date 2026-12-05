@@ -36,7 +36,7 @@ type CreateIssueOptions struct {
 
 // CreateIssue creates a new issue on the PM branch.
 func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOptions) Result[Issue] {
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	repoURL := ws.RepoURL
 	if err := resolveIssueRefs(ws, &opts); err != nil {
@@ -167,7 +167,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		}
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	issue := PMItemToIssue(*existing)
 	createOpts := CreateIssueOptions{
@@ -368,7 +368,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "pm")
+	branch := PMBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

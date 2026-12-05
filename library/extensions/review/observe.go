@@ -29,7 +29,7 @@ func refreshOpenPRBranches(ws gitmsg.Workspace) error {
 	if ws.RepoURL == "" {
 		return nil
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	res := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !res.Success {
 		return errors.New(res.Error.Message)
@@ -277,7 +277,7 @@ func UnpushedHeadBranches(ws gitmsg.Workspace, remote string) (map[string]int, e
 	if wsURL == "" {
 		return nil, nil
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	res := GetPullRequests(wsURL, branch, []string{"open"}, "", 0)
 	if !res.Success {
 		return nil, errors.New(res.Error.Message)

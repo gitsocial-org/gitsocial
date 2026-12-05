@@ -673,7 +673,7 @@ func TestMergeOperations(t *testing.T) {
 		}
 		// The writer refuses a closes of a sprint, so the message is written as an older writer did.
 		ws := gitmsg.ReadWorkspace(dir)
-		branch := gitmsg.GetExtBranch(dir, "review")
+		branch := ReviewBranch
 		content := testutil.Must(buildPRContentWithState("Closes a sprint", "", CreatePROptions{Base: "#branch:main", Head: "#branch:feature3", Closes: []string{protocol.LocalizeRef(sprint.Data.ID, ws.RepoURL)}}, "", PRStateOpen, nil))
 		hash, err := git.CreateCommitOnBranch(dir, branch, content)
 		if err != nil {

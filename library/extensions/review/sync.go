@@ -16,7 +16,7 @@ import (
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits from the review branch.
 func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, _ string) {
-	processWorkspaceBatch(commits, repoURL, gitmsg.GetExtBranch(ws.Dir, "review"))
+	processWorkspaceBatch(commits, repoURL, ReviewBranch)
 }
 
 // processWorkspaceBatch processes pre-fetched commits into review items.

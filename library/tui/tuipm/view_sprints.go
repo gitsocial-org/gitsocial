@@ -75,7 +75,7 @@ func (v *sprintsView) Activate(state *tuicore.State) tea.Cmd {
 		v.isRemote = true
 	} else {
 		v.repoURL = "" // the repository of the workspace, read by each load
-		v.branch = gitmsg.GetExtBranch(v.workdir, "pm")
+		v.branch = pm.PMBranch
 		v.isRemote = false
 	}
 	v.cardList.SetCardOptions(tuicore.CardOptions{

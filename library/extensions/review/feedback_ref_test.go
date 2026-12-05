@@ -29,7 +29,7 @@ func TestCreateFeedback_pullRequestOfAUserRef(t *testing.T) {
 	if summary := GetReviewSummary(gitmsg.ReadWorkspace(dir), key, nil); summary.Approved != 1 {
 		t.Errorf("summary after an approval by a prefix = %+v, want one approval", summary)
 	}
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	tip, _ := git.ReadRef(dir, branch)
 	for _, ref := range []string{"abcdefabcdef", protocol.RefHash(issue.Data.ID), protocol.RefHash(approved.Data.ID)} {
 		if r := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: ref, ReviewState: ReviewStateApproved}); r.Success || r.Error.Code != "NOT_FOUND" {
@@ -52,7 +52,7 @@ func TestCreateFeedback_quotesTheSubjectOfThePullRequest(t *testing.T) {
 	if r := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved}); !r.Success {
 		t.Fatalf("CreateFeedback: %s", r.Error.Message)
 	}
-	tip, _ := git.ReadRef(dir, gitmsg.GetExtBranch(dir, "review"))
+	tip, _ := git.ReadRef(dir, ReviewBranch)
 	commit, err := git.GetCommit(dir, tip)
 	if err != nil {
 		t.Fatalf("read the feedback: %v", err)

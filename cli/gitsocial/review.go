@@ -297,7 +297,7 @@ func newReviewPRListCmd() *cobra.Command {
 			}
 			var result review.Result[[]review.PullRequest]
 			if repoURL == "" {
-				workspaceBranch := gitmsg.GetExtBranch(cfg.WorkDir, "review")
+				workspaceBranch := review.ReviewBranch
 				result = review.GetPullRequestsWithForks(ws, workspaceBranch, states, "", limit)
 			} else {
 				result = review.GetPullRequests(protocol.NormalizeURL(repoURL), branch, states, "", limit)

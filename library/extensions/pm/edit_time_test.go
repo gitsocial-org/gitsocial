@@ -16,7 +16,7 @@ import (
 // TestPMEdits_lastWriteIsLatest writes an issue edit and its retraction, and two edits of a milestone and of a sprint, with no wait in the test, 3 times: the last write is the latest version, and each version has a later second than the one before it and none is after the clock.
 func TestPMEdits_lastWriteIsLatest(t *testing.T) {
 	workdir := initWorkspace(t)
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	first, second := "First edit", "Second edit"
 	start, end := time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)
 	tip := func() int64 { return testutil.TipAuthorTime(t, workdir, branch) }
@@ -100,7 +100,7 @@ func TestPMEdits_waitIsBounded(t *testing.T) {
 	if took < 1900*time.Millisecond || took > 3500*time.Millisecond {
 		t.Errorf("the edit took %v, want about two seconds", took)
 	}
-	tip, _ := git.ReadRef(workdir, gitmsg.GetExtBranch(workdir, "pm"))
+	tip, _ := git.ReadRef(workdir, PMBranch)
 	commit, err := git.GetCommit(workdir, tip)
 	if err != nil {
 		t.Fatalf("read the edit: %v", err)

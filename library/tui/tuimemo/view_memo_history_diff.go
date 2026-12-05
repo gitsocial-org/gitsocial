@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -31,7 +32,7 @@ func loadMemoHistoryVersions(workdir string, params map[string]string) ([]tuicor
 	}
 	branch := parsed.Branch
 	if branch == "" {
-		branch = gitmsg.GetExtBranch(workdir, "memo")
+		branch = memo.MemoBranch
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
 	versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)

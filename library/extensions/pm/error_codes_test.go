@@ -125,7 +125,7 @@ func TestPMWriters_refuseAnotherType(t *testing.T) {
 		"CancelSprint":   func(ref string) string { r := CancelSprint(ws, ref); return codeOf(r.Success, r.Error) },
 		"RetractSprint":  func(ref string) string { r := RetractSprint(ws, ref); return codeOf(r.Success, r.Error) },
 	}
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	for _, group := range []struct {
 		writers map[string]func(string) string
@@ -158,7 +158,7 @@ func TestPMWriters_refuseReferenceOfAnotherType(t *testing.T) {
 	if !issue.Success || !milestone.Success || !sprint.Success {
 		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
 	}
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	for _, id := range []string{issue.Data.ID, milestone.Data.ID, sprint.Data.ID} {
 		for _, ref := range []string{id, protocol.RefHash(id)} {
@@ -227,7 +227,7 @@ func TestUpdateIssue_carriesAStoredReferenceOfAnotherType(t *testing.T) {
 		t.Fatalf("create: %+v %+v", other.Error, blocked.Error)
 	}
 	oh, bh := protocol.RefHash(other.Data.ID), protocol.RefHash(blocked.Data.ID)
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	stored := "#commit:" + oh + "@gitmsg/pm"
 	hash, err := git.CreateCommitOnBranch(workdir, branch, "Older data\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; milestone=\""+stored+"\"; blocks=\"#commit:"+bh+"@gitmsg/pm\"; v=\"0.1.0\"")
 	if err != nil {
@@ -290,7 +290,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 			return UpdateSprint(ws, sprint.Data.ID, UpdateSprintOptions{Labels: &names}).Error
 		},
 	}
-	branch := gitmsg.GetExtBranch(workdir, "pm")
+	branch := PMBranch
 	tip, _ := git.ReadRef(workdir, branch)
 	for name, write := range writers {
 		err := write()

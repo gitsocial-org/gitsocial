@@ -15,7 +15,7 @@ import (
 func TestReviewEdits_lastWriteIsLatest(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
-	branch := gitmsg.GetExtBranch(dir, "review")
+	branch := ReviewBranch
 	tip := func() int64 { return testutil.TipAuthorTime(t, dir, branch) }
 	first, second := "First edit", "Second edit"
 	approved := ReviewStateApproved

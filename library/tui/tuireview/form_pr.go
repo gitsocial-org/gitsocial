@@ -82,7 +82,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 			issues = res.Data
 		}
 		var openPRs []review.PullRequest
-		branch := gitmsg.GetExtBranch(workdir, "review")
+		branch := review.ReviewBranch
 		if res := review.GetPullRequests(repoURL, branch, []string{"open"}, "", 100); res.Success {
 			openPRs = res.Data
 		}

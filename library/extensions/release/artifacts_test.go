@@ -165,7 +165,7 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 		_, _ = w.Write([]byte(spdxSBOM))
 	}))
 	defer srv.Close()
-	branch := gitmsg.GetExtBranch(workdir, "release")
+	branch := ReleaseBranch
 	message := "Old release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"" + srv.URL + "/dl\"; artifacts=\"../x\"; sbom=\"../s.spdx.json\"; tag=\"v3.0.0\"; version=\"3.0.0\"; v=\"0.1.0\""
 	hash, err := git.CreateCommitOnBranch(workdir, branch, message)
 	if err != nil {

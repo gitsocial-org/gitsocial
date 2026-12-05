@@ -24,7 +24,7 @@ func forkWithIssue(t *testing.T, workdir string) Issue {
 // headerOfLatest returns the GitMsg header of the workspace PM branch tip.
 func headerOfLatest(t *testing.T, workdir string) *protocol.Message {
 	t.Helper()
-	body, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", gitmsg.GetExtBranch(workdir, "pm")})
+	body, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", PMBranch})
 	if err != nil {
 		t.Fatalf("git log: %v", err)
 	}

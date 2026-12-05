@@ -12,7 +12,7 @@ import (
 func TestReleaseEdits_lastWriteIsLatest(t *testing.T) {
 	setupTestDB(t)
 	workdir := initTestRepo(t)
-	branch := gitmsg.GetExtBranch(workdir, "release")
+	branch := ReleaseBranch
 	first, second := "First edit", "Second edit"
 	for run := range 3 {
 		created := CreateRelease(gitmsg.ReadWorkspace(workdir), "A release", "", CreateReleaseOptions{Tag: "t", AllowDuplicate: true})

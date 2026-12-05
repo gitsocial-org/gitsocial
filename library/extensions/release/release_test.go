@@ -714,7 +714,7 @@ func TestGetReleaseConfig_empty(t *testing.T) {
 // releaseTip returns the commit at the tip of the release branch, "" when the branch has none.
 func releaseTip(t *testing.T, dir string) string {
 	t.Helper()
-	tip, _ := git.ReadRef(dir, "refs/heads/"+gitmsg.GetExtBranch(dir, "release"))
+	tip, _ := git.ReadRef(dir, "refs/heads/"+ReleaseBranch)
 	return tip
 }
 
@@ -962,11 +962,11 @@ func TestEditRelease_artifactNames(t *testing.T) {
 		}
 	}
 	old := "Release\n\nGitMsg: ext=\"release\"; type=\"release\"; artifact-url=\"javascript:x\"; artifacts=\"../x\"; checksums=\"../S\"; sbom=\"a/b\"; tag=\"v2.0.0\"; v=\"0.1.0\""
-	hash, err := git.CreateCommitOnBranch(dir, gitmsg.GetExtBranch(dir, "release"), old)
+	hash, err := git.CreateCommitOnBranch(dir, ReleaseBranch, old)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: gitmsg.GetExtBranch(dir, "release")}); err != nil {
+	if err := cacheReleaseFromCommit(ws, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: ReleaseBranch}); err != nil {
 		t.Fatal(err)
 	}
 	subject, same, sameURL := "Edited", []string{"../x"}, "javascript:x"

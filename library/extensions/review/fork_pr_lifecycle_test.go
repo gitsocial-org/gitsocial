@@ -60,7 +60,7 @@ func TestForkPR_baseByAnotherSpelling(t *testing.T) {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 
-	branch := gitmsg.GetExtBranch(alice, "review")
+	branch := ReviewBranch
 	listed := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, nil, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", listed.Error.Message)
@@ -101,7 +101,7 @@ func TestForkPRClose_adoptsAndCollapses(t *testing.T) {
 		t.Fatalf("PR should live on the fork: got %q want %q", created.Data.Repository, forkURL)
 	}
 
-	branch := gitmsg.GetExtBranch(alice, "review")
+	branch := ReviewBranch
 
 	// Before close: Alice sees one open fork PR.
 	before := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, nil, "", 0)
@@ -285,7 +285,7 @@ func TestCountPullRequests_matchesList(t *testing.T) {
 		}
 	}
 
-	branch := gitmsg.GetExtBranch(alice, "review")
+	branch := ReviewBranch
 	listed := GetPullRequests(protocol.RepoID(upstreamURL), branch, []string{"open"}, "", 0)
 	if !listed.Success {
 		t.Fatalf("GetPullRequests: %s", listed.Error.Message)
@@ -411,7 +411,7 @@ func TestForkPRClose_openFilterCollapsesAdopted(t *testing.T) {
 	if res := ClosePR(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
 		t.Fatalf("ClosePR: %s", res.Error.Message)
 	}
-	branch := gitmsg.GetExtBranch(alice, "review")
+	branch := ReviewBranch
 	open := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(upstreamURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, branch, []string{"open"}, "", 0)
 	if !open.Success {
 		t.Fatalf("GetPullRequestsWithForks: %s", open.Error.Message)

@@ -79,7 +79,7 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 			return result.ErrFrom[Release](derr)
 		}
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "release")
+	branch := ReleaseBranch
 	content, err := buildReleaseContent(subject, body, opts, "", nil)
 	if err != nil {
 		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
@@ -109,7 +109,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		return result.ErrFrom[Release](ferr)
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "release")
+	branch := ReleaseBranch
 
 	rel := ReleaseItemToRelease(*existing)
 	createOpts := CreateReleaseOptions{
@@ -215,7 +215,7 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 		return result.ErrFrom[bool](ferr)
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "release")
+	branch := ReleaseBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

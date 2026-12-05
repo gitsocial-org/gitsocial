@@ -34,7 +34,7 @@ func registeredForkPR(t *testing.T, register bool) (string, PullRequest) {
 // adoptionCount counts the copies on the upstream's review branch that adopt a pull request.
 func adoptionCount(t *testing.T, workdir string) int {
 	t.Helper()
-	out, err := git.ExecGit(workdir, []string{"log", gitmsg.GetExtBranch(workdir, "review"), "--format=%B"})
+	out, err := git.ExecGit(workdir, []string{"log", ReviewBranch, "--format=%B"})
 	if err != nil {
 		t.Fatalf("git log: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
 	bws := gitmsg.ReadWorkspace(bob)
-	branch := gitmsg.GetExtBranch(bob, "review")
+	branch := ReviewBranch
 	hash, err := git.CreateCommitOnBranch(bob, branch, "Fix\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\""+upstreamURL+"#branch:main\"; head=\"feature\"; labels=\"kind/a\rb\"; v=\"0.1.0\"")
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, hash[:12], bws.RepoURL, branch)
 	ws := gitmsg.ReadWorkspace(alice)
-	tip, _ := git.ReadRef(alice, gitmsg.GetExtBranch(alice, "review"))
+	tip, _ := git.ReadRef(alice, ReviewBranch)
 	labels := []string{"kind/x"}
 	for name, res := range map[string]Result[PullRequest]{
 		"AdoptPR":  AdoptPR(ws, ref),
@@ -130,7 +130,7 @@ func TestAdoptPR_storedValueWithALineBreak(t *testing.T) {
 			t.Errorf("%s = %+v, want INVALID_ARGUMENT that names the field", name, res.Error)
 		}
 	}
-	if after, _ := git.ReadRef(alice, gitmsg.GetExtBranch(alice, "review")); after != tip {
+	if after, _ := git.ReadRef(alice, ReviewBranch); after != tip {
 		t.Errorf("a refused writer moved the review branch from %q to %q", tip, after)
 	}
 }

@@ -14,7 +14,7 @@ func getBranchStateNotifications(ws gitmsg.Workspace) []notifications.Notificati
 	if workspaceURL == "" {
 		return nil
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	prRes := GetPullRequestsWithForks(ws, branch, []string{"open"}, "", 0)
 	if !prRes.Success {
 		return nil

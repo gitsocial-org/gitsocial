@@ -74,7 +74,7 @@ func (v *boardView) loadBoard() tea.Cmd {
 		if !result.Success {
 			return boardLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		branch := gitmsg.GetExtBranch(workdir, "pm")
+		branch := pm.PMBranch
 		unpushed, _ := git.GetUnpushedCommits(workdir, branch)
 		for ci := range result.Data.Columns {
 			for ii := range result.Data.Columns[ci].Issues {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -32,7 +33,7 @@ func loadReleaseHistoryVersions(workdir string, params map[string]string) ([]tui
 	}
 	branch := parsed.Branch
 	if branch == "" {
-		branch = gitmsg.GetExtBranch(workdir, "release")
+		branch = release.ReleaseBranch
 	}
 	ref := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
 	versions, err := gitmsg.GetHistory(ref, gitmsg.ReadWorkspace(workdir).RepoURL)

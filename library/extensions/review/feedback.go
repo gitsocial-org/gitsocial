@@ -28,7 +28,7 @@ type CreateFeedbackOptions struct {
 
 // CreateFeedback creates a new feedback item on the review branch.
 func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOptions) Result[Feedback] {
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	// Validate: must have code-location fields OR review-state
 	hasLocation := opts.File != "" || opts.Commit != "" || opts.OldLine > 0 || opts.NewLine > 0
 	hasState := opts.ReviewState != ""
@@ -97,7 +97,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 		return result.Err[Feedback]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 
 	rv := reviewItemToFeedback(*existing)
 	// The stored reference keeps its hint; the text is written with no second parse.
@@ -158,7 +158,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),

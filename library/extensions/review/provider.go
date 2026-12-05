@@ -451,7 +451,7 @@ func getDraftReadyNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notific
 	if len(forkURLs) == 0 {
 		return nil, nil
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "review")
+	branch := ReviewBranch
 	prRes := GetPullRequestsWithForks(ws, branch, nil, "", 0)
 	if !prRes.Success {
 		return nil, errors.New(prRes.Error.Message)
