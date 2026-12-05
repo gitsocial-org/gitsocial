@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -234,7 +235,7 @@ func commitSocialMessage(ws gitmsg.Workspace, branch, message string, at time.Ti
 	return hash, author, authorTime, isUnpushed, nil
 }
 
-// recordSocialCommit caches a written commit and its social item.
+// recordSocialCommit caches a written commit, its mentions and its social item.
 func recordSocialCommit(item SocialItem, message string, author resolve.Author, timestamp time.Time) {
 	if err := cache.InsertCommits([]cache.Commit{{
 		Hash:        item.Hash,
@@ -247,6 +248,7 @@ func recordSocialCommit(item SocialItem, message string, author resolve.Author, 
 	}}); err != nil {
 		log.Warn("insert commit failed", "hash", item.Hash, "error", err)
 	}
+	notifications.MentionProcessor()(git.Commit{Hash: item.Hash, Message: message}, protocol.ParseMessage(message), item.RepoURL, item.Branch)
 	if err := InsertSocialItem(item); err != nil {
 		log.Warn("insert social item failed", "hash", item.Hash, "error", err)
 	}

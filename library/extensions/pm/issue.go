@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -464,7 +465,7 @@ func buildIssueContentWithEdits(subject, body string, opts CreateIssueOptions, e
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheIssueFromCommit caches one issue commit as a core commit and a PM item.
+// cacheIssueFromCommit caches one issue commit as a core commit, its mentions and a PM item.
 func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
@@ -486,6 +487,7 @@ func cacheIssueFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
+	notifications.MentionProcessor()(*commit, msg, repoURL, branch)
 	if msg == nil || msg.Header.Ext != "pm" {
 		return nil // Not a PM item, skip caching
 	}

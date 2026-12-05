@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -1048,7 +1049,7 @@ func buildRetractContent(editsRef string) (string, error) {
 	return protocol.FormatMessage("", header, nil)
 }
 
-// cacheReviewFromCommit inserts the review item a freshly written commit carries.
+// cacheReviewFromCommit inserts a freshly written commit, its mentions and the review item it carries.
 func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
@@ -1072,6 +1073,7 @@ func cacheReviewFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
+	notifications.MentionProcessor()(*commit, msg, repoURL, branch)
 	if msg == nil || msg.Header.Ext != "review" {
 		return nil
 	}

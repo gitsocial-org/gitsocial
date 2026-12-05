@@ -292,3 +292,6 @@ One commit gives one notification. A commit that is in the workspace and in a fo
 | A condition has no state, hides no event and no other condition, and "read all" leaves it | `TestCondition_noState` |
 | A follow is marked read and unread alone | `TestFollow_markByKey`, `TestNotificationKey_roundTrip` |
 | A state change needs an edit whose action changes the state | `TestIssueStateChange_actionOnly`, `TestPRStateChange_actionOnly` |
+| A post, a comment, an issue, a milestone, a sprint, a pull request, a feedback and a release that you write store their mentions at the write, with no sync | `TestLocalWrite_storesTheMentions` |
+
+Known limit: a memo that you write stores no mention until the cache is built again.

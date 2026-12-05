@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -243,7 +244,7 @@ func buildSprintContent(title, body string, state SprintState, start, end time.T
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheSprintFromCommit caches one sprint commit as a core commit and a PM item.
+// cacheSprintFromCommit caches one sprint commit as a core commit, its mentions and a PM item.
 func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
@@ -264,6 +265,7 @@ func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
+	notifications.MentionProcessor()(*commit, msg, repoURL, branch)
 	if msg == nil || msg.Header.Ext != "pm" {
 		return nil
 	}

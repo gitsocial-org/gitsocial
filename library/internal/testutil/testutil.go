@@ -9,6 +9,7 @@
 package testutil
 
 import (
+	"database/sql"
 	"io"
 	"net/http"
 	"net/http/cgi"
@@ -191,4 +192,37 @@ func Must[T any](value T, err error) T {
 		panic(err)
 	}
 	return value
+}
+
+// commitOfRef returns the repository and the hash of a full commit reference.
+func commitOfRef(ref string) (string, string) {
+	repo, rest, _ := strings.Cut(ref, "#commit:")
+	hash, _, _ := strings.Cut(rest, "@")
+	return repo, hash
+}
+
+// MentionEmails returns the emails that core_mentions holds for the commit of a full reference, sorted.
+func MentionEmails(t *testing.T, ref string) []string {
+	t.Helper()
+	repo, hash := commitOfRef(ref)
+	emails, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query(`SELECT email FROM core_mentions WHERE repo_url = ? AND hash = ? ORDER BY email`, repo, hash)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var email string
+			if err := rows.Scan(&email); err != nil {
+				return nil, err
+			}
+			out = append(out, email)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("read core_mentions: %v", err)
+	}
+	return emails
 }

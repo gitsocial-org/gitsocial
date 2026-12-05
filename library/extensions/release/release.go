@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -430,7 +431,7 @@ func buildReleaseContent(subject, body string, opts CreateReleaseOptions, editsR
 	return protocol.FormatMessage(content, header, refs)
 }
 
-// cacheReleaseFromCommit caches one release commit as a core commit and a release item.
+// cacheReleaseFromCommit caches one release commit as a core commit, its mentions and a release item.
 func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(ws.Dir, hash)
@@ -451,6 +452,7 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
+	notifications.MentionProcessor()(*commit, msg, repoURL, branch)
 	if !isReleaseMessage(msg) {
 		return nil
 	}
