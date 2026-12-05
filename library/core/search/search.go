@@ -166,18 +166,12 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 
 	results := scoreAndFilter(items, params, parsed)
 
-	if params.Sort == "date" {
-		sort.Slice(results, func(i, j int) bool {
-			return results[i].Timestamp.After(results[j].Timestamp)
-		})
-	} else {
-		sort.Slice(results, func(i, j int) bool {
-			if results[i].Score != results[j].Score {
-				return results[i].Score > results[j].Score
-			}
-			return results[i].Timestamp.After(results[j].Timestamp)
-		})
-	}
+	sort.Slice(results, func(i, j int) bool {
+		if params.Sort != "date" && results[i].Score != results[j].Score {
+			return results[i].Score > results[j].Score
+		}
+		return newerFirst(results[i].Item, results[j].Item)
+	})
 
 	// Grouped output path
 	if params.GroupBy != "" {
@@ -216,6 +210,14 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		HasMore:         hasMore,
 		ExecutionTimeMs: time.Since(startTime).Milliseconds(),
 	}, nil
+}
+
+// newerFirst orders two items as the lists of the cache and the site app do: the time descending, then the 12-character hash descending.
+func newerFirst(a, b Item) bool {
+	if !a.Timestamp.Equal(b.Timestamp) {
+		return a.Timestamp.After(b.Timestamp)
+	}
+	return a.Hash[:min(12, len(a.Hash))] > b.Hash[:min(12, len(b.Hash))]
 }
 
 // inferTypeFromFilters returns an implied type when extension-specific filters are used without --type.
@@ -270,7 +272,7 @@ func queryItems(q searchQuery) ([]Item, error) {
 		hasInteractions := tableExists(db, "social_interactions")
 		selectClause := buildSelect(tables, hasInteractions)
 		whereClause, args := buildWhere(q, db, tables)
-		query := selectClause + whereClause + " ORDER BY r.effective_timestamp DESC"
+		query := selectClause + whereClause + " ORDER BY r.effective_timestamp DESC, r.hash DESC"
 		if q.SQLLimit > 0 {
 			query += " LIMIT ?"
 			args = append(args, q.SQLLimit)

@@ -784,3 +784,40 @@ func TestSearchGroup_personByKey(t *testing.T) {
 		}
 	}
 }
+
+// TestSearch_tieByHash checks that results of one score and one time come in the order of the hash descending, for each insert order, by score, by date, after the SQL limit and in a group.
+func TestSearch_tieByHash(t *testing.T) {
+	hashes := []string{"333333333333", "999999999999", "111111111111", "777777777777", "555555555555"}
+	want := []string{"999999999999", "777777777777", "555555555555", "333333333333", "111111111111"}
+	for _, order := range [][]string{hashes, {hashes[4], hashes[3], hashes[2], hashes[1], hashes[0]}} {
+		cache.RegisterSchema("social", socialSchemaForSearchTest)
+		testutil.OpenTempCache(t, "")
+		for _, hash := range order {
+			seedCommit(t, hash, "Carol", "carol@test.com", "Same post", "social", map[string]string{"type": "post"}, 0)
+			execTestSQL(t, `INSERT INTO social_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', 'post')`, testRepoURL, hash)
+		}
+		ws := gitmsg.ReadWorkspace(t.TempDir())
+		for _, params := range []Params{{Repo: testRepoURL, Query: "same"}, {Repo: testRepoURL, Sort: "date"}, {Repo: testRepoURL, Limit: 2}, {Repo: testRepoURL, GroupBy: "type"}} {
+			result, err := Search(ws, params)
+			if err != nil {
+				t.Fatalf("Search(%+v): %v", params, err)
+			}
+			var got []string
+			for _, r := range result.Results {
+				got = append(got, r.Hash)
+			}
+			for _, g := range result.Groups {
+				for _, item := range g.Items {
+					got = append(got, item.Hash)
+				}
+			}
+			expected := want
+			if params.Limit > 0 {
+				expected = want[:params.Limit]
+			}
+			if !reflect.DeepEqual(got, expected) {
+				t.Errorf("insert order %v, Search(%+v) = %v, want %v", order, params, got, expected)
+			}
+		}
+	}
+}
