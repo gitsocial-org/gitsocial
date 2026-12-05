@@ -90,6 +90,11 @@ ok(r.groups.every((x) => x.branch), "each group carries its data branch for the 
 const flat = GS.searchItemsFaceted("dark", perExt, null).flat;
 eq(flat.map((f) => f.item.commit.short), [H("5"), H("3"), H("1")], "flat lane is recent-first across types");
 ok(flat.every((f) => f.group && f.group.ext && f.group.branch), "flat entries carry their group for the glyph and detail link");
+// three matches of one time and one relevance are in the order of the cache: the hash descending
+const T1 = "a10000000000", T2 = "a20000000000", T3 = "a30000000000";
+const tied = { pm: [mk(T1, 9, { type: "issue", state: "open" }, "tied one"), mk(T3, 9, { type: "issue", state: "open" }, "tied three")], review: [mk(T2, 9, { type: "pull-request", state: "open" }, "tied two")], social: [], release: [], memo: [] };
+eq(GS.searchItemsFaceted("tied", tied, null).flat.map((f) => f.item.commit.short), [T3, T2, T1], "the flat lane orders matches of one time and one relevance by the hash descending");
+eq(GS.searchItems("tied", tied).groups[0].items.map((i) => i.commit.short), [T3, T1], "a group orders matches of one time and one relevance by the hash descending");
 // a hash-prefix hit is pinned above newer non-hash matches in the flat lane
 const flatHash = GS.searchItemsFaceted(perExt.pm[0].commit.hash.slice(0, 8) + " dark", perExt, null).flat;
 eq(flatHash.length && flatHash[0].item.commit.short, H("1"), "hash-prefix hit pinned first in the flat lane");

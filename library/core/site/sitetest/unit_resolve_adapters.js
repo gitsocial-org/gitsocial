@@ -15,6 +15,11 @@ eq(resolve([
   commit(Q, 101, social({ type: "post" }), "Stays", "Ada", "ada@example.com"),
   commit("e10000000001", 110, social({ edits: "#commit:" + P + "@gitmsg/social", retracted: "true" }), "", "Ada", "ada@example.com"),
 ]).map((it) => it.commit.short), [Q], "resolveItems drops a retracted item");
+eq(resolve([
+  commit("a30000000001", 100, social({ type: "post" }), "Three", "Ada", "ada@example.com"),
+  commit("a10000000001", 100, social({ type: "post" }), "One", "Ada", "ada@example.com"),
+  commit("a20000000001", 100, social({ type: "post" }), "Two", "Ada", "ada@example.com"),
+]).map((it) => it.commit.short), ["a30000000001", "a20000000001", "a10000000001"], "resolveItems orders the items of one time by the hash descending, as the cache does");
 
 const I = "b10000000001", EDITS = "#commit:" + I + "@gitmsg/pm";
 const pm = (h) => Object.assign({ ext: "pm", v: "0.1.0" }, h);

@@ -1081,7 +1081,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return Object.assign(h, fields);
   }
 
-  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time; the app drops a retracted item unless withRetracted keeps it with its flag.
+  // resolveItems adapts GSR.items to the item shape of the views, newest first by display time, then by hash; the app drops a retracted item unless withRetracted keeps it with its flag.
   function resolveItems(commits, withRetracted) {
     const ordered = commits.slice().reverse();
     const entries = ordered.map((c) => resolveEntry(c, c.gitmsg));
@@ -1103,8 +1103,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       items.push({ commit: c, header: withExtV(r.fields, latest.gitmsg), content: latest.content, rawMessage: latest.rawMessage, edited: r.edited,
         editorName: shown ? authorLabel(shown.name, shown.email) : "", editedTime: r.edited ? GSR.displayTime(entries[last]) : 0, author, effectiveTime: GSR.displayTime(entries[first]), versions, retracted: r.retracted });
     }
-    items.sort((a, b) => b.effectiveTime - a.effectiveTime);
+    items.sort(newestFirst);
     return items;
+  }
+
+  // newestFirst orders two list rows as the cache does: the display time descending, then the 12-character hash of the commit of the row descending.
+  function newestFirst(a, b) {
+    return (b.effectiveTime - a.effectiveTime) || GSR.compareStrings(b.commit.hash.slice(0, 12), a.commit.hash.slice(0, 12));
   }
 
   // readRefMode reads the bucket's ref-mode marker.
@@ -3284,7 +3289,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     ]);
     out.push(...timelineFeed(lanes));
     for (const it of code.items) { it._ext = "code"; out.push(it); }
-    return out.sort((a, b) => b.effectiveTime - a.effectiveTime);
+    return out.sort(newestFirst);
   }
 
   // loadNotifyItems returns the newest items of each timeline lane by commit time, up to the timeline window, un-hydrated, with no action entry or code commit; it drops the memos of the mutable keys first, so each call reads the current bucket.
@@ -3639,7 +3644,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     merged.push(...timelineFeed(lanes.map(({ spec, r }) => ({ spec, items: r.items }))));
     if (code.more) more = true;
     for (const it of code.items) { it._ext = "code"; merged.push(it); }
-    merged = merged.sort((a, b) => b.effectiveTime - a.effectiveTime);
+    merged = merged.sort(newestFirst);
     const windowItems = merged.slice(0, need);
     const hydrated = hydrateItems(ctx, windowItems).catch(() => { /* a body that fails to read leaves its card on the index subject */ });
     return { items: windowItems, truncated: more || merged.length > need, hydrated };
@@ -4212,13 +4217,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       flat.push({ item: row.it, group: g });
     }
     // The flat lane is the default presentation: relevance rank first, then recency across all groups.
-    flat.sort((a, b) => (searchRelevance(b.item, terms, hashes) - searchRelevance(a.item, terms, hashes)) || (b.item.effectiveTime - a.item.effectiveTime));
+    flat.sort((a, b) => (searchRelevance(b.item, terms, hashes) - searchRelevance(a.item, terms, hashes)) || newestFirst(a.item, b.item));
     const groups = [];
     // Within a group, rank by relevance, then recency.
     for (const spec of SEARCH_GROUPS) {
       const g = byExt.get(spec.ext);
       if (!g) continue;
-      g.items.sort((a, b) => (searchRelevance(b, terms, hashes) - searchRelevance(a, terms, hashes)) || (b.effectiveTime - a.effectiveTime));
+      g.items.sort((a, b) => (searchRelevance(b, terms, hashes) - searchRelevance(a, terms, hashes)) || newestFirst(a, b));
       groups.push(g);
     }
     // Per-field counts over items passing terms + every OTHER active field.
@@ -4938,7 +4943,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const core = { loadNotifyItems,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, prSide, resolveItems, resolveEntry, adoptedOf,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,

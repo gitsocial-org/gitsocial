@@ -586,6 +586,17 @@ async function main() {
   await tick(60);
   eq(subjects(), ["A typeless memo", "A typed memo"], "the memos tab lists a memo with no type and no message of another type");
 
+  console.log("=== the pull requests of one time, with a fork pull request, are in the order of the cache ===");
+  commit("71", null, 1750000900, "Pull request 71", { ext: "review", type: "pull-request", state: "open", base: "#branch:main", head: "#branch:a" });
+  commit("73", "71", 1750000900, "Pull request 73", { ext: "review", type: "pull-request", state: "open", base: "#branch:main", head: "#branch:b" });
+  const forkPull = { sha: sha("72"), author: "Bob", email: "bob@example.com", ts: 1750000900, subject: "Pull request 72", repo: "https://example.com/fork/app", head: "c",
+    header: 'GitMsg: ext="review" v="0.1.0" type="pull-request" state="open" base="https://example.com/team/app#branch:main" head="#branch:c"' };
+  const pullsCtx = Object.assign({}, ctx, { walks: { forkPulls: Promise.resolve(GS.forkPullItems({ version: 1, items: [forkPull] })) }, manifest: Promise.resolve({ "refs/heads/gitmsg/review": sha("73") }) });
+  setHash("#/prs");
+  await APP.route(pullsCtx);
+  await tick(60);
+  eq(subjects(), ["Pull request 73", "Pull request 72", "Pull request 71"], "the pull requests tab orders the pull requests of one time by the hash descending, a fork pull request among them");
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }

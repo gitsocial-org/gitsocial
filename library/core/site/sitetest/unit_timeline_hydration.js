@@ -140,6 +140,22 @@ async function main() {
   eq(codeObjects(), 0, "no object is read for a code commit");
   eq(countOf(".gitsocial/site/bodies/code/manifest.json"), 1, "the absent corpus costs one manifest probe");
 
+  console.log("=== the entries of one time are in the order of the cache: the hash of the row descending ===");
+  const S1 = sha("1"), S3 = sha("3"), I4 = sha("4"), E2 = sha("2");
+  const PM_ISSUE = 'GitMsg: ext="pm" v="0.1.0" type="issue" state="open"';
+  const PM_CLOSE = 'GitMsg: ext="pm" v="0.1.0" state="closed" edits="#commit:' + I4.slice(0, 12) + '@gitmsg/pm"';
+  const lane = (ext, tip, items) => ({
+    [".gitsocial/site/items/" + ext + "/manifest.json"]: JSON.stringify({ version: 5, tip, complete: true, shards: [] }),
+    [".gitsocial/site/items/" + ext + "/head.json"]: doc(tip, items),
+  });
+  served = Object.assign({ ".gitsocial/refs.json": JSON.stringify({ "refs/heads/gitmsg/social": S3, "refs/heads/gitmsg/pm": E2 }) },
+    lane("social", S3, [meta(S1, "S1 post", 700), meta(S3, "S3 post", 700)]),
+    lane("pm", E2, [{ sha: I4, author: "Bob", email: "bob@example.com", ts: 600, header: PM_ISSUE, subject: "I4 issue" }, { sha: E2, author: "Bob", email: "bob@example.com", ts: 700, header: PM_CLOSE, subject: "I4 issue" }]));
+  const tiedWindow = await GS.loadTimelineWindow(GS.newContext(BASE), false);
+  const rows = (items) => items.map((it) => it.commit.hash.slice(0, 1) + (it._action ? ":" + it._action : ""));
+  eq(rows(tiedWindow.items), ["3", "2:closed", "1", "4"], "the timeline window orders the entries of one time by the hash of the row, an action entry by the hash of its edit");
+  eq(rows(await GS.loadTimelineItems(GS.newContext(BASE))), ["3", "2:closed", "1", "4"], "the full timeline gives the same order");
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);
 }
