@@ -63,16 +63,26 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 			log.Debug("fork repo alternate failed", "dir", forkDir, "error", err)
 		}
 	}
+	// Git locks the config file for each remote write, so the remotes are set one at a time before the parallel fetches.
+	ready := make([]protocol.RepoID, 0, len(forks))
+	for _, forkURL := range forks {
+		if err := git.EnsureRemote(forkDir, "remote-"+URLHash(forkURL), addresses[forkURL]); err != nil {
+			log.Debug("fork remote failed", "fork", forkURL, "error", err)
+			stats.Errors = append(stats.Errors, Error{Repository: forkURL, Error: fmt.Errorf("fork remote: %w", err).Error()})
+			continue
+		}
+		ready = append(ready, forkURL)
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
-	for _, forkURL := range forks {
+	for _, forkURL := range ready {
 		wg.Add(1)
 		sem <- struct{}{}
 		go func(url protocol.RepoID) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			count, fetchErr := fetchFork(forkDir, url, addresses[url], processors, heads[url])
+			count, fetchErr := fetchFork(forkDir, url, processors, heads[url])
 			mu.Lock()
 			if fetchErr != nil {
 				log.Debug("fork fetch failed", "fork", url, "error", fetchErr)
@@ -94,15 +104,11 @@ func ForkAddress(addresses map[protocol.RepoID]protocol.Address, identity protoc
 	return address, address != ""
 }
 
-// fetchFork adds a remote for a fork in the shared bare repo and fetches all
-// gitmsg data and the named code branches in one fetch. The remote name hashes
-// the identity, so it is stable across spellings; the remote URL is the address.
-func fetchFork(forkDir string, forkURL protocol.RepoID, address protocol.Address, processors []CommitProcessor, branches []string) (int, error) {
+// fetchFork fetches all gitmsg data and the named code branches of a fork in one fetch, from its remote in the shared bare repo.
+// The remote name hashes the identity, so it is stable across spellings; the caller sets the remote URL to the address.
+func fetchFork(forkDir string, forkURL protocol.RepoID, processors []CommitProcessor, branches []string) (int, error) {
 	hash := URLHash(forkURL)
 	remoteName := "remote-" + hash
-	if err := git.EnsureRemote(forkDir, remoteName, address); err != nil {
-		return 0, fmt.Errorf("fork remote: %w", err)
-	}
 	refspec := "+refs/heads/gitmsg/*:" + ForkDataRefPrefix + hash + "/gitmsg/*"
 	// Also mirror the fork's published decline markers so we can learn which of our
 	// cross-repo proposals the fork (as owner) has declined. Acceptance needs no

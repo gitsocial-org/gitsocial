@@ -557,6 +557,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | A fetch range has the UTC date of the command, of the oldest commit or of the start time, and the months of a window fetch of the TUI are those of the UTC date | `TestFetchRange_utcDate`, `TestMonthRanges_utcDate` |
 | A window fetch from the date `since` to the date `before` stores and reads each commit whose committer time is from 00:00:00 UTC of `since` to 23:59:59 UTC of `before`, in each zone and at each clock time of the machine: git gets a full UTC time for each end | `TestGetCommits_windowOfUTCDays`, `TestFetchRepository_windowKeepsTheFirstUTCDay` |
 | The walk of a followed repository reads the branches and no ref under `refs/gitmsg/`, so a commit of a state ref is no row of the cache and is not in the count of the fetch; the `timeline` scope of the social log reads the state refs (`StateRefs`) | `TestGetCommits_allLeavesOutStateRefs`, `TestFetchRepository_storesNoStateRefCommit`, `TestGetLogs_entryTypes` |
+| The first fetch of many registered forks into a new fork repository stores the rows of each fork with no error: the remotes are set one at a time, before the parallel fetches, because git locks the config file for each write | `TestFetchForks_eachForkOfOneFirstFetch` |
 
 Known limits:
 
