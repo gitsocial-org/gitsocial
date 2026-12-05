@@ -195,8 +195,9 @@ func newMemoSessionCmd() *cobra.Command {
 	cmd.AddCommand(&cobra.Command{
 		Use:   "init [id]",
 		Short: "Create or resume a session",
-		Long: `Create a session, or resume the one with this id. The resolved id is
-printed.`,
+		Long: `Create a session, or resume the one with this id. With no id, the
+session is that of MEMO_SESSION_ID, else the session of the workspace and
+the UTC day. The resolved id is printed.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := ""

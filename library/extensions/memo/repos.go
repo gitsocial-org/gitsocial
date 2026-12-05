@@ -5,8 +5,6 @@
 package memo
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // Tier identifies which storage tier a memo lives on.
@@ -133,8 +132,7 @@ func SessionWorkspaceURL(repoDir string) protocol.RepoID {
 	return protocol.RepoID(strings.TrimSpace(out.Stdout))
 }
 
-// ResolveSessionID returns the active session id using the documented priority:
-// MEMO_SESSION_ID env var > generated.
+// ResolveSessionID returns the active session id: MEMO_SESSION_ID, else the session of the workspace and the UTC day.
 func ResolveSessionID(ws gitmsg.Workspace) string {
 	if v := strings.TrimSpace(os.Getenv("MEMO_SESSION_ID")); v != "" {
 		return v
@@ -264,11 +262,7 @@ func samePath(a, b string) bool {
 	return ar == br
 }
 
-// generateSessionID returns a session id from the UTC date of the value and random bytes.
+// generateSessionID returns a session id from the UTC date of the value and a hash of the identity of the workspace.
 func generateSessionID(ws gitmsg.Workspace) string {
-	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return ws.Now.UTC().Format("20060102") + "-" + fmt.Sprintf("%08x", ws.Now.UnixNano()&0xFFFFFFFF)
-	}
-	return ws.Now.UTC().Format("20060102") + "-" + hex.EncodeToString(b[:])
+	return ws.Now.UTC().Format("20060102") + "-" + text.ShortHash(string(ws.RepoURL))
 }

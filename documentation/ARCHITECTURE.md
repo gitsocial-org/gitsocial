@@ -630,7 +630,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 
   | Import | Extensions |
   |---|---|
-  | `text` | `pm`, `release`, `review`, `social` |
+  | `text` | `memo`, `pm`, `release`, `review`, `social` |
   | `settings` | `memo`, `social` |
   | `site` | `release`, `review` (the fork pull request seam) |
   | `storage` | `review`, `social` |
@@ -802,6 +802,7 @@ Known limits: the site shows a memo whose `expires/` date is past (a static page
 | `release sbom --raw` and the SBOM summary read the SBOM with one function: the artifact ref, else the download link of the `artifact-url` | `TestReleaseSBOM_rawOverTheArtifactURL` |
 | A memo is expired from the day after the date of its `expires/` label: the first ten characters after the prefix, which is in lower case, are a date of the calendar before the UTC date of today; a value that is no date never expires; the CLI and the TUI read the UTC date one time and give it to the SQL filter of `GetMemos` and to the TUI badge | `TestCorpus/expired.json`, `unit_resolve.js`, `TestCacheEqualsResolve_memo`, `TestListMemos_filtersExpired`, `TestMemoToCard_expiredBadge` |
 | `memo edit` and `memo retract` of a session memo write to the session repository of the memo, from another session and with no session ID, and create no session repository | `TestEditMemo_sessionOfAnotherSession` |
+| With no `MEMO_SESSION_ID`, the session ID is the UTC date of the command and a hash of the identity of the workspace, so two `memo create` of one workspace on one UTC day write to one session and `memo list` shows both; another workspace or the next UTC day has another session | `TestResolveSessionID_oneForEachWorkspaceAndDay`, `TestListMemos_twoCreatesInOneSession`, `TestMemoList_twoCreatesInTheSessionOfTheDay` |
 | `release create` refuses a second live release with the same tag only in its own repository | `TestCreateRelease_tagOfAnotherRepository` |
 | `release create` and `edit` store `--version v1.0.0` as `1.0.0`, and refuse with no write a version that is not `major.minor.patch` with an optional `-suffix`; an edit keeps a version that it does not change | `TestCreateRelease_versionForm`, `TestEditRelease_versionForm` |
 | `release create` and `release edit` refuse an `artifacts`, `checksums` or `sbom` name that is no plain filename (`release.PlainFilename`: not empty, not `.` or `..`, with no outer space and no `/`, `\`, `%`, `?`, `#`, comma or control character) and an `artifact-url` that `resolve.AssetURL` makes no link of, with `INVALID_ARGUMENT` and no write; an edit keeps a stored value that it does not change | `TestCreateRelease_artifactNames`, `TestEditRelease_artifactNames` |

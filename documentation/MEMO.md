@@ -52,10 +52,11 @@ gitsocial memo session gc <id> | --older-than 30d
 gitsocial memo list --include-sessions all|<id>
 ```
 
-- The id comes from `MEMO_SESSION_ID`, or is `<YYYYMMDD>-<8 hex>` when it is not set. All strings are valid ids: `daily`, `task-auth-bug`.
+- The id comes from `MEMO_SESSION_ID`. When it is not set, the id is `<YYYYMMDD>-<8 hex>`: the UTC date and a hash of the identity of the workspace, so each command of one workspace on one UTC day writes to one session. All strings are valid ids: `daily`, `task-auth-bug`.
 - A session stays until `gc` deletes its repository and all its memos that are not promoted.
 - The sessions directory is `MEMO_SESSION_DIR`, else `memo/session` of the cache directory of the command (`--cache-dir`, then `GITSOCIAL_CACHE_DIR`), else `~/.cache/gitsocial/memo/session`.
 - Known limit: the sessions that a command with `--cache-dir` wrote before this rule are in the default directory, and GitSocial does not move them.
+- Known limit: a session that older code made with no `MEMO_SESSION_ID` has a random id, so `memo list` reads it only with `--include-sessions all` or its id.
 - Known limit: a session that older code made for a workspace whose origin has user information keeps the identity with that user information in `memo.workspace-url` of its repository, so `session list` and `--include-sessions all` in that workspace do not read it.
 
 ## Inherit

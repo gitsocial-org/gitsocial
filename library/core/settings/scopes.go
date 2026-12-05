@@ -106,7 +106,7 @@ var Registry = []KeySpec{
 	{Key: "GITSOCIAL_PERSONAL_REPO", Scope: ScopeEnv, Type: KeyString,
 		Desc: "Override the personal bare repo path (default: ~/.config/gitsocial/personal)."},
 	{Key: "MEMO_SESSION_ID", Scope: ScopeEnv, Type: KeyString,
-		Desc: "Pin the active memo session id (default: auto-generated per process)."},
+		Desc: "Pin the active memo session id (default: one per workspace and UTC day)."},
 	{Key: "GITSOCIAL_DESKTOP_NOTIFICATIONS", Scope: ScopeEnv, Type: KeyBool,
 		Desc: "Turn desktop messages on or off on this machine; has priority over notifications.desktop."},
 	{Key: "MEMO_SESSION_DIR", Scope: ScopeEnv, Type: KeyString,

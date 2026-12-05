@@ -4,6 +4,7 @@ package memo
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -300,5 +301,52 @@ func TestSessionDir_cacheDirOfTheCommand(t *testing.T) {
 	t.Setenv("GITSOCIAL_CACHE_DIR", "")
 	if got, _ := SessionDir(); got != defaultDir {
 		t.Errorf("SessionDir() with neither = %q, want %q", got, defaultDir)
+	}
+}
+
+// TestResolveSessionID_oneForEachWorkspaceAndDay: with no MEMO_SESSION_ID, one workspace on one UTC day has one session ID, and another workspace or the next UTC day has another.
+func TestResolveSessionID_oneForEachWorkspaceAndDay(t *testing.T) {
+	t.Setenv("MEMO_SESSION_ID", "")
+	day := time.Date(2026, 3, 4, 23, 0, 0, 0, time.UTC)
+	ws := gitmsg.Workspace{RepoURL: "https://example.com/team/app", Now: day}
+	first := ResolveSessionID(ws)
+	if second := ResolveSessionID(gitmsg.Workspace{RepoURL: ws.RepoURL, Now: day.Add(59 * time.Minute)}); second != first {
+		t.Errorf("two IDs of one workspace on one UTC day = %q and %q, want one", first, second)
+	}
+	if !strings.HasPrefix(first, "20260304-") || len(first) != len("20260304-")+8 {
+		t.Errorf("ID = %q, want the UTC date, a dash and 8 hex characters", first)
+	}
+	if other := ResolveSessionID(gitmsg.Workspace{RepoURL: "https://example.com/team/other", Now: day}); other == first {
+		t.Errorf("the ID of another workspace = %q, want another ID", other)
+	}
+	if next := ResolveSessionID(gitmsg.Workspace{RepoURL: ws.RepoURL, Now: day.Add(2 * time.Hour)}); next == first || !strings.HasPrefix(next, "20260305-") {
+		t.Errorf("the ID of the next UTC day = %q, want another ID of 20260305", next)
+	}
+}
+
+// TestListMemos_twoCreatesInOneSession: with no MEMO_SESSION_ID, two creates write to one session, and the default list shows both.
+func TestListMemos_twoCreatesInOneSession(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	t.Setenv("MEMO_SESSION_ID", "")
+	dir := initTestRepo(t)
+	ids := make([]string, 0, 2)
+	for _, subject := range []string{"First session memo", "Second session memo"} {
+		created := CreateMemo(gitmsg.ReadWorkspace(dir), subject, "", CreateMemoOptions{})
+		if !created.Success {
+			t.Fatalf("CreateMemo: %s", created.Error.Message)
+		}
+		ids = append(ids, created.Data.ID)
+	}
+	listed := ListMemos(gitmsg.ReadWorkspace(dir), ListOptions{Tier: TierSession})
+	if !listed.Success {
+		t.Fatalf("ListMemos: %s", listed.Error.Message)
+	}
+	got := map[string]bool{}
+	for _, m := range listed.Data {
+		got[m.ID] = true
+	}
+	if len(listed.Data) != 2 || !got[ids[0]] || !got[ids[1]] {
+		t.Errorf("session memos = %d, want the two created memos %v", len(listed.Data), ids)
 	}
 }
