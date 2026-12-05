@@ -753,3 +753,30 @@ func TestBranchLabel(t *testing.T) {
 		t.Errorf("BranchLabel of a relative branch in a local repository = %q, want main", got)
 	}
 }
+
+// TestAdoptedPRReaders_hintThatParseRefRefuses collapses a fork original into the workspace copy whose adopts reference has a hint that protocol.ParseRef refuses, such as @feature+x.
+func TestAdoptedPRReaders_hintThatParseRefRefuses(t *testing.T) {
+	setupTestDB(t)
+	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
+	insertPRRow(t, fork, "f00000000000", ws+"#branch:main", 0)
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "c00000000000", RepoURL: ws, Branch: reviewTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+		Message:   "Copy\n\n" + `GitMsg: ext="review"; type="pull-request"; state="open"; adopts="` + fork + `#commit:f00000000000@feature+x"; v="0.1.0"`,
+		Timestamp: time.Date(2025, 10, 21, 12, 0, 1, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := InsertReviewItem(ReviewItem{RepoURL: ws, Hash: "c00000000000", Branch: reviewTestBranch, Type: "pull-request", State: "open", Base: "#branch:main", Head: "#branch:feature"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	workspace := gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{fork}}
+	prs := GetPullRequestsWithForks(workspace, reviewTestBranch, []string{"open"}, "", 0).Data
+	got := make([]string, 0, len(prs))
+	for _, pr := range prs {
+		got = append(got, protocol.RefHash(pr.ID))
+	}
+	if strings.Join(got, ",") != "c00000000000" {
+		t.Errorf("list = %v, want the copy alone", got)
+	}
+	if copied := adoptedPRCopy(workspace, protocol.CommitKey{RepoURL: fork, Hash: "f00000000000"}); copied == nil || copied.Hash != "c00000000000" {
+		t.Errorf("adoptedPRCopy = %+v, want the copy c00000000000", copied)
+	}
+}

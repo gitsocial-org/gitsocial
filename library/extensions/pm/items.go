@@ -550,7 +550,7 @@ func GetWorkspaceIssues(ws gitmsg.Workspace, q PMQuery) ([]Issue, error) {
 		seen := make(map[string]bool, len(items))
 		issues := make([]Issue, 0, len(items))
 		for _, item := range items {
-			if (item.RepoURL != workspaceURL && adopted[adoptedKey(rowKeyOf(item).CommitKey)]) || seen[item.Hash] {
+			if (item.RepoURL != workspaceURL && adopted[shortKey(rowKeyOf(item).CommitKey)]) || seen[item.Hash] {
 				continue
 			}
 			seen[item.Hash] = true
@@ -636,14 +636,9 @@ func GetSprints(repoURL protocol.RepoID, branch string, states []string, cursor 
 // progressCounts maps the repository and the 12-character hash of a milestone or sprint to its member issues and those of them in state closed.
 type progressCounts map[protocol.CommitKey][2]int
 
-// progressKey is the key of a milestone or sprint in progressCounts.
-func progressKey(key protocol.CommitKey) protocol.CommitKey {
-	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash[:min(len(key.Hash), 12)]}
-}
-
 // progressOf returns the member count and the closed count of the milestone or sprint of a commit key.
 func progressOf(p progressCounts, key protocol.CommitKey) (int, int) {
-	c := p[progressKey(key)]
+	c := p[shortKey(key)]
 	return c[0], c[1]
 }
 
@@ -666,7 +661,7 @@ func memberProgress(field string) progressCounts {
 			if err := rows.Scan(&repoURL, &hash, &total, &closed); err != nil {
 				return nil, err
 			}
-			out[progressKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash})] = [2]int{total, closed}
+			out[shortKey(protocol.CommitKey{RepoURL: repoURL, Hash: hash})] = [2]int{total, closed}
 		}
 		return out, rows.Err()
 	})
@@ -690,7 +685,7 @@ func memberIssues(ref, field string, states []string) ([]Issue, error) {
 		if field == "sprint" {
 			repo, hash = item.SprintRepoURL, item.SprintHash
 		}
-		if hash != "" && repo == item.RepoURL && progressKey(protocol.CommitKey{RepoURL: repo, Hash: hash}) == progressKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
+		if hash != "" && repo == item.RepoURL && shortKey(protocol.CommitKey{RepoURL: repo, Hash: hash}) == shortKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: parsed.Value}) {
 			issues = append(issues, PMItemToIssue(item))
 		}
 	}

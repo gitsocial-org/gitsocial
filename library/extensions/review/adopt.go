@@ -7,6 +7,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -36,8 +37,7 @@ func adoptedPRCopy(ws gitmsg.Workspace, original protocol.CommitKey) *ReviewItem
 	}
 	want := adoptedPRKey(original)
 	for i := range items {
-		ref := protocol.ParseRef(items[i].Adopts)
-		if ref.Type == protocol.RefTypeCommit && adoptedPRKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}) == want {
+		if key, ok := resolve.RefKey(items[i].Adopts, items[i].RepoURL); ok && (protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}) == want {
 			return &items[i]
 		}
 	}

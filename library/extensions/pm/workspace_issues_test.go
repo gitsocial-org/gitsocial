@@ -217,3 +217,19 @@ func TestGetWorkspaceIssues_limitAfterTheDropsOfTheQuery(t *testing.T) {
 		}
 	}
 }
+
+// TestAdoptedOriginals_hintThatParseRefRefuses collapses a fork original into the workspace copy whose adopts reference has a hint that protocol.ParseRef refuses, such as @feature+x.
+func TestAdoptedOriginals_hintThatParseRefRefuses(t *testing.T) {
+	setupTestDB(t)
+	const workspace, fork = "https://github.com/test/hint-w", "https://github.com/test/hint-fork-f"
+	processPM(t, fork, "e10000000000", 1, openIssue)
+	processPM(t, workspace, "c10000000000", 2, "Copy\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; adopts="`+fork+`#commit:e10000000000@feature+x"; v="0.1.0"`)
+	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}
+	issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: 20})
+	if want := "w:c100"; err != nil || listedRows(issues) != want {
+		t.Errorf("issues = %s, %v; want %s", listedRows(issues), err, want)
+	}
+	if copied := findAdoptedCopy(ws, protocol.CommitKey{RepoURL: fork, Hash: "e10000000000"}); copied == nil || copied.Hash != "c10000000000" {
+		t.Errorf("findAdoptedCopy = %+v, want the copy c10000000000", copied)
+	}
+}

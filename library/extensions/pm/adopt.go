@@ -57,9 +57,9 @@ func adoptedCopies(ws gitmsg.Workspace) ([]PMItem, error) {
 	})
 }
 
-// adoptedKey names an adopted original by repository identity and short hash, the form a copy's adopts ref and a cache row compare in.
-func adoptedKey(original protocol.CommitKey) protocol.CommitKey {
-	return protocol.CommitKey{RepoURL: original.RepoURL, Hash: original.Hash[:min(len(original.Hash), 12)]}
+// shortKey is a commit key with its hash cut to 12 characters, the form in which a reference and a cache row compare.
+func shortKey(key protocol.CommitKey) protocol.CommitKey {
+	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash[:min(len(key.Hash), 12)]}
 }
 
 // adoptedOriginals returns the key of every original the workspace has adopted.
@@ -70,8 +70,8 @@ func adoptedOriginals(ws gitmsg.Workspace) map[protocol.CommitKey]bool {
 	}
 	out := make(map[protocol.CommitKey]bool, len(copies))
 	for _, c := range copies {
-		if ref := protocol.ParseRef(c.Adopts); ref.Type == protocol.RefTypeCommit && ref.Value != "" {
-			out[adoptedKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value})] = true
+		if key, ok := resolve.RefKey(c.Adopts, c.RepoURL); ok {
+			out[protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}] = true
 		}
 	}
 	return out
@@ -83,10 +83,9 @@ func findAdoptedCopy(ws gitmsg.Workspace, original protocol.CommitKey) *PMItem {
 	if err != nil {
 		return nil
 	}
-	want := adoptedKey(original)
+	want := shortKey(original)
 	for i := range copies {
-		ref := protocol.ParseRef(copies[i].Adopts)
-		if ref.Type == protocol.RefTypeCommit && adoptedKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value}) == want {
+		if key, ok := resolve.RefKey(copies[i].Adopts, copies[i].RepoURL); ok && (protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}) == want {
 			return &copies[i]
 		}
 	}

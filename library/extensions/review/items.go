@@ -343,7 +343,7 @@ func GetPullRequestsWithForks(ws gitmsg.Workspace, workspaceBranch string, state
 			if seen[item.Hash] || limit > 0 && len(prs) == limit {
 				continue
 			}
-			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(ws, item) || adopted[string(item.RepoURL)+"#"+item.Hash]) {
+			if item.RepoURL != workspaceURL && (!forkPRTargetsWorkspace(ws, item) || adopted[adoptedPRKey(protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash})]) {
 				continue
 			}
 			seen[item.Hash] = true
@@ -448,15 +448,15 @@ func CountForkPRsForOtherRepositories(ws gitmsg.Workspace) Result[int] {
 }
 
 // adoptedOriginals keys the fork originals that a workspace copy adopts, by repository and hash.
-func adoptedOriginals(ws gitmsg.Workspace, items []ReviewItem) map[string]bool {
+func adoptedOriginals(ws gitmsg.Workspace, items []ReviewItem) map[protocol.CommitKey]bool {
 	workspaceURL := ws.RepoURL
-	adopted := make(map[string]bool)
+	adopted := make(map[protocol.CommitKey]bool)
 	for _, item := range items {
 		if item.RepoURL != workspaceURL || item.Adopts == "" {
 			continue
 		}
-		if parsed := protocol.ParseRef(item.Adopts); parsed.Type == protocol.RefTypeCommit && parsed.Value != "" {
-			adopted[string(parsed.Repository)+"#"+parsed.Value] = true
+		if key, ok := resolve.RefKey(item.Adopts, item.RepoURL); ok {
+			adopted[protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}] = true
 		}
 	}
 	return adopted
@@ -594,8 +594,8 @@ func adoptionTargets(cond string, args []interface{}) (map[string]prTarget, erro
 			if msg == nil {
 				continue
 			}
-			if orig := protocol.ParseRef(msg.Header.Fields["adopts"]); orig.Type == protocol.RefTypeCommit && orig.Value != "" {
-				out[hash] = prTarget{pr: hash, hash: orig.Value, repo: orig.Repository}
+			if orig, ok := resolve.RefKey(msg.Header.Fields["adopts"], ""); ok {
+				out[hash] = prTarget{pr: hash, hash: orig.Hash, repo: orig.RepoURL}
 			}
 		}
 		return out, rows.Err()

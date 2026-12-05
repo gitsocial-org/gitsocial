@@ -226,8 +226,8 @@ func getDependents(target protocol.CommitKey) []PullRequest {
 	// A copy and the original it adopts both carry the depends-on, so the original collapses into its copy.
 	adopted := map[protocol.CommitKey]bool{}
 	for _, item := range items {
-		if ref := protocol.ParseRef(item.Adopts); ref.Type == protocol.RefTypeCommit && ref.Value != "" {
-			adopted[adoptedPRKey(protocol.CommitKey{RepoURL: ref.Repository, Hash: ref.Value})] = true
+		if key, ok := resolve.RefKey(item.Adopts, item.RepoURL); ok {
+			adopted[protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}] = true
 		}
 	}
 	prs := make([]PullRequest, 0, len(items))
@@ -246,8 +246,8 @@ func getDependents(target protocol.CommitKey) []PullRequest {
 // dependsOnTarget reports whether a depends-on of a pull request row names the target, by the reference rule of resolve.RefTargets in the repository of the row; a copy reads a relative reference also in the repository of the original that it adopts, whose text it carries.
 func dependsOnTarget(item ReviewItem, target protocol.CommitKey) bool {
 	repos := []protocol.RepoID{item.RepoURL}
-	if adopts := protocol.ParseRef(item.Adopts); adopts.Type == protocol.RefTypeCommit && adopts.Repository != "" {
-		repos = append(repos, adopts.Repository)
+	if adopts, ok := resolve.RefKey(item.Adopts, item.RepoURL); ok {
+		repos = append(repos, adopts.RepoURL)
 	}
 	for _, repo := range repos {
 		for _, key := range resolve.RefTargets(item.DependsOn, repo) {
