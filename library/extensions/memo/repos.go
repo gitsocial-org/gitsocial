@@ -1,7 +1,7 @@
 // repos.go - Memo tier resolution and bare-repo lifecycle. Personal-tier
 // storage delegates to core/settings (single bare repo at
 // ~/.config/gitsocial/personal); sessions stay memo-local under
-// ~/.cache/gitsocial/memo/session.
+// memo/session of the cache directory.
 package memo
 
 import (
@@ -77,11 +77,14 @@ func DefaultSessionDir() (string, error) {
 	return filepath.Join(home, ".cache", "gitsocial", "memo", "session"), nil
 }
 
-// SessionDir returns the session parent directory. Honors MEMO_SESSION_DIR env
-// override; otherwise uses the default under ~/.cache/gitsocial/memo/session.
+// SessionDir returns the session parent directory: MEMO_SESSION_DIR, then memo/session under the cache directory of the command, then the default.
 func SessionDir() (string, error) {
 	if v := strings.TrimSpace(os.Getenv("MEMO_SESSION_DIR")); v != "" {
 		return v, nil
+	}
+	// The root hook of the CLI sets GITSOCIAL_CACHE_DIR to the cache directory of the command.
+	if v := os.Getenv("GITSOCIAL_CACHE_DIR"); v != "" {
+		return filepath.Abs(filepath.Join(v, "memo", "session"))
 	}
 	return DefaultSessionDir()
 }

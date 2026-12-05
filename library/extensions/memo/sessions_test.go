@@ -3,6 +3,7 @@ package memo
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -264,5 +265,40 @@ func TestEditMemo_sessionOfAnotherSession(t *testing.T) {
 	}
 	if after, _ := os.ReadDir(dir); len(after) != len(entries) {
 		t.Errorf("session repositories after the edit and the retract = %d, want %d", len(after), len(entries))
+	}
+}
+
+// TestSessionDir_cacheDirOfTheCommand checks the order of the session directory: MEMO_SESSION_DIR, then the memo/session directory of GITSOCIAL_CACHE_DIR, then the default.
+func TestSessionDir_cacheDirOfTheCommand(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	ws := gitmsg.ReadWorkspace(initTestRepo(t))
+	cacheDir := t.TempDir()
+	t.Setenv("MEMO_SESSION_DIR", "")
+	t.Setenv("GITSOCIAL_CACHE_DIR", cacheDir)
+	t.Setenv("MEMO_SESSION_ID", "cache-dir")
+	created := CreateMemo(ws, "A session memo", "", CreateMemoOptions{Tier: TierSession})
+	if !created.Success {
+		t.Fatalf("CreateMemo: %s", created.Error.Message)
+	}
+	if want := LocalRepoURL(filepath.Join(cacheDir, "memo", "session", "cache-dir")); created.Data.Repository != want || created.Data.Tier != TierSession {
+		t.Errorf("the session memo is in %q with the tier %q, want %q with the tier session", created.Data.Repository, created.Data.Tier, want)
+	}
+	defaultDir, err := DefaultSessionDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(defaultDir); !os.IsNotExist(err) {
+		t.Errorf("the default session directory exists after a write with a cache directory: %v", err)
+	}
+	override := t.TempDir()
+	t.Setenv("MEMO_SESSION_DIR", override)
+	if got, _ := SessionDir(); got != override {
+		t.Errorf("SessionDir() with MEMO_SESSION_DIR = %q, want %q", got, override)
+	}
+	t.Setenv("MEMO_SESSION_DIR", "")
+	t.Setenv("GITSOCIAL_CACHE_DIR", "")
+	if got, _ := SessionDir(); got != defaultDir {
+		t.Errorf("SessionDir() with neither = %q, want %q", got, defaultDir)
 	}
 }

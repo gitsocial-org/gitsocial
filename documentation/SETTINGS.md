@@ -60,6 +60,6 @@ Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fe
 | `GITSOCIAL_DESKTOP_NOTIFICATIONS` | `true` or `false`: turn desktop messages on or off on this machine, with priority over `notifications.desktop` |
 | `GITSOCIAL_PPROF` | `cpu`, `mem` or `trace`: profile this run to `/tmp/gitsocial-*` |
 | `MEMO_SESSION_ID` | the active memo session id |
-| `MEMO_SESSION_DIR` | the memo session directory, default `~/.cache/gitsocial/memo/session` |
+| `MEMO_SESSION_DIR` | the memo session directory, default `memo/session` of the cache directory |
 
 The rest are in [CLI.md](CLI.md#environment-variables).

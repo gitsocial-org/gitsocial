@@ -2,6 +2,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -48,5 +49,24 @@ func TestEnsureWorkspaceS3Alias_onlyForAnS3Origin(t *testing.T) {
 		if got := err == nil; got != tt.want {
 			t.Errorf("origin %s: alias set = %v, want %v", tt.origin, got, tt.want)
 		}
+	}
+}
+
+// TestMemoSession_underTheCacheDir checks that a session memo of a command with --cache-dir is under the memo/session directory of that cache, and not in the default place.
+func TestMemoSession_underTheCacheDir(t *testing.T) {
+	t.Setenv(cacheDirEnv, "")
+	t.Setenv("MEMO_SESSION_DIR", "")
+	t.Setenv("MEMO_SESSION_ID", "cache-dir-session")
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "memo", "create", "A session memo", "--scope", "session")
+	if !git.BareRepoExists(filepath.Join(cacheDir, "memo", "session", "cache-dir-session")) {
+		t.Errorf("no session repository under the memo/session directory of --cache-dir %s", cacheDir)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".cache", "gitsocial", "memo", "session", "cache-dir-session")); !os.IsNotExist(err) {
+		t.Errorf("the default session directory has the session of a command with --cache-dir: %v", err)
 	}
 }

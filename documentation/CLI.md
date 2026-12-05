@@ -14,7 +14,7 @@ gitsocial [--json] <command> [subcommand] [args] [flags]
 
 - `--json` - JSON output
 - `--workdir, -C <path>` - run in another directory
-- `--cache-dir <path>` - cache directory (default `$GITSOCIAL_CACHE_DIR`, else `~/.cache/gitsocial`); each git process of the command gets it in `GITSOCIAL_CACHE_DIR`, so the remote helper uses the same cache
+- `--cache-dir <path>` - cache directory (default `$GITSOCIAL_CACHE_DIR`, else `~/.cache/gitsocial`); each git process of the command gets it in `GITSOCIAL_CACHE_DIR`, so the remote helper uses the same cache; the memo sessions are in its `memo/session` when `MEMO_SESSION_DIR` is not set
 - `--help`, `--version`
 
 | Extension | Doc | Covers |

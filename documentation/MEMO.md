@@ -8,7 +8,7 @@ Memos are notes stored as commits on the `gitmsg/memo` branch, with the core pro
 
 | Order | Tier | Repository | Remote | In `memo list` by default |
 |---|---|---|---|---|
-| 1 | session | `~/.cache/gitsocial/memo/session/<id>/` | its own remote, when one is set | the current session only |
+| 1 | session | `memo/session/<id>/` of the cache directory, default `~/.cache/gitsocial/memo/session/<id>/` | its own remote, when one is set | the current session only |
 | 2 | personal | `~/.config/gitsocial/personal/`, shared with settings | the personal remote | yes |
 | 3 | project | the workspace, `refs/gitmsg/memo` | the project remote | yes |
 | 4 | inherited | followed repositories declared with `memo inherit add` | none | yes |
@@ -54,6 +54,8 @@ gitsocial memo list --include-sessions all|<id>
 
 - The id comes from `MEMO_SESSION_ID`, or is `<YYYYMMDD>-<8 hex>` when it is not set. All strings are valid ids: `daily`, `task-auth-bug`.
 - A session stays until `gc` deletes its repository and all its memos that are not promoted.
+- The sessions directory is `MEMO_SESSION_DIR`, else `memo/session` of the cache directory of the command (`--cache-dir`, then `GITSOCIAL_CACHE_DIR`), else `~/.cache/gitsocial/memo/session`.
+- Known limit: the sessions that a command with `--cache-dir` wrote before this rule are in the default directory, and GitSocial does not move them.
 - Known limit: a session that older code made for a workspace whose origin has user information keeps the identity with that user information in `memo.workspace-url` of its repository, so `session list` and `--include-sessions all` in that workspace do not read it.
 
 ## Inherit

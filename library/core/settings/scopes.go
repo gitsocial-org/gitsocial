@@ -110,7 +110,7 @@ var Registry = []KeySpec{
 	{Key: "GITSOCIAL_DESKTOP_NOTIFICATIONS", Scope: ScopeEnv, Type: KeyBool,
 		Desc: "Turn desktop messages on or off on this machine; has priority over notifications.desktop."},
 	{Key: "MEMO_SESSION_DIR", Scope: ScopeEnv, Type: KeyString,
-		Desc: "Override the memo session-repos parent directory (default: ~/.cache/gitsocial/memo/session)."},
+		Desc: "Override the memo session-repos parent directory (default: memo/session of the cache directory)."},
 }
 
 // Lookup returns the KeySpec for a key, or (zero, false) if unregistered.
