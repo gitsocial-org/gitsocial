@@ -87,3 +87,29 @@ func TestFetchForks_eachForkOfOneFirstFetch(t *testing.T) {
 	}
 }
 
+// TestFetchForks_eachForkOfEqualCommits: two forks with the same commits, one a clone of the other, each get their rows under their own repository in one fetch.
+func TestFetchForks_eachForkOfEqualCommits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	const posts = 3
+	first := forkSource(t, "first", posts)
+	second := filepath.Join(t.TempDir(), "second")
+	if _, err := git.ExecGit(t.TempDir(), []string{"clone", "--bare", first, second}); err != nil {
+		t.Fatalf("clone the second fork: %v", err)
+	}
+	for round := 0; round < 3; round++ {
+		ws := workspaceWithForks(t, []string{first, second})
+		if stats := FetchForks(ws, t.TempDir(), nil, nil); len(stats.Errors) > 0 {
+			t.Fatalf("round %d: FetchForks() errors = %+v, want none", round, stats.Errors)
+		}
+		for _, fork := range ws.Forks {
+			if got := forkRows(t, fork); got < posts {
+				t.Fatalf("round %d: rows of %s = %d, want >= %d", round, fork, got, posts)
+			}
+			if err := cache.ResetRepositoryData(fork); err != nil {
+				t.Fatalf("ResetRepositoryData() error = %v", err)
+			}
+		}
+	}
+}
