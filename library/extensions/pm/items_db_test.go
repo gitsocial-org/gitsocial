@@ -486,7 +486,7 @@ func TestGetPMItems_excludesActionRows(t *testing.T) {
 			t.Fatalf("InsertPMItem() error = %v", err)
 		}
 	}
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: protocol.RepoID(repoURL), Hash: "ac7100000002", Branch: pmTestBranch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: protocol.RepoID(repoURL), Hash: "ac7100000002"}})
 
 	q := PMQuery{Types: []string{"issue"}, RepoURL: protocol.RepoID(repoURL)}
 	items, err := GetPMItems(gitmsg.Workspace{}, q)

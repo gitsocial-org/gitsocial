@@ -470,7 +470,7 @@ func TestApplyEdit_feedbackColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	InsertReviewItem(feedbackRow(ReviewItem{Hash: "efed12345678", ReviewStateField: "approved", File: "main.go", NewLine: 7}))
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: protocol.RepoID(repoURL), Hash: "efed12345678", Branch: reviewTestBranch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: protocol.RepoID(repoURL), Hash: "efed12345678"}})
 
 	item, err := GetReviewItem(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: "effb12345678"})
 	if err != nil {

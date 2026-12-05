@@ -466,7 +466,7 @@ func cacheReleaseFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	// commit's core row is inserted before its release_items row exists, so the
 	// applyEditToCanonical pass triggered by InsertCommits/InsertVersion can't
 	// see the extension columns yet; re-run it now (matches pm's edit path).
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: hash}})
 	return nil
 }
 

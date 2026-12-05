@@ -281,6 +281,6 @@ func cacheSprintFromCommit(ws gitmsg.Workspace, row cache.RowKey) error {
 	if err := InsertPMItem(item); err != nil {
 		return err
 	}
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: hash}})
 	return nil
 }

@@ -879,7 +879,7 @@ func TestApplyEdit_extensionColumnsEveryRow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert pm rows: %v", err)
 	}
-	SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: movedRepo, Hash: "ccdd44556677", Branch: "main"}, {RepoURL: movedRepo, Hash: "ffee00112233", Branch: "main"}})
+	SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: movedRepo, Hash: "ccdd44556677"}, {RepoURL: movedRepo, Hash: "ffee00112233"}})
 
 	type pmRow struct {
 		state, assignees string
@@ -986,11 +986,11 @@ func TestApplyEdit_extensionColumnsFromLatestEditWithRow(t *testing.T) {
 	}
 	pmRow("aabb00112233", "feature/x", "open")
 	pmRow("ccdd44556677", "feature/x", "closed")
-	SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: movedRepo, Hash: "ccdd44556677", Branch: "feature/x"}})
+	SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: movedRepo, Hash: "ccdd44556677"}})
 	insertAt(t, "aabb00112233", "main", "Issue", 12)
 	pmRow("aabb00112233", "main", "open")
 	markStale(t, "aabb00112233")
-	SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: movedRepo, Hash: "eeff00112233", Branch: "feature/x"}})
+	SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: movedRepo, Hash: "eeff00112233"}})
 
 	for _, branch := range []string{"feature/x", "main"} {
 		state, err := QueryLocked(func(db *sql.DB) (string, error) {
@@ -1017,7 +1017,7 @@ func TestApplyEdit_extensionColumnsFromLatestEditWithRow(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("insert pm rows: %v", err)
 	}
-	SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: rebuilt, Hash: "ccdd44556677", Branch: "main"}, {RepoURL: rebuilt, Hash: "eeff00112233", Branch: "main"}})
+	SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: rebuilt, Hash: "ccdd44556677"}, {RepoURL: rebuilt, Hash: "eeff00112233"}})
 	state, err := QueryLocked(func(db *sql.DB) (string, error) {
 		var s string
 		err := db.QueryRow(`SELECT state FROM pm_items WHERE repo_url = ? AND hash = 'aabb00112233'`, rebuilt).Scan(&s)

@@ -24,7 +24,7 @@ func isReleaseEdit(msg *protocol.Message) bool {
 // ProcessWorkspaceBatch processes pre-fetched commits for release extension items.
 // Used by the unified workspace sync to avoid redundant git log calls.
 func ProcessWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch string) {
-	var editKeys []protocol.ResolvedRef
+	var editKeys []protocol.CommitKey
 	for _, gc := range commits {
 		if fetch.CleanRefname(gc.Refname) != branch {
 			continue
@@ -32,7 +32,7 @@ func ProcessWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch
 		msg := protocol.ParseMessage(gc.Message)
 		processReleaseCommit(gc, msg, repoURL, branch)
 		if isReleaseEdit(msg) {
-			editKeys = append(editKeys, protocol.ResolvedRef{RepoURL: repoURL, Hash: gc.Hash, Branch: branch})
+			editKeys = append(editKeys, protocol.CommitKey{RepoURL: repoURL, Hash: gc.Hash})
 		}
 	}
 	// Re-propagate after the batch so processing order cannot leave a
@@ -75,5 +75,5 @@ func processReleaseCommit(gc git.Commit, msg *protocol.Message, repoURL protocol
 	}
 
 	// Propagate mutable fields from edit to canonical
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: gc.Hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: gc.Hash}})
 }

@@ -39,9 +39,9 @@ func processWorkspaceBatch(commits []git.Commit, repoURL protocol.RepoID, branch
 
 // syncEditFields propagates extension fields from edit items to their canonicals.
 func syncEditFields(items []ReviewItem) {
-	edits := make([]protocol.ResolvedRef, 0, len(items))
+	edits := make([]protocol.CommitKey, 0, len(items))
 	for _, item := range items {
-		edits = append(edits, protocol.ResolvedRef{RepoURL: item.RepoURL, Hash: item.Hash, Branch: item.Branch})
+		edits = append(edits, protocol.CommitKey{RepoURL: item.RepoURL, Hash: item.Hash})
 	}
 	cache.SyncEditExtensionFields(edits)
 }
@@ -114,7 +114,7 @@ func processReviewCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.
 		if err := InsertReviewItem(*item); err != nil {
 			log.Debug("insert review item failed", "hash", gc.Hash, "error", err)
 		}
-		cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: gc.Hash, Branch: branch}})
+		cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: gc.Hash}})
 	}
 }
 

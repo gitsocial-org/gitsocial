@@ -406,7 +406,7 @@ func InsertVersion(edit RowKey, canonical protocol.ResolvedRef, isRetracted bool
 //
 // The function name is preserved for caller compatibility; the work it does
 // now also includes resolved_message / is_retracted / FTS, all idempotent.
-func SyncEditExtensionFields(edits []protocol.ResolvedRef) {
+func SyncEditExtensionFields(edits []protocol.CommitKey) {
 	if len(edits) == 0 {
 		return
 	}

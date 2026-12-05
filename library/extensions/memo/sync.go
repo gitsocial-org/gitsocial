@@ -117,5 +117,5 @@ func processMemoCommit(gc git.Commit, msg *protocol.Message, repoURL protocol.Re
 	if err := InsertMemoItem(MemoItem{RepoURL: repoURL, Hash: gc.Hash, Branch: branch, Type: "memo"}); err != nil {
 		log.Debug("insert memo item failed", "hash", gc.Hash, "error", err)
 	}
-	cache.SyncEditExtensionFields([]protocol.ResolvedRef{{RepoURL: repoURL, Hash: gc.Hash, Branch: branch}})
+	cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: gc.Hash}})
 }
