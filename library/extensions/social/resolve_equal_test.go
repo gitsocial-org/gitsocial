@@ -58,6 +58,7 @@ func readEqualCases(t *testing.T) []equalCase {
 type equalState struct {
 	Members  map[string][]string
 	Parents  map[string]string
+	Chains   map[string][]string
 	Thread   map[string][]string
 	Counts   map[string]resolve.Counts
 	Timeline []string
@@ -93,10 +94,10 @@ func readEqualCounts(t *testing.T, repo string, hashes []string) map[string]reso
 	return out
 }
 
-// readEqualState reads the members and the shown parents of GetComments, the members of the thread reader for each item in no thread, the counts and the timeline from the cache.
+// readEqualState reads the members and the shown parents of GetComments, the reply chain of each item in a thread, the members of the thread reader for each item in no thread, the counts and the timeline from the cache.
 func readEqualState(t *testing.T, repo string, hashes, branches []string, inThread []bool) equalState {
 	t.Helper()
-	s := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Thread: map[string][]string{}}
+	s := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}}
 	for i, hash := range hashes {
 		root := protocol.CreateRef(protocol.RefTypeCommit, hash, protocol.RepoID(repo), branches[i])
 		posts, err := GetComments(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: hash}, root)
@@ -109,6 +110,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 		slices.Sort(s.Members[hash])
 		shownParents(posts, s.Parents)
 		if inThread[i] {
+			s.Chains[hash] = parentChainHashes(t, repo, hash)
 			continue
 		}
 		thread := getThreadPosts(gitmsg.Workspace{Dir: t.TempDir()}, root)
@@ -170,16 +172,32 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 			}
 		}
 		items := resolve.Items(entries, repo)
-		want := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Thread: map[string][]string{}, Counts: map[string]resolve.Counts{}}
+		want := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}, Counts: map[string]resolve.Counts{}}
 		hashes := make([]string, len(items))
 		itemBranches := make([]string, len(items))
 		inThread := make([]bool, len(items))
 		for i, it := range items {
 			hashes[i], itemBranches[i] = entries[it.Versions[0]].Hash, branches[it.Versions[0]]
 		}
+		members := resolve.Threads(entries, items, repo)
+		// chainOf is the reply chain of an item, the root first: the chain of its root, the root, then its parents.
+		var chainOf func(i int) []string
+		chainOf = func(i int) []string {
+			if members[i].Root < 0 {
+				return nil
+			}
+			var parents []string
+			for p := members[i].Parent; p >= 0; p = members[p].Parent {
+				parents = append([]string{hashes[p]}, parents...)
+			}
+			return append(append(chainOf(members[i].Root), hashes[members[i].Root]), parents...)
+		}
 		// The readers leave a retracted row out, so a reply under a retracted parent shows at the first depth.
-		for i, m := range resolve.Threads(entries, items, repo) {
+		for i, m := range members {
 			inThread[i] = m.Root >= 0
+			if inThread[i] {
+				want.Chains[hashes[i]] = chainOf(i)
+			}
 			if m.Root < 0 || items[i].Retracted {
 				continue
 			}

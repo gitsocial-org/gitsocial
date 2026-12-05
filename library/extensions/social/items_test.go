@@ -1593,3 +1593,57 @@ func TestGetParentChain_anotherBranchText(t *testing.T) {
 		t.Errorf("reply chain = %v, want %v", got, want)
 	}
 }
+
+// parentChainHashes returns the hashes of the reply chain of a comment, the root first.
+func parentChainHashes(t *testing.T, repo, hash string) []string {
+	t.Helper()
+	chain, err := getParentChain(gitmsg.Workspace{RepoURL: protocol.RepoID(repo)}, protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: hash})
+	if err != nil {
+		t.Fatalf("getParentChain() error = %v", err)
+	}
+	got := make([]string, 0, len(chain))
+	for _, item := range chain {
+		got = append(got, item.Hash)
+	}
+	return got
+}
+
+// TestGetParentChain_absentParent checks that a comment whose reply-to names an absent commit has the root as its parent.
+func TestGetParentChain_absentParent(t *testing.T) {
+	setupTestDB(t)
+	repo := "https://github.com/chain/absent"
+	fetchSocialCommit(t, repo, "a33400000001", "Root post")
+	fetchSocialCommit(t, repo, "a33400000002", "Reply\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a334000000ff"; original="#commit:a33400000001"; v="0.1.0"`)
+	if got, want := parentChainHashes(t, repo, "a33400000002"), []string{"a33400000001"}; !slices.Equal(got, want) {
+		t.Errorf("reply chain = %v, want %v", got, want)
+	}
+}
+
+// TestGetParentChain_cycle checks that a reply-to cycle ends at the root, and that a reply to a member of the cycle has that member as its parent.
+func TestGetParentChain_cycle(t *testing.T) {
+	setupTestDB(t)
+	repo := "https://github.com/chain/cycle"
+	fetchSocialCommit(t, repo, "a33500000001", "Root post")
+	fetchSocialCommit(t, repo, "a33500000002", "A\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33500000003"; original="#commit:a33500000001"; v="0.1.0"`)
+	fetchSocialCommit(t, repo, "a33500000003", "B\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33500000002"; original="#commit:a33500000001"; v="0.1.0"`)
+	fetchSocialCommit(t, repo, "a33500000004", "C\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33500000002"; original="#commit:a33500000001"; v="0.1.0"`)
+	if got, want := parentChainHashes(t, repo, "a33500000002"), []string{"a33500000001"}; !slices.Equal(got, want) {
+		t.Errorf("reply chain of a cycle member = %v, want %v", got, want)
+	}
+	if got, want := parentChainHashes(t, repo, "a33500000004"), []string{"a33500000001", "a33500000002"}; !slices.Equal(got, want) {
+		t.Errorf("reply chain of a reply to the cycle = %v, want %v", got, want)
+	}
+}
+
+// TestGetParentChain_memberOfAnotherThread checks that a reply-to that names a comment of another thread gives the root as the parent.
+func TestGetParentChain_memberOfAnotherThread(t *testing.T) {
+	setupTestDB(t)
+	repo := "https://github.com/chain/other"
+	fetchSocialCommit(t, repo, "a33600000001", "Root post")
+	fetchSocialCommit(t, repo, "a33600000002", "Other root")
+	fetchSocialCommit(t, repo, "a33600000003", "Other comment\n\n"+`GitMsg: ext="social"; type="comment"; original="#commit:a33600000002"; v="0.1.0"`)
+	fetchSocialCommit(t, repo, "a33600000004", "Reply\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33600000003"; original="#commit:a33600000001"; v="0.1.0"`)
+	if got, want := parentChainHashes(t, repo, "a33600000004"), []string{"a33600000001"}; !slices.Equal(got, want) {
+		t.Errorf("reply chain = %v, want %v", got, want)
+	}
+}

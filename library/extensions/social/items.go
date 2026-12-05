@@ -1042,35 +1042,59 @@ func SocialItemToPost(item SocialItem) Post {
 	}
 }
 
-// getParentChain retrieves ancestor posts in a reply chain from a commit, each step to the live row of the reply-to or the original that it names by repository and hash.
+// getParentChain retrieves the ancestors of a commit, the root first: in a thread each parent of resolve.Threads up to the root, then the ancestors of the root by the same rule.
 func getParentChain(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
-		// The CTE walks the reply-to chain up, then joins core_commits rather than the view.
-		query := `
-			WITH RECURSIVE ancestors AS (
-				SELECT ? as repo_url, ? as hash, ` + cache.LiveBranch("?", "?") + ` as branch, 0 as depth
-				UNION ALL
-				SELECT p.repo_url, p.hash, p.branch, a.depth + 1 as depth
-				FROM ancestors a
-				JOIN social_items ai ON ai.repo_url = a.repo_url AND ai.hash = a.hash AND ai.branch = a.branch
-				JOIN core_commits p ON
-					(ai.reply_to_repo_url IS NOT NULL AND p.repo_url = ai.reply_to_repo_url AND p.hash = ai.reply_to_hash
-						AND p.branch = ` + cache.LiveBranch("ai.reply_to_repo_url", "ai.reply_to_hash") + `)
-					OR (ai.reply_to_repo_url IS NULL AND ai.original_repo_url IS NOT NULL AND p.repo_url = ai.original_repo_url AND p.hash = ai.original_hash
-						AND p.branch = ` + cache.LiveBranch("ai.original_repo_url", "ai.original_hash") + `)
-				WHERE a.depth < 50
-			)` + baseDirectSelect + `
-			WHERE (c.repo_url, c.hash, c.branch) IN (SELECT repo_url, hash, branch FROM ancestors WHERE depth > 0)
-			ORDER BY (SELECT depth FROM ancestors a2 WHERE a2.repo_url = c.repo_url AND a2.hash = c.hash AND a2.branch = c.branch) DESC`
-
-		rows, err := db.Query(query, key.RepoURL, key.Hash, key.RepoURL, key.Hash, ws.RepoURL)
-		if err != nil {
-			return nil, err
+		cur, err := chainItem(db, ws, key)
+		seen := map[protocol.CommitKey]bool{key: true}
+		var up []SocialItem
+		for cur != nil && err == nil && len(up) < 50 {
+			if cur.Type == "comment" {
+				up = append(up, threadParents(db, ws, *cur)...)
+			}
+			root := protocol.CommitKey{RepoURL: cur.OriginalRepoURL.V, Hash: cur.OriginalHash}
+			if !cur.OriginalRepoURL.Valid || seen[root] {
+				break
+			}
+			seen[root] = true
+			if cur, err = chainItem(db, ws, root); cur != nil {
+				up = append(up, *cur)
+			}
 		}
-		defer rows.Close()
-
-		return scanResolvedRows(rows)
+		slices.Reverse(up)
+		return up, err
 	})
+}
+
+// threadParents returns the parents of a comment in its thread, nearest first: each step is the comment of the same original that the reply-to names, and a reply-to chain that comes back to a step ends at that step.
+func threadParents(db *sql.DB, ws gitmsg.Workspace, comment SocialItem) []SocialItem {
+	at := map[protocol.CommitKey]int{{RepoURL: comment.RepoURL, Hash: comment.Hash}: 0}
+	var path []SocialItem
+	for x := comment; x.ReplyToHash != "" && len(path) < 50; {
+		next := protocol.CommitKey{RepoURL: x.ReplyToRepoURL, Hash: x.ReplyToHash}
+		if j, ok := at[next]; ok {
+			return path[:j]
+		}
+		p, err := chainItem(db, ws, next)
+		if err != nil || p == nil || p.Type != "comment" || p.OriginalRepoURL != comment.OriginalRepoURL || p.OriginalHash != comment.OriginalHash {
+			break
+		}
+		path = append(path, *p)
+		at[next] = len(path)
+		x = *p
+	}
+	return path
+}
+
+// chainItem reads the live row of a commit for the reply chain, a retracted one included; nil when the cache has no row.
+func chainItem(db *sql.DB, ws gitmsg.Workspace, key protocol.CommitKey) (*SocialItem, error) {
+	row := db.QueryRow(baseDirectSelect+` WHERE c.repo_url = ? AND c.hash = ? AND c.branch = `+cache.LiveBranch("?", "?"),
+		ws.RepoURL, key.RepoURL, key.Hash, key.RepoURL, key.Hash)
+	item, err := scanResolvedRow(row)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return item, err
 }
 
 // RefreshInteractionCounts returns the interaction counts of a post by its repository and hash, from the counts of its live row first.
