@@ -3081,6 +3081,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return 0;
   }
 
+  // compareSprintStart orders two sprint groups as the CLI does (sprintOrder in items.go): the start date descending, a sprint with no start date last, then the 12-character hash descending.
+  function compareSprintStart(a, b) {
+    const sa = (a.item.header && a.item.header.start) || "", sb = (b.item.header && b.item.header.start) || "";
+    if (!sa !== !sb) return sa ? -1 : 1;
+    return GSR.compareStrings(sb, sa) || GSR.compareStrings(b.item.commit.hash.slice(0, 12), a.item.commit.hash.slice(0, 12));
+  }
+
   // dedupePmGroups merges duplicate imports of a milestone or sprint into [{ item, members }] sorted by cmp.
   function dedupePmGroups(groupItems, byHash, cmp) {
     const byKey = new Map();
@@ -3111,10 +3118,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const members = new Map(groups.map((x) => [x.item, x.members]));
     return filteredListView(groups.map((x) => x.item), (it) => pmGroupCard(it, members.get(it), "milestone", countsFor(counts, it.commit.short)), "milestones", MILESTONE_STATES, LIST_EMPTY.milestones, hydrate);
   }
-  // sprintsBody renders one deduped card per sprint, newest first, each with its counts; hydrate fills the excerpts of the drawn cards.
+  // sprintsBody renders one deduped card per sprint, in the order of compareSprintStart, each with its counts; hydrate fills the excerpts of the drawn cards.
   function sprintsBody(pmItems, counts, hydrate) {
     const g = groupPM(pmItems);
-    const groups = dedupePmGroups(g.sprints, g.bySprint);
+    const groups = dedupePmGroups(g.sprints, g.bySprint, compareSprintStart);
     if (!groups.length) return [headingRow("sprints"), el("div", { class: "empty" }, [LIST_EMPTY.sprints])];
     const members = new Map(groups.map((x) => [x.item, x.members]));
     return filteredListView(groups.map((x) => x.item), (it) => pmGroupCard(it, members.get(it), "sprint", countsFor(counts, it.commit.short)), "sprints", SPRINT_STATES, LIST_EMPTY.sprints, hydrate);

@@ -208,6 +208,16 @@ global.location.hash = "#/sprints";
 fire(findClass(crowdCard, "load-more")[0], "click");
 eq([findClass(crowdCard, "pm-member").length, global.location.hash], [150, "#/sprints"], "the window control draws the rest and does not open the card");
 
+console.log("=== the sprint list is in the order of the CLI ===");
+{
+  const sprint = (short, start, subject, time) => Object.assign(item(short, Object.assign({ type: "sprint", state: "active" }, start ? { start } : {}), subject), { effectiveTime: time });
+  const sprints = [sprint("a", "2026-07-01", "Sprint A", 1), sprint("b", "2026-08-01", "Sprint B", 2), sprint("c", "", "Sprint C", 9), sprint("d", "2026-07-01", "Sprint D", 3), sprint("e", "2026-07-01", "Sprint E", 1)];
+  const order = (items) => findClass(GS.sprintsBody(items)[0], "subject").map(textOf);
+  const want = ["Sprint B", "Sprint E", "Sprint D", "Sprint A", "Sprint C"];
+  eq(order(sprints), want, "the sprints are by the start date descending, then the hash descending, and a sprint with no start date is last");
+  eq(order(sprints.slice().reverse()), want, "the order does not change with the order of the input");
+}
+
 console.log("=== a milestone, a sprint and a search hit show their excerpt ===");
 const groupBody = findClass(GS.milestonesBody([item("m", { type: "milestone", state: "open" }, "v1.0 Launch\n\nShip the reader")])[0], "card")[0];
 eq([parts(groupBody).slice(-2), textOf(findClass(groupBody, "excerpt")[0]).trim()], [["card-head", "excerpt"], "Ship the reader"], "a milestone card shows its body as the excerpt after its title");
