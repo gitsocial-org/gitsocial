@@ -478,7 +478,9 @@ func newReleaseArtifactsRecordCmd() *cobra.Command {
 		Long: `Commit the given files and their SHA-256 checksums to the release's local
 artifact ref (refs/gitmsg/release/<version>/artifacts). Nothing is uploaded:
 "record" writes the release's artifact record, "release artifacts push"
-uploads the files to the s3 push remote's bucket.
+uploads the files to the s3 push remote's bucket. A call records the
+complete set of the version and replaces the files of an earlier call: give
+each file of the version in one call.
 
 <version> is the tag or the version of a release, with or without a leading
 v. The ref is at the version of that release, such as 1.0.0, or at the text

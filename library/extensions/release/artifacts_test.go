@@ -215,3 +215,32 @@ func TestExportArtifacts_nameOutsideTheDirectory(t *testing.T) {
 		t.Errorf("the readers made %d requests, want none", requests)
 	}
 }
+
+// TestArtifacts_recordReplacesTheSet: a second record of one version makes a tip with only the files of that call, and SHA256SUMS names only those files.
+func TestArtifacts_recordReplacesTheSet(t *testing.T) {
+	setupTestDB(t)
+	workdir := initTestRepo(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	dir := t.TempDir()
+	if rec := AddArtifacts(ws, "1.0.0", []string{writeArtifactFile(t, dir, "app-linux.tar.gz", "linux"), writeArtifactFile(t, dir, "app-macos.tar.gz", "macos")}); !rec.Success {
+		t.Fatalf("first AddArtifacts: %s", rec.Error.Message)
+	}
+	if rec := AddArtifacts(ws, "1.0.0", []string{writeArtifactFile(t, dir, "app-windows.zip", "windows")}); !rec.Success {
+		t.Fatalf("second AddArtifacts: %s", rec.Error.Message)
+	}
+	const ref = "refs/gitmsg/release/1.0.0/artifacts"
+	tree, err := git.ExecGit(workdir, []string{"ls-tree", "--name-only", ref})
+	if err != nil {
+		t.Fatalf("ls-tree: %v", err)
+	}
+	if got := strings.Fields(tree.Stdout); fmt.Sprint(got) != "[SHA256SUMS app-windows.zip]" {
+		t.Errorf("files of the tip = %v, want [SHA256SUMS app-windows.zip]", got)
+	}
+	sums, err := git.ExecGit(workdir, []string{"show", ref + ":SHA256SUMS"})
+	if err != nil {
+		t.Fatalf("show SHA256SUMS: %v", err)
+	}
+	if lines := strings.Split(strings.TrimSpace(sums.Stdout), "\n"); len(lines) != 1 || !strings.HasSuffix(lines[0], "  app-windows.zip") {
+		t.Errorf("SHA256SUMS = %q, want one line for app-windows.zip", sums.Stdout)
+	}
+}
