@@ -387,6 +387,7 @@ The accepting edit is a merge of three versions: the baseline, the proposal and 
 | A field that the current version has with the proposed value is no refusal | `TestAccept_writesOnlyWhatIsLeft` |
 | When the owner and the proposal changed one field in two ways after the baseline, the accept refuses with `CONFLICT`, names the field and writes nothing; the same change is no conflict | `TestAccept_conflictOnOneField` |
 | The accept applies each field of an issue, a milestone, a sprint, a release and a pull request, a cleared field included; a field that it cannot apply gives `UNSUPPORTED_FIELD` with its name and no write | `TestAccept_eachField`, `TestAccept_clearedField` |
+| A new reference of a proposal with the URL of the workspace that names no item of its type is refused by the writer, with no write, and the proposal stays pending; a relative reference names the repository of the proposer and is written with no lookup | `TestAccept_newReferenceThatNamesNoItem` |
 
 Known limits of the accept:
 

@@ -596,3 +596,50 @@ func TestAccept_carriesAStoredLinkToARetractedIssue(t *testing.T) {
 		t.Errorf("blocks after the accept = %q, want the stored link and the new one", blocks)
 	}
 }
+
+// TestAccept_newReferenceThatNamesNoItem checks that a reference that a proposal adds with the URL of the workspace and that names no item of the type of its field is refused by the writer with NOT_FOUND and the field, with no write and the proposal still pending; a real item is accepted, and a relative reference, which names the repository of the proposer, is written with no lookup.
+func TestAccept_newReferenceThatNamesNoItem(t *testing.T) {
+	setupCache(t)
+	bob := cloneAs(t, initBareOrigin(t), "bob", "bob@test.com")
+	alice := cloneAs(t, initBareOrigin(t), "alice", "alice@test.com")
+	tick := clock(t)
+	owner := func() gitmsg.Workspace { tick(); return gitmsg.ReadWorkspace(bob) }
+	workspace := owner().RepoURL
+	milestone := mustOK(t, "milestone", pm.CreateMilestone(owner(), "M", "", pm.CreateMilestoneOptions{})).ID
+	propose := func(field, value string) (string, string) {
+		t.Helper()
+		issue := mustOK(t, "issue", pm.CreateIssue(owner(), "Issue", "", pm.CreateIssueOptions{})).ID
+		tick()
+		rawProposal(t, alice, "pm", issue, "Issue", map[string]string{"type": "issue", "state": "open", field: value})
+		return issue, crossRepoProposal(t, issue)
+	}
+	absent := protocol.CreateRef(protocol.RefTypeCommit, "0123456789ab", workspace, "gitmsg/pm")
+	for _, field := range []string{"milestone", "parent", "blocks"} {
+		_, proposal := propose(field, absent)
+		before := branchTip(t, bob, "gitmsg/pm")
+		tick()
+		res := Accept(gitmsg.ReadWorkspace(bob), proposal)
+		want := map[string]string{"milestone": "NOT_FOUND", "parent": "INVALID_PARENT", "blocks": "NOT_FOUND"}[field]
+		if res.Success || res.Error.Code != want || !strings.Contains(res.Error.Message, field) {
+			t.Errorf("Accept of a new %s that names no item = %+v, want NOT_FOUND that names the field", field, res.Error)
+		}
+		if after := branchTip(t, bob, "gitmsg/pm"); after != before {
+			t.Errorf("the refused accept of %s wrote %s", field, after)
+		}
+		if n := markerRows(t, "core_edit_acceptances", proposal); n != 0 {
+			t.Errorf("the refused accept of %s recorded %d acceptances, want the proposal pending", field, n)
+		}
+	}
+	issue, proposal := propose("milestone", milestone)
+	tick()
+	mustOK(t, "Accept of a real milestone", Accept(gitmsg.ReadWorkspace(bob), proposal))
+	if got := latestFields(t, issue)["milestone"]; hashOf(got) != hashOf(milestone) {
+		t.Errorf("milestone after the accept = %q, want %s", got, milestone)
+	}
+	issue, proposal = propose("milestone", "#commit:0123456789ab@gitmsg/pm")
+	tick()
+	mustOK(t, "Accept of a relative milestone", Accept(gitmsg.ReadWorkspace(bob), proposal))
+	if key, _ := resolve.RefKey(latestFields(t, issue)["milestone"], workspace); key.RepoURL != gitmsg.ReadWorkspace(alice).RepoURL || key.Hash != "0123456789ab" {
+		t.Errorf("relative milestone after the accept = %+v, want the hash in the repository of the proposer", key)
+	}
+}
