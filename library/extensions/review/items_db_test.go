@@ -4,12 +4,14 @@ package review
 import (
 	"database/sql"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestInsertReviewItem(t *testing.T) {
@@ -854,5 +856,36 @@ func TestReviewState_nullScans(t *testing.T) {
 	}
 	if notifs, err := getFeedbackNotifications(gitmsg.Workspace{RepoURL: protocol.RepoID(repoURL), Email: "owner@test.com"}, false); err != nil || len(notifs) != 1 {
 		t.Errorf("getFeedbackNotifications() = %d, %v, want the feedback", len(notifs), err)
+	}
+}
+
+// TestGetPullRequests_pagesOfOneTimestamp loads five pull requests of one timestamp in pages of two, with no fork: each pull request is on one page, in the order of one load with no limit.
+func TestGetPullRequests_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/pr-pages"
+	for _, hash := range []string{"c00000000000", "a00000000000", "e00000000000", "b00000000000", "d00000000000"} {
+		insertReviewTestCommit(t, repoURL, hash)
+		InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: hash, Branch: reviewTestBranch, Type: "pull-request", State: "open"})
+	}
+	ws := gitmsg.Workspace{RepoURL: repoURL}
+	pulls := func(list []PullRequest) ([]string, []string) {
+		ids, cursors := make([]string, 0, len(list)), make([]string, 0, len(list))
+		for _, pr := range list {
+			ids, cursors = append(ids, pr.ID), append(cursors, cache.PageCursor(pr.Timestamp, protocol.RefHash(pr.ID)))
+		}
+		return ids, cursors
+	}
+	for name, load := range map[string]func(string, int) ([]string, []string){
+		"GetPullRequests": func(cursor string, limit int) ([]string, []string) {
+			return pulls(GetPullRequests(repoURL, "", []string{"open"}, cursor, limit).Data)
+		},
+		"GetPullRequestsWithForks": func(cursor string, limit int) ([]string, []string) {
+			return pulls(GetPullRequestsWithForks(ws, "", []string{"open"}, cursor, limit).Data)
+		},
+	} {
+		all, paged := testutil.Pages(load)
+		if len(strings.Fields(all)) != 5 || paged != all || protocol.RefHash(strings.Fields(all)[0]) != "e00000000000" {
+			t.Errorf("%s: pages %q, want the one load %q of five pull requests, the highest hash first", name, paged, all)
+		}
 	}
 }

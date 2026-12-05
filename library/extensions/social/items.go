@@ -527,7 +527,7 @@ type socialQuery struct {
 	Since            *time.Time
 	Until            *time.Time
 	Limit            int
-	Cursor           string // RFC3339 timestamp, items older than this (keyset pagination)
+	Cursor           string // cache.PageCursor of the last row of the page before (keyset pagination)
 	ForFollowerCheck string // Workspace URL the FollowsYou mark is read against
 }
 
@@ -564,8 +564,9 @@ func socialWhere(q socialQuery) ([]string, []interface{}) {
 	}
 
 	if q.Cursor != "" {
-		where = append(where, "v.timestamp < ?")
-		args = append(args, q.Cursor)
+		cond, cursorArgs := cache.AfterCursor(q.Cursor)
+		where = append(where, cond)
+		args = append(args, cursorArgs...)
 	}
 
 	where = append(where, cache.LiveItemFilter)
@@ -577,7 +578,7 @@ func getSocialItems(q socialQuery) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		where, whereArgs := socialWhere(q)
 		args := append([]interface{}{q.ForFollowerCheck}, whereArgs...)
-		query := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC"
+		query := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC, v.hash DESC"
 		if q.Limit > 0 {
 			query += " LIMIT ?"
 			args = append(args, q.Limit)
@@ -643,8 +644,9 @@ func forkTimelineWhere(ws gitmsg.Workspace, forks []protocol.RepoID) (string, []
 func timelineSource(where string, args []interface{}, cursor string) (string, []interface{}) {
 	where += " AND " + cache.TimelineItemFilter + mergeCloseFilter
 	if cursor != "" {
-		where += " AND v.timestamp < ?"
-		args = append(args, cursor)
+		cond, cursorArgs := cache.AfterCursor(cursor)
+		where += " AND " + cond
+		args = append(args, cursorArgs...)
 	}
 	return where, args
 }
@@ -696,7 +698,7 @@ func queryTimeline(wheres []string, whereArgs [][]interface{}, followerURL proto
 			args = append(args, whereArgs[i]...)
 		}
 
-		query := strings.Join(unions, " UNION ") + " ORDER BY timestamp DESC"
+		query := strings.Join(unions, " UNION ") + " ORDER BY timestamp DESC, hash DESC"
 		if limit > 0 {
 			query += " LIMIT ?"
 			args = append(args, limit)

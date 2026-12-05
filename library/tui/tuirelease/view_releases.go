@@ -3,11 +3,11 @@ package tuirelease
 
 import (
 	"fmt"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -152,7 +152,7 @@ func (v *releasesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			}
 		}
 		if len(msg.releases) > 0 {
-			v.pag.Cursor = msg.releases[len(msg.releases)-1].Timestamp.Format(time.RFC3339)
+			v.pag.Cursor = cache.PageCursor(msg.releases[len(msg.releases)-1].Timestamp, protocol.RefHash(msg.releases[len(msg.releases)-1].ID))
 		}
 		return nil
 	case tea.KeyPressMsg, tea.MouseMsg:

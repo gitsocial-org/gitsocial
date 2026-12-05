@@ -41,6 +41,20 @@ func LiveFirstOrder(alias string) string {
 // LiveItemFilter keeps the rows a list shows from a resolved view aliased v: not an edit, not retracted, and live or virtual.
 const LiveItemFilter = `NOT v.is_edit_commit AND NOT v.is_retracted AND (v.stale_since IS NULL OR v.is_virtual = 1)`
 
+// PageCursor returns the cursor of a list page from the timestamp and the hash of its last row; AfterCursor reads it.
+func PageCursor(timestamp time.Time, hash string) string {
+	return timestamp.Format(time.RFC3339) + " " + hash
+}
+
+// AfterCursor is the condition, with its arguments, that a row of a view aliased v comes after the row of a cursor in the order timestamp DESC, hash DESC; a cursor of a timestamp alone compares the timestamp.
+func AfterCursor(cursor string) (string, []any) {
+	timestamp, hash, ok := strings.Cut(cursor, " ")
+	if !ok {
+		return "v.timestamp < ?", []any{cursor}
+	}
+	return "(v.timestamp < ? OR (v.timestamp = ? AND v.hash < ?))", []any{timestamp, timestamp, hash}
+}
+
 // StateIn is the condition that a state column holds one of the states, with its arguments; an absent or empty state reads as open (resolve.ItemState), in a form that keeps an index on the column usable.
 func StateIn(column string, states []string) (string, []any) {
 	args := make([]any, 0, len(states))

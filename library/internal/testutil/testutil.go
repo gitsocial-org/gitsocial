@@ -241,3 +241,21 @@ func StoredMessage(t *testing.T, ref string) string {
 	}
 	return message
 }
+
+// Pages loads a list one time with no limit and again in pages of two as the TUI loads them, with the cursor of the last row of each page, and gives the IDs of the two loads; load gives the ID and the page cursor of each row.
+func Pages(load func(cursor string, limit int) ([]string, []string)) (string, string) {
+	all, _ := load("", 0)
+	var paged []string
+	cursor := ""
+	for range len(all) + 1 {
+		ids, cursors := load(cursor, 3)
+		more := len(ids) > 2
+		ids, cursors = ids[:min(len(ids), 2)], cursors[:min(len(cursors), 2)]
+		paged = append(paged, ids...)
+		if !more {
+			break
+		}
+		cursor = cursors[len(cursors)-1]
+	}
+	return strings.Join(all, " "), strings.Join(paged, " ")
+}

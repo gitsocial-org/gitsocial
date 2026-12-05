@@ -3,12 +3,14 @@ package release
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 const releaseTestBranch = "gitmsg/release"
@@ -371,5 +373,28 @@ func TestReleaseTags_tagWinsInEachOrder(t *testing.T) {
 		if tags["1.0.0"] != tagged || tags["release-one"] != versioned {
 			t.Errorf("tags = %v, want 1.0.0 to name the release with that tag, %s", tags, tagged)
 		}
+	}
+}
+
+// TestGetReleases_pagesOfOneTimestamp loads five releases of one timestamp in pages of two: each release is on one page, in the order of one load with no limit.
+func TestGetReleases_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/release-pages"
+	for _, hash := range []string{"c00000000000", "a00000000000", "e00000000000", "b00000000000", "d00000000000"} {
+		insertReleaseTestCommit(t, repoURL, hash)
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: hash, Branch: releaseTestBranch, Tag: "v" + hash[:1]}); err != nil {
+			t.Fatalf("InsertReleaseItem() error = %v", err)
+		}
+	}
+	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
+		var ids []string
+		var cursors []string
+		for _, r := range GetReleases(repoURL, "", cursor, limit).Data {
+			ids, cursors = append(ids, r.ID), append(cursors, cache.PageCursor(r.Timestamp, protocol.RefHash(r.ID)))
+		}
+		return ids, cursors
+	})
+	if len(strings.Fields(all)) != 5 || paged != all || protocol.RefHash(strings.Fields(all)[0]) != "e00000000000" {
+		t.Errorf("pages %q, want the one load %q of five releases, the highest hash first", paged, all)
 	}
 }

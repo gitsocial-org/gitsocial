@@ -152,3 +152,55 @@ func TestLoadIssues_showAllListsACanceledIssue(t *testing.T) {
 		t.Errorf("page from the start: %d issues, error %v; want the canceled issue", len(more.Issues), more.Err)
 	}
 }
+
+// TestIssuesPaging_oneTimestamp shows each issue one time when the issues of two pages have one timestamp and a registered fork mirrors each issue.
+func TestIssuesPaging_oneTimestamp(t *testing.T) {
+	template, err := testutil.NewRepoTemplate()
+	if err != nil {
+		t.Fatalf("NewRepoTemplate() error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(template) })
+	workdir := testutil.CopyRepo(t, template)
+	const workspaceURL, forkURL = "https://example.com/team/app", "https://example.com/fork/app"
+	if _, err := git.ExecGit(workdir, []string{"remote", "add", "origin", workspaceURL + ".git"}); err != nil {
+		t.Fatalf("git remote add: %v", err)
+	}
+	testutil.OpenTempCache(t, "")
+	if err := gitmsg.AddFork(workdir, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	const count = tuicore.PageSize + 2
+	when := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < count; i++ {
+		hash := fmt.Sprintf("a%011d", (i*37)%count)
+		for _, repo := range []protocol.RepoID{workspaceURL, forkURL} {
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: "gitmsg/pm", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "Issue " + hash, Timestamp: when}}); err != nil {
+				t.Fatalf("InsertCommits() error = %v", err)
+			}
+			if err := pm.InsertPMItem(pm.PMItem{RepoURL: repo, Hash: hash, Branch: "gitmsg/pm", Type: "issue", State: "open"}); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+		}
+	}
+	view := newIssuesView(workdir)
+	first, ok := view.loadIssues()().(issuesLoadedMsg)
+	if !ok || first.Err != nil || len(first.Issues) != tuicore.PageSize || !first.HasMore {
+		t.Fatalf("first page: %d issues, more %v, error %v; want %d and more", len(first.Issues), first.HasMore, first.Err, tuicore.PageSize)
+	}
+	view.Update(first, &tuicore.State{})
+	next, ok := view.loadMoreIssues()().(issuesLoadedMsg)
+	if !ok || next.Err != nil || next.HasMore {
+		t.Fatalf("next page: more %v, error %v; want no more", next.HasMore, next.Err)
+	}
+	view.Update(next, &tuicore.State{})
+	seen := map[string]bool{}
+	for _, issue := range view.allIssues {
+		if seen[issue.ID] || issue.Repository != workspaceURL {
+			t.Errorf("issue %s is listed again or is not of the workspace", issue.ID)
+		}
+		seen[issue.ID] = true
+	}
+	if len(seen) != count {
+		t.Errorf("the two pages hold %d issues, want %d", len(seen), count)
+	}
+}

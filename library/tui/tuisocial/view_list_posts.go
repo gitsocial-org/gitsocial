@@ -3,10 +3,10 @@ package tuisocial
 
 import (
 	"fmt"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
@@ -278,7 +278,7 @@ func (v *listPostsView) handleLoaded(msg listPostsLoadedMsg, state *tuicore.Stat
 	}
 	cursor := ""
 	if len(msg.Posts) > 0 {
-		cursor = msg.Posts[len(msg.Posts)-1].Timestamp.Format(time.RFC3339)
+		cursor = cache.PageCursor(msg.Posts[len(msg.Posts)-1].Timestamp, protocol.RefHash(msg.Posts[len(msg.Posts)-1].ID))
 	}
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)

@@ -290,7 +290,7 @@ type PMQuery struct {
 	Until     *time.Time
 	Limit     int
 	Offset    int
-	Cursor    string // RFC3339 timestamp — items older than this (keyset pagination)
+	Cursor    string // cache.PageCursor of the last row of the page before (keyset pagination)
 	FilterStr string // Query filter string (e.g., "state:open priority:high")
 	SortField string // Sort field (priority, created, due)
 	SortOrder string // Sort order (asc, desc)
@@ -387,8 +387,9 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 		}
 
 		if q.Cursor != "" {
-			where = append(where, "v.timestamp < ?")
-			args = append(args, q.Cursor)
+			cond, cursorArgs := cache.AfterCursor(q.Cursor)
+			where = append(where, cond)
+			args = append(args, cursorArgs...)
 		}
 
 		where = append(where, cache.LiveItemFilter)
@@ -1036,6 +1037,9 @@ func buildOrderClause(sortField, sortOrder string) string {
 		return "CASE WHEN " + col + " IS NULL THEN 1 ELSE 0 END, " + col + " " + order
 	}
 
+	if col == "v.timestamp" {
+		return col + " " + order + ", v.hash " + order
+	}
 	return col + " " + order
 }
 

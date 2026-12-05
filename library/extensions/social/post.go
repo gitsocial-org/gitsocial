@@ -144,7 +144,7 @@ type GetPostsOptions struct {
 	Since        *time.Time
 	Until        *time.Time
 	Limit        int
-	Cursor       string // RFC3339 timestamp for keyset pagination (items older than this)
+	Cursor       string // cache.PageCursor of the last post of the page before (keyset pagination)
 	SkipUnpushed bool   // skip unpushed decoration for fast initial load
 }
 

@@ -285,8 +285,8 @@ func TestPMItemToIssue_withSprintAndRootRefs(t *testing.T) {
 
 func TestBuildOrderClause_items_updated(t *testing.T) {
 	got := buildOrderClause("updated", "asc")
-	if got != "v.timestamp ASC" {
-		t.Errorf("buildOrderClause(updated, asc) = %q, want %q", got, "v.timestamp ASC")
+	if got != "v.timestamp ASC, v.hash ASC" {
+		t.Errorf("buildOrderClause(updated, asc) = %q, want %q", got, "v.timestamp ASC, v.hash ASC")
 	}
 }
 

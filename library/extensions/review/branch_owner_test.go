@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // workspaceList returns the hashes of the pull requests that the workspace lists with its registered forks.
@@ -778,5 +779,45 @@ func TestAdoptedPRReaders_hintThatParseRefRefuses(t *testing.T) {
 	}
 	if copied := adoptedPRCopy(workspace, protocol.CommitKey{RepoURL: fork, Hash: "f00000000000"}); copied == nil || copied.Hash != "c00000000000" {
 		t.Errorf("adoptedPRCopy = %+v, want the copy c00000000000", copied)
+	}
+}
+
+// TestGetPullRequestsWithForks_pagesOfOneTimestamp pages the pull requests of the workspace and two forks of one timestamp in pages of two: a hash of the workspace and a fork, a hash of two forks, a pull request for another repository and an adopted original are each on no page or one page, in the order of one load with no limit.
+func TestGetPullRequestsWithForks_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const ws, forkA, forkB = "https://forge.example/team/app", "https://forge.example/fork/app", "https://forge.example/fork2/app"
+	for _, hash := range []string{"a10000000000", "a20000000000", "a30000000000"} {
+		insertPRRow(t, ws, hash, "#branch:main", 0)
+	}
+	adopts := forkB + "#commit:e90000000000@" + reviewTestBranch
+	if err := cache.InsertCommits([]cache.Commit{{Hash: "c00000000000", RepoURL: ws, Branch: reviewTestBranch, AuthorName: "Test User", AuthorEmail: "test@test.com",
+		Message: "Copy\n\n" + `GitMsg: ext="review"; type="pull-request"; adopts="` + adopts + `"; v="0.1.0"`, Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := InsertReviewItem(ReviewItem{RepoURL: ws, Hash: "c00000000000", Branch: reviewTestBranch, Type: "pull-request", State: "open", Base: "#branch:main", Head: "#branch:feature"}); err != nil {
+		t.Fatalf("InsertReviewItem: %v", err)
+	}
+	for _, hash := range []string{"a10000000000", "b10000000000", "b20000000000"} {
+		insertPRRow(t, forkA, hash, ws+"#branch:main", 0)
+	}
+	insertPRRow(t, forkA, "d10000000000", "#branch:main", 0)
+	for _, hash := range []string{"b20000000000", "e90000000000", "b30000000000"} {
+		insertPRRow(t, forkB, hash, ws+"#branch:main", 0)
+	}
+	workspace := gitmsg.Workspace{RepoURL: ws, Forks: []protocol.RepoID{forkA, forkB}}
+	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
+		var ids []string
+		var cursors []string
+		for _, pr := range GetPullRequestsWithForks(workspace, reviewTestBranch, []string{"open"}, cursor, limit).Data {
+			ids, cursors = append(ids, pr.ID), append(cursors, cache.PageCursor(pr.Timestamp, protocol.RefHash(pr.ID)))
+		}
+		return ids, cursors
+	})
+	hashes := map[string]bool{}
+	for _, id := range strings.Fields(all) {
+		hashes[protocol.RefHash(id)] = true
+	}
+	if len(hashes) != 7 || len(strings.Fields(all)) != 7 || hashes["e90000000000"] || hashes["d10000000000"] || paged != all {
+		t.Errorf("pages %q, want the one load %q of seven pull requests", paged, all)
 	}
 }

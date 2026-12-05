@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1645,5 +1646,31 @@ func TestGetParentChain_memberOfAnotherThread(t *testing.T) {
 	fetchSocialCommit(t, repo, "a33600000004", "Reply\n\n"+`GitMsg: ext="social"; type="comment"; reply-to="#commit:a33600000003"; original="#commit:a33600000001"; v="0.1.0"`)
 	if got, want := parentChainHashes(t, repo, "a33600000004"), []string{"a33600000001"}; !slices.Equal(got, want) {
 		t.Errorf("reply chain = %v, want %v", got, want)
+	}
+}
+
+// TestGetPosts_pagesOfOneTimestamp loads the timeline, a repository and a list, each with posts of one timestamp, in pages of two: each post is on one page, in the order of one load with no limit.
+func TestGetPosts_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const workspaceURL, followedURL = "https://github.com/pages/ws", "https://github.com/pages/followed"
+	seedList(t, "pages-list", "/tmp/pages", followedURL)
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i, letter := range []string{"c", "a", "e", "b", "d"} {
+		seedSocialRow(t, SocialItem{RepoURL: workspaceURL, Hash: letter + "10000000000", Branch: itemsTestBranch, Type: "post"}, "me@example.com", at)
+		seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: fmt.Sprintf("%s2%010d", letter, i), Branch: itemsTestBranch, Type: "post"}, "a@example.com", at)
+	}
+	ws := gitmsg.Workspace{Root: "/tmp/pages", CommonDir: "/tmp/pages", RepoURL: workspaceURL}
+	for scope, count := range map[string]int{"timeline": 10, "repository:" + followedURL: 5, "list:pages-list": 5} {
+		all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
+			var ids []string
+			var cursors []string
+			for _, post := range GetPosts(ws, scope, &GetPostsOptions{Limit: limit, Cursor: cursor, SkipUnpushed: true}).Data {
+				ids, cursors = append(ids, post.ID), append(cursors, cache.PageCursor(post.Timestamp, protocol.RefHash(post.ID)))
+			}
+			return ids, cursors
+		})
+		if len(strings.Fields(all)) != count || paged != all || protocol.RefHash(strings.Fields(all)[0])[0] != 'e' {
+			t.Errorf("%s: pages %q, want the one load %q of %d posts, the highest hash first", scope, paged, all, count)
+		}
 	}
 }

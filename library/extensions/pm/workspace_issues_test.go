@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -65,8 +66,8 @@ func listedRows(issues []Issue) string {
 	return strings.Join(out, " ")
 }
 
-// TestPMLists_tieOrderOfMain keeps the order of rows with one sort key: four issues and three sprints of one minute, with no label, no due date and one start date, written in an order that is not the order of their hashes; the want is the order of the code before the fork filter went into the SQL.
-func TestPMLists_tieOrderOfMain(t *testing.T) {
+// TestPMLists_tieOrder orders rows with one sort key: four issues and three sprints of one minute, with no label, no due date and one start date, written in an order that is not the order of their hashes; a sort by the time puts the higher hash first, or last when it is ascending, and each other sort keeps the order of the code before the fork filter went into the SQL.
+func TestPMLists_tieOrder(t *testing.T) {
 	setupTestDB(t)
 	const workspace = "https://github.com/test/ties-w"
 	for _, hash := range []string{"c00000000000", "a00000000000", "d00000000000", "b00000000000"} {
@@ -92,8 +93,8 @@ func TestPMLists_tieOrderOfMain(t *testing.T) {
 	}
 	got = append(got, "sprints="+strings.Join(hashes, " "))
 	want := []string{
-		"=w:c000 w:a000 w:d000 w:b000", "priority=w:c000 w:a000 w:d000 w:b000", "priority:asc=w:c000 w:a000 w:d000 w:b000",
-		"created=w:c000 w:a000 w:d000 w:b000", "created:asc=w:b000 w:d000 w:a000 w:c000",
+		"=w:d000 w:c000 w:b000 w:a000", "priority=w:c000 w:a000 w:d000 w:b000", "priority:asc=w:c000 w:a000 w:d000 w:b000",
+		"created=w:d000 w:c000 w:b000 w:a000", "created:asc=w:a000 w:b000 w:c000 w:d000",
 		"due=w:c000 w:a000 w:d000 w:b000", "due:asc=w:c000 w:a000 w:d000 w:b000", "sprints=f200 e000 f100",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -231,5 +232,80 @@ func TestAdoptedOriginals_hintThatParseRefRefuses(t *testing.T) {
 	}
 	if copied := findAdoptedCopy(ws, protocol.CommitKey{RepoURL: fork, Hash: "e10000000000"}); copied == nil || copied.Hash != "c10000000000" {
 		t.Errorf("findAdoptedCopy = %+v, want the copy c10000000000", copied)
+	}
+}
+
+// TestPMLists_pagesOfOneTimestamp loads five issues and five milestones of one timestamp in pages of two: each item is on one page, in the order of one load with no limit, newest first, then the higher hash.
+func TestPMLists_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/pages"
+	for _, letter := range []string{"c", "a", "e", "b", "d"} {
+		processPM(t, repo, letter+"10000000000", 0, openIssue)
+		processPM(t, repo, letter+"20000000000", 0, "Milestone\n\n"+`GitMsg: ext="pm"; type="milestone"; state="open"; v="0.1.0"`)
+	}
+	ws := gitmsg.Workspace{RepoURL: repo}
+	issues := func(list []Issue) ([]string, []string) {
+		ids, cursors := make([]string, 0, len(list)), make([]string, 0, len(list))
+		for _, issue := range list {
+			ids, cursors = append(ids, issue.ID), append(cursors, cache.PageCursor(issue.Timestamp, protocol.RefHash(issue.ID)))
+		}
+		return ids, cursors
+	}
+	loads := map[string]func(cursor string, limit int) ([]string, []string){
+		"GetIssues": func(cursor string, limit int) ([]string, []string) {
+			return issues(GetIssues(repo, "", []string{"open"}, cursor, limit).Data)
+		},
+		"GetIssuesWithForks": func(cursor string, limit int) ([]string, []string) {
+			return issues(GetIssuesWithForks(ws, []string{"open"}, cursor, limit).Data)
+		},
+		"GetMilestones": func(cursor string, limit int) ([]string, []string) {
+			list := GetMilestones(repo, "", nil, cursor, limit).Data
+			ids, cursors := make([]string, 0, len(list)), make([]string, 0, len(list))
+			for _, m := range list {
+				ids, cursors = append(ids, m.ID), append(cursors, cache.PageCursor(m.Timestamp, protocol.RefHash(m.ID)))
+			}
+			return ids, cursors
+		},
+	}
+	for name, load := range loads {
+		all, paged := testutil.Pages(load)
+		if len(strings.Fields(all)) != 5 || paged != all {
+			t.Errorf("%s: pages %q, want the one load %q of five items", name, paged, all)
+		}
+		if first := protocol.RefHash(strings.Fields(all)[0]); first[0] != 'e' {
+			t.Errorf("%s: first item %s, want the highest hash", name, first)
+		}
+	}
+}
+
+// TestGetIssuesWithForks_pagesOfOneTimestamp pages the issues of the workspace and two forks of one timestamp in pages of two: a hash of the workspace and a fork, a hash of two forks and an adopted original are each on no page or one page, in the order of one load with no limit.
+func TestGetIssuesWithForks_pagesOfOneTimestamp(t *testing.T) {
+	setupTestDB(t)
+	const workspace, forkA, forkB = "https://github.com/test/pf-w", "https://github.com/test/pf-a", "https://github.com/test/pf-b"
+	for _, hash := range []string{"a10000000000", "a20000000000", "a30000000000", "a40000000000"} {
+		processPM(t, workspace, hash, 0, openIssue)
+	}
+	processPM(t, workspace, "c00000000000", 0, "Copy\n\n"+`GitMsg: ext="pm"; type="issue"; state="open"; adopts="`+forkB+`#commit:e90000000000@gitmsg/pm"; v="0.1.0"`)
+	for _, hash := range []string{"a10000000000", "a20000000000", "b10000000000", "b20000000000"} {
+		processPM(t, forkA, hash, 0, openIssue)
+	}
+	for _, hash := range []string{"b20000000000", "e90000000000", "b30000000000"} {
+		processPM(t, forkB, hash, 0, openIssue)
+	}
+	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{forkA, forkB}}
+	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
+		var ids []string
+		var cursors []string
+		for _, issue := range GetIssuesWithForks(ws, []string{"open"}, cursor, limit).Data {
+			ids, cursors = append(ids, issue.ID), append(cursors, cache.PageCursor(issue.Timestamp, protocol.RefHash(issue.ID)))
+		}
+		return ids, cursors
+	})
+	hashes := map[string]bool{}
+	for _, id := range strings.Fields(all) {
+		hashes[protocol.RefHash(id)] = true
+	}
+	if len(hashes) != 8 || len(strings.Fields(all)) != 8 || hashes["e90000000000"] || paged != all {
+		t.Errorf("pages %q, want the one load %q of eight issues with no adopted original", paged, all)
 	}
 }

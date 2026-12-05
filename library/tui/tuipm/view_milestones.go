@@ -4,11 +4,11 @@ package tuipm
 import (
 	"cmp"
 	"fmt"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -215,7 +215,7 @@ func (v *milestonesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				}
 			}
 			if len(msg.Milestones) > 0 {
-				v.pag.Cursor = msg.Milestones[len(msg.Milestones)-1].Timestamp.Format(time.RFC3339)
+				v.pag.Cursor = cache.PageCursor(msg.Milestones[len(msg.Milestones)-1].Timestamp, protocol.RefHash(msg.Milestones[len(msg.Milestones)-1].ID))
 			}
 			v.loaded = true
 		}

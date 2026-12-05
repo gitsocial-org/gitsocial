@@ -184,7 +184,7 @@ type reviewQuery struct {
 	Branch  string
 	Targets []prTarget
 	Limit   int
-	Cursor  string // RFC3339 timestamp; items older than this, for keyset paging
+	Cursor  string // cache.PageCursor of the last row of the page before, for keyset paging
 }
 
 // getReviewItems queries review items with filtering and pagination.
@@ -225,8 +225,9 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 		}
 
 		if q.Cursor != "" {
-			where = append(where, "v.timestamp < ?")
-			args = append(args, q.Cursor)
+			cond, cursorArgs := cache.AfterCursor(q.Cursor)
+			where = append(where, cond)
+			args = append(args, cursorArgs...)
 		}
 
 		where = append(where, cache.LiveItemFilter)
@@ -236,7 +237,7 @@ func getReviewItems(q reviewQuery) ([]ReviewItem, error) {
 			sqlQuery += " WHERE " + strings.Join(where, " AND ")
 		}
 
-		sqlQuery += " ORDER BY v.timestamp DESC"
+		sqlQuery += " ORDER BY v.timestamp DESC, v.hash DESC"
 
 		if q.Limit > 0 {
 			sqlQuery += " LIMIT ?"
@@ -374,11 +375,13 @@ func forkListRows(ws gitmsg.Workspace, states []string, cursor string, limit, of
 			args = append(args, stateArgs...)
 		}
 		if cursor != "" {
-			where = append(where, "v.timestamp < ?")
-			args = append(args, cursor)
+			cond, cursorArgs := cache.AfterCursor(cursor)
+			where = append(where, cond)
+			args = append(args, cursorArgs...)
 		}
 		where = append(where, cache.LiveItemFilter)
-		sqlQuery := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC, v.repo_url, v.hash, v.branch"
+		// The rows of one hash are together, so each row after the listed one of a hash is a row that seen drops; the cursor skips them.
+		sqlQuery := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY v.timestamp DESC, v.hash DESC, v.repo_url, v.branch"
 		if limit > 0 {
 			sqlQuery += " LIMIT ? OFFSET ?"
 			args = append(args, limit, offset)

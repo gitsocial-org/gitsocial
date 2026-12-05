@@ -96,7 +96,7 @@ func (p *Pagination) Limit() int {
 // StartLoading marks a page load as in progress.
 func (p *Pagination) StartLoading() { p.Loading = true }
 
-// Done updates state after a page loads. cursor is the RFC3339 timestamp of the last item.
+// Done updates state after a page loads; cursor is the cache.PageCursor of the last item.
 func (p *Pagination) Done(hasMore bool, cursor string) {
 	p.Loading = false
 	p.HasMore = hasMore

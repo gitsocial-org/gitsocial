@@ -136,8 +136,9 @@ func GetReleaseItems(repoURL protocol.RepoID, branch, cursor string, limit int) 
 			args = append(args, branch)
 		}
 		if cursor != "" {
-			where = append(where, "v.timestamp < ?")
-			args = append(args, cursor)
+			cond, cursorArgs := cache.AfterCursor(cursor)
+			where = append(where, cond)
+			args = append(args, cursorArgs...)
 		}
 
 		where = append(where, cache.LiveItemFilter)
@@ -146,7 +147,7 @@ func GetReleaseItems(repoURL protocol.RepoID, branch, cursor string, limit int) 
 		if len(where) > 0 {
 			sqlQuery += " WHERE " + strings.Join(where, " AND ")
 		}
-		sqlQuery += " ORDER BY v.timestamp DESC"
+		sqlQuery += " ORDER BY v.timestamp DESC, v.hash DESC"
 
 		if limit > 0 {
 			sqlQuery += " LIMIT ?"

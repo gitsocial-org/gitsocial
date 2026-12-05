@@ -183,6 +183,7 @@ func looseHashAllowed() map[string]string {
 		"library/core/cache.ItemCandidates":                     "the search of a user reference: a hash prefix in one repository or in each",
 		"library/core/cache.LiveBranch":                         "an SQL expression builder",
 		"library/core/cache.LiveItemBranch":                     "an SQL expression builder",
+		"library/core/cache.PageCursor":                         "a text format: the cursor of a list page, the timestamp and the hash of its last row",
 		"library/core/cache.ReadStateJoin":                      "an SQL expression builder",
 		"library/core/cache.compareVersions":                    "a pure comparison of two version hashes",
 		"library/core/fetch.ancestorFirst":                      "a walk of the git commit graph",

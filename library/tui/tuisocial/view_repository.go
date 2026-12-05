@@ -519,7 +519,7 @@ func (v *repositoryView) handleLoaded(msg repositoryLoadedMsg, state *tuicore.St
 	}
 	cursor := ""
 	if len(msg.Posts) > 0 {
-		cursor = msg.Posts[len(msg.Posts)-1].Timestamp.Format(time.RFC3339)
+		cursor = cache.PageCursor(msg.Posts[len(msg.Posts)-1].Timestamp, protocol.RefHash(msg.Posts[len(msg.Posts)-1].ID))
 	}
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
