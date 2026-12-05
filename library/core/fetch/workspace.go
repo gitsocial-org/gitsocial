@@ -163,6 +163,7 @@ func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit in
 	if err != nil || ctx == nil {
 		return false, 0, err
 	}
+	recordDeclines(gitmsg.ReadDeclines(ws.Dir, gitmsg.DeclinesRefPrefix))
 	lists, err := stableHashes(ctx.ws, ctx.stable, ctx.since, limit)
 	if err != nil {
 		return true, 0, err

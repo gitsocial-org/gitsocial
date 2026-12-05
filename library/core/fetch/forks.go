@@ -13,7 +13,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -193,21 +192,19 @@ func forkCodeRefspecs(hash string, branches []string) []string {
 	return refspecs
 }
 
-// syncForkDeclines records the fork's published decline markers (fetched into
-// refs/forks/<hash>/declines/*) into the local decline table, so a proposal this
-// workspace made that the fork declined stops showing as pending.
+// syncForkDeclines records the decline refs of a fork, fetched into refs/forks/<hash>/declines/*, so a proposal of this workspace that the fork declined stops showing as pending.
 func syncForkDeclines(forkDir, hash string) {
-	out, err := git.ExecGit(forkDir, []string{
-		"for-each-ref", "--format=%(contents:subject)",
-		ForkDataRefPrefix + hash + "/declines/",
-	})
-	if err != nil || out.Stdout == "" {
+	recordDeclines(gitmsg.ReadDeclines(forkDir, ForkDataRefPrefix+hash+"/declines/"))
+}
+
+// recordDeclines records each declined proposal in the cache, so it stops showing as pending; a failed read records none.
+func recordDeclines(proposals []protocol.CommitKey, err error) {
+	if err != nil {
+		log.Debug("read decline refs failed", "error", err)
 		return
 	}
-	for _, line := range strings.Fields(out.Stdout) {
-		if p, ok := resolve.RefKey(line, ""); ok {
-			_ = cache.RecordDecline(protocol.CommitKey{RepoURL: p.RepoURL, Hash: p.Hash})
-		}
+	for _, proposal := range proposals {
+		_ = cache.RecordDecline(proposal)
 	}
 }
 

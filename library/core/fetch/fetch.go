@@ -65,6 +65,8 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *Options, hooks []PostFetchHo
 		if ws, err = gitmsg.FetchWorkspaceStateRefs(ws, "origin"); err != nil {
 			log.Debug("fetch gitmsg refs", "error", err)
 		}
+		// A decline ref moves no branch, so the gate of the sync below does not read it.
+		recordDeclines(gitmsg.ReadDeclines(ws.Dir, gitmsg.DeclinesRefPrefix))
 		// No leading "+": git creates missing gitmsg branches, fast-forwards the
 		// rest, and leaves a diverged local branch alone.
 		if err := git.FetchRefspec(ws.Dir, "origin", "refs/heads/gitmsg/*:refs/heads/gitmsg/*"); err != nil {

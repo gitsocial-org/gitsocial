@@ -10,9 +10,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // DeclinesRefPrefix is the ref namespace for published decline markers.
@@ -33,6 +35,21 @@ func AddDecline(workdir, proposalRef string) error {
 		return fmt.Errorf("create decline ref commit: %w", err)
 	}
 	return git.WriteRef(workdir, ref, hash)
+}
+
+// ReadDeclines returns the proposal that the subject of each decline ref under a prefix names; the subject is read with no repository of its message, as the writer gives each subject its repository.
+func ReadDeclines(workdir, prefix string) ([]protocol.CommitKey, error) {
+	out, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(contents:subject)", prefix})
+	if err != nil {
+		return nil, fmt.Errorf("read decline refs %s: %w", prefix, err)
+	}
+	var proposals []protocol.CommitKey
+	for _, line := range strings.Fields(out.Stdout) {
+		if p, ok := resolve.RefKey(line, ""); ok {
+			proposals = append(proposals, protocol.CommitKey{RepoURL: p.RepoURL, Hash: p.Hash})
+		}
+	}
+	return proposals, nil
 }
 
 // declineRefPath returns the per-proposal marker ref, keyed by the repository and the hash of the proposal ref, so each branch text of one proposal names one ref.
