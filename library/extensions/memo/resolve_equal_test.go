@@ -147,7 +147,7 @@ func TestCacheMemoFromCommit_typeRule(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateCommitOnBranch() error = %v", err)
 		}
-		if err := cacheMemoFromCommit(workdir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repo, Hash: hash}, Branch: MemoBranch}); err != nil {
+		if err := cacheMemoFromCommit(workdir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repo, Hash: hash}, Branch: MemoBranch}, TierProject); err != nil {
 			t.Fatalf("cacheMemoFromCommit() error = %v", err)
 		}
 		if want == "" {

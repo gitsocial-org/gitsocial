@@ -1475,7 +1475,7 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}); err != nil {
+	if err := cacheMemoFromCommit(personalDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: personalURL, Hash: stored}, Branch: personalBranch}, TierPersonal); err != nil {
 		t.Fatal(err)
 	}
 	labels := []string{`a"b`, "kind/x"}

@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
@@ -56,7 +57,7 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, tier); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
@@ -132,7 +133,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	if err != nil {
 		return result.Err[Memo]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier); err != nil {
 		return result.Err[Memo]("CACHE_FAILED", err.Error())
 	}
 	item, err := GetMemoItem(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -184,7 +185,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 	if err != nil {
 		return result.Err[bool]("COMMIT_FAILED", err.Error())
 	}
-	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}); err != nil {
+	if err := cacheMemoFromCommit(repoDir, cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: repoURL, Hash: hash}, Branch: branch}, sourceTier); err != nil {
 		return result.Err[bool]("CACHE_FAILED", err.Error())
 	}
 	return result.Ok(true)
@@ -274,8 +275,8 @@ func joinLabels(labels []string) string {
 	return strings.Join(cleaned, ",")
 }
 
-// cacheMemoFromCommit reads a freshly-written commit and inserts it into cache.
-func cacheMemoFromCommit(repoDir string, row cache.RowKey) error {
+// cacheMemoFromCommit reads a freshly-written commit and inserts it into cache, with its mentions for the project tier.
+func cacheMemoFromCommit(repoDir string, row cache.RowKey, tier Tier) error {
 	repoURL, hash, branch := row.RepoURL, row.Hash, row.Branch
 	commit, err := git.GetCommit(repoDir, hash)
 	if err != nil {
@@ -294,6 +295,9 @@ func cacheMemoFromCommit(repoDir string, row cache.RowKey) error {
 	}
 
 	msg := protocol.ParseMessage(commit.Message)
+	if tier == TierProject {
+		notifications.MentionProcessor()(*commit, msg, repoURL, branch)
+	}
 	if !isMemoMessage(msg) {
 		return nil
 	}
