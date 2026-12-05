@@ -55,6 +55,8 @@ func TestMain(m *testing.M) {
 	origXDGConfig = os.Getenv("XDG_CONFIG_HOME")
 	os.Setenv("XDG_CONFIG_HOME", filepath.Join(tempHomeDir, ".config"))
 	os.Unsetenv("GITSOCIAL_PERSONAL_REPO")
+	os.Unsetenv("GITSOCIAL_CACHE_DIR")
+	os.Unsetenv("MEMO_SESSION_DIR")
 
 	origSessionID = os.Getenv("MEMO_SESSION_ID")
 	os.Setenv("MEMO_SESSION_ID", "memo-test-session")

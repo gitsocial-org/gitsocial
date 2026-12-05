@@ -55,7 +55,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// setupHarnessHome creates the harness directory and points the process environment at it.
+// setupHarnessHome creates the harness directory, points the process environment at it and removes each variable that names a GitSocial path outside it.
 func setupHarnessHome() error {
 	root, err := os.MkdirTemp("", "gitsocial-cli-test-*")
 	if err != nil {
@@ -74,6 +74,11 @@ func setupHarnessHome() error {
 		"GIT_TERMINAL_PROMPT": "0",
 	} {
 		if err := os.Setenv(key, value); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{"GITSOCIAL_PERSONAL_REPO", "GITSOCIAL_CACHE_DIR", "MEMO_SESSION_DIR"} {
+		if err := os.Unsetenv(key); err != nil {
 			return err
 		}
 	}
