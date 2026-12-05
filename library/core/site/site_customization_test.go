@@ -80,6 +80,15 @@ func TestValidateSiteCustomization(t *testing.T) {
 			t.Fatalf("title truncation failed: len=%d ok=%v", len(c.Title), ok)
 		}
 	})
+
+	t.Run("a cut keeps whole characters", func(t *testing.T) {
+		title := strings.Repeat("x", siteConfigMaxTitle-1) + "€"
+		description := strings.Repeat("x", SiteConfigMaxDescription-1) + "€"
+		c, ok := validateSiteCustomization(map[string]interface{}{"title": title, "description": description})
+		if !ok || c.Title != title[:siteConfigMaxTitle-1] || c.Description != description[:SiteConfigMaxDescription-1] {
+			t.Fatalf("cut = %q, %q, ok=%v; want the text before the cut character", c.Title, c.Description, ok)
+		}
+	})
 }
 
 func TestValidSiteAccentAndFavicon(t *testing.T) {

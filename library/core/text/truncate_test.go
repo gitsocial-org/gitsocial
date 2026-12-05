@@ -43,3 +43,24 @@ func TestTruncate(t *testing.T) {
 		}
 	}
 }
+
+func TestCutBytes(t *testing.T) {
+	cases := []struct {
+		input string
+		n     int
+		want  string
+	}{
+		{"short", 10, "short"},
+		{"abcdef", 3, "abc"},
+		{"ab€", 3, "ab"},
+		{"ab€", 4, "ab"},
+		{"ab€", 5, "ab€"},
+		{"€", 0, ""},
+		{"abc", -1, ""},
+	}
+	for _, c := range cases {
+		if got := CutBytes(c.input, c.n); got != c.want {
+			t.Errorf("CutBytes(%q, %d) = %q, want %q", c.input, c.n, got, c.want)
+		}
+	}
+}

@@ -42,8 +42,8 @@ Values are in the `site` object of the core config ref and reach the bucket as `
 
 | Key | Example | Validation |
 |---|---|---|
-| `title` | `"My Project"` | plain string, trimmed, up to 200 characters |
-| `description` | `"One sentence for search results"` | plain string, trimmed, up to 300 characters |
+| `title` | `"My Project"` | plain string, trimmed, up to 200 bytes, cut between two characters |
+| `description` | `"One sentence for search results"` | plain string, trimmed, up to 300 bytes, cut between two characters |
 | `accent`, `accentDark` | `"#0a7"` | `#rgb` or `#rrggbb` |
 | `favicon` | `favicon.png` | shown beside the sidebar title: a key relative to the site root (upload with `gitsocial remote put`) or an absolute `https://` URL, up to 500 characters |
 | `image` | `og-card.png` | `og:image` for every page: a key relative to the site root (upload with `gitsocial remote put`) or an absolute `https://` URL, up to 500 characters |

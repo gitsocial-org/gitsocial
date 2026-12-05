@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
 // siteCustomizationKey is the site customization the static site reads.
@@ -180,11 +181,7 @@ func NormalizeSiteURL(v string) (string, bool) {
 func validateSiteCustomization(raw map[string]interface{}) (SiteCustomization, bool) {
 	var c SiteCustomization
 	if s, ok := raw["title"].(string); ok {
-		s = strings.TrimSpace(s)
-		if len(s) > siteConfigMaxTitle {
-			s = s[:siteConfigMaxTitle]
-		}
-		c.Title = s
+		c.Title = text.CutBytes(strings.TrimSpace(s), siteConfigMaxTitle)
 	}
 	if s, ok := raw["accent"].(string); ok && ValidSiteAccent(s) {
 		c.Accent = s
@@ -208,11 +205,7 @@ func validateSiteCustomization(raw map[string]interface{}) (SiteCustomization, b
 		}
 	}
 	if s, ok := raw["description"].(string); ok {
-		s = strings.TrimSpace(s)
-		if len(s) > SiteConfigMaxDescription {
-			s = s[:SiteConfigMaxDescription]
-		}
-		c.Description = s
+		c.Description = text.CutBytes(strings.TrimSpace(s), SiteConfigMaxDescription)
 	}
 	if v, ok := raw["publish"]; ok {
 		c.Publish = siteBoolString(v)
