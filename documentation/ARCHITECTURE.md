@@ -759,6 +759,7 @@ Known limits: a feedback that names a mirror of the repository of the pull reque
 | `pr merge` refuses a pull request whose `base` is not of the workspace, and writes nothing | `TestMergePR_refusesOtherTarget`, `TestMergePR_foreignBase` |
 | The author closes the own pull request whose `base` is in the upstream; the workspace refuses to close a fork pull request that is not for it | `TestClosePR_authorAndTarget`, `TestMergePR_foreignBase` |
 | A relative `head` of a fork pull request is in the fork for `pr update`, the tips, the observations, the branch notifications, the known branches and the `Fork:` line of `pr show` | `TestForkPR_relativeHeadIsInTheFork`, `TestPRShow_forkLine`, `TestUpdatePRTips_headOfAForkRow` |
+| The fetch writes the observations again after the fetch of the registered forks, so a pull request that a fork brings for the first time has the observation of its head after that fetch, and gives no branch notification when its head did not move | `TestFetch_observesTheHeadOfANewForkPullRequest` |
 | A proposal edit writes the inherited `base` and `head` with the URL of the repository of the item | `TestUpdatePR_proposalQualifiesBranches` |
 | A proposal edit writes the inherited `depends-on` and `closes` with the URL of the repository of the item | `TestUpdatePR_proposalQualifiesReferences` |
 | The cache keeps `head` as the message writes it, and a row with a qualified `head` from an older binary reads the same | `TestMessageToReviewItem_headIsTheText`, `TestProcessReviewCommit_crossRepoHeadKeepsText` |

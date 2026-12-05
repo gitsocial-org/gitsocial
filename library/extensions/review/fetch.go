@@ -25,9 +25,13 @@ func PostFetchHooks() []fetch.PostFetchHook {
 
 // refreshBranchObservationsHook records the live tips of the branches of each open pull request of the workspace after a fetch of the workspace or a registered fork.
 func refreshBranchObservationsHook(ws gitmsg.Workspace, _ string, repoURL protocol.RepoID, _ string) {
-	if !gitmsg.IsWorkspaceOrFork(ws, repoURL) {
-		return
+	if gitmsg.IsWorkspaceOrFork(ws, repoURL) {
+		RefreshBranchObservations(ws)
 	}
+}
+
+// RefreshBranchObservations records the live tips of the branches of each open pull request of the workspace and its registered forks; a failure goes to the log.
+func RefreshBranchObservations(ws gitmsg.Workspace) {
 	if err := refreshOpenPRBranches(ws); err != nil {
 		log.Debug("refresh branch observations", "error", err)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -360,5 +361,70 @@ func TestFetch_forkThatTheFetchBrings(t *testing.T) {
 	headRef := fetch.ForkCodeRefPrefix + fetch.URLHash(forkURL) + "/feature"
 	if got, err := git.ExecGit(forkDir, []string{"rev-parse", "--verify", "--quiet", headRef}); err != nil || got.Stdout != want.Stdout {
 		t.Errorf("%s after one fetch: %v, want %s", headRef, err, want.Stdout)
+	}
+}
+
+// TestFetch_observesTheHeadOfANewForkPullRequest: one fetch writes the observation of the head of a pull request that a registered fork brings for the first time.
+func TestFetch_observesTheHeadOfANewForkPullRequest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	testutil.OpenTempCache(t, "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	origin := t.TempDir()
+	if _, err := git.ExecGit(origin, []string{"init", "--bare", "--initial-branch=main"}); err != nil {
+		t.Fatalf("init origin: %v", err)
+	}
+	seed := cloneAs(t, origin, "seed")
+	if _, err := git.CreateCommit(seed, git.CommitOptions{Message: "seed", AllowEmpty: true}); err != nil {
+		t.Fatalf("seed commit: %v", err)
+	}
+	if _, err := git.ExecGit(seed, []string{"push", "origin", "HEAD:main"}); err != nil {
+		t.Fatalf("seed push: %v", err)
+	}
+	forkOrigin := t.TempDir()
+	if _, err := git.ExecGit(forkOrigin, []string{"clone", "--bare", origin, "."}); err != nil {
+		t.Fatalf("clone the fork origin: %v", err)
+	}
+	alice := cloneAs(t, origin, "alice")
+	bob := cloneAs(t, forkOrigin, "bob")
+	upstreamURL, forkURL := gitmsg.ReadWorkspace(alice).RepoURL, gitmsg.ReadWorkspace(bob).RepoURL
+	if _, err := git.ExecGit(bob, []string{"checkout", "-b", "feature"}); err != nil {
+		t.Fatalf("checkout feature: %v", err)
+	}
+	if _, err := git.CreateCommit(bob, git.CommitOptions{Message: "feature work", AllowEmpty: true}); err != nil {
+		t.Fatalf("feature commit: %v", err)
+	}
+	if _, err := git.ExecGit(bob, []string{"push", "origin", "feature"}); err != nil {
+		t.Fatalf("push feature: %v", err)
+	}
+	if created := review.CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", review.CreatePROptions{Base: string(upstreamURL + "#branch:main"), Head: "feature", Reviewers: []string{"alice@example.com"}}); !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	if _, err := git.ExecGit(bob, []string{"push", "origin", "gitmsg/review"}); err != nil {
+		t.Fatalf("push the pull request: %v", err)
+	}
+	want, err := git.ReadRef(bob, "refs/heads/feature")
+	if err != nil {
+		t.Fatalf("read the feature tip: %v", err)
+	}
+	if err := gitmsg.AddFork(alice, forkOrigin); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	testutil.OpenTempCache(t, "")
+
+	Fetch(gitmsg.ReadWorkspace(alice), t.TempDir(), FetchOptions{})
+
+	tip, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var tip sql.NullString
+		err := db.QueryRow("SELECT tip FROM review_branch_observations WHERE repo_url = ? AND branch = ? AND branch_exists = 1", forkURL, "feature").Scan(&tip)
+		return tip.String, err
+	})
+	if err != nil || tip != want {
+		t.Errorf("observation of %s#branch:feature after one fetch = %q (%v), want %q", forkURL, tip, err, want)
+	}
+	branchTypes := []string{"head-deleted", "base-deleted", "head-advanced", "base-advanced"}
+	if got, _ := notifications.GetAll(gitmsg.ReadWorkspace(alice), notifications.Filter{Types: branchTypes}); len(got) != 0 {
+		t.Errorf("branch notifications of a pull request that did not change = %v, want none", got)
 	}
 }

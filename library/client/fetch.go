@@ -70,6 +70,8 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 	_, _ = cache.ReconcileVersions()
 	// A pull request first seen in this pass gets its head now, so the next push can publish it.
 	review.FetchMissingForkHeads(ws, cacheDir)
+	// The hook of the origin fetch ran before the fork rows, so a new fork pull request gets its observations here.
+	review.RefreshBranchObservations(ws)
 	return stats
 }
 
