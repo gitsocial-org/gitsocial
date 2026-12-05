@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -227,7 +228,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
+				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -812,7 +813,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 			ws := cfg.Workspace
 			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
+				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)
@@ -1212,7 +1213,7 @@ func newPMSprintListCmd() *cobra.Command {
 			ws := cfg.Workspace
 			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
-				fetchResult := pm.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
+				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)

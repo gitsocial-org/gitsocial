@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"log/slog"
@@ -276,7 +277,7 @@ func newReviewPRListCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
-				fetchResult := review.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
+				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, review.ReviewBranch))
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)

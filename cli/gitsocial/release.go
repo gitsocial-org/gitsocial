@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -222,7 +223,7 @@ func newReleaseListCmd() *cobra.Command {
 			ws := cfg.Workspace
 			listRepo := protocol.NormalizeURL(repoURL)
 			if repoURL != "" {
-				fetchResult := release.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), branch)
+				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, release.ReleaseBranch))
 				if !fetchResult.Success {
 					PrintError(cmd, fetchResult.Error.Text())
 					return exit(ExitError)

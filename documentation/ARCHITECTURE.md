@@ -614,7 +614,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 
 - Tables carry the `<ext>_` prefix and key into `core_commits` by `(repo_url, hash, branch)`.
 - Content is on `gitmsg/<ext>`, named by one constant per extension. Only `social` writes a configured branch, which its `init` records under the `branch` key and `gitmsg.GetExtBranch` reads back. Every config carries `version`, the key `IsExtInitialized` reads. `gitmsg.SetExtConfigValue` stores `true` and `false` as JSON booleans and each other value as a string, and an `init` of an initialized extension writes no config. A pm, review, release or memo processor skips a commit from any other branch.
-- An extension joins the fetch in `library/client`, which lists every extension's `Processors`, `SyncWorkspaceBatch` and `BackfillSpec`. `pm`, `release` and `review` name their own `Processors` again in their `FetchRepository`, which serves the `--repo` form of a CLI list command.
+- An extension joins the fetch in `library/client`, which lists every extension's `Processors`, `SyncWorkspaceBatch` and `BackfillSpec`. The `--repo` form of a list command of `pm`, `review` and `release` fetches through `client.FetchRepository`, with the processors of each extension, on the branch of its extension.
 - Each extension imports `cache`, `fetch`, `git`, `gitmsg`, `log`, `notifications`, `protocol`, `resolve` (the read rules), `result` and `tui/tuinav` (for its navigation items), and each extension other than `social` imports `social` for comments. The other imports are in the table below. An extension registers a notification provider with `notifications.RegisterProvider`.
 
   | Import | Extensions |
@@ -635,6 +635,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
 | `config set` with `true` or `false` stores a JSON boolean | `TestSetExtConfigValue_boolean` |
 | `config list` of each extension, as text and as JSON, and the Config view of the TUI list the keys in sorted order (`gitmsg.ListExtConfig`) | `TestConfigList_sortedKeys` |
 | `config set` of a key that holds a JSON object or list is refused, and the error names the command of the site keys for `site`; `site` of the core config and `boards` of the pm config are refused also with no stored value; the Config view of the TUI lists no such key for an edit, so the object is equal after | `TestSetExtConfigValue_refusesObject`, `TestSetExtConfigValue_refusesObjectKeyWithNoValue`, `TestConfigSet_refusesTheSiteObject`, `TestConfigView_keepsTheSiteObject` |
+| The `--repo` list of one extension lists the items of the repository after the `--repo` list of another extension on the same cache, in each order | `TestCLI_repoListOfEachExtensionOnOneCache` |
 | After `review config set require-review true`, a merge with no approving review is refused | `TestMergePR_requireReviewFromConfigSet` |
 | A review config with the string `"true"` turns the gate on | `TestGetReviewConfig_stringTrue` |
 | A second `init` keeps the config; `pm init --framework` changes only the framework | `TestReviewInit_keepsConfig`, `TestPMInit_keepsConfig` |
