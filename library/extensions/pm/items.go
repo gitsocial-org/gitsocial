@@ -2,6 +2,7 @@
 package pm
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -305,8 +306,14 @@ func GetPMItems(ws gitmsg.Workspace, q PMQuery) ([]PMItem, error) {
 	return pmItems(q, parsed)
 }
 
-// pmItems queries PM items with filtering and pagination, with the filter string of q already parsed.
+// pmItems queries PM items with filtering and pagination, with the filter string of q already parsed, in the order of its sort field.
 func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
+	sortField, sortOrder := cmp.Or(q.SortField, parsed.SortField), cmp.Or(q.SortOrder, parsed.SortOrder)
+	return pmItemsInOrder(q, parsed, buildOrderClause(sortField, sortOrder), cache.AfterCursor)
+}
+
+// pmItemsInOrder queries PM items with filtering and pagination in an order, and after reads the cursor of that order.
+func pmItemsInOrder(q PMQuery, parsed Query, order string, after func(cursor string) (string, []any)) ([]PMItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
 		var args []interface{}
 		var where []string
@@ -316,16 +323,6 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 				where = append(where, filterWhere)
 				args = append(args, filterArgs...)
 			}
-		}
-
-		// Apply sort from query params or parsed filter
-		sortField := q.SortField
-		sortOrder := q.SortOrder
-		if sortField == "" && parsed.SortField != "" {
-			sortField = parsed.SortField
-		}
-		if sortOrder == "" && parsed.SortOrder != "" {
-			sortOrder = parsed.SortOrder
 		}
 
 		if len(q.Types) > 0 {
@@ -387,7 +384,7 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 		}
 
 		if q.Cursor != "" {
-			cond, cursorArgs := cache.AfterCursor(q.Cursor)
+			cond, cursorArgs := after(q.Cursor)
 			where = append(where, cond)
 			args = append(args, cursorArgs...)
 		}
@@ -399,9 +396,7 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 			sqlQuery += " WHERE " + strings.Join(where, " AND ")
 		}
 
-		// Apply sorting
-		orderClause := buildOrderClause(sortField, sortOrder)
-		sqlQuery += " ORDER BY " + orderClause
+		sqlQuery += " ORDER BY " + order
 
 		if q.Limit > 0 {
 			sqlQuery += " LIMIT ?"
@@ -609,19 +604,38 @@ func GetMilestones(repoURL protocol.RepoID, branch string, states []string, curs
 	return result.Ok(milestones)
 }
 
-// GetSprints retrieves sprints with optional filtering, ordered by start date descending.
+// sprintOrder is the order of the sprint list: the start date descending, then the hash descending, and a sprint with no start date last.
+const sprintOrder = `CASE WHEN COALESCE(v.start_date, '') = '' THEN 1 ELSE 0 END, NULLIF(v.start_date, '') DESC, v.hash DESC`
+
+// SprintCursor returns the cursor of a page of the sprint list from its last sprint: its start date, empty for none, and its hash.
+func SprintCursor(s Sprint) string {
+	start := ""
+	if !s.Start.IsZero() {
+		start = s.Start.Format("2006-01-02")
+	}
+	return start + " " + protocol.RefHash(s.ID)
+}
+
+// afterSprintCursor is the condition, with its arguments, that a row of a view aliased v comes after the row of a SprintCursor in sprintOrder.
+func afterSprintCursor(cursor string) (string, []any) {
+	start, hash, _ := strings.Cut(cursor, " ")
+	if start == "" {
+		return "(COALESCE(v.start_date, '') = '' AND v.hash < ?)", []any{hash}
+	}
+	return "(COALESCE(v.start_date, '') = '' OR v.start_date < ? OR (v.start_date = ? AND v.hash < ?))", []any{start, start, hash}
+}
+
+// GetSprints retrieves sprints with optional filtering in sprintOrder; the cursor is a SprintCursor.
 func GetSprints(repoURL protocol.RepoID, branch string, states []string, cursor string, limit int) Result[[]Sprint] {
 	q := PMQuery{
-		Types:     []string{string(ItemTypeSprint)},
-		States:    states,
-		RepoURL:   repoURL,
-		Branch:    branch,
-		Cursor:    cursor,
-		Limit:     limit,
-		SortField: "start",
-		SortOrder: "desc",
+		Types:   []string{string(ItemTypeSprint)},
+		States:  states,
+		RepoURL: repoURL,
+		Branch:  branch,
+		Cursor:  cursor,
+		Limit:   limit,
 	}
-	items, err := pmItems(q, Query{})
+	items, err := pmItemsInOrder(q, Query{}, sprintOrder, afterSprintCursor)
 	if err != nil {
 		return result.Err[[]Sprint]("QUERY_FAILED", err.Error())
 	}

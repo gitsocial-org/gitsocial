@@ -4,7 +4,6 @@ package tuipm
 import (
 	"cmp"
 	"fmt"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -219,7 +218,7 @@ func (v *sprintsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 				}
 			}
 			if len(msg.Sprints) > 0 {
-				v.pag.Cursor = msg.Sprints[len(msg.Sprints)-1].Timestamp.Format(time.RFC3339)
+				v.pag.Cursor = pm.SprintCursor(msg.Sprints[len(msg.Sprints)-1])
 			}
 			v.loaded = true
 		}

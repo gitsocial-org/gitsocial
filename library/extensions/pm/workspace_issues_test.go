@@ -66,7 +66,7 @@ func listedRows(issues []Issue) string {
 	return strings.Join(out, " ")
 }
 
-// TestPMLists_tieOrder orders rows with one sort key: four issues and three sprints of one minute, with no label, no due date and one start date, written in an order that is not the order of their hashes; a sort by the time puts the higher hash first, or last when it is ascending, and each other sort keeps the order of the code before the fork filter went into the SQL.
+// TestPMLists_tieOrder orders rows with one sort key: four issues and three sprints of one minute, with no label, no due date and one start date, written in an order that is not the order of their hashes; a sort by the time and the sprint list put the higher hash first, or last when it is ascending, and each other sort keeps the order of the code before the fork filter went into the SQL.
 func TestPMLists_tieOrder(t *testing.T) {
 	setupTestDB(t)
 	const workspace = "https://github.com/test/ties-w"
@@ -95,7 +95,7 @@ func TestPMLists_tieOrder(t *testing.T) {
 	want := []string{
 		"=w:d000 w:c000 w:b000 w:a000", "priority=w:c000 w:a000 w:d000 w:b000", "priority:asc=w:c000 w:a000 w:d000 w:b000",
 		"created=w:d000 w:c000 w:b000 w:a000", "created:asc=w:a000 w:b000 w:c000 w:d000",
-		"due=w:c000 w:a000 w:d000 w:b000", "due:asc=w:c000 w:a000 w:d000 w:b000", "sprints=f200 e000 f100",
+		"due=w:c000 w:a000 w:d000 w:b000", "due:asc=w:c000 w:a000 w:d000 w:b000", "sprints=f200 f100 e000",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("order:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -307,5 +307,31 @@ func TestGetIssuesWithForks_pagesOfOneTimestamp(t *testing.T) {
 	}
 	if len(hashes) != 8 || len(strings.Fields(all)) != 8 || hashes["e90000000000"] || paged != all {
 		t.Errorf("pages %q, want the one load %q of eight issues with no adopted original", paged, all)
+	}
+}
+
+// TestGetSprints_pagesByTheStartDate loads sprints of one start date, sprints whose creation order is the reverse of their start order and a sprint with no start date in pages of two: each sprint is on one page, by the start date, then the higher hash, and the sprint with no start date last.
+func TestGetSprints_pagesByTheStartDate(t *testing.T) {
+	setupTestDB(t)
+	const repo = "https://github.com/test/sprint-pages"
+	sprint := func(start string) string {
+		dates := ""
+		if start != "" {
+			dates = `start="` + start + `"; end="2026-12-31"; `
+		}
+		return "Sprint\n\n" + `GitMsg: ext="pm"; type="sprint"; state="planned"; ` + dates + `v="0.1.0"`
+	}
+	for at, row := range [][2]string{{"b10000000000", "2026-03-01"}, {"c10000000000", "2026-02-01"}, {"c30000000000", "2026-02-01"}, {"c20000000000", "2026-02-01"}, {"f10000000000", ""}, {"a10000000000", "2026-01-01"}} {
+		processPM(t, repo, row[0], at, sprint(row[1]))
+	}
+	all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
+		var ids, cursors []string
+		for _, s := range GetSprints(repo, "", nil, cursor, limit).Data {
+			ids, cursors = append(ids, protocol.RefHash(s.ID)[:2]), append(cursors, SprintCursor(s))
+		}
+		return ids, cursors
+	})
+	if want := "b1 c3 c2 c1 a1 f1"; all != want || paged != all {
+		t.Errorf("one load %q and pages %q, want %q", all, paged, want)
 	}
 }
