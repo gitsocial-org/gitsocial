@@ -586,6 +586,7 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Finalize | the stale marks and the tip are written only if no walked ref moved during the sync | `TestWorkspaceSync_refChangeDuringSyncSkipsFinalize` |
 | Origin sync | ingests with the sync functions in `Options.WorkspaceSyncs`; with none, the gate stays open for the caller | `TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs` |
 | Rebuild | the live rows equal those of a cache built from empty | `TestWorkspaceSync_rebuildEqualsIncremental` |
+| Message of a local write | the message as git gives it, the form that the sync stores | `TestLocalWrite_messageOfTheSync` |
 | Lookup of a commit | by repository and hash, the live row first | `TestGetCommit_prefersLive` |
 | Item reader | an item, a commit, the links and the counts of an item are read by repository and hash, the live row first, then a virtual row, then a stale row; the text after `@` of a reference is not read, also in the cycle check of a parent | `TestItemReaders_referenceWithAnotherBranch`, `TestGetLinks_byCommitKey`, `TestRefreshInteractionCounts_byCommitKey`, `TestDeriveHierarchy_cycleThroughAnotherBranchText` |
 | Retraction check | `pm issue close` reads the retraction of an issue by repository and hash, so a reference with another branch text or with none to a retracted issue gives `RETRACTED`; the cycle check of a parent compares commit keys | `TestCloseIssue_retractedByAnotherBranchText`, `TestDeriveHierarchy_cycleThroughAnotherBranchText` |

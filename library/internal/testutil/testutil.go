@@ -226,3 +226,18 @@ func MentionEmails(t *testing.T, ref string) []string {
 	}
 	return emails
 }
+
+// StoredMessage returns the message of the live cache row of the commit of a full reference.
+func StoredMessage(t *testing.T, ref string) string {
+	t.Helper()
+	repo, hash := commitOfRef(ref)
+	message, err := cache.QueryLocked(func(db *sql.DB) (string, error) {
+		var message string
+		err := db.QueryRow(`SELECT message FROM core_commits WHERE repo_url = ? AND hash = ? ORDER BY `+cache.LiveFirstOrder("core_commits")+` LIMIT 1`, repo, hash).Scan(&message)
+		return message, err
+	})
+	if err != nil {
+		t.Fatalf("read the message of %s: %v", ref, err)
+	}
+	return message
+}
