@@ -249,7 +249,7 @@ func ResolvePRDiff(ws gitmsg.Workspace, cacheDir string, pr *PullRequest, commit
 	ctx.LiveBase = ctx.Base
 	if commit != "" {
 		diffDir := ctx.DiffDir
-		if _, err := git.ReadRef(diffDir, commit); err != nil {
+		if !git.CommitExists(diffDir, commit) {
 			diffDir = ws.Dir
 		}
 		return DiffContext{DiffDir: diffDir, Base: commit + "^", Head: commit}
@@ -286,10 +286,10 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 	}
 	if pr.BaseTip != "" {
 		for _, diffDir := range dirs {
-			if _, err := git.ReadRef(diffDir, pr.BaseTip); err != nil {
+			if !git.CommitExists(diffDir, pr.BaseTip) {
 				continue
 			}
-			if _, err := git.ReadRef(diffDir, pr.HeadTip); err != nil {
+			if !git.CommitExists(diffDir, pr.HeadTip) {
 				continue
 			}
 			ctx.Base = pr.BaseTip
@@ -299,7 +299,7 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 		}
 	}
 	for _, diffDir := range dirs {
-		if _, err := git.ReadRef(diffDir, pr.HeadTip); err == nil {
+		if git.CommitExists(diffDir, pr.HeadTip) {
 			ctx.Head = pr.HeadTip
 			ctx.DiffDir = diffDir
 			return
@@ -310,11 +310,11 @@ func applyPinPolicy(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest, isFo
 // pinImportedTips pins an imported pull request to its stored tips, or reports the commit it needs.
 func pinImportedTips(ctx *DiffContext, dirs []string, pr *PullRequest) {
 	for _, diffDir := range dirs {
-		if _, err := git.ReadRef(diffDir, pr.HeadTip); err != nil {
+		if !git.CommitExists(diffDir, pr.HeadTip) {
 			continue
 		}
 		if pr.BaseTip != "" {
-			if _, err := git.ReadRef(diffDir, pr.BaseTip); err != nil {
+			if !git.CommitExists(diffDir, pr.BaseTip) {
 				continue
 			}
 			ctx.Base = pr.BaseTip
@@ -331,7 +331,7 @@ func pinImportedTips(ctx *DiffContext, dirs []string, pr *PullRequest) {
 func missingTipError(dirs []string, pr *PullRequest) string {
 	missing := pr.HeadTip
 	for _, diffDir := range dirs {
-		if _, err := git.ReadRef(diffDir, pr.HeadTip); err == nil {
+		if git.CommitExists(diffDir, pr.HeadTip) {
 			missing = pr.BaseTip
 			break
 		}
@@ -358,10 +358,10 @@ func resolveMergedDiff(ws gitmsg.Workspace, ctx *DiffContext, pr *PullRequest) {
 		return
 	}
 	for _, diffDir := range []string{ws.Dir, ctx.DiffDir} {
-		if _, err := git.ReadRef(diffDir, mBase); err != nil {
+		if !git.CommitExists(diffDir, mBase) {
 			continue
 		}
-		if _, err := git.ReadRef(diffDir, mHead); err != nil {
+		if !git.CommitExists(diffDir, mHead) {
 			continue
 		}
 		ctx.Base = mBase

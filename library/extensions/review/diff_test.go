@@ -151,6 +151,27 @@ func TestResolvePRDiff_importedPRNamesTheMissingTip(t *testing.T) {
 	}
 }
 
+// TestResolvePRDiff_importedPRFullHashOfNoObject checks that a stored tip of 40 characters that names no commit is missing, for the head and for the base.
+func TestResolvePRDiff_importedPRFullHashOfNoObject(t *testing.T) {
+	dir := initTestRepo(t)
+	out, err := git.ExecGit(dir, []string{"rev-parse", "main"})
+	if err != nil {
+		t.Fatalf("rev-parse main: %v", err)
+	}
+	present := strings.TrimSpace(out.Stdout)
+	absent := "ba9876543210ba9876543210ba9876543210ba98"
+	for _, tc := range []struct{ name, baseTip, headTip string }{
+		{"head", absent, absent},
+		{"base", absent, present},
+	} {
+		ctx := ResolvePRDiff(gitmsg.ReadWorkspace(dir), t.TempDir(), importedPR(tc.baseTip, tc.headTip, PRStateOpen), "")
+		want := "commit " + absent + " is missing: run git fetch origin " + absent
+		if ctx.Error != want || ctx.Base != "" || ctx.Head != "" {
+			t.Errorf("%s: Base = %q, Head = %q, Error = %q, want no diff range and %q", tc.name, ctx.Base, ctx.Head, ctx.Error, want)
+		}
+	}
+}
+
 func TestResolvePRDiff_mergedImportedPRKeepsItsRefs(t *testing.T) {
 	dir := initTestRepo(t)
 	pr := importedPR("0123456789ab", "ba9876543210", PRStateMerged)
