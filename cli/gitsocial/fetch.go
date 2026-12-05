@@ -88,6 +88,11 @@ For extension-specific options, use the extension's fetch command directly:
 			if !cfg.JSONOutput && forkStats.Items > 0 {
 				fmt.Fprintf(cmd.OutOrStdout(), "Fetched %d items from %d forks\n", forkStats.Items, forkStats.Repositories)
 			}
+			if !cfg.JSONOutput {
+				for _, e := range forkStats.Errors {
+					PrintError(cmd, fmt.Sprintf("fork %s: %s", e.Repository, e.Error))
+				}
+			}
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
 				return exit(ExitCode(result.Error.Code))
@@ -95,7 +100,10 @@ For extension-specific options, use the extension's fetch command directly:
 			stats := result.Data
 
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, stats)
+				return PrintJSON(cmd, struct {
+					fetch.Stats
+					Forks fetch.Stats
+				}{stats, forkStats})
 			} else {
 				for _, e := range stats.Errors {
 					fmt.Fprintf(cmd.OutOrStdout(), "  ✗ %s (%s)\n", e.Repository, e.Error)
