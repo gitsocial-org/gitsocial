@@ -2,7 +2,9 @@
 package main
 
 import (
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -17,5 +19,23 @@ func TestMemoList_twoCreatesInTheSessionOfTheDay(t *testing.T) {
 	listed := listedIDs(t, dir, cacheDir, "memo", "list")
 	if len(listed) != 2 || !slices.Contains(listed, first) || !slices.Contains(listed, second) {
 		t.Errorf("memo list = %v, want the two created memos %s and %s", listed, first, second)
+	}
+}
+
+// TestMemoInheritAdd_refusesAnAddressWithAHash: inherit add of an address with a # fails with a message that names the #, and writes no inherit and no list member.
+func TestMemoInheritAdd_refusesAnAddressWithAHash(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	typed := filepath.Join(t.TempDir(), "policies") + "#branch:main"
+	_, errOut, code := runInProcess(t, dir, cacheDir, "memo", "inherit", "add", typed)
+	if code == 0 || !strings.Contains(errOut, "the address has a #") {
+		t.Errorf("memo inherit add %s: exit %d, stderr %q, want a failure that names the #", typed, code, errOut)
+	}
+	var inherits []string
+	decodeCLIJSON(t, mustRunCLI(t, dir, cacheDir, "--json", "memo", "inherit", "list"), &inherits)
+	if len(inherits) != 0 {
+		t.Errorf("inherits after the refusal = %v, want none", inherits)
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "social", "list", "ls"); strings.Contains(out, "policies") {
+		t.Errorf("social list ls after the refusal:\n%s\nwant no member", out)
 	}
 }

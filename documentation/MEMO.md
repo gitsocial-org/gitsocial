@@ -68,7 +68,7 @@ gitsocial memo inherit remove <url>
 gitsocial memo list --tier inherited | --tier external | --include-external
 ```
 
-`inherit add` records the repository at `refs/gitmsg/memo/inherits/<urlHash>`, the hash of its identity, with the address as typed in the message, with no user information, and adds it, with all branches, to the social list `memo-inherits`, which GitSocial manages. Each fetch then gets its memo branch. `inherit remove` reverses both steps. A push sends the stored URL, so its user information is removed, except for an ssh URL, and the command prints `credentials in the URL are not stored: use a git credential helper`. An add of an inherit that older code stored with user information stores it and its list member again without it, and an add of a live inherit makes its list member live again.
+`inherit add` refuses an address with a `#`, such as `<url>#branch:main`: give the repository address alone, because an inherit follows all branches. `inherit add` records the repository at `refs/gitmsg/memo/inherits/<urlHash>`, the hash of its identity, with the address as typed in the message, with no user information, and adds it, with all branches, to the social list `memo-inherits`, which GitSocial manages. Each fetch then gets its memo branch. `inherit remove` reverses both steps. A push sends the stored URL, so its user information is removed, except for an ssh URL, and the command prints `credentials in the URL are not stored: use a git credential helper`. An add of an inherit that older code stored with user information stores it and its list member again without it, and an add of a live inherit makes its list member live again.
 
 ## Labels
 

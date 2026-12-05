@@ -234,3 +234,20 @@ func TestListInherits_oneTimeForEachIdentity(t *testing.T) {
 		t.Errorf("ListInherits() = %v, want the identity one time", got)
 	}
 }
+
+// TestAddInherit_refusesAnAddressWithAHash refuses an address with a # with INVALID_ARGUMENT before any write: no inherit ref and no list member.
+func TestAddInherit_refusesAnAddressWithAHash(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	r, _ := AddInherit(gitmsg.ReadWorkspace(dir), "https://example.invalid/m/r#branch:main")
+	if r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "#") {
+		t.Errorf("AddInherit() of an address with a # = %+v, want INVALID_ARGUMENT", r)
+	}
+	if got := ListInherits(gitmsg.ReadWorkspace(dir)); len(got) != 0 {
+		t.Errorf("ListInherits() after the refusal = %v, want none", got)
+	}
+	if list := social.GetList(gitmsg.ReadWorkspace(dir), InheritsListID); list.Success && list.Data != nil && len(list.Data.Repositories) != 0 {
+		t.Errorf("the list %s after the refusal = %+v, want no member", InheritsListID, list.Data)
+	}
+}

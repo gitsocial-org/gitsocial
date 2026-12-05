@@ -334,7 +334,8 @@ func newMemoInheritCmd() *cobra.Command {
 		Use:   "add <url>",
 		Short: "Register a memo source repository",
 		Long: `Register a repository this project inherits memos from. The repository
-is followed through the memo-inherits list.`,
+is followed on all branches through the memo-inherits list. Give the
+address with no #: an address with a # is refused.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {

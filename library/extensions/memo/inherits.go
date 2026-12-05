@@ -73,8 +73,11 @@ func inheritRefsFor(ws gitmsg.Workspace, identity protocol.RepoID) []resolve.Sta
 	return refs
 }
 
-// AddInherit registers a memo source by its address with no user information, keyed by its identity, true when it wrote an inherit ref, and adds the address to the managed `memo-inherits` list; a list error is only logged. A live inherit is left as it is, but one whose stored address has user information is written again without it. The second value is true when it wrote an address and removed user information.
+// AddInherit registers a memo source by its address with no user information, keyed by its identity, true when it wrote an inherit ref, and adds the address to the managed `memo-inherits` list; a list error is only logged. An address with a # is refused before any write. A live inherit is left as it is, but one whose stored address has user information is written again without it. The second value is true when it wrote an address and removed user information.
 func AddInherit(ws gitmsg.Workspace, typed string) (Result[bool], bool) {
+	if strings.Contains(typed, "#") {
+		return result.Err[bool]("INVALID_ARGUMENT", "the address has a #: give the repository address alone, an inherit follows all branches"), false
+	}
 	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
 	normalized := protocol.IdentityOf(address)
 	if normalized == "" {
