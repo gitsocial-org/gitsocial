@@ -416,3 +416,67 @@ func TestPRUpdate_headTipMovedBack(t *testing.T) {
 		t.Errorf("pr update forward prints the line:\n%s", stderr)
 	}
 }
+
+// TestFeedbackEdit_changesTheText: feedback edit by a prefix changes the text, keeps the verdict and the pull request, and pr show shows the new text; --json prints the feedback, and - reads the text from stdin.
+func TestFeedbackEdit_changesTheText(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Reviewed work", "--base", "main", "--head", "feature-merge")
+	fbID := createdID(t, dir, cacheDir, "review", "feedback", "approve", prID, "-m", "LGTM")
+	if out := mustRunCLI(t, dir, cacheDir, "review", "feedback", "edit", protocol.RefHash(fbID)[:7], "-m", "Good after all"); !strings.Contains(out, "Feedback edited") {
+		t.Errorf("feedback edit output = %q, want Feedback edited", out)
+	}
+	out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", prID)
+	if !strings.Contains(out, "Good after all") || strings.Contains(out, "LGTM") || !strings.Contains(out, "Review: 1 approved") {
+		t.Errorf("pr show after the edit does not show the new text with the approval:\n%s", out)
+	}
+	stdout, stderr, code := runInProcessStdin(t, dir, cacheDir, "Text from stdin\n", "--json", "review", "feedback", "edit", fbID, "-m", "-")
+	if code != 0 {
+		t.Fatalf("feedback edit --json: exit %d\n%s%s", code, stdout, stderr)
+	}
+	var fb review.Feedback
+	decodeCLIJSON(t, stdout, &fb)
+	if strings.TrimSpace(fb.Content) != "Text from stdin" || fb.ReviewState != review.ReviewStateApproved || fb.PullRequest.Hash != protocol.RefHash(prID) {
+		t.Errorf("feedback edit --json = %+v, want the new text, the approval and the pull request %s", fb, prID)
+	}
+}
+
+// TestFeedbackRetract_leavesNoVerdict: feedback retract removes the feedback from pr show and from the review summary; --json prints the retraction.
+func TestFeedbackRetract_leavesNoVerdict(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Reviewed work", "--base", "main", "--head", "feature-merge")
+	fbID := createdID(t, dir, cacheDir, "review", "feedback", "request-changes", prID, "-m", "Fix the name")
+	if out := mustRunCLI(t, dir, cacheDir, "--json", "review", "feedback", "retract", fbID); !strings.Contains(out, `"retracted": true`) {
+		t.Errorf("feedback retract --json = %q, want the retraction", out)
+	}
+	out := mustRunCLI(t, dir, cacheDir, "review", "pr", "show", prID)
+	if strings.Contains(out, "Fix the name") {
+		t.Errorf("pr show after the retraction still shows the feedback:\n%s", out)
+	}
+	var pr review.PullRequest
+	decodeCLIJSON(t, mustRunCLI(t, dir, cacheDir, "--json", "review", "pr", "show", prID), &pr)
+	if pr.ReviewSummary.ChangesRequested != 0 {
+		t.Errorf("review summary after the retraction = %+v, want no change request", pr.ReviewSummary)
+	}
+}
+
+// TestFeedbackWriters_refusePullRequestRef: feedback edit and feedback retract of a pull request fail with not feedback and write no commit.
+func TestFeedbackWriters_refusePullRequestRef(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Reviewed work", "--base", "main", "--head", "feature-merge")
+	tip := gitOutput(t, dir, "rev-parse", "gitmsg/review")
+	for _, args := range [][]string{{"review", "feedback", "edit", prID, "-m", "Not a feedback"}, {"review", "feedback", "retract", prID}} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+		if code != ExitError || !strings.Contains(stderr, "not feedback") {
+			t.Errorf("%v: exit %d, want %d and not feedback\n%s%s", args, code, ExitError, stdout, stderr)
+		}
+	}
+	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
+		t.Errorf("a refused feedback writer wrote a commit on gitmsg/review")
+	}
+}

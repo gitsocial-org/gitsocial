@@ -983,6 +983,8 @@ func newReviewFeedbackCmd() *cobra.Command {
 		newFeedbackApproveCmd(),
 		newFeedbackRequestChangesCmd(),
 		newFeedbackCommentCmd(),
+		newFeedbackEditCmd(),
+		newFeedbackRetractCmd(),
 	)
 	return cmd
 }
@@ -1150,6 +1152,110 @@ func newFeedbackCommentCmd() *cobra.Command {
 	_ = cmd.MarkFlagRequired("pr")
 
 	return cmd
+}
+
+// newFeedbackEditCmd builds the command that edits the text or the verdict of a feedback.
+func newFeedbackEditCmd() *cobra.Command {
+	var message, state string
+
+	cmd := &cobra.Command{
+		Use:   "edit <feedback-ref>",
+		Short: "Edit a feedback",
+		Long: `Edit the text or the verdict of a feedback. Give the new text with
+--message, or read it from stdin with --message -. Give the verdict with
+--state approved or --state changes-requested. A flag that you do not give
+keeps its value, and the pull request and the code location stay.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !EnsureGitRepo(cmd) {
+				return exit(ExitNotRepo)
+			}
+			opts := review.UpdateFeedbackOptions{}
+			if cmd.Flags().Changed("message") {
+				if message == "-" {
+					var err error
+					if message, err = readStdin(cmd.InOrStdin()); err != nil {
+						PrintError(cmd, "read stdin: "+err.Error())
+						return exit(ExitError)
+					}
+				}
+				if strings.TrimSpace(message) == "" {
+					PrintError(cmd, "feedback text cannot be empty")
+					return exit(ExitInvalidArgs)
+				}
+				opts.Content = &message
+			}
+			if cmd.Flags().Changed("state") {
+				verdict := review.ReviewState(state)
+				if verdict != review.ReviewStateApproved && verdict != review.ReviewStateChangesRequested {
+					PrintError(cmd, "invalid --state "+state+": use approved or changes-requested")
+					return exit(ExitInvalidArgs)
+				}
+				opts.ReviewState = &verdict
+			}
+			if opts.Content == nil && opts.ReviewState == nil {
+				PrintError(cmd, "nothing to edit: give --message or --state")
+				return exit(ExitInvalidArgs)
+			}
+
+			cfg := GetConfig(cmd)
+			ws := cfg.Workspace
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
+				slog.Debug("sync workspace", "error", err)
+			}
+
+			result := review.UpdateFeedback(ws, args[0], opts)
+			if !result.Success {
+				PrintError(cmd, result.Error.Text())
+				return exit(ExitError)
+			}
+
+			if cfg.JSONOutput {
+				return PrintJSON(cmd, result.Data)
+			}
+			PrintSuccess(cmd, "Feedback edited")
+			printFeedbackLine(cmd.OutOrStdout(), result.Data)
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVarP(&message, "message", "m", "", "New feedback text, - reads stdin")
+	cmd.Flags().StringVar(&state, "state", "", "New verdict: approved or changes-requested")
+	return cmd
+}
+
+// newFeedbackRetractCmd builds the command that retracts a feedback.
+func newFeedbackRetractCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "retract <feedback-ref>",
+		Short: "Retract a feedback",
+		Long: `Retract a feedback. The feedback and its verdict are then in no list
+and in no review summary. You can retract only a feedback of this repository.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !EnsureGitRepo(cmd) {
+				return exit(ExitNotRepo)
+			}
+
+			cfg := GetConfig(cmd)
+			ws := cfg.Workspace
+			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
+				slog.Debug("sync workspace", "error", err)
+			}
+
+			result := review.RetractFeedback(ws, args[0])
+			if !result.Success {
+				PrintError(cmd, result.Error.Text())
+				return exit(ExitError)
+			}
+
+			if cfg.JSONOutput {
+				return PrintJSON(cmd, map[string]bool{"retracted": true})
+			}
+			PrintSuccess(cmd, "Feedback retracted")
+			return nil
+		},
+	}
 }
 
 // --- suggestion ---

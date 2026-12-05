@@ -514,6 +514,27 @@ func TestPRWriters_refuseFeedback(t *testing.T) {
 	}
 }
 
+// TestFeedbackWriters_refusePullRequest refuses an edit and a retraction of a pull request through the feedback writers with NOT_FOUND, and writes no commit.
+func TestFeedbackWriters_refusePullRequest(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Reviewed work", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+	}
+	tip, _ := git.ReadRef(dir, ReviewBranch)
+	text := "Not a feedback"
+	if r := UpdateFeedback(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdateFeedbackOptions{Content: &text}); r.Success || errCode(r.Error) != "NOT_FOUND" {
+		t.Errorf("UpdateFeedback(pull request) = success %v, code %q, want NOT_FOUND", r.Success, errCode(r.Error))
+	}
+	if r := RetractFeedback(gitmsg.ReadWorkspace(dir), pr.Data.ID); r.Success || errCode(r.Error) != "NOT_FOUND" {
+		t.Errorf("RetractFeedback(pull request) = success %v, code %q, want NOT_FOUND", r.Success, errCode(r.Error))
+	}
+	if now, _ := git.ReadRef(dir, ReviewBranch); now != tip {
+		t.Errorf("a feedback writer wrote a commit on %s for a pull request", ReviewBranch)
+	}
+}
+
 // TestCreatePR_needsBaseAndHead refuses a new pull request with an empty base, an empty head or both, with INVALID_ARGUMENT that names the field, and writes no commit.
 func TestCreatePR_needsBaseAndHead(t *testing.T) {
 	setupTestDB(t)

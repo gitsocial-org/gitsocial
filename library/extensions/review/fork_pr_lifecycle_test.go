@@ -188,6 +188,38 @@ func TestForkPRReadiness_authorOnly(t *testing.T) {
 	}
 }
 
+// TestRetractFeedback_authorOnly refuses a retraction of a feedback of a registered fork with NOT_AUTHOR and no commit, and retracts the own feedback.
+func TestRetractFeedback_authorOnly(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	if !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	bobs := CreateFeedback(gitmsg.ReadWorkspace(bob), "Looks right", CreateFeedbackOptions{PullRequest: created.Data.ID, ReviewState: ReviewStateApproved})
+	own := CreateFeedback(gitmsg.ReadWorkspace(alice), "Needs a test", CreateFeedbackOptions{PullRequest: created.Data.ID, ReviewState: ReviewStateChangesRequested})
+	if !bobs.Success || !own.Success {
+		t.Fatalf("CreateFeedback: %+v %+v", bobs.Error, own.Error)
+	}
+	tip, _ := git.ReadRef(alice, ReviewBranch)
+	if res := RetractFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+		t.Errorf("RetractFeedback of a fork feedback = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	}
+	if now, _ := git.ReadRef(alice, ReviewBranch); now != tip {
+		t.Errorf("a refused retraction wrote a commit on %s", ReviewBranch)
+	}
+	if res := RetractFeedback(gitmsg.ReadWorkspace(alice), own.Data.ID); !res.Success {
+		t.Fatalf("RetractFeedback of the own feedback: %+v", res.Error)
+	}
+	listed := GetFeedbackForPR(gitmsg.ReadWorkspace(alice), protocol.CommitKey{RepoURL: protocol.RepoID(forkURL), Hash: protocol.RefHash(created.Data.ID)})
+	if !listed.Success || len(listed.Data) != 1 || strings.TrimSpace(listed.Data[0].Content) != "Looks right" {
+		t.Errorf("feedback after the retraction = %+v, want only the feedback of the fork", listed.Data)
+	}
+}
+
 // TestForkPRMerge_relativeHead merges a fork PR written in the relative form of the fork-discovery flow, its head naming the fork.
 func TestForkPRMerge_relativeHead(t *testing.T) {
 	setupTestDB(t)

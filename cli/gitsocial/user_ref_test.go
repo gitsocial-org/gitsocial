@@ -251,6 +251,8 @@ func TestCLI_referenceFlagsInTwoForks(t *testing.T) {
 		{"pm", "issue", "close", hashes["issue"]},
 		{"pm", "milestone", "edit", "#commit:" + hashes["milestone"], "--title", "Renamed"},
 		{"review", "pr", "edit", hashes["pr"], "--title", "Renamed"},
+		{"review", "feedback", "edit", hashes["pr"], "-m", "Renamed"},
+		{"review", "feedback", "retract", "#commit:" + hashes["pr"]},
 		{"review", "pr", "rebase-stack", hashes["pr"]},
 		{"release", "edit", hashes["release"], "--body", "Notes"},
 	} {
@@ -368,5 +370,30 @@ func TestUserRef_noUserInformationInTheMessage(t *testing.T) {
 	}
 	if !strings.Contains(string(out), "https://example.invalid/other/r#commit:abcdef012345") {
 		t.Errorf("no message names the identity of the other repository:\n%s", out)
+	}
+}
+
+// TestFeedbackRetract_feedbackOfAFork checks that feedback retract of a feedback of a registered fork fails with the author error and writes no commit.
+func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
+	dir, cacheDir, hashes := userRefWorkspace(t)
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	const feedback = "fb12cd34ef56"
+	message := "Fork feedback\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"#commit:" + hashes["pr"] + "\"; review-state=\"approved\"; v=\"0.1.0\""
+	if err := cache.InsertCommits([]cache.Commit{{Hash: feedback, RepoURL: userRefFork, Branch: "gitmsg/review", AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequestRepoURL: userRefFork, PullRequestHash: hashes["pr"], ReviewStateField: "approved"}); err != nil {
+		t.Fatalf("insert the fork feedback: %v", err)
+	}
+	cache.Reset()
+	tip := gitOutput(t, dir, "rev-parse", "gitmsg/review")
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "feedback", "retract", feedback)
+	if code != ExitError || !strings.Contains(stderr, "only the author can retract their feedback") {
+		t.Errorf("feedback retract of a fork feedback: exit %d, want %d and the author error\n%s%s", code, ExitError, stdout, stderr)
+	}
+	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
+		t.Errorf("a refused feedback retract wrote a commit on gitmsg/review")
 	}
 }

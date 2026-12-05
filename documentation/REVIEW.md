@@ -45,10 +45,14 @@ gitsocial review feedback approve <pr-ref> [-m "LGTM"]
 gitsocial review feedback request-changes <pr-ref> -m "Why"
 gitsocial review feedback comment "Consider caching this" --pr <pr-ref> --commit <sha12> --file path/to.go \
     --new-line 42 [--new-line-end 50] [--old-line 40] [--old-line-end 48] [--suggest]
+gitsocial review feedback edit <feedback-ref> [-m "New text" | -m -] [--state approved|changes-requested]
+gitsocial review feedback retract <feedback-ref>
 gitsocial review suggestion apply <feedback-ref>       # write the suggested lines to the working tree
 ```
 
 `<pr-ref>` is a hash, a prefix of a hash or a reference of a pull request. A reference that names no pull request is refused, and nothing is written. The feedback stores the full reference of the pull request.
+
+`feedback edit` changes the text, from `-m` or from stdin with `-m -`, or the verdict with `--state`, and keeps each other field, the pull request and the code location included. `feedback retract` removes the feedback and its verdict from each list and review summary. Only the author retracts a feedback: a feedback of another repository, such as a registered fork, is refused with `only the author can retract their feedback`, and nothing is written. `<feedback-ref>` is read as `<pr-ref>` is, and a reference that names no feedback, such as a pull request, is refused with `not feedback`, and nothing is written.
 
 Feedback applies to the version that the reviewer saw, and a later version does not dismiss it. See [Versions](#versions).
 

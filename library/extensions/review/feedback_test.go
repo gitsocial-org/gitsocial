@@ -239,11 +239,12 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 	t.Run("RetractFeedback_commitFailed", func(t *testing.T) {
 		t.Parallel()
 		dir := initTestRepo(t)
-		pr := CreatePR(gitmsg.ReadWorkspace(dir), "PR", "", CreatePROptions{Base: "main", Head: "feature"})
+		ws := gitmsg.ReadWorkspace(dir)
+		pr := CreatePR(ws, "PR", "", CreatePROptions{Base: "main", Head: "feature"})
 		if !pr.Success {
 			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
 		}
-		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "Feedback", CreateFeedbackOptions{
+		created := CreateFeedback(ws, "Feedback", CreateFeedbackOptions{
 			PullRequest: pr.Data.ID,
 			ReviewState: ReviewStateApproved,
 		})
@@ -251,7 +252,7 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 		}
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-		res := RetractFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID)
+		res := RetractFeedback(ws, created.Data.ID)
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}

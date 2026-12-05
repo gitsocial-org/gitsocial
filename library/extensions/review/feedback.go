@@ -3,6 +3,7 @@ package review
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -84,6 +85,18 @@ func GetFeedback(ws gitmsg.Workspace, feedbackRef string) Result[Feedback] {
 	return result.Ok(reviewItemToFeedback(*item))
 }
 
+// feedbackItem reads the reference from a user as a write and refuses an item that is not a feedback.
+func feedbackItem(ws gitmsg.Workspace, feedbackRef string) (*ReviewItem, error) {
+	item, err := reviewItemByRef(ws, feedbackRef, true)
+	if err != nil {
+		return nil, errors.New(notFoundMessage("feedback", feedbackRef, err))
+	}
+	if item.Type != string(itemTypeFeedback) {
+		return nil, errors.New("not feedback: " + feedbackRef)
+	}
+	return item, nil
+}
+
 type UpdateFeedbackOptions struct {
 	Content     *string
 	ReviewState *ReviewState
@@ -92,9 +105,9 @@ type UpdateFeedbackOptions struct {
 // UpdateFeedback edits an existing feedback item using core versioning.
 func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
 	repoURL := ws.RepoURL
-	existing, err := reviewItemByRef(ws, feedbackRef, true)
+	existing, err := feedbackItem(ws, feedbackRef)
 	if err != nil {
-		return result.Err[Feedback]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
+		return result.Err[Feedback]("NOT_FOUND", err.Error())
 	}
 	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
 		return result.Err[Feedback]("NOT_FOUND", err.Error())
@@ -156,9 +169,12 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 // RetractFeedback marks a feedback item as retracted.
 func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	repoURL := ws.RepoURL
-	existing, err := reviewItemByRef(ws, feedbackRef, true)
+	existing, err := feedbackItem(ws, feedbackRef)
 	if err != nil {
-		return result.Err[bool]("NOT_FOUND", notFoundMessage("feedback", feedbackRef, err))
+		return result.Err[bool]("NOT_FOUND", err.Error())
+	}
+	if existing.RepoURL != repoURL {
+		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their feedback")
 	}
 
 	branch := ReviewBranch
