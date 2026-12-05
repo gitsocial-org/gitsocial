@@ -539,7 +539,7 @@ Fork refs sit outside `refs/gitmsg/`, keyed by `fetch.URLHash` of the fork ident
 | Followed on one branch | full history, incremental | persistent |
 | Not followed | a 30-day window | may be deleted at any time |
 
-All-branch following stores each commit under its real refname. Deduplication and stale marking of a followed repository work per repository through `FilterUnfetchedCommitsByRepo` and `MarkCommitsStaleByRepo`.
+All-branch following stores each commit under its real refname; a commit that a `gitmsg/*` branch reaches is stored under the first such branch by name, also when a code branch reaches it. Deduplication and stale marking of a followed repository work per repository through `FilterUnfetchedCommitsByRepo` and `MarkCommitsStaleByRepo`.
 
 A store has the partial clone filter `blob:none` only when its remote can apply it: a local path, `file`, `ssh` and `git` keep it, an `http` or `https` remote keeps it when its protocol v2 capabilities name `filter` for `fetch`, and a dumb http server or an `s3` remote gets a plain fetch.
 
@@ -557,6 +557,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | A fetch range has the UTC date of the command, of the oldest commit or of the start time, and the months of a window fetch of the TUI are those of the UTC date | `TestFetchRange_utcDate`, `TestMonthRanges_utcDate` |
 | A window fetch from the date `since` to the date `before` stores and reads each commit whose committer time is from 00:00:00 UTC of `since` to 23:59:59 UTC of `before`, in each zone and at each clock time of the machine: git gets a full UTC time for each end | `TestGetCommits_windowOfUTCDays`, `TestFetchRepository_windowKeepsTheFirstUTCDay` |
 | The walk of a followed repository reads the branches and no ref under `refs/gitmsg/`, so a commit of a state ref is no row of the cache and is not in the count of the fetch; the `timeline` scope of the social log reads the state refs (`StateRefs`) | `TestGetCommits_allLeavesOutStateRefs`, `TestFetchRepository_storesNoStateRefCommit`, `TestGetLogs_entryTypes` |
+| A new commit that a `gitmsg/*` branch and a code branch both reach is stored under the `gitmsg/*` branch, for each name of the code branch and also when a newer commit of the code branch reaches it first; a commit that only a code branch reaches stays under that branch | `TestFetchAllBranches_codeBranchFromTheContentBranch` |
 | The first fetch of many registered forks into a new fork repository stores the rows of each fork with no error: the remotes are set one at a time, before the parallel fetches, because git locks the config file for each write; two forks with the same commits each get their rows | `TestFetchForks_eachForkOfOneFirstFetch`, `TestFetchForks_eachForkOfEqualCommits` |
 
 Known limits:
@@ -570,6 +571,7 @@ Known limits:
 - A window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.
 - A store whose http remote passed the filter check keeps the filter when that remote later serves only the dumb transport.
 - A row that an older binary stored for a commit of a state ref stays live until the next fetch of a complete store marks it stale.
+- A row that an older binary stored under a code branch for a commit of a `gitmsg/*` branch stays under the code branch, and its extension does not read it, until the cache is deleted.
 
 ### Workspace home branch
 

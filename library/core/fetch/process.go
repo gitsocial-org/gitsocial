@@ -137,7 +137,7 @@ func CleanRefname(ref string) string {
 	return ref
 }
 
-// processAllBranchCommits processes commits storing each with its actual refname branch.
+// processAllBranchCommits processes commits storing each with its actual refname branch, a gitmsg branch first.
 func processAllBranchCommits(storageDir string, gitCommits []git.Commit, repoURL protocol.RepoID, fallbackBranch string, processors []CommitProcessor) (int, error) {
 	hashes := make([]string, len(gitCommits))
 	for i, c := range gitCommits {
@@ -147,12 +147,45 @@ func processAllBranchCommits(storageDir string, gitCommits []git.Commit, repoURL
 	if err != nil {
 		return 0, err
 	}
-	return insertAndDispatch(storageDir, repoURL, keepUnfetched(gitCommits, unfetchedHashes), func(gc git.Commit) string {
+	return insertAndDispatch(storageDir, repoURL, preferContentBranches(storageDir, keepUnfetched(gitCommits, unfetchedHashes)), func(gc git.Commit) string {
 		if branch := CleanRefname(gc.Refname); branch != "" {
 			return branch
 		}
 		return fallbackBranch
 	}, processors)
+}
+
+// preferContentBranches gives each commit that git names by a code branch and that a gitmsg branch also reaches the first such gitmsg branch by name.
+func preferContentBranches(storageDir string, commits []git.Commit) []git.Commit {
+	codeHashes := make(map[string]bool)
+	for _, gc := range commits {
+		if branch := CleanRefname(gc.Refname); branch != "" && !strings.HasPrefix(branch, "gitmsg/") {
+			codeHashes[gc.Hash] = true
+		}
+	}
+	if len(codeHashes) == 0 {
+		return commits
+	}
+	result, err := git.ExecGit(storageDir, []string{"log", "--glob=refs/heads/gitmsg/*", "--source", "--abbrev=12", "--format=%h %S"})
+	if err != nil {
+		log.Debug("walk the gitmsg branches", "error", err, "dir", storageDir)
+		return commits
+	}
+	content := make(map[string]string)
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		hash, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if codeHashes[hash] && strings.HasPrefix(ref, "refs/heads/gitmsg/") {
+			content[hash] = ref
+		}
+	}
+	out := make([]git.Commit, len(commits))
+	for i, gc := range commits {
+		if ref, ok := content[gc.Hash]; ok {
+			gc.Refname = ref
+		}
+		out[i] = gc
+	}
+	return out
 }
 
 // backfillRepoSignerKeys retries the rows a failed signer lookup left NULL, a batch per call, and feeds each key it finds to the verifier.

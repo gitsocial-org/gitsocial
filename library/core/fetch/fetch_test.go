@@ -2025,3 +2025,91 @@ func TestFetchRange_utcDate(t *testing.T) {
 		}
 	}
 }
+
+// rowsOfHash lists the branch and the stale state of each row of one commit of a repository.
+func rowsOfHash(t *testing.T, repo, hash string) []string {
+	t.Helper()
+	rows, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		res, err := db.Query(`SELECT branch, stale_since IS NOT NULL FROM core_commits WHERE repo_url = ? AND hash = ? AND is_virtual = 0 ORDER BY branch`, repo, hash)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Close()
+		var out []string
+		for res.Next() {
+			var branch string
+			var stale bool
+			if err := res.Scan(&branch, &stale); err != nil {
+				return nil, err
+			}
+			out = append(out, fmt.Sprintf("%s stale=%t", branch, stale))
+		}
+		return out, res.Err()
+	})
+	if err != nil {
+		t.Fatalf("rows of %s: %v", hash, err)
+	}
+	return rows
+}
+
+// TestFetchAllBranches_codeBranchFromTheContentBranch: a code branch made from the tip of gitmsg/review keeps each pull request commit live under gitmsg/review in an all-branch follow.
+func TestFetchAllBranches_codeBranchFromTheContentBranch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	const header = "\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; v=\"0.1.0\""
+	start := time.Date(2026, 5, 10, 12, 0, 0, 0, time.UTC)
+	for _, name := range []string{"aaa", "zzz"} {
+		for _, order := range []string{"new pull request after the branch", "new commit on the branch", "branch after the new pull request", "newer code commit on a branch from a new pull request"} {
+			t.Run(name+"/"+order, func(t *testing.T) {
+				t.Parallel()
+				src := t.TempDir()
+				if err := git.Init(src, "gitmsg/review"); err != nil {
+					t.Fatalf("git.Init() error = %v", err)
+				}
+				run := func(args ...string) {
+					t.Helper()
+					if _, err := git.ExecGit(src, args); err != nil {
+						t.Fatalf("git %v: %v", args, err)
+					}
+				}
+				first := datedCommit(t, src, "first"+header, start)
+				cacheDir := t.TempDir()
+				fetch := func() {
+					t.Helper()
+					if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "*", true, "", "", nil, nil); err != nil {
+						t.Fatalf("fetchRepository() error = %v", err)
+					}
+				}
+				fetch()
+				want := map[string]string{first: "gitmsg/review stale=false"}
+				switch order {
+				case "new pull request after the branch":
+					run("branch", name)
+					want[datedCommit(t, src, "second"+header, start.Add(time.Hour))] = "gitmsg/review stale=false"
+				case "new commit on the branch":
+					run("checkout", "-q", "-b", name)
+					want[datedCommit(t, src, "code", start.Add(time.Hour))] = name + " stale=false"
+					run("checkout", "-q", "gitmsg/review")
+				case "branch after the new pull request":
+					want[datedCommit(t, src, "second"+header, start.Add(time.Hour))] = "gitmsg/review stale=false"
+					run("branch", name)
+				case "newer code commit on a branch from a new pull request":
+					want[datedCommit(t, src, "second"+header, start.Add(time.Hour))] = "gitmsg/review stale=false"
+					run("branch", name)
+					want[datedCommit(t, src, "third"+header, start.Add(2*time.Hour))] = "gitmsg/review stale=false"
+					run("checkout", "-q", name)
+					want[datedCommit(t, src, "code", start.Add(3*time.Hour))] = name + " stale=false"
+					run("checkout", "-q", "gitmsg/review")
+				}
+				fetch()
+				for hash, row := range want {
+					if got := rowsOfHash(t, src, hash); len(got) != 1 || got[0] != row {
+						t.Errorf("rows of %s = %v, want [%s]", hash, got, row)
+					}
+				}
+			})
+		}
+	}
+}
