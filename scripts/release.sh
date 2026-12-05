@@ -18,10 +18,10 @@
 #                    publish to GitHub Releases, update Homebrew/Scoop taps
 #                    (skip if the GitHub release already exists); then notarize
 #                    the darwin zips.
-#   4. Store       — upload dist archives + checksums.txt + SBOMs to the bucket
-#                    at artifacts/<version>/ and advance artifacts/latest.txt.
-#   5. Record      — create the gitmsg/release record carrying --artifact-url
+#   4. Record      — create the gitmsg/release record carrying --artifact-url
 #                    (skip if a record for the tag already exists).
+#   5. Store       — upload dist archives + checksums.txt + SBOMs to the bucket
+#                    at artifacts/<version>/ and advance artifacts/latest.txt.
 #   6. Push        — tag + gitmsg/* + refs/gitmsg/* to the bucket (site) and the
 #                    GitHub / GitLab / Codeberg mirrors.
 #   7. install.sh  — upload scripts/install.sh to the bucket root (no-cache),
@@ -305,27 +305,7 @@ build_and_publish() {
 }
 
 # ============================================================================
-# 4. Store artifacts on the bucket
-# ============================================================================
-push_artifacts() {
-  log "Store artifacts: artifacts/$VERSION/ on '$SITE_REMOTE'"
-  if $DRY_RUN; then
-    printf '    [dry-run] %s release artifacts push %s dist/*.tar.gz dist/*.zip dist/checksums.txt dist/*.sbom.json --remote %s\n' \
-      "$GS" "$VERSION" "$SITE_REMOTE"
-    return
-  fi
-  # Gather what goreleaser produced (globs expanded here so missing SBOMs don't
-  # break the call). Re-pushing a version overwrites its objects — idempotent.
-  local files=()
-  for f in dist/*.tar.gz dist/*.zip dist/checksums.txt dist/*.sbom.json; do
-    [ -e "$f" ] && files+=("$f")
-  done
-  [ ${#files[@]} -gt 0 ] || die "no dist artifacts found to push (run the build first)"
-  run "$GS" release artifacts push "$VERSION" "${files[@]}" --remote "$SITE_REMOTE"
-}
-
-# ============================================================================
-# 5. Create the release record
+# 4. Create the release record
 # ============================================================================
 # record_exists returns 0 when a release record already pins this tag.
 record_exists() {
@@ -388,6 +368,26 @@ create_record() {
   printf '    + %s release create - %s < %s\n' "$GS" "${args[*]}" "$notes"
   "$GS" release create - "${args[@]}" < "$notes"
   rm -f "$notes"
+}
+
+# ============================================================================
+# 5. Store artifacts on the bucket
+# ============================================================================
+push_artifacts() {
+  log "Store artifacts: artifacts/$VERSION/ on '$SITE_REMOTE'"
+  if $DRY_RUN; then
+    printf '    [dry-run] %s release artifacts push %s dist/*.tar.gz dist/*.zip dist/checksums.txt dist/*.sbom.json --remote %s\n' \
+      "$GS" "$VERSION" "$SITE_REMOTE"
+    return
+  fi
+  # Gather what goreleaser produced (globs expanded here so missing SBOMs don't
+  # break the call). Re-pushing a version overwrites its objects — idempotent.
+  local files=()
+  for f in dist/*.tar.gz dist/*.zip dist/checksums.txt dist/*.sbom.json; do
+    [ -e "$f" ] && files+=("$f")
+  done
+  [ ${#files[@]} -gt 0 ] || die "no dist artifacts found to push (run the build first)"
+  run "$GS" release artifacts push "$VERSION" "${files[@]}" --remote "$SITE_REMOTE"
 }
 
 # ============================================================================
@@ -462,8 +462,8 @@ main() {
   preflight
   do_tag
   build_and_publish
-  push_artifacts
   create_record
+  push_artifacts
   push_everywhere
   upload_installer
 
