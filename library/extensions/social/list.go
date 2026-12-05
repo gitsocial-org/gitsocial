@@ -94,11 +94,14 @@ func DeleteList(ws gitmsg.Workspace, listID string) Result[struct{}] {
 	return success(struct{}{})
 }
 
-// AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it.
+// AddRepositoryToList adds a repository to a list and returns the saved ref, and true when it removed user information; allBranches stores "*". A member of the identity that is stored with user information is written again without it, and an address with a # is refused.
 func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allBranches bool) (Result[string], bool) {
 	data, _ := gitmsg.ReadList(ws.Dir, socialExtension, listID)
 	if data == nil {
 		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found"), false
+	}
+	if strings.Contains(typed, "#") {
+		return failure[string]("INVALID_ARGUMENT", "the address has a #: give the branch with --branch or --all-branches"), false
 	}
 
 	// The member ref keeps the address with no user information, the spelling git is handed; the cache keeps the identity.

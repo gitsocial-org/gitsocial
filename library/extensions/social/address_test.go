@@ -3,9 +3,11 @@ package social
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -144,5 +146,30 @@ func TestAddListMember_defaultBranchReadAtTheTypedURL(t *testing.T) {
 	}
 	if strings.Join(read, " ") != "ls-remote --symref "+typed+" HEAD" {
 		t.Errorf("the read of the default branch gave git %q, want the typed URL", read)
+	}
+}
+
+// TestAddListMember_refusesAnAddressWithAHash: an address with a # is refused with INVALID_ARGUMENT, and no member ref and no cache row is written.
+func TestAddListMember_refusesAnAddressWithAHash(t *testing.T) {
+	ws := gitmsg.ReadWorkspace(cloneFixture(t))
+	if res := CreateList(ws, "follow", "Follow"); !res.Success {
+		t.Fatalf("CreateList() failed: %v", res.Error)
+	}
+	for _, typed := range []string{"/srv/repos/app#branch:*", "/srv/repos/other#branch:dev"} {
+		res, _ := AddRepositoryToList(ws, "follow", typed, "", false)
+		if res.Success || res.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(res.Error.Message, "--branch") || !strings.Contains(res.Error.Message, "--all-branches") {
+			t.Errorf("AddRepositoryToList(%s) = %+v, want INVALID_ARGUMENT that names --branch and --all-branches", typed, res)
+		}
+	}
+	if refs, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "refs/gitmsg/social/lists/follow/"}); err != nil || strings.Contains(refs.Stdout, "/items/") {
+		t.Errorf("the refs of the list = %q, %v, want no member ref", refs.Stdout, err)
+	}
+	rows, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		err := db.QueryRow(`SELECT COUNT(*) FROM core_list_repositories WHERE git_dir = ? AND list_id = ?`, ws.CommonDir, "follow").Scan(&n)
+		return n, err
+	})
+	if err != nil || rows != 0 {
+		t.Errorf("cache rows of the list = %d, %v, want none", rows, err)
 	}
 }
