@@ -126,6 +126,36 @@ func TestDiffContext(t *testing.T) {
 	})
 }
 
+// TestResolveDiffContext_bothSidesInOtherRepositories checks that the first diff with a new fork repository reads both sides when each is in another repository.
+func TestResolveDiffContext_bothSidesInOtherRepositories(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	upstream, fork := t.TempDir(), t.TempDir()
+	for _, bare := range []string{upstream, fork} {
+		if _, err := git.ExecGit(bare, []string{"init", "--bare"}); err != nil {
+			t.Fatalf("init bare: %v", err)
+		}
+	}
+	if _, err := git.ExecGit(dir, []string{"push", upstream, "main"}); err != nil {
+		t.Fatalf("push upstream: %v", err)
+	}
+	if _, err := git.ExecGit(dir, []string{"push", fork, "feature"}); err != nil {
+		t.Fatalf("push fork: %v", err)
+	}
+	ws := gitmsg.ReadWorkspace(dir)
+	for round := 0; round < 10; round++ {
+		ctx := ResolveDiffContext(ws, t.TempDir(), upstream+"#branch:main", fork+"#branch:feature")
+		if ctx.Error != "" || ctx.Base == "" || ctx.Head == "" {
+			t.Fatalf("round %d: Base = %q, Head = %q, Error = %q, want both sides", round, ctx.Base, ctx.Head, ctx.Error)
+		}
+		for _, ref := range []string{ctx.Base, ctx.Head} {
+			if _, err := git.ExecGit(ctx.DiffDir, []string{"cat-file", "-e", ref + "^{commit}"}); err != nil {
+				t.Fatalf("round %d: %s names no commit: %v", round, ref, err)
+			}
+		}
+	}
+}
+
 // importedPR builds the open imported pull request whose tips the diff must honor.
 func importedPR(baseTip, headTip string, state PRState) *PullRequest {
 	return &PullRequest{
@@ -365,7 +395,7 @@ func TestFetchHelpers(t *testing.T) {
 		forkDir := t.TempDir()
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
-		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main")
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), "main", setUpstreamRemote(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main"))
 	})
 
 	t.Run("FetchFromUpstream_multipleRemotes", func(t *testing.T) {
@@ -379,8 +409,8 @@ func TestFetchHelpers(t *testing.T) {
 		git.ExecGit(forkDir, []string{"init", "--bare"})
 
 		// Fetch from two different URLs into same bare repo
-		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main")
-		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main") // idempotent
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), "main", setUpstreamRemote(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main"))
+		fetchFromUpstream(forkDir, protocol.RepoID(bareDir), "main", setUpstreamRemote(forkDir, protocol.RepoID(bareDir), protocol.Address(bareDir), "main")) // idempotent
 	})
 
 	t.Run("FetchFromWorkspace", func(t *testing.T) {

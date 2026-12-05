@@ -57,6 +57,22 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 	}
 	// Populate and read as a unit, so a repo whose borrowed objects went missing can be retried.
 	resolve := func(forkDir string) (DiffContext, bool) {
+		// An unreachable upstream, or a workspace with no address, leaves a local base on the borrowed workspace branch.
+		var baseUpstream protocol.RepoID
+		var baseAddress protocol.Address
+		if !baseLocal {
+			baseUpstream, baseAddress = baseParsed.Repository, social.RepositoryAddress(ws, baseParsed.Repository)
+		} else if !headLocal && ws.Address != "" {
+			baseUpstream, baseAddress = wsURL, ws.Address
+		}
+		// Git locks the config file for each remote that it adds, so the remotes are set before the parallel fetches.
+		remoteErrs := make([]error, 2)
+		if baseUpstream != "" {
+			remoteErrs[0] = setUpstreamRemote(forkDir, baseUpstream, baseAddress, baseBranch)
+		}
+		if !headLocal {
+			remoteErrs[1] = setUpstreamRemote(forkDir, headParsed.Repository, social.RepositoryAddress(ws, headParsed.Repository), headBranch)
+		}
 		errs := make([]error, 2)
 		var wg sync.WaitGroup
 		wg.Add(2)
@@ -64,12 +80,9 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 			defer wg.Done()
 			if baseLocal {
 				errs[0] = lendWorkspaceBranch(ws, forkDir, baseBranch)
-				if !headLocal && ws.Address != "" {
-					// An unreachable upstream, or a workspace with no address, leaves the base on the borrowed workspace branch.
-					errs[0] = errors.Join(errs[0], fetchFromUpstream(forkDir, wsURL, ws.Address, baseBranch))
-				}
-			} else {
-				errs[0] = fetchFromUpstream(forkDir, baseParsed.Repository, social.RepositoryAddress(ws, baseParsed.Repository), baseBranch)
+			}
+			if baseUpstream != "" {
+				errs[0] = errors.Join(errs[0], fetchFromUpstream(forkDir, baseUpstream, baseBranch, remoteErrs[0]))
 			}
 		}()
 		go func() {
@@ -77,7 +90,7 @@ func ResolveDiffContext(ws gitmsg.Workspace, cacheDir, baseRef, headRef string) 
 			if headLocal {
 				errs[1] = lendWorkspaceBranch(ws, forkDir, headBranch)
 			} else {
-				errs[1] = fetchFromUpstream(forkDir, headParsed.Repository, social.RepositoryAddress(ws, headParsed.Repository), headBranch)
+				errs[1] = fetchFromUpstream(forkDir, headParsed.Repository, headBranch, remoteErrs[1])
 			}
 		}()
 		wg.Wait()
@@ -173,20 +186,30 @@ func branchValue(parsed protocol.ParsedRef, raw string) string {
 	return raw
 }
 
-// fetchFromUpstream fetches a branch into namespaced refs, from the address; the
+// setUpstreamRemote sets the remote of a repository to the address, unless the branch is fetched; the
 // remote name hashes the identity, so it is stable across spellings.
-func fetchFromUpstream(forkDir string, repoURL protocol.RepoID, address protocol.Address, branch string) error {
+func setUpstreamRemote(forkDir string, repoURL protocol.RepoID, address protocol.Address, branch string) error {
+	if _, ok := fetchedRefs.Load(forkDir + "\x00" + string(repoURL) + "\x00" + branch); ok {
+		return nil
+	}
+	if err := git.EnsureRemote(forkDir, "remote-"+fetch.URLHash(repoURL), address); err != nil {
+		return fmt.Errorf("fork remote: %w", err)
+	}
+	return nil
+}
+
+// fetchFromUpstream fetches a branch into namespaced refs, from the remote that setUpstreamRemote set, or returns its error.
+func fetchFromUpstream(forkDir string, repoURL protocol.RepoID, branch string, remoteErr error) error {
+	if remoteErr != nil {
+		return remoteErr
+	}
 	key := forkDir + "\x00" + string(repoURL) + "\x00" + branch
 	if _, ok := fetchedRefs.Load(key); ok {
 		return nil
 	}
 	hash := fetch.URLHash(repoURL)
-	remoteName := "remote-" + hash
-	if err := git.EnsureRemote(forkDir, remoteName, address); err != nil {
-		return fmt.Errorf("fork remote: %w", err)
-	}
 	refspec := fmt.Sprintf("+refs/heads/%s:%s%s/%s", branch, fetch.ForkCodeRefPrefix, hash, branch)
-	if _, err := git.ExecGit(forkDir, []string{"fetch", remoteName, refspec, "--no-tags"}); err != nil {
+	if _, err := git.ExecGit(forkDir, []string{"fetch", "remote-" + hash, refspec, "--no-tags"}); err != nil {
 		return fmt.Errorf("fetch %s from %s: %w", branch, repoURL, err)
 	}
 	fetchedRefs.Store(key, true)
