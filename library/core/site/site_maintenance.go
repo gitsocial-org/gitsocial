@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -24,12 +25,13 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 	defer src.Close()
 	// The pushed site.publish guard is the only enabler, so a plain s3:// remote stays clean.
 	out.Progress.Call("maintenance: site artifacts", 0, 0)
-	cfg, cfgOK, err := readSiteCustomization(client, prefix, out.Refs, out.Override, src)
+	// The site step of a gitsocial push names the cause in its end line, so the hook only logs it.
+	cfg, _, err := readSiteCustomization(client, prefix, out.Refs, out.Override, src)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "gitsocial s3: site config: %v\n", err)
+		log.Warn("read site config", "error", err)
 		return
 	}
-	if !cfgOK || cfg.Publish != "true" {
+	if cfg.Publish != "true" {
 		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
 			fmt.Fprintf(os.Stderr, "gitsocial s3: bucket has a site; set `gitsocial config site set publish true` to keep maintaining it\n")
 		}

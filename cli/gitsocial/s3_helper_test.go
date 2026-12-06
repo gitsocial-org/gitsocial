@@ -121,7 +121,8 @@ func (f *s3Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("list-type") == "2" {
 		prefix := r.URL.Query().Get("prefix")
 		type object struct {
-			Key string `xml:"Key"`
+			Key  string `xml:"Key"`
+			ETag string `xml:"ETag"`
 		}
 		var result struct {
 			XMLName  xml.Name `xml:"ListBucketResult"`
@@ -135,7 +136,7 @@ func (f *s3Fixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			result.Contents = append(result.Contents, object{Key: k})
+			result.Contents = append(result.Contents, object{Key: k, ETag: etagFor(f.objects[k])})
 		}
 		w.Header().Set("Content-Type", "application/xml")
 		_ = xml.NewEncoder(w).Encode(result)

@@ -12,8 +12,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -357,7 +357,7 @@ func WriteSiteStats(remoteURL string, env objstore.HelperEnv, stats map[string]a
 	return nil
 }
 
-// Rebuild syncs the avatar store, uploads the shell, seeds the refs manifest, runs the item-artifact state machine over every data branch and maintains the fork pull request area. It sends no refs, and the workspace's site.publish guard is the only enabler.
+// Rebuild syncs the avatar store, uploads the shell, seeds the refs manifest, runs the item-artifact state machine over every data branch and maintains the fork pull request area. It sends no refs, and the site.publish of the config that the bucket holds, with the override, is the only enabler.
 func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource) (published, complete bool, area *ForkPullArea, err error) {
 	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
 	if err != nil {
@@ -367,12 +367,16 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 	if upstream, thinErr := objstore.ThinUpstreamURL(client, prefix); thinErr == nil && upstream != "" {
 		return false, false, nil, fmt.Errorf("upstream %s: %w", upstream, objstore.ErrThinBucket)
 	}
-	// The per-remote override wins over the workspace value, so one remote can carry data with no site.
-	eff, cfgErr := EffectiveSiteCustomization(ws, ov)
-	if cfgErr != nil {
-		log.Warn("read site config", "error", cfgErr)
-		progress.Call("no site step: "+cfgErr.Error(), 1, 1)
-		return false, false, nil, nil
+	src := objstore.NewLocalCommitSource(env.GitDir, ws.Dir)
+	defer src.Close()
+	// The pass reads the config that the bucket holds, as the hook does; the listing writes nothing, so a bucket with no publish stays clean.
+	refs, err := objstore.ReadRemoteRefs(client, prefix)
+	if err != nil {
+		return false, false, nil, fmt.Errorf("read the refs of the bucket: %w", err)
+	}
+	eff, _, err := readSiteCustomization(client, prefix, refs, ov, src)
+	if err != nil {
+		return false, false, nil, err
 	}
 	if eff.Publish != "true" {
 		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
@@ -380,18 +384,15 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 		}
 		return false, false, nil, nil
 	}
-	src := objstore.NewLocalCommitSource(env.GitDir, ws.Dir)
-	defer src.Close()
+	// A site key that is set and not pushed has no effect, so the step names the push that sends it.
+	if local, readErr := git.ReadRef(ws.Dir, "refs/gitmsg/core/config"); readErr == nil && local != "" && !strings.HasPrefix(refs["refs/gitmsg/core/config"], local) {
+		progress.Call("the site config of the workspace is not in the bucket: run gitsocial push", 0, 0)
+	}
 	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(ws, cacheDir)); err != nil {
 		return true, complete, nil, err
 	}
 	// The area follows the fork heads, which no bucket ref names, so the skip marker does not gate it.
 	note := func(msg string) { progress.Call(msg, 0, 0) }
-	refs, err := objstore.ReadRemoteRefs(client, prefix)
-	if err != nil {
-		note("fork pull requests: " + err.Error())
-		return true, complete, nil, nil
-	}
 	return true, complete, maintainSiteForks(client, prefix, refs, eff, forks, note), nil
 }
 

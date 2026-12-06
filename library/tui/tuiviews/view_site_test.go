@@ -3,6 +3,7 @@ package tuiviews
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -67,5 +68,24 @@ func TestSiteView_keysAreTheSiteKeys(t *testing.T) {
 		if got := site.SiteValue(c, key); got != key {
 			t.Errorf("the row %s edits the field of %s", key, got)
 		}
+	}
+}
+
+// TestSiteView_publishTextNamesThePush: the key p of the site view starts the push of the TUI, which sends the config ref, and the text names that push, not a site-only pass that keeps the config of the bucket.
+func TestSiteView_publishTextNamesThePush(t *testing.T) {
+	v := NewSiteView(t.TempDir())
+	state := &tuicore.State{Width: 120, Height: 40, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocConfig("core"))}
+	text := v.Render(state)
+	if !strings.Contains(text, "publish with 'p' or `gitsocial push`.") || strings.Contains(text, "--site-only") {
+		t.Errorf("the site view text does not name the push that sends the config:\n%s", text)
+	}
+	started := false
+	for _, b := range v.Bindings() {
+		if b.Key == "p" {
+			b.Handler(&tuicore.HandlerContext{StartPush: func() tea.Cmd { started = true; return nil }})
+		}
+	}
+	if !started {
+		t.Error("the key p of the site view does not start the push of the TUI")
 	}
 }

@@ -289,7 +289,7 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
 	if !published {
-		return nil, errors.New("site publishing is disabled: enable it with gitsocial config site set publish true")
+		return nil, errors.New("the config of the bucket has no site.publish: set it with config site set, then gitsocial push")
 	}
 	res.Site = SiteOutcome{Published: true, Complete: complete, ForkPulls: area}
 	return res, nil
@@ -333,8 +333,8 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 // deployment overrides (url/publish/pages) so the site stamps this bucket's own
 // values. cacheDir locates the avatar store, "" skips it. Shared by `gitsocial push` (via Push) and the explicit
 // `gitsocial push --site-only` so their site wiring can't drift.
-// published is false (no error) when the workspace's site.publish guard is not
-// enabled, the only enabler for the static site. HEAD and stats are
+// published is false (no error) when the site.publish of the config that the
+// bucket holds is not enabled, the only enabler for the static site. HEAD and stats are
 // best-effort: a failure there does not fail the rebuild.
 func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource) (published, complete bool, area *site.ForkPullArea, err error) {
 	published, complete, area, err = site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks)

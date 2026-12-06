@@ -129,37 +129,72 @@ func TestWriteSiteCustomization_refusesAnUnreadableConfig(t *testing.T) {
 	}
 }
 
-// TestRebuild_unreadableConfigNamesTheCause checks that a site step over a core config that cannot be read publishes nothing, prints the cause and no command that then refuses, and logs one warn line.
+// keyExistsIn reports whether the bucket holds a key.
+func keyExistsIn(bucket *membucket.Bucket, key string) bool {
+	_, ok := bucket.Object(key)
+	return ok
+}
+
+// TestRebuild_unreadableConfigNamesTheCause checks that a site pass over a config commit of the bucket that cannot be read writes nothing: the site step gives the cause as its error and logs nothing, and the hook of the helper logs one warn line.
 func TestRebuild_unreadableConfigNamesTheCause(t *testing.T) {
-	workdir, err := testutil.NewRepoTemplate()
-	if err != nil {
-		t.Fatalf("NewRepoTemplate() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
-	if _, err := SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "publish", "true"); err != nil {
-		t.Fatal(err)
-	}
-	testutil.DamageExtConfig(t, workdir, "core")
-	gitmsg.InvalidateExtConfig(workdir, "core")
-	bucket := membucket.New()
-	bucket.Seed(siteVersionKey, []byte("1"))
-	srv := httptest.NewServer(bucket)
-	t.Cleanup(srv.Close)
-	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
-	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
-	var lines []string
-	progress := func(phase string, _, _ int) { lines = append(lines, phase) }
-	var logged bytes.Buffer
-	previous := slog.Default()
-	log.Init(log.Config{Level: log.ParseLevel("warn"), Output: &logged})
-	published, _, _, err := Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: filepath.Join(workdir, ".git")}, t.TempDir(), objstore.SiteOverride{}, progress, nil)
-	log.Init(log.Config{Level: log.ParseLevel("info")})
-	slog.SetDefault(previous)
-	text := strings.Join(lines, "\n")
-	if err != nil || published || !strings.Contains(text, "refs/gitmsg/core/config") || strings.Contains(text, "config site set") {
-		t.Errorf("Rebuild() = %v, %v with the lines %q, want no site, the cause and no command", published, err, text)
-	}
-	if n := strings.Count(logged.String(), "level=WARN"); n != 1 || !strings.Contains(logged.String(), "refs/gitmsg/core/config") {
-		t.Errorf("Rebuild() logged %q, want one warn line with the cause", logged.String())
+	for _, path := range []string{"rebuild", "hook"} {
+		t.Run(path, func(t *testing.T) {
+			workdir, err := testutil.NewRepoTemplate()
+			if err != nil {
+				t.Fatalf("NewRepoTemplate() error = %v", err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(workdir) })
+			if _, err := SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "publish", "true"); err != nil {
+				t.Fatal(err)
+			}
+			good := testutil.Must(git.ExecGit(workdir, []string{"rev-parse", "refs/gitmsg/core/config"})).Stdout
+			testutil.DamageExtConfig(t, workdir, "core")
+			damaged := testutil.Must(git.ExecGit(workdir, []string{"rev-parse", "refs/gitmsg/core/config"})).Stdout
+			// The workspace keeps its good config, so only the bucket holds the damaged commit.
+			if err := git.WriteRef(workdir, "refs/gitmsg/core/config", good); err != nil {
+				t.Fatal(err)
+			}
+			gitmsg.InvalidateExtConfig(workdir, "core")
+			bucket := membucket.New()
+			bucket.Seed("refs/gitmsg/core/config", []byte(damaged+"\n"))
+			bucket.Seed(siteVersionKey, []byte("1"))
+			srv := httptest.NewServer(bucket)
+			t.Cleanup(srv.Close)
+			t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+			t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+			var lines []string
+			progress := func(phase string, _, _ int) { lines = append(lines, phase) }
+			var logged bytes.Buffer
+			previous := slog.Default()
+			log.Init(log.Config{Level: log.ParseLevel("warn"), Output: &logged})
+			gitDir := filepath.Join(workdir, ".git")
+			published := false
+			if path == "rebuild" {
+				published, _, _, err = Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: gitDir}, t.TempDir(), objstore.SiteOverride{}, progress, nil)
+			} else {
+				client, clientErr := objstore.NewClient(objstore.Config{Endpoint: srv.URL, Bucket: "b", Region: "us-east-1", AccessKey: "k", SecretKey: "s", PathStyle: true})
+				if clientErr != nil {
+					t.Fatal(clientErr)
+				}
+				refs := map[string]string{"refs/gitmsg/core/config": damaged}
+				PostPushMaintenance(objstore.PushOutcome{Client: client, GitDir: gitDir, Refs: refs, Updates: refs, ManifestOK: true, Progress: progress}, nil)
+			}
+			log.Init(log.Config{Level: log.ParseLevel("info")})
+			slog.SetDefault(previous)
+			// The site step gives the cause to its caller, which prints it; the hook logs it, so a push shows it one time each.
+			wantErr, wantWarn := path == "rebuild", 0
+			if path == "hook" {
+				wantWarn = 1
+			}
+			if published || (err != nil) != wantErr || (err != nil && !strings.Contains(err.Error(), "refs/gitmsg/core/config")) || len(lines) > 1 || strings.Contains(strings.Join(lines, "\n"), "config site set") {
+				t.Errorf("the %s pass = %v, %v with the lines %q, want no site, the cause as an error of the site step and no command", path, published, err, lines)
+			}
+			if n := strings.Count(logged.String(), "level=WARN"); n != wantWarn || (wantWarn == 1 && !strings.Contains(logged.String(), "refs/gitmsg/core/config")) {
+				t.Errorf("the %s pass logged %q, want %d warn lines with the cause", path, logged.String(), wantWarn)
+			}
+			if version, _ := bucket.Object(siteVersionKey); version != "1" || keyExistsIn(bucket, "index.html") {
+				t.Errorf("the %s pass wrote the shell over a config that cannot be read", path)
+			}
+		})
 	}
 }

@@ -25,8 +25,9 @@ gitsocial push
 ```
 
 - `publish` is off by default. It is in the pushed config ref, so a plain `git push` that carries that ref also rebuilds the site.
+- Each site pass reads each site key from the config ref that the bucket holds, with the [override](#per-remote-overrides) of the remote over it, so a site key that is not pushed has no effect on the site.
 - `--no-site` skips the rebuild for one push. `git config gitsocial.pushSite false` opts a machine out. Neither turns the site on.
-- `gitsocial push --site-only [remote...]` rebuilds the site from the refs the bucket holds and sends none, so a changed site config needs a plain push first. It fails when `publish` is off or the remote is not s3.
+- `gitsocial push --site-only [remote...]` rebuilds the site from the refs the bucket holds and sends none, so a changed site config needs a `gitsocial push` first. It fails when the remote is not s3, and when `publish` is off in the config that the bucket holds, with an error that names `gitsocial push`. After `config site set publish true` that is not pushed, `--site-only` refuses; after `config site set publish false` that is not pushed, it still publishes. `forkPullRequests` and the other keys follow the same rule. When the core config ref of the workspace is not the one of the bucket, `--site-only` prints `the site config of the workspace is not in the bucket: run gitsocial push` on stderr, with no line for `--json`, and runs the pass with the config of the bucket.
 - The site needs public reads on the bucket or the domain in front of it. A private bucket still works as a remote, without a site.
 - A rebuild from a newer binary re-uploads the shell, the app's own files.
 - A [thin fork bucket](S3.md#thin-fork-buckets) gets no site. `gitsocial push --full` detaches it and the site returns.
@@ -38,7 +39,7 @@ gitsocial config site set <key> <value>    # or in the TUI under Configuration, 
 gitsocial config site list
 ```
 
-Values are in the `site` object of the core config ref and reach the bucket as `.gitsocial/site/site-config.json` on the next push. `config site set` stores a value as the push uses it, or refuses it, and changes no other key. An empty value removes its key, and the site object goes when no key is left. A stored value that fails validation, such as a hand edit, uses its default and is not in `config site list`; set it again. The last four keys belong to the [HTML pages](#html-pages).
+Values are in the `site` object of the core config ref and reach the bucket as `.gitsocial/site/site-config.json` on the next push. `config site set` stores a value as the push uses it, or refuses it, and changes no other key. An empty value removes its key, and the site object goes when no key is left. `config site list` shows the values of the workspace, so before the next push it can show a value that the site does not have yet. A stored value that fails validation, such as a hand edit, uses its default and is not in `config site list`; set it again. The last four keys belong to the [HTML pages](#html-pages).
 
 | Key | Example | Validation |
 |---|---|---|
@@ -307,3 +308,29 @@ Every ref-moving push to an s3 remote runs the site rebuild as its part of push 
 - The [fork pull request area](#fork-pull-requests) follows the fork heads, which no bucket ref names, so every pass maintains it and the marker does not gate it.
 - The marker is written only at the end of a full pass, and not while a bootstrap or the page layer has work left.
 - The site walks read commits from the local object database of the pusher, and from the bucket when an object is not there.
+- A config commit of the bucket that is no JSON object gives no site pass, and the pass writes nothing. `gitsocial push` logs the cause in one warn line of the helper and ends with `Site: failed:` and the cause; `push --site-only` fails with the cause alone; a plain `git push` logs the warn line.
+
+| Rule | Test |
+|---|---|
+| A site pass reads `publish`, `forkPullRequests` and each other site key from the config ref of the bucket, with the override of the remote, and reads the refs before the guard with no write; a key that is not pushed has no effect on `--site-only`, in each direction, and a bucket with no `publish` gets no write | `TestSitePass_configOfTheBucket` |
+| `push --site-only` prints one stderr line that names `gitsocial push` when the core config ref of the workspace differs from that of the bucket, and runs the pass with the config of the bucket; equal tips, no local config ref and `--json` give no line | `TestSitePass_siteOnlyNamesAnUnpushedConfig` |
+| A config commit of the bucket that is no JSON object writes nothing; the site step gives the cause to its caller and the hook logs it in one warn line, so `gitsocial push` shows the cause one time in the log and one time in its end line, and `push --site-only` fails with the cause and no other refusal | `TestRebuild_unreadableConfigNamesTheCause`, `TestSitePass_unreadableConfigOfTheBucket` |
+| The skip digest covers the ETag of each ref key and of `HEAD`, so it changes when a ref changes its value; the test bucket of the CLI gives the ETag in its list answer | `TestS3Fixture_digestFollowsAnObject` |
+
+| Artifact | Writer | Reader | Guard |
+|---|---|---|---|
+| `.gitsocial/refs.json` | the helper, before and after each transfer that moves a ref; the site step, when the marker does not match | the app, a client that cannot list, the helper | compare-and-swap on its ETag ([S3.md](S3.md#anonymous-reads)) |
+| `info/refs`, `objects/info/packs` | the helper, on each transfer that moves a ref and runs the maintenance; the site step, when the marker does not match | stock git over dumb HTTP | none; not written to a thin bucket |
+| `objects/pack/`, the pack map, `.gitsocial/pack-state.json` | the helper: the upload of a large push and the seal | git, the helper, the app | `pack-state.json` by compare-and-swap ([S3.md](S3.md#sealing)) |
+| `HEAD` | the helper, on the first push and when it names a `gitmsg/*` branch, and its repair of a `HEAD` that names an absent ref; `PublishSite`, after the site step | git, the code index and the front page of each pass, the skip digest | none |
+| `index.html` | the shell upload of each pass that is not skipped; the front page of the page layer | the browser | `publish`; the page layer owns it while it is effective |
+| `.gitsocial/site/version`, `.gitsocial/site/shellprev` | the shell upload of each pass | the shell check, the sweep of the old shell, the probe of a site | `publish` |
+| `site-config.json`, `pm-config.json`, `tags.json` | each pass that is not skipped | the app | `publish` |
+| `items/<ext>/`, `bodies/<ext>/`, `items/code/`, `bodies/code/` | each pass; the manifest of each is written last | the app, the page layer | `publish` |
+| `pages.json` and the pages | the site step; the hook writes only the front page after a shell upload | the app, the browser | `publish`, `pages` and `url` |
+| `avatars/`, `avatars.json` | the site step, from the avatar store; `gitsocial import avatars` | the app, the page layer | `publish` for the push |
+| `stats.json` | `PublishSite`, after the site step, from the workspace | the analytics of the app | `publish` |
+| `.gitsocial/forks/` | each pass | the app | `publish` and `forkPullRequests`; the `lock` key |
+| `.gitsocial/site/push-state` | each pass, last, only after a complete pass | the next pass | a wrong or absent marker costs one pass |
+
+`publish` in the guard column is the `publish` of the config ref of the bucket with the override of the remote; a thin bucket gets no write of a site key. With `pages` on, a reader sees the shell `index.html` during a pass that uploads a new shell, until the page step writes the front page again.

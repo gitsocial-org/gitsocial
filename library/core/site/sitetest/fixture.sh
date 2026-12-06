@@ -73,12 +73,14 @@ gcommit "Initial commit"
 gg social init >/dev/null
 UP=$(gg --json social post "Original upstream idea: loose-object readers over dumb HTTP." | idof)
 gg remote add "s3://$HOST/other-demo" >/dev/null
-# The site is guard-gated (default off): enable publish locally so `push --site-only`
-# runs. The config ref is NOT pushed and pages stay off, so
+# The site is guard-gated (default off): a site pass reads publish from the config
+# ref of the bucket, so the config ref is pushed with no maintenance and the site is
+# built by `push --site-only`. Pages stay off, so
 # other-demo doubles as the guards-off page fixture (zero page keys).
 gg config site set publish true >/dev/null
 git -C "$W" push -q origin main
 git -C "$W" push -q origin 'refs/heads/gitmsg/*:refs/heads/gitmsg/*'
+GITSOCIAL_S3_DEFER_MAINTENANCE=1 git -C "$W" push -q origin 'refs/gitmsg/*:refs/gitmsg/*'
 gg push --site-only >/dev/null
 
 # ---- main workspace: thread-demo (Ada Lovelace) ----
@@ -310,6 +312,8 @@ for B in partial-demo extended-demo; do
 	gg config site set publish true >/dev/null
 	git -C "$W" push -q origin main
 	git -C "$W" push -q origin 'refs/heads/gitmsg/*:refs/heads/gitmsg/*'
+	# No maintenance for the config ref, so only `push --site-only` advances the bootstrap.
+	GITSOCIAL_S3_DEFER_MAINTENANCE=1 git -C "$W" push -q origin 'refs/gitmsg/*:refs/gitmsg/*'
 	gg push --site-only >/dev/null
 done
 # extended-demo gets one more push, advancing its bootstrap by one segment.
