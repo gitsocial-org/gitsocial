@@ -85,14 +85,9 @@ func TestPRDetailStaleMarker_headOfTheWorkspace(t *testing.T) {
 func TestPRViews_personKey(t *testing.T) {
 	testutil.OpenTempCache(t, "")
 	const user = "bob@example.com"
-	mine, other := resolve.Author{Email: "Bob@Example.COM"}, resolve.Author{Email: "carol@example.com"}
-	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
-	list := newPRsView(t.TempDir())
-	list.SetSize(100, 40)
-	list.Update(prsLoadedMsg{ws: gitmsg.Workspace{Email: user}, prs: []review.PullRequest{{ID: "#commit:aaa000000001", Author: mine}, {ID: "#commit:aaa000000002", Author: other}}}, state)
-	list.Update(tea.KeyPressMsg{Code: 'm', Text: "m"}, state)
-	if got := len(list.cardList.Items()); got != 1 {
-		t.Errorf("pull requests after the mine key = %d, want the 1 of the user", got)
+	mine := resolve.Author{Email: "Bob@Example.COM"}
+	if got, want := mineAfterTheKey(t, "Form-Test@Example.COM"); len(got) != 1 || got[0] != want {
+		t.Errorf("pull requests after the mine key = %v, want the 1 %s of the user", got, want)
 	}
 	if !prToCardWithOptions(review.PullRequest{Author: mine}, prToCardOptions{UserEmail: user}).Header.IsMe {
 		t.Error("pull request card has no me mark")

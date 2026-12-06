@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -36,8 +37,6 @@ var routesWithNoStateRow = map[string]string{
 	"/social/repository":         "has a Refresh from before",
 	"/social/my-repository":      "has a Refresh from before",
 	"/social/list":               "has a Refresh from before",
-	"/review/prs":                "a paged list with a Refresh from before",
-	"/release/list":              "a paged list with a Refresh from before",
 	"/memo/list":                 "has a Refresh from before",
 	"/memo/personal":             "has a Refresh from before",
 	"/memo/inherited":            "has a Refresh from before",
@@ -285,6 +284,35 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 					t.Fatalf("CreateIssue: %s", res.Error.Message)
 				}
 				return "An issue of the list refresh"
+			},
+		},
+		{
+			name: "pull requests",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location {
+				for _, subject := range []string{"Second pull request of the list", "Third pull request of the list"} {
+					if res := review.CreatePR(ws(), subject, "", review.CreatePROptions{Base: "main", Head: "dark-mode"}); !res.Success {
+						t.Fatalf("CreatePR: %s", res.Error.Message)
+					}
+				}
+				return tuicore.LocReviewPRs
+			},
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if res := review.CreatePR(ws(), "A pull request of the list refresh", "", review.CreatePROptions{Base: "main", Head: "dark-mode"}); !res.Success {
+					t.Fatalf("CreatePR: %s", res.Error.Message)
+				}
+				return "A pull request of the list refresh"
+			},
+		},
+		{
+			name: "releases",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.LocReleaseList },
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if res := release.CreateRelease(ws(), "A release of the list refresh", "", release.CreateReleaseOptions{Tag: "v3.0.0", Version: "3.0.0"}); !res.Success {
+					t.Fatalf("CreateRelease: %s", res.Error.Message)
+				}
+				return "A release of the list refresh"
 			},
 		},
 		{
