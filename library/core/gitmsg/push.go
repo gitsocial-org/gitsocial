@@ -33,7 +33,7 @@ func execGitTransfer(workdir string, args []string, more bool) (*git.ExecResult,
 	// per-ref listing: a repo with one state ref per fork would otherwise print
 	// hundreds of "[new reference]" lines over the top of it.
 	var extra []string
-	// more means another transfer follows, so defer the helper's bucket maintenance.
+	// more means a later transfer surely sends a ref, so defer the helper's bucket maintenance.
 	if more {
 		extra = append(extra, git.DeferMaintenanceEnv+"=1")
 	}
@@ -204,6 +204,16 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	if preview.Refs > 0 {
 		total++
 	}
+	// A transfer defers only to a later one that surely sends a ref: git starts no helper push for a transfer that sends none, and the tags cannot be known offline.
+	lastSure := len(preview.Code)
+	for i, branch := range preview.All {
+		if branchSends(workdir, remote, branch) {
+			lastSure = len(preview.Code) + i + 1
+		}
+	}
+	if preview.Refs > 0 || len(preview.Branches) > 0 {
+		lastSure = total
+	}
 	done := 0
 	step := func(branch string) {
 		done++
@@ -216,7 +226,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.CodeCommits += bp.Commits
 		step(bp.Branch)
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, bp.Branch, force), done < total); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, bp.Branch, force), done < lastSure); err != nil {
 				return nil, wrapCodePushError(remote, bp.Branch, err)
 			}
 		}
@@ -229,14 +239,14 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.AllBranches++
 		step(branch)
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, branch, force), done < total); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, branch, force), done < lastSure); err != nil {
 				return nil, wrapCodePushError(remote, branch, err)
 			}
 		}
 	}
 
 	step("tags")
-	tags, err := pushTags(workdir, remote, dryRun, force, done < total)
+	tags, err := pushTags(workdir, remote, dryRun, force, done < lastSure)
 	if err != nil {
 		return nil, err
 	}
@@ -246,7 +256,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.Commits += bp.Commits
 		step(bp.Branch)
 		if !dryRun {
-			if err := pushExtBranch(workdir, remote, bp.Branch, force, done < total); err != nil {
+			if err := pushExtBranch(workdir, remote, bp.Branch, force, done < lastSure); err != nil {
 				return nil, fmt.Errorf("push %s: %w", bp.Branch, err)
 			}
 		}
@@ -255,7 +265,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	if preview.Refs > 0 {
 		step("refs/gitmsg/*")
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, "refs/gitmsg/*:refs/gitmsg/*", force), done < total); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, "refs/gitmsg/*:refs/gitmsg/*", force), done < lastSure); err != nil {
 				return nil, wrapStateRefPushError(remote, err)
 			}
 			// The just-pushed state refs now match the remote; mirror them into the
@@ -266,6 +276,12 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	}
 
 	return result, nil
+}
+
+// branchSends reports whether a push of branch sends a ref: its tip differs from the tracking ref of remote, or that ref is absent.
+func branchSends(workdir, remote, branch string) bool {
+	tip := fullHash(workdir, "refs/heads/"+branch)
+	return tip != "" && tip != fullHash(workdir, "refs/remotes/"+remote+"/"+branch)
 }
 
 // pushArgs returns the arguments of a quiet push of refspec to remote, forced when force is set.

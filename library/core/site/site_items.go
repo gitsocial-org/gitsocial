@@ -396,20 +396,6 @@ var itemsCorpus = shardCorpus[siteMetaEntry]{
 	},
 }
 
-// siteItemsExt maps a pushed ref name to the extension it indexes.
-func siteItemsExt(refName string) string {
-	ext, ok := strings.CutPrefix(refName, "refs/heads/gitmsg/")
-	if !ok {
-		return ""
-	}
-	for _, known := range siteItemsExts {
-		if ext == known {
-			return ext
-		}
-	}
-	return ""
-}
-
 // bucketCommit is one commit read back from the bucket's loose objects.
 type bucketCommit struct {
 	item    walkedItem

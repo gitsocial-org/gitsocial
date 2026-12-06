@@ -75,19 +75,21 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 	}
 }
 
-// updatePushedSiteItems maintains the artifacts of every pushed data branch, plus the code index; the repair machine heals whatever a failure leaves, and false means the code index waits for an unreadable bucket HEAD.
+// updatePushedSiteItems brings the artifacts of each data branch to its bucket ref, so the deferred transfers of one gitsocial push are covered, plus the code index; false means the code index waits for an unreadable bucket HEAD.
 func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSource) bool {
 	client, prefix := out.Client, out.Prefix
-	for dst, sha := range out.Updates {
-		ext := siteItemsExt(dst)
-		if ext == "" {
-			continue
-		}
+	for _, ext := range siteItemsExts {
+		dst := "refs/heads/gitmsg/" + ext
+		tip, present := out.Refs[dst]
+		sha, updated := out.Updates[dst]
 		var err error
-		if sha == "" {
+		switch {
+		case present:
+			err = updateSiteItemsIndex(client, prefix, ext, tip, &siteProgress{progress: out.Progress, ext: ext, src: src})
+		case updated && sha == "":
 			err = deleteSiteArtifacts(client, prefix, ext)
-		} else {
-			err = updateSiteItemsIndex(client, prefix, ext, sha, &siteProgress{progress: out.Progress, ext: ext, src: src})
+		default:
+			continue
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "gitsocial s3: items index %s: %v\n", ext, err)

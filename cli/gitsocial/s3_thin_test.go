@@ -451,14 +451,14 @@ func TestThinBucket_statusReportsTheRelationship(t *testing.T) {
 	}
 }
 
-// TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL: status prints one line on stderr, none with --json, while the bucket publishes its upstream URL with a token, and a git push of a new commit removes the token.
+// TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL: status prints one line on stderr, none with --json, while the bucket publishes its upstream URL with a token, and a gitsocial push of a new code commit removes the token.
 func TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL(t *testing.T) {
 	tf := newThinFork(t)
 	thinPushMain(t, tf)
 	gitIn(t, tf.forkDir, tf.env, "config", "gitsocial.pushRemote", "fork")
 	tf.fixture.putObject("fork/.gitsocial/upstream", []byte(`{"version":1,"url":"https://user:tok@127.0.0.1:1/o/r.git","pins":[]}`))
 	setCLIBucketEnv(t, tf)
-	warning := "gitsocial: the bucket of fork publishes its upstream URL with credentials: push a new commit with git push fork <branch>"
+	warning := "gitsocial: the bucket of fork publishes its upstream URL with credentials: push a new commit to fork"
 	stdout, stderr, code := runCLI(t, tf.forkDir, t.TempDir(), "status")
 	if code != 0 || !strings.Contains(stderr, warning) || strings.Contains(stdout+stderr, "tok") {
 		t.Errorf("status: exit %d\nstdout: %s\nstderr: %s\nwant the line %q and no token", code, stdout, stderr, warning)
@@ -467,7 +467,9 @@ func TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL(t *testing.T) {
 		t.Errorf("status --json\nstdout: %s\nstderr: %s\nwant no line and no token", stdout, stderr)
 	}
 	commitIn(t, tf.forkDir, tf.env, "next.txt", "next work")
-	gitIn(t, tf.forkDir, tf.env, "push", "fork", "main")
+	if stdout, stderr, code := runCLI(t, tf.forkDir, t.TempDir(), "push", "--no-site", "fork"); code != 0 {
+		t.Fatalf("gitsocial push: exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
 	if doc, _ := tf.fixture.object("fork/.gitsocial/upstream"); strings.Contains(string(doc), "tok") {
 		t.Errorf(".gitsocial/upstream after a thin push = %s, want no token", doc)
 	}
@@ -493,14 +495,14 @@ func thinDocument(t *testing.T, tf *thinFixture) (raw string, url string, pins [
 	return string(body), doc.URL, doc.Pins
 }
 
-// TestThinBucket_gitsocialPushOfACodeCommitKeepsTheOldDocument: a gitsocial push of a code commit leaves the upstream document as it is, with its old pins and its token; a plain git push of a new commit writes the URL with no token and keeps the pins.
-func TestThinBucket_gitsocialPushOfACodeCommitKeepsTheOldDocument(t *testing.T) {
+// TestThinBucket_gitsocialPushOfACodeCommitWritesTheDocument: a gitsocial push of only a code commit records the new pins of the upstream, and writes a document with a token again with no token and with its pins.
+func TestThinBucket_gitsocialPushOfACodeCommitWritesTheDocument(t *testing.T) {
 	tf := newThinFork(t)
 	thinPushMain(t, tf)
 	setCLIBucketEnv(t, tf)
-	before, _, pins := thinDocument(t, tf)
 	commitIn(t, tf.upstreamDir, tf.env, "d.txt", "upstream three")
 	gitIn(t, tf.upstreamDir, tf.env, "push", tf.upstreamRemote, "main")
+	upstreamTip := strings.TrimSpace(gitIn(t, tf.upstreamDir, tf.env, "rev-parse", "main"))
 	commitIn(t, tf.forkDir, tf.env, "code.txt", "code work")
 	forkTip := strings.TrimSpace(gitIn(t, tf.forkDir, tf.env, "rev-parse", "main"))
 	if stdout, stderr, code := runCLI(t, tf.forkDir, t.TempDir(), "push", "--no-site", "fork"); code != 0 {
@@ -509,8 +511,13 @@ func TestThinBucket_gitsocialPushOfACodeCommitKeepsTheOldDocument(t *testing.T) 
 	if got := gitIn(t, tf.forkDir, tf.env, "ls-remote", tf.forkRemote, "refs/heads/main"); !strings.Contains(got, forkTip+"\trefs/heads/main") {
 		t.Fatalf("precondition: the bucket main = %q, want the new commit %s", got, forkTip)
 	}
-	if after, _, _ := thinDocument(t, tf); after != before {
-		t.Errorf("after a gitsocial push of a code commit .gitsocial/upstream = %s, want it as before, %s, with no new pin", after, before)
+	raw, _, pins := thinDocument(t, tf)
+	pinned := false
+	for _, pin := range pins {
+		pinned = pinned || (pin["ref"] == "refs/heads/main" && pin["sha"] == upstreamTip)
+	}
+	if !pinned {
+		t.Fatalf("after a gitsocial push of a code commit .gitsocial/upstream = %s, want the new pin %s of the upstream main", raw, upstreamTip)
 	}
 	tokenURL := "https://user:tok@127.0.0.1:1/o/r.git"
 	gitIn(t, tf.forkDir, tf.env, "config", "remote.fork.gitsocial-upstream", tokenURL)
@@ -520,14 +527,9 @@ func TestThinBucket_gitsocialPushOfACodeCommitKeepsTheOldDocument(t *testing.T) 
 	if stdout, stderr, code := runCLI(t, tf.forkDir, t.TempDir(), "push", "--no-site", "fork"); code != 0 {
 		t.Fatalf("gitsocial push: exit %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	if after, _, _ := thinDocument(t, tf); after != string(body) {
-		t.Errorf("after a gitsocial push .gitsocial/upstream = %s, want it as before, with the token", after)
-	}
-	commitIn(t, tf.forkDir, tf.env, "code3.txt", "plain push work")
-	gitIn(t, tf.forkDir, tf.env, "push", "fork", "main")
 	_, url, got := thinDocument(t, tf)
 	if url != "https://127.0.0.1:1/o/r.git" || len(got) != len(pins) || len(pins) == 0 {
-		t.Errorf("after git push .gitsocial/upstream url = %q, pins = %v, want the URL with no token and the pins %v", url, got, pins)
+		t.Errorf("after a gitsocial push .gitsocial/upstream url = %q, pins = %v, want the URL with no token and the pins %v", url, got, pins)
 	}
 	for i := range pins {
 		if i < len(got) && got[i]["sha"] != pins[i]["sha"] {

@@ -81,8 +81,8 @@ func PushBranchWithMerge(repoPath, branch string) error {
 // pushBranchWithMergeTo is PushBranchWithMerge against an explicit remote, with
 // the multi-transfer signal. The gitsocial-push path threads its resolved
 // remote through here so the push and its non-FF merge-retry target the same
-// remote; more says another transfer follows in the same push run, so the
-// helper holds its bucket maintenance for the last one. Both the first attempt
+// remote; more says a later transfer of the same push run surely sends a ref,
+// so the helper holds its bucket maintenance for that one. Both the first attempt
 // and the post-merge retry are the same logical step and carry the same answer.
 func pushBranchWithMergeTo(repoPath, remote, branch string, more bool) error {
 	_, err := execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, more)

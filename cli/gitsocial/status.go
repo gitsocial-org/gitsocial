@@ -59,7 +59,7 @@ func newStatusCmd() *cobra.Command {
 			} else {
 				printStatus(cmd.OutOrStdout(), ws, status)
 				if status.Thin != nil && status.Thin.storedWithUserInformation {
-					fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the bucket of %s publishes its upstream URL with credentials: push a new commit with git push %s <branch>\n", status.Thin.Remote, status.Thin.Remote)
+					fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the bucket of %s publishes its upstream URL with credentials: push a new commit to %s\n", status.Thin.Remote, status.Thin.Remote)
 				}
 			}
 			return nil

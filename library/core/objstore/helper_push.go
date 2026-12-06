@@ -172,7 +172,7 @@ func (h *remoteHelper) postPushMaintenance(branchPushed string, updates map[stri
 			manifestOK = false
 		}
 	}
-	// One gitsocial push is several git pushes; the caller defers all but the last, which runs the pass once against the final state.
+	// One gitsocial push is several git pushes; the caller defers each one that a later ref-sending push follows, and that push runs the pass on the refs of all.
 	if os.Getenv(git.DeferMaintenanceEnv) == "1" {
 		return
 	}
