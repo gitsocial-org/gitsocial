@@ -197,6 +197,15 @@ Validation is in documentation/STATIC-SITE.md.`,
 	return cmd
 }
 
+// configReadable prints the error of an extension config that cannot be read, for a command that writes the config, and reports whether the read worked.
+func configReadable(cmd *cobra.Command, workdir, ext string) bool {
+	if _, err := gitmsg.ReadExtConfig(workdir, ext); err != nil {
+		PrintError(cmd, err.Error())
+		return false
+	}
+	return true
+}
+
 // writeSiteConfigValue stores one already-validated site customization value
 // under the core config's `site` sub-object. WriteExtConfig skips the commit
 // when the stored content is unchanged, so repeated sets are no-ops.

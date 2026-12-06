@@ -43,6 +43,9 @@ func SaveConfig(ws gitmsg.Workspace, cfg Config) error {
 // InitProject sets up the project-tier memo branch on the workspace.
 // Idempotent: re-running on an already-initialized workspace is a no-op.
 func InitProject(ws gitmsg.Workspace) Result[bool] {
+	if _, err := gitmsg.ReadExtConfig(ws.Dir, "memo"); err != nil {
+		return result.Err[bool]("PROJECT_INIT_FAILED", err.Error())
+	}
 	if gitmsg.IsExtInitialized(ws.Dir, "memo") {
 		return result.Ok(true)
 	}

@@ -143,6 +143,9 @@ func newPMInitCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
+			if !configReadable(cmd, cfg.WorkDir, "pm") {
+				return exit(ExitError)
+			}
 			// An init of an initialized extension writes only the framework, when given or absent.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "pm") {
 				if err := pm.SavePMConfig(cfg.Workspace, pm.PMConfig{Version: "0.1.0", Framework: framework}); err != nil {

@@ -95,6 +95,9 @@ func newReleaseInitCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 
 			branch := release.ReleaseBranch
+			if !configReadable(cmd, cfg.WorkDir, "release") {
+				return exit(ExitError)
+			}
 			// An init of an initialized extension keeps its config.
 			if !gitmsg.IsExtInitialized(cfg.WorkDir, "release") {
 				if err := release.SaveReleaseConfig(cfg.Workspace, release.ReleaseConfig{Version: "0.1.0"}); err != nil {

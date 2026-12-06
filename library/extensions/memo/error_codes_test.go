@@ -4,6 +4,7 @@ package memo
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
@@ -116,6 +117,22 @@ func TestInitProject_outsideRepository(t *testing.T) {
 	res := InitProject(gitmsg.ReadWorkspace(t.TempDir()))
 	if res.Success || res.Error.Code != "PROJECT_INIT_FAILED" {
 		t.Errorf("InitProject() outside a repository = %+v, want PROJECT_INIT_FAILED", res)
+	}
+}
+
+// TestInitProject_refusesAnUnreadableConfig asserts PROJECT_INIT_FAILED with the error of the read over a memo config that cannot be read, and that the ref keeps its tip.
+func TestInitProject_refusesAnUnreadableConfig(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	testutil.DamageExtConfig(t, dir, "memo")
+	before := testutil.Must(git.ReadRef(dir, "refs/gitmsg/memo/config"))
+	res := InitProject(gitmsg.ReadWorkspace(dir))
+	if res.Success || res.Error.Code != "PROJECT_INIT_FAILED" || !strings.Contains(res.Error.Message, "refs/gitmsg/memo/config") {
+		t.Errorf("InitProject() over an unreadable config = %+v, want PROJECT_INIT_FAILED with the error of the read", res.Error)
+	}
+	if after := testutil.Must(git.ReadRef(dir, "refs/gitmsg/memo/config")); after != before {
+		t.Errorf("the memo config ref moved from %s to %s", before, after)
 	}
 }
 

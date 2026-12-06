@@ -121,6 +121,9 @@ changes only the branch.`,
 			}
 
 			cfg := GetConfig(cmd)
+			if !configReadable(cmd, cfg.WorkDir, "social") {
+				return exit(ExitError)
+			}
 
 			if branch == "" {
 				branch = "gitmsg/social"
