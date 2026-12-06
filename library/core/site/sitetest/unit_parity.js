@@ -404,5 +404,27 @@ for (const c of FIX.typeGlyphs) eq(GS.typeGlyph({ header: { type: c.type, state:
 for (const c of FIX.safeLines) eq(GS.safeLine(c.in, c.limit), c.out, "safe line: " + JSON.stringify(c.in));
 for (const [kind, phrase] of Object.entries(FIX.newItemPhrases)) eq(GS.newItemPhrase(kind), phrase, "new item phrase: " + kind);
 
+console.log("=== parity invariant: a reference section only after the header (protocol.ParseMessage) ===");
+{
+  const up = "https://example.com/up#commit:" + "a".repeat(12) + "@gitmsg/social";
+  const section = "GitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"Uma\"; email=\"uma@example.com\"; time=\"2026-01-02T03:04:05Z\"; ref=\"" + up + "\"; v=\"0.1.0\"\n > the quoted post";
+  const header = "GitMsg: ext=\"social\"; type=\"comment\"; original=\"" + up + "\"; adopts=\"" + up + "\"; v=\"0.1.0\"";
+  const read = (message) => {
+    const commit = GS.parseCommit("0".repeat(40), Buffer.from("tree " + "0".repeat(40) + "\nauthor Ada <ada@example.com> 1750000000 +0000\n\n" + message, "utf8"));
+    return { commit, quote: GS.parentQuote({ header: commit.gitmsg, commit }), embedded: GS.embeddedRefs(commit, commit.gitmsg), adopted: GS.adoptedOf(commit, commit.gitmsg) };
+  };
+  const before = read("A reply\n\n" + section + "\n\n" + header);
+  eq(before.commit.refs.length, 0, "a section before the header: no reference");
+  eq(before.quote, null, "a section before the header: no parent quote");
+  eq(before.embedded.map((r) => r.author + "|" + r.quoted).join(","), "|", "a section before the header: no author and no quote of the original");
+  eq(before.adopted, null, "a section before the header: no adopted author");
+  eq(before.commit.content, "A reply\n\n" + section, "a section before the header: the lines stay in the content");
+  const after = read("A reply\n\n" + header + "\n" + section);
+  eq(after.commit.refs.length, 1, "a section after the header: one reference");
+  eq(after.quote && after.quote.author + "|" + after.quote.quoted, "Uma|the quoted post", "a section after the header: the parent quote");
+  eq(after.adopted && after.adopted.name, "Uma", "a section after the header: the adopted author");
+  eq(after.commit.content, "A reply", "a section after the header: the content");
+}
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

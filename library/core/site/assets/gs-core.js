@@ -903,12 +903,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return header;
   }
 
-  // parseRefs extracts GitMsg-Ref trailers with their quoted origin content, the only view a reader has of a cross-repo original.
+  // parseRefs extracts the GitMsg-Ref sections after a valid GitMsg header, as protocol.ParseMessage does, with their quoted origin content, the only view a reader has of a cross-repo original.
   function parseRefs(message) {
     const lines = (message || "").replace(/\r/g, "").split("\n");
+    const header = lines.findIndex((line) => line.startsWith("GitMsg: "));
+    if (header === -1 || !parseGitmsg(lines[header])) return [];
     const refs = [];
     const re = /([a-zA-Z_][a-zA-Z0-9_:-]*)="([^"]*)"/g;
-    for (let i = 0; i < lines.length; i++) {
+    for (let i = header + 1; i < lines.length; i++) {
       if (!lines[i].startsWith("GitMsg-Ref:")) continue;
       const fields = {};
       re.lastIndex = 0;
