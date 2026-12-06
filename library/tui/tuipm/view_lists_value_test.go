@@ -5,24 +5,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// TestListViews_mineKeyUsesTheValueOfTheLoad checks that the "m" key of the issue, milestone, sprint and board views keeps the items of the user of the last load, compared by the key of the person.
+// TestListViews_mineKeyUsesTheValueOfTheLoad checks that the "m" key of the issue, milestone, sprint and board views keeps the items of the user of the last load, also when the email changes after the load, compared by the key of the person.
 func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
 	ws := gitmsg.Workspace{Email: "alice@example.com"}
 	mine, other := resolve.Author{Email: "alice@example.com"}, resolve.Author{Email: "bob@example.com"}
-	issues := newIssuesView(t.TempDir())
-	issues.Update(issuesLoadedMsg{Workspace: ws, Issues: []pm.Issue{{ID: "#commit:aaa000000001", Assignees: []string{"alice@example.com"}}, {ID: "#commit:aaa000000002", Assignees: []string{"bob@example.com"}}}}, state)
-	pressKey(issues, 'm', state)
-	if got := len(issues.cardList.Items()); got != 1 {
-		t.Errorf("issues after the mine key = %d, want the 1 issue of the user of the load", got)
-	}
-	for _, kind := range listKinds {
+	for _, kind := range surfaceKinds {
 		if got, want := mineAfterTheKey(t, kind, listUser); len(got) != 1 || got[0] != want {
 			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user of the load", kind.name, got, want)
 		}
@@ -33,22 +28,28 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 	if got := len(board.board.Columns[0].Issues); got != 1 {
 		t.Errorf("board issues after the mine key = %d, want the 1 issue of the user of the load", got)
 	}
-	keyed := newIssuesView(t.TempDir())
-	keyed.Update(issuesLoadedMsg{Workspace: gitmsg.Workspace{Email: "\u00e9mile@example.com"}, Issues: []pm.Issue{
-		{ID: "#commit:eee000000001", Assignees: []string{" \u00e9mile@Example.COM "}},
-		{ID: "#commit:eee000000002", Assignees: []string{"\u00c9mile@example.com"}},
-	}}, state)
-	pressKey(keyed, 'm', state)
-	if got := keyed.cardList.Items(); len(got) != 1 || !strings.Contains(got[0].ItemID(), "eee000000001") {
-		t.Errorf("issues after the mine key = %d, want the 1 issue whose assignee has the key of the user; a non-ASCII letter in another case is another person", len(got))
+	workdir := newListWorkspace(t)
+	if _, err := git.ExecGit(workdir, []string{"config", "user.email", "\u00e9mile@example.com"}); err != nil {
+		t.Fatalf("git config: %v", err)
+	}
+	ids := seedListRows(t, issueKind, listRow{index: 1, state: "open", author: " \u00e9mile@Example.COM "}, listRow{index: 2, state: "open", author: "\u00c9mile@example.com"})
+	keyed := newIssuesView(workdir)
+	keyedState := newListState(keyed, tuicore.Location{Path: issueKind.path})
+	runList(keyed, keyedState, keyed.Activate(keyedState))
+	if _, err := git.ExecGit(workdir, []string{"config", "user.email", "bob@example.com"}); err != nil {
+		t.Fatalf("git config: %v", err)
+	}
+	runList(keyed, keyedState, sendListKey(keyed, keyedState, "m"))
+	if got := listIDs(keyed); len(got) != 1 || got[0] != ids[1] {
+		t.Errorf("issues after the mine key = %v, want the 1 issue %s whose assignee has the key of the user; a non-ASCII letter in another case is another person", got, ids[1])
 	}
 }
 
-// TestListViews_personKey checks that the "m" key of the milestone and sprint views, the mine rule of the board and the me mark of the issue, milestone and sprint cards find the user in another case of the email.
+// TestListViews_personKey checks that the "m" key of the milestone, sprint and issue views, the mine rule of the board and the me mark of the issue, milestone and sprint cards find the user in another case of the email.
 func TestListViews_personKey(t *testing.T) {
 	const user = "alice@example.com"
 	mine, other := resolve.Author{Email: "Alice@Example.COM"}, resolve.Author{Email: "bob@example.com"}
-	for _, kind := range listKinds {
+	for _, kind := range surfaceKinds {
 		if got, want := mineAfterTheKey(t, kind, "Test@Test.COM"); len(got) != 1 || got[0] != want {
 			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user", kind.name, got, want)
 		}

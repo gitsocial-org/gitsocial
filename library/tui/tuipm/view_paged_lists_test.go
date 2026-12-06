@@ -1,4 +1,4 @@
-// view_paged_lists_test.go - Tests of the milestone and sprint lists through the surface of a view
+// view_paged_lists_test.go - Tests of the milestone, sprint and issue lists through the surface of a view
 package tuipm
 
 import (
@@ -41,6 +41,13 @@ type listKind struct {
 	newView                                                               func(workdir string) listView
 }
 
+// issueKind is the issue list, whose "mine" is an assignee.
+var issueKind = listKind{name: "issues", path: "/pm/issues", glyph: protocol.TypeGlyph("issue", ""), word: "Open", noun: "Issues", typ: "issue", open: "open", closed: "closed", emptyOpen: "No open issues", emptyAll: "No issues",
+	newView: func(workdir string) listView { return newIssuesView(workdir) }}
+
+// surfaceKinds are the lists that the surface tests hold.
+var surfaceKinds = append(listKinds[:len(listKinds):len(listKinds)], issueKind)
+
 // listKinds are the milestone and the sprint list.
 var listKinds = []listKind{
 	{name: "milestones", path: "/pm/milestones", glyph: protocol.TypeGlyph("milestone", ""), word: "Open", noun: "Milestones", typ: "milestone", open: "open", closed: "closed", emptyOpen: "No open milestones", emptyAll: "No milestones",
@@ -78,7 +85,7 @@ type listRow struct {
 	author string
 }
 
-// seedListRows stores the items of a kind in the cache of the workspace and returns the ID of each by its index.
+// seedListRows stores the items of a kind in the cache of the workspace and returns the ID of each by its index; an issue has the author of the row as its assignee.
 func seedListRows(t *testing.T, kind listKind, rows ...listRow) map[int]string {
 	t.Helper()
 	ids := map[int]string{}
@@ -86,10 +93,14 @@ func seedListRows(t *testing.T, kind listKind, rows ...listRow) map[int]string {
 	for _, row := range rows {
 		hash := fmt.Sprintf("%c%011d", kind.typ[0], row.index)
 		when := base.Add(time.Duration(row.index) * time.Second)
-		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: listWorkspaceURL, Branch: pm.PMBranch, AuthorName: "Author", AuthorEmail: row.author, Message: "Item " + hash, Timestamp: when}}); err != nil {
+		author := row.author
+		item := pm.PMItem{RepoURL: listWorkspaceURL, Hash: hash, Branch: pm.PMBranch, Type: kind.typ, State: row.state}
+		if kind.typ == "issue" {
+			author, item.Assignees = "carol@example.com", row.author
+		}
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: listWorkspaceURL, Branch: pm.PMBranch, AuthorName: "Author", AuthorEmail: author, Message: "Item " + hash, Timestamp: when}}); err != nil {
 			t.Fatalf("InsertCommits() error = %v", err)
 		}
-		item := pm.PMItem{RepoURL: listWorkspaceURL, Hash: hash, Branch: pm.PMBranch, Type: kind.typ, State: row.state}
 		if kind.typ == "sprint" {
 			item.StartDate = base.AddDate(0, 0, row.index).Format("2006-01-02")
 			item.EndDate = base.AddDate(0, 0, row.index+14).Format("2006-01-02")
@@ -195,9 +206,9 @@ func mineAfterTheKey(t *testing.T, kind listKind, author string) ([]string, stri
 	return listIDs(view), ids[1]
 }
 
-// TestListViews_surfaceOfEachMode holds what the milestone and sprint lists show in each mode: the first page, the next page, the selection after r and after a refresh, "mine", the search, "show all" and the empty texts.
+// TestListViews_surfaceOfEachMode holds what the milestone, sprint and issue lists show in each mode: the first page, the next page, the selection after r and after a refresh, "mine", the search, "show all" and the empty texts.
 func TestListViews_surfaceOfEachMode(t *testing.T) {
-	for _, kind := range listKinds {
+	for _, kind := range surfaceKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			workdir := newListWorkspace(t)
 			const count = tuicore.PageSize + 3
@@ -291,7 +302,7 @@ func TestListViews_surfaceOfEachMode(t *testing.T) {
 
 // TestListViews_emptyTexts holds the text and the title of an empty list, open and "show all".
 func TestListViews_emptyTexts(t *testing.T) {
-	for _, kind := range listKinds {
+	for _, kind := range surfaceKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			workdir := newListWorkspace(t)
 			view := kind.newView(workdir)
@@ -319,7 +330,7 @@ func selectedPosition(view listView) string {
 
 // TestListViews_selectionOfEachAction holds where each action puts the selection, with a selection that is not on the first row.
 func TestListViews_selectionOfEachAction(t *testing.T) {
-	for _, kind := range listKinds {
+	for _, kind := range surfaceKinds {
 		workdir := newListWorkspace(t)
 		const count = tuicore.PageSize + 30
 		seedListRows(t, kind, openRows(kind, count, func(i int) bool { return i%10 == 0 })...)

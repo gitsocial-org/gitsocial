@@ -36,7 +36,6 @@ var routesWithNoStateRow = map[string]string{
 	"/social/repository":         "has a Refresh from before",
 	"/social/my-repository":      "has a Refresh from before",
 	"/social/list":               "has a Refresh from before",
-	"/pm/issues":                 "a paged list with a Refresh from before",
 	"/review/prs":                "a paged list with a Refresh from before",
 	"/release/list":              "a paged list with a Refresh from before",
 	"/memo/list":                 "has a Refresh from before",
@@ -268,6 +267,24 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 					t.Fatalf("CreateSprint: %s", res.Error.Message)
 				}
 				return "A sprint of the fetch"
+			},
+		},
+		{
+			name: "issues",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location {
+				for _, subject := range []string{"Second issue of the list", "Third issue of the list"} {
+					if res := pm.CreateIssue(ws(), subject, "", pm.CreateIssueOptions{}); !res.Success {
+						t.Fatalf("CreateIssue: %s", res.Error.Message)
+					}
+				}
+				return tuicore.Location{Path: "/pm/issues"}
+			},
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if res := pm.CreateIssue(ws(), "An issue of the list refresh", "", pm.CreateIssueOptions{}); !res.Success {
+					t.Fatalf("CreateIssue: %s", res.Error.Message)
+				}
+				return "An issue of the list refresh"
 			},
 		},
 		{
