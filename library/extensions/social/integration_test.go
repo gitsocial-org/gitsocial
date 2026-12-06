@@ -1720,7 +1720,7 @@ func TestSearch_noRemoteNamesTheRoot(t *testing.T) {
 		t.Fatalf("CreatePost() failed: %v", res.Error)
 	}
 	for _, dir := range []string{sub, root} {
-		result, err := search.Search(gitmsg.ReadWorkspace(dir), search.Params{Query: "needle", Scope: "repository:workspace"})
+		result, err := search.Search(gitmsg.ReadWorkspace(dir), search.Params{Query: "needle", Repos: []protocol.RepoID{gitmsg.ReadWorkspace(dir).RepoURL}})
 		if err != nil {
 			t.Fatalf("Search() from %s: %v", dir, err)
 		}
@@ -1740,7 +1740,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Rust is fast", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "awesome", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "awesome", Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1755,7 +1755,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Hello world", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "nonexistenttermxyz", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "nonexistenttermxyz", Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1770,7 +1770,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Author test post", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "author:test", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "author:test", Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1787,7 +1787,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Second post", nil)
 		_ = syncWorkspace(workdir)
 
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Sort: "date", Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Sort: "date", Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatalf("Search() failed: %s", err)
 		}
@@ -1806,7 +1806,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
 		shortHash := parsed.Value[:7]
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: shortHash, Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: shortHash, Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1821,7 +1821,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Repos scope test", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: string("repos:" + wsURL)})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repos: []protocol.RepoID{wsURL}})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1834,7 +1834,7 @@ func TestSearchIntegration(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "search-list", "Search List")
-		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "anything", Scope: "list:search-list"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "anything", List: "search-list"})
 		if err != nil {
 			t.Fatalf("error: %s", err)
 		}
@@ -1847,7 +1847,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query:  "after:2020-01-01 before:2030-12-31 author:test Filtered",
-			Scope:  "repository:workspace",
+			Repos:  []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL},
 			Author: "test",
 			Limit:  5,
 		})
@@ -1863,7 +1863,7 @@ func TestSearchIntegration(t *testing.T) {
 			CreatePost(gitmsg.ReadWorkspace(workdir), fmt.Sprintf("Limit test post %d", i), nil)
 		}
 		_ = syncWorkspace(workdir)
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Scope: "repository:my", Limit: 2})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}, Limit: 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1882,7 +1882,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "type:post filter",
-			Scope: "repository:my",
+			Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -1896,7 +1896,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "list:some-list filter",
-			Scope: "repository:my",
+			Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -1912,7 +1912,7 @@ func TestSearchIntegration(t *testing.T) {
 		}
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
-		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Hash: parsed.Value[:7], Scope: "repository:my"})
+		result, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Hash: parsed.Value[:7], Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1927,7 +1927,7 @@ func TestSearchIntegration(t *testing.T) {
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Repo filter test", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
-		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repo: wsURL, Scope: "repository:my"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Repos: []protocol.RepoID{wsURL}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1943,7 +1943,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
 		// Use commit: filter syntax in query
-		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "commit:" + parsed.Value[:7], Scope: "repository:my"})
+		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{Query: "commit:" + parsed.Value[:7], Repos: []protocol.RepoID{gitmsg.ReadWorkspace(workdir).RepoURL}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1978,7 +1978,7 @@ func TestSearchIntegration(t *testing.T) {
 		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(extRepo), Hash: "srch12345678", Branch: "main", Type: "post"})
 		_, err := search.Search(gitmsg.ReadWorkspace(workdir), search.Params{
 			Query: "Searchable external",
-			Scope: "repository:" + extRepo,
+			Repos: []protocol.RepoID{protocol.RepoID(extRepo)},
 		})
 		if err != nil {
 			t.Fatalf("error: %s", err)

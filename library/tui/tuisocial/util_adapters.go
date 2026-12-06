@@ -342,11 +342,10 @@ func itemToPost(item tuicore.DisplayItem) (social.Post, bool) {
 
 // makeSearchFunc creates a SearchFunc that wraps core/search.Search.
 func makeSearchFunc(showEmailFn func() bool) tuicore.SearchFunc {
-	return func(workdir, query, scope string, limit, offset int) (tuicore.SearchResult, error) {
+	return func(workdir, query string, limit, offset int) (tuicore.SearchResult, error) {
 		ws := gitmsg.ReadWorkspace(workdir)
 		result, err := search.Search(ws, search.Params{
 			Query:  query,
-			Scope:  scope,
 			Limit:  limit,
 			Offset: offset,
 		})

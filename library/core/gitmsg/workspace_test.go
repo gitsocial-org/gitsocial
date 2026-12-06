@@ -525,3 +525,21 @@ func TestReadWorkspace_addressKeepsUserInformation(t *testing.T) {
 		t.Errorf("the bare repository of the push has no fork ref: %v", err)
 	}
 }
+
+// TestRepositoryOfText_workspaceWords: my and workspace name the workspace, each other text is its identity, and a text with no identity gives none.
+func TestRepositoryOfText_workspaceWords(t *testing.T) {
+	ws := Workspace{RepoURL: "https://example.com/team/app"}
+	for text, want := range map[string]protocol.RepoID{
+		"my":                           ws.RepoURL,
+		"workspace":                    ws.RepoURL,
+		" my ":                         ws.RepoURL,
+		"https://GitHub.com/u/r.git/":  "https://github.com/u/r",
+		"https://user:tok@host.test/r": "https://host.test/r",
+		"https://tok@":                 "",
+		"":                             "",
+	} {
+		if got := RepositoryOfText(ws, text); got != want {
+			t.Errorf("RepositoryOfText(%q) = %q, want %q", text, got, want)
+		}
+	}
+}

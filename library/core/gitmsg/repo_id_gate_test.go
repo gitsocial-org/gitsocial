@@ -145,6 +145,7 @@ func repoIDExcludedOwners() map[string]string {
 		"library/core/site.SiteCustomization":                         "the site settings: its web URL and a flag",
 		"library/core/site.WriteSiteStats":                            "the s3 URL of the bucket",
 		"library/core/site.sitePageSite":                              "the web URL of the site",
+		"library/core/search.parsedQuery Repo":                        "the typed text of a repo: filter, which gitmsg.RepositoryOfText reads",
 		"library/extensions/release.ArtifactPushResult BaseURL":       "the download URL of the artifacts of a release",
 		"library/extensions/release.CreateReleaseOptions ArtifactURL": "the download URL of the artifacts of a release",
 		"library/extensions/release.EditReleaseOptions ArtifactURL":   "the download URL of the artifacts of a release",

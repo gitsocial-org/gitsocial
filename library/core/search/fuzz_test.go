@@ -31,7 +31,7 @@ func filterValue(field string, q parsedQuery) string {
 	case "author":
 		return q.Author
 	case "repo":
-		return string(q.Repo)
+		return q.Repo
 	case "type":
 		return q.Type
 	case "hash":

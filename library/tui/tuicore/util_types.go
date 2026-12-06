@@ -138,7 +138,7 @@ type SearchResult struct {
 }
 
 // SearchFunc searches for items matching a query.
-type SearchFunc func(workdir, query, scope string, limit, offset int) (SearchResult, error)
+type SearchFunc func(workdir, query string, limit, offset int) (SearchResult, error)
 
 // NotificationMeta holds metadata for a notification (for mark-read operations).
 type NotificationMeta struct {

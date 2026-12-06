@@ -26,7 +26,7 @@ func TestSearch_proposalMarkerByRepositoryAndHash(t *testing.T) {
 		execTestSQL(t, `INSERT INTO core_commits_version (edit_repo_url, edit_hash, edit_branch, canonical_repo_url, canonical_hash, canonical_branch) VALUES (?, ?, 'main', ?, ?, 'main')`,
 			fork, edit, testRepoURL, canonical)
 	}
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}

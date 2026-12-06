@@ -168,6 +168,15 @@ func WorkspaceAndForks(ws Workspace) []protocol.RepoID {
 	return slices.Concat([]protocol.RepoID{ws.RepoURL}, ws.Forks)
 }
 
+// RepositoryOfText gives the identity of a repository that a user types: the workspace for my and workspace, else protocol.NormalizeURL of the text.
+func RepositoryOfText(ws Workspace, text string) protocol.RepoID {
+	identity := protocol.NormalizeURL(text)
+	if identity == "my" || identity == "workspace" {
+		return ws.RepoURL
+	}
+	return identity
+}
+
 // IsWorkspaceOrFork reports whether a repository is the workspace or a registered fork.
 func IsWorkspaceOrFork(ws Workspace, repoURL protocol.RepoID) bool {
 	return slices.Contains(WorkspaceAndForks(ws), repoURL)

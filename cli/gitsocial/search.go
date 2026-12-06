@@ -2,6 +2,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -80,10 +81,15 @@ Type filters:
   --base        implies --type pr
   --prerelease  implies --type release
   --tag         implies --type release
-  --tier        implies --type memo: session, personal, project,
-                inherited, external
+  --tier        needs --type memo and no --repo: session, personal,
+                project, inherited, external
 
-Scopes: timeline, the default, list:<name>, repository:<url>.
+Scopes: timeline, the default, list:<name or ID> and repository:<url>;
+another scope is exit code 2. A repository and a list are an
+intersection. Of two filters of one kind, the first of --tier, --repo,
+--scope and the inline prefix wins. my and workspace name this
+repository in --repo, repository: and repo:; a repo: that names no
+repository gives no result.
 Sort: score, the default, or date.
 Group by: state, author, type, extension, repo, label, assignee,
 reviewer, milestone, base. --top caps the items per group and
@@ -135,12 +141,28 @@ Examples:
 				query = args[0]
 			}
 
-			// Tier scoping is memo-specific; resolve to a `repos:<csv>` scope
-			// so core/search stays generic. Only meaningful for --type memo.
 			ws := cfg.Workspace
+			repos, list, err := searchScope(ws, scope)
+			if err != nil {
+				PrintError(cmd, err.Error())
+				return exit(ExitInvalidArgs)
+			}
+			if repo != "" {
+				id := gitmsg.RepositoryOfText(ws, repo)
+				if id == "" {
+					PrintError(cmd, fmt.Sprintf("invalid --repo %q: use a repository URL, my or workspace", repo))
+					return exit(ExitInvalidArgs)
+				}
+				repos = []protocol.RepoID{id}
+			}
+			// The repositories of a memo tier replace the scope; only meaningful for --type memo.
 			if tier != "" {
 				if !strings.EqualFold(typeFilter, "memo") {
 					PrintError(cmd, "--tier is only valid with --type memo")
+					return exit(ExitInvalidArgs)
+				}
+				if repo != "" {
+					PrintError(cmd, "--tier is not valid with --repo")
 					return exit(ExitInvalidArgs)
 				}
 				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
@@ -149,28 +171,24 @@ Examples:
 				if err := memo.SyncAllTierReposToCache(ws); err != nil {
 					slog.Debug("memo sync", "error", err)
 				}
-				urls := tierRepoURLs(memo.Tier(tier), ws)
-				if len(urls) == 0 {
+				repos = tierRepoURLs(memo.Tier(tier), ws)
+				if len(repos) == 0 {
 					PrintError(cmd, "no repos for tier "+tier)
 					return exit(ExitError)
 				}
-				texts := make([]string, len(urls))
-				for i, url := range urls {
-					texts[i] = string(url)
-				}
-				scope = "repos:" + strings.Join(texts, ",")
+				list = ""
 			}
 
 			result, err := search.Search(ws, search.Params{
 				Query:      query,
 				Author:     author,
-				Repo:       protocol.NormalizeURL(repo),
+				Repos:      repos,
+				List:       list,
 				Type:       typeFilter,
 				Hash:       hash,
 				After:      afterTime,
 				Before:     beforeTime,
 				Limit:      limit,
-				Scope:      scope,
 				Sort:       sortBy,
 				State:      state,
 				Labels:     labels,
@@ -202,7 +220,7 @@ Examples:
 
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of results")
 	cmd.Flags().StringVarP(&author, "author", "a", "", "Filter by author email")
-	cmd.Flags().StringVarP(&repo, "repo", "r", "", "Filter by repository URL")
+	cmd.Flags().StringVarP(&repo, "repo", "r", "", "Filter by repository URL, my or workspace")
 	cmd.Flags().StringVarP(&typeFilter, "type", "t", "", "Filter by item type")
 	cmd.Flags().StringVar(&hash, "hash", "", "Filter by commit hash prefix")
 	cmd.Flags().StringVar(&after, "after", "", "Items after this date, YYYY-MM-DD")
@@ -227,8 +245,23 @@ Examples:
 	return cmd
 }
 
-// tierRepoURLs resolves a memo tier to the list of repo URLs that hold that
-// tier's memos, used to express `--tier` via the core search `repos:` scope.
+// searchScope reads the --scope text into the repositories or the list of a search: timeline, the default, repository:<url> or list:<ID or name>; another text, or a scope with no value, is an error.
+func searchScope(ws gitmsg.Workspace, scope string) ([]protocol.RepoID, string, error) {
+	kind, value, _ := strings.Cut(scope, ":")
+	switch {
+	case scope == "" || scope == "timeline":
+		return nil, "", nil
+	case kind == "repository":
+		if id := gitmsg.RepositoryOfText(ws, value); id != "" {
+			return []protocol.RepoID{id}, "", nil
+		}
+	case kind == "list" && strings.TrimSpace(value) != "":
+		return nil, value, nil
+	}
+	return nil, "", fmt.Errorf("invalid --scope %q: use timeline, list:<name> or repository:<url>", scope)
+}
+
+// tierRepoURLs resolves a memo tier to the repositories that hold the memos of that tier, the source of a search with --tier.
 func tierRepoURLs(t memo.Tier, ws gitmsg.Workspace) []protocol.RepoID {
 	var personalURL protocol.RepoID
 	if path, err := settings.PersonalRepoPath(); err == nil {

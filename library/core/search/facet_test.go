@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // facetHashes runs one query over the corpus repository and returns the hashes it finds, sorted.
 func facetHashes(t *testing.T, query string) []string {
 	t.Helper()
-	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: query, Repo: testRepoURL})
+	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: query, Repos: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("Search(%q): %v", query, err)
 	}
@@ -58,7 +59,7 @@ func TestSearch_facets(t *testing.T) {
 // TestSearch_facetFlagWins checks the flag value takes priority over the inline facet.
 func TestSearch_facetFlagWins(t *testing.T) {
 	seedCorpus(t)
-	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: "assignee:alice", Assignee: "bob@test.com", Repo: testRepoURL})
+	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: "assignee:alice", Assignee: "bob@test.com", Repos: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}

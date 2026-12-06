@@ -24,7 +24,6 @@ type SearchResultsMsg struct {
 type SearchView struct {
 	input        textinput.Model
 	query        string
-	scope        string
 	results      *tuicore.CardList
 	loading      bool
 	total        int
@@ -148,14 +147,13 @@ func (v *SearchView) doSearch() tea.Cmd {
 	v.pag.Reset()
 	v.pag.StartLoading()
 	query := v.query
-	scope := v.scope
 	workdir := v.workdir
 	searchFn := v.searchFunc
 	return func() tea.Msg {
 		if searchFn == nil {
 			return SearchResultsMsg{Err: fmt.Errorf("search not available"), Query: query}
 		}
-		result, err := searchFn(workdir, query, scope, tuicore.PageSize+1, 0)
+		result, err := searchFn(workdir, query, tuicore.PageSize+1, 0)
 		if err != nil {
 			return SearchResultsMsg{Err: err, Query: query}
 		}
@@ -167,7 +165,6 @@ func (v *SearchView) doSearch() tea.Cmd {
 func (v *SearchView) doSearchMore() tea.Cmd {
 	v.pag.StartLoading()
 	query := v.query
-	scope := v.scope
 	workdir := v.workdir
 	searchFn := v.searchFunc
 	offset := v.searchOffset
@@ -175,7 +172,7 @@ func (v *SearchView) doSearchMore() tea.Cmd {
 		if searchFn == nil {
 			return SearchResultsMsg{Err: fmt.Errorf("search not available"), Query: query, Append: true}
 		}
-		result, err := searchFn(workdir, query, scope, tuicore.PageSize+1, offset)
+		result, err := searchFn(workdir, query, tuicore.PageSize+1, offset)
 		if err != nil {
 			return SearchResultsMsg{Err: err, Query: query, Append: true}
 		}

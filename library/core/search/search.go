@@ -2,6 +2,7 @@
 package search
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -26,9 +27,6 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 	if params.Author == "" {
 		params.Author = parsed.Author
 	}
-	if params.Repo == "" {
-		params.Repo = parsed.Repo
-	}
 	if params.Type == "" {
 		params.Type = parsed.Type
 	}
@@ -51,51 +49,7 @@ func Search(ws gitmsg.Workspace, params Params) (Result, error) {
 		params.Labels = parsed.Labels
 	}
 
-	listIDs, _ := cache.GetListIDs(ws.CommonDir)
-
-	q := searchQuery{ws: ws, ownRepo: true}
-
-	// Apply scope
-	switch {
-	case params.Scope == "" || params.Scope == "timeline":
-		q.ListIDs = listIDs
-		q.forkRepos = true
-	case strings.HasPrefix(params.Scope, "list:"):
-		q.ListID = strings.TrimPrefix(params.Scope, "list:")
-		q.ownRepo = false
-	case strings.HasPrefix(params.Scope, "repository:"):
-		typed := strings.TrimPrefix(params.Scope, "repository:")
-		if typed == "my" || typed == "workspace" {
-			q.RepoURL = ws.RepoURL
-		} else {
-			q.RepoURL = protocol.NormalizeURL(typed)
-		}
-		q.ownRepo = false
-	case strings.HasPrefix(params.Scope, "repos:"):
-		for _, typed := range strings.Split(strings.TrimPrefix(params.Scope, "repos:"), ",") {
-			q.RepoURLs = append(q.RepoURLs, protocol.NormalizeURL(typed))
-		}
-		q.ownRepo = false
-		q.ListIDs = nil
-	}
-
-	// Apply list filter from query text (overrides scope, except for repos: scope)
-	if parsed.List != "" && len(q.RepoURLs) == 0 {
-		q.ListID = resolveListID(ws, parsed.List)
-		q.ListIDs = nil
-		q.ownRepo = false
-	}
-
-	// Apply repo filter (from param or parsed) — overrides timeline scope
-	if params.Repo != "" {
-		if params.Repo == "my" || params.Repo == "workspace" {
-			q.RepoURL = ws.RepoURL
-		} else {
-			q.RepoURL = params.Repo
-		}
-		q.ListIDs = nil
-		q.ownRepo = false
-	}
+	q := querySource(ws, params, parsed)
 	// Type inference: extension-specific filters imply their type
 	if params.Type == "" {
 		params.Type = inferTypeFromFilters(params)
@@ -218,6 +172,27 @@ func newerFirst(a, b Item) bool {
 		return a.Timestamp.After(b.Timestamp)
 	}
 	return a.Hash[:min(12, len(a.Hash))] > b.Hash[:min(12, len(b.Hash))]
+}
+
+// querySource gives a query with its source, read one time: the repositories and the list of the parameters, else of the inline repo: and list: filters, as an intersection; with neither, the timeline of the lists, the workspace and the registered forks. An inline repo: that names no repository gives no row.
+func querySource(ws gitmsg.Workspace, params Params, parsed parsedQuery) searchQuery {
+	q := searchQuery{ws: ws, RepoURLs: params.Repos}
+	if len(q.RepoURLs) == 0 && parsed.Repo != "" {
+		if id := gitmsg.RepositoryOfText(ws, parsed.Repo); id != "" {
+			q.RepoURLs = []protocol.RepoID{id}
+		} else {
+			q.noRow = true
+		}
+	}
+	list := cmp.Or(params.List, parsed.List)
+	if list != "" {
+		q.ListID = resolveListID(ws, list)
+	}
+	if len(q.RepoURLs) == 0 && list == "" && !q.noRow {
+		q.timeline = true
+		q.ListIDs, _ = cache.GetListIDs(ws.CommonDir) // a cache that cannot be read gives the workspace and its forks
+	}
+	return q
 }
 
 // inferTypeFromFilters returns an implied type when extension-specific filters are used without --type.

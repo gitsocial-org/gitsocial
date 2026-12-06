@@ -16,14 +16,13 @@ import (
 
 // searchQuery holds the resolved search parameters for SQL building.
 type searchQuery struct {
-	RepoURL   protocol.RepoID
 	RepoURLs  []protocol.RepoID
 	Branch    string
 	ListID    string
 	ListIDs   []string
 	ws        gitmsg.Workspace
-	ownRepo   bool       // the scope holds the repository of ws
-	forkRepos bool       // the scope holds the registered forks of ws
+	timeline  bool       // the source is the lists of ListIDs, the workspace and its registered forks
+	noRow     bool       // a typed repository filter names no repository
 	Types     []string   // social types (post, comment, etc.)
 	ExtFilter *ExtFilter // extension table filter
 	Since     *time.Time
@@ -318,10 +317,8 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 
 	// Exclude refs/gitmsg/ config branches
 	where = append(where, "r.branch NOT LIKE 'refs/gitmsg/%'")
-
-	if q.RepoURL != "" {
-		where = append(where, "r.repo_url = ?")
-		args = append(args, q.RepoURL)
+	if q.noRow {
+		where = append(where, "0")
 	}
 
 	if q.Branch != "" {
@@ -343,8 +340,8 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		args = append(args, q.ws.CommonDir, q.ListID)
 	}
 
-	ownRepo := q.ownRepo && q.ws.RepoURL != ""
-	forkRepos := q.forkRepos && len(q.ws.Forks) > 0
+	ownRepo := q.timeline && q.ws.RepoURL != ""
+	forkRepos := q.timeline && len(q.ws.Forks) > 0
 	if len(q.ListIDs) > 0 || ownRepo || forkRepos {
 		var orClauses []string
 		if len(q.ListIDs) > 0 {

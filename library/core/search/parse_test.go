@@ -194,7 +194,7 @@ func TestParseSearchQuery_unicodeSpaceSplitsTokens(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := parseSearchQuery(tt.input)
-			if got.Repo != protocol.RepoID(tt.wantRepo) {
+			if got.Repo != tt.wantRepo {
 				t.Errorf("parseSearchQuery(%q).Repo = %q, want %q", tt.input, got.Repo, tt.wantRepo)
 			}
 			if got.Terms != tt.wantTerms {

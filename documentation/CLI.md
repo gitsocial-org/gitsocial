@@ -219,10 +219,12 @@ gitsocial search --type pr --group-by state --count-only
 ```
 
 - `--type` takes post, comment, repost, quote, pr, issue, milestone, sprint, release or memo. An inline prefix in the query sets the same filters; the flag has priority.
-- `--scope` takes `timeline`, the default, `list:<name>` or `repository:<url>`. `--sort` takes `score`, the default, or `date`.
+- `--scope` takes `timeline`, the default, `list:<name>`, with the name or the ID of a list, or `repository:<url>`. Another value is exit code 2. `--sort` takes `score`, the default, or `date`.
+- The timeline is the workspace, its registered forks and the members of its lists. A repository and a list replace it, and together they are an intersection: `--scope list:team --repo <url>` finds the items of `<url>` when `<url>` is a member of `team`. Of two filters of one kind, the first of `--tier`, `--repo`, `--scope` and the inline prefix wins, so `search "hello list:team" --scope list:other` searches `other`.
+- `my` and `workspace` name this repository in `--repo`, `repository:` and `repo:`, so a repository whose address normalizes to `my` or `workspace` cannot be named by that text. A `--repo` or a `--scope repository:` that names no repository is exit code 2, and an inline `repo:` that names no repository gives no result.
 - `--group-by` takes state, author, type, extension, repo, label, assignee, reviewer, milestone or base. `--top` sets the maximum number of items for each group, and `--count-only` prints only the counts.
 - `--assignee`, `--milestone` and `--sprint` imply `--type issue`. `--reviewer`, `--draft` and `--base` imply `--type pr`. `--prerelease` and `--tag` imply `--type release`.
-- `--tier` applies to `--type memo` and takes session, personal, project, inherited or external.
+- `--tier` needs `--type memo` and takes session, personal, project, inherited or external. Its repositories replace the scope, and it does not go with `--repo`.
 
 Inline prefixes, in the order the parser reads them:
 

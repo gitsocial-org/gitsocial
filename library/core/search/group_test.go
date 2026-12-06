@@ -168,7 +168,7 @@ func seedLinkRows(t *testing.T, table, hash string, emails ...string) {
 // corpusGroups runs the seeded corpus through the search query and groups it.
 func corpusGroups(t *testing.T, field string) []Group {
 	t.Helper()
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
@@ -545,7 +545,7 @@ func TestSearch_movedItemOnce(t *testing.T) {
 	}
 	execTestSQL(t, `UPDATE core_commits SET stale_since = '2026-03-14T13:00:00Z' WHERE repo_url = ? AND hash = ? AND branch = 'feature/x'`, testRepoURL, hash)
 
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
@@ -573,14 +573,14 @@ func TestSearch_editedMovedItem(t *testing.T) {
 	}
 	execTestSQL(t, `UPDATE core_commits SET stale_since = '2026-03-14T14:00:00Z' WHERE repo_url = ? AND branch = 'feature/x'`, testRepoURL)
 
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL, TextSearch: "Rewritten"})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, TextSearch: "Rewritten"})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
 	if len(items) != 1 || items[0].Hash != hash || items[0].Branch != "main" {
 		t.Errorf("items for the edited text = %+v, want the item once from the live row under main", items)
 	}
-	old, err := queryItems(searchQuery{RepoURL: testRepoURL, TextSearch: "Moved"})
+	old, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, TextSearch: "Moved"})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
@@ -612,14 +612,14 @@ func TestSearch_stateOfLatestEditByHash(t *testing.T) {
 	execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', 'open'), (?, ?, 'main', 'issue', 'closed'), (?, ?, 'main', 'issue', 'open')`,
 		testRepoURL, issue, testRepoURL, newer, testRepoURL, older)
 
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
 	if len(items) != 1 || items[0].State != "closed" {
 		t.Errorf("items = %+v, want the issue once with the state of the newer edit", items)
 	}
-	closed, err := queryItems(searchQuery{RepoURL: testRepoURL, State: "closed"})
+	closed, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, State: "closed"})
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
 	}
@@ -635,7 +635,7 @@ func TestSearch_countWithTypeFilterEqualsListLength(t *testing.T) {
 	seedCommit(t, hashSecondPost, "Carol", "carol@test.com", "Hello again", "social", map[string]string{"type": "post"}, 6)
 	execTestSQL(t, `INSERT INTO social_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', 'post')`, testRepoURL, hashSecondPost)
 
-	q := searchQuery{RepoURL: testRepoURL, Types: []string{"post"}}
+	q := searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, Types: []string{"post"}}
 	items, err := queryItems(q)
 	if err != nil {
 		t.Fatalf("queryItems: %v", err)
@@ -648,7 +648,7 @@ func TestSearch_countWithTypeFilterEqualsListLength(t *testing.T) {
 		t.Errorf("count = %d, list has %d items, want 2 and 2", count, len(items))
 	}
 
-	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: "type:post", Repo: testRepoURL, Limit: 1})
+	result, err := Search(gitmsg.ReadWorkspace(t.TempDir()), Params{Query: "type:post", Repos: []protocol.RepoID{testRepoURL}, Limit: 1})
 	if err != nil {
 		t.Fatalf("Search: %v", err)
 	}
@@ -754,7 +754,7 @@ func TestSearch_hashPrefixRange(t *testing.T) {
 		t.Fatalf("InsertCommits: %v", err)
 	}
 	for prefix, want := range map[string]int{"abcdef": 1, "ABCDEF": 1, "abcdef123456": 1, "abcdef_": 0, "abcdeg": 0} {
-		items, err := queryItems(searchQuery{RepoURL: testRepoURL, HashPrefix: prefix})
+		items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, HashPrefix: prefix})
 		if err != nil {
 			t.Fatalf("queryItems(%q): %v", prefix, err)
 		}
@@ -762,7 +762,7 @@ func TestSearch_hashPrefixRange(t *testing.T) {
 			t.Errorf("hash prefix %q matched %d items, want %d", prefix, len(items), want)
 		}
 	}
-	items, err := queryItems(searchQuery{RepoURL: testRepoURL, HashTerms: []string{"ABCDEF12"}})
+	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}, HashTerms: []string{"ABCDEF12"}})
 	if err != nil || len(items) != 1 {
 		t.Errorf("hash term in upper case matched %d items, %v, want 1", len(items), err)
 	}
@@ -797,7 +797,7 @@ func TestSearch_tieByHash(t *testing.T) {
 			execTestSQL(t, `INSERT INTO social_items (repo_url, hash, branch, type) VALUES (?, ?, 'main', 'post')`, testRepoURL, hash)
 		}
 		ws := gitmsg.ReadWorkspace(t.TempDir())
-		for _, params := range []Params{{Repo: testRepoURL, Query: "same"}, {Repo: testRepoURL, Sort: "date"}, {Repo: testRepoURL, Limit: 2}, {Repo: testRepoURL, GroupBy: "type"}} {
+		for _, params := range []Params{{Repos: []protocol.RepoID{testRepoURL}, Query: "same"}, {Repos: []protocol.RepoID{testRepoURL}, Sort: "date"}, {Repos: []protocol.RepoID{testRepoURL}, Limit: 2}, {Repos: []protocol.RepoID{testRepoURL}, GroupBy: "type"}} {
 			result, err := Search(ws, params)
 			if err != nil {
 				t.Fatalf("Search(%+v): %v", params, err)

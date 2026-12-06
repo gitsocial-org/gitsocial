@@ -307,7 +307,7 @@ func TestListReaders_workspaceOfTheList(t *testing.T) {
 		{"new-release notifications", func() []string { return notificationKeys(t, wsA, "new-release") }, []string{"a0000000000f"}},
 		{"network analytics", func() []string { return networkRepos(wsA.CommonDir) }, []string{repoA}},
 		{"search list filter", func() []string { return searchRepos(search.Params{Query: "list:team"}) }, []string{repoA}},
-		{"search list scope", func() []string { return searchRepos(search.Params{Scope: "list:team"}) }, []string{repoA}},
+		{"search list scope", func() []string { return searchRepos(search.Params{List: "team"}) }, []string{repoA}},
 		{"search timeline", func() []string { return searchRepos(search.Params{}) }, []string{repoA}},
 	}
 	for _, tt := range tests {

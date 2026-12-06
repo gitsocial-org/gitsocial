@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
@@ -20,7 +18,7 @@ var filterPrefixes = []string{"author", "repo", "repository", "type", "hash", "c
 type parsedQuery struct {
 	Terms    string
 	Author   string
-	Repo     protocol.RepoID
+	Repo     string // the typed text of a repo: filter; gitmsg.RepositoryOfText gives its identity
 	Type     string
 	Hash     string
 	List     string
@@ -54,7 +52,7 @@ func applyFilter(q *parsedQuery, key, value string) {
 	case "author":
 		q.Author = value
 	case "repo":
-		q.Repo = protocol.NormalizeURL(value)
+		q.Repo = value
 	case "type":
 		q.Type = value
 	case "hash":

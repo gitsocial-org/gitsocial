@@ -11,14 +11,14 @@ import (
 type Params struct {
 	Query  string
 	Author string
-	Repo   protocol.RepoID
-	Type   string // "post", "issue", "pr", "release", etc.
+	Repos  []protocol.RepoID // the repositories of the source; with List an intersection, and none with no List is the timeline
+	List   string            // the ID or the name of a list of the workspace; an inline list: replaces it
+	Type   string            // "post", "issue", "pr", "release", etc.
 	Hash   string
 	After  *time.Time
 	Before *time.Time
 	Limit  int
 	Offset int
-	Scope  string // "timeline", "list:<id>", "repository:<url>", "repos:<csv>"
 	Sort   string // "score", "date"
 
 	// Extension-specific filters
