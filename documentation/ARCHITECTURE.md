@@ -708,20 +708,20 @@ A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and 
 
 ### Paged lists
 
-The milestone and sprint lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. The issue, pull request and release lists keep their own copy of this code.
+The milestone, sprint and issue lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. "Mine" is an assignee in the issue list and the author in the other lists, and the load of the issue list reads the names of the contributors for each page. The pull request and release lists keep their own copy of this code.
 
 | Rule | Test |
 |---|---|
 | With "mine" or a search on, a next page adds only the rows that match, and the selection stays on its row | `TestPagedList_nextPageKeepsTheFilter` |
 | While a filter is on and the matches do not reach the end of the screen, the next page loads with no key, one load at a time | `TestPagedList_nextPageKeepsTheFilter`, `TestPagedList_titleCountsTheFilter` |
 | With a filter on, the title counts the rows that match, with `+` while more pages exist | `TestPagedList_titleCountsTheFilter` |
-| A key that changes the filter, and a request of the user for the next page, start at most 5 loads; while they load and no row matches, the list shows its loading text; after the fifth with no match, it shows `No match in the first <n> <items>; press j to search more`, and `j` starts 5 more; `esc` and a filter that goes off stop the loads | `TestPagedList_autoLoadsStopAtTheBound`, `TestPagedList_escAndAFilterChangeStopTheChain` |
+| A key that changes the filter, and a request of the user for the next page, start at most 5 loads; while they load and no row matches, the list shows its loading text; after the fifth with no match, it shows `No match in the first <n> <items>; press j to search more`, and `j` starts 5 more; `esc` and a filter that goes off stop the loads; in the issue list, `<n>` counts the listed issues, with no fork row that the list drops | `TestPagedList_autoLoadsStopAtTheBound`, `TestPagedList_escAndAFilterChangeStopTheChain`, `TestIssuesList_autoLoadsStopAtTheBoundOverForkRows` |
 | `j` on the last row loads the next page, also after a refresh dropped the page that the row started | `TestPagedList_nextPageAfterADroppedPage` |
 | A failed load shows its error in the status line and the empty text; a load that succeeds removes that error; a failed refresh keeps the rows and the next page | `TestPagedList_failedLoadShowsTheError` |
 | A result of an older load, such as a next page after `F`, and a result of another list are dropped | `TestPagedList_lateLoadIsDropped`, `TestPagedList_resultOfAnotherListIsDropped` |
 | Each footer row of a list changes the view, and the list of another repository has no `n` row | `TestPagedList_footerEqualsKeys` |
-| "Show all" of the milestone and sprint lists has no state filter, so an item in another state is listed | `TestListViews_allListsEachState` |
-| The titles, the empty texts, the footer, the pages, "mine", the search and the selection after `r` and after a refresh are as before | `TestListViews_surfaceOfEachMode`, `TestListViews_emptyTexts`, `TestListViews_selectionOfEachAction`, `TestGolden/milestones_120x40`, `TestGolden/sprints_120x40` |
+| "Show all" of the milestone, sprint and issue lists has no state filter, so an item in another state is listed | `TestListViews_allListsEachState`, `TestLoadIssues_showAllListsACanceledIssue` |
+| The titles, the empty texts, the footer, the pages, "mine", the search and the selection after `r` and after a refresh are as before; in the issue list, `K` opens the forks, a new issue loads the list from the top, and a card of each page names an assignee by the name of the contributor | `TestListViews_surfaceOfEachMode`, `TestListViews_emptyTexts`, `TestListViews_selectionOfEachAction`, `TestIssuesList_keysOfTheView`, `TestIssuesList_namesOnTheNextPage`, `TestGolden/milestones_120x40`, `TestGolden/sprints_120x40`, `TestGolden/issues_120x40` |
 
 Known limits: a refresh loads all the loaded rows again in one query, so after many pages each fetch, push or other event of the background reads that count of rows. With a filter on, the title counts the matches in the loaded rows only.
 
@@ -733,7 +733,7 @@ A fetch, a push, an import, the retraction of a post and the local sync after a 
 |---|---|
 | a section list (the details of an issue, a milestone, a sprint, a release, a memo and a pull request) | the item by its `Key` in `SectionList.ReplaceSections`, else the index, clamped to the new size |
 | the post thread | the post by its ID, else the index, clamped |
-| the milestone and sprint lists | the item by its ID with the loaded pages, else the first row |
+| the milestone, sprint and issue lists | the item by its ID with the loaded pages, else the first row |
 | a history | the version by its ID, with its detail open; a gone version gives the list |
 | the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; the diff reads only its feedback again |
 | each other view | the index, clamped |

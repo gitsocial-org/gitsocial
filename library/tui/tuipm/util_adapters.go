@@ -137,19 +137,6 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 	return items
 }
 
-// itemToIssue extracts pm.Issue from a DisplayItem
-func itemToIssue(item tuicore.DisplayItem) (pm.Issue, bool) {
-	if ui, ok := item.(tuicore.Item); ok {
-		if d, ok := ui.Data.(issueItemData); ok {
-			return d.Issue, true
-		}
-		if issue, ok := ui.Data.(pm.Issue); ok {
-			return issue, true
-		}
-	}
-	return pm.Issue{}, false
-}
-
 // milestoneToCardOptions configures how a Milestone is converted to a Card
 type milestoneToCardOptions struct {
 	FullTime     bool

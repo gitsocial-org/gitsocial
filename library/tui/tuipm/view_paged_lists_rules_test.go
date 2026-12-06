@@ -1,4 +1,4 @@
-// view_paged_lists_rules_test.go - Tests of the rules of the paged list in the milestone and sprint lists
+// view_paged_lists_rules_test.go - Tests of the rules of the paged list in the milestone, sprint and issue lists
 package tuipm
 
 import (
@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -19,7 +20,7 @@ func filterRows(kind listKind) []listRow {
 	return openRows(kind, count, func(i int) bool { return i < 5 || i == count-1 })
 }
 
-// TestPagedList_nextPageKeepsTheFilter checks that with "mine" on the next page loads with no key and adds only the rows of the user, with the selection on row 1.
+// TestPagedList_nextPageKeepsTheFilter checks that with "mine" on the next page loads with no key and adds only the rows of the user, with the selection on row 1, and that enter gives the count of the matches as the total of the source.
 func TestPagedList_nextPageKeepsTheFilter(t *testing.T) {
 	for _, kind := range listKinds {
 		t.Run(kind.name, func(t *testing.T) {
@@ -39,6 +40,31 @@ func TestPagedList_nextPageKeepsTheFilter(t *testing.T) {
 			}
 			if len(got) != len(mine) || !strings.Contains(view.Title(), "· Mine · 1/") {
 				t.Errorf("with mine on: %d rows, title %q; want the %d rows of the user and row 1 selected", len(got), view.Title(), len(mine))
+			}
+			if open := sendListKey(view, state, "enter"); open == nil {
+				t.Error("enter with mine on opens nothing")
+			} else if msg, _ := open().(tuicore.NavigateMsg); msg.SourceTotal != len(mine) {
+				t.Errorf("enter with mine on: source total %d, want the %d matches", msg.SourceTotal, len(mine))
+			}
+		})
+	}
+}
+
+// TestPagedList_refreshWithAFilterKeepsTheLoadedRows checks that r with "mine" on loads each loaded row again, also when the matches fill the screen, so the rows stay after "mine" goes off.
+func TestPagedList_refreshWithAFilterKeepsTheLoadedRows(t *testing.T) {
+	for _, kind := range listKinds {
+		t.Run(kind.name, func(t *testing.T) {
+			workdir := newListWorkspace(t)
+			seedListRows(t, kind, openRows(kind, 2*tuicore.PageSize, func(i int) bool { return i%10 == 0 })...)
+			view := kind.newView(workdir)
+			state := newListState(view, tuicore.Location{Path: kind.path})
+			runList(view, state, view.Activate(state))
+			runList(view, state, view.LoadMorePosts())
+			runList(view, state, sendListKey(view, state, "m"))
+			runList(view, state, sendListKey(view, state, "r"))
+			runList(view, state, sendListKey(view, state, "m"))
+			if got := view.GetItemCount(); got != 2*tuicore.PageSize {
+				t.Errorf("r with mine on, then mine off: %d rows, want the %d loaded rows", got, 2*tuicore.PageSize)
 			}
 		})
 	}
@@ -182,7 +208,7 @@ func TestPagedList_footerEqualsKeys(t *testing.T) {
 	}
 }
 
-// TestListViews_allListsEachState checks that "show all" of the milestone and sprint lists has no state filter, so an item with another state is listed.
+// TestListViews_allListsEachState checks that "show all" of the milestone, sprint and issue lists has no state filter, so an item with another state is listed.
 func TestListViews_allListsEachState(t *testing.T) {
 	for _, kind := range listKinds {
 		t.Run(kind.name, func(t *testing.T) {
@@ -277,6 +303,9 @@ func TestPagedList_escAndAFilterChangeStopTheChain(t *testing.T) {
 			state := newListState(view, tuicore.Location{Path: kind.path})
 			runList(view, state, view.Activate(state))
 			chain := sendListKey(view, state, "m")
+			if chain == nil {
+				t.Fatal("m starts no load")
+			}
 			sendListKey(view, state, "/")
 			sendListKey(view, state, "z")
 			sendListKey(view, state, "esc")
@@ -325,5 +354,29 @@ func TestPagedList_nextPageAfterADroppedPage(t *testing.T) {
 				t.Errorf("j on the last row after the refresh = %d rows, want %d", got, count)
 			}
 		})
+	}
+}
+
+// TestIssuesList_autoLoadsStopAtTheBoundOverForkRows checks the bound of 5 loads and its texts on the issue list, where a registered fork mirrors each issue and its rows drop.
+func TestIssuesList_autoLoadsStopAtTheBoundOverForkRows(t *testing.T) {
+	workdir := workspaceWithFork(t)
+	const count = 10*tuicore.PageSize + 50
+	seedIssues(t, []protocol.RepoID{listWorkspaceURL, issueForkURL}, issueHashes(count, func(i int) int { return i }), secondsFrom, "bob@example.com")
+	view, state := openIssues(workdir, tuicore.Location{Path: "/pm/issues"})
+	chain := sendListKey(view, state, "m")
+	if body := renderList(view, state); !strings.Contains(body, "Loading issues...") {
+		t.Errorf("while the chain loads: %q, want the loading text", body)
+	}
+	if got := countLoads(view, state, chain); got != 5 {
+		t.Errorf("loads of one key = %d, want 5", got)
+	}
+	if body := renderList(view, state); !strings.Contains(body, fmt.Sprintf("No match in the first %d issues; press j to search more", 6*tuicore.PageSize)) {
+		t.Errorf("after the chain: %q, want the text of the bound", body)
+	}
+	if got := countLoads(view, state, sendListKey(view, state, "j")); got != 5 {
+		t.Errorf("loads of the j key = %d, want 5", got)
+	}
+	if body := renderList(view, state); !strings.Contains(body, "No open issues") || !strings.HasSuffix(view.Title(), "Open Issues · Mine") {
+		t.Errorf("after each page: title %q, %q; want the empty text", view.Title(), body)
 	}
 }

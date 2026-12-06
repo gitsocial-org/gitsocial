@@ -45,15 +45,13 @@ type listKind struct {
 var issueKind = listKind{name: "issues", path: "/pm/issues", glyph: protocol.TypeGlyph("issue", ""), word: "Open", noun: "Issues", typ: "issue", open: "open", closed: "closed", emptyOpen: "No open issues", emptyAll: "No issues",
 	newView: func(workdir string) listView { return newIssuesView(workdir) }}
 
-// surfaceKinds are the lists that the surface tests hold.
-var surfaceKinds = append(listKinds[:len(listKinds):len(listKinds)], issueKind)
-
-// listKinds are the milestone and the sprint list.
+// listKinds are the milestone, the sprint and the issue list.
 var listKinds = []listKind{
 	{name: "milestones", path: "/pm/milestones", glyph: protocol.TypeGlyph("milestone", ""), word: "Open", noun: "Milestones", typ: "milestone", open: "open", closed: "closed", emptyOpen: "No open milestones", emptyAll: "No milestones",
 		newView: func(workdir string) listView { return newMilestonesView(workdir) }},
 	{name: "sprints", path: "/pm/sprints", glyph: protocol.TypeGlyph("sprint", ""), word: "Active", noun: "Sprints", typ: "sprint", open: "planned", closed: "completed", emptyOpen: "No active/planned sprints", emptyAll: "No sprints",
 		newView: func(workdir string) listView { return newSprintsView(workdir) }},
+	issueKind,
 }
 
 // listUser is the email of the user in the test template.
@@ -208,7 +206,7 @@ func mineAfterTheKey(t *testing.T, kind listKind, author string) ([]string, stri
 
 // TestListViews_surfaceOfEachMode holds what the milestone, sprint and issue lists show in each mode: the first page, the next page, the selection after r and after a refresh, "mine", the search, "show all" and the empty texts.
 func TestListViews_surfaceOfEachMode(t *testing.T) {
-	for _, kind := range surfaceKinds {
+	for _, kind := range listKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			workdir := newListWorkspace(t)
 			const count = tuicore.PageSize + 3
@@ -302,7 +300,7 @@ func TestListViews_surfaceOfEachMode(t *testing.T) {
 
 // TestListViews_emptyTexts holds the text and the title of an empty list, open and "show all".
 func TestListViews_emptyTexts(t *testing.T) {
-	for _, kind := range surfaceKinds {
+	for _, kind := range listKinds {
 		t.Run(kind.name, func(t *testing.T) {
 			workdir := newListWorkspace(t)
 			view := kind.newView(workdir)
@@ -330,7 +328,7 @@ func selectedPosition(view listView) string {
 
 // TestListViews_selectionOfEachAction holds where each action puts the selection, with a selection that is not on the first row.
 func TestListViews_selectionOfEachAction(t *testing.T) {
-	for _, kind := range surfaceKinds {
+	for _, kind := range listKinds {
 		workdir := newListWorkspace(t)
 		const count = tuicore.PageSize + 30
 		seedListRows(t, kind, openRows(kind, count, func(i int) bool { return i%10 == 0 })...)

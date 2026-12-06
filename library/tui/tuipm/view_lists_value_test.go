@@ -17,7 +17,7 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
 	ws := gitmsg.Workspace{Email: "alice@example.com"}
 	mine, other := resolve.Author{Email: "alice@example.com"}, resolve.Author{Email: "bob@example.com"}
-	for _, kind := range surfaceKinds {
+	for _, kind := range listKinds {
 		if got, want := mineAfterTheKey(t, kind, listUser); len(got) != 1 || got[0] != want {
 			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user of the load", kind.name, got, want)
 		}
@@ -49,7 +49,7 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 func TestListViews_personKey(t *testing.T) {
 	const user = "alice@example.com"
 	mine, other := resolve.Author{Email: "Alice@Example.COM"}, resolve.Author{Email: "bob@example.com"}
-	for _, kind := range surfaceKinds {
+	for _, kind := range listKinds {
 		if got, want := mineAfterTheKey(t, kind, "Test@Test.COM"); len(got) != 1 || got[0] != want {
 			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user", kind.name, got, want)
 		}
