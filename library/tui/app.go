@@ -407,17 +407,6 @@ func countUnpushed(workdir string) int {
 	return total
 }
 
-// loadUnpushedLFSCount runs `git lfs push --dry-run` against origin (network)
-// and emits an UnpushedLFSCountMsg. Triggered after a successful LFS push to
-// refresh the nav badge — not at startup, because the dry-run hits the network.
-func (m Model) loadUnpushedLFSCount() tea.Cmd {
-	workdir := m.workdir
-	return func() tea.Msg {
-		count := git.GetUnpushedLFSCount(workdir)
-		return tuicore.UnpushedLFSCountMsg{Count: count}
-	}
-}
-
 // loadInitialStatus loads the fetch status asynchronously at startup.
 func (m Model) loadInitialStatus() tea.Cmd {
 	workdir := m.workdir
@@ -593,9 +582,6 @@ func (m *Model) handleBadgeMsg(msg tea.Msg) bool {
 	case tuicore.UnpushedCountMsg:
 		m.nav.SetUnpushedCount(msg.Count)
 
-	case tuicore.UnpushedLFSCountMsg:
-		m.nav.SetUnpushedLFSCount(msg.Count)
-
 	case tuicore.CacheSizeMsg:
 		m.nav.SetCacheSize(msg.Size)
 
@@ -740,34 +726,27 @@ func (m *Model) handlePushMsg(msg tea.Msg) (bool, tea.Cmd) {
 
 	case tuicore.LFSPushCompletedMsg:
 		return true, m.handleLFSPushCompleted(msg)
-
-	case lfsCheckCompletedMsg:
-		m.nav.SetUnpushedLFSCount(msg.count)
-		toast := "No unpushed LFS objects"
-		if msg.count > 0 {
-			toast = fmt.Sprintf("%d LFS objects unpushed", msg.count)
-		}
-		return true, m.host.SetMessageWithTimeout(toast, tuicore.MessageTypeSuccess, 5*time.Second)
 	}
 	return false, nil
 }
 
-// handleLFSPushCompleted reports what the LFS push sent and refreshes the nav badge.
+// handleLFSPushCompleted reports what the LFS push of L sent.
 func (m *Model) handleLFSPushCompleted(msg tuicore.LFSPushCompletedMsg) tea.Cmd {
 	m.isPushing = false
 	m.host.SetPushing(false)
-	if msg.Err != nil {
-		m.host.SetMessage(fmt.Sprintf("LFS push failed: %s", msg.Err), tuicore.MessageTypeError)
-		return nil
+	toast, tone := lfsPushToast(msg)
+	return m.host.SetMessageWithTimeout(toast, tone, 5*time.Second)
+}
+
+// lfsPushToast returns the toast of the LFS push of L and its tone.
+func lfsPushToast(msg tuicore.LFSPushCompletedMsg) (string, tuicore.MessageType) {
+	switch {
+	case msg.Unsent > 0:
+		return fmt.Sprintf("%d LFS objects not sent: %s", msg.Unsent, msg.Err), tuicore.MessageTypeWarning
+	case msg.Objects == 0:
+		return "No LFS objects to push", tuicore.MessageTypeSuccess
 	}
-	toast := "No LFS objects to push"
-	if msg.Count > 0 {
-		toast = fmt.Sprintf("Pushed %d LFS objects", msg.Count)
-	}
-	return tea.Batch(
-		m.host.SetMessageWithTimeout(toast, tuicore.MessageTypeSuccess, 5*time.Second),
-		m.loadUnpushedLFSCount(),
-	)
+	return fmt.Sprintf("Pushed %d LFS objects to %s", msg.Objects, strings.Join(msg.Remotes, ", ")), tuicore.MessageTypeSuccess
 }
 
 // handleFetchMsg handles the fetch messages: the trigger, the mode choice, the start and the heartbeat.
@@ -1114,16 +1093,15 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 			if m.isPushing || m.isFetching {
 				return nil
 			}
+			ws := gitmsg.ReadWorkspace(m.workdir)
+			remotes := lfsRemotes(ws)
+			if len(remotes) == 0 {
+				return m.host.SetMessageWithTimeout("No push remote for LFS objects: a bucket takes gitsocial release artifacts push", tuicore.MessageTypeWarning, 5*time.Second)
+			}
 			m.isPushing = true
 			m.host.SetPushing(true)
-			// LFS objects go to origin unconditionally (git.PushLFS runs
-			// `git lfs push origin --all`, independent of the gitsocial push
-			// remote), so the status URL is origin's, not the publish remote's.
-			m.host.SetPushingInfo(lfsPushingInfo(gitmsg.ReadWorkspace(m.workdir)))
-			return m.startLFSPush()
-		},
-		CheckLFS: func() tea.Cmd {
-			return m.checkLFSCount()
+			m.host.SetPushingInfo(strings.Join(remotes, ", "))
+			return startLFSPush(ws, remotes)
 		},
 		StartImport: func() tea.Cmd {
 			if m.isImporting || m.isFetching {
@@ -1428,16 +1406,14 @@ func (m *Model) pushStep(msg pushProgressMsg) string {
 	if msg.branch == "" {
 		return m.pushRemote
 	}
-	step := fmt.Sprintf("%s (%d/%d)", msg.branch, msg.done, msg.total)
+	step := msg.branch
+	if msg.total > 0 {
+		step = fmt.Sprintf("%s (%d/%d)", msg.branch, msg.done, msg.total)
+	}
 	if m.pushRemote == "" {
 		return step
 	}
 	return m.pushRemote + " " + step
-}
-
-// lfsPushingInfo returns the status text of an LFS push: the origin address with no user information.
-func lfsPushingInfo(ws gitmsg.Workspace) string {
-	return protocol.WithoutUserInformation(string(ws.Address))
 }
 
 // pushProgressMsg carries one coarse push step: a remote starting, a branch, or a site phase.
@@ -1447,26 +1423,25 @@ type pushProgressMsg struct {
 	done, total int
 }
 
-// startLFSPush begins pushing LFS objects to the remote repository.
-func (m Model) startLFSPush() tea.Cmd {
-	workdir := m.workdir
-	return func() tea.Msg {
-		count, err := git.PushLFS(workdir)
-		return tuicore.LFSPushCompletedMsg{Count: count, Err: err}
+// lfsRemotes returns the push remotes of the workspace less the s3 remotes: the remotes of the LFS push of L.
+func lfsRemotes(ws gitmsg.Workspace) []string {
+	remotes, _ := client.ResolveRemotes(ws, nil)
+	var out []string
+	for _, remote := range remotes {
+		if !strings.HasPrefix(git.RemoteURL(ws.Dir, remote), "s3://") {
+			out = append(out, remote)
+		}
 	}
+	return out
 }
 
-// checkLFSCount counts unpushed LFS objects against origin. Hits the network
-// (git lfs push --dry-run), so it's user-triggered, not run at startup.
-func (m Model) checkLFSCount() tea.Cmd {
-	workdir := m.workdir
+// startLFSPush sends the LFS objects of the artifact refs to each remote.
+func startLFSPush(ws gitmsg.Workspace, remotes []string) tea.Cmd {
 	return func() tea.Msg {
-		return lfsCheckCompletedMsg{count: git.GetUnpushedLFSCount(workdir)}
+		out := client.PushLFSObjects(ws, remotes)
+		return tuicore.LFSPushCompletedMsg{Remotes: remotes, Objects: out.LFSObjects, Unsent: out.LFSUnsent, Err: out.LFSError}
 	}
 }
-
-// lfsCheckCompletedMsg carries the result of a manual LFS unpushed-count check.
-type lfsCheckCompletedMsg struct{ count int }
 
 // checkWorkspaceMode checks if workspace mode is configured and either starts fetch or shows choice.
 func (m Model) checkWorkspaceMode() tea.Cmd {

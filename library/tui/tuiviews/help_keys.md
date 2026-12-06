@@ -723,7 +723,6 @@
 | `n` | New |
 | `r` | Refresh |
 | `p` | Push |
-| `l` | Check lfs |
 | `L` | Push lfs |
 | `!` | Errors |
 | `I` | Import |

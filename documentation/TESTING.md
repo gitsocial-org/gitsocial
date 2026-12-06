@@ -134,6 +134,12 @@ A guarded test calls `fullTierOnly` and runs only under `GITSOCIAL_TEST_FULL=1`.
 | `TestS3Helper_*` | `cli/gitsocial`, the child-process helper suite |
 | `TestSiteFixtureBuild` | `library/core/site`, the showcase fixture build |
 
+A test that runs the real `git-lfs` calls `requireGitLFS`. Where `git-lfs` is on PATH, it runs in both tiers. Where it is not, the test skips with one line, and under `GITSOCIAL_TEST_FULL=1` it fails.
+
+| Test | Package |
+|---|---|
+| `TestPush_sendsTheLFSObjectsOfAnArtifact`, `TestPush_sendsAnArtifactWithANameThatGitQuotes`, `TestPush_linkedWorktreeSendsTheLFSObjects`, `TestPush_worktreeObjectOfOlderCodeNeedsANewRecord` | `library/client`, a push to a bare remote in the temp directory of the test |
+
 The fixture build needs neither node nor Chrome. It reruns when the site assets, the site generators, `sitetest/fixture.sh` or `sitetest/fixture-lib.sh` change.
 
 ## Coverage
@@ -192,7 +198,7 @@ Windows installs through the Scoop bucket the [README](../README.md#windows) nam
 
 | Variable | Set by | Effect |
 |---|---|---|
-| `GITSOCIAL_TEST_FULL` | the full tier, `scripts/coverage.sh`, `scripts/release.sh` | runs the guarded tests |
+| `GITSOCIAL_TEST_FULL` | the full tier, `scripts/coverage.sh`, `scripts/release.sh` | runs the guarded tests, and fails a test of `git-lfs` where the program is not on PATH |
 | `GITSOCIAL_TEST_CACHE_CHILD` | `TestOpen_concurrentReseedOnce`, `TestOpen_reseedRefusedWhileOpen` | the cache directory a child process opens or holds; the children only |
 | `GITSOCIAL_COVERDIR` | the full tier, `scripts/coverage.sh` | the directory the child processes write coverage data into, and the switch for the `-cover` build |
 | `GITSOCIAL_PUSH_RANGES` | `scripts/hooks/pre-push` | the pushed code commits, without `gitmsg/*` data, that the subject and `comment-heavy` checks read; without it, the checks read `@{upstream}..HEAD`, and with no upstream neither check runs |

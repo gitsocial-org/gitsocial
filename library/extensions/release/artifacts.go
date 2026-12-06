@@ -3,6 +3,7 @@ package release
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,6 +122,65 @@ func artifactSize(ws gitmsg.Workspace, ref, name, entry string) int64 {
 		}
 	}
 	return size
+}
+
+// ArtifactLFSRefs returns the artifact refs that hold an LFS pointer at the top of their tree and the count of the objects that the pointers name, with two git processes for any count of refs.
+func ArtifactLFSRefs(ws gitmsg.Workspace) ([]string, int) {
+	res, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname)", "refs/gitmsg/release/"})
+	if err != nil {
+		log.Warn("read artifact refs", "error", err)
+		return nil, 0
+	}
+	var artifactRefs []string
+	for _, ref := range strings.Fields(res.Stdout) {
+		if strings.HasSuffix(ref, "/artifacts") {
+			artifactRefs = append(artifactRefs, ref)
+		}
+	}
+	if len(artifactRefs) == 0 {
+		return nil, 0
+	}
+	args := []string{"grep", "-z", "-n", "-I", "-E", "--no-color", "--max-depth=0", "--all-match",
+		"-e", "^version https://git-lfs\\.github\\.com/spec/v1$", "-e", "^oid sha256:", "-e", "^size [0-9]+$"}
+	grep, err := git.ExecGit(ws.Dir, append(args, artifactRefs...))
+	if err != nil {
+		var gitErr *git.GitError
+		if !errors.As(err, &gitErr) || gitErr.Code != 1 {
+			log.Warn("read artifact pointers", "error", err)
+		}
+		return nil, 0
+	}
+	return pointerRefs(grep.Stdout)
+}
+
+// pointerRefs reads the output of git grep -z -n over the artifact refs: a file whose first line is the LFS version line, with an oid and a size, is a pointer.
+func pointerRefs(output string) ([]string, int) {
+	lines := map[string][]string{}
+	var files []string
+	for _, line := range strings.Split(output, "\n") {
+		parts := strings.SplitN(line, "\x00", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		if parts[1] == "1" {
+			files = append(files, parts[0])
+		}
+		lines[parts[0]] = append(lines[parts[0]], parts[2])
+	}
+	var refs []string
+	oids := map[string]bool{}
+	for _, file := range files {
+		oid, _, ok := git.ParseLFSPointer([]byte(strings.Join(lines[file], "\n")))
+		ref, _, _ := strings.Cut(file, ":")
+		if !ok {
+			continue
+		}
+		oids[oid] = true
+		if len(refs) == 0 || refs[len(refs)-1] != ref {
+			refs = append(refs, ref)
+		}
+	}
+	return refs, len(oids)
 }
 
 // threeColumnSize matches the size that an older SHA256SUMS has as a third column.

@@ -201,15 +201,12 @@ type UnpushedCountMsg struct {
 	Count int
 }
 
-// UnpushedLFSCountMsg is sent with unpushed LFS objects count
-type UnpushedLFSCountMsg struct {
-	Count int
-}
-
-// LFSPushCompletedMsg is sent when LFS push completes
+// LFSPushCompletedMsg is sent when the LFS push of L completes: the remotes, the objects of the artifact refs, the count not sent and the cause.
 type LFSPushCompletedMsg struct {
-	Count int
-	Err   error
+	Remotes []string
+	Objects int
+	Unsent  int
+	Err     string
 }
 
 // CacheSizeMsg is sent with cache size

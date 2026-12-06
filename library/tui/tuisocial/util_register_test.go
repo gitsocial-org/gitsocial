@@ -63,6 +63,21 @@ func TestFormatPushCompletion_NothingToPush(t *testing.T) {
 	}
 }
 
+// TestFormatPushCompletion_lfsNotSentIsWarning: LFS objects that a push did not send add their count with the warning tone.
+func TestFormatPushCompletion_lfsNotSentIsWarning(t *testing.T) {
+	text, tone := formatPushCompletion(PushCompletedMsg{Results: []client.Result{{
+		Push:       &gitmsg.PushResult{Remote: "origin", Refs: 1},
+		Site:       client.SiteOutcome{Skipped: "non-s3 remote"},
+		LFSOutcome: client.LFSOutcome{LFSObjects: 3, LFSUnsent: 3, LFSError: "git-lfs is not installed: install it, then push again"},
+	}}})
+	if !strings.HasSuffix(text, "site skipped · 3 LFS objects not sent") {
+		t.Errorf("completion text = %q, want the count of the LFS objects not sent", text)
+	}
+	if tone != tuicore.MessageTypeWarning {
+		t.Errorf("tone = %v, want warning", tone)
+	}
+}
+
 // TestFormatPushCompletion_OneLinePerRemote: a fan-out push reports every remote, in order.
 func TestFormatPushCompletion_OneLinePerRemote(t *testing.T) {
 	text, _ := formatPushCompletion(PushCompletedMsg{Results: []client.Result{

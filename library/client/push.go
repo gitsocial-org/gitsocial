@@ -2,17 +2,20 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -55,6 +58,14 @@ type Result struct {
 	Push      *gitmsg.PushResult `json:"push"`
 	Site      SiteOutcome        `json:"site"`
 	EmptyBoot bool               `json:"emptyBoot"`
+	LFSOutcome
+}
+
+// LFSOutcome is the LFS step of a push: the objects that the artifact refs name, the count not sent and the cause.
+type LFSOutcome struct {
+	LFSObjects int    `json:"lfsObjects"`
+	LFSUnsent  int    `json:"lfsUnsent"`
+	LFSError   string `json:"lfsError,omitempty"`
 }
 
 // ResolveRemotes returns the remotes a push targets: the named ones, else the defaults.
@@ -102,6 +113,11 @@ func resolveCodeBranches(ws gitmsg.Workspace, noCode bool, remote string) map[st
 // differ: a data-push error is returned as err (nothing published); a site error
 // after a good data push lands in Result.Site.Err (the push still succeeded).
 func Push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.PushBranchProgress, siteProgress objstore.Progress) (*Result, error) {
+	return push(ws, remote, opts, onBranch, siteProgress, artifactLFSScan(ws))
+}
+
+// push is Push with the read of the artifact refs that the remotes of one push share.
+func push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.PushBranchProgress, siteProgress objstore.Progress, scan func() ([]string, int)) (*Result, error) {
 	if opts.SiteOnly {
 		return rebuildSiteOnly(ws, remote, opts, siteProgress)
 	}
@@ -141,14 +157,88 @@ func Push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.Push
 		}
 	}
 
+	if !opts.DryRun {
+		res.LFSOutcome = pushLFS(ws, remote, strings.HasPrefix(pushResult.RemoteURL, "s3://"), scan, onBranch)
+	}
 	res.Site = rebuildSite(ws, remote, pushResult.RemoteURL, opts, siteProgress)
 	return res, nil
+}
+
+// PushLFSObjects sends the LFS objects of the artifact refs to each remote that is not an s3 remote, with one read of the refs; the outcome adds the objects not sent of all the remotes.
+func PushLFSObjects(ws gitmsg.Workspace, remotes []string) LFSOutcome {
+	scan := artifactLFSScan(ws)
+	var total LFSOutcome
+	for _, remote := range remotes {
+		out := pushLFS(ws, remote, strings.HasPrefix(git.RemoteURL(ws.Dir, remote), "s3://"), scan, nil)
+		total.LFSObjects = max(total.LFSObjects, out.LFSObjects)
+		total.LFSUnsent += out.LFSUnsent
+		if out.LFSError != "" {
+			total.LFSError = out.LFSError
+		}
+	}
+	return total
+}
+
+// artifactLFSScan returns a function that reads the artifact refs that hold an LFS pointer one time, for all the remotes of a push.
+func artifactLFSScan(ws gitmsg.Workspace) func() ([]string, int) {
+	return sync.OnceValues(func() ([]string, int) { return release.ArtifactLFSRefs(ws) })
+}
+
+// pushLFS sends the LFS objects of the artifact refs to one remote; an s3 remote gives no outcome, and a missing git-lfs or a failed upload gives the count not sent and the cause with no error.
+func pushLFS(ws gitmsg.Workspace, remote string, s3Remote bool, scan func() ([]string, int), onStep gitmsg.PushBranchProgress) LFSOutcome {
+	if s3Remote {
+		return LFSOutcome{}
+	}
+	refs, count := scan()
+	if count == 0 {
+		return LFSOutcome{}
+	}
+	if onStep != nil {
+		onStep(fmt.Sprintf("LFS objects: sending %d", count), 0, 0)
+	}
+	out := LFSOutcome{LFSObjects: count}
+	if err := git.PushLFS(context.Background(), ws.Dir, remote, refs); err != nil {
+		out.LFSUnsent, out.LFSError = count, lfsErrorText(err)
+	}
+	return out
+}
+
+// lfsErrorText returns one line for a failed upload: the deadline, a missing git-lfs, else the last line of its stderr, then of its stdout, that is no hint and no progress.
+func lfsErrorText(err error) string {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "the upload timed out after 15 minutes: push again"
+	}
+	if !git.IsLFSAvailable() {
+		return "git-lfs is not installed: install it, then push again"
+	}
+	var gitErr *git.GitError
+	if errors.As(err, &gitErr) {
+		for _, output := range []string{gitErr.Stderr, gitErr.Stdout} {
+			if line := lastLFSLine(output); line != "" {
+				return protocol.TextWithoutUserInformation(line)
+			}
+		}
+	}
+	return protocol.TextWithoutUserInformation(err.Error())
+}
+
+// lastLFSLine returns the last line of an output of git-lfs that is not empty, not a hint and not a progress line.
+func lastLFSLine(output string) string {
+	lines := strings.Split(output, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if line != "" && !strings.HasPrefix(line, "hint:") && !strings.HasPrefix(line, "Uploading LFS objects:") {
+			return line
+		}
+	}
+	return ""
 }
 
 // PushAll pushes to every remote in order, continuing past a failure into one error.
 func PushAll(ws gitmsg.Workspace, remotes []string, opts Options, onRemote func(remote string), onBranch func(remote, branch string, done, total int), siteProgress objstore.Progress) ([]Result, error) {
 	results := make([]Result, 0, len(remotes))
 	var failures []string
+	scan := artifactLFSScan(ws)
 	for _, remote := range remotes {
 		if onRemote != nil {
 			onRemote(remote)
@@ -157,7 +247,7 @@ func PushAll(ws gitmsg.Workspace, remotes []string, opts Options, onRemote func(
 		if onBranch != nil {
 			branchProgress = func(branch string, done, total int) { onBranch(remote, branch, done, total) }
 		}
-		result, err := Push(ws, remote, opts, branchProgress, siteProgress)
+		result, err := push(ws, remote, opts, branchProgress, siteProgress, scan)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", remote, err))
 			continue

@@ -41,6 +41,7 @@ Each push:
   state refs      lists and configs under refs/gitmsg/
   tags            every local tag
   code branches   the default branch when it is ahead, and open PR heads
+  LFS objects     of the artifact refs, not to an s3 remote
   the site        rebuilt on an s3 remote with site.publish
 
 Examples:
@@ -133,7 +134,7 @@ Examples:
 				}
 			} else {
 				for i := range results {
-					printPushResult(cmd.OutOrStdout(), &results[i], dryRun)
+					printPushResult(cmd.OutOrStdout(), cmd.ErrOrStderr(), &results[i], dryRun)
 				}
 			}
 
@@ -185,12 +186,16 @@ func siteLine(s client.SiteOutcome) string {
 	return "Site: published (" + strings.Join(details, "; ") + ")"
 }
 
-// printPushResult renders the push and site result for humans.
-func printPushResult(out io.Writer, result *client.Result, dryRun bool) {
+// printPushResult renders the push, LFS and site result for humans, with the LFS objects not sent on errOut.
+func printPushResult(out, errOut io.Writer, result *client.Result, dryRun bool) {
 	p := result.Push
+	if result.LFSUnsent > 0 {
+		fmt.Fprintf(errOut, "gitsocial: %d LFS objects not sent to %s: %s\n", result.LFSUnsent, p.Remote, result.LFSError)
+	}
 	nothing := p.Commits == 0 && p.CodeCommits == 0 && p.Refs == 0 && p.Tags == 0 && p.AllBranches == 0
 	if nothing && !result.Site.Published {
 		fmt.Fprintln(out, "Nothing to push")
+		printLFSLine(out, result.LFSOutcome)
 		if result.Site.Err != nil {
 			fmt.Fprintf(out, "Site: failed: %v\n", result.Site.Err)
 		} else if result.Site.Skipped != "" {
@@ -219,6 +224,7 @@ func printPushResult(out io.Writer, result *client.Result, dryRun bool) {
 	if p.Tags > 0 {
 		fmt.Fprintf(out, "  Tags: %d\n", p.Tags)
 	}
+	printLFSLine(out, result.LFSOutcome)
 
 	switch {
 	case result.Site.Published:
@@ -231,5 +237,12 @@ func printPushResult(out io.Writer, result *client.Result, dryRun bool) {
 
 	if !dryRun {
 		fmt.Fprintln(out, "Done.")
+	}
+}
+
+// printLFSLine writes the count of the LFS objects of the artifact refs, nothing for none.
+func printLFSLine(out io.Writer, lfs client.LFSOutcome) {
+	if lfs.LFSObjects > 0 {
+		fmt.Fprintf(out, "LFS objects: %d\n", lfs.LFSObjects)
 	}
 }

@@ -814,7 +814,7 @@ func runMirrorPush(cmd *cobra.Command, cfg *Config, targets []mirrorTarget, f *m
 			result.Site.Complete = complete
 		}
 		if !cfg.JSONOutput {
-			printPushResult(cmd.OutOrStdout(), result, false)
+			printPushResult(cmd.OutOrStdout(), cmd.ErrOrStderr(), result, false)
 		}
 	}
 	if failed {

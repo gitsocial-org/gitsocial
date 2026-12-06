@@ -2,13 +2,16 @@
 package git
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -476,107 +479,58 @@ func TestIsLFSAvailable(t *testing.T) {
 	}
 }
 
-// TestGetUnpushedLFSCount checks the count read from the dry run output.
-func TestGetUnpushedLFSCount(t *testing.T) {
-	const dryRun = "push 111 => file/one\npush 222 => file/two\nskip 333\n"
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) > 2 && args[0] == "lfs" && args[1] == "push" {
-			return &ExecResult{Stdout: dryRun}, nil, true
+// TestPushLFS_remoteOfThePush checks that the push sends the given refs to the given remote in one git lfs call, with a long deadline.
+func TestPushLFS_remoteOfThePush(t *testing.T) {
+	var calls [][]string
+	var timeLeft time.Duration
+	restore := SetExecutor(func(ctx context.Context, _ string, args []string) (*ExecResult, error) {
+		calls = append(calls, args)
+		if deadline, ok := ctx.Deadline(); ok {
+			timeLeft = time.Until(deadline)
 		}
-		if len(args) > 0 && args[0] == "lfs" {
-			return &ExecResult{}, nil, true
-		}
-		return nil, nil, false
-	}))
+		return &ExecResult{}, nil
+	})
 	defer restore()
 
-	if got := GetUnpushedLFSCount(t.TempDir()); got != 2 {
-		t.Errorf("GetUnpushedLFSCount() = %d, want 2", got)
-	}
-}
-
-// TestGetUnpushedLFSCount_lfsMissing checks that a missing git-lfs counts nothing.
-func TestGetUnpushedLFSCount_lfsMissing(t *testing.T) {
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) > 0 && args[0] == "lfs" {
-			return nil, errMock, true
-		}
-		return nil, nil, false
-	}))
-	defer restore()
-
-	if got := GetUnpushedLFSCount(t.TempDir()); got != 0 {
-		t.Errorf("GetUnpushedLFSCount() = %d, want 0", got)
-	}
-}
-
-// TestPushLFS checks that the push covers the objects on gitmsg refs too.
-func TestPushLFS(t *testing.T) {
-	var pushed []string
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		switch {
-		case len(args) > 2 && args[0] == "lfs" && args[1] == "push" && args[2] == "--dry-run":
-			return &ExecResult{Stdout: "push 111 => one\n"}, nil, true
-		case len(args) > 1 && args[0] == "lfs" && args[1] == "push":
-			pushed = append(pushed, strings.Join(args[2:], " "))
-			return &ExecResult{}, nil, true
-		case len(args) > 0 && args[0] == "lfs":
-			return &ExecResult{}, nil, true
-		case len(args) > 0 && args[0] == "for-each-ref":
-			return &ExecResult{Stdout: "refs/gitmsg/social/lists/reading\n\n"}, nil, true
-		}
-		return nil, nil, false
-	}))
-	defer restore()
-
-	count, err := PushLFS(t.TempDir())
-	if err != nil {
+	refs := []string{"refs/gitmsg/release/1.0.0/artifacts", "refs/gitmsg/release/2.0.0/artifacts"}
+	if err := PushLFS(context.Background(), t.TempDir(), "backup", refs); err != nil {
 		t.Fatalf("PushLFS() error = %v", err)
 	}
-	if count != 1 {
-		t.Errorf("PushLFS() = %d, want 1", count)
+	want := "lfs push backup refs/gitmsg/release/1.0.0/artifacts refs/gitmsg/release/2.0.0/artifacts"
+	if len(calls) != 1 || strings.Join(calls[0], " ") != want {
+		t.Fatalf("git calls = %v, want one call %q", calls, want)
 	}
-	want := []string{"origin --all", "origin refs/gitmsg/social/lists/reading"}
-	if strings.Join(pushed, "|") != strings.Join(want, "|") {
-		t.Errorf("pushed %v, want %v", pushed, want)
-	}
-}
-
-// TestPushLFS_nothingToPush checks that an empty dry run pushes nothing.
-func TestPushLFS_nothingToPush(t *testing.T) {
-	calls := 0
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) > 1 && args[0] == "lfs" && args[1] == "push" {
-			calls++
-			return &ExecResult{}, nil, true
-		}
-		if len(args) > 0 && args[0] == "lfs" {
-			return &ExecResult{}, nil, true
-		}
-		return nil, nil, false
-	}))
-	defer restore()
-
-	count, err := PushLFS(t.TempDir())
-	if err != nil {
-		t.Fatalf("PushLFS() error = %v", err)
-	}
-	if count != 0 || calls != 1 {
-		t.Errorf("PushLFS() = %d after %d lfs push calls, want 0 after the dry run alone", count, calls)
+	if timeLeft < 10*time.Minute {
+		t.Errorf("deadline of the upload = %v, want more than 10 minutes", timeLeft)
 	}
 }
 
-// TestPushLFS_lfsMissing checks that a missing git-lfs reports an error.
-func TestPushLFS_lfsMissing(t *testing.T) {
-	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) > 0 && args[0] == "lfs" {
-			return nil, errMock, true
-		}
-		return nil, nil, false
-	}))
+// TestPushLFS_failureGivesTheGitError checks that a failed upload returns the error of git with its output.
+func TestPushLFS_failureGivesTheGitError(t *testing.T) {
+	failure := &GitError{Op: "git lfs push", Err: ErrGitExec, Stdout: "(missing) app.bin", Code: 2}
+	restore := SetExecutor(func(context.Context, string, []string) (*ExecResult, error) {
+		return nil, failure
+	})
 	defer restore()
 
-	if _, err := PushLFS(t.TempDir()); err == nil {
-		t.Error("PushLFS() error = nil without git-lfs")
+	err := PushLFS(context.Background(), t.TempDir(), "backup", []string{"refs/gitmsg/release/1.0.0/artifacts"})
+	var gitErr *GitError
+	if !errors.As(err, &gitErr) || gitErr.Stdout != "(missing) app.bin" {
+		t.Errorf("PushLFS() error = %v, want the git error with its output", err)
+	}
+}
+
+// TestPushLFS_deadlineGivesTheTimeout checks that an upload past its deadline returns an error that holds the deadline.
+func TestPushLFS_deadlineGivesTheTimeout(t *testing.T) {
+	restore := SetExecutor(func(context.Context, string, []string) (*ExecResult, error) {
+		return nil, &GitError{Op: "git lfs push", Err: ErrGitExec, Stdout: "Uploading LFS objects:  10% (1/10)", Code: -1}
+	})
+	defer restore()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	err := PushLFS(ctx, t.TempDir(), "backup", []string{"refs/gitmsg/release/1.0.0/artifacts"})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("PushLFS() error = %v, want the deadline", err)
 	}
 }

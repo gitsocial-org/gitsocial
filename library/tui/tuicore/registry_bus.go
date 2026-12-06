@@ -59,7 +59,6 @@ type HostContext interface {
 // NavContext provides nav panel operations for message handlers.
 type NavContext interface {
 	SetUnreadCount(count int)
-	SetUnpushedLFSCount(count int)
 	SetCacheSize(size string)
 	SetErrorLogCount(count int)
 	Registry() *tuinav.NavRegistry

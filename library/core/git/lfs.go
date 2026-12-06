@@ -3,6 +3,7 @@ package git
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -86,46 +87,20 @@ func IsLFSPointer(data []byte) bool {
 	return bytes.HasPrefix(data, []byte(lfsPointerPrefix))
 }
 
-// GetUnpushedLFSCount returns the number of LFS objects not yet pushed to origin.
-func GetUnpushedLFSCount(workdir string) int {
-	if !IsLFSAvailable() {
-		return 0
-	}
-	result, err := ExecGit(workdir, []string{"lfs", "push", "--dry-run", "origin", "--all"})
-	if err != nil {
-		return 0
-	}
-	count := 0
-	for _, line := range strings.Split(result.Stdout, "\n") {
-		if strings.HasPrefix(line, "push ") {
-			count++
-		}
-	}
-	return count
-}
+// lfsPushTimeout is the deadline of one upload of LFS objects.
+const lfsPushTimeout = 15 * time.Minute
 
-// PushLFS pushes all LFS objects to origin, including those on gitmsg refs.
-func PushLFS(workdir string) (int, error) {
-	if !IsLFSAvailable() {
-		return 0, fmt.Errorf("git-lfs not installed")
-	}
-	count := GetUnpushedLFSCount(workdir)
-	if count == 0 {
-		return 0, nil
-	}
-	if _, err := ExecGit(workdir, []string{"lfs", "push", "origin", "--all"}); err != nil {
-		return 0, fmt.Errorf("lfs push --all: %w", err)
-	}
-	refsResult, err := ExecGit(workdir, []string{"for-each-ref", "--format=%(refname)", "refs/gitmsg/"})
-	if err == nil {
-		for _, ref := range strings.Split(refsResult.Stdout, "\n") {
-			ref = strings.TrimSpace(ref)
-			if ref != "" {
-				_, _ = ExecGit(workdir, []string{"lfs", "push", "origin", ref})
-			}
+// PushLFS sends the LFS objects that the pointers of the given refs name to a remote, in one git lfs push with a deadline of 15 minutes.
+func PushLFS(ctx context.Context, workdir, remote string, refs []string) error {
+	ctx, cancel := context.WithTimeout(ctx, lfsPushTimeout)
+	defer cancel()
+	if _, err := ExecGitContext(ctx, workdir, append([]string{"lfs", "push", remote}, refs...)); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("lfs push %s: %w: %w", remote, ctx.Err(), err)
 		}
+		return fmt.Errorf("lfs push %s: %w", remote, err)
 	}
-	return count, nil
+	return nil
 }
 
 // ParseLFSPointer extracts the oid and size from LFS pointer content.

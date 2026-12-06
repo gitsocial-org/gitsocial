@@ -291,9 +291,47 @@ func TestResolveRefLocation(t *testing.T) {
 	}
 }
 
-// TestLFSPushingInfo_noUserInformation: the status line of an LFS push names the origin with no user information.
-func TestLFSPushingInfo_noUserInformation(t *testing.T) {
-	if got := lfsPushingInfo(gitmsg.Workspace{Address: "https://user:tok@example.invalid/o/r.git"}); got != "https://example.invalid/o/r.git" {
-		t.Errorf("lfsPushingInfo() = %q, want the origin with no user information", got)
+// TestLFSRemotes_lessS3: L sends the LFS objects to the push remotes less the s3 remotes.
+func TestLFSRemotes_lessS3(t *testing.T) {
+	work := t.TempDir()
+	if err := git.Init(work, "main"); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	for _, remote := range [][2]string{{"origin", t.TempDir()}, {"bucket", "s3://s3.example.com/b/p"}, {"backup", t.TempDir()}} {
+		if _, err := git.ExecGit(work, []string{"remote", "add", remote[0], remote[1]}); err != nil {
+			t.Fatalf("remote add %s: %v", remote[0], err)
+		}
+	}
+	if err := git.SetConfiguredPushRemotes(work, []string{"bucket", "backup", "origin"}); err != nil {
+		t.Fatalf("SetConfiguredPushRemotes: %v", err)
+	}
+	if got := lfsRemotes(gitmsg.ReadWorkspace(work)); strings.Join(got, " ") != "backup origin" {
+		t.Errorf("lfsRemotes() = %v, want [backup origin]", got)
+	}
+}
+
+// TestLFSPushToast: the toast of L names what it sent, and the objects not sent with the warning tone.
+func TestLFSPushToast(t *testing.T) {
+	cases := []struct {
+		msg  tuicore.LFSPushCompletedMsg
+		text string
+		tone tuicore.MessageType
+	}{
+		{tuicore.LFSPushCompletedMsg{Remotes: []string{"origin"}}, "No LFS objects to push", tuicore.MessageTypeSuccess},
+		{tuicore.LFSPushCompletedMsg{Remotes: []string{"backup", "origin"}, Objects: 2}, "Pushed 2 LFS objects to backup, origin", tuicore.MessageTypeSuccess},
+		{tuicore.LFSPushCompletedMsg{Remotes: []string{"origin"}, Objects: 2, Unsent: 2, Err: "git-lfs is not installed: install it, then push again"}, "2 LFS objects not sent: git-lfs is not installed: install it, then push again", tuicore.MessageTypeWarning},
+	}
+	for _, c := range cases {
+		if text, tone := lfsPushToast(c.msg); text != c.text || tone != c.tone {
+			t.Errorf("lfsPushToast(%+v) = %q, %v, want %q, %v", c.msg, text, tone, c.text, c.tone)
+		}
+	}
+}
+
+// TestPushStep_stepWithNoCount: a push step with no count, such as the LFS step, shows its name alone.
+func TestPushStep_stepWithNoCount(t *testing.T) {
+	m := &Model{}
+	if got := m.pushStep(pushProgressMsg{remote: "backup", branch: "LFS objects: sending 2"}); got != "backup LFS objects: sending 2" {
+		t.Errorf("pushStep() = %q, want the step with no count", got)
 	}
 }

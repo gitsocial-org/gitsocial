@@ -82,6 +82,23 @@ gitsocial release artifacts latest [--update] [--remote <name>]
 
 `git-lfs` reads only the LFS store of the main repository. A file that an older version stored in the git directory of a linked worktree is read by `release artifacts export`, and `git lfs push` reports it as missing. To repair it, run `release artifacts record` with the file again, from any work tree: the record stores the file in the LFS store of the main repository.
 
+`gitsocial push` and the `p` key of the TUI send the LFS objects of the artifact refs after the refs, with one `git lfs push <remote> <ref...>` for each remote. Only the objects of the artifact refs go: `git push` and its hook send the LFS objects of the code branches. A workspace with no pointer starts no `git-lfs`, and a dry run sends no object. A push to an s3 remote has no LFS step and shows no LFS line. Before the upload, the progress on stderr shows `<remote> LFS objects: sending <n>`. The `L` key of the release views sends only the LFS objects, to each push remote that is not an s3 remote.
+
+| Output | Meaning |
+|---|---|
+| `LFS objects: <n>` | the count of the objects that the pointers of the artifact refs name |
+| `gitsocial: <n> LFS objects not sent to <remote>: <cause>` | on stderr: `git-lfs` is not installed, the upload failed, or it did not end in 15 minutes; the refs are on the remote and the exit code stays 0 |
+| ` · <n> LFS objects not sent` | the end of the push toast of the TUI, with the warning tone |
+
+With `--json`, the result of each remote has `lfsObjects`, `lfsUnsent` and `lfsError`, and the command writes no stderr line. The count of the objects not sent is the count of the pointers, an upper limit. The next push sends them again.
+
+Known limits:
+
+- A forge with no LFS support keeps the pointers with no content, and each push says so.
+- A new clone of a remote that is a local path cannot export an artifact over 1 MiB: the reader has the local LFS store and the LFS Batch API over http only.
+- An s3 remote holds no LFS object. For a bucket, upload the files with `gitsocial release artifacts push`, which also sets `artifact-url` ([Artifacts](#artifacts)).
+- `L` does not send the LFS objects of the code branches.
+
 ## Reference
 
 - A release message with no `type` is a release, and a message of another type on `gitmsg/release` is not listed.

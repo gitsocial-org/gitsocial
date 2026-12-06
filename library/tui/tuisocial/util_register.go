@@ -437,8 +437,8 @@ func formatPushCompletion(msg PushCompletedMsg) (string, tuicore.MessageType) {
 	tone := tuicore.MessageTypeSuccess
 	lines := make([]string, 0, len(msg.Results))
 	for _, res := range msg.Results {
-		line, siteFailed := formatPushRemoteResult(res)
-		if siteFailed {
+		line, warn := formatPushRemoteResult(res)
+		if warn {
 			tone = tuicore.MessageTypeWarning
 		}
 		lines = append(lines, line)
@@ -449,8 +449,17 @@ func formatPushCompletion(msg PushCompletedMsg) (string, tuicore.MessageType) {
 	return strings.Join(lines, "; "), tone
 }
 
-// formatPushRemoteResult renders one remote's outcome and reports whether its site failed.
+// formatPushRemoteResult renders one remote's outcome and reports whether its site failed or LFS objects were not sent.
 func formatPushRemoteResult(res client.Result) (string, bool) {
+	line, warn := formatPushRemoteSite(res)
+	if res.LFSUnsent > 0 {
+		return line + fmt.Sprintf(" · %d LFS objects not sent", res.LFSUnsent), true
+	}
+	return line, warn
+}
+
+// formatPushRemoteSite renders the data push and the site step of one remote and reports whether its site failed.
+func formatPushRemoteSite(res client.Result) (string, bool) {
 	p := res.Push
 	commits, refs, tags := 0, 0, 0
 	remote := ""

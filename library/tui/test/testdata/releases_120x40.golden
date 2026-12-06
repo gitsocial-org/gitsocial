@@ -35,6 +35,6 @@
 │  ⛁  Cache  ········ XXXKB    ││                                                                                      │
 │  ⌨  Settings                 ││                                                                                      │
 │  ⚠  Error Log  ·········  !  ││                                                                                      │
-│ ──────────────────────────── ││   n:new  r:refresh  p:push  l:check lfs  L:push lfs  tab:focus  f:fetch  I:import    │
-│.../tui-test-FIXTURE          ││   q:quit  ?:help                                                                     │
+│ ──────────────────────────── ││                                                                                      │
+│.../tui-test-FIXTURE          ││   n:new  r:refresh  p:push  L:push lfs  tab:focus  f:fetch  I:import  q:quit  ?:help │
 ╰──────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────────────╯
