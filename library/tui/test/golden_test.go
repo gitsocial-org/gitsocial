@@ -81,6 +81,8 @@ func TestGolden(t *testing.T) {
 		{"timeline_120x40", tuicore.Location{Path: "/social/timeline"}},
 		{"board_120x40", tuicore.Location{Path: "/pm/board"}},
 		{"issues_120x40", tuicore.Location{Path: "/pm/issues"}},
+		{"milestones_120x40", tuicore.Location{Path: "/pm/milestones"}},
+		{"sprints_120x40", tuicore.Location{Path: "/pm/sprints"}},
 		{"pr_list_120x40", tuicore.Location{Path: "/review/prs"}},
 		{"releases_120x40", tuicore.Location{Path: "/release/list"}},
 		{"settings_120x40", tuicore.Location{Path: "/settings"}},

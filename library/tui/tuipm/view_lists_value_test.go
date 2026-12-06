@@ -22,17 +22,10 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 	if got := len(issues.cardList.Items()); got != 1 {
 		t.Errorf("issues after the mine key = %d, want the 1 issue of the user of the load", got)
 	}
-	milestones := newMilestonesView(t.TempDir())
-	milestones.Update(milestonesLoadedMsg{Workspace: ws, Milestones: []pm.Milestone{{ID: "#commit:bbb000000001", Author: mine}, {ID: "#commit:bbb000000002", Author: other}}}, state)
-	pressKey(milestones, 'm', state)
-	if got := len(milestones.cardList.Items()); got != 1 {
-		t.Errorf("milestones after the mine key = %d, want the 1 milestone of the user of the load", got)
-	}
-	sprints := newSprintsView(t.TempDir())
-	sprints.Update(sprintsLoadedMsg{Workspace: ws, Sprints: []pm.Sprint{{ID: "#commit:ccc000000001", Author: mine}, {ID: "#commit:ccc000000002", Author: other}}}, state)
-	pressKey(sprints, 'm', state)
-	if got := len(sprints.cardList.Items()); got != 1 {
-		t.Errorf("sprints after the mine key = %d, want the 1 sprint of the user of the load", got)
+	for _, kind := range listKinds {
+		if got, want := mineAfterTheKey(t, kind, listUser); len(got) != 1 || got[0] != want {
+			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user of the load", kind.name, got, want)
+		}
 	}
 	board := newBoardView(t.TempDir())
 	board.Update(boardLoadedMsg{Workspace: ws, Framework: "kanban", Board: pm.BoardView{Columns: []pm.BoardColumn{{Name: "Open", Issues: []pm.Issue{{ID: "#commit:ddd000000001", Author: mine}, {ID: "#commit:ddd000000002", Author: other}}}}}}, state)
@@ -53,21 +46,12 @@ func TestListViews_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 
 // TestListViews_personKey checks that the "m" key of the milestone and sprint views, the mine rule of the board and the me mark of the issue, milestone and sprint cards find the user in another case of the email.
 func TestListViews_personKey(t *testing.T) {
-	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
 	const user = "alice@example.com"
-	ws := gitmsg.Workspace{Email: user}
 	mine, other := resolve.Author{Email: "Alice@Example.COM"}, resolve.Author{Email: "bob@example.com"}
-	milestones := newMilestonesView(t.TempDir())
-	milestones.Update(milestonesLoadedMsg{Workspace: ws, Milestones: []pm.Milestone{{ID: "#commit:bbb000000001", Author: mine}, {ID: "#commit:bbb000000002", Author: other}}}, state)
-	pressKey(milestones, 'm', state)
-	if got := len(milestones.cardList.Items()); got != 1 {
-		t.Errorf("milestones after the mine key = %d, want the 1 milestone of the user", got)
-	}
-	sprints := newSprintsView(t.TempDir())
-	sprints.Update(sprintsLoadedMsg{Workspace: ws, Sprints: []pm.Sprint{{ID: "#commit:ccc000000001", Author: mine}, {ID: "#commit:ccc000000002", Author: other}}}, state)
-	pressKey(sprints, 'm', state)
-	if got := len(sprints.cardList.Items()); got != 1 {
-		t.Errorf("sprints after the mine key = %d, want the 1 sprint of the user", got)
+	for _, kind := range listKinds {
+		if got, want := mineAfterTheKey(t, kind, "Test@Test.COM"); len(got) != 1 || got[0] != want {
+			t.Errorf("%s after the mine key = %v, want the 1 item %s of the user", kind.name, got, want)
+		}
 	}
 	if !isIssueMine(pm.Issue{Author: mine}, user) || !isIssueMine(pm.Issue{Author: other, Assignees: []string{"ALICE@example.com"}}, user) || isIssueMine(pm.Issue{Author: other}, user) {
 		t.Error("isIssueMine, want true for the author and for an assignee in another case of the email")

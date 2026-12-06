@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -36,8 +37,6 @@ var routesWithNoStateRow = map[string]string{
 	"/social/my-repository":      "has a Refresh from before",
 	"/social/list":               "has a Refresh from before",
 	"/pm/issues":                 "a paged list with a Refresh from before",
-	"/pm/milestones":             "a paged list with a Refresh from before",
-	"/pm/sprints":                "a paged list with a Refresh from before",
 	"/review/prs":                "a paged list with a Refresh from before",
 	"/release/list":              "a paged list with a Refresh from before",
 	"/memo/list":                 "has a Refresh from before",
@@ -232,6 +231,44 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 				return ""
 			},
 			changes: []string{"Version 2 of"},
+		},
+		{
+			name: "milestones",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location {
+				for _, title := range []string{"Second milestone", "Third milestone"} {
+					if res := pm.CreateMilestone(ws(), title, "", pm.CreateMilestoneOptions{}); !res.Success {
+						t.Fatalf("CreateMilestone: %s", res.Error.Message)
+					}
+				}
+				return tuicore.Location{Path: "/pm/milestones"}
+			},
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if res := pm.CreateMilestone(ws(), "A milestone of the fetch", "", pm.CreateMilestoneOptions{}); !res.Success {
+					t.Fatalf("CreateMilestone: %s", res.Error.Message)
+				}
+				return "A milestone of the fetch"
+			},
+		},
+		{
+			name: "sprints",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location {
+				for i, title := range []string{"Second sprint", "Third sprint"} {
+					start := time.Date(2030, 1, 1+i, 0, 0, 0, 0, time.UTC)
+					if res := pm.CreateSprint(ws(), title, "", pm.CreateSprintOptions{State: pm.SprintStatePlanned, Start: start, End: start.AddDate(0, 0, 14)}); !res.Success {
+						t.Fatalf("CreateSprint: %s", res.Error.Message)
+					}
+				}
+				return tuicore.Location{Path: "/pm/sprints"}
+			},
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				start := time.Date(2030, 2, 1, 0, 0, 0, 0, time.UTC)
+				if res := pm.CreateSprint(ws(), "A sprint of the fetch", "", pm.CreateSprintOptions{State: pm.SprintStatePlanned, Start: start, End: start.AddDate(0, 0, 14)}); !res.Success {
+					t.Fatalf("CreateSprint: %s", res.Error.Message)
+				}
+				return "A sprint of the fetch"
+			},
 		},
 		{
 			name: "board",
