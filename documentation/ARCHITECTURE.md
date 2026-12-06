@@ -393,7 +393,7 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Source of a search | the repositories of `--tier`, else `--repo`, else `--scope repository:`, else an inline `repo:`, and the list of `--scope list:`, else an inline `list:`, by its ID or its name; an inline `repo:` that names no repository gives no row; a repository and a list are an intersection, and with neither the source is the timeline: the workspace, its registered forks and the members of its lists. A `repo:` or `list:` filter finds its items when the workspace has a registered fork | `TestSearch_filterWithARegisteredFork`, `TestSearch_cliFilterWithARegisteredFork`, `TestSearchScope_readsEachForm`, `TestSearchScope_filterOfTheSameKind`, `TestSearchScope_tier`, `TestSearch_timelineHasTheForksOfTheValue` |
 | Scope of `search` | `--scope` takes `timeline`, `list:<name or ID>` and `repository:<url>`; another text, a scope with no value and `repos:` are exit code 2 | `TestSearchScope_unknownText`, `TestSearchScope_readsEachForm` |
 
-Known limit of the pages: the timeline shows one commit of two followed repositories two times, and when the first of the two rows is the last row of a page, the second row is on no page. The sprint list sorts by the start date and its page starts after the timestamp alone.
+Known limit of the pages: the timeline shows one commit of two followed repositories two times, and when the first of the two rows is the last row of a page, the second row is on no page.
 
 Known limits of the author time: two clones or two processes that do not see the edit of the other in their cache can write two edits of one item in one second, which the higher hash orders. When the latest version is still not in an earlier second after the wait of 2 seconds, such as a version of a clone with a clock that is ahead, the edit has the real time, logs a warn line with the two times, and can lose to that version.
 
@@ -706,6 +706,25 @@ The table governs `library/tui/*/`, not `test/` and not the `tuicore/diff/` sub-
 
 A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and a `util_register.go` exposing `Register(host)`, called from `app.go`.
 
+### Paged lists
+
+The milestone and sprint lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. The issue, pull request and release lists keep their own copy of this code.
+
+| Rule | Test |
+|---|---|
+| With "mine" or a search on, a next page adds only the rows that match, and the selection stays on its row | `TestPagedList_nextPageKeepsTheFilter` |
+| While a filter is on and the matches do not reach the end of the screen, the next page loads with no key, one load at a time | `TestPagedList_nextPageKeepsTheFilter`, `TestPagedList_titleCountsTheFilter` |
+| With a filter on, the title counts the rows that match, with `+` while more pages exist | `TestPagedList_titleCountsTheFilter` |
+| A key that changes the filter, and a request of the user for the next page, start at most 5 loads; while they load and no row matches, the list shows its loading text; after the fifth with no match, it shows `No match in the first <n> <items>; press j to search more`, and `j` starts 5 more; `esc` and a filter that goes off stop the loads | `TestPagedList_autoLoadsStopAtTheBound`, `TestPagedList_escAndAFilterChangeStopTheChain` |
+| `j` on the last row loads the next page, also after a refresh dropped the page that the row started | `TestPagedList_nextPageAfterADroppedPage` |
+| A failed load shows its error in the status line and the empty text; a load that succeeds removes that error; a failed refresh keeps the rows and the next page | `TestPagedList_failedLoadShowsTheError` |
+| A result of an older load, such as a next page after `F`, and a result of another list are dropped | `TestPagedList_lateLoadIsDropped`, `TestPagedList_resultOfAnotherListIsDropped` |
+| Each footer row of a list changes the view, and the list of another repository has no `n` row | `TestPagedList_footerEqualsKeys` |
+| "Show all" of the milestone and sprint lists has no state filter, so an item in another state is listed | `TestListViews_allListsEachState` |
+| The titles, the empty texts, the footer, the pages, "mine", the search and the selection after `r` and after a refresh are as before | `TestListViews_surfaceOfEachMode`, `TestListViews_emptyTexts`, `TestListViews_selectionOfEachAction`, `TestGolden/milestones_120x40`, `TestGolden/sprints_120x40` |
+
+Known limits: a refresh loads all the loaded rows again in one query, so after many pages each fetch, push or other event of the background reads that count of rows. With a filter on, the title counts the matches in the loaded rows only.
+
 ### Refresh
 
 A fetch, a push, an import, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A `Refresh` reads the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
@@ -714,6 +733,7 @@ A fetch, a push, an import, the retraction of a post and the local sync after a 
 |---|---|
 | a section list (the details of an issue, a milestone, a sprint, a release, a memo and a pull request) | the item by its `Key` in `SectionList.ReplaceSections`, else the index, clamped to the new size |
 | the post thread | the post by its ID, else the index, clamped |
+| the milestone and sprint lists | the item by its ID with the loaded pages, else the first row |
 | a history | the version by its ID, with its detail open; a gone version gives the list |
 | the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; the diff reads only its feedback again |
 | each other view | the index, clamped |

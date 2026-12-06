@@ -272,19 +272,6 @@ func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bo
 	return items
 }
 
-// itemToMilestone extracts pm.Milestone from a DisplayItem
-func itemToMilestone(item tuicore.DisplayItem) (pm.Milestone, bool) {
-	if ui, ok := item.(tuicore.Item); ok {
-		if d, ok := ui.Data.(milestoneItemData); ok {
-			return d.Milestone, true
-		}
-		if m, ok := ui.Data.(pm.Milestone); ok {
-			return m, true
-		}
-	}
-	return pm.Milestone{}, false
-}
-
 // sprintToCardOptions configures how a Sprint is converted to a Card
 type sprintToCardOptions struct {
 	FullTime     bool
@@ -406,17 +393,4 @@ func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, works
 		})
 	}
 	return items
-}
-
-// itemToSprint extracts pm.Sprint from a DisplayItem
-func itemToSprint(item tuicore.DisplayItem) (pm.Sprint, bool) {
-	if ui, ok := item.(tuicore.Item); ok {
-		if d, ok := ui.Data.(sprintItemData); ok {
-			return d.Sprint, true
-		}
-		if s, ok := ui.Data.(pm.Sprint); ok {
-			return s, true
-		}
-	}
-	return pm.Sprint{}, false
 }
