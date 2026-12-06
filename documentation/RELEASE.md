@@ -2,7 +2,7 @@
 
 A release is a commit on the `gitmsg/release` branch ([GITRELEASE.md](../specs/GITRELEASE.md)) that names a tag and a version, and can also have artifacts, checksums, an SBOM and a signing key.
 
-[Initialize](#initialize) · [Create](#create) · [Edit and retract](#edit-and-retract) · [Query](#query) · [Artifacts](#artifacts) · [Reference](#reference)
+[Initialize](#initialize) · [Create](#create) · [Edit and retract](#edit-and-retract) · [Query](#query) · [Artifacts](#artifacts) · [LFS objects](#lfs-objects) · [Reference](#reference)
 
 ## Initialize
 
@@ -75,6 +75,12 @@ gitsocial release artifacts latest [--update] [--remote <name>]
 - After a retraction of the latest release, or an edit that makes it a prerelease, run `gitsocial release artifacts latest --update`. The command reads the local cache: after a retraction in another clone, run `gitsocial fetch` first.
 - If the release of the version has no `artifact-url`, or one that names another key under `artifacts/` of the site `url` of the remote, the command sets it to the site `url` plus `artifacts/<version>`, and fails if the site has no `url`. An `artifact-url` of another place stays. When no release has the version, the command skips this step.
 - Version objects are immutable and `latest.txt` is `no-cache` ([S3.md](S3.md#cache-policy)).
+
+## LFS objects
+
+`release artifacts record` stores each file over 1 MiB as a Git LFS pointer in the artifact ref, and the content in the LFS store of the repository, `.git/lfs/objects/`. The record needs no `git-lfs` program. A linked worktree stores the content in the LFS store of its main repository, and reads a file that an older version of GitSocial stored in the git directory of the worktree.
+
+`git-lfs` reads only the LFS store of the main repository. A file that an older version stored in the git directory of a linked worktree is read by `release artifacts export`, and `git lfs push` reports it as missing. To repair it, run `release artifacts record` with the file again, from any work tree: the record stores the file in the LFS store of the main repository.
 
 ## Reference
 

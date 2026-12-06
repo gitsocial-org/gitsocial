@@ -236,6 +236,53 @@ func TestStoreLFSObject_outsideRepository(t *testing.T) {
 	}
 }
 
+// linkedWorktree adds a linked worktree to a repository and returns its directory.
+func linkedWorktree(t *testing.T, dir string) string {
+	t.Helper()
+	linked := filepath.Join(t.TempDir(), "linked")
+	if _, err := ExecGit(dir, []string{"worktree", "add", "-b", "linked", linked}); err != nil {
+		t.Fatalf("worktree add: %v", err)
+	}
+	return linked
+}
+
+// TestStoreLFSObject_linkedWorktreeUsesTheCommonDir checks that a linked worktree stores an object in the common git directory, where git-lfs reads it.
+func TestStoreLFSObject_linkedWorktreeUsesTheCommonDir(t *testing.T) {
+	dir := initTestRepo(t)
+	linked := linkedWorktree(t, dir)
+	const oid = "4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393"
+
+	if err := StoreLFSObject(linked, oid, []byte("artifact")); err != nil {
+		t.Fatalf("StoreLFSObject() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "lfs", "objects", oid[:2], oid[2:4], oid)); err != nil {
+		t.Errorf("object is not in the common git directory: %v", err)
+	}
+	for _, from := range []string{linked, dir} {
+		if got, err := ReadLFSObject(from, oid); err != nil || string(got) != "artifact" {
+			t.Errorf("ReadLFSObject(%s) = %q, %v, want the stored object", from, got, err)
+		}
+	}
+}
+
+// TestReadLFSObject_oldPlaceOfALinkedWorktree checks that an object that older code stored in the git directory of a linked worktree is read.
+func TestReadLFSObject_oldPlaceOfALinkedWorktree(t *testing.T) {
+	dir := initTestRepo(t)
+	linked := linkedWorktree(t, dir)
+	const oid = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	old := filepath.Join(dir, ".git", "worktrees", "linked", "lfs", "objects", oid[:2], oid[2:4])
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, oid), []byte("older"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, err := ReadLFSObject(linked, oid); err != nil || string(got) != "older" {
+		t.Errorf("ReadLFSObject() = %q, %v, want the object of the old place", got, err)
+	}
+}
+
 // TestBuildLFSBatchURL checks the batch endpoint built from each remote URL shape.
 func TestBuildLFSBatchURL(t *testing.T) {
 	tests := []struct{ name, repoURL, want string }{
