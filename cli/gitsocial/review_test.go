@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -478,5 +479,30 @@ func TestFeedbackWriters_refusePullRequestRef(t *testing.T) {
 	}
 	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
 		t.Errorf("a refused feedback writer wrote a commit on gitmsg/review")
+	}
+}
+
+// TestMergePR_refusesAnUnreadableReviewConfig checks that pr merge over a review config that cannot be read, with require-review on and no approval, is refused and writes nothing.
+func TestMergePR_refusesAnUnreadableReviewConfig(t *testing.T) {
+	dir := destructiveRepo(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "review", "init")
+	mustRunCLI(t, dir, cacheDir, "review", "config", "set", "require-review", "true")
+	prID := createdID(t, dir, cacheDir, "review", "pr", "create", "Needs a review", "--base", "main", "--head", "feature-merge")
+	damageConfig(t, dir, "review")
+	refs := func() string {
+		out, err := git.ExecGit(dir, []string{"for-each-ref", "--format=%(refname) %(objectname)"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Stdout
+	}
+	before := refs()
+	_, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "merge", prID)
+	if code != ExitError || !strings.Contains(stderr, "refs/gitmsg/review/config") {
+		t.Errorf("pr merge over an unreadable review config: exit %d, stderr %q, want a refusal that names the ref", code, stderr)
+	}
+	if after := refs(); after != before {
+		t.Errorf("pr merge moved refs:\nbefore %s\nafter  %s", before, after)
 	}
 }

@@ -493,6 +493,10 @@ func MergePR(ws gitmsg.Workspace, prRef string, strategy MergeStrategy) Result[P
 		return result.Err[PullRequest]("NOT_A_FORK", notRegisteredMessage("merge", existing.RepoURL))
 	}
 
+	// A review config that cannot be read could hide require-review, so the merge refuses before any write.
+	if _, err := gitmsg.ReadExtConfig(ws.Dir, "review"); err != nil {
+		return result.Err[PullRequest]("CONFIG_ERROR", "cannot merge: "+err.Error())
+	}
 	// GITREVIEW.md 1.8 and 2: require-review makes an approving verdict a merge condition; the workspace is the repository of the pull request, so only a trusted repository gives a verdict.
 	if GetReviewConfig(ws).RequireReview {
 		feedback := feedbackForPR(ws, rowKeyOf(*existing).CommitKey, repoURL)
