@@ -953,10 +953,9 @@ func TestGetAllCommitHashes_commitsOfTheWalk(t *testing.T) {
 	}
 }
 
-// TestGetCommits_separatorBytesInTheMessage: a commit whose message holds a separator byte of the format is read, with its message and its ref.
-func TestGetCommits_separatorBytesInTheMessage(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
+// commitSeparatorMessages adds a commit on HEAD for each message with a separator byte of the commit format, and returns the message of each short hash.
+func commitSeparatorMessages(t *testing.T, dir string) map[string]string {
+	t.Helper()
 	messages := []string{"plain\n", "record\x1eseparator\n", "unit\x1fseparator\n", "both\x1e\x1fat\x1f\x1eonce\n", "\x1e\n"}
 	want := map[string]string{}
 	for _, message := range messages {
@@ -973,6 +972,14 @@ func TestGetCommits_separatorBytesInTheMessage(t *testing.T) {
 		}
 		want[hash[:12]] = message
 	}
+	return want
+}
+
+// TestGetCommits_separatorBytesInTheMessage: a commit whose message holds a separator byte of the format is read, with its message and its ref.
+func TestGetCommits_separatorBytesInTheMessage(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	want := commitSeparatorMessages(t, dir)
 	all, err := GetCommits(dir, &GetCommitsOptions{All: true})
 	if err != nil {
 		t.Fatalf("GetCommits(All) error = %v", err)
@@ -992,6 +999,33 @@ func TestGetCommits_separatorBytesInTheMessage(t *testing.T) {
 				t.Errorf("GetCommits(%s) of %s = %+v, ok = %v, want the message %q", name, hash, c, ok, message)
 			}
 		}
+	}
+}
+
+// TestGetCommitRange_separatorBytesInTheMessage: each commit of a range whose message holds a separator byte of the format is read, with its message and its ref.
+func TestGetCommitRange_separatorBytesInTheMessage(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	base, err := execGitSimple(dir, []string{"rev-parse", "HEAD"})
+	if err != nil {
+		t.Fatalf("rev-parse: %v", err)
+	}
+	want := commitSeparatorMessages(t, dir)
+	commits, err := GetCommitRange(dir, strings.TrimSpace(base), "HEAD")
+	if err != nil {
+		t.Fatalf("GetCommitRange() error = %v", err)
+	}
+	got := map[string]Commit{}
+	for _, c := range commits {
+		got[c.Hash] = c
+	}
+	for hash, message := range want {
+		if c, ok := got[hash]; !ok || c.Message != message || c.Author != "T" || c.Refname != "HEAD" {
+			t.Errorf("GetCommitRange() of %s = %+v, ok = %v, want the message %q", hash, c, ok, message)
+		}
+	}
+	if len(commits) != len(want) {
+		t.Errorf("GetCommitRange() gives %d commits, want %d", len(commits), len(want))
 	}
 }
 

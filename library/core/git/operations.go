@@ -16,6 +16,8 @@ const (
 	// EmptyTreeHash is git's well-known empty tree, the tree a new gitmsg branch starts from.
 	EmptyTreeHash = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 	emptyTree     = EmptyTreeHash
+	// commitFormat is the log format that parseCommits reads: hash, author date, name, email, message and source ref.
+	commitFormat = recordSep + "%h" + unitSep + "%ad" + unitSep + "%an" + unitSep + "%ae" + unitSep + "%B" + unitSep + "%S"
 )
 
 // IsRepository checks if the given directory is a git repository.
@@ -156,7 +158,6 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		opts = &GetCommitsOptions{}
 	}
 
-	format := fmt.Sprintf("%s%%h%s%%ad%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
 	args := []string{"log"}
 
 	if len(opts.Hashes) > 0 {
@@ -197,7 +198,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		args = append(args, fmt.Sprintf("--max-count=%d", opts.Limit))
 	}
 	args = append(args,
-		fmt.Sprintf("--format=%s", format),
+		"--format="+commitFormat,
 		"--abbrev=12",
 		"--no-merges",
 		"--date=iso-strict",
@@ -225,16 +226,18 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		return []Commit{}, nil
 	}
 
-	entries := commitRecords(result.Stdout)
-	commits := make([]Commit, 0, len(entries))
+	return parseCommits(result.Stdout), nil
+}
 
+// parseCommits reads the output of commitFormat; the message is between the fourth and the last unit separator, so a separator in the message stays in it.
+func parseCommits(out string) []Commit {
+	entries := commitRecords(out)
+	commits := make([]Commit, 0, len(entries))
 	for _, entry := range entries {
 		entry = strings.TrimSpace(entry)
 		if entry == "" {
 			continue
 		}
-
-		// The message is between the fourth and the last unit separator, so a separator in the message stays in it.
 		parts := strings.SplitN(entry, unitSep, 5)
 		if len(parts) < 5 {
 			continue
@@ -243,7 +246,6 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		if last < 0 {
 			continue
 		}
-
 		timestamp, err := time.Parse(time.RFC3339, strings.TrimSpace(parts[1]))
 		if err != nil {
 			slog.Debug("parse commit timestamp", "error", err, "hash", strings.TrimSpace(parts[0]))
@@ -257,8 +259,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 			Refname:   strings.TrimSpace(parts[4][last+1:]),
 		})
 	}
-
-	return commits, nil
+	return commits
 }
 
 // commitRecords splits the output of the commit format into one text for each commit; a record separator in a message stays in the message.
@@ -766,11 +767,10 @@ func GetCommitMessage(workdir, hash string) (string, error) {
 // Uses --first-parent to exclude upstream commits brought in via merges
 // (e.g., when a fork merged upstream master into their PR branch).
 func GetCommitRange(workdir, base, head string) ([]Commit, error) {
-	format := fmt.Sprintf("%s%%h%s%%ad%s%%an%s%%ae%s%%B%s%%S", recordSep, unitSep, unitSep, unitSep, unitSep, unitSep)
 	args := []string{
 		"log",
 		base + ".." + head,
-		fmt.Sprintf("--format=%s", format),
+		"--format=" + commitFormat,
 		"--abbrev=12",
 		"--no-merges",
 		"--first-parent",
@@ -781,31 +781,7 @@ func GetCommitRange(workdir, base, head string) ([]Commit, error) {
 		slog.Debug("get commit range", "error", err, "base", base, "head", head)
 		return []Commit{}, nil
 	}
-	entries := strings.Split(result.Stdout, recordSep)
-	commits := make([]Commit, 0, len(entries))
-	for _, entry := range entries {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		parts := strings.Split(entry, unitSep)
-		if len(parts) < 6 {
-			continue
-		}
-		timestamp, err := time.Parse(time.RFC3339, strings.TrimSpace(parts[1]))
-		if err != nil {
-			slog.Debug("parse commit timestamp", "error", err, "hash", strings.TrimSpace(parts[0]))
-		}
-		commits = append(commits, Commit{
-			Hash:      strings.TrimSpace(parts[0]),
-			Timestamp: timestamp,
-			Author:    strings.TrimSpace(parts[2]),
-			Email:     strings.TrimSpace(parts[3]),
-			Message:   parts[4],
-			Refname:   strings.TrimSpace(parts[5]),
-		})
-	}
-	return commits, nil
+	return parseCommits(result.Stdout), nil
 }
 
 // DeleteRef removes a git reference.
