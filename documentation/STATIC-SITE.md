@@ -38,7 +38,7 @@ gitsocial config site set <key> <value>    # or in the TUI under Configuration, 
 gitsocial config site list
 ```
 
-Values are in the `site` object of the core config ref and reach the bucket as `.gitsocial/site/site-config.json` on the next push. A value that fails validation uses its default. The last four keys belong to the [HTML pages](#html-pages).
+Values are in the `site` object of the core config ref and reach the bucket as `.gitsocial/site/site-config.json` on the next push. `config site set` stores a value as the push uses it, or refuses it, and changes no other key. An empty value removes its key, and the site object goes when no key is left. A stored value that fails validation, such as a hand edit, uses its default and is not in `config site list`; set it again. The last four keys belong to the [HTML pages](#html-pages).
 
 | Key | Example | Validation |
 |---|---|---|
@@ -59,7 +59,7 @@ Only `url`, `publish` and `pages` can differ per remote; the other keys are the 
 
 ```bash
 gitsocial config site set publish false --remote backup
-gitsocial config site list --remote backup     # effective values
+gitsocial config site list --remote backup     # the values that a push to backup publishes
 ```
 
 ## HTML pages

@@ -368,14 +368,13 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 		return false, false, nil, fmt.Errorf("upstream %s: %w", upstream, objstore.ErrThinBucket)
 	}
 	// The per-remote override wins over the workspace value, so one remote can carry data with no site.
-	cfg, cfgErr := ReadWorkspaceSiteCustomization(ws)
+	eff, cfgErr := EffectiveSiteCustomization(ws, ov)
 	if cfgErr != nil {
 		log.Warn("read site config", "error", cfgErr)
 		progress.Call("no site step: "+cfgErr.Error(), 1, 1)
 		return false, false, nil, nil
 	}
-	eff, effOK := applySiteOverride(cfg, cfg != SiteCustomization{}, ov)
-	if !effOK || eff.Publish != "true" {
+	if eff.Publish != "true" {
 		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
 			progress.Call("bucket has a site; set `gitsocial config site set publish true` to keep maintaining it", 1, 1)
 		}

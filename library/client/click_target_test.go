@@ -35,7 +35,7 @@ func TestClickTarget_precedence(t *testing.T) {
 	if got := urls(); got[0] != "" || got[1] != "" {
 		t.Errorf("no site and no serve gave %q, want no click target", got)
 	}
-	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if _, err := site.SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "url", "https://site.example/"); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	if got := urls(); got[0] != "https://site.example/index.html#commit:0123456789ab" || got[1] != "https://site.example/" {
@@ -70,7 +70,7 @@ func TestClickTarget_staleServe(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(template) })
 	workdir, cacheDir := testutil.CopyRepo(t, template), t.TempDir()
-	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if _, err := site.SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "url", "https://site.example/"); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	root, err := git.GetRootDir(workdir)

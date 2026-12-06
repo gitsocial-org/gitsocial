@@ -123,7 +123,7 @@ Core configuration in `refs/gitmsg/core/config`, the site keys, and the credenti
 
 ```
 gitsocial config get <key> | set <key> <value> | list
-gitsocial config site set <key> <value>          # see STATIC-SITE.md
+gitsocial config site get <key> | set <key> <value> | list [--remote <name>]   # see STATIC-SITE.md
 gitsocial config credentials set <host>          # see S3.md
 ```
 

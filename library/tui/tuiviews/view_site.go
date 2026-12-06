@@ -28,7 +28,7 @@ type siteField struct {
 	get   func(*site.SiteCustomization) *string
 }
 
-// siteFields lists the site customization fields in display order.
+// siteFields lists the site keys in display order with their hints; a test holds the keys to site.SiteKeys.
 var siteFields = []siteField{
 	{"title", "browser tab + header text", func(c *site.SiteCustomization) *string { return &c.Title }},
 	{"accent", "hex color, e.g. #0a7", func(c *site.SiteCustomization) *string { return &c.Accent }},
@@ -179,68 +179,23 @@ func (v *SiteView) startEdit() tea.Cmd {
 	return v.input.Focus()
 }
 
-// saveCurrent validates and persists the edited field, then reloads.
+// saveCurrent stores the edited key, an empty value clears it, then reloads; an error of the write keeps the form open.
 func (v *SiteView) saveCurrent() tea.Cmd {
-	value := strings.TrimSpace(v.input.Value())
-	label := siteFields[v.cursor].label
-	if msg := validateSiteField(label, value); msg != "" {
-		v.err = msg
-		return nil
-	}
-	if label == "url" && value != "" {
-		value, _ = site.NormalizeSiteURL(value)
-	}
-	updated := v.config
-	*siteFields[v.cursor].get(&updated) = value
-	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(v.workdir), updated); err != nil {
+	ws := gitmsg.ReadWorkspace(v.workdir)
+	if _, err := site.SetWorkspaceSiteValue(ws, siteFields[v.cursor].label, v.input.Value()); err != nil {
 		v.err = err.Error()
 		return nil
 	}
-	v.config = updated
+	c, err := site.ReadWorkspaceSiteCustomization(ws)
+	if err != nil {
+		v.err = err.Error()
+		return nil
+	}
+	v.config = c
 	v.editMode = false
 	v.input.Blur()
 	v.err = ""
 	return nil
-}
-
-// validateSiteField returns a human-readable error when value is invalid for the
-// given field, mirroring the strict rules the push writer and site reader apply.
-// Empty values are always allowed (they clear the field).
-func validateSiteField(label, value string) string {
-	if value == "" {
-		return ""
-	}
-	switch label {
-	case "accent", "accentDark":
-		if !site.ValidSiteAccent(value) {
-			return "invalid hex color (use #rgb or #rrggbb)"
-		}
-	case "favicon":
-		if _, ok := site.NormalizeSiteImage(value); !ok {
-			return "invalid favicon (relative bucket key or absolute https:// URL)"
-		}
-	case "image":
-		if _, ok := site.NormalizeSiteImage(value); !ok {
-			return "invalid image (relative bucket key or absolute https:// URL)"
-		}
-	case "url":
-		if _, ok := site.NormalizeSiteURL(value); !ok {
-			return "invalid URL (absolute https://, no query/fragment)"
-		}
-	case "description":
-		if len(value) > site.SiteConfigMaxDescription {
-			return "description too long (max 300 chars)"
-		}
-	case "publish", "pages", "forkPullRequests", "objectStore":
-		if value != "true" && value != "false" {
-			return "must be true or false"
-		}
-	case "filesInclude", "filesExclude":
-		if site.NormalizeSiteGlobs(value) == "" {
-			return "must be comma-separated repo-relative path globs"
-		}
-	}
-	return ""
 }
 
 // IsInputActive returns true if the view is handling text input.

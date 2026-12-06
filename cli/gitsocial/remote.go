@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
 // newRemoteCmd creates the `remote` command group.
@@ -201,7 +202,7 @@ Examples:
 				PrintSuccess(cmd, fmt.Sprintf("Default push remote(s): %s", strings.Join(git.ConfiguredPushRemotes(cfg.WorkDir), " ")))
 			}
 			if enableSite {
-				if err := writeSiteConfigValue(cfg.WorkDir, "publish", "true"); err != nil {
+				if _, err := site.SetWorkspaceSiteValue(cfg.Workspace, "publish", "true"); err != nil {
 					PrintError(cmd, err.Error())
 					return exit(ExitError)
 				}

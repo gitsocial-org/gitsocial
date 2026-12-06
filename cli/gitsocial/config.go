@@ -7,10 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
-
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
 
@@ -119,10 +120,6 @@ func newExtConfigListCmd(ext string) *cobra.Command {
 	}
 }
 
-// siteConfigKeys are the customization fields settable under the core config's
-// `site` sub-object, published as the static site's site-config.json artifact.
-var siteConfigKeys = map[string]bool{"title": true, "accent": true, "accentDark": true, "favicon": true, "image": true, "url": true, "description": true, "publish": true, "pages": true, "forkPullRequests": true, "objectStore": true, "filesInclude": true, "filesExclude": true}
-
 // siteOverrideKeys maps the per-remote-overridable deployment keys to their git
 // config suffix (remote.<name>.<suffix>). Only these three deployment keys are
 // overridable per remote; identity keys stay shared in the config ref.
@@ -132,38 +129,13 @@ var siteOverrideKeys = map[string]string{
 	"pages":   objstore.SiteOverridePagesKey,
 }
 
-// readRemoteSiteOverrideValue returns a remote's override for a deployment key
-// from git config (remote.<name>.<suffix>), or "" when unset.
-func readRemoteSiteOverrideValue(workdir, remote, key string) string {
-	suffix, ok := siteOverrideKeys[key]
-	if !ok {
-		return ""
-	}
-	out, err := git.ExecGit(workdir, []string{"config", "--get", "remote." + remote + "." + suffix})
+// effectiveSiteConfig returns the site config that a push to the remote publishes, the workspace values for no remote; a config that cannot be read gives none and a warn line.
+func effectiveSiteConfig(cfg *Config, remote string) site.SiteCustomization {
+	c, err := site.EffectiveSiteCustomization(cfg.Workspace, client.ResolveSiteOverride(cfg.Workspace, remote))
 	if err != nil {
-		return ""
+		log.Warn("read site config", "error", err)
 	}
-	return strings.TrimSpace(out.Stdout)
-}
-
-// effectiveSiteConfigMap returns the site customization for a remote: the config
-// ref's `site` sub-object overlaid by that remote's per-remote deployment
-// overrides (url/publish/pages). remote "" returns the config ref map unchanged.
-func effectiveSiteConfigMap(workdir, remote string) map[string]interface{} {
-	site := readSiteConfigMap(workdir)
-	if remote == "" {
-		return site
-	}
-	merged := map[string]interface{}{}
-	for k, v := range site {
-		merged[k] = v
-	}
-	for key := range siteOverrideKeys {
-		if v := readRemoteSiteOverrideValue(workdir, remote, key); v != "" {
-			merged[key] = v
-		}
-	}
-	return merged
+	return c
 }
 
 // newSiteConfigCmd creates the `config site` group for the static-site
@@ -206,36 +178,6 @@ func configReadable(cmd *cobra.Command, workdir, ext string) bool {
 	return true
 }
 
-// writeSiteConfigValue stores one already-validated site customization value
-// under the core config's `site` sub-object. WriteExtConfig skips the commit
-// when the stored content is unchanged, so repeated sets are no-ops.
-func writeSiteConfigValue(workdir, key, resolved string) error {
-	full, err := gitmsg.ReadExtConfig(workdir, coreExt)
-	if err != nil {
-		return err
-	}
-	if full == nil {
-		full = map[string]interface{}{}
-	}
-	site, _ := full["site"].(map[string]interface{})
-	if site == nil {
-		site = map[string]interface{}{}
-	}
-	site[key] = resolved
-	full["site"] = site
-	return gitmsg.WriteExtConfig(workdir, coreExt, full)
-}
-
-// readSiteConfigMap returns the core config's `site` sub-object (never nil).
-func readSiteConfigMap(workdir string) map[string]interface{} {
-	if cfg := gitmsg.ReadExtConfigOrNone(workdir, coreExt); cfg != nil {
-		if site, ok := cfg["site"].(map[string]interface{}); ok {
-			return site
-		}
-	}
-	return map[string]interface{}{}
-}
-
 // newSiteConfigGetCmd builds the command that prints one site customization value.
 func newSiteConfigGetCmd() *cobra.Command {
 	var remote string
@@ -249,9 +191,8 @@ func newSiteConfigGetCmd() *cobra.Command {
 			}
 			cfg := GetConfig(cmd)
 			key := args[0]
-			site := effectiveSiteConfigMap(cfg.WorkDir, remote)
-			val, ok := site[key].(string)
-			if !ok || val == "" {
+			val := site.SiteValue(effectiveSiteConfig(cfg, remote), key)
+			if val == "" {
 				PrintError(cmd, fmt.Sprintf("key not found: %s", key))
 				return exit(ExitError)
 			}
@@ -279,16 +220,16 @@ func newSiteConfigListCmd() *cobra.Command {
 				return exit(ExitNotRepo)
 			}
 			cfg := GetConfig(cmd)
-			site := effectiveSiteConfigMap(cfg.WorkDir, remote)
+			c := effectiveSiteConfig(cfg, remote)
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, site)
+				return PrintJSON(cmd, c)
 			}
-			if len(site) == 0 {
+			if c == (site.SiteCustomization{}) {
 				fmt.Fprintln(cmd.OutOrStdout(), "No site customization set")
 				return nil
 			}
-			for _, k := range []string{"title", "accent", "accentDark", "favicon", "image", "url", "description", "publish", "pages", "forkPullRequests", "objectStore", "filesInclude", "filesExclude"} {
-				if v, ok := site[k].(string); ok && v != "" {
+			for _, k := range site.SiteKeys() {
+				if v := site.SiteValue(c, k); v != "" {
 					fmt.Fprintf(cmd.OutOrStdout(), "%s = %s\n", k, v)
 				}
 			}
@@ -324,9 +265,10 @@ objectStore, filesInclude, filesExclude.
   objectStore         true or false, default true: the app keeps the git
                       objects it read in the browser's Cache API
 
-With --remote <name> the value is stored in git config as
-remote.<name>.gitsocial-site-<key> and applies only to pushes to that
-remote. Only url, publish and pages are overridable per remote.`,
+Without --remote, an empty value removes the key. With --remote <name>
+the value is stored in git config as remote.<name>.gitsocial-site-<key>
+and applies only to pushes to that remote. Only url, publish and pages
+are overridable per remote.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !EnsureGitRepo(cmd) {
@@ -337,16 +279,8 @@ remote. Only url, publish and pages are overridable per remote.`,
 			if remote != "" {
 				return setRemoteSiteOverride(cmd, cfg, remote, key, value)
 			}
-			if !siteConfigKeys[key] {
-				PrintError(cmd, fmt.Sprintf("unknown site key %q: run gitsocial config site set --help", key))
-				return exit(ExitError)
-			}
-			resolved, err := resolveSiteConfigValue(key, value)
+			resolved, err := site.SetWorkspaceSiteValue(cfg.Workspace, key, value)
 			if err != nil {
-				PrintError(cmd, err.Error())
-				return exit(ExitError)
-			}
-			if err := writeSiteConfigValue(cfg.WorkDir, key, resolved); err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}

@@ -23,6 +23,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/site"
 	importpkg "github.com/gitsocial-org/gitsocial/library/import"
 )
 
@@ -560,8 +561,8 @@ func ensureMirrorTargets(cmd *cobra.Command, cfg *Config, targets []mirrorTarget
 	if noSite {
 		return nil
 	}
-	alreadyOn := readSiteConfigMap(cfg.WorkDir)["publish"] == "true"
-	if err := writeSiteConfigValue(cfg.WorkDir, "publish", "true"); err != nil {
+	alreadyOn := effectiveSiteConfig(cfg, "").Publish == "true"
+	if _, err := site.SetWorkspaceSiteValue(cfg.Workspace, "publish", "true"); err != nil {
 		return err
 	}
 	if !cfg.JSONOutput && !alreadyOn {
@@ -683,20 +684,16 @@ func mirrorImportPlanLine(found, mapped importpkg.ItemCounts) string {
 // crawlable layer and OG cards come up in the same run) and returns the public
 // URL to report — the flag's value, or the already-configured one.
 func applyMirrorSiteConfig(cmd *cobra.Command, cfg *Config, f *mirrorFlags) (string, error) {
-	site := readSiteConfigMap(cfg.WorkDir)
-	configured, _ := site["url"].(string)
+	before := effectiveSiteConfig(cfg, "")
 	if f.noSite || f.url == "" {
-		return configured, nil
+		return before.URL, nil
 	}
-	norm, err := resolveSiteConfigValue("url", f.url)
+	norm, err := site.SetWorkspaceSiteValue(cfg.Workspace, "url", f.url)
 	if err != nil {
 		return "", err
 	}
-	current := configured == norm && site["pages"] == "true"
-	if err := writeSiteConfigValue(cfg.WorkDir, "url", norm); err != nil {
-		return "", err
-	}
-	if err := writeSiteConfigValue(cfg.WorkDir, "pages", "true"); err != nil {
+	current := before.URL == norm && before.Pages == "true"
+	if _, err := site.SetWorkspaceSiteValue(cfg.Workspace, "pages", "true"); err != nil {
 		return "", err
 	}
 	if !cfg.JSONOutput {

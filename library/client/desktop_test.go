@@ -242,7 +242,7 @@ func TestSendClaimed_emitterSocket(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(template) })
 	workdir := testutil.CopyRepo(t, template)
-	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://site.example/"}); err != nil {
+	if _, err := site.SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "url", "https://site.example/"); err != nil {
 		t.Fatalf("write site url: %v", err)
 	}
 	server, docs := webhookRecorder(t, func(map[string]any, int) int { return http.StatusOK })

@@ -44,7 +44,7 @@ func sortedKeys(m map[string]interface{}) []string {
 	return keys
 }
 
-// TestWorkspaceSiteCustomizationRoundTrip checks that a full customization survives the writer and the reader with every key intact.
+// TestWorkspaceSiteCustomizationRoundTrip checks that a full customization survives the one-key writer and the reader with every key intact.
 func TestWorkspaceSiteCustomizationRoundTrip(t *testing.T) {
 	workdir, err := testutil.NewRepoTemplate()
 	if err != nil {
@@ -67,8 +67,10 @@ func TestWorkspaceSiteCustomizationRoundTrip(t *testing.T) {
 		FilesInclude:     "*.txt",
 		FilesExclude:     "secret/*",
 	}
-	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), want); err != nil {
-		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
+	for _, key := range SiteKeys() {
+		if _, err := SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), key, SiteValue(want, key)); err != nil {
+			t.Fatalf("SetWorkspaceSiteValue(%s) error = %v", key, err)
+		}
 	}
 	got, err := ReadWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir))
 	if err != nil {
@@ -102,29 +104,6 @@ func TestWorkspaceSiteCustomizationRoundTrip(t *testing.T) {
 	}
 }
 
-// TestWorkspaceSiteCustomizationDropsEmpty checks that an empty customization removes the sub-object.
-func TestWorkspaceSiteCustomizationDropsEmpty(t *testing.T) {
-	workdir, err := testutil.NewRepoTemplate()
-	if err != nil {
-		t.Fatalf("NewRepoTemplate() error = %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
-
-	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{Title: "Gone"}); err != nil {
-		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
-	}
-	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{}); err != nil {
-		t.Fatalf("WriteWorkspaceSiteCustomization(empty) error = %v", err)
-	}
-	config, err := gitmsg.ReadExtConfig(workdir, "core")
-	if err != nil {
-		t.Fatalf("ReadExtConfig() error = %v", err)
-	}
-	if _, present := config[coreConfigSiteKey]; present {
-		t.Error("empty customization left the site sub-object in place")
-	}
-}
-
 // TestWriteSiteCustomization_refusesAnUnreadableConfig checks that a write over a core config that cannot be read gives the error and writes nothing, and that the read gives the error.
 func TestWriteSiteCustomization_refusesAnUnreadableConfig(t *testing.T) {
 	workdir, err := testutil.NewRepoTemplate()
@@ -133,14 +112,14 @@ func TestWriteSiteCustomization_refusesAnUnreadableConfig(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
 	ws := gitmsg.ReadWorkspace(workdir)
-	if err := WriteWorkspaceSiteCustomization(ws, SiteCustomization{Title: "Kept"}); err != nil {
-		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
+	if _, err := SetWorkspaceSiteValue(ws, "title", "Kept"); err != nil {
+		t.Fatalf("SetWorkspaceSiteValue() error = %v", err)
 	}
 	testutil.DamageExtConfig(t, workdir, "core")
 	gitmsg.InvalidateExtConfig(workdir, "core")
 	before := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/core/config"))
-	if err := WriteWorkspaceSiteCustomization(ws, SiteCustomization{Title: "Other"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/core/config") {
-		t.Errorf("WriteWorkspaceSiteCustomization() over an unreadable config error = %v, want the error of the read", err)
+	if _, err := SetWorkspaceSiteValue(ws, "title", "Other"); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/core/config") {
+		t.Errorf("SetWorkspaceSiteValue() over an unreadable config error = %v, want the error of the read", err)
 	}
 	if _, err := ReadWorkspaceSiteCustomization(ws); err == nil {
 		t.Error("ReadWorkspaceSiteCustomization() over an unreadable config gave no error")
@@ -157,7 +136,7 @@ func TestRebuild_unreadableConfigNamesTheCause(t *testing.T) {
 		t.Fatalf("NewRepoTemplate() error = %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
-	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{Publish: "true"}); err != nil {
+	if _, err := SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "publish", "true"); err != nil {
 		t.Fatal(err)
 	}
 	testutil.DamageExtConfig(t, workdir, "core")

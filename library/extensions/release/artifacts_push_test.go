@@ -67,8 +67,8 @@ func TestEffectiveSiteURL(t *testing.T) {
 	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "" {
 		t.Fatalf("unconfigured site url = %q, want empty", url)
 	}
-	if err := site.WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), site.SiteCustomization{URL: "https://example.org"}); err != nil {
-		t.Fatalf("WriteWorkspaceSiteCustomization: %v", err)
+	if _, err := site.SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "url", "https://example.org"); err != nil {
+		t.Fatalf("SetWorkspaceSiteValue: %v", err)
 	}
 	if url := effectiveSiteURL(gitmsg.ReadWorkspace(workdir), "origin"); url != "https://example.org/" {
 		t.Fatalf("workspace site url = %q, want normalized https://example.org/", url)
