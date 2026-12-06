@@ -129,6 +129,19 @@ gitsocial config credentials set <host>          # see S3.md
 
 `list` and each `<extension> config list` print the keys in sorted order, also with `--json`. `set` refuses a key that holds an object or a list, such as `site`: set the site keys with `config site set`. `site` and the `boards` key of `pm config set` hold an object or a list by their definition, so a text value is refused also when no value is stored; the board config has no command yet.
 
+A config ref is a chain of commits. When the ref file holds no commit hash, git cannot read the tip, or the tip holds no JSON object, each command that writes the config refuses with an error and writes nothing, and each command that only reads it uses the defaults and prints a warn line.
+
+To repair a tip that holds no JSON object, write the last good config as a new commit on top of the tip, then push. A fetch keeps a local config that is ahead of the remote, so the repair stays in this clone and reaches each other clone. A move of the ref back to its parent does not stay: when the remote has the damaged tip, the next fetch takes that tip again.
+
+```bash
+ref=refs/gitmsg/<ext>/config
+good=$(git log -1 --format=%B "$ref^")    # the last good config; read an older commit when the parent is also damaged
+git update-ref "$ref" "$(git commit-tree "$(git hash-object -t tree /dev/null)" -p "$ref" -m "$good")"
+gitsocial push
+```
+
+When the ref file holds no commit hash, git cannot move or delete the ref: remove the file (`rm "$(git rev-parse --git-path refs/gitmsg/<ext>/config)"`), then `gitsocial fetch` gets the config of the remote again. The same repairs apply to the settings in the personal repository, with `git -C ~/.config/gitsocial/personal` and `gitsocial personal sync`.
+
 ### gitsocial settings
 
 User settings, stored in the personal bare repository and synced between machines with `gitsocial personal sync`. Keys are in [SETTINGS.md](SETTINGS.md).

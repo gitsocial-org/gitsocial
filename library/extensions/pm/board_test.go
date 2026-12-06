@@ -2,10 +2,13 @@
 package pm
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 func TestDefaultPMConfig(t *testing.T) {
@@ -111,5 +114,29 @@ func TestSetBoardConfig_keepsOtherKeys(t *testing.T) {
 	config, _ := gitmsg.ReadExtConfig(workdir, "pm")
 	if config["branch"] != "gitmsg/pm" || config["team-key"] != "kept" || config["framework"] != "kanban" || config["boards"] == nil {
 		t.Errorf("pm config after SetBoardConfig = %v, want branch, team-key, framework and the board", config)
+	}
+}
+
+// TestSavePMConfig_refusesAnUnreadableConfig: a save and a board write over a pm config that cannot be read give the error and write nothing, and the reader gives the default.
+func TestSavePMConfig_refusesAnUnreadableConfig(t *testing.T) {
+	workdir := cloneFixture(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	if err := gitmsg.WriteExtConfig(workdir, "pm", map[string]interface{}{"framework": "kanban", "team-key": "kept"}); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DamageExtConfig(t, workdir, "pm")
+	gitmsg.InvalidateExtConfig(workdir, "pm")
+	before := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/pm/config"))
+	if err := SavePMConfig(ws, PMConfig{Framework: "scrum"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/pm/config") {
+		t.Errorf("SavePMConfig() error = %v, want the error of the read", err)
+	}
+	if err := SetBoardConfig(ws, resolve.Board{ID: "team", Name: "Team"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/pm/config") {
+		t.Errorf("SetBoardConfig() error = %v, want the error of the read", err)
+	}
+	if after := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/pm/config")); after != before {
+		t.Errorf("the pm config ref moved from %s to %s", before, after)
+	}
+	if got := GetPMConfig(ws); got.Framework != DefaultPMConfig().Framework {
+		t.Errorf("GetPMConfig() = %+v, want the default", got)
 	}
 }

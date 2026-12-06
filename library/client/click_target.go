@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -42,6 +43,7 @@ func clickBase(ws gitmsg.Workspace, cacheDir string) string {
 	}
 	custom, err := site.ReadWorkspaceSiteCustomization(ws)
 	if err != nil {
+		log.Warn("read site config", "error", err)
 		return ""
 	}
 	return custom.URL

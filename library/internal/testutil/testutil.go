@@ -186,6 +186,21 @@ func CheckVersionTimes(t *testing.T, label string, times []int64) {
 	}
 }
 
+// DamageExtConfig puts a commit whose message is no JSON object on the config ref of an extension and returns the tip before it, "" when there was none.
+func DamageExtConfig(t *testing.T, dir, ext string) string {
+	t.Helper()
+	ref := "refs/gitmsg/" + ext + "/config"
+	parent, _ := git.ReadRef(dir, ref)
+	hash, err := git.CreateCommitTree(dir, "no JSON object", parent)
+	if err != nil {
+		t.Fatalf("create the damaged config commit: %v", err)
+	}
+	if err := git.WriteRef(dir, ref, hash); err != nil {
+		t.Fatalf("write the damaged config ref: %v", err)
+	}
+	return parent
+}
+
 // Must returns the value of a call that a test expects to succeed, and panics on its error.
 func Must[T any](value T, err error) T {
 	if err != nil {

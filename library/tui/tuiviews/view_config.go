@@ -108,7 +108,7 @@ var keysHiddenByDedicatedViews = map[string]map[string]bool{
 
 // editableConfigKeys returns the config keys of an extension that the view edits as text: no key of a dedicated view and no object or list.
 func editableConfigKeys(workdir, ext string) []gitmsg.ConfigKeyValue {
-	config, _ := gitmsg.ReadExtConfig(workdir, ext)
+	config, _ := gitmsg.ReadExtConfig(workdir, ext) // ListExtConfig logs the error of the read
 	hidden := keysHiddenByDedicatedViews[ext]
 	var keys []gitmsg.ConfigKeyValue
 	for _, kv := range gitmsg.ListExtConfig(workdir, ext) {

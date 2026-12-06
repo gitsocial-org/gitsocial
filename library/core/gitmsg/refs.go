@@ -231,9 +231,15 @@ func ReadStateRef(workdir, ref string) (string, bool) {
 
 // ReadStateTips reads each state ref under a prefix with the message of its tip, in the order of the ref names, in one for-each-ref; a tip that cannot be read fails the read.
 func ReadStateTips(workdir, prefix string) ([]resolve.StateTip, error) {
+	tips, _, err := readStateTips(workdir, prefix)
+	return tips, err
+}
+
+// readStateTips is ReadStateTips with the stderr of git, which names a ref file that holds no hash while git exits 0.
+func readStateTips(workdir, prefix string) ([]resolve.StateTip, string, error) {
 	out, err := git.ExecGit(workdir, []string{"for-each-ref", "--format=%(refname)%00%(contents)%00", prefix})
 	if err != nil {
-		return nil, fmt.Errorf("read state refs %s: %w", prefix, err)
+		return nil, "", fmt.Errorf("read state refs %s: %w", prefix, err)
 	}
 	// A message has no NUL, so the fields alternate: a ref name after the newline of the record before it, then its message.
 	fields := strings.Split(out.Stdout, "\x00")
@@ -241,7 +247,7 @@ func ReadStateTips(workdir, prefix string) ([]resolve.StateTip, error) {
 	for i := 0; i+1 < len(fields); i += 2 {
 		tips = append(tips, resolve.StateTip{Ref: strings.TrimPrefix(fields[i], "\n"), Message: fields[i+1]})
 	}
-	return tips, nil
+	return tips, out.Stderr, nil
 }
 
 // AddStateRef writes message to a state ref that is not live, on top of its tombstone, and reports whether it wrote.

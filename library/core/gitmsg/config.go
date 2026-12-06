@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -21,12 +22,14 @@ var (
 	extConfigGens = map[string]uint64{} // workdir → the count of clears; a read that started before a clear stores nothing
 )
 
+var extConfigWarned sync.Map // "workdir\x00ext" of a config that cannot be read whose warn line the process logged
+
 // extConfigRef returns the git ref path for an extension's config.
 func extConfigRef(ext string) string {
 	return fmt.Sprintf("refs/gitmsg/%s/config", ext)
 }
 
-// ReadExtConfig reads an extension's configuration from git ref.
+// ReadExtConfig reads an extension's configuration from git ref: a missing ref is no config, and a ref that git cannot read or whose tip is no JSON object is an error, which the memo does not keep.
 func ReadExtConfig(workdir, ext string) (map[string]interface{}, error) {
 	key := extConfigKey(workdir, ext)
 	if v, ok := extConfigCache.Load(key); ok {
@@ -36,7 +39,10 @@ func ReadExtConfig(workdir, ext string) (map[string]interface{}, error) {
 		return v.(map[string]interface{}), nil
 	}
 	gen := extConfigGen(workdir)
-	config := readExtConfigUncached(workdir, ext)
+	config, err := readExtConfigUncached(workdir, ext)
+	if err != nil {
+		return nil, err
+	}
 	extConfigMu.Lock()
 	if extConfigGens[workdir] == gen {
 		extConfigCache.Store(key, config)
@@ -45,19 +51,51 @@ func ReadExtConfig(workdir, ext string) (map[string]interface{}, error) {
 	return config, nil
 }
 
-// readExtConfigUncached reads an extension's config ref, skipping the cache.
-func readExtConfigUncached(workdir, ext string) map[string]interface{} {
-	// One git process: a missing ref fails the log as a missing hash did the rev-parse.
-	result, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%B", extConfigRef(ext), "--"})
+// readExtConfigUncached reads an extension's config ref, skipping the cache, in one for-each-ref that gives nothing for a missing ref, fails for a tip that git cannot read and writes to stderr for a ref file that holds no hash.
+func readExtConfigUncached(workdir, ext string) (map[string]interface{}, error) {
+	ref := extConfigRef(ext)
+	tips, stderr, err := readStateTips(workdir, ref)
 	if err != nil {
-		slog.Debug("read ext config message", "error", err, "ext", ext)
-		return nil
+		return nil, fmt.Errorf("read %s: %w: %s", ref, err, configRepair)
 	}
-	msg := result.Stdout
-	var config map[string]interface{}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(msg)), &config); err != nil {
-		slog.Warn("ext config JSON parse", "error", err, "ext", ext)
-		return nil
+	for _, tip := range tips {
+		if tip.Ref != ref {
+			continue
+		}
+		var config map[string]interface{}
+		if err := json.Unmarshal([]byte(strings.TrimSpace(tip.Message)), &config); err != nil || config == nil {
+			return nil, fmt.Errorf("%s holds no JSON object: %s", ref, configRepair)
+		}
+		return config, nil
+	}
+	if stderr != "" && refFileExists(workdir, ref) {
+		return nil, fmt.Errorf("read %s: the ref file holds no commit hash: %s", ref, configRepair)
+	}
+	return nil, nil
+}
+
+// refFileExists reports whether a loose ref file is at the path of ref; one git process, which a read runs only when for-each-ref wrote to stderr and gave no row.
+func refFileExists(workdir, ref string) bool {
+	out, err := git.ExecGit(workdir, []string{"rev-parse", "--path-format=absolute", "--git-path", ref})
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(strings.TrimSpace(out.Stdout))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// configRepair names the place of the repair of a config that cannot be read.
+const configRepair = "see the repair of a config in the config section of documentation/CLI.md"
+
+// ReadExtConfigOrNone reads an extension's config for a reader: a config that cannot be read gives no config, and the first such read in the process logs one warn line.
+func ReadExtConfigOrNone(workdir, ext string) map[string]interface{} {
+	config, err := ReadExtConfig(workdir, ext)
+	if err == nil {
+		extConfigWarned.Delete(extConfigKey(workdir, ext))
+		return config
+	}
+	if _, warned := extConfigWarned.LoadOrStore(extConfigKey(workdir, ext), true); !warned {
+		slog.Warn("read ext config", "ext", ext, "error", err)
 	}
 	return config
 }
@@ -134,7 +172,7 @@ func WriteExtConfig(workdir, ext string, config map[string]interface{}) error {
 
 // GetExtConfigValue retrieves a single config value for an extension.
 func GetExtConfigValue(workdir, ext, key string) (string, bool) {
-	config, _ := ReadExtConfig(workdir, ext)
+	config := ReadExtConfigOrNone(workdir, ext)
 	if config == nil {
 		return "", false
 	}
@@ -158,7 +196,10 @@ func GetExtConfigValue(workdir, ext, key string) (string, bool) {
 
 // SetExtConfigValue sets a single config value for an extension; true and false are stored as JSON booleans, and a key that holds an object or a list, stored or by its definition, is refused.
 func SetExtConfigValue(workdir, ext, key, value string) error {
-	config, _ := ReadExtConfig(workdir, ext)
+	config, err := ReadExtConfig(workdir, ext)
+	if err != nil {
+		return err
+	}
 	if config == nil {
 		config = make(map[string]interface{})
 	}
@@ -185,7 +226,10 @@ func SetExtConfigValue(workdir, ext, key, value string) error {
 
 // DeleteExtConfigKey removes a config key from an extension.
 func DeleteExtConfigKey(workdir, ext, key string) error {
-	config, _ := ReadExtConfig(workdir, ext)
+	config, err := ReadExtConfig(workdir, ext)
+	if err != nil {
+		return err
+	}
 	if config == nil {
 		return nil
 	}
@@ -211,7 +255,7 @@ type ConfigKeyValue struct {
 
 // ListExtConfig returns all config key-value pairs for an extension, sorted by key.
 func ListExtConfig(workdir, ext string) []ConfigKeyValue {
-	config, _ := ReadExtConfig(workdir, ext)
+	config := ReadExtConfigOrNone(workdir, ext)
 	if config == nil {
 		return nil
 	}

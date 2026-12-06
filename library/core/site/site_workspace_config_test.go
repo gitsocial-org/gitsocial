@@ -2,14 +2,22 @@
 package site
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -114,5 +122,65 @@ func TestWorkspaceSiteCustomizationDropsEmpty(t *testing.T) {
 	}
 	if _, present := config[coreConfigSiteKey]; present {
 		t.Error("empty customization left the site sub-object in place")
+	}
+}
+
+// TestWriteSiteCustomization_refusesAnUnreadableConfig checks that a write over a core config that cannot be read gives the error and writes nothing, and that the read gives the error.
+func TestWriteSiteCustomization_refusesAnUnreadableConfig(t *testing.T) {
+	workdir, err := testutil.NewRepoTemplate()
+	if err != nil {
+		t.Fatalf("NewRepoTemplate() error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
+	ws := gitmsg.ReadWorkspace(workdir)
+	if err := WriteWorkspaceSiteCustomization(ws, SiteCustomization{Title: "Kept"}); err != nil {
+		t.Fatalf("WriteWorkspaceSiteCustomization() error = %v", err)
+	}
+	testutil.DamageExtConfig(t, workdir, "core")
+	gitmsg.InvalidateExtConfig(workdir, "core")
+	before := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/core/config"))
+	if err := WriteWorkspaceSiteCustomization(ws, SiteCustomization{Title: "Other"}); err == nil || !strings.Contains(err.Error(), "refs/gitmsg/core/config") {
+		t.Errorf("WriteWorkspaceSiteCustomization() over an unreadable config error = %v, want the error of the read", err)
+	}
+	if _, err := ReadWorkspaceSiteCustomization(ws); err == nil {
+		t.Error("ReadWorkspaceSiteCustomization() over an unreadable config gave no error")
+	}
+	if after := testutil.Must(git.ReadRef(workdir, "refs/gitmsg/core/config")); after != before {
+		t.Errorf("the core config ref moved from %s to %s", before, after)
+	}
+}
+
+// TestRebuild_unreadableConfigNamesTheCause checks that a site step over a core config that cannot be read publishes nothing, prints the cause and no command that then refuses, and logs one warn line.
+func TestRebuild_unreadableConfigNamesTheCause(t *testing.T) {
+	workdir, err := testutil.NewRepoTemplate()
+	if err != nil {
+		t.Fatalf("NewRepoTemplate() error = %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(workdir) })
+	if err := WriteWorkspaceSiteCustomization(gitmsg.ReadWorkspace(workdir), SiteCustomization{Publish: "true"}); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DamageExtConfig(t, workdir, "core")
+	gitmsg.InvalidateExtConfig(workdir, "core")
+	bucket := membucket.New()
+	bucket.Seed(siteVersionKey, []byte("1"))
+	srv := httptest.NewServer(bucket)
+	t.Cleanup(srv.Close)
+	t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+	t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+	var lines []string
+	progress := func(phase string, _, _ int) { lines = append(lines, phase) }
+	var logged bytes.Buffer
+	previous := slog.Default()
+	log.Init(log.Config{Level: log.ParseLevel("warn"), Output: &logged})
+	published, _, _, err := Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: filepath.Join(workdir, ".git")}, t.TempDir(), objstore.SiteOverride{}, progress, nil)
+	log.Init(log.Config{Level: log.ParseLevel("info")})
+	slog.SetDefault(previous)
+	text := strings.Join(lines, "\n")
+	if err != nil || published || !strings.Contains(text, "refs/gitmsg/core/config") || strings.Contains(text, "config site set") {
+		t.Errorf("Rebuild() = %v, %v with the lines %q, want no site, the cause and no command", published, err, text)
+	}
+	if n := strings.Count(logged.String(), "level=WARN"); n != 1 || !strings.Contains(logged.String(), "refs/gitmsg/core/config") {
+		t.Errorf("Rebuild() logged %q, want one warn line with the cause", logged.String())
 	}
 }

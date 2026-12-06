@@ -496,8 +496,8 @@ func SaveReleaseConfig(ws gitmsg.Workspace, config ReleaseConfig) error {
 
 // GetReleaseConfig reads the release extension configuration.
 func GetReleaseConfig(ws gitmsg.Workspace) ReleaseConfig {
-	configMap, err := gitmsg.ReadExtConfig(ws.Dir, "release")
-	if err != nil || configMap == nil {
+	configMap := gitmsg.ReadExtConfigOrNone(ws.Dir, "release")
+	if configMap == nil {
 		return ReleaseConfig{}
 	}
 	var config ReleaseConfig

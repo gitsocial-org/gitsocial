@@ -21,8 +21,8 @@ func DefaultConfig() Config {
 
 // GetConfig reads the project-tier memo extension configuration.
 func GetConfig(ws gitmsg.Workspace) Config {
-	configMap, err := gitmsg.ReadExtConfig(ws.Dir, "memo")
-	if err != nil || configMap == nil {
+	configMap := gitmsg.ReadExtConfigOrNone(ws.Dir, "memo")
+	if configMap == nil {
 		return DefaultConfig()
 	}
 	cfg := DefaultConfig()

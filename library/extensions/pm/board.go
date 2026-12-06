@@ -38,8 +38,8 @@ func DefaultPMConfig() PMConfig {
 
 // GetPMConfig reads the full PM configuration from refs/gitmsg/pm/config.
 func GetPMConfig(ws gitmsg.Workspace) PMConfig {
-	raw, err := gitmsg.ReadExtConfig(ws.Dir, "pm")
-	if err != nil || raw == nil {
+	raw := gitmsg.ReadExtConfigOrNone(ws.Dir, "pm")
+	if raw == nil {
 		return DefaultPMConfig()
 	}
 	data, err := json.Marshal(raw)

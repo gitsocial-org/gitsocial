@@ -201,7 +201,10 @@ Validation is in documentation/STATIC-SITE.md.`,
 // under the core config's `site` sub-object. WriteExtConfig skips the commit
 // when the stored content is unchanged, so repeated sets are no-ops.
 func writeSiteConfigValue(workdir, key, resolved string) error {
-	full, _ := gitmsg.ReadExtConfig(workdir, coreExt)
+	full, err := gitmsg.ReadExtConfig(workdir, coreExt)
+	if err != nil {
+		return err
+	}
 	if full == nil {
 		full = map[string]interface{}{}
 	}
@@ -216,8 +219,7 @@ func writeSiteConfigValue(workdir, key, resolved string) error {
 
 // readSiteConfigMap returns the core config's `site` sub-object (never nil).
 func readSiteConfigMap(workdir string) map[string]interface{} {
-	cfg, _ := gitmsg.ReadExtConfig(workdir, coreExt)
-	if cfg != nil {
+	if cfg := gitmsg.ReadExtConfigOrNone(workdir, coreExt); cfg != nil {
 		if site, ok := cfg["site"].(map[string]interface{}); ok {
 			return site
 		}

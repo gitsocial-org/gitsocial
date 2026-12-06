@@ -14,6 +14,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -92,7 +93,10 @@ func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote 
 // per-remote override (remote.<name>.gitsocial-site-url) when valid, else the
 // workspace site config's url — the same precedence the site push applies.
 func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
-	cfg, _ := site.ReadWorkspaceSiteCustomization(ws)
+	cfg, err := site.ReadWorkspaceSiteCustomization(ws)
+	if err != nil {
+		log.Warn("read site config", "error", err)
+	}
 	siteURL := cfg.URL
 	if out, err := git.ExecGit(ws.Dir, []string{"config", "--get", "remote." + remote + "." + objstore.SiteOverrideURLKey}); err == nil {
 		if norm, ok := site.NormalizeSiteURL(strings.TrimSpace(out.Stdout)); ok {

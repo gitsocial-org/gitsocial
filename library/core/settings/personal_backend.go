@@ -79,8 +79,8 @@ func (b *personalConfigBackend) Get(key string) (string, bool) {
 	if err != nil || !git.BareRepoExists(path) {
 		return "", false
 	}
-	config, err := gitmsg.ReadExtConfig(path, PersonalConfigExt)
-	if err != nil || config == nil {
+	config := gitmsg.ReadExtConfigOrNone(path, PersonalConfigExt)
+	if config == nil {
 		return "", false
 	}
 	v, ok := config[key]
@@ -271,8 +271,8 @@ func personalObject(key string) map[protocol.RepoID]string {
 	if err != nil || !git.BareRepoExists(path) {
 		return nil
 	}
-	config, err := gitmsg.ReadExtConfig(path, PersonalConfigExt)
-	if err != nil || config == nil {
+	config := gitmsg.ReadExtConfigOrNone(path, PersonalConfigExt)
+	if config == nil {
 		return nil
 	}
 	raw, ok := config[key].(map[string]interface{})

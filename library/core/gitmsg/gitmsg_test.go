@@ -198,7 +198,8 @@ func TestReadExtConfig_secondReadHitsTheMemo(t *testing.T) {
 	}
 }
 
-func TestReadExtConfig_noRef(t *testing.T) {
+// TestReadExtConfig_missingRefIsNoConfig: a missing config ref gives no config and no error.
+func TestReadExtConfig_missingRefIsNoConfig(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
@@ -1346,7 +1347,7 @@ func TestGetHistory_orderAndFixedFields(t *testing.T) {
 	}
 }
 
-// TestReadExtConfig_missingRefLogsNoWarning: a git error of the read is no config and logs no warning, and a parse error of a config is one.
+// TestReadExtConfig_missingRefLogsNoWarning: a missing config ref is no config and logs no warning.
 func TestReadExtConfig_missingRefLogsNoWarning(t *testing.T) {
 	var logged bytes.Buffer
 	previous := slog.Default()

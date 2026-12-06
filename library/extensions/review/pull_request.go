@@ -912,8 +912,8 @@ func SaveReviewConfig(ws gitmsg.Workspace, config ReviewConfig) error {
 
 // GetReviewConfig reads the review extension configuration.
 func GetReviewConfig(ws gitmsg.Workspace) ReviewConfig {
-	configMap, err := gitmsg.ReadExtConfig(ws.Dir, "review")
-	if err != nil || configMap == nil {
+	configMap := gitmsg.ReadExtConfigOrNone(ws.Dir, "review")
+	if configMap == nil {
 		return ReviewConfig{}
 	}
 	var config ReviewConfig
