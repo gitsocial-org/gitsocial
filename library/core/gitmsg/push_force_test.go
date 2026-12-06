@@ -34,7 +34,7 @@ func rewriteExtBranch(t *testing.T, work string) string {
 func TestPush_forceWritesNoMerge(t *testing.T) {
 	work, remote := setupWorkWithRemote(t)
 	rewritten := rewriteExtBranch(t, work)
-	if _, err := PushWithProgress(work, false, nil, "origin", false, true, nil); err != nil {
+	if _, err := PushWithProgress(work, false, nil, "origin", false, true, false, nil); err != nil {
 		t.Fatalf("forced push: %v", err)
 	}
 	if tip := remoteRef(t, remote, "refs/heads/gitmsg/social"); tip != rewritten {
@@ -59,7 +59,7 @@ func TestPush_nonFastForwardStillRefused(t *testing.T) {
 	if tip := remoteRef(t, remote, "refs/heads/main"); tip != pushed {
 		t.Errorf("remote main = %q after a refused push, want %s", tip, pushed)
 	}
-	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, true, nil); err != nil {
+	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, true, false, nil); err != nil {
 		t.Fatalf("forced push: %v", err)
 	}
 	if tip := remoteRef(t, remote, "refs/heads/main"); tip != localRef(t, work, "refs/heads/main") {

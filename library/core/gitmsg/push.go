@@ -20,9 +20,14 @@ import (
 // history); 15 minutes matches the clone path's allowance.
 const pushTimeout = 15 * time.Minute
 
+// transfer holds what one push of a gitsocial push tells the helper: more defers its bucket maintenance, and noSite stops its site hook.
+type transfer struct {
+	more, noSite bool
+}
+
 // execGitTransfer runs a network-transfer git command (push/fetch) under
 // pushTimeout instead of the default short timeout.
-func execGitTransfer(workdir string, args []string, more bool) (*git.ExecResult, error) {
+func execGitTransfer(workdir string, args []string, t transfer) (*git.ExecResult, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), pushTimeout)
 	defer cancel()
 	// The s3 remote helper reports its own progress on stderr (object upload, ref
@@ -34,8 +39,12 @@ func execGitTransfer(workdir string, args []string, more bool) (*git.ExecResult,
 	// hundreds of "[new reference]" lines over the top of it.
 	var extra []string
 	// more means a later transfer surely sends a ref, so defer the helper's bucket maintenance.
-	if more {
+	if t.more {
 		extra = append(extra, git.DeferMaintenanceEnv+"=1")
+	}
+	// A command line value wins over a GIT_CONFIG_COUNT pair, so --no-site holds under serve too.
+	if t.noSite {
+		args = append([]string{"-c", "gitsocial.pushSite=false"}, args...)
 	}
 	return git.ExecGitTransferContext(ctx, workdir, args, os.Stderr, extra...)
 }
@@ -170,7 +179,7 @@ func extraAllBranches(workdir string, codeBranches map[string]int) []string {
 // — plain push, no auto-merge — so the gitmsg/review push only publishes PRs
 // whose head is reachable on the remote.
 func Push(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches bool) (*PushResult, error) {
-	return PushWithProgress(workdir, dryRun, codeBranches, remote, allBranches, false, nil)
+	return PushWithProgress(workdir, dryRun, codeBranches, remote, allBranches, false, false, nil)
 }
 
 // PushBranchProgress reports which branch is being pushed and its position in
@@ -187,8 +196,8 @@ type PushBranchProgress func(branch string, done, total int)
 // unconditionally even when the preview is empty (tags are uncountable offline),
 // so a tags-only change is still published. force makes each transfer a forced
 // push and skips the merge of a diverged extension branch, for a remote that
-// is a copy of the workspace.
-func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force bool, onBranch PushBranchProgress) (*PushResult, error) {
+// is a copy of the workspace. noSite stops the site hook of the helper.
+func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force, noSite bool, onBranch PushBranchProgress) (*PushResult, error) {
 	if remote == "" {
 		remote = git.PushRemote(workdir)
 	}
@@ -215,6 +224,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		lastSure = total
 	}
 	done := 0
+	next := func() transfer { return transfer{more: done < lastSure, noSite: noSite} }
 	step := func(branch string) {
 		done++
 		if onBranch != nil {
@@ -226,7 +236,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.CodeCommits += bp.Commits
 		step(bp.Branch)
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, bp.Branch, force), done < lastSure); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, bp.Branch, force), next()); err != nil {
 				return nil, wrapCodePushError(remote, bp.Branch, err)
 			}
 		}
@@ -239,14 +249,14 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.AllBranches++
 		step(branch)
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, branch, force), done < lastSure); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, branch, force), next()); err != nil {
 				return nil, wrapCodePushError(remote, branch, err)
 			}
 		}
 	}
 
 	step("tags")
-	tags, err := pushTags(workdir, remote, dryRun, force, done < lastSure)
+	tags, err := pushTags(workdir, remote, dryRun, force, next())
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +266,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		result.Commits += bp.Commits
 		step(bp.Branch)
 		if !dryRun {
-			if err := pushExtBranch(workdir, remote, bp.Branch, force, done < lastSure); err != nil {
+			if err := pushExtBranch(workdir, remote, bp.Branch, force, next()); err != nil {
 				return nil, fmt.Errorf("push %s: %w", bp.Branch, err)
 			}
 		}
@@ -265,7 +275,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	if preview.Refs > 0 {
 		step("refs/gitmsg/*")
 		if !dryRun {
-			if _, err := execGitTransfer(workdir, pushArgs(remote, "refs/gitmsg/*:refs/gitmsg/*", force), done < lastSure); err != nil {
+			if _, err := execGitTransfer(workdir, pushArgs(remote, "refs/gitmsg/*:refs/gitmsg/*", force), next()); err != nil {
 				return nil, wrapStateRefPushError(remote, err)
 			}
 			// The just-pushed state refs now match the remote; mirror them into the
@@ -293,11 +303,11 @@ func pushArgs(remote, refspec string, force bool) []string {
 }
 
 // pushExtBranch pushes an extension branch: forced it replaces the remote branch and writes nothing to the workspace, otherwise a diverged branch merges first.
-func pushExtBranch(workdir, remote, branch string, force, more bool) error {
+func pushExtBranch(workdir, remote, branch string, force bool, t transfer) error {
 	if !force {
-		return pushBranchWithMergeTo(workdir, remote, branch, more)
+		return pushBranchWithMergeTo(workdir, remote, branch, t)
 	}
-	_, err := execGitTransfer(workdir, pushArgs(remote, branch, true), more)
+	_, err := execGitTransfer(workdir, pushArgs(remote, branch, true), t)
 	return err
 }
 
@@ -328,7 +338,7 @@ func RemoteIsEmpty(workdir, remote string) bool {
 // A workspace without the remote configured is a no-op, like code branches; the
 // lookup reads the config, since git remote get-url does not see a remote that
 // the environment alone defines, as the serve's remote is.
-func pushTags(workdir, remote string, dryRun, force, more bool) (int, error) {
+func pushTags(workdir, remote string, dryRun, force bool, t transfer) (int, error) {
 	if _, err := git.ExecGit(workdir, []string{"config", "--get", "remote." + remote + ".url"}); err != nil {
 		return 0, nil
 	}
@@ -344,7 +354,7 @@ func pushTags(workdir, remote string, dryRun, force, more bool) (int, error) {
 	if force {
 		args = append(args, "--force")
 	}
-	out, err := execGitTransfer(workdir, args, more)
+	out, err := execGitTransfer(workdir, args, t)
 	if err != nil {
 		return 0, fmt.Errorf("push tags: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
@@ -98,5 +99,102 @@ func TestSitePass_configOfTheBucket(t *testing.T) {
 				t.Errorf("the fork area manifest exists = %v, want %v by the config of the bucket\n%s", ok, c.forks, out)
 			}
 		})
+	}
+}
+
+// siteSnapshot returns the content of each site key of the bucket.
+func siteSnapshot(f *s3Fixture) map[string]string {
+	snapshot := map[string]string{}
+	for _, k := range siteKeys(f) {
+		data, _ := f.object(k)
+		snapshot[k] = string(data)
+	}
+	return snapshot
+}
+
+// changedKeys returns the keys whose content differs between two snapshots.
+func changedKeys(before, after map[string]string) []string {
+	var keys []string
+	for k, v := range after {
+		if before[k] != v {
+			keys = append(keys, k)
+		}
+	}
+	for k := range before {
+		if _, ok := after[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// publishedBucket gives a workspace whose bucket has a site with publish and one post, and the snapshot of its site keys after a second post that is not pushed.
+func publishedBucket(t *testing.T) (string, *s3Fixture, []string, map[string]string) {
+	t.Helper()
+	dir, cacheDir, fixture, env := newPushBucket(t)
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+	mustRunCLI(t, dir, cacheDir, "social", "post", "the first post")
+	pushToBucket(t, dir, env, "bucket")
+	before := siteSnapshot(fixture)
+	mustRunCLI(t, dir, cacheDir, "social", "post", "the second post")
+	return dir, fixture, env, before
+}
+
+// TestSitePass_commandLineStopsTheHook: a git push with -c gitsocial.pushSite=false sends the refs and runs no site hook, also when the GIT_CONFIG_COUNT pair of serve sets it to true.
+func TestSitePass_commandLineStopsTheHook(t *testing.T) {
+	dir, fixture, env, before := publishedBucket(t)
+	refsBefore, _ := fixture.object("repo/info/refs")
+	serveEnv := git.AppendConfigEnv(append([]string(nil), env...), [2]string{"gitsocial.pushSite", "true"})
+	gitIn(t, dir, serveEnv, "-c", "gitsocial.pushSite=false", "push", "-q", "bucket", "gitmsg/social")
+	if changed := changedKeys(before, siteSnapshot(fixture)); len(changed) != 0 {
+		t.Errorf("a push with gitsocial.pushSite=false on the command line changed the site keys %v", changed)
+	}
+	local := strings.TrimSpace(gitIn(t, dir, env, "rev-parse", "refs/heads/gitmsg/social"))
+	if got := bucketRef(t, dir, env, "refs/heads/gitmsg/social"); got != local {
+		t.Errorf("the bucket ref = %s, want %s", got, local)
+	}
+	if refsAfter, _ := fixture.object("repo/info/refs"); string(refsAfter) == string(refsBefore) || !strings.Contains(string(refsAfter), local) {
+		t.Error("info/refs did not follow the push")
+	}
+}
+
+// TestSitePass_noSiteThenPush: push --no-site sends the refs and changes no site key, and the next push with no flag publishes the items that the site does not have.
+func TestSitePass_noSiteThenPush(t *testing.T) {
+	dir, fixture, env, before := publishedBucket(t)
+	refsBefore, _ := fixture.object("repo/info/refs")
+	pushToBucket(t, dir, env, "--no-site", "bucket")
+	if changed := changedKeys(before, siteSnapshot(fixture)); len(changed) != 0 {
+		t.Errorf("push --no-site changed the site keys %v", changed)
+	}
+	local := strings.TrimSpace(gitIn(t, dir, env, "rev-parse", "refs/heads/gitmsg/social"))
+	if got := bucketRef(t, dir, env, "refs/heads/gitmsg/social"); got != local {
+		t.Errorf("the bucket ref after push --no-site = %s, want %s", got, local)
+	}
+	if refsAfter, _ := fixture.object("repo/info/refs"); string(refsAfter) == string(refsBefore) {
+		t.Error("info/refs did not follow push --no-site")
+	}
+	out := pushToBucket(t, dir, env, "bucket")
+	published := false
+	for _, k := range changedKeys(before, siteSnapshot(fixture)) {
+		published = published || strings.HasPrefix(k, "repo/.gitsocial/site/items/social/")
+	}
+	if !published {
+		t.Errorf("the push after push --no-site did not publish the new post\n%s", out)
+	}
+}
+
+// TestSitePass_siteOnlyWinsOverPushSite: push --site-only publishes also when the git config has gitsocial.pushSite=false, which stops only the site of a push that sends refs.
+func TestSitePass_siteOnlyWinsOverPushSite(t *testing.T) {
+	dir, fixture, env, before := publishedBucket(t)
+	gitIn(t, dir, env, "config", "gitsocial.pushSite", "false")
+	pushToBucket(t, dir, env, "bucket")
+	if changed := changedKeys(before, siteSnapshot(fixture)); len(changed) != 0 {
+		t.Errorf("a push with gitsocial.pushSite=false changed the site keys %v", changed)
+	}
+	if out := pushToBucket(t, dir, env, "--site-only", "bucket"); !strings.Contains(out, "Site: published") {
+		t.Errorf("push --site-only with gitsocial.pushSite=false did not publish\n%s", out)
+	}
+	if len(changedKeys(before, siteSnapshot(fixture))) == 0 {
+		t.Error("push --site-only with gitsocial.pushSite=false changed no site key")
 	}
 }

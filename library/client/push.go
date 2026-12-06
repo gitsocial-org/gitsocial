@@ -145,7 +145,7 @@ func push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.Push
 	// against the tracking refs the last push wrote.
 	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
 
-	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, onBranch)
+	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, opts.NoSite, onBranch)
 	if err != nil {
 		return nil, err
 	}

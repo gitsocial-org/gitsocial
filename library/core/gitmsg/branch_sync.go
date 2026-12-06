@@ -37,7 +37,7 @@ func FetchAndMergeBranch(repoPath, branch string) error {
 func FetchAndMergeBranchTo(repoPath, remote, branch string) error {
 	// A fetch never triggers the helper's end-of-push maintenance, so it carries
 	// no deferral either way.
-	if _, err := execGitTransfer(repoPath, []string{"fetch", remote, branch}, false); err != nil {
+	if _, err := execGitTransfer(repoPath, []string{"fetch", remote, branch}, transfer{}); err != nil {
 		return err
 	}
 	remoteTip := fullHash(repoPath, "FETCH_HEAD")
@@ -75,17 +75,17 @@ func FetchAndMergeBranchTo(repoPath, remote, branch string) error {
 // rejection, runs FetchAndMergeBranch and retries once. Any non-FF failure on
 // the retry surfaces as an error so the caller can report it.
 func PushBranchWithMerge(repoPath, branch string) error {
-	return pushBranchWithMergeTo(repoPath, git.PushRemote(repoPath), branch, false)
+	return pushBranchWithMergeTo(repoPath, git.PushRemote(repoPath), branch, transfer{})
 }
 
 // pushBranchWithMergeTo is PushBranchWithMerge against an explicit remote, with
 // the multi-transfer signal. The gitsocial-push path threads its resolved
 // remote through here so the push and its non-FF merge-retry target the same
-// remote; more says a later transfer of the same push run surely sends a ref,
+// remote; t.more says a later transfer of the same push run surely sends a ref,
 // so the helper holds its bucket maintenance for that one. Both the first attempt
 // and the post-merge retry are the same logical step and carry the same answer.
-func pushBranchWithMergeTo(repoPath, remote, branch string, more bool) error {
-	_, err := execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, more)
+func pushBranchWithMergeTo(repoPath, remote, branch string, t transfer) error {
+	_, err := execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, t)
 	if err == nil {
 		return nil
 	}
@@ -95,7 +95,7 @@ func pushBranchWithMergeTo(repoPath, remote, branch string, more bool) error {
 	if mergeErr := FetchAndMergeBranchTo(repoPath, remote, branch); mergeErr != nil {
 		return mergeErr
 	}
-	_, err = execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, more)
+	_, err = execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, t)
 	return err
 }
 

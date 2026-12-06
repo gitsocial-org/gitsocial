@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
@@ -41,6 +42,10 @@ a command to run by hand.`,
 				workdir := cfg.WorkDir
 				if filepath.Base(out.GitDir) == ".git" {
 					workdir = filepath.Dir(out.GitDir)
+				}
+				// gitsocial.pushSite=false, from the config or from push --no-site as git -c, stops only the site hook.
+				if !git.PushSiteEnabled(workdir) {
+					return
 				}
 				site.PostPushMaintenance(out, func() ([]site.ForkPull, error) { return openForkPulls(workdir, cfg.CacheDir) })
 			}
