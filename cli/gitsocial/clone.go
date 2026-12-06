@@ -139,7 +139,7 @@ func ensureLocalS3Alias(repoDir string) error {
 // a bucket that is not a thin fork has no upstream, and a failure only leaves the
 // remote unregistered (the overlay re-reads the bucket key on every fetch).
 func ensureUpstreamRemote(repoDir, remoteURL string) {
-	url, _, err := objstore.ThinUpstream(remoteURL, objstore.HelperEnvFromOS())
+	url, _, _, err := objstore.ThinUpstream(remoteURL, objstore.HelperEnvFromOS())
 	if err != nil || url == "" {
 		return
 	}

@@ -27,9 +27,10 @@ type statusData struct {
 // publishes to carries only its own objects, and reading its code needs the
 // upstream below.
 type thinStatus struct {
-	Remote   string `json:"remote"`
-	Upstream string `json:"upstream"`
-	Pins     int    `json:"pins"`
+	Remote                    string `json:"remote"`
+	Upstream                  string `json:"upstream"`
+	Pins                      int    `json:"pins"`
+	storedWithUserInformation bool
 }
 
 type cacheStatus struct {
@@ -57,6 +58,9 @@ func newStatusCmd() *cobra.Command {
 				return PrintJSON(cmd, status)
 			} else {
 				printStatus(cmd.OutOrStdout(), ws, status)
+				if status.Thin != nil && status.Thin.storedWithUserInformation {
+					fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the bucket of %s publishes its upstream URL with credentials: push a new commit with git push %s <branch>\n", status.Thin.Remote, status.Thin.Remote)
+				}
 			}
 			return nil
 		},
@@ -114,8 +118,8 @@ func getThinStatus(workdir string) *thinStatus {
 	}
 	st := &thinStatus{Remote: remote, Upstream: git.GetGitConfig(workdir, "remote."+remote+"."+objstore.UpstreamConfigKey)}
 	if url := git.RemoteURL(workdir, remote); strings.HasPrefix(url, "s3://") {
-		if upstream, pins, err := objstore.ThinUpstream(url, objstore.HelperEnvFromOS()); err == nil && upstream != "" {
-			st.Upstream, st.Pins = upstream, pins
+		if upstream, pins, withUserInformation, err := objstore.ThinUpstream(url, objstore.HelperEnvFromOS()); err == nil && upstream != "" {
+			st.Upstream, st.Pins, st.storedWithUserInformation = upstream, pins, withUserInformation
 		}
 	}
 	st.Upstream = protocol.WithoutUserInformation(st.Upstream)

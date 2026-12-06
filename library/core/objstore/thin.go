@@ -124,12 +124,18 @@ func (h *remoteHelper) verifyUpstreamFrontier(upstreamURL string) (frontier []st
 
 // publishThinUpstream records the frontier this push used; a push that computed none keeps what the bucket already records.
 func (h *remoteHelper) publishThinUpstream(upstreamURL string) {
-	if h.thinPins == nil {
-		if doc, err := readThinUpstream(h.client, h.prefix); err == nil && doc != nil && doc.URL == upstreamURL {
+	pins := h.thinPins
+	if pins == nil {
+		doc, err := readThinUpstream(h.client, h.prefix)
+		if err == nil && doc != nil && doc.URL == upstreamURL {
 			return
 		}
+		// A URL that differs only by user information names the same upstream, so its pins stay.
+		if err == nil && doc != nil && protocol.WithoutUserInformation(doc.URL) == upstreamURL {
+			pins = doc.Pins
+		}
 	}
-	if err := writeThinUpstream(h.client, h.prefix, thinUpstreamDoc{Version: thinUpstreamVersion, URL: upstreamURL, Pins: h.thinPins}); err != nil {
+	if err := writeThinUpstream(h.client, h.prefix, thinUpstreamDoc{Version: thinUpstreamVersion, URL: upstreamURL, Pins: pins}); err != nil {
 		fmt.Fprintf(os.Stderr, "gitsocial s3: record %s: %v\n", thinUpstreamKey, err)
 	}
 }
@@ -144,6 +150,8 @@ func (h *remoteHelper) ensureUpstreamLocal() (ran bool, err error) {
 	if err != nil || doc == nil {
 		return false, err
 	}
+	// A document of older code can hold a token, and no reader uses it.
+	doc.URL = protocol.WithoutUserInformation(doc.URL)
 	// The URL is bucket content, so validate its transport before any fetch runs.
 	if err := checkUpstreamURL(doc.URL); err != nil {
 		return false, err
@@ -212,13 +220,13 @@ func readThinUpstream(client *Client, prefix string) (*thinUpstreamDoc, error) {
 	return &doc, nil
 }
 
-// ThinUpstreamURL returns the upstream a bucket is thin against, "" when the bucket carries no marker.
+// ThinUpstreamURL returns the upstream a bucket is thin against with no user information, "" when the bucket carries no marker.
 func ThinUpstreamURL(client *Client, prefix string) (string, error) {
 	doc, err := readThinUpstream(client, prefix)
 	if err != nil || doc == nil {
 		return "", err
 	}
-	return doc.URL, nil
+	return protocol.WithoutUserInformation(doc.URL), nil
 }
 
 // writeThinUpstream publishes the thin-fork marker.
@@ -335,17 +343,18 @@ func bucketObjectInventory(client *Client, prefix string) (map[string]bool, erro
 	return inventory, nil
 }
 
-// ThinUpstream reports the upstream a bucket is thin against and how many tips its last push pinned, from the bucket key rather than per-clone config.
-func ThinUpstream(remoteURL string, env HelperEnv) (url string, pins int, err error) {
+// ThinUpstream reports the upstream a bucket is thin against with no user information, how many tips its last push pinned, and whether the stored URL has user information.
+func ThinUpstream(remoteURL string, env HelperEnv) (url string, pins int, storedWithUserInformation bool, err error) {
 	client, prefix, err := ClientForRemote(remoteURL, env)
 	if err != nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
 	doc, err := readThinUpstream(client, prefix)
 	if err != nil || doc == nil {
-		return "", 0, err
+		return "", 0, false, err
 	}
-	return doc.URL, len(doc.Pins), nil
+	url = protocol.WithoutUserInformation(doc.URL)
+	return url, len(doc.Pins), url != doc.URL, nil
 }
 
 // gitOutputIn runs a git command in dir ("" is the repo GIT_DIR names) and returns trimmed stdout.
