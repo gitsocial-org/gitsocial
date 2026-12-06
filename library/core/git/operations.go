@@ -168,10 +168,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		// every ancestor of a tag gets attributed to `refs/tags/X` and stored
 		// with branch="tags/X" instead of "main", duplicating commits on the
 		// timeline once the same hash later resyncs under a branch.
-		if !opts.StateRefs {
-			args = append(args, "--exclude=refs/gitmsg/*")
-		}
-		args = append(args, "--exclude=HEAD", "--exclude=refs/remotes/*/HEAD", "--exclude=refs/tags/*", "--all")
+		args = append(args, allRefs(opts.StateRefs)...)
 	} else {
 		branch := opts.Branch
 		if branch == "" {
@@ -228,7 +225,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 		return []Commit{}, nil
 	}
 
-	entries := strings.Split(result.Stdout, recordSep)
+	entries := commitRecords(result.Stdout)
 	commits := make([]Commit, 0, len(entries))
 
 	for _, entry := range entries {
@@ -237,8 +234,13 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 			continue
 		}
 
-		parts := strings.Split(entry, unitSep)
-		if len(parts) < 6 {
+		// The message is between the fourth and the last unit separator, so a separator in the message stays in it.
+		parts := strings.SplitN(entry, unitSep, 5)
+		if len(parts) < 5 {
+			continue
+		}
+		last := strings.LastIndex(parts[4], unitSep)
+		if last < 0 {
 			continue
 		}
 
@@ -251,12 +253,34 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 			Timestamp: timestamp,
 			Author:    strings.TrimSpace(parts[2]),
 			Email:     strings.TrimSpace(parts[3]),
-			Message:   parts[4],
-			Refname:   strings.TrimSpace(parts[5]),
+			Message:   parts[4][:last],
+			Refname:   strings.TrimSpace(parts[4][last+1:]),
 		})
 	}
 
 	return commits, nil
+}
+
+// commitRecords splits the output of the commit format into one text for each commit; a record separator in a message stays in the message.
+func commitRecords(out string) []string {
+	var records []string
+	for _, part := range strings.Split(out, recordSep) {
+		if len(records) > 0 && !startsRecord(part) {
+			records[len(records)-1] += recordSep + part
+			continue
+		}
+		records = append(records, part)
+	}
+	return records
+}
+
+// startsRecord reports whether a text starts with a hash of 12 or more lowercase hex characters and a unit separator, as a record of the commit format does.
+func startsRecord(text string) bool {
+	end := strings.Index(text, unitSep)
+	if end < 12 {
+		return false
+	}
+	return strings.Trim(text[:end], "0123456789abcdef") == ""
 }
 
 // CreateCommit creates a new commit and returns its hash.
@@ -503,9 +527,18 @@ func GetCommitGraph(workdir string, refs, exclude []string) ([][]string, error) 
 	return graph, nil
 }
 
-// GetAllCommitHashes returns the hash of each commit that a ref reaches, with no state ref under refs/gitmsg/.
+// allRefs returns the refs of the All walk: each ref but HEAD, a remote HEAD and a tag, and a state ref under refs/gitmsg/ only with stateRefs.
+func allRefs(stateRefs bool) []string {
+	var args []string
+	if !stateRefs {
+		args = append(args, "--exclude=refs/gitmsg/*")
+	}
+	return append(args, "--exclude=HEAD", "--exclude=refs/remotes/*/HEAD", "--exclude=refs/tags/*", "--all")
+}
+
+// GetAllCommitHashes returns the hash of each commit that the All walk of GetCommits reads: no merge commit, and no commit that only a tag or a state ref reaches.
 func GetAllCommitHashes(workdir string) (map[string]bool, error) {
-	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", "--exclude=refs/gitmsg/*", "--all"})
+	result, err := ExecGit(workdir, append([]string{"rev-list", "--abbrev-commit", "--abbrev=12", "--no-merges"}, allRefs(false)...))
 	if err != nil {
 		return nil, fmt.Errorf("rev-list all: %w", err)
 	}
@@ -517,6 +550,23 @@ func GetAllCommitHashes(workdir string) (map[string]bool, error) {
 		}
 	}
 	return hashes, nil
+}
+
+// GetCommitSources returns the ref that the All walk of GetCommits gives each commit, by its 12-character hash.
+func GetCommitSources(workdir string) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	result, err := ExecGitContext(ctx, workdir, append([]string{"log", "--source", "--abbrev=12", "--format=%h %S", "--no-merges"}, allRefs(false)...))
+	if err != nil {
+		return nil, fmt.Errorf("log sources: %w", err)
+	}
+	sources := make(map[string]string)
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		if hash, ref, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			sources[hash] = ref
+		}
+	}
+	return sources, nil
 }
 
 // GetMergeBase returns the best common ancestor between two branches.

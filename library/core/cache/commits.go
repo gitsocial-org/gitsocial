@@ -567,6 +567,17 @@ func MarkCommitsStaleByRepo(repoURL protocol.RepoID, liveHashes map[string]bool)
 	})
 }
 
+// CountLiveCommitsByRepo returns the count of the hashes of a repository with a fetched row that is not stale.
+func CountLiveCommitsByRepo(repoURL protocol.RepoID) (int, error) {
+	return QueryLocked(func(db *sql.DB) (int, error) {
+		var count int
+		if err := db.QueryRow(`SELECT COUNT(DISTINCT hash) FROM core_commits WHERE repo_url = ? AND is_virtual = 0 AND stale_since IS NULL`, repoURL).Scan(&count); err != nil {
+			return 0, fmt.Errorf("count live commits: %w", err)
+		}
+		return count, nil
+	})
+}
+
 // MarkCommitsStaleByHome marks each row stale whose branch is not the home of its commit, and live again when it is; the rows of the settled branches are not read.
 func MarkCommitsStaleByHome(repoURL protocol.RepoID, homes map[string]string, settled []string) (int, error) {
 	return QueryLocked(func(db *sql.DB) (int, error) {

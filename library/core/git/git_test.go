@@ -4,9 +4,11 @@ package git
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -904,6 +906,91 @@ func TestGetCommits_allLeavesOutStateRefs(t *testing.T) {
 	for hash := range state {
 		if !read[hash] {
 			t.Errorf("GetCommits(All, StateRefs) has no state ref commit %s", hash)
+		}
+	}
+}
+
+// TestGetAllCommitHashes_commitsOfTheWalk: the hash list and the sources hold the commits of the All walk, with no merge commit, no commit of a tag alone and no state ref commit.
+func TestGetAllCommitHashes_commitsOfTheWalk(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	run := func(args ...string) {
+		t.Helper()
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	run("checkout", "-q", "-b", "side")
+	run("-c", "user.name=T", "-c", "user.email=t@t.com", "commit", "-q", "--allow-empty", "-m", "side")
+	run("checkout", "-q", "main")
+	run("-c", "user.name=T", "-c", "user.email=t@t.com", "merge", "-q", "--no-ff", "-m", "merge", "side")
+	for _, ref := range []string{"refs/tags/only", "refs/gitmsg/social/config"} {
+		hash, err := CreateCommitTree(dir, ref, "")
+		if err != nil {
+			t.Fatalf("CreateCommitTree() error = %v", err)
+		}
+		run("update-ref", ref, hash)
+	}
+	commits, err := GetCommits(dir, &GetCommitsOptions{All: true})
+	if err != nil {
+		t.Fatalf("GetCommits() error = %v", err)
+	}
+	hashes, err := GetAllCommitHashes(dir)
+	if err != nil {
+		t.Fatalf("GetAllCommitHashes() error = %v", err)
+	}
+	sources, err := GetCommitSources(dir)
+	if err != nil {
+		t.Fatalf("GetCommitSources() error = %v", err)
+	}
+	if len(hashes) != len(commits) || len(sources) != len(commits) {
+		t.Errorf("GetAllCommitHashes() has %d and GetCommitSources() %d commits, want the %d of the walk", len(hashes), len(sources), len(commits))
+	}
+	for _, c := range commits {
+		if !hashes[c.Hash] || sources[c.Hash] != c.Refname {
+			t.Errorf("commit %s of %s: in the hash list = %v, source = %q", c.Hash, c.Refname, hashes[c.Hash], sources[c.Hash])
+		}
+	}
+}
+
+// TestGetCommits_separatorBytesInTheMessage: a commit whose message holds a separator byte of the format is read, with its message and its ref.
+func TestGetCommits_separatorBytesInTheMessage(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	messages := []string{"plain\n", "record\x1eseparator\n", "unit\x1fseparator\n", "both\x1e\x1fat\x1f\x1eonce\n", "\x1e\n"}
+	want := map[string]string{}
+	for _, message := range messages {
+		cmd := exec.Command("git", "-c", "user.name=T", "-c", "user.email=t@t.com", "commit-tree", EmptyTreeHash, "-p", "HEAD")
+		cmd.Dir = dir
+		cmd.Stdin = strings.NewReader(message)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("commit-tree: %v", err)
+		}
+		hash := strings.TrimSpace(string(out))
+		if _, err := ExecGit(dir, []string{"update-ref", "HEAD", hash}); err != nil {
+			t.Fatalf("update-ref: %v", err)
+		}
+		want[hash[:12]] = message
+	}
+	all, err := GetCommits(dir, &GetCommitsOptions{All: true})
+	if err != nil {
+		t.Fatalf("GetCommits(All) error = %v", err)
+	}
+	byHash, err := GetCommits(dir, &GetCommitsOptions{Hashes: slices.Collect(maps.Keys(want))})
+	if err != nil {
+		t.Fatalf("GetCommits(Hashes) error = %v", err)
+	}
+	for name, commits := range map[string][]Commit{"All": all, "Hashes": byHash} {
+		got := map[string]Commit{}
+		for _, c := range commits {
+			got[c.Hash] = c
+		}
+		for hash, message := range want {
+			c, ok := got[hash]
+			if !ok || c.Message != message || c.Author != "T" || (name == "All" && c.Refname != "refs/heads/main") {
+				t.Errorf("GetCommits(%s) of %s = %+v, ok = %v, want the message %q", name, hash, c, ok, message)
+			}
 		}
 	}
 }

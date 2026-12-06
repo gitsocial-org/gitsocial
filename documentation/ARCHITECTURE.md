@@ -542,7 +542,7 @@ Fork refs sit outside `refs/gitmsg/`, keyed by `fetch.URLHash` of the fork ident
 | Followed on one branch | full history, incremental | persistent |
 | Not followed | a 30-day window | may be deleted at any time |
 
-All-branch following stores each commit under its real refname; a commit that a `gitmsg/*` branch reaches is stored under the first such branch by name, also when a code branch reaches it. Deduplication and stale marking of a followed repository work per repository through `FilterUnfetchedCommitsByRepo` and `MarkCommitsStaleByRepo`.
+All-branch following stores each commit under its real refname; a commit that a `gitmsg/*` branch reaches is stored under the first such branch by name, also when a code branch reaches it. Deduplication, stale marking and the count of the live rows of a followed repository work per repository through `FilterUnfetchedCommitsByRepo`, `MarkCommitsStaleByRepo` and `CountLiveCommitsByRepo`.
 
 A store has the partial clone filter `blob:none` only when its remote can apply it: a local path, `file`, `ssh` and `git` keep it, an `http` or `https` remote keeps it when its protocol v2 capabilities name `filter` for `fetch`, and a dumb http server or an `s3` remote gets a plain fetch.
 
@@ -562,14 +562,17 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | The walk of a followed repository reads the branches and no ref under `refs/gitmsg/`, so a commit of a state ref is no row of the cache and is not in the count of the fetch; the `timeline` scope of the social log reads the state refs (`StateRefs`) | `TestGetCommits_allLeavesOutStateRefs`, `TestFetchRepository_storesNoStateRefCommit`, `TestGetLogs_entryTypes` |
 | `fetch` and `social fetch` print one stderr line for each registered fork that cannot be fetched, none with `--json`, and the key `Forks` of the JSON holds the errors; the exit code stays 0 | `TestFetch_forkErrors`, `TestSocialFetch_forkErrors` |
 | A new commit that a `gitmsg/*` branch and a code branch both reach is stored under the `gitmsg/*` branch, for each name of the code branch and also when a newer commit of the code branch reaches it first; a commit that only a code branch reaches stays under that branch | `TestFetchAllBranches_codeBranchFromTheContentBranch` |
+| After a fetch of a complete store of a followed repository, the cache has a fetched row for each commit that a walked ref reaches: a commit with an older committer time that arrives later, a new branch of old commits, and each branch of a repository that a fork fetch or a one-branch follow fetched before | `TestFetchRepository_oldCommitThatArrivesLate`, `TestFetchRepository_followedLaterOnAllBranches`, `TestFetchRepository_followedAfterAForkFetch`, `TestFetchRepository_missingSetOfManyChunks` |
+| A commit that this rule reads has the branch of the walk, a `gitmsg/*` branch first, as a commit that the time read gives | `TestFetchRepository_lateCommitOfAContentBranch` |
+| A fetch of a complete store reads the commits after the newest author time in the cache less one minute; after the stale mark it compares the count of the live rows with the commits of the walk, and only a lower count reads the commits with no row by their hash. A fetch with nothing new starts no other git process, also for a source with a merge commit; the list of the commits of the walk holds no merge commit, no commit that only a tag reaches and no state ref commit | `TestFetchRepository_noNewCommitCostsOneQuery`, `TestGetAllCommitHashes_commitsOfTheWalk`, `TestMissingHashes_equalCountReadsNoHash` |
+| A shallow store reads no commit by this rule | `TestFetchAllBranches_shallowStoreSkipsTheMissingSet` |
+| A commit whose message holds the byte 0x1E or 0x1F is read with its message and its branch | `TestGetCommits_separatorBytesInTheMessage`, `TestFetchRepository_commitWithASeparatorByte` |
+| A fetch that cannot read a commit with no row logs one warn line with the repository, the count and the first five hashes | `TestFetchRepository_unreadableCommitLogsOneWarnLine` |
 | The first fetch of many registered forks into a new fork repository stores the rows of each fork with no error: the remotes are set one at a time, before the parallel fetches, because git locks the config file for each write; two forks with the same commits each get their rows | `TestFetchForks_eachForkOfOneFirstFetch`, `TestFetchForks_eachForkOfEqualCommits` |
 
 Known limits:
 
-- The incremental fetch reads each commit whose committer time is after the newest author time in the cache less one minute (`git log --since`).
-- A new commit with an old author time and a new committer time, such as a rebase, a cherry-pick or an amend, is read.
-- A commit whose committer time is before that time and that arrives later, such as a fast-forward or a merge of an older branch or a delayed push, is not read, also at later fetches.
-- A repository that was fetched as a registered fork or on one branch, and is then followed on a different branch or on `*`, gets only the commits after its newest cached commit on the new branches.
+- A commit that the reader cannot read, such as one whose message holds the byte 0x1E, then 12 or more lowercase hex characters and the byte 0x1F, gets no row. Each fetch of its repository then reads the missing commits again.
 - The store does not prune, so a branch that a source deletes stays in the store and its commits are not marked stale.
 - The fetch of a repository that is not followed marks no row stale.
 - A window fetch of a followed repository in the TUI makes its store shallow until the next fetch of its list.

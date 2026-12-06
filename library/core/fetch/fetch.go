@@ -3,6 +3,8 @@ package fetch
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -309,7 +311,7 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 	return &start
 }
 
-// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and marks stale only from a complete store; the range has UTC dates, and with no commit it starts at the date of the command.
+// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and reads the commits with no row and marks stale only from a complete store; the range has UTC dates, and with no commit it starts at the date of the command.
 func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, complete bool, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
@@ -326,8 +328,18 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 		log.Warn("list live commits", "error", err, "repo", repoURL)
 	} else if staled, err := cache.MarkCommitsStaleByRepo(repoURL, liveHashes); err != nil {
 		log.Warn("mark stale commits", "error", err, "repo", repoURL)
-	} else if staled > 0 {
-		log.Debug("marked stale commits", "repo", repoURL, "count", staled)
+	} else {
+		if staled > 0 {
+			log.Debug("marked stale commits", "repo", repoURL, "count", staled)
+		}
+		// The time read misses a commit with an older committer time, so a read from a time also reads each commit with no row.
+		if since != nil {
+			late, err := fetchMissingCommits(storageDir, repoURL, fallbackBranch, liveHashes, processors)
+			if err != nil {
+				log.Warn("read missing commits", "error", err, "repo", repoURL)
+			}
+			count += late
+		}
 	}
 	startDate := ws.Today
 	if since != nil {
@@ -342,6 +354,53 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 		}
 	}
 	return count, nil
+}
+
+// fetchMissingCommits reads by hash each commit of the walk that the repository has no fetched row of, under the ref that the walk gives it; it runs after the stale mark.
+func fetchMissingCommits(storageDir string, repoURL protocol.RepoID, fallbackBranch string, liveHashes map[string]bool, processors []CommitProcessor) (int, error) {
+	missing, err := missingHashes(repoURL, liveHashes)
+	if err != nil || len(missing) == 0 {
+		return 0, err
+	}
+	sources, err := git.GetCommitSources(storageDir)
+	if err != nil {
+		return 0, err
+	}
+	var commits []git.Commit
+	for start := 0; start < len(missing); start += noWalkLimit {
+		read, err := git.GetCommits(storageDir, &git.GetCommitsOptions{Hashes: missing[start:min(start+noWalkLimit, len(missing))]})
+		if err != nil {
+			return 0, err
+		}
+		for k := range read {
+			read[k].Refname = sources[read[k].Hash]
+		}
+		commits = append(commits, read...)
+	}
+	if len(commits) < len(missing) {
+		read := make(map[string]bool, len(commits))
+		for _, c := range commits {
+			read[c.Hash] = true
+		}
+		var unread []string
+		for _, h := range missing {
+			if !read[h] {
+				unread = append(unread, h)
+			}
+		}
+		log.Warn("commits with no row cannot be read, each fetch reads them again", "repo", repoURL, "count", len(unread), "first", unread[:min(5, len(unread))])
+	}
+	log.Debug("read missing commits", "repo", repoURL, "missing", len(missing), "read", len(commits))
+	return processAllBranchCommits(storageDir, commits, repoURL, fallbackBranch, processors)
+}
+
+// missingHashes returns the live hashes that the repository has no fetched row of; a count of the live rows that is not lower reads no hash.
+func missingHashes(repoURL protocol.RepoID, liveHashes map[string]bool) ([]string, error) {
+	// After the stale mark only a live hash has a live row, so an equal count means that no commit is missing.
+	if live, err := cache.CountLiveCommitsByRepo(repoURL); err != nil || live >= len(liveHashes) {
+		return nil, err
+	}
+	return cache.FilterUnfetchedCommitsByRepo(repoURL, slices.Collect(maps.Keys(liveHashes)))
 }
 
 // fetch30DayWindow retrieves commits within a specified date range; a range with no end ends at the UTC date of the command.
