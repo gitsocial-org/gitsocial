@@ -2,13 +2,13 @@
 # import-graph.sh - per-package size, churn, fan-in, fan-out and layer violations for the module.
 # Usage: scripts/import-graph.sh [--check | --update]   no argument prints the full report
 # --check fails on an upward import edge missing from scripts/import-baseline.txt or a package over 15000 non-test lines.
-# --check also fails on a core package importing one at or above its tier in the stack sentence of documentation/ARCHITECTURE.md.
+# --check also fails on a core package importing one at or above its tier in the stack sentence of documentation/DEVELOPMENT.md.
 # A core sub-package sits in its parent's tier, and an edge between a sub-package and its parent is exempt.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root" || exit 1
 baseline="scripts/import-baseline.txt"
-doc="documentation/ARCHITECTURE.md"
+doc="documentation/DEVELOPMENT.md"
 ceiling=15000
 DAYS=${DAYS:-90}
 
@@ -57,7 +57,7 @@ pkg_lines() {
 	awk 'FNR == 1 { t = (FILENAME ~ /_test\.go$/) } /[^[:space:]]/ { if (t) tl++; else nl++ } END { print nl + 0, tl + 0 }' "$1"/*.go 2>/dev/null || echo "0 0"
 }
 
-# tiers prints "package tier" for every package the core stack sentence in the architecture doc names
+# tiers prints "package tier" for every package the core stack sentence in the development doc names
 tiers() {
 	sed -n 's/^Inside `core` the packages form a stack, and each imports only what is below it: //p' "$doc" |
 		head -1 | sed 's/\. .*$//' |

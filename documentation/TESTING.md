@@ -45,7 +45,7 @@ The full tier runs seven stages, the quick tier the first six.
 | 5 | `scripts/site-test.sh --unit` | a failing `unit_*` suite of the site app, or no `node` on the PATH; the suites need no fixture, no server and no Chrome |
 | 6 | `scripts/coverage.sh --check` | a package more than 2.0 points under `scripts/coverage-baseline.txt`; the full tier only |
 
-Stage 1 reads the core stack sentence from [ARCHITECTURE.md](ARCHITECTURE.md#layers), and fails when that sentence names a `core` package that does not exist or misses one that does.
+Stage 1 reads the core stack sentence from [DEVELOPMENT.md](DEVELOPMENT.md#layers), and fails when that sentence names a `core` package that does not exist or misses one that does.
 
 Each baseline takes `--update`, which accepts the current numbers; use it for a count that fell. `funlen` and `gocognit` in `.golangci.yml` hold the current largest function length and highest complexity, and a threshold only moves down.
 

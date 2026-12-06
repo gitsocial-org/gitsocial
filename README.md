@@ -141,7 +141,8 @@ gitsocial push
 | Document | Description |
 |----------|-------------|
 | [Contributing](documentation/CONTRIBUTING.md) | Fork, build, submit a pull request, report a bug |
-| [Architecture](documentation/ARCHITECTURE.md) | Layers, packages, cache schema, TUI structure |
+| [Development](documentation/DEVELOPMENT.md) | Branch flow, gates, code rules, layers, rules by area |
+| [Architecture](documentation/ARCHITECTURE.md) | Packages, cache schema, rule tables, TUI structure |
 | [Style](documentation/STYLE.md) | Prose, help text, errors, comments, commits |
 | [Testing](documentation/TESTING.md) | Test tiers, check stages, coverage, supported platforms |
 | [Signing](documentation/SIGNING.md) | macOS release code signing and notarization |

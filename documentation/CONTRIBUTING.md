@@ -11,7 +11,7 @@ Issues and pull requests are disabled on each forge copy of this repository (Git
 1. Install GitSocial (see [Install](../README.md#install)). `--base upstream:main` below needs the version after 0.31.0.
 2. Fork and clone: create an empty repository for your fork on any host (GitHub, GitLab, Codeberg, or self-hosted), or use an `s3://` bucket, then run `gitsocial fork create https://gitsocial.org --to <your-fork-url>` and `cd gitsocial.org`. The command clones the project into the directory `gitsocial.org` and sets `origin` to your fork and `upstream` to the project. You can also clone your fork with `git clone`.
 3. Build it with Go 1.25.8 or newer: `go build -o bin/ ./...`
-4. Read [Architecture](ARCHITECTURE.md) for system design, packages, and cache layout
+4. Read [Development](DEVELOPMENT.md) for the work rules and layers, and [Architecture](ARCHITECTURE.md) for system design, packages, and cache layout
 
 ## Submit a pull request
 
