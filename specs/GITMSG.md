@@ -96,7 +96,7 @@ When multiple `GitMsg-Ref:` trailers reference a dependency chain, references SH
 
 ### 1.4. Trailer Block Structure
 
-All `GitMsg:` and `GitMsg-Ref:` trailers MUST appear in a single contiguous trailer block at the end of the commit message, separated from the body by a blank line. The `GitMsg:` trailer MUST appear first, followed by `GitMsg-Ref:` trailers.
+All `GitMsg:` and `GitMsg-Ref:` trailers MUST appear in a single contiguous trailer block at the end of the commit message, separated from the body by a blank line. The `GitMsg:` trailer MUST appear first, followed by `GitMsg-Ref:` trailers. A writer MUST NOT write a subject or body with a line that starts with `GitMsg: `, because a reader takes the first such line as the header.
 
 Continuation lines (quoted content) MUST start with a space followed by `> ` (e.g., ` > quoted text`). Blank lines within quoted content MUST use ` >` (space followed by `>`).
 
