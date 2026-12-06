@@ -2,7 +2,6 @@
 package tuirelease
 
 import (
-	"database/sql"
 	"fmt"
 	"os"
 	"reflect"
@@ -325,18 +324,10 @@ func TestReleaseList_selectionOfEachAction(t *testing.T) {
 	}
 }
 
-// breakReleaseItems drops the view that the release readers read.
-func breakReleaseItems(t *testing.T) {
-	t.Helper()
-	if err := cache.ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP VIEW release_items_resolved"); return err }); err != nil {
-		t.Fatalf("drop the release view: %v", err)
-	}
-}
-
 // TestReleasesLoadFailureSurfaces checks that a failed release load reaches the status bar and ends the loading text.
 func TestReleasesLoadFailureSurfaces(t *testing.T) {
 	workdir := newReleaseWorkspace(t)
-	breakReleaseItems(t)
+	breakView(t, "release_items_resolved")
 	view, state := openReleases(workdir)
 	if out := renderList(view, state); state.MessageType != tuicore.MessageTypeError || state.Message == "" || strings.Contains(out, "Loading") {
 		t.Errorf("failed load: message %q, want the error and no loading text:\n%s", state.Message, out)

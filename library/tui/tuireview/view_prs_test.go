@@ -371,18 +371,10 @@ func TestPRList_mineKeyUsesTheValueOfTheLoad(t *testing.T) {
 	}
 }
 
-// breakReviewItems drops the view that the review readers read.
-func breakReviewItems(t *testing.T) {
-	t.Helper()
-	if err := cache.ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP VIEW review_items_resolved"); return err }); err != nil {
-		t.Fatalf("drop the review view: %v", err)
-	}
-}
-
 // TestPRsLoadFailureSurfaces checks that a failed pull request load reaches the status bar and ends the loading text.
 func TestPRsLoadFailureSurfaces(t *testing.T) {
 	workdir := newPRWorkspace(t)
-	breakReviewItems(t)
+	breakView(t, "review_items_resolved")
 	view, state := openPRs(workdir)
 	if out := renderList(view, state); state.MessageType != tuicore.MessageTypeError || state.Message == "" || strings.Contains(out, "Loading") {
 		t.Errorf("failed load: message %q, want the error and no loading text:\n%s", state.Message, out)

@@ -708,22 +708,30 @@ A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and 
 
 ### Paged lists
 
-The milestone, sprint and issue lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. "Mine" is an assignee in the issue list and the author in the other lists, and the load of the issue list reads the names of the contributors for each page. The pull request and release lists keep their own copy of this code.
+The milestone, sprint, issue, pull request and release lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. "Mine" is an assignee in the issue list and the author in the milestone, sprint and pull request lists; the release list has no "mine" and no "show all", and its search reads the subject, the version and the tag. Each page of the issue list reads the names of the contributors, and each page of the pull request list reads the review summaries and the heads that are not pushed, with the workspace value of its own load.
 
 | Rule | Test |
 |---|---|
 | With "mine" or a search on, a next page adds only the rows that match, and the selection stays on its row | `TestPagedList_nextPageKeepsTheFilter` |
 | While a filter is on and the matches do not reach the end of the screen, the next page loads with no key, one load at a time | `TestPagedList_nextPageKeepsTheFilter`, `TestPagedList_titleCountsTheFilter` |
 | With a filter on, the title counts the rows that match, with `+` while more pages exist | `TestPagedList_titleCountsTheFilter` |
+| With a filter on, `enter` gives the count of the matches as the total of the source, so the position in the detail, such as `2/66`, agrees with the rows that left and right reach | `TestPagedList_nextPageKeepsTheFilter` |
+| `r` with a filter on loads each loaded row again, so the rows stay after the filter goes off | `TestPagedList_refreshWithAFilterKeepsTheLoadedRows` |
 | A key that changes the filter, and a request of the user for the next page, start at most 5 loads; while they load and no row matches, the list shows its loading text; after the fifth with no match, it shows `No match in the first <n> <items>; press j to search more`, and `j` starts 5 more; `esc` and a filter that goes off stop the loads; in the issue list, `<n>` counts the listed issues, with no fork row that the list drops | `TestPagedList_autoLoadsStopAtTheBound`, `TestPagedList_escAndAFilterChangeStopTheChain`, `TestIssuesList_autoLoadsStopAtTheBoundOverForkRows` |
 | `j` on the last row loads the next page, also after a refresh dropped the page that the row started | `TestPagedList_nextPageAfterADroppedPage` |
 | A failed load shows its error in the status line and the empty text; a load that succeeds removes that error; a failed refresh keeps the rows and the next page | `TestPagedList_failedLoadShowsTheError` |
-| A result of an older load, such as a next page after `F`, and a result of another list are dropped | `TestPagedList_lateLoadIsDropped`, `TestPagedList_resultOfAnotherListIsDropped` |
+| A result of an older load, such as a next page after `F` or `r`, and a result of another list are dropped | `TestPagedList_lateLoadIsDropped`, `TestPagedList_resultOfAnotherListIsDropped` |
 | Each footer row of a list changes the view, and the list of another repository has no `n` row | `TestPagedList_footerEqualsKeys` |
 | "Show all" of the milestone, sprint and issue lists has no state filter, so an item in another state is listed | `TestListViews_allListsEachState`, `TestLoadIssues_showAllListsACanceledIssue` |
-| The titles, the empty texts, the footer, the pages, "mine", the search and the selection after `r` and after a refresh are as before; in the issue list, `K` opens the forks, a new issue loads the list from the top, and a card of each page names an assignee by the name of the contributor | `TestListViews_surfaceOfEachMode`, `TestListViews_emptyTexts`, `TestListViews_selectionOfEachAction`, `TestIssuesList_keysOfTheView`, `TestIssuesList_namesOnTheNextPage`, `TestGolden/milestones_120x40`, `TestGolden/sprints_120x40`, `TestGolden/issues_120x40` |
+| The titles, the empty texts, the footer, the pages, "mine", the search and the selection after `r` and after a refresh are as before; in the issue list, `K` opens the forks, a new issue loads the list from the top, and a card of each page names an assignee by the name of the contributor; in the pull request list, `K` opens the forks and a card of each page marks a head that is not pushed, with no git process in the render; in the release list, `p` and `L` start the push and the LFS push of the host; with no email of the user, "mine" keeps each row; an issue card marks an issue that is not pushed, and the title of the issue list of a followed repository counts that repository; a pull request card and a release card have the style of the user and of the workspace, and a pull request card the chip of its review summary | `TestIssuesList_mineWithNoUserEmailKeepsEachRow`, `TestIssuesList_unpushedMark`, `TestLoadIssues_remoteRouteCountsItsRepository`, `TestPRList_mineWithNoUserEmailKeepsEachRow`, `TestPRList_cardsOfTheLoad`, `TestReleaseList_meMark`, `TestListViews_surfaceOfEachMode`, `TestListViews_emptyTexts`, `TestListViews_selectionOfEachAction`, `TestIssuesList_keysOfTheView`, `TestIssuesList_namesOnTheNextPage`, `TestPRList_surfaceOfEachMode`, `TestPRList_emptyTexts`, `TestPRList_selectionOfEachAction`, `TestPRsView_valueOfTheLoad`, `TestPRsCards_renderRunsNoGit`, `TestReleaseList_surfaceOfEachMode`, `TestReleaseList_emptyText`, `TestReleaseList_selectionOfEachAction`, `TestReleaseList_hostKeys`, `TestGolden/milestones_120x40`, `TestGolden/sprints_120x40`, `TestGolden/issues_120x40`, `TestGolden/pr_list_120x40`, `TestGolden/releases_120x40` |
 
-Known limits: a refresh loads all the loaded rows again in one query, so after many pages each fetch, push or other event of the background reads that count of rows. With a filter on, the title counts the matches in the loaded rows only.
+Known limits:
+
+- A refresh loads all the loaded rows again in one query, so after many pages each fetch, push or other event of the background reads that count of rows.
+- With a filter on, the title counts the matches in the loaded rows only.
+- With "mine" on and no email of the user, each row matches, and the title has the form of a filter, such as `1/100+`.
+- Each page of the issue list reads the names of the contributors again: 0.28 s on a cache of 200,000 commits, so about 1.4 s for a chain of 5 pages with a filter on.
+- A refresh of the pull request list starts git processes for each loaded open pull request whose observed head tip differs from its `head-tip`: 135 processes and 1.8 s for 300 loaded open pull requests, as before the paged list.
 
 ### Refresh
 
@@ -733,7 +741,7 @@ A fetch, a push, an import, the retraction of a post and the local sync after a 
 |---|---|
 | a section list (the details of an issue, a milestone, a sprint, a release, a memo and a pull request) | the item by its `Key` in `SectionList.ReplaceSections`, else the index, clamped to the new size |
 | the post thread | the post by its ID, else the index, clamped |
-| the milestone, sprint and issue lists | the item by its ID with the loaded pages, else the first row |
+| the milestone, sprint, issue, pull request and release lists | the item by its ID with the loaded pages, else the first row |
 | a history | the version by its ID, with its detail open; a gone version gives the list |
 | the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; the diff reads only its feedback again |
 | each other view | the index, clamped |
