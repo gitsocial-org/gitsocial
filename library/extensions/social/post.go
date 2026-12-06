@@ -160,7 +160,10 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 		return failure[Post]("EMPTY_CONTENT", "post content is empty")
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	branch, err := WriteBranch(ws)
+	if err != nil {
+		return failure[Post]("CONFIG_ERROR", err.Error())
+	}
 	repoURL := ws.RepoURL
 
 	var labelStr string
@@ -216,6 +219,14 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 			IsUnpushed:      isUnpushed,
 		},
 	})
+}
+
+// WriteBranch returns the social branch of the workspace for a write, or the error of a social config that cannot be read, so no write goes to the default branch of a damaged config.
+func WriteBranch(ws gitmsg.Workspace) (string, error) {
+	if _, err := gitmsg.ReadExtConfig(ws.Dir, "social"); err != nil && ws.Repository {
+		return "", err
+	}
+	return gitmsg.GetExtBranch(ws.Dir, "social"), nil
 }
 
 // commitSocialMessage commits a message on the social branch at the author time at (zero is the time of the commit) and reads back the message as git gives it, its author, its author time and its push state.

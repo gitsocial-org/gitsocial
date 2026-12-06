@@ -1051,3 +1051,34 @@ func TestImportUpdate_assetNameThatIsNoFilename(t *testing.T) {
 		t.Errorf("release = %+v, want only the plain names and the new checksums", rel.Data)
 	}
 }
+
+// TestRun_refusesAnUnreadableSocialConfig: over a social config that cannot be read, an import writes no post and no comment, gives an import error with the error of the read, and imports the other items.
+func TestRun_refusesAnUnreadableSocialConfig(t *testing.T) {
+	opts := newRunOptions(t)
+	if err := gitmsg.SetExtConfigValue(opts.Workspace.Dir, "social", "branch", "gitmsg/custom-social"); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DamageExtConfig(t, opts.Workspace.Dir, "social")
+	gitmsg.InvalidateExtConfig(opts.Workspace.Dir, "social")
+	stats, _, err := Run(newFakeAdapter(), opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	for _, branch := range []string{"gitmsg/social", "gitmsg/custom-social"} {
+		if n := len(branchCommits(t, opts.Workspace.Dir, branch)); n != 0 {
+			t.Errorf("the import wrote %d commits on %s", n, branch)
+		}
+	}
+	configErrors := 0
+	for _, e := range stats.Errors {
+		if strings.Contains(e.Message, "refs/gitmsg/social/config") {
+			configErrors++
+		}
+	}
+	if configErrors == 0 || stats.Posts != 0 || stats.Comments != 0 {
+		t.Errorf("stats = %+v, want import errors of the config read and no post or comment", stats)
+	}
+	if stats.Issues != 2 || len(branchCommits(t, opts.Workspace.Dir, "gitmsg/pm")) == 0 {
+		t.Errorf("stats = %+v, want the issues imported", stats)
+	}
+}

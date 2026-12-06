@@ -147,7 +147,10 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		return failure[Post]("INVALID_TARGET", "cannot quote a repost: quote the original post")
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	branch, err := WriteBranch(ws)
+	if err != nil {
+		return failure[Post]("CONFIG_ERROR", err.Error())
+	}
 	repoURL := ws.RepoURL
 
 	// A ref keeps the item's own branch when it is remote or on another branch.
@@ -374,7 +377,10 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if targetItem == nil {
 		return failure[Post]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	branch, err := WriteBranch(ws)
+	if err != nil {
+		return failure[Post]("CONFIG_ERROR", err.Error())
+	}
 	repoURL := ws.RepoURL
 
 	// GITMSG.md 1.5: the edit is stored on the branch of the message it edits.
@@ -479,7 +485,10 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	if targetItem == nil {
 		return failure[bool]("NOT_FOUND", "target post not found: "+targetPostID)
 	}
-	branch := gitmsg.GetExtBranch(ws.Dir, "social")
+	branch, err := WriteBranch(ws)
+	if err != nil {
+		return failure[bool]("CONFIG_ERROR", err.Error())
+	}
 	repoURL := ws.RepoURL
 
 	// GITMSG.md 1.5: the retraction is stored on the branch of the message it retracts.

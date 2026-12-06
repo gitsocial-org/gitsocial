@@ -790,7 +790,11 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 		return stats
 	}
 	repoURL := opts.Workspace.RepoURL
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
+	branch, err := social.WriteBranch(opts.Workspace)
+	if err != nil {
+		stats.Errors = append(stats.Errors, ImportError{Type: "post", Message: err.Error()})
+		return stats
+	}
 	// Phase 1: prepare post messages
 	type postEntry struct {
 		item    ImportPost
@@ -1121,7 +1125,11 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		return stats
 	}
 	repoURL := opts.Workspace.RepoURL
-	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
+	branch, err := social.WriteBranch(opts.Workspace)
+	if err != nil {
+		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: err.Error()})
+		return stats
+	}
 	parentBranch := gitmsg.GetExtBranch(opts.Workspace.Dir, parentExt)
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
