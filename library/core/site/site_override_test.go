@@ -7,6 +7,9 @@ package site
 import (
 	"encoding/json"
 	"encoding/xml"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -168,5 +171,64 @@ func TestSiteRebuild_PublishOverrideDisablesPagesOnly(t *testing.T) {
 	}
 	if !keyExists(client, bucketRefsKey) {
 		t.Error("the data refs manifest must survive a page-set-only disable")
+	}
+}
+
+// TestSiteOverride_oneReader checks that the override that SetRemoteSiteOverride writes is what objstore.ReadSiteOverride gives to the helper, the push step and the CLI, and that no other code names the git config keys of the override.
+func TestSiteOverride_oneReader(t *testing.T) {
+	ws := siteTestWorkspace(t)
+	for _, kv := range [][3]string{{"url", "https://next.example", "https://next.example/"}, {"publish", " false", "false"}, {"pages", "TRUE", "true"}} {
+		if stored, err := SetRemoteSiteOverride(ws, "origin", kv[0], kv[1]); err != nil || stored != kv[2] {
+			t.Errorf("SetRemoteSiteOverride(%s, %q) = %q, %v, want %q", kv[0], kv[1], stored, err, kv[2])
+		}
+	}
+	want := objstore.SiteOverride{URL: "https://next.example/", Publish: "false", Pages: "true"}
+	if got := objstore.ReadSiteOverride(ws.Dir, "origin"); got != want {
+		t.Errorf("ReadSiteOverride(origin) = %+v, want %+v", got, want)
+	}
+	if got := objstore.ReadSiteOverride(ws.Dir, ""); got != (objstore.SiteOverride{}) {
+		t.Errorf("ReadSiteOverride(\"\") = %+v, want none", got)
+	}
+	for _, tt := range []struct{ remote, key, value, msg string }{
+		{"origin", "title", "x", "not overridable"},
+		{"nope", "url", "https://x.example/", "does not exist"},
+		{"origin", "url", "ftp://x", "url"},
+	} {
+		if _, err := SetRemoteSiteOverride(ws, tt.remote, tt.key, tt.value); err == nil || !strings.Contains(err.Error(), tt.msg) {
+			t.Errorf("SetRemoteSiteOverride(%s, %s, %q) error = %v, want %q", tt.remote, tt.key, tt.value, err, tt.msg)
+		}
+	}
+	if got := objstore.ReadSiteOverride(ws.Dir, "origin"); got != want {
+		t.Errorf("a refused override changed the override to %+v", got)
+	}
+	root := filepath.Join("..", "..", "..")
+	allowed := map[string]bool{
+		filepath.Join("library", "core", "objstore", "helper_push.go"):       true,
+		filepath.Join("library", "core", "site", "site_workspace_config.go"): true,
+		filepath.Join("cli", "gitsocial", "serve.go"):                        true,
+	}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		data, readErr := os.ReadFile(path)
+		if readErr != nil {
+			return readErr
+		}
+		text := string(data)
+		if !allowed[rel] && (strings.Contains(text, "SiteOverrideURLKey") || strings.Contains(text, "SiteOverridePublishKey") || strings.Contains(text, "SiteOverridePagesKey") || strings.Contains(text, `"gitsocial-site-`)) {
+			t.Errorf("%s names a git config key of the override: read it with objstore.ReadSiteOverride and write it with site.SetRemoteSiteOverride", rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

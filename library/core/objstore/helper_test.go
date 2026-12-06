@@ -11,8 +11,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/objstore/membucket"
 )
 
-// runHelperPush drives one `git push refs/heads/main` through RunHelper against a fresh bucket, reporting into out; arm may fault the bucket first.
-func runHelperPush(t *testing.T, dir string, out *bytes.Buffer, arm func(*membucket.Bucket), after PostPushHook) *membucket.Bucket {
+// runHelperPush drives one `git push refs/heads/main` to the remote name through RunHelper against a fresh bucket, reporting into out; arm may fault the bucket first.
+func runHelperPush(t *testing.T, dir, remote string, out *bytes.Buffer, arm func(*membucket.Bucket), after PostPushHook) *membucket.Bucket {
 	t.Helper()
 	bucket := membucket.New()
 	if arm != nil {
@@ -27,10 +27,23 @@ func runHelperPush(t *testing.T, dir string, out *bytes.Buffer, arm func(*membuc
 	t.Setenv("GIT_DIR", gitDir)
 	remoteURL := "s3://" + strings.TrimPrefix(srv.URL, "http://") + "/b/"
 	in := strings.NewReader("push refs/heads/main:refs/heads/main\n\n")
-	if err := RunHelper("", remoteURL, HelperEnv{GitDir: gitDir}, in, out, after); err != nil {
+	if err := RunHelper(remote, remoteURL, HelperEnv{GitDir: gitDir}, in, out, after); err != nil {
 		t.Fatalf("RunHelper: %v", err)
 	}
 	return bucket
+}
+
+// TestRunHelper_siteOverrideOfTheRemote: a push to a named remote gives the site step the override in the git config of its GIT_DIR.
+func TestRunHelper_siteOverrideOfTheRemote(t *testing.T) {
+	dir := packTestRepo(t, 1)
+	gitRun(t, dir, "config", "remote.site."+SiteOverrideURLKey, "https://next.example/")
+	gitRun(t, dir, "config", "remote.site."+SiteOverridePublishKey, "false")
+	var seen PushOutcome
+	var out bytes.Buffer
+	runHelperPush(t, dir, "site", &out, nil, func(o PushOutcome) { seen = o })
+	if want := (SiteOverride{URL: "https://next.example/", Publish: "false"}); seen.Override != want {
+		t.Errorf("the site step got the override %+v, want %+v", seen.Override, want)
+	}
 }
 
 // TestRunHelper_postPushHook pins the one path from a plain git push to the site:
@@ -43,7 +56,7 @@ func TestRunHelper_postPushHook(t *testing.T) {
 	var seen PushOutcome
 	reportAtHook := ""
 	var out bytes.Buffer
-	bucket := runHelperPush(t, dir, &out, nil, func(o PushOutcome) {
+	bucket := runHelperPush(t, dir, "", &out, nil, func(o PushOutcome) {
 		seen, reportAtHook = o, out.String()
 		if !o.ManifestOK {
 			t.Error("a push whose manifest write landed must reach the hook as ManifestOK true")
@@ -63,7 +76,7 @@ func TestRunHelper_postPushHook(t *testing.T) {
 	}
 
 	var nilOut bytes.Buffer
-	nilBucket := runHelperPush(t, dir, &nilOut, nil, nil)
+	nilBucket := runHelperPush(t, dir, "", &nilOut, nil, nil)
 	if _, ok := nilBucket.Object(siteMarkerKey); ok {
 		t.Error("a nil hook must leave the bucket without a site key")
 	}
@@ -74,7 +87,7 @@ func TestRunHelper_postPushHook(t *testing.T) {
 		var failOut bytes.Buffer
 		ran := false
 		manifestOK := true
-		runHelperPush(t, dir, &failOut, func(b *membucket.Bucket) { b.FailPut(bucketRefsKey) }, func(o PushOutcome) {
+		runHelperPush(t, dir, "", &failOut, func(b *membucket.Bucket) { b.FailPut(bucketRefsKey) }, func(o PushOutcome) {
 			ran, manifestOK = true, o.ManifestOK
 		})
 		if !strings.Contains(failOut.String(), "ok refs/heads/main\n") {

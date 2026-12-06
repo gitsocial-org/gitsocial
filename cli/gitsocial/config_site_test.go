@@ -183,6 +183,25 @@ func sortedCopy(s []string) []string {
 	return out
 }
 
+// TestConfigSiteSet_remoteOverride: config site set --remote stores the override by the rule of the key, prints it with the remote, and refuses a key that a remote cannot override.
+func TestConfigSiteSet_remoteOverride(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	if out := mustRunCLI(t, dir, cacheDir, "config", "site", "set", "url", "https://n.example", "--remote", "origin"); !strings.Contains(out, `remote "origin": url = https://n.example/`) {
+		t.Errorf("config site set url --remote origin = %q, want the remote and the stored value", out)
+	}
+	if out := mustRunCLI(t, dir, cacheDir, "config", "site", "get", "url", "--remote", "origin"); out != "https://n.example/\n" {
+		t.Errorf("config site get url --remote origin = %q, want the override with a trailing slash", out)
+	}
+	out := mustRunCLI(t, dir, cacheDir, "--json", "config", "site", "set", "pages", "TRUE", "--remote", "origin")
+	var got map[string]string
+	if err := json.Unmarshal([]byte(out), &got); err != nil || got["remote"] != "origin" || got["key"] != "pages" || got["value"] != "true" {
+		t.Errorf("config site set pages --remote origin --json = %s, want remote, key and the stored value", out)
+	}
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "config", "site", "set", "title", "x", "--remote", "origin"); code != ExitError || !strings.Contains(stderr, "not overridable per remote") {
+		t.Errorf("config site set title --remote origin: exit %d, stderr %q, want a refusal", code, stderr)
+	}
+}
+
 // TestSiteWriters_keepAnUnknownKey: the site writes of mirror and config site set change one key and keep a key of the site object that is no site key; config site set of an empty value removes its key.
 func TestSiteWriters_keepAnUnknownKey(t *testing.T) {
 	dir, cacheDir := initCLITestRepo(t), t.TempDir()

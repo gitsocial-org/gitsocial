@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
@@ -89,19 +88,15 @@ func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote 
 	})
 }
 
-// effectiveSiteURL resolves the remote's effective site base URL: the
-// per-remote override (remote.<name>.gitsocial-site-url) when valid, else the
-// workspace site config's url — the same precedence the site push applies.
+// effectiveSiteURL returns the site base URL of a remote: its valid override, else the url of the workspace site config.
 func effectiveSiteURL(ws gitmsg.Workspace, remote string) string {
 	cfg, err := site.ReadWorkspaceSiteCustomization(ws)
 	if err != nil {
 		log.Warn("read site config", "error", err)
 	}
 	siteURL := cfg.URL
-	if out, err := git.ExecGit(ws.Dir, []string{"config", "--get", "remote." + remote + "." + objstore.SiteOverrideURLKey}); err == nil {
-		if norm, ok := site.NormalizeSiteURL(strings.TrimSpace(out.Stdout)); ok {
-			siteURL = norm
-		}
+	if norm, ok := site.NormalizeSiteURL(objstore.ReadSiteOverride(ws.Dir, remote).URL); ok {
+		siteURL = norm
 	}
 	return siteURL
 }

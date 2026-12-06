@@ -968,17 +968,25 @@ type SiteOverride struct {
 	Pages   string
 }
 
-// readRemoteSiteOverride reads a remote's site deployment overrides from git config; an empty name yields none.
-func readRemoteSiteOverride(remoteName string) SiteOverride {
-	if remoteName == "" {
+// ReadSiteOverride reads the site overrides of a remote from the git config of dir, "" for the GIT_DIR that git gives the helper; an empty remote has none.
+func ReadSiteOverride(dir, remote string) SiteOverride {
+	if remote == "" {
 		return SiteOverride{}
 	}
 	get := func(suffix string) string {
-		v, err := gitOutput("config", "--get", "remote."+remoteName+"."+suffix)
+		args := []string{"config", "--get", "remote." + remote + "." + suffix}
+		if dir == "" {
+			v, err := gitOutput(args...)
+			if err != nil {
+				return ""
+			}
+			return strings.TrimSpace(v)
+		}
+		out, err := git.ExecGit(dir, args)
 		if err != nil {
 			return ""
 		}
-		return strings.TrimSpace(v)
+		return strings.TrimSpace(out.Stdout)
 	}
 	return SiteOverride{
 		URL:     get(SiteOverrideURLKey),

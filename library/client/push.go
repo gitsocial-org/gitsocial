@@ -79,29 +79,6 @@ func AllRemotes(ws gitmsg.Workspace) ([]string, error) {
 	return names, nil
 }
 
-// ResolveSiteOverride reads a remote's per-remote site deployment overrides from
-// git config (remote.<name>.gitsocial-site-{url,publish,pages}). Empty struct
-// when the remote name is empty or no keys are set. Shared so the CLI, the
-// `gitsocial push` site step, and `gitsocial push --site-only` all resolve the
-// same values the git remote helper reads bucket-side.
-func ResolveSiteOverride(ws gitmsg.Workspace, remote string) objstore.SiteOverride {
-	if remote == "" {
-		return objstore.SiteOverride{}
-	}
-	get := func(suffix string) string {
-		out, err := git.ExecGit(ws.Dir, []string{"config", "--get", "remote." + remote + "." + suffix})
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(out.Stdout)
-	}
-	return objstore.SiteOverride{
-		URL:     get(objstore.SiteOverrideURLKey),
-		Publish: get(objstore.SiteOverridePublishKey),
-		Pages:   get(objstore.SiteOverridePagesKey),
-	}
-}
-
 // Preview returns the offline push preview for one remote.
 func Preview(ws gitmsg.Workspace, remote string, opts Options) (*gitmsg.PushPreview, error) {
 	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
@@ -217,7 +194,7 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, ResolveSiteOverride(ws, remote), progress, forkPullSource(ws, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir))
 	if err != nil {
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
@@ -246,7 +223,7 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	if opts.DryRun {
 		return SiteOutcome{Skipped: "dry-run"}
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, ResolveSiteOverride(ws, remote), progress, forkPullSource(ws, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir))
 	if errors.Is(err, objstore.ErrThinBucket) {
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -125,6 +126,38 @@ func SetWorkspaceSiteValue(ws gitmsg.Workspace, key, value string) (string, erro
 		updated[coreConfigSiteKey] = site
 	}
 	return stored, gitmsg.WriteExtConfig(ws.Dir, "core", updated)
+}
+
+// siteOverrideKey returns the git config name of the override of a site key, "" for a key that a remote cannot override.
+func siteOverrideKey(key string) string {
+	switch key {
+	case "url":
+		return objstore.SiteOverrideURLKey
+	case "publish":
+		return objstore.SiteOverridePublishKey
+	case "pages":
+		return objstore.SiteOverridePagesKey
+	}
+	return ""
+}
+
+// SetRemoteSiteOverride stores the override of a site key for a remote in the git config by the rule of the key and returns the stored value.
+func SetRemoteSiteOverride(ws gitmsg.Workspace, remote, key, value string) (string, error) {
+	name := siteOverrideKey(key)
+	if name == "" {
+		return "", fmt.Errorf("%q is not overridable per remote: use url, publish or pages", key)
+	}
+	if _, err := git.ExecGit(ws.Dir, []string{"remote", "get-url", remote}); err != nil {
+		return "", fmt.Errorf("remote %q does not exist", remote)
+	}
+	stored, err := normalizeSiteValue(key, value)
+	if err != nil {
+		return "", err
+	}
+	if _, err := git.ExecGit(ws.Dir, []string{"config", "remote." + remote + "." + name, stored}); err != nil {
+		return "", fmt.Errorf("set remote.%s.%s: %w", remote, name, err)
+	}
+	return stored, nil
 }
 
 // normalizeSiteValue gives the value that a site key stores, by the rule that the push applies, or an error that names the key.

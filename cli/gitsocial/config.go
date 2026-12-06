@@ -3,12 +3,9 @@ package main
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/client"
-	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
@@ -120,18 +117,9 @@ func newExtConfigListCmd(ext string) *cobra.Command {
 	}
 }
 
-// siteOverrideKeys maps the per-remote-overridable deployment keys to their git
-// config suffix (remote.<name>.<suffix>). Only these three deployment keys are
-// overridable per remote; identity keys stay shared in the config ref.
-var siteOverrideKeys = map[string]string{
-	"url":     objstore.SiteOverrideURLKey,
-	"publish": objstore.SiteOverridePublishKey,
-	"pages":   objstore.SiteOverridePagesKey,
-}
-
 // effectiveSiteConfig returns the site config that a push to the remote publishes, the workspace values for no remote; a config that cannot be read gives none and a warn line.
 func effectiveSiteConfig(cfg *Config, remote string) site.SiteCustomization {
-	c, err := site.EffectiveSiteCustomization(cfg.Workspace, client.ResolveSiteOverride(cfg.Workspace, remote))
+	c, err := site.EffectiveSiteCustomization(cfg.Workspace, objstore.ReadSiteOverride(cfg.Workspace.Dir, remote))
 	if err != nil {
 		log.Warn("read site config", "error", err)
 	}
@@ -276,108 +264,29 @@ are overridable per remote.`,
 			}
 			cfg := GetConfig(cmd)
 			key, value := args[0], args[1]
+			var resolved, label string
+			var err error
 			if remote != "" {
-				return setRemoteSiteOverride(cmd, cfg, remote, key, value)
+				resolved, err = site.SetRemoteSiteOverride(cfg.Workspace, remote, key, value)
+				label = fmt.Sprintf("remote %q: ", remote)
+			} else {
+				resolved, err = site.SetWorkspaceSiteValue(cfg.Workspace, key, value)
 			}
-			resolved, err := site.SetWorkspaceSiteValue(cfg.Workspace, key, value)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}
 			if cfg.JSONOutput {
-				return PrintJSON(cmd, map[string]string{"key": key, "value": resolved})
-			} else {
-				PrintSuccess(cmd, fmt.Sprintf("%s = %s", key, resolved))
+				out := map[string]string{"key": key, "value": resolved}
+				if remote != "" {
+					out["remote"] = remote
+				}
+				return PrintJSON(cmd, out)
 			}
+			PrintSuccess(cmd, fmt.Sprintf("%s%s = %s", label, key, resolved))
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&remote, "remote", "", "Store the value per remote in git config")
 	return cmd
-}
-
-// setRemoteSiteOverride writes a per-remote deployment override to git config
-// (remote.<name>.gitsocial-site-<key>). Only the deployment keys url/publish/
-// pages are overridable, and each is validated with the same rules as the shared
-// config key before it is stored.
-func setRemoteSiteOverride(cmd *cobra.Command, cfg *Config, remote, key, value string) error {
-	suffix, ok := siteOverrideKeys[key]
-	if !ok {
-		PrintError(cmd, fmt.Sprintf("%q is not overridable per remote: use url, publish or pages", key))
-		return exit(ExitError)
-	}
-	if _, err := git.ExecGit(cfg.WorkDir, []string{"remote", "get-url", remote}); err != nil {
-		PrintError(cmd, fmt.Sprintf("remote %q does not exist", remote))
-		return exit(ExitError)
-	}
-	resolved, err := resolveSiteConfigValue(key, value)
-	if err != nil {
-		PrintError(cmd, err.Error())
-		return exit(ExitError)
-	}
-	if _, err := git.ExecGit(cfg.WorkDir, []string{"config", "remote." + remote + "." + suffix, resolved}); err != nil {
-		PrintError(cmd, fmt.Sprintf("set remote.%s.%s: %v", remote, suffix, err))
-		return exit(ExitError)
-	}
-	if cfg.JSONOutput {
-		return PrintJSON(cmd, map[string]string{"remote": remote, "key": key, "value": resolved})
-	} else {
-		PrintSuccess(cmd, fmt.Sprintf("remote %q: %s = %s", remote, key, resolved))
-	}
-	return nil
-}
-
-// resolveSiteConfigValue validates a raw CLI value into what is stored: accent
-// colors must be strict hex; a favicon or an image is a bucket key or an
-// absolute https:// URL; a url is normalized to a trailing slash; a
-// description is trimmed and length-checked.
-func resolveSiteConfigValue(key, value string) (string, error) {
-	switch key {
-	case "accent", "accentDark":
-		if !site.ValidSiteAccent(value) {
-			return "", fmt.Errorf("%s must be a #rgb or #rrggbb hex color, got %q", key, value)
-		}
-		return value, nil
-	case "favicon":
-		norm, ok := site.NormalizeSiteImage(value)
-		if !ok {
-			return "", fmt.Errorf("favicon must be a bucket key like favicon.png or an absolute https:// URL, got %q", value)
-		}
-		return norm, nil
-	case "image":
-		norm, ok := site.NormalizeSiteImage(value)
-		if !ok {
-			return "", fmt.Errorf("image must be a bucket key like og-card.png or an absolute https:// URL, got %q", value)
-		}
-		return norm, nil
-	case "url":
-		norm, ok := site.NormalizeSiteURL(value)
-		if !ok {
-			return "", fmt.Errorf("url must be an absolute https:// URL with no query or fragment, got %q", value)
-		}
-		return norm, nil
-	case "description":
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			return "", fmt.Errorf("description must not be empty")
-		}
-		if len(trimmed) > site.SiteConfigMaxDescription {
-			return "", fmt.Errorf("description is %d chars, over the %d-char cap", len(trimmed), site.SiteConfigMaxDescription)
-		}
-		return trimmed, nil
-	case "publish", "pages", "forkPullRequests", "objectStore":
-		v := strings.ToLower(strings.TrimSpace(value))
-		if v != "true" && v != "false" {
-			return "", fmt.Errorf("%s must be true or false, got %q", key, value)
-		}
-		return v, nil
-	case "filesInclude", "filesExclude":
-		globs := site.NormalizeSiteGlobs(value)
-		if globs == "" {
-			return "", fmt.Errorf("%s must be comma-separated repo-relative path globs, got %q", key, value)
-		}
-		return globs, nil
-	default:
-		return value, nil
-	}
 }

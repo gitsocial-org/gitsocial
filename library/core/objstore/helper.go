@@ -174,7 +174,7 @@ func RunHelper(remoteName, remoteURL string, env HelperEnv, in io.Reader, out io
 	if os.Getenv("GIT_QUIET") == "" {
 		pw = newProgressWriter(os.Stderr, stderrIsTTY())
 	}
-	h := &remoteHelper{client: client, prefix: prefix, gitDir: env.GitDir, remoteName: remoteName, fetched: map[string]bool{}, capability: capability, progress: pw.Progress(), override: readRemoteSiteOverride(remoteName), after: after}
+	h := &remoteHelper{client: client, prefix: prefix, gitDir: env.GitDir, remoteName: remoteName, fetched: map[string]bool{}, capability: capability, progress: pw.Progress(), override: ReadSiteOverride("", remoteName), after: after}
 	defer pw.finish()
 	defer func() { h.local.Close() }()
 
