@@ -320,14 +320,13 @@ func readSiteDefaultBranch(client *objstore.Client, prefix string) (string, erro
 	return strings.TrimPrefix(strings.TrimSpace(ref), "refs/heads/"), nil
 }
 
-// SetRemoteHead points the bucket's HEAD symref at a branch, written authoritatively on `gitsocial push --site-only`.
-func SetRemoteHead(remoteURL string, env objstore.HelperEnv, branch string) error {
-	if branch == "" {
+// writeSiteHead points the bucket HEAD at the default branch of the workspace when the bucket has that branch and its HEAD names another one.
+func writeSiteHead(client *objstore.Client, prefix string, refs map[string]string, branch string) error {
+	if branch == "" || refs["refs/heads/"+branch] == "" {
 		return nil
 	}
-	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
-	if err != nil {
-		return err
+	if current, err := readSiteDefaultBranch(client, prefix); err == nil && current == branch {
+		return nil
 	}
 	body := []byte("ref: refs/heads/" + branch + "\n")
 	if err := client.PutWithHeaders(prefix+"HEAD", body, map[string]string{"Content-Type": "text/plain"}); err != nil {
@@ -387,6 +386,12 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 	// A site key that is set and not pushed has no effect, so the step names the push that sends it.
 	if local, readErr := git.ReadRef(ws.Dir, "refs/gitmsg/core/config"); readErr == nil && local != "" && !strings.HasPrefix(refs["refs/gitmsg/core/config"], local) {
 		progress.Call("the site config of the workspace is not in the bucket: run gitsocial push", 0, 0)
+	}
+	// HEAD goes before the marker check, so the skip digest and the code index of this pass read the default branch of the workspace.
+	if branch, branchErr := git.GetDefaultBranch(ws.Dir); branchErr == nil {
+		if err := writeSiteHead(client, prefix, refs, branch); err != nil {
+			progress.Call("site HEAD: "+err.Error(), 0, 0)
+		}
 	}
 	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(ws, cacheDir)); err != nil {
 		return true, complete, nil, err

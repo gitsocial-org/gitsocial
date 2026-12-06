@@ -198,3 +198,63 @@ func TestRebuild_unreadableConfigNamesTheCause(t *testing.T) {
 		})
 	}
 }
+
+// TestRebuild_headBeforeThePass checks that the site step writes the bucket HEAD of the default branch of the workspace before the pass, so the code index of the same pass reads it, and that a bucket with no publish or with no such branch, as after a push with --no-code, gets no HEAD write.
+func TestRebuild_headBeforeThePass(t *testing.T) {
+	cases := []struct {
+		name, publish  string
+		bucketHasTrunk bool
+	}{{"publishtrue", "true", true}, {"publishfalse", "false", true}, {"bucketWithNoDefaultBranch", "true", false}}
+	for _, c := range cases {
+		publish := c.publish
+		t.Run(c.name, func(t *testing.T) {
+			workdir, err := testutil.NewRepoTemplate()
+			if err != nil {
+				t.Fatalf("NewRepoTemplate() error = %v", err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(workdir) })
+			if _, err := SetWorkspaceSiteValue(gitmsg.ReadWorkspace(workdir), "publish", publish); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Must(git.ExecGit(workdir, []string{"switch", "-q", "-c", "trunk"}))
+			testutil.Must(git.CreateCommit(workdir, git.CommitOptions{Message: "trunk commit", AllowEmpty: true}))
+			testutil.Must(git.ExecGit(workdir, []string{"update-ref", "refs/remotes/origin/trunk", "trunk"}))
+			testutil.Must(git.ExecGit(workdir, []string{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"}))
+			bucket := membucket.New()
+			refs := []string{"refs/gitmsg/core/config", "refs/heads/main"}
+			if c.bucketHasTrunk {
+				refs = append(refs, "refs/heads/trunk")
+			}
+			for _, ref := range refs {
+				sha := strings.TrimSpace(testutil.Must(git.ExecGit(workdir, []string{"rev-parse", ref})).Stdout)
+				bucket.Seed(ref, []byte(sha+"\n"))
+			}
+			bucket.Seed("HEAD", []byte("ref: refs/heads/main\n"))
+			srv := httptest.NewServer(bucket)
+			t.Cleanup(srv.Close)
+			t.Setenv("GITSOCIAL_S3_ACCESS_KEY", "k")
+			t.Setenv("GITSOCIAL_S3_SECRET_KEY", "s")
+			published, _, _, err := Rebuild(gitmsg.ReadWorkspace(workdir), "s3://"+strings.TrimPrefix(srv.URL, "http://")+"/b/", objstore.HelperEnv{GitDir: filepath.Join(workdir, ".git")}, t.TempDir(), objstore.SiteOverride{}, nil, nil)
+			if err != nil || published != (publish == "true") {
+				t.Fatalf("Rebuild = %v, %v, want published %s", published, err, publish)
+			}
+			head, _ := bucket.Object("HEAD")
+			if publish == "false" || !c.bucketHasTrunk {
+				if head != "ref: refs/heads/main\n" {
+					t.Errorf("the bucket HEAD = %q after a step with no publish or a bucket with no default branch, want no write", head)
+				}
+				return
+			}
+			if head != "ref: refs/heads/trunk\n" {
+				t.Errorf("the bucket HEAD = %q, want the default branch of the workspace", head)
+			}
+			client, err := objstore.NewClient(objstore.Config{Endpoint: srv.URL, Bucket: "b", Region: "us-east-1", AccessKey: "k", SecretKey: "s", PathStyle: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := codeBranchCounts(t, client); got["trunk"] != 2 || got["main"] != 0 {
+				t.Errorf("the code index by branch = %v, want trunk 2 by the HEAD of the same pass", got)
+			}
+		})
+	}
+}

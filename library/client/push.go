@@ -328,28 +328,25 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	return SiteOutcome{Published: true, Complete: complete, ForkPulls: area}
 }
 
-// PublishSite uploads the browser static site to an s3 bucket and refreshes the
-// bucket HEAD + push-time stats. override carries the target remote's per-remote
+// PublishSite uploads the browser static site to an s3 bucket, with the bucket
+// HEAD that site.Rebuild writes, and then the push-time stats. override carries the target remote's per-remote
 // deployment overrides (url/publish/pages) so the site stamps this bucket's own
 // values. cacheDir locates the avatar store, "" skips it. Shared by `gitsocial push` (via Push) and the explicit
 // `gitsocial push --site-only` so their site wiring can't drift.
 // published is false (no error) when the site.publish of the config that the
-// bucket holds is not enabled, the only enabler for the static site. HEAD and stats are
+// bucket holds is not enabled, the only enabler for the static site. The stats are
 // best-effort: a failure there does not fail the rebuild.
 func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource) (published, complete bool, area *site.ForkPullArea, err error) {
 	published, complete, area, err = site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks)
 	if err != nil || !published {
 		return published, complete, area, err
 	}
-	// Point the bucket HEAD at the repo's real default branch (not an assumed
-	// "main"), and publish push-time stats (the default branch's commit count +
-	// times) the browser can't cheaply derive. Best-effort: never fails the push.
+	// Publish push-time stats (the default branch's commit count + times) the browser can't cheaply derive. Best-effort: never fails the push.
 	branch, times, err := defaultBranchStats(ws)
 	if err != nil {
-		log.Debug("site head and stats skipped", "error", err)
+		log.Debug("site stats skipped", "error", err)
 		return true, complete, area, nil
 	}
-	_ = site.SetRemoteHead(remoteURL, objstore.HelperEnvFromOS(), branch)
 	stats := map[string]any{"branch": branch, "commits": len(times), "commitTimes": times}
 	_ = site.WriteSiteStats(remoteURL, objstore.HelperEnvFromOS(), stats)
 	return true, complete, area, nil

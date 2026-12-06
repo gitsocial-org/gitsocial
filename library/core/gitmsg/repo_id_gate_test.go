@@ -141,7 +141,6 @@ func repoIDExcludedOwners() map[string]string {
 		"library/core/protocol.normalizeS3URL":                        "the s3 URL grammar",
 		"library/core/protocol.s3URLNamesBucket":                      "the s3 URL grammar",
 		"library/core/site.Rebuild":                                   "the s3 URL of the bucket",
-		"library/core/site.SetRemoteHead":                             "the s3 URL of the bucket",
 		"library/core/site.SiteCustomization":                         "the site settings: its web URL and a flag",
 		"library/core/site.WriteSiteStats":                            "the s3 URL of the bucket",
 		"library/core/site.sitePageSite":                              "the web URL of the site",
