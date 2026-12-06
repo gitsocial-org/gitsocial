@@ -97,6 +97,7 @@ func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.loaded = false
 	v.memo = nil
 	v.comments = nil
+	v.sectionList.SetSections(nil)
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index
 		v.sourceTotal = state.DetailSource.Total
@@ -104,7 +105,16 @@ func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 		v.sourceIndex = 0
 		v.sourceTotal = 0
 	}
-	id := state.Router.Location().Params["memoID"]
+	return v.loadMemo(state.Router.Location().Params["memoID"])
+}
+
+// Refresh loads the memo again and keeps the selected row and the scroll.
+func (v *memoDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.loadMemo(state.Router.Location().Params["memoID"])
+}
+
+// loadMemo reads the memo and its comments; an empty ID loads nothing.
+func (v *memoDetailView) loadMemo(id string) tea.Cmd {
 	if id == "" {
 		return nil
 	}
@@ -297,6 +307,7 @@ func (v *memoDetailView) buildSections() {
 				nextDepth = v.comments[i+1].Depth
 			}
 			items = append(items, tuicore.SectionItem{
+				Key: c.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := tuisocial.RenderCommentCard(c, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
@@ -319,7 +330,7 @@ func (v *memoDetailView) buildSections() {
 		}
 		sections = append(sections, tuicore.Section{Label: label, Items: items})
 	}
-	v.sectionList.SetSections(sections)
+	v.sectionList.ReplaceSections(sections)
 }
 
 // renderMemoCard renders the hero memo card: title, body, labels. When the

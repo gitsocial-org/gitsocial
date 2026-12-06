@@ -76,8 +76,31 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 	}
 }
 
+// Refresh reads the feedback of the pull request again and keeps the diff, the folds and the cursor.
+func (v *diffView) Refresh(_ *tuicore.State) tea.Cmd {
+	if v.pr == nil {
+		return nil
+	}
+	workdir, pr := v.core.Workdir(), *v.pr
+	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		res := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)})
+		if !res.Success {
+			return nil
+		}
+		return diffFeedbackLoadedMsg{ws: ws, prID: pr.ID, feedbacks: res.Data}
+	}
+}
+
 // Update handles messages.
 func (v *diffView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
+	if m, ok := msg.(diffFeedbackLoadedMsg); ok {
+		if v.pr != nil && v.pr.ID == m.prID {
+			v.feedbacks = m.feedbacks
+			v.core.SetLayers([]diff.Layer{newFeedbackLayer(v.feedbacks, m.ws.Email, v.showEmail)})
+		}
+		return nil
+	}
 	if m, ok := msg.(diffLoadedMsg); ok {
 		v.pr = m.pr
 		v.headCommit = m.headCommit
@@ -157,6 +180,13 @@ func (v *diffView) Bindings() []tuicore.Binding {
 		{Key: "c", Label: "comment", Contexts: ctx, Handler: noop},
 	}
 	return append(v.core.SharedBindings(tuicore.ReviewDiff), extras...)
+}
+
+// diffFeedbackLoadedMsg carries the feedback of a pull request that a refresh read again.
+type diffFeedbackLoadedMsg struct {
+	ws        gitmsg.Workspace
+	prID      string
+	feedbacks []review.Feedback
 }
 
 type diffLoadedMsg struct {

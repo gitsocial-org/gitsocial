@@ -3,6 +3,7 @@ package tuisocial
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -212,11 +213,19 @@ func (v *postView) Activate(state *tuicore.State) tea.Cmd {
 		v.scrollOffset = 0
 	}
 	v.requestedPostID = postID
-	return v.loadThread(postID)
+	return v.loadThread(postID, false)
 }
 
-// loadThread fetches the thread for the given post ID.
-func (v *postView) loadThread(postID string) tea.Cmd {
+// Refresh loads the thread again and keeps the selected post and the scroll.
+func (v *postView) Refresh(_ *tuicore.State) tea.Cmd {
+	if v.requestedPostID == "" {
+		return nil
+	}
+	return v.loadThread(v.requestedPostID, true)
+}
+
+// loadThread fetches the thread for the given post ID; refresh marks a reload of the shown thread.
+func (v *postView) loadThread(postID string, refresh bool) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
@@ -224,7 +233,7 @@ func (v *postView) loadThread(postID string) tea.Cmd {
 		if !result.Success {
 			return threadLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return threadLoadedMsg{Workspace: ws, Posts: result.Data}
+		return threadLoadedMsg{Workspace: ws, Posts: result.Data, Refresh: refresh}
 	}
 }
 
@@ -646,6 +655,9 @@ func (v *postView) handleThreadLoaded(msg threadLoadedMsg) {
 		return
 	}
 	v.ws = msg.Workspace
+	if msg.Refresh && v.post.ID != "" && v.keepSelection(msg.Posts) {
+		return
+	}
 	v.thread = msg.Posts
 	v.scrollOffset = 0
 	v.prevSelectedIndex = -1 // Force auto-scroll on first render
@@ -665,6 +677,34 @@ func (v *postView) handleThreadLoaded(msg threadLoadedMsg) {
 	} else {
 		v.loadErr = fmt.Errorf("thread has no posts: %s", v.requestedPostID)
 	}
+}
+
+// keepSelection takes a reloaded thread that holds the anchor, keeps the selected post by its ID else by its index, and keeps the scroll.
+func (v *postView) keepSelection(posts []social.Post) bool {
+	anchor := slices.IndexFunc(posts, func(p social.Post) bool { return social.SamePost(p.ID, v.requestedPostID) })
+	if anchor < 0 {
+		return false
+	}
+	selectedID := ""
+	if v.selectedIndex < len(v.thread) {
+		selectedID = v.thread[v.selectedIndex].ID
+	}
+	v.thread = posts
+	v.post = posts[anchor]
+	selected := min(v.selectedIndex, len(posts)-1)
+	if i := slices.IndexFunc(posts, func(p social.Post) bool { return p.ID == selectedID }); i >= 0 {
+		selected = i
+	}
+	if selected != v.selectedIndex {
+		v.selectedIndex = selected
+		v.prevSelectedIndex = -1
+	}
+	if v.searchQuery != "" {
+		v.buildMatchLocations()
+		v.matchCount = len(v.matches)
+		v.matchIndex = min(v.matchIndex, v.matchCount)
+	}
+	return true
 }
 
 // Render renders the post view to a string.

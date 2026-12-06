@@ -59,9 +59,22 @@ func newTagsView() *tagsView {
 // Activate reads the tags of the repository the location names, or of the workspace, from its local clone.
 func (v *tagsView) Activate(state *tuicore.State) tea.Cmd {
 	v.loading, v.err, v.tags, v.cursor, v.lastClickIdx = true, nil, nil, 0, -1
+	v.selectName = state.Router.Location().Param("tag")
+	return v.load(state)
+}
+
+// Refresh reads the tags again and keeps the cursor on the selected tag.
+func (v *tagsView) Refresh(state *tuicore.State) tea.Cmd {
+	if tag, ok := v.selected(); ok {
+		v.selectName = tag.Name
+	}
+	return v.load(state)
+}
+
+// load reads the repository of the location and returns the command that reads its tags.
+func (v *tagsView) load(state *tuicore.State) tea.Cmd {
 	var isWorkspace bool
 	loc := state.Router.Location()
-	v.selectName = loc.Param("tag")
 	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.url, v.name, v.repoDir, isWorkspace = localRepo(ws, state, loc.RepoParam("url"))
 	repoDir, repoURL := v.repoDir, v.url
@@ -112,7 +125,7 @@ func (v *tagsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
-		v.tags, v.releases = msg.Tags, msg.Releases
+		v.err, v.tags, v.releases = nil, msg.Tags, msg.Releases
 		v.cursor = tagIndex(v.tags, v.selectName)
 	}
 	return nil

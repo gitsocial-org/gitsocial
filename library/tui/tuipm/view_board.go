@@ -65,6 +65,11 @@ func (v *boardView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadBoard()
 }
 
+// Refresh loads the board again and keeps the selection, the filter and the scroll.
+func (v *boardView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadBoard()
+}
+
 // loadBoard fetches the board and marks the issues whose commits are not pushed yet.
 func (v *boardView) loadBoard() tea.Cmd {
 	workdir := v.workdir

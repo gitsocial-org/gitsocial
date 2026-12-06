@@ -131,6 +131,11 @@ func (v *listPickerView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadLists()
 }
 
+// Refresh loads the lists again and keeps the cursor and an open form.
+func (v *listPickerView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadLists()
+}
+
 // loadLists fetches the user's lists.
 func (v *listPickerView) loadLists() tea.Cmd {
 	workdir := v.workdir
@@ -301,6 +306,7 @@ func (v *listPickerView) handleLoaded(msg ListsLoadedMsg, state *tuicore.State) 
 		return
 	}
 	v.lists = msg.Lists
+	v.cursor = min(v.cursor, max(len(v.lists)-1, 0))
 }
 
 // handleCreated adds the newly created list to the view.

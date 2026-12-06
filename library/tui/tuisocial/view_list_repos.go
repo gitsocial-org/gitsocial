@@ -70,17 +70,30 @@ func (v *listReposView) SetSize(width, height int) {
 
 // Activate loads list repos when the view becomes active.
 func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
-	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.addMode = false
 	v.addForm = nil
 	v.addInput = ""
 	v.confirm.Reset()
+	v.cursor = 0
+	v.load(state)
+	return nil
+}
+
+// Refresh reads the list again and keeps the cursor and an open form.
+func (v *listReposView) Refresh(state *tuicore.State) tea.Cmd {
+	v.load(state)
+	v.cursor = min(v.cursor, max(len(v.repos)-1, 0))
+	return nil
+}
+
+// load reads the repositories of the list of the location, the lists and the followers.
+func (v *listReposView) load(state *tuicore.State) {
+	ws := gitmsg.ReadWorkspace(state.Workdir)
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
 	owner := loc.RepoParam("owner")
 
 	v.externalListOwner = owner
-	v.cursor = 0
 
 	if owner != "" {
 		// External list - get repos from cache
@@ -125,8 +138,6 @@ func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	sort.Slice(v.repos, func(i, j int) bool {
 		return strings.ToLower(protocol.GetDisplayName(v.repos[i])) < strings.ToLower(protocol.GetDisplayName(v.repos[j]))
 	})
-
-	return nil
 }
 
 // Update handles messages and returns commands.

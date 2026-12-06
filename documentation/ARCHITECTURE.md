@@ -929,3 +929,45 @@ library/tui/
 The table governs `library/tui/*/`, not `test/` and not the `tuicore/diff/` sub-package. A `component_` renders and takes keys; shared app state stays in a `util_` file.
 
 A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and a `util_register.go` exposing `Register(host)`, called from `app.go`.
+
+### Refresh
+
+A fetch, a push, an import, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A `Refresh` reads the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
+
+| View | The selection keeps |
+|---|---|
+| a section list (the details of an issue, a milestone, a sprint, a release, a memo and a pull request) | the item by its `Key` in `SectionList.ReplaceSections`, else the index, clamped to the new size |
+| the post thread | the post by its ID, else the index, clamped |
+| a history | the version by its ID, with its detail open; a gone version gives the list |
+| the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; the diff reads only its feedback again |
+| each other view | the index, clamped |
+
+| Rule | Test |
+|---|---|
+| `RefreshView` calls `Refresh` or nothing, never `Activate` | `TestRefreshView_neverActivates` |
+| The details of an issue, a milestone, a sprint, a release, a memo and a pull request, the post thread, the pull request diff, the analytics, a history in its list and in the detail of a version, the board, the forks with the add form open, the branches, the tags, the lists with the create form open, the repositories of a list with the add form open, explore, the lists of a repository, the cache, the inherits and the sessions with their form open show the new data after a fetch and keep their state; the commit diff keeps its state | `TestViews_dataChangeKeepsTheState` |
+| A new item above the selected item keeps the selection on the item, and a gone item gives the clamped index | `TestReplaceSections_keepsTheSelectedItem`, `TestViews_dataChangeKeepsTheState` |
+| A reload of a history in the detail of a version shows that version, and the keys act on it | `TestVersionPicker_setItemsKeepsTheDetail` |
+| The cursor on a feedback row stays on that row after a new feedback of the same line | `TestFindRowByAnchor_feedbackRow`, `TestViews_dataChangeKeepsTheState` |
+| A load of the tags after a failed load shows the tags and no error | `TestTagsLoadAfterAFailure` |
+| A form keeps the typed text after a fetch | `TestForms_fetchKeepsTheText` |
+| After a retraction in the post thread, the next key acts on the row that is then selected | `TestFlows/PostKeysActOnTheSelectedRow` |
+
+These have no `Refresh`, so a data change leaves them as they are until the next navigation:
+
+| View | Reason |
+|---|---|
+| each form | it holds the text that the user types |
+| the commit diff, the history diff, Changes, the interdiff, the SBOM and the code view | the content of a fixed commit or file |
+| search, search help and help | the result of a query, or static text |
+| the error log | it holds the log of the process |
+| Config, Settings, Site, Identity and the pm config | the user edits the values |
+
+Known limits:
+
+- An edit form keeps the fields that it loaded when a fetch brings a newer version of its item.
+- A form reads its choices and its item at the navigation, before the local sync that follows the navigation ends. So an item that another process wrote just before, such as a milestone that the CLI made, is not a choice, and an edit form shows the version of the cache at that time, until the form is opened again.
+- A config that a fetch brings shows in Config, Settings, Site and Identity at the next navigation.
+- A view with no `Refresh`, such as search, stays as it is until the next navigation.
+- A plain list (the board, the branches, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
+- A load result carries no identity of its item in most views, so a late result of the item that the user left can show in the view of the next item.

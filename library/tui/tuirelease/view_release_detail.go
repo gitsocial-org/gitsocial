@@ -76,8 +76,17 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 		v.sourceTotal = 0
 		v.sectionList.SetHighlightQuery("")
 	}
-	releaseID := state.Router.Location().Param("releaseID")
 	v.focusID = state.Router.Location().Param("focusID")
+	return v.loadRelease(state.Router.Location().Param("releaseID"))
+}
+
+// Refresh loads the release again and keeps the selected row and the scroll.
+func (v *releaseDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.loadRelease(state.Router.Location().Param("releaseID"))
+}
+
+// loadRelease reads the release and its comments.
+func (v *releaseDetailView) loadRelease(releaseID string) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
@@ -338,6 +347,7 @@ func (v *releaseDetailView) buildSections() {
 				nextDepth = v.comments[i+1].Depth
 			}
 			items = append(items, tuicore.SectionItem{
+				Key: comment.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
@@ -363,7 +373,7 @@ func (v *releaseDetailView) buildSections() {
 		}
 		sections = append(sections, tuicore.Section{Label: label, Items: items})
 	}
-	v.sectionList.SetSections(sections)
+	v.sectionList.ReplaceSections(sections)
 }
 
 // doRetract retracts the shown release and delivers the outcome as a releaseRetractedMsg.

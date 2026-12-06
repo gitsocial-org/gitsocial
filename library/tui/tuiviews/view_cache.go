@@ -97,6 +97,11 @@ func (v *CacheView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadCache(state.CacheDir)
 }
 
+// Refresh loads the statistics again and keeps the cursor, the scroll and an open prompt.
+func (v *CacheView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.loadCache(state.CacheDir)
+}
+
 // loadCache loads cache statistics from disk.
 func (v *CacheView) loadCache(cacheDir string) tea.Cmd {
 	return func() tea.Msg {

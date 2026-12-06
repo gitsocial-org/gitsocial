@@ -68,6 +68,11 @@ func (v *AnalyticsView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadAnalytics()
 }
 
+// Refresh loads the analytics again and keeps the scroll.
+func (v *AnalyticsView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadAnalytics()
+}
+
 // Title returns the panel title for the analytics view.
 func (v *AnalyticsView) Title() string {
 	if v.showNetwork {

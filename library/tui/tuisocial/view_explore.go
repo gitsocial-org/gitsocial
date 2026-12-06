@@ -79,6 +79,18 @@ func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
 	v.loaded = false
 	v.rows = nil
 	v.lastClickIdx = -1
+	v.readFollowState(ws)
+	return v.load()
+}
+
+// Refresh reads the follow state and the repositories again and keeps the cursor.
+func (v *exploreView) Refresh(state *tuicore.State) tea.Cmd {
+	v.readFollowState(gitmsg.ReadWorkspace(state.Workdir))
+	return v.load()
+}
+
+// readFollowState reads the lists and the followers that the rows mark.
+func (v *exploreView) readFollowState(ws gitmsg.Workspace) {
 	if listsResult := social.GetLists(ws); listsResult.Success {
 		v.allLists = listsResult.Data
 	}
@@ -87,7 +99,6 @@ func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
 	} else {
 		log.Debug("explore: follower set", "error", err)
 	}
-	return v.load()
 }
 
 // load fetches the repository list for the current mode off the UI thread.

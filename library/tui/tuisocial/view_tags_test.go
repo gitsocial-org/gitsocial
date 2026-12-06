@@ -41,6 +41,17 @@ func TestTagsLoadFailureSurfaces(t *testing.T) {
 	}
 }
 
+// TestTagsLoadAfterAFailure checks that a load that reads the tags clears the error of a load before it.
+func TestTagsLoadAfterAFailure(t *testing.T) {
+	view := loadedTagsView()
+	view.Update(tagsLoadedMsg{Err: errors.New("no local clone")}, &tuicore.State{})
+	view.Update(tagsLoadedMsg{Tags: []tagRow{{Tag: git.Tag{Name: "v2.0.0", Commit: "ccc", Author: "Carol"}}}}, &tuicore.State{})
+	out := ansiCodes.ReplaceAllString(view.Render(renderState()), "")
+	if strings.Contains(out, "no local clone") || !strings.Contains(out, "v2.0.0") {
+		t.Errorf("a load after a failure shows:\n%s", out)
+	}
+}
+
 // TestTagsRender checks the count since the previous tag, the history count of the oldest tag, the author and the release mark.
 func TestTagsRender(t *testing.T) {
 	out := ansiCodes.ReplaceAllString(loadedTagsView().Render(renderState()), "")

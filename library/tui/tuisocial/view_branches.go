@@ -52,6 +52,16 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 	v.cursor = 0
 	v.branches = nil
 	v.defaultBranch = ""
+	return v.load(state)
+}
+
+// Refresh loads the branches again and keeps the cursor.
+func (v *branchesView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.load(state)
+}
+
+// load reads the repository of the location and returns the command that reads its branches.
+func (v *branchesView) load(state *tuicore.State) tea.Cmd {
 	url := state.Router.Location().RepoParam("url")
 	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.isWorkspace = url == "" || url == protocol.IdentityOf(ws.Address)
@@ -95,6 +105,7 @@ func (v *branchesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		}
 		v.branches = msg.Branches
 		v.defaultBranch = msg.Default
+		v.cursor = min(v.cursor, v.rowCount()-1)
 	}
 	return nil
 }

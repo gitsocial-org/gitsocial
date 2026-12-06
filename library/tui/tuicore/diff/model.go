@@ -59,8 +59,8 @@ type Row struct {
 //
 // Tag is an optional discriminator used by synthetic rows that share
 // their (FileIdx, HunkIdx, OldLine, NewLine) with a real row: today
-// "fold-placeholder", "feedback", and "wrap-cont:<N>" (continuation
-// of a wrapped row).
+// "fold-placeholder", "feedback:<feedback ID>:<row>", and "wrap-cont:<N>"
+// (continuation of a wrapped row).
 type RowAnchor struct {
 	FileIdx int
 	HunkIdx int // -1 for non-hunk rows

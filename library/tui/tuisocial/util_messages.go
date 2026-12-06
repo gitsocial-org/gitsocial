@@ -15,6 +15,7 @@ type threadLoadedMsg struct {
 	Workspace gitmsg.Workspace // the value of the load
 	Posts     []social.Post
 	Err       error
+	Refresh   bool // a reload of the shown thread, which keeps the selected post
 }
 
 // repositoryLoadedMsg is sent when repository posts are loaded

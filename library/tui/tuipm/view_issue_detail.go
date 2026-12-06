@@ -90,6 +90,11 @@ func (v *issueDetailView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadIssue()
 }
 
+// Refresh loads the issue again and keeps the selected row and the scroll.
+func (v *issueDetailView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadIssue()
+}
+
 // loadIssue fetches the issue with its comments, milestone, sprint, parent and sub-issues.
 func (v *issueDetailView) loadIssue() tea.Cmd {
 	issueID := v.issueID
@@ -408,6 +413,7 @@ func (v *issueDetailView) buildSections() {
 			child := child
 			childID := child.ID
 			items = append(items, tuicore.SectionItem{
+				Key: childID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					return renderChildRow(child, selected, searchQuery)
 				},
@@ -434,6 +440,7 @@ func (v *issueDetailView) buildSections() {
 			}
 			commentID := comment.ID
 			items = append(items, tuicore.SectionItem{
+				Key: commentID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
 					if !isLast {
@@ -458,7 +465,7 @@ func (v *issueDetailView) buildSections() {
 		}
 		sections = append(sections, tuicore.Section{Label: label, Items: items})
 	}
-	v.sectionList.SetSections(sections)
+	v.sectionList.ReplaceSections(sections)
 }
 
 // closeIssue closes the issue and reloads it, or opens the copy when the close adopted a fork's issue.

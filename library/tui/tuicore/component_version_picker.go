@@ -3,6 +3,7 @@ package tuicore
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,11 +69,24 @@ func (p *VersionPicker) SetLoading(loading bool) {
 	}
 }
 
-// SetItems sets the version items and refreshes display.
+// SetItems sets the version items and keeps the selected version by its ID, with its detail open; a gone version gives the list with the cursor in range.
 func (p *VersionPicker) SetItems(items []VersionItem) {
+	selectedID := ""
+	if sel := p.SelectedItem(); sel != nil {
+		selectedID = sel.GetID()
+	}
 	p.items = items
 	p.loading = false
-	if len(items) > 0 {
+	p.cursor = min(p.cursor, max(len(items)-1, 0))
+	i := slices.IndexFunc(items, func(it VersionItem) bool { return it.GetID() == selectedID })
+	if selectedID != "" && i >= 0 {
+		p.cursor = i
+	}
+	p.detailMode = p.detailMode && selectedID != "" && i >= 0
+	switch {
+	case p.detailMode:
+		p.viewport.SetContent(p.renderDetail())
+	case len(items) > 0:
 		p.viewport.SetContent(p.renderList())
 	}
 }

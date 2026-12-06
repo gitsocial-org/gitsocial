@@ -97,6 +97,14 @@ func (v *ForksView) Activate(state *tuicore.State) tea.Cmd {
 	return nil
 }
 
+// Refresh reads the forks again and keeps the cursor, the sort, the search and an open form.
+func (v *ForksView) Refresh(_ *tuicore.State) tea.Cmd {
+	v.forks = gitmsg.ReadWorkspace(v.workdir).Forks
+	v.sortForks()
+	v.cursor = min(v.cursor, max(len(v.filteredIndices())-1, 0))
+	return nil
+}
+
 // Update handles messages and returns commands.
 func (v *ForksView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {

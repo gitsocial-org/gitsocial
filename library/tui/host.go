@@ -238,17 +238,10 @@ func (h *Host) ActivateView() tea.Cmd {
 	return nil
 }
 
-// RefreshView reloads data in the current view without resetting view state.
-// Falls back to ActivateView if the view doesn't implement ViewRefresher.
+// RefreshView reloads the data of the current view and keeps its state; a view with no Refresh stays as it is.
 func (h *Host) RefreshView() tea.Cmd {
-	view := h.resolveView()
-	if view != nil {
-		if refresher, ok := view.(tuicore.ViewRefresher); ok {
-			return refresher.Refresh(h.state)
-		}
-		if activator, ok := view.(tuicore.ViewActivator); ok {
-			return activator.Activate(h.state)
-		}
+	if refresher, ok := h.resolveView().(tuicore.ViewRefresher); ok {
+		return refresher.Refresh(h.state)
 	}
 	return nil
 }

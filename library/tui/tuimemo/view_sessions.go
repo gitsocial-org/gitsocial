@@ -62,6 +62,12 @@ func (v *sessionsView) Activate(state *tuicore.State) tea.Cmd {
 	return nil
 }
 
+// Refresh lists the sessions again and keeps the cursor and an open form.
+func (v *sessionsView) Refresh(_ *tuicore.State) tea.Cmd {
+	v.reload()
+	return nil
+}
+
 // reload re-lists sessions and clamps the cursor to the new bounds, preserving
 // the previous selection across data reloads (activation, push/fetch, gc).
 func (v *sessionsView) reload() {

@@ -66,6 +66,11 @@ func (v *repoListsView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadLists()
 }
 
+// Refresh loads the lists again and keeps the cursor.
+func (v *repoListsView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadLists()
+}
+
 // loadLists fetches the external repo's published lists.
 func (v *repoListsView) loadLists() tea.Cmd {
 	repoURL := v.repoURL
@@ -176,6 +181,7 @@ func (v *repoListsView) handleLoaded(msg repoListsLoadedMsg, state *tuicore.Stat
 		return
 	}
 	v.lists = msg.Lists
+	v.cursor = min(v.cursor, max(len(v.lists)-1, 0))
 }
 
 // Render renders the repo lists view to a string.

@@ -60,6 +60,12 @@ func (v *inheritsView) Activate(state *tuicore.State) tea.Cmd {
 	return nil
 }
 
+// Refresh lists the sources again and keeps the cursor and an open form.
+func (v *inheritsView) Refresh(_ *tuicore.State) tea.Cmd {
+	v.reload()
+	return nil
+}
+
 // reload re-lists the inherited sources and clamps the cursor to the new bounds.
 func (v *inheritsView) reload() {
 	prev := v.cursor

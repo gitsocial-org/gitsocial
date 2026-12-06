@@ -78,6 +78,11 @@ func (v *milestoneDetailView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadMilestone()
 }
 
+// Refresh loads the milestone again and keeps the selected row and the scroll.
+func (v *milestoneDetailView) Refresh(_ *tuicore.State) tea.Cmd {
+	return v.loadMilestone()
+}
+
 // loadMilestone fetches the milestone with its linked issues and comments.
 func (v *milestoneDetailView) loadMilestone() tea.Cmd {
 	milestoneID := v.milestoneID
@@ -276,6 +281,7 @@ func (v *milestoneDetailView) buildSections() {
 		for _, issue := range v.issues {
 			issue := issue
 			items = append(items, tuicore.SectionItem{
+				Key: issue.ID,
 				Render: func(width int, selected bool, searchQuery string, _ *tuicore.AnchorCollector) []string {
 					return v.renderIssueRow(issue, width, selected, searchQuery)
 				},
@@ -305,6 +311,7 @@ func (v *milestoneDetailView) buildSections() {
 				nextDepth = v.comments[i+1].Depth
 			}
 			items = append(items, tuicore.SectionItem{
+				Key: comment.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.userEmail, v.showEmail, anchors)
 					if !isLast {
@@ -330,7 +337,7 @@ func (v *milestoneDetailView) buildSections() {
 		}
 		sections = append(sections, tuicore.Section{Label: label, Items: items})
 	}
-	v.sectionList.SetSections(sections)
+	v.sectionList.ReplaceSections(sections)
 }
 
 // closeMilestone closes the milestone and reloads it, carrying whether the close was only a proposal.

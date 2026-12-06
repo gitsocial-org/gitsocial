@@ -18,6 +18,7 @@ type Section struct {
 
 // SectionItem is one selectable element in a section.
 type SectionItem struct {
+	Key        string // "" = the item keeps its selection by its index on ReplaceSections
 	Render     func(width int, selected bool, searchQuery string, anchors *AnchorCollector) []string
 	SearchText func() string     // nil = not searchable
 	Links      func() []CardLink // nil = no links
@@ -80,6 +81,50 @@ func (sl *SectionList) SetSections(sections []Section) {
 	sl.scrollOffset = 0
 	sl.prevSelected = -1
 	sl.focusedLink = -1
+}
+
+// ReplaceSections sets new sections and keeps the selection, by the key of the selected item else by its index, and the scroll, clamped to the new size.
+func (sl *SectionList) ReplaceSections(sections []Section) {
+	key := ""
+	if item := sl.getItem(sl.selected); item != nil {
+		key = item.Key
+	}
+	sl.sections = sections
+	sl.totalItems = 0
+	for _, s := range sections {
+		sl.totalItems += len(s.Items)
+	}
+	selected := min(sl.selected, max(sl.totalItems-1, 0))
+	if idx := sl.indexOfKey(key); idx >= 0 {
+		selected = idx
+	}
+	if selected != sl.selected {
+		sl.selected = selected
+		sl.prevSelected = -1
+		sl.focusedLink = -1
+	}
+	if sl.searchQuery != "" {
+		sl.buildMatchLocations()
+		sl.matchCount = len(sl.matches)
+		sl.matchIndex = min(sl.matchIndex, sl.matchCount)
+	}
+}
+
+// indexOfKey returns the flat index of the item with the key, or -1.
+func (sl *SectionList) indexOfKey(key string) int {
+	if key == "" {
+		return -1
+	}
+	flat := 0
+	for _, s := range sl.sections {
+		for _, item := range s.Items {
+			if item.Key == key {
+				return flat
+			}
+			flat++
+		}
+	}
+	return -1
 }
 
 // SetSize sets the viewport dimensions.

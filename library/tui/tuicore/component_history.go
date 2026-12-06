@@ -84,10 +84,24 @@ func (v *HistoryView) Activate(state *State) tea.Cmd {
 	if ref == "" {
 		return nil
 	}
+	v.picker.SetLoading(true)
+	return v.load(ref)
+}
+
+// Refresh loads the history again and keeps the cursor on the selected version.
+func (v *HistoryView) Refresh(state *State) tea.Cmd {
+	ref := state.Router.Location().Param(v.cfg.ParamName)
+	if ref == "" {
+		return nil
+	}
+	return v.load(ref)
+}
+
+// load returns the command that reads the versions of the ref.
+func (v *HistoryView) load(ref string) tea.Cmd {
 	load := v.cfg.Load
 	param := v.cfg.ParamName
 	workdir, showEmail := v.workdir, v.showEmail
-	v.picker.SetLoading(true)
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		items, err := load(HistoryLoadContext{Workspace: ws, Ref: ref, ShowEmail: showEmail, Owned: ownsCanonical(ref, ws.RepoURL)})

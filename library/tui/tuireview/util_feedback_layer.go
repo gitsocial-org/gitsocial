@@ -7,6 +7,7 @@
 package tuireview
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,7 +53,6 @@ func (l feedbackLayer) Decorate(plan diff.DisplayPlan, _ diff.ViewState) diff.Di
 				HunkIdx: row.Anchor.HunkIdx,
 				OldLine: row.Anchor.OldLine,
 				NewLine: row.Anchor.NewLine,
-				Tag:     "feedback",
 			}
 			out.Rows = append(out.Rows, feedbackRows(fb, l.userEmail, l.showEmail, anchor)...)
 		}
@@ -110,20 +110,26 @@ func feedbackRows(fb review.Feedback, userEmail string, showEmail bool, anchor d
 			{Text: "  "},
 			{Text: tuicore.FormatTime(fb.Timestamp), FG: tuicore.ThemeString(tuicore.TextSecondary)},
 		},
-		Anchor: anchor,
+		Anchor: feedbackRowAnchor(anchor, fb.ID, 0),
 	}}
 	rows := []diff.DisplayRow{header}
 	if fb.Content == "" {
 		return rows
 	}
-	for _, line := range strings.Split(fb.Content, "\n") {
+	for i, line := range strings.Split(fb.Content, "\n") {
 		rows = append(rows, diff.DisplayRow{Row: diff.Row{
 			Kind:   diff.RowFeedback,
 			Cells:  []diff.Cell{{Text: "    " + line}},
-			Anchor: anchor,
+			Anchor: feedbackRowAnchor(anchor, fb.ID, i+1),
 		}})
 	}
 	return rows
+}
+
+// feedbackRowAnchor tags the anchor of a code line with the feedback and the row in it, so the cursor finds the row after a rebuild.
+func feedbackRowAnchor(line diff.RowAnchor, feedbackID string, row int) diff.RowAnchor {
+	line.Tag = fmt.Sprintf("feedback:%s:%d", feedbackID, row)
+	return line
 }
 
 // authorAttrs picks the cell FG + Bold for an author name, mirroring

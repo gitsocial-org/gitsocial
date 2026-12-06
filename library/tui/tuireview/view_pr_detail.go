@@ -100,8 +100,18 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		v.sourceTotal = 0
 		v.sectionList.SetHighlightQuery("")
 	}
-	workdir := v.workdir
 	v.cacheDir = state.CacheDir
+	return v.loadPR(prID)
+}
+
+// Refresh loads the pull request again and keeps the selected row and the scroll.
+func (v *prDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.loadPR(state.Router.Location().Param("prID"))
+}
+
+// loadPR reads the pull request with its feedback, comments, stack and branch observation.
+func (v *prDetailView) loadPR(prID string) tea.Cmd {
+	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		branch := review.ReviewBranch
@@ -189,7 +199,6 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
 	case prDetailLoadedMsg:
-		preserveCursor := v.pr != nil && msg.pr != nil && v.pr.ID == msg.pr.ID && v.focusID == ""
 		v.loaded = true
 		v.pr = msg.pr
 		if msg.pr != nil {
@@ -215,11 +224,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.stack = msg.stack
 		v.observation = msg.observation
 		v.trailerRefs = msg.trailerRefs
-		prevSelected := v.sectionList.Selected()
 		v.buildSections()
-		if preserveCursor {
-			v.sectionList.SetSelected(prevSelected)
-		}
 		if v.focusID != "" {
 			v.focusToID()
 			v.focusID = ""
@@ -232,8 +237,6 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		if v.pr == nil || v.pr.ID != msg.prID {
 			return nil
 		}
-		prevSelected := v.sectionList.Selected()
-		commitDelta := len(msg.commits) - len(v.commits)
 		v.diffLoaded = true
 		v.diffStats = msg.diffStats
 		v.commits = msg.commits
@@ -241,11 +244,6 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.behindCount = msg.behindCount
 		v.versionReviews = msg.versionReviews
 		v.buildSections()
-		if prevSelected > 0 && commitDelta > 0 {
-			v.sectionList.SetSelected(prevSelected + commitDelta)
-		} else {
-			v.sectionList.SetSelected(prevSelected)
-		}
 		if msg.forkFetched {
 			return refreshCacheSize(v.cacheDir)
 		}
@@ -669,8 +667,8 @@ func (v *prDetailView) buildSections() {
 		label := fmt.Sprintf(" Stack (%d)", len(v.stack))
 		items := make([]tuicore.SectionItem, 0, len(v.stack))
 		for _, entry := range v.stack {
-			entry := entry
 			items = append(items, tuicore.SectionItem{
+				Key: entry.PullRequest.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					return v.renderStackRow(entry, width, selected, searchQuery, anchors)
 				},
@@ -699,8 +697,8 @@ func (v *prDetailView) buildSections() {
 		label := fmt.Sprintf(" Commits (%d)", len(v.commits))
 		items := make([]tuicore.SectionItem, 0, len(v.commits))
 		for _, c := range v.commits {
-			c := c
 			items = append(items, tuicore.SectionItem{
+				Key: c.Hash,
 				Render: func(width int, selected bool, searchQuery string, _ *tuicore.AnchorCollector) []string {
 					return v.renderCommitRow(c, width, selected, searchQuery)
 				},
@@ -731,7 +729,6 @@ func (v *prDetailView) buildSections() {
 			versionReviewMap[resolve.PersonKey(vr.ReviewerEmail)] = vr
 		}
 		for i, r := range v.reviews {
-			r := r
 			ri := i
 			isLastReview := i == len(v.reviews)-1
 			var vr *review.VersionAwareReview
@@ -740,6 +737,7 @@ func (v *prDetailView) buildSections() {
 			}
 			v.reviewFlatMap = append(v.reviewFlatMap, [2]int{i, -1})
 			items = append(items, tuicore.SectionItem{
+				Key: r.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := v.renderReviewRow(r, width, selected, searchQuery, anchors, vr)
 					if comments, ok := v.reviewComments[ri]; !ok || len(comments) == 0 {
@@ -767,10 +765,10 @@ func (v *prDetailView) buildSections() {
 			})
 			if comments, ok := v.reviewComments[i]; ok {
 				for j, comment := range comments {
-					comment := comment
 					isLastComment := j == len(comments)-1
 					v.reviewFlatMap = append(v.reviewFlatMap, [2]int{i, j})
 					items = append(items, tuicore.SectionItem{
+						Key: comment.ID,
 						Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 							lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 							if isLastComment && !isLastReview {
@@ -805,13 +803,13 @@ func (v *prDetailView) buildSections() {
 		label := fmt.Sprintf(" Comments (%d)", len(v.comments))
 		items := make([]tuicore.SectionItem, 0, len(v.comments))
 		for i, comment := range v.comments {
-			comment := comment
 			isLast := i == len(v.comments)-1
 			nextDepth := 0
 			if !isLast {
 				nextDepth = v.comments[i+1].Depth
 			}
 			items = append(items, tuicore.SectionItem{
+				Key: comment.ID,
 				Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
 					lines := tuisocial.RenderCommentCard(comment, width, selected, searchQuery, v.ws.Email, v.showEmail, anchors)
 					if !isLast {
@@ -837,7 +835,7 @@ func (v *prDetailView) buildSections() {
 		}
 		sections = append(sections, tuicore.Section{Label: label, Items: items})
 	}
-	v.sectionList.SetSections(sections)
+	v.sectionList.ReplaceSections(sections)
 }
 
 // navigateToFeedback opens the feedback form for this pull request in the given review state.

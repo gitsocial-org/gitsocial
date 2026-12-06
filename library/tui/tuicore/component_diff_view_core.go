@@ -69,11 +69,13 @@ func NewDiffViewCore(workdir string) *DiffViewCore {
 	}
 }
 
-// SetLayers installs the post-build decoration layers.
+// SetLayers installs the post-build decoration layers and keeps the cursor on its row, the folds and the scroll.
 func (c *DiffViewCore) SetLayers(layers []diff.Layer) {
 	c.layers = layers
 	if c.loaded {
+		anchor := c.CursorAnchor()
 		c.rebuild()
+		c.restoreCursorByAnchor(anchor)
 	}
 }
 
@@ -441,21 +443,17 @@ func (c *DiffViewCore) restoreCursorByAnchor(a diff.RowAnchor) {
 	c.ensureCursorVisible()
 }
 
-// findRowByAnchor tries exact match (modulo Tag) on the row's outer
-// anchor, then on either split-half's anchor, then a (file, hunk)
+// findRowByAnchor tries a match with the Tag, then with no Tag, on the row's outer
+// anchor and on either split-half's anchor, then a (file, hunk)
 // fallback for header-style targets.
 func findRowByAnchor(rows []diff.DisplayRow, a diff.RowAnchor) int {
 	bare := func(x diff.RowAnchor) diff.RowAnchor { x.Tag = ""; return x }
-	target := bare(a)
-	for i, r := range rows {
-		if bare(r.Anchor) == target {
-			return i
-		}
-		if r.Left != nil && bare(r.Left.Anchor) == target {
-			return i
-		}
-		if r.Right != nil && bare(r.Right.Anchor) == target {
-			return i
+	for _, key := range []func(diff.RowAnchor) diff.RowAnchor{func(x diff.RowAnchor) diff.RowAnchor { return x }, bare} {
+		target := key(a)
+		for i, r := range rows {
+			if key(r.Anchor) == target || (r.Left != nil && key(r.Left.Anchor) == target) || (r.Right != nil && key(r.Right.Anchor) == target) {
+				return i
+			}
 		}
 	}
 	if a.OldLine == 0 && a.NewLine == 0 {

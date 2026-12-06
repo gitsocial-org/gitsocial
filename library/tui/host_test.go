@@ -4,6 +4,10 @@ package tui
 import (
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
 func TestNewLayout_wide(t *testing.T) {
@@ -82,5 +86,27 @@ func TestBackoffInterval_growth(t *testing.T) {
 	}
 	if got := backoffInterval(5, 26); got >= autoFetchCeiling || got < 25*time.Minute {
 		t.Errorf("backoffInterval(5, 26) = %v, want the last step under the ceiling", got)
+	}
+}
+
+// activateOnlyView is a view with an Activate and no Refresh, which counts its activations.
+type activateOnlyView struct{ activations int }
+
+func (v *activateOnlyView) Update(tea.Msg, *tuicore.State) tea.Cmd { return nil }
+func (v *activateOnlyView) Render(*tuicore.State) string           { return "" }
+func (v *activateOnlyView) Activate(*tuicore.State) tea.Cmd {
+	v.activations++
+	return nil
+}
+
+func TestRefreshView_neverActivates(t *testing.T) {
+	view := &activateOnlyView{}
+	host := NewHost(&tuicore.State{Router: tuicore.NewRouter(tuicore.Location{Path: "/stub"}), Registry: tuicore.NewRegistry()})
+	host.AddView("/stub", view)
+	if cmd := host.RefreshView(); cmd != nil {
+		t.Errorf("RefreshView of a view with no Refresh returned a command")
+	}
+	if view.activations != 0 {
+		t.Errorf("RefreshView called Activate %d times, want 0", view.activations)
 	}
 }
