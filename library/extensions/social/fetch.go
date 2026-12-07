@@ -161,8 +161,28 @@ func parseSocialRefField(fieldValue string, repoURL protocol.RepoID, branch stri
 	return key
 }
 
-// syncListsToCache stores the lists of the refs as all the lists of the workspace in the cache, keyed by the common git directory, so a deleted list leaves the cache.
-func syncListsToCache(ws gitmsg.Workspace, lists []List) {
+// SyncWorkspaceLists stores the lists of the workspace in the cache when a list ref moved since the last store of its common git directory; with no move it runs one git process.
+func SyncWorkspaceLists(ws gitmsg.Workspace) {
+	out, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname) %(objectname)", "refs/gitmsg/" + socialExtension + "/lists/"})
+	if err != nil {
+		log.Debug("list the list refs", "error", err)
+		return
+	}
+	key := "lists:" + ws.CommonDir
+	if stored, err := cache.GetSyncTip(key); err == nil && stored == out.Stdout {
+		return
+	}
+	result := GetLists(ws)
+	if !result.Success || !syncListsToCache(ws, result.Data) {
+		return
+	}
+	if err := cache.SetSyncTip(key, out.Stdout); err != nil {
+		log.Debug("store the tip of the list refs", "error", err)
+	}
+}
+
+// syncListsToCache stores the lists of the refs as all the lists of the workspace in the cache, keyed by the common git directory, so a deleted list leaves the cache; it reports whether the store worked.
+func syncListsToCache(ws gitmsg.Workspace, lists []List) bool {
 	cached := make([]cache.CachedList, 0, len(lists))
 	for _, list := range lists {
 		repos := make([]cache.ListRepository, 0, len(list.Repositories))
@@ -174,7 +194,9 @@ func syncListsToCache(ws gitmsg.Workspace, lists []List) {
 	}
 	if err := cache.ReplaceLists(ws.CommonDir, cached); err != nil {
 		log.Warn("store the lists in the cache", "error", err)
+		return false
 	}
+	return true
 }
 
 // checkIfRepoFollowsWorkspace detects if a remote repo has the workspace in its lists.

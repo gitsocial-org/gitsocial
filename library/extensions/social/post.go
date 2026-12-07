@@ -18,12 +18,9 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// SyncWorkspaceBatch ingests pre-fetched workspace commits and the workspace lists.
-func SyncWorkspaceBatch(ws gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
+// SyncWorkspaceBatch ingests pre-fetched workspace commits; the lists reach the cache by SyncWorkspaceLists.
+func SyncWorkspaceBatch(_ gitmsg.Workspace, commits []git.Commit, repoURL protocol.RepoID, defaultBranch string) {
 	processWorkspaceBatch(commits, repoURL, defaultBranch)
-	if result := GetLists(ws); result.Success {
-		syncListsToCache(ws, result.Data)
-	}
 }
 
 // processWorkspaceBatch ingests pre-fetched workspace commits as social items.

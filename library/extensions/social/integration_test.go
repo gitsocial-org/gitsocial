@@ -73,9 +73,11 @@ func workspacePosts(workdir string, opts *GetPostsOptions) Result[[]Post] {
 	return GetRepositoryPosts(ws, ws.RepoURL, "", opts)
 }
 
-// syncWorkspace runs the batch workspace sync with this extension's sync func.
+// syncWorkspace runs the batch workspace sync with this extension's sync func, then the sync of the lists.
 func syncWorkspace(workdir string) error {
-	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	ws := gitmsg.ReadWorkspace(workdir)
+	_, err := fetch.SyncWorkspaceLocal(ws, []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
+	SyncWorkspaceLists(ws)
 	return err
 }
 

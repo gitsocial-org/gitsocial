@@ -78,6 +78,7 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 // SyncWorkspace ingests the workspace into the cache and returns when it is current.
 func SyncWorkspace(ws gitmsg.Workspace) error {
 	err := fetch.SyncWorkspace(ws, workspaceSyncs())
+	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
 	return err
 }
@@ -85,6 +86,7 @@ func SyncWorkspace(ws gitmsg.Workspace) error {
 // SyncWorkspaceLocal ingests the workspace without the network identity backfill.
 func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
 	changed, err := fetch.SyncWorkspaceLocal(ws, workspaceSyncs())
+	social.SyncWorkspaceLists(ws)
 	if changed {
 		recountSocialInteractions()
 	}
@@ -93,12 +95,15 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
 
 // SyncWorkspaceQuick ingests the most recent workspace commits and returns.
 func SyncWorkspaceQuick(ws gitmsg.Workspace) error {
-	return fetch.SyncWorkspaceQuick(ws, workspaceSyncs())
+	err := fetch.SyncWorkspaceQuick(ws, workspaceSyncs())
+	social.SyncWorkspaceLists(ws)
+	return err
 }
 
 // SyncWorkspaceContinue ingests the commits older than the quick pass, reporting progress per chunk.
 func SyncWorkspaceContinue(ws gitmsg.Workspace, onProgress func(fetch.SyncProgress)) error {
 	err := fetch.SyncWorkspaceContinue(ws, workspaceSyncs(), onProgress)
+	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
 	return err
 }
@@ -120,6 +125,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (gitmsg.Works
 	}
 	withSyncs.WorkspaceSyncs = workspaceSyncs()
 	ws, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
+	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
 	return ws, string(originURL), stats
 }

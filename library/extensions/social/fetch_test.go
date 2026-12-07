@@ -218,7 +218,7 @@ func TestSyncListsToCache_subdirectoryKeysTheRoot(t *testing.T) {
 	if err := gitmsg.WriteList(root, socialExtension, list.ID, gitmsg.ListData{ID: list.ID, Name: list.Name, Version: list.Version, Repositories: list.Repositories}); err != nil {
 		t.Fatal(err)
 	}
-	SyncWorkspaceBatch(sub, nil, sub.RepoURL, "main")
+	SyncWorkspaceLists(sub)
 	ids, err := cache.GetListIDs(gitmsg.ReadWorkspace(root).CommonDir)
 	if err != nil || !slices.Contains(ids, list.ID) {
 		t.Errorf("GetListIDs(git directory of the root) = %v, %v, want %s", ids, err, list.ID)

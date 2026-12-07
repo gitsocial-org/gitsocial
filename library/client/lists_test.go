@@ -2,11 +2,13 @@
 package client
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -171,7 +173,7 @@ func TestLists_twoWorkspacesOneID(t *testing.T) {
 	}
 	for round := 1; round <= 2; round++ {
 		for synced, s := range sides {
-			social.SyncWorkspaceBatch(s.ws, nil, s.ws.RepoURL, "main")
+			social.SyncWorkspaceLists(s.ws)
 			for seen, o := range sides {
 				if round == 1 && seen > synced {
 					continue
@@ -357,7 +359,7 @@ func TestLists_linkedWorktreeSharesTheLists(t *testing.T) {
 	wsMain := gitmsg.ReadWorkspace(mainTree)
 	const member = "https://example.test/o/team"
 	rel := seedTeamList(t, wsMain, member)
-	social.SyncWorkspaceBatch(wsMain, nil, wsMain.RepoURL, "main")
+	social.SyncWorkspaceLists(wsMain)
 	wsLinked := gitmsg.ReadWorkspace(linked)
 	if wsLinked.Root == wsMain.Root {
 		t.Fatalf("the linked worktree has the root %q of the main tree, want its own", wsLinked.Root)
@@ -417,13 +419,13 @@ func TestLists_bareRepositoryEachSpelling(t *testing.T) {
 		},
 	}
 	first := gitmsg.ReadWorkspace(bare)
-	social.SyncWorkspaceBatch(first, nil, first.RepoURL, "main")
+	social.SyncWorkspaceLists(first)
 	for name, read := range spellings {
 		ws := read()
 		if got := postRepos(t, social.GetListPosts(ws, "team", nil)); !slices.Equal(got, []string{member}) {
 			t.Errorf("%s: list posts before a sync of this spelling = %v, want %v", name, got, []string{member})
 		}
-		social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
+		social.SyncWorkspaceLists(ws)
 	}
 	keys, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
 		var n int
@@ -449,7 +451,9 @@ func TestLists_deletedListLeavesTheCache(t *testing.T) {
 	if r, _ := social.AddRepositoryToList(ws, "keep", other, "main", false); !r.Success {
 		t.Fatal(r.Error.Message)
 	}
-	social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
+	if _, err := SyncWorkspaceLocal(ws); err != nil {
+		t.Fatal(err)
+	}
 	if got := cachedLists(t, ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(map[string][]string{"keep": {other}, "team": {member}}) {
 		t.Fatalf("cached lists before the delete = %v", got)
 	}
@@ -459,15 +463,18 @@ func TestLists_deletedListLeavesTheCache(t *testing.T) {
 	if r := social.RemoveRepositoryFromList(ws, "keep", other); !r.Success {
 		t.Fatal(r.Error.Message)
 	}
-	social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
+	// The delete and the remove write no commit, so this sync reads no new commit.
+	if _, err := SyncWorkspaceLocal(ws); err != nil {
+		t.Fatal(err)
+	}
 	if got := cachedLists(t, ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(map[string][]string{"keep": {}}) {
 		t.Errorf("cached lists after the sync = %v, want the list keep with no member", got)
 	}
 	if got := postRepos(t, social.GetListPosts(ws, "team", nil)); len(got) != 0 {
 		t.Errorf("posts of the deleted list = %v, want none", got)
 	}
-	if got := postRepos(t, social.GetTimelinePosts(ws, nil)); len(got) != 0 {
-		t.Errorf("timeline after the delete = %v, want none", got)
+	if got := postRepos(t, social.GetTimelinePosts(ws, nil)); slices.Contains(got, member) {
+		t.Errorf("timeline after the delete = %v, want no post of the deleted list", got)
 	}
 	if got := notificationKeys(t, ws, "new-release"); slices.Contains(got, rel.Hash) {
 		t.Errorf("new-release after the delete = %v, want no release of the deleted list", got)
@@ -518,12 +525,43 @@ func TestAddRepositoryToList_cacheKeyOfTheWorkspace(t *testing.T) {
 	if r := social.CreateList(mainTree, "team", "team"); !r.Success {
 		t.Fatal(r.Error.Message)
 	}
-	social.SyncWorkspaceBatch(mainTree, nil, mainTree.RepoURL, "main")
+	social.SyncWorkspaceLists(mainTree)
 	const member = "https://example.test/o/added"
 	if r, _ := social.AddRepositoryToList(gitmsg.ReadWorkspace(linked), "team", member, "main", false); !r.Success {
 		t.Fatal(r.Error.Message)
 	}
 	if got := cachedLists(t, mainTree.CommonDir); !slices.Equal(got["team"], []string{member}) {
 		t.Errorf("cached members of team after the add in the linked worktree = %v, want %v", got["team"], []string{member})
+	}
+}
+
+// TestSyncWorkspaceLocal_listsCostOneProcess: a workspace sync that finds no change of a branch or a list runs one git process for the lists, and a new list reaches the cache at the next sync.
+func TestSyncWorkspaceLocal_listsCostOneProcess(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	ws, _ := twoClones(t)
+	if _, err := SyncWorkspaceLocal(ws); err != nil {
+		t.Fatal(err)
+	}
+	var all, lists int
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		all++
+		if strings.Contains(strings.Join(args, " "), "refs/gitmsg/social/lists/") {
+			lists++
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	_, err := SyncWorkspaceLocal(ws)
+	restore()
+	if err != nil || all != 2 || lists != 1 {
+		t.Errorf("sync with no change: %d git processes, %d of the lists, %v; want 2 and 1", all, lists, err)
+	}
+	if r := social.CreateList(ws, "later", "Later"); !r.Success {
+		t.Fatal(r.Error.Message)
+	}
+	if _, err := SyncWorkspaceLocal(ws); err != nil {
+		t.Fatal(err)
+	}
+	if got := cache.ListIDOf(ws.CommonDir, "Later"); got != "later" {
+		t.Errorf("ListIDOf(Later) after the next sync = %q, want later", got)
 	}
 }
