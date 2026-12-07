@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -48,18 +47,11 @@ func init() {
 // newReleaseStatusCmd builds the command that shows the extension's status.
 func newReleaseStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show release extension status",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show release extension status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
-			if _, err := client.SyncWorkspaceLocal(cfg.Workspace); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			branch := release.ReleaseBranch
 			res := release.GetReleases(cfg.Workspace.RepoURL, "", "", 0)
 			count := 0
@@ -85,13 +77,10 @@ func newReleaseStatusCmd() *cobra.Command {
 // newReleaseInitCmd builds the command that initializes GitRelease here.
 func newReleaseInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "init",
-		Short: "Initialize GitRelease in this repository",
+		Use:         "init",
+		Annotations: needs(needsRepository),
+		Short:       "Initialize GitRelease in this repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			branch := release.ReleaseBranch
@@ -135,14 +124,11 @@ func newReleaseCreateCmd() *cobra.Command {
 	var allowDuplicate bool
 
 	cmd := &cobra.Command{
-		Use:   "create <subject>",
-		Short: "Create a new release",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <subject>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new release",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			subject := args[0]
 			body := ""
@@ -218,8 +204,9 @@ func newReleaseListCmd() *cobra.Command {
 	var branch string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List releases",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List releases",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -230,11 +217,8 @@ func newReleaseListCmd() *cobra.Command {
 					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
-				if !EnsureGitRepo(cmd) {
-					return exit(ExitNotRepo)
-				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
+				if err := requireItems(cmd); err != nil {
+					return err
 				}
 				listRepo = ws.RepoURL
 			}
@@ -269,24 +253,17 @@ func newReleaseListCmd() *cobra.Command {
 // newReleaseShowCmd builds the command that shows one release.
 func newReleaseShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <release-ref>",
-		Short: "Show release details",
+		Use:         "show <release-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show release details",
 		Long: `Show the fields, the SBOM summary and the body of a release.
 
 <release-ref> is a reference to a release, or the tag or the version of a
 release of any repository in the cache, with or without a leading v.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := release.GetSingleRelease(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -317,8 +294,9 @@ func newReleaseEditCmd() *cobra.Command {
 	var prerelease bool
 
 	cmd := &cobra.Command{
-		Use:   "edit <release-ref>",
-		Short: "Edit a release",
+		Use:         "edit <release-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Edit a release",
 		Long: `Write an edit of a release with the fields that the flags change.
 
 <release-ref> is a reference to a release, or the tag or the version of a
@@ -326,16 +304,8 @@ release of this repository, such as v1.0.0 or 1.0.0. A tag or a version of
 two live releases is an error that lists the reference of each.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			opts := release.EditReleaseOptions{}
 			if cmd.Flags().Changed("body") {
 				opts.Body = &body
@@ -406,8 +376,9 @@ two live releases is an error that lists the reference of each.`,
 // newReleaseRetractCmd builds the command that retracts a release.
 func newReleaseRetractCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "retract <release-ref>",
-		Short: "Retract a release",
+		Use:         "retract <release-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Retract a release",
 		Long: `Write a retraction of a release.
 
 <release-ref> is a reference to a release, or the tag or the version of a
@@ -415,16 +386,8 @@ release of this repository, such as v1.0.0 or 1.0.0. A tag or a version of
 two live releases is an error that lists the reference of each.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			repoURL := ws.RepoURL
 			before := release.LatestStableVersion(repoURL)
 			result := release.RetractRelease(ws, args[0])
@@ -470,8 +433,9 @@ func newReleaseArtifactsCmd() *cobra.Command {
 // newReleaseArtifactsRecordCmd builds the command that records artifacts on a release.
 func newReleaseArtifactsRecordCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "record <version> <file...>",
-		Short: "Record artifacts on a release",
+		Use:         "record <version> <file...>",
+		Annotations: needs(needsItems),
+		Short:       "Record artifacts on a release",
 		Long: `Commit the given files and their SHA-256 checksums to the release's local
 artifact ref (refs/gitmsg/release/<version>/artifacts). Nothing is uploaded:
 "record" writes the release's artifact record, "release artifacts push"
@@ -486,9 +450,6 @@ gitsocial wrote at v1.0.0 or at the tag stays, and the readers read the ref
 of the version first.`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			version := args[0]
 			filePaths := args[1:]
@@ -512,22 +473,17 @@ of the version first.`,
 // newReleaseArtifactsListCmd builds the command that lists a release's artifacts.
 func newReleaseArtifactsListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list <version>",
-		Short: "List artifacts for a release",
+		Use:         "list <version>",
+		Annotations: needs(needsItems),
+		Short:       "List artifacts for a release",
 		Long: `List the artifacts of a release from its artifact ref, else the artifact names
 of its record when it has an artifact-url.
 
 <version> is the tag or the version of a release, with or without a leading v.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := release.ListArtifacts(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -561,8 +517,9 @@ of its record when it has an artifact-url.
 // newReleaseArtifactsExportCmd builds the command that exports artifacts to disk.
 func newReleaseArtifactsExportCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "export <version> [filename...]",
-		Short: "Export artifacts to downloads directory",
+		Use:         "export <version> [filename...]",
+		Annotations: needs(needsItems),
+		Short:       "Export artifacts to downloads directory",
 		Long: `Save the artifacts of a release, or the named files, to the downloads directory:
 from its artifact ref, else from the artifact-url of its record. A name that
 is no plain filename is refused, and no file is written for it.
@@ -570,14 +527,8 @@ is no plain filename is refused, and no file is written for it.
 <version> is the tag or the version of a release, with or without a leading v.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			count := release.ExportArtifacts(ws, args[0], args[1:], git.DownloadsDir(), func(filename string, res release.Result[string]) {
 				if !res.Success {
 					PrintError(cmd, fmt.Sprintf("%s: %s", filename, res.Error.Text()))
@@ -692,19 +643,13 @@ func newReleaseSBOMCmd() *cobra.Command {
 	var raw bool
 
 	cmd := &cobra.Command{
-		Use:   "sbom <release-ref>",
-		Short: "Show SBOM details for a release",
-		Args:  cobra.ExactArgs(1),
+		Use:         "sbom <release-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show SBOM details for a release",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			res := release.GetSingleRelease(ws, args[0])
 			if !res.Success {
 				return failResult(cmd, res.Error)

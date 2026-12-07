@@ -3,11 +3,9 @@ package main
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 )
 
@@ -16,8 +14,9 @@ func newReleaseArtifactsPushCmd() *cobra.Command {
 	var remote string
 
 	cmd := &cobra.Command{
-		Use:   "push <version> <file...>",
-		Short: "Upload release artifacts to the bucket",
+		Use:         "push <version> <file...>",
+		Annotations: needs(needsItems),
+		Short:       "Upload release artifacts to the bucket",
 		Long: `Upload a release's artifact files as plain objects to the s3 push remote's
 bucket at artifacts/<version>/<filename>, maintain artifacts/latest.txt (the
 newest non-prerelease version pushed), and set artifact-url on the release
@@ -33,14 +32,8 @@ v. The objects are at the version of that release, or at the text without a
 leading v when no release has it.`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := release.PushArtifacts(ws, args[0], args[1:], remote)
 			if !result.Success {
 				return failResult(cmd, result.Error)

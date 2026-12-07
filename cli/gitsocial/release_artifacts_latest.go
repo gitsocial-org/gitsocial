@@ -16,8 +16,9 @@ func newReleaseArtifactsLatestCmd() *cobra.Command {
 	var update bool
 
 	cmd := &cobra.Command{
-		Use:   "latest",
-		Short: "Show or repair artifacts/latest.txt",
+		Use:         "latest",
+		Annotations: needs(needsRepository),
+		Short:       "Show or repair artifacts/latest.txt",
 		Long: `Show the version in artifacts/latest.txt of the s3 push remote's bucket, and
 the version that the release records give: the highest stable version of a
 live release of this repository that has objects under artifacts/<version>/.
@@ -34,9 +35,6 @@ Examples:
   gitsocial release artifacts latest --update --remote r2`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			// The records come from the cache, so a failed sync stops the command before it reads the bucket.
 			ws := cfg.Workspace
