@@ -115,7 +115,7 @@ func rawProposal(t *testing.T, alice, ext, itemRef, content string, fields map[s
 	if _, err := git.CreateCommitOnBranch(alice, gitmsg.GetExtBranch(alice, ext), testutil.Must(protocol.FormatMessage(content, header, nil))); err != nil {
 		t.Fatalf("CreateCommitOnBranch: %v", err)
 	}
-	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch, review.SyncWorkspaceBatch}); err != nil {
+	if _, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(alice), []fetch.WorkspaceSyncFunc{pm.SyncWorkspaceBatch, review.SyncWorkspaceBatch, release.SyncWorkspaceBatch}); err != nil {
 		t.Fatalf("SyncWorkspaceLocal: %v", err)
 	}
 }
@@ -302,6 +302,17 @@ func TestAccept_eachField(t *testing.T) {
 	prEdit := func(opts review.UpdatePROptions) func(gitmsg.Workspace, string) bool {
 		return func(ws gitmsg.Workspace, ref string) bool { return review.UpdatePR(ws, ref, opts).Success }
 	}
+	withField := func(ext, name string) func(gitmsg.Workspace, string) bool {
+		return func(_ gitmsg.Workspace, ref string) bool {
+			fields := latestFields(t, ref)
+			content := fields["subject"] + "\n\n" + fields["body"]
+			delete(fields, "subject")
+			delete(fields, "body")
+			fields[name] = "red"
+			rawProposal(t, alice, ext, ref, content, fields)
+			return true
+		}
+	}
 	closed, active, closedPR := pm.StateClosed, pm.SprintStateActive, review.PRStateClosed
 	due, start, end := day("2026-04-01"), day("2026-02-03"), day("2026-02-20")
 	yes := true
@@ -378,6 +389,8 @@ func TestAccept_eachField(t *testing.T) {
 		{"pull request labels", pr, prEdit(review.UpdatePROptions{Labels: strs("ready")}), func(r string) bool { return slices.Equal(getPR(r).Labels, []string{"ready"}) }, ""},
 		{"state", pr, prEdit(review.UpdatePROptions{State: &closedPR}), nil, "UNSUPPORTED_FIELD"},
 		{"draft", pr, prEdit(review.UpdatePROptions{Draft: &yes}), nil, "UNSUPPORTED_FIELD"},
+		{"merge-base", pr, prEdit(review.UpdatePROptions{MergeBase: text("abcdef123456")}), nil, "UNSUPPORTED_FIELD"},
+		{"merge-head", pr, prEdit(review.UpdatePROptions{MergeHead: text("123456abcdef")}), nil, "UNSUPPORTED_FIELD"},
 		{"retracted", issue, func(ws gitmsg.Workspace, ref string) bool { return pm.RetractIssue(ws, ref).Success }, nil, "UNSUPPORTED_FIELD"},
 		{"due", issue, func(_ gitmsg.Workspace, ref string) bool {
 			rawProposal(t, alice, "pm", ref, "Issue\n\nbody", map[string]string{"type": "issue", "state": "open", "due": "soon"})
@@ -387,6 +400,9 @@ func TestAccept_eachField(t *testing.T) {
 			rawProposal(t, alice, "pm", ref, "Issue\n\nbody", map[string]string{"type": "issue", "state": "open", "color": "red"})
 			return true
 		}, nil, "UNSUPPORTED_FIELD"},
+		{"milestone-color", ms, withField("pm", "milestone-color"), nil, "UNSUPPORTED_FIELD"},
+		{"sprint-color", sp, withField("pm", "sprint-color"), nil, "UNSUPPORTED_FIELD"},
+		{"release-color", rel, withField("release", "release-color"), nil, "UNSUPPORTED_FIELD"},
 	}
 	changes := map[string][]string{
 		"issue root": {"parent", "root"}, "issue parent": {"parent", "root"}, "milestone title": {"subject"}, "sprint title": {"subject"},

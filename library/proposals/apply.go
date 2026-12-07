@@ -2,8 +2,8 @@
 package proposals
 
 import (
+	"cmp"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -68,25 +68,11 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	}
 	ext := first.Header.Ext
 	typ := resolve.ItemType(ext, first.Header.Fields["type"])
-	applicable := applicableFields(ext, typ)
-	switch {
-	case ext != "pm" && ext != "release" && ext != "review":
+	if ext != "pm" && ext != "release" && ext != "review" {
 		return result.Err[Outcome]("UNSUPPORTED_EXT", fmt.Sprintf("accept not supported for %q", ext))
-	case applicable == nil:
-		return result.Err[Outcome]("UNSUPPORTED_TYPE", fmt.Sprintf("accept not supported for %s type %q", ext, typ))
 	}
 	base := versionFields(baseline)
 	changed, apply, conflicts := mergeFields(inheritedReferences(versionFields(pMsg), base, canonical.RepoURL), base, versionFields(current), edit.RepoURL, canonical.RepoURL)
-	if len(changed) == 0 {
-		return noDelta()
-	}
-	// A field is refused only when the accept would have to write it.
-	if unsupported := slices.DeleteFunc(slices.Sorted(maps.Keys(apply)), func(name string) bool { return slices.Contains(applicable, name) }); len(unsupported) > 0 {
-		return result.Err[Outcome]("UNSUPPORTED_FIELD", fmt.Sprintf("the accept cannot apply %s: decline the proposal", fieldNames(unsupported)))
-	}
-	if len(conflicts) > 0 {
-		return result.Err[Outcome]("CONFLICT", fmt.Sprintf("the owner changed %s after the proposal: edit the item or decline the proposal", fieldNames(conflicts)))
-	}
 	canonicalRef := protocol.CreateRef(protocol.RefTypeCommit, ver.CanonicalHash, ver.CanonicalRepoURL, ver.CanonicalBranch)
 	// The attribution keeps the identity, the fields and the content of the proposal after the fork is deleted (GITMSG.md 1.5).
 	snapshotFields := map[string]string{}
@@ -106,7 +92,21 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 		Fields:   snapshotFields,
 		Metadata: protocol.QuoteContent(pMsg.Content),
 	}
-	res := applyChanges(ws, canonicalRef, typ, apply, edit.RepoURL, attribution)
+	write, unknown, dateErr := writer(ws, ext, typ, canonicalRef, apply, edit.RepoURL, attribution)
+	switch {
+	case write == nil:
+		return result.Err[Outcome]("UNSUPPORTED_TYPE", fmt.Sprintf("accept not supported for %s type %q", ext, typ))
+	case len(changed) == 0:
+		return noDelta()
+	case len(unknown) > 0:
+		slices.Sort(unknown)
+		return result.Err[Outcome]("UNSUPPORTED_FIELD", fmt.Sprintf("the accept cannot apply %s: decline the proposal", fieldNames(unknown)))
+	case len(conflicts) > 0:
+		return result.Err[Outcome]("CONFLICT", fmt.Sprintf("the owner changed %s after the proposal: edit the item or decline the proposal", fieldNames(conflicts)))
+	case dateErr != nil:
+		return result.ErrFrom[Outcome](dateErr)
+	}
+	res := write()
 	if res.Success {
 		if lv, lverr := cache.GetLatestVersion(canonical); lverr == nil && lv.HasEdits {
 			if mirror, ok, err := cache.LiveRow(lv.CommitKey); err == nil && ok {
@@ -134,61 +134,39 @@ func proposalKey(proposalRef string) (protocol.CommitKey, bool) {
 	return protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash}, true
 }
 
-// applicableFields returns the fields of an item type that the accept can apply, with its subject and body.
-func applicableFields(ext, typ string) []string {
+// writer returns the write of the owner with the changes of a proposal of repository from through the writer of the item type, the changes that the type has no case for and the error of a date that does not parse; write is nil for a type that the accept does not apply.
+func writer(ws gitmsg.Workspace, ext, typ, canonicalRef string, apply map[string]string, from protocol.RepoID, attribution *protocol.Ref) (write func() Result[Outcome], unknown []string, dateErr *result.Error) {
 	switch ext + "/" + typ {
 	case "pm/issue":
-		return []string{"subject", "body", "state", "assignees", "due", "milestone", "sprint", "parent", "root", "blocks", "blocked-by", "related", "labels"}
+		opts, unknown, dateErr := issueOptions(apply, from)
+		opts.Attribution = attribution
+		return func() Result[Outcome] { return outcome(pm.UpdateIssue(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "pm/milestone":
-		return []string{"subject", "body", "state", "due", "labels"}
+		opts, unknown, dateErr := milestoneOptions(apply)
+		opts.Attribution = attribution
+		return func() Result[Outcome] { return outcome(pm.UpdateMilestone(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "pm/sprint":
-		return []string{"subject", "body", "state", "start", "end", "labels"}
+		opts, unknown, dateErr := sprintOptions(apply)
+		opts.Attribution = attribution
+		return func() Result[Outcome] { return outcome(pm.UpdateSprint(ws, canonicalRef, opts), "pm", canonicalRef) }, unknown, dateErr
 	case "release/release":
-		return []string{"subject", "body", "tag", "version", "prerelease", "artifacts", "artifact-url", "checksums", "signed-by", "sbom", "labels"}
+		opts, unknown := releaseOptions(apply)
+		opts.Attribution = attribution
+		return func() Result[Outcome] {
+			return outcome(release.EditRelease(ws, canonicalRef, opts), "release", canonicalRef)
+		}, unknown, nil
 	case "review/pull-request":
-		return []string{"subject", "body", "base", "base-tip", "head", "head-tip", "depends-on", "closes", "reviewers", "labels"}
+		opts, unknown := prOptions(apply, from)
+		opts.Attribution = attribution
+		return func() Result[Outcome] {
+			return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
+		}, unknown, nil
 	}
-	return nil
+	return nil, nil, nil
 }
 
-// applyChanges writes the edit of the owner with the changes of the proposal through the writer of the item type.
-func applyChanges(ws gitmsg.Workspace, canonicalRef, typ string, apply map[string]string, from protocol.RepoID, attribution *protocol.Ref) Result[Outcome] {
-	switch typ {
-	case "issue":
-		opts, err := issueOptions(apply, from)
-		if err != nil {
-			return result.ErrFrom[Outcome](err)
-		}
-		opts.Attribution = attribution
-		return outcome(pm.UpdateIssue(ws, canonicalRef, opts), "pm", canonicalRef)
-	case "milestone":
-		opts, err := milestoneOptions(apply)
-		if err != nil {
-			return result.ErrFrom[Outcome](err)
-		}
-		opts.Attribution = attribution
-		return outcome(pm.UpdateMilestone(ws, canonicalRef, opts), "pm", canonicalRef)
-	case "sprint":
-		opts, err := sprintOptions(apply)
-		if err != nil {
-			return result.ErrFrom[Outcome](err)
-		}
-		opts.Attribution = attribution
-		return outcome(pm.UpdateSprint(ws, canonicalRef, opts), "pm", canonicalRef)
-	case "release":
-		opts := releaseOptions(apply)
-		opts.Attribution = attribution
-		return outcome(release.EditRelease(ws, canonicalRef, opts), "release", canonicalRef)
-	default:
-		opts := prOptions(apply, from)
-		opts.Attribution = attribution
-		return outcome(review.UpdatePR(ws, canonicalRef, opts), "review", canonicalRef)
-	}
-}
-
-// issueOptions returns the options of the issue writer for the changes of a proposal of repository from.
-func issueOptions(apply map[string]string, from protocol.RepoID) (pm.UpdateIssueOptions, *result.Error) {
-	opts := pm.UpdateIssueOptions{}
+// issueOptions returns the options of the issue writer for the changes of a proposal of repository from, the changes that it has no case for and the error of a date.
+func issueOptions(apply map[string]string, from protocol.RepoID) (opts pm.UpdateIssueOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		ref, refs := fullRef(v, from), fullRefs(v, from)
 		switch name {
@@ -204,9 +182,7 @@ func issueOptions(apply map[string]string, from protocol.RepoID) (pm.UpdateIssue
 			opts.Assignees = &a
 		case "due":
 			d, err := dateField(name, v, true)
-			if err != nil {
-				return opts, err
-			}
+			dateErr = cmp.Or(dateErr, err)
 			opts.Due = &d
 		case "milestone":
 			opts.Milestone = &ref
@@ -225,14 +201,15 @@ func issueOptions(apply map[string]string, from protocol.RepoID) (pm.UpdateIssue
 		case "labels":
 			l := pm.ParseLabels(v)
 			opts.Labels = &l
+		default:
+			unknown = append(unknown, name)
 		}
 	}
-	return opts, nil
+	return opts, unknown, dateErr
 }
 
-// milestoneOptions returns the options of the milestone writer for the changes of a proposal.
-func milestoneOptions(apply map[string]string) (pm.UpdateMilestoneOptions, *result.Error) {
-	opts := pm.UpdateMilestoneOptions{}
+// milestoneOptions returns the options of the milestone writer for the changes of a proposal, the changes that it has no case for and the error of a date.
+func milestoneOptions(apply map[string]string) (opts pm.UpdateMilestoneOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		switch name {
 		case "subject":
@@ -244,21 +221,20 @@ func milestoneOptions(apply map[string]string) (pm.UpdateMilestoneOptions, *resu
 			opts.State = &s
 		case "due":
 			d, err := dateField(name, v, true)
-			if err != nil {
-				return opts, err
-			}
+			dateErr = cmp.Or(dateErr, err)
 			opts.Due = &d
 		case "labels":
 			l := text.SplitCSV(v)
 			opts.Labels = &l
+		default:
+			unknown = append(unknown, name)
 		}
 	}
-	return opts, nil
+	return opts, unknown, dateErr
 }
 
-// sprintOptions returns the options of the sprint writer for the changes of a proposal; a sprint must have its start and end.
-func sprintOptions(apply map[string]string) (pm.UpdateSprintOptions, *result.Error) {
-	opts := pm.UpdateSprintOptions{}
+// sprintOptions returns the options of the sprint writer for the changes of a proposal, the changes that it has no case for and the error of a date; a sprint must have its start and end.
+func sprintOptions(apply map[string]string) (opts pm.UpdateSprintOptions, unknown []string, dateErr *result.Error) {
 	for name, v := range apply {
 		switch name {
 		case "subject":
@@ -270,9 +246,7 @@ func sprintOptions(apply map[string]string) (pm.UpdateSprintOptions, *result.Err
 			opts.State = &s
 		case "start", "end":
 			d, err := dateField(name, v, false)
-			if err != nil {
-				return opts, err
-			}
+			dateErr = cmp.Or(dateErr, err)
 			if name == "start" {
 				opts.Start = &d
 			} else {
@@ -281,14 +255,15 @@ func sprintOptions(apply map[string]string) (pm.UpdateSprintOptions, *result.Err
 		case "labels":
 			l := text.SplitCSV(v)
 			opts.Labels = &l
+		default:
+			unknown = append(unknown, name)
 		}
 	}
-	return opts, nil
+	return opts, unknown, dateErr
 }
 
-// releaseOptions returns the options of the release writer for the changes of a proposal.
-func releaseOptions(apply map[string]string) release.EditReleaseOptions {
-	opts := release.EditReleaseOptions{}
+// releaseOptions returns the options of the release writer for the changes of a proposal and the changes that it has no case for.
+func releaseOptions(apply map[string]string) (opts release.EditReleaseOptions, unknown []string) {
 	for name, v := range apply {
 		switch name {
 		case "subject":
@@ -316,14 +291,15 @@ func releaseOptions(apply map[string]string) release.EditReleaseOptions {
 		case "labels":
 			l := text.SplitCSV(v)
 			opts.Labels = &l
+		default:
+			unknown = append(unknown, name)
 		}
 	}
-	return opts
+	return opts, unknown
 }
 
-// prOptions returns the options of the pull request writer for the changes of a proposal of repository from.
-func prOptions(apply map[string]string, from protocol.RepoID) review.UpdatePROptions {
-	opts := review.UpdatePROptions{}
+// prOptions returns the options of the pull request writer for the changes of a proposal of repository from and the changes that it has no case for.
+func prOptions(apply map[string]string, from protocol.RepoID) (opts review.UpdatePROptions, unknown []string) {
 	for name, v := range apply {
 		branch, refs, list := fullBranch(v, from), fullRefs(v, from), text.SplitCSV(v)
 		switch name {
@@ -347,9 +323,11 @@ func prOptions(apply map[string]string, from protocol.RepoID) review.UpdatePROpt
 			opts.Reviewers = &list
 		case "labels":
 			opts.Labels = &list
+		default:
+			unknown = append(unknown, name)
 		}
 	}
-	return opts
+	return opts, unknown
 }
 
 // dateField returns the date of a date field of a proposal, the zero time for an empty field when clearable is set, and an error that names the field for each other value.
