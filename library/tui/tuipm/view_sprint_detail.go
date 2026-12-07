@@ -209,13 +209,8 @@ func (v *sprintDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					return nil
 				}
 			case "X":
-				if v.sprint != nil {
-					proposed := v.sprint.Repository != v.workspaceURL
-					prompt := "Retract this sprint?"
-					if proposed {
-						prompt = "Propose retracting this sprint on " + protocol.GetDisplayName(string(v.sprint.Repository)) + "?"
-					}
-					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
+				if v.sprint != nil && v.sprint.Repository == v.workspaceURL {
+					v.confirm.Show("Retract this sprint?", false, v.doRetract)
 					return nil
 				}
 			}
@@ -359,21 +354,17 @@ func (v *sprintDetailView) completeSprint(proposed bool) tea.Cmd {
 	)
 }
 
-// doRetract retracts the sprint, reloading it when the retraction is only a proposal.
-func (v *sprintDetailView) doRetract(proposed bool) tea.Cmd {
+// doRetract retracts the sprint; the key and the writer refuse a sprint of another repository.
+func (v *sprintDetailView) doRetract() tea.Cmd {
 	sprintID := v.sprint.ID
 	workdir := v.workdir
-	retract := func() tea.Msg {
+	return func() tea.Msg {
 		result := pm.RetractSprint(gitmsg.ReadWorkspace(workdir), sprintID)
 		if !result.Success {
-			return sprintRetractedMsg{ID: sprintID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
+			return sprintRetractedMsg{ID: sprintID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return sprintRetractedMsg{ID: sprintID, Proposed: proposed}
+		return sprintRetractedMsg{ID: sprintID}
 	}
-	if proposed {
-		return tea.Sequence(retract, v.loadSprint())
-	}
-	return retract
 }
 
 // Render renders the sprint detail view.
@@ -393,6 +384,9 @@ func (v *sprintDetailView) Render(state *tuicore.State) string {
 	exclude := map[string]bool{}
 	if v.sprint == nil || (!v.sprint.IsEdited && !v.sprint.HasProposedEdits) {
 		exclude["h"] = true
+	}
+	if v.sprint == nil || v.sprint.Repository != v.workspaceURL {
+		exclude["X"] = true
 	}
 	if v.sprint == nil || v.sprint.State != pm.SprintStateActive {
 		exclude["D"] = true

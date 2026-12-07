@@ -129,8 +129,8 @@ func TestUpdateIssue_NonForkStaysProposal(t *testing.T) {
 	}
 }
 
-// TestRetractIssue_AdoptedForkRefStaysProposal asserts retracting a fork original after its adoption writes a proposal and leaves the copy.
-func TestRetractIssue_AdoptedForkRefStaysProposal(t *testing.T) {
+// TestRetractIssue_adoptedForkOriginalIsRefused asserts that a retraction of a fork original after its adoption is refused with NOT_AUTHOR, writes no commit and leaves the copy.
+func TestRetractIssue_adoptedForkOriginalIsRefused(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
 	closed := StateClosed
@@ -138,14 +138,15 @@ func TestRetractIssue_AdoptedForkRefStaysProposal(t *testing.T) {
 	if !copied.Success {
 		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
 	}
-	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); !res.Success {
-		t.Fatalf("RetractIssue: %s", res.Error.Message)
+	tip, _ := git.ReadRef(workdir, PMBranch)
+	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
+		t.Errorf("RetractIssue of the fork original = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
 	}
-	if msg := headerOfLatest(t, workdir); msg.Header.Fields["edits"] != original.ID {
-		t.Errorf("retraction edits %q, want a proposal to %s", msg.Header.Fields["edits"], original.ID)
+	if now, _ := git.ReadRef(workdir, PMBranch); now != tip {
+		t.Errorf("a refused retraction wrote a commit on %s", PMBranch)
 	}
 	if retracted, err := IsItemRetracted(protocol.CommitKey{RepoURL: copied.Data.Repository, Hash: protocol.ParseRef(copied.Data.ID).Value}); err != nil || retracted {
-		t.Errorf("the adopted copy must survive a retraction of the fork original, retracted=%v err=%v", retracted, err)
+		t.Errorf("the adopted copy must stay, retracted=%v err=%v", retracted, err)
 	}
 }
 

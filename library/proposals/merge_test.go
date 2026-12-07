@@ -391,7 +391,10 @@ func TestAccept_eachField(t *testing.T) {
 		{"draft", pr, prEdit(review.UpdatePROptions{Draft: &yes}), nil, "UNSUPPORTED_FIELD"},
 		{"merge-base", pr, prEdit(review.UpdatePROptions{MergeBase: text("abcdef123456")}), nil, "UNSUPPORTED_FIELD"},
 		{"merge-head", pr, prEdit(review.UpdatePROptions{MergeHead: text("123456abcdef")}), nil, "UNSUPPORTED_FIELD"},
-		{"retracted", issue, func(ws gitmsg.Workspace, ref string) bool { return pm.RetractIssue(ws, ref).Success }, nil, "UNSUPPORTED_FIELD"},
+		{"retracted", issue, func(_ gitmsg.Workspace, ref string) bool {
+			rawProposal(t, alice, "pm", ref, "", map[string]string{"retracted": "true"})
+			return true
+		}, nil, "UNSUPPORTED_FIELD"},
 		{"due", issue, func(_ gitmsg.Workspace, ref string) bool {
 			rawProposal(t, alice, "pm", ref, "Issue\n\nbody", map[string]string{"type": "issue", "state": "open", "due": "soon"})
 			return true

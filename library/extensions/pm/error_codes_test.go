@@ -399,3 +399,33 @@ func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
 		}
 	}
 }
+
+// TestRetract_refusesAnItemOfAnotherRepository checks that the issue, milestone and sprint retract writers refuse an item of another repository with NOT_AUTHOR and write no commit.
+func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
+	workdir := initWorkspace(t)
+	other := gitmsg.ReadWorkspace(otherAuthorRepo(t, "Other", "other@test.com"))
+	issue := CreateIssue(other, "An issue", "", CreateIssueOptions{})
+	milestone := CreateMilestone(other, "A milestone", "", CreateMilestoneOptions{})
+	sprint := CreateSprint(other, "A sprint", "", CreateSprintOptions{Start: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 1, 19, 0, 0, 0, 0, time.UTC)})
+	if !issue.Success || !milestone.Success || !sprint.Success {
+		t.Fatalf("create: %+v %+v %+v", issue.Error, milestone.Error, sprint.Error)
+	}
+	ws := gitmsg.ReadWorkspace(workdir)
+	for _, tc := range []struct {
+		kind    string
+		retract func() Result[bool]
+	}{
+		{"issue", func() Result[bool] { return RetractIssue(ws, issue.Data.ID) }},
+		{"milestone", func() Result[bool] { return RetractMilestone(ws, milestone.Data.ID) }},
+		{"sprint", func() Result[bool] { return RetractSprint(ws, sprint.Data.ID) }},
+	} {
+		tip, _ := git.ReadRef(workdir, PMBranch)
+		res := tc.retract()
+		if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot retract: only the author can retract their "+tc.kind {
+			t.Errorf("retract of the %s of another repository = success %v, error %+v, want NOT_AUTHOR", tc.kind, res.Success, res.Error)
+		}
+		if now, _ := git.ReadRef(workdir, PMBranch); now != tip {
+			t.Errorf("a refused retraction of the %s wrote a commit on %s", tc.kind, PMBranch)
+		}
+	}
+}

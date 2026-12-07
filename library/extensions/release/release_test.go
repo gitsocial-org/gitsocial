@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -330,8 +331,9 @@ func TestRetractRelease_commitFailed(t *testing.T) {
 		t.Fatalf("CreateRelease failed: %s", created.Error.Message)
 	}
 
+	ws := gitmsg.ReadWorkspace(dir)
 	os.RemoveAll(filepath.Join(dir, ".git", "objects"))
-	res := RetractRelease(gitmsg.ReadWorkspace(dir), created.Data.ID)
+	res := RetractRelease(ws, created.Data.ID)
 	if res.Success {
 		t.Error("should fail with corrupted git repo")
 	}
@@ -1020,5 +1022,25 @@ func TestEditRelease_itemThatLeftItsBranch(t *testing.T) {
 	}
 	if r := RetractRelease(ws, created.Data.ID); !r.Success {
 		t.Errorf("RetractRelease of a release with only stale rows = %+v, want a retraction", r.Error)
+	}
+}
+
+// TestRetract_refusesAnItemOfAnotherRepository checks that RetractRelease refuses a release of another repository with NOT_AUTHOR and writes no commit.
+func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	const followed = "https://example.com/other/repo"
+	gc := git.Commit{Hash: "f0110000000a", Author: "Bob", Email: "bob@example.com", Message: "v1.0.0\n\nGitMsg: ext=\"release\"; type=\"release\"; tag=\"v1.0.0\"; version=\"1.0.0\"; v=\"0.1.0\"", Timestamp: time.Unix(1750000000, 0)}
+	if err := cache.InsertCommits([]cache.Commit{{Hash: gc.Hash, RepoURL: followed, Branch: ReleaseBranch, AuthorName: gc.Author, AuthorEmail: gc.Email, Message: gc.Message, Timestamp: gc.Timestamp}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	processReleaseCommit(gc, protocol.ParseMessage(gc.Message), followed, ReleaseBranch)
+	tip := releaseTip(t, dir)
+	res := RetractRelease(gitmsg.ReadWorkspace(dir), protocol.CreateRef(protocol.RefTypeCommit, gc.Hash, followed, ReleaseBranch))
+	if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot retract: only the author can retract their release" {
+		t.Errorf("RetractRelease of a release of another repository = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	}
+	if now := releaseTip(t, dir); now != tip {
+		t.Errorf("a refused retraction wrote a commit on %s", ReleaseBranch)
 	}
 }

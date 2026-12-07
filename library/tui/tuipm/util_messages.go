@@ -9,11 +9,10 @@ type issueCreatedMsg struct {
 	Err   error
 }
 
-// issueRetractedMsg signals that an issue was retracted (Proposed = cross-repo proposal).
+// issueRetractedMsg signals that an issue was retracted.
 type issueRetractedMsg struct {
-	ID       string
-	Proposed bool
-	Err      error
+	ID  string
+	Err error
 }
 
 // issueClosedMsg signals that an issue close was committed. Proposed is true
@@ -45,16 +44,14 @@ type sprintCompletedMsg struct {
 	Err      error
 }
 
-// milestoneRetractedMsg signals that a milestone was retracted (Proposed = cross-repo proposal).
+// milestoneRetractedMsg signals that a milestone was retracted.
 type milestoneRetractedMsg struct {
-	ID       string
-	Proposed bool
-	Err      error
+	ID  string
+	Err error
 }
 
-// sprintRetractedMsg signals that a sprint was retracted (Proposed = cross-repo proposal).
+// sprintRetractedMsg signals that a sprint was retracted.
 type sprintRetractedMsg struct {
-	ID       string
-	Proposed bool
-	Err      error
+	ID  string
+	Err error
 }

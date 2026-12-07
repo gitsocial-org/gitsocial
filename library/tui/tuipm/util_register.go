@@ -276,11 +276,11 @@ func handlePMMessages(msg tea.Msg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	case pmConfigSavedMsg:
 		return handlePMConfigSaved(msg, ctx)
 	case issueRetractedMsg:
-		return handleRetract(msg.Err, msg.Proposed, "Issue retracted", "Retraction proposed (awaiting acceptance)", ctx)
+		return handleRetract(msg.Err, "Issue retracted", ctx)
 	case milestoneRetractedMsg:
-		return handleRetract(msg.Err, msg.Proposed, "Milestone retracted", "Retraction proposed (awaiting acceptance)", ctx)
+		return handleRetract(msg.Err, "Milestone retracted", ctx)
 	case sprintRetractedMsg:
-		return handleRetract(msg.Err, msg.Proposed, "Sprint retracted", "Retraction proposed (awaiting acceptance)", ctx)
+		return handleRetract(msg.Err, "Sprint retracted", ctx)
 	}
 	return false, nil
 }
@@ -446,16 +446,11 @@ func handleStateChange(err error, appliedText, proposedText string, proposed boo
 	return true, ctx.Host().SetMessageWithTimeout(text, tuicore.MessageTypeSuccess, 5*time.Second)
 }
 
-// handleRetract shows footer feedback for a retract. An applied retract (own
-// item) removes it, so we navigate back; a proposed retract (fork item) leaves
-// the item in place and the view reloads itself, so we only show the message.
-func handleRetract(err error, proposed bool, appliedText, proposedText string, ctx tuicore.AppContext) (bool, tea.Cmd) {
+// handleRetract shows the error of a refused retraction, else the text of the retraction and a navigation back from the removed item.
+func handleRetract(err error, appliedText string, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	if err != nil {
 		ctx.Host().SetMessage(err.Error(), tuicore.MessageTypeError)
 		return true, nil
-	}
-	if proposed {
-		return true, ctx.Host().SetMessageWithTimeout(proposedText, tuicore.MessageTypeSuccess, 5*time.Second)
 	}
 	msgCmd := ctx.Host().SetMessageWithTimeout(appliedText, tuicore.MessageTypeSuccess, 5*time.Second)
 	return true, tea.Batch(msgCmd, func() tea.Msg {

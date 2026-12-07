@@ -48,7 +48,7 @@ gitsocial pm sprint create "Sprint 14" --start 2026-05-01 --end 2026-05-14
 gitsocial pm sprint list | show <ref> | edit <ref> | start <ref> | complete <ref> | cancel <ref> | delete <ref>
 ```
 
-`delete` retracts. An issue joins a milestone or sprint with `-m` or `-s` on create or edit. A milestone or sprint lists the member issues of its own repository in each state, and its progress counts the members in state `closed` against all members, so a canceled member counts in the total only.
+`delete` retracts. Only an item of this repository can be retracted: for a milestone or a sprint of another repository, a registered fork included, `delete` fails with `cannot retract: only the author can retract their milestone` (or `sprint`), exit code 1, and writes nothing, and the detail view of the TUI does not offer `X`. An item of this repository by another author is retracted. An issue joins a milestone or sprint with `-m` or `-s` on create or edit. A milestone or sprint lists the member issues of its own repository in each state, and its progress counts the members in state `closed` against all members, so a canceled member counts in the total only.
 
 A date is `YYYY-MM-DD`. A new sprint needs a start date and an end date, and you cannot clear the due date of a milestone or a date of a sprint. The CLI refuses a date that is not valid, a new sprint with no start or end, and `--due ""` in each milestone edit, also for a milestone with no due date. The TUI forms refuse a date that is not valid, a new sprint with no start or end, and an empty date field in an edit of a milestone or a sprint that has that date; in an edit of an item with no such date, they accept the empty field. A refusal writes nothing.
 
@@ -74,7 +74,7 @@ gitsocial fork add <fork-url>
 gitsocial fetch
 ```
 
-Issues opened on a registered fork appear in `pm issue list` and create notifications. The copy of an issue of this repository on a fork is not listed, also when this repository closed the issue. `pm issue adopt` adopts one into this repository with no change; an edit, a close or an assignment adopts it the same way. The adopted issue has an `adopts` field, and later changes edit it. An edit from a different repository is a proposal until the owner accepts it.
+Issues opened on a registered fork appear in `pm issue list` and create notifications. The copy of an issue of this repository on a fork is not listed, also when this repository closed the issue. `pm issue adopt` adopts one into this repository with no change; an edit, a close or an assignment adopts it the same way. The adopted issue has an `adopts` field, and later changes edit it. An edit from a different repository is a proposal until the owner accepts it. A retraction is not a proposal: the detail view does not offer `X` on an issue of another repository, an adopted fork original included.
 
 ## Board
 

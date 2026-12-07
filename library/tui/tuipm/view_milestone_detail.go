@@ -208,13 +208,8 @@ func (v *milestoneDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd 
 					return nil
 				}
 			case "X":
-				if v.milestone != nil {
-					proposed := v.milestone.Repository != v.workspaceURL
-					prompt := "Retract this milestone?"
-					if proposed {
-						prompt = "Propose retracting this milestone on " + protocol.GetDisplayName(string(v.milestone.Repository)) + "?"
-					}
-					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
+				if v.milestone != nil && v.milestone.Repository == v.workspaceURL {
+					v.confirm.Show("Retract this milestone?", false, v.doRetract)
 					return nil
 				}
 			}
@@ -358,21 +353,17 @@ func (v *milestoneDetailView) closeMilestone(proposed bool) tea.Cmd {
 	)
 }
 
-// doRetract retracts the milestone, reloading it when the retraction is only a proposal.
-func (v *milestoneDetailView) doRetract(proposed bool) tea.Cmd {
+// doRetract retracts the milestone; the key and the writer refuse a milestone of another repository.
+func (v *milestoneDetailView) doRetract() tea.Cmd {
 	milestoneID := v.milestone.ID
 	workdir := v.workdir
-	retract := func() tea.Msg {
+	return func() tea.Msg {
 		result := pm.RetractMilestone(gitmsg.ReadWorkspace(workdir), milestoneID)
 		if !result.Success {
-			return milestoneRetractedMsg{ID: milestoneID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
+			return milestoneRetractedMsg{ID: milestoneID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return milestoneRetractedMsg{ID: milestoneID, Proposed: proposed}
+		return milestoneRetractedMsg{ID: milestoneID}
 	}
-	if proposed {
-		return tea.Sequence(retract, v.loadMilestone())
-	}
-	return retract
 }
 
 // Render renders the milestone detail view.
@@ -392,6 +383,9 @@ func (v *milestoneDetailView) Render(state *tuicore.State) string {
 	exclude := map[string]bool{}
 	if v.milestone == nil || (!v.milestone.IsEdited && !v.milestone.HasProposedEdits) {
 		exclude["h"] = true
+	}
+	if v.milestone == nil || v.milestone.Repository != v.workspaceURL {
+		exclude["X"] = true
 	}
 	if v.milestone == nil || v.milestone.State != pm.StateOpen {
 		exclude["D"] = true

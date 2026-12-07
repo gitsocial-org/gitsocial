@@ -315,13 +315,8 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			case "right":
 				return v.navigateSource(state, 1)
 			case "X":
-				if v.issue != nil {
-					proposed := v.issue.Repository != v.workspaceURL
-					prompt := "Retract this issue?"
-					if proposed {
-						prompt = "Propose retracting this issue on " + protocol.GetDisplayName(string(v.issue.Repository)) + "?"
-					}
-					v.confirm.Show(prompt, false, func() tea.Cmd { return v.doRetract(proposed) })
+				if v.issue != nil && v.issue.Repository == v.workspaceURL {
+					v.confirm.Show("Retract this issue?", false, v.doRetract)
 					return nil
 				}
 			}
@@ -522,21 +517,17 @@ func (v *issueDetailView) adoptIssue() tea.Cmd {
 	)
 }
 
-// doRetract retracts the issue, reloading it when the retraction is only a proposal.
-func (v *issueDetailView) doRetract(proposed bool) tea.Cmd {
+// doRetract retracts the issue; the key and the writer refuse an issue of another repository.
+func (v *issueDetailView) doRetract() tea.Cmd {
 	issueID := v.issue.ID
 	workdir := v.workdir
-	retract := func() tea.Msg {
+	return func() tea.Msg {
 		result := pm.RetractIssue(gitmsg.ReadWorkspace(workdir), issueID)
 		if !result.Success {
-			return issueRetractedMsg{ID: issueID, Proposed: proposed, Err: fmt.Errorf("%s", result.Error.Text())}
+			return issueRetractedMsg{ID: issueID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
-		return issueRetractedMsg{ID: issueID, Proposed: proposed}
+		return issueRetractedMsg{ID: issueID}
 	}
-	if proposed {
-		return tea.Sequence(retract, v.loadIssue())
-	}
-	return retract
 }
 
 // navigateSource navigates to adjacent items in the source list.
@@ -579,6 +570,7 @@ func (v *issueDetailView) Render(state *tuicore.State) string {
 	}
 	if v.issue == nil || v.issue.Repository != v.workspaceURL {
 		exclude["n"] = true
+		exclude["X"] = true
 	}
 	if v.milestone == nil {
 		exclude["m"] = true

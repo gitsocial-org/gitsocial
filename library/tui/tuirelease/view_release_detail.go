@@ -216,7 +216,7 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 					}
 				}
 			case "X":
-				if v.rel != nil {
+				if v.rel != nil && v.rel.Repository == v.ws.RepoURL {
 					v.confirm.Show("Retract this release?", false, func() tea.Cmd { return v.doRetract() })
 					return nil
 				}
@@ -407,7 +407,7 @@ func (v *releaseDetailView) Render(state *tuicore.State) string {
 	} else {
 		content = v.sectionList.View()
 	}
-	var exclude map[string]bool
+	exclude := map[string]bool{"X": v.rel == nil || v.rel.Repository != v.ws.RepoURL}
 	var footer string
 	if v.sectionList.IsSearchActive() {
 		footer = v.sectionList.SearchFooter(wrapper.ContentWidth())

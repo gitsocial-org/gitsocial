@@ -397,3 +397,40 @@ func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
 		t.Errorf("a refused feedback retract wrote a commit on gitmsg/review")
 	}
 }
+
+// TestRetract_itemOfAnotherRepositoryOrAuthor checks the exit code and the text of each retract command: an item of a registered fork fails with the author error and writes no commit, and an item of the workspace by another author is retracted.
+func TestRetract_itemOfAnotherRepositoryOrAuthor(t *testing.T) {
+	dir, cacheDir, hashes := userRefWorkspace(t)
+	cases := []struct {
+		kind, branch string
+		args         []string
+	}{
+		{"milestone", "gitmsg/pm", []string{"pm", "milestone", "delete"}},
+		{"sprint", "gitmsg/pm", []string{"pm", "sprint", "delete"}},
+		{"release", "gitmsg/release", []string{"release", "retract"}},
+	}
+	for _, tc := range cases {
+		ref := userRefFork + "#commit:" + hashes[tc.kind] + "@" + tc.branch
+		tip := gitOutput(t, dir, "rev-parse", tc.branch)
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, append(tc.args, ref)...)
+		if code != ExitError || !strings.Contains(stderr, "cannot retract: only the author can retract their "+tc.kind) {
+			t.Errorf("%s of a fork %s: exit %d, want %d and the author error\n%s%s", strings.Join(tc.args, " "), tc.kind, code, ExitError, stdout, stderr)
+		}
+		if now := gitOutput(t, dir, "rev-parse", tc.branch); now != tip {
+			t.Errorf("a refused retraction of a %s wrote a commit on %s", tc.kind, tc.branch)
+		}
+	}
+	own := gitOutput(t, dir, "config", "user.email")
+	runGit(t, dir, "config", "user.email", "other@example.com")
+	others := map[string]string{
+		"milestone": createdID(t, dir, cacheDir, "pm", "milestone", "create", "Milestone of another author"),
+		"sprint":    createdID(t, dir, cacheDir, "pm", "sprint", "create", "Sprint of another author", "--start", "2025-02-01", "--end", "2025-02-14"),
+		"release":   createdID(t, dir, cacheDir, "release", "create", "Release 2.0.0", "--version", "2.0.0", "--tag", "v2.0.0"),
+	}
+	runGit(t, dir, "config", "user.email", own)
+	for _, tc := range cases {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, append(tc.args, others[tc.kind])...); code != ExitSuccess {
+			t.Errorf("%s of a %s of another author of the workspace: exit %d, want %d\n%s%s", strings.Join(tc.args, " "), tc.kind, code, ExitSuccess, stdout, stderr)
+		}
+	}
+}

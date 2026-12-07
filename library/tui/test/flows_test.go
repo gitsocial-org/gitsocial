@@ -630,8 +630,10 @@ func TestFlows(t *testing.T) {
 		ih.SendKey("C")
 		assertContains(t, rendered(ih), "Adopt and close this issue from")
 		ih.SendKeys("n", "X")
-		assertContains(t, rendered(ih), "Propose retracting this issue on")
-		ih.SendKeys("n", "A")
+		if out := rendered(ih); strings.Contains(out, "Retract this issue") || strings.Contains(out, "X:retract") {
+			t.Error("a fork issue offers X:retract or its prompt")
+		}
+		ih.SendKey("A")
 		assertContains(t, rendered(ih), "Adopt this issue from")
 		ih.SendKey("y")
 		out := renderedAfterLoad(ih, []string{"Adopted from"})
@@ -645,7 +647,10 @@ func TestFlows(t *testing.T) {
 		assertContains(t, out, "closed")
 		assertRendersItem(t, ih, tuicore.LocPMIssueDetail(adopt.Data.ID), "Fork crash on start")
 		ih.SendKeys("X", "y")
-		assertContains(t, rendered(ih), "Retraction proposed")
+		if out := rendered(ih); strings.Contains(out, "only the author can retract their issue") || strings.Contains(out, "Retract this issue") {
+			t.Error("X on an adopted fork original starts a retraction")
+		}
+		assertContains(t, rendered(ih), "Fork crash on start")
 	})
 	// The priority label keeps a label on the issue through its move to Done; a second move of one issue waits for the next second.
 	t.Run("BoardMoves", func(t *testing.T) {
