@@ -165,14 +165,6 @@ func LocListsWithRepo(repoURL protocol.RepoID) Location {
 	return Location{Path: "/lists", Params: map[string]string{"repoURL": string(repoURL)}}
 }
 
-// LocExternalList creates a location for an external list view.
-func LocExternalList(ownerRepoURL protocol.RepoID, listID string) Location {
-	return Location{Path: "/social/list", Params: map[string]string{
-		"listID": listID,
-		"owner":  string(ownerRepoURL),
-	}}
-}
-
 // LocListRepos creates a location for a list repositories view.
 func LocListRepos(listID string) Location {
 	return Location{Path: "/social/list/repos", Params: map[string]string{"listID": listID}}

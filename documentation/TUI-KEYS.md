@@ -253,7 +253,6 @@
 | Key | Action |
 |-----|--------|
 | CardList navigation | (see Shared Navigation) |
-| `m` | More |
 | `r` | Repositories |
 | `!` | Errors |
 | `tab` | Focus |

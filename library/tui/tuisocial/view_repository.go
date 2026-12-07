@@ -294,11 +294,6 @@ func (v *repositoryView) loadMorePosts() tea.Cmd {
 	}
 }
 
-// LoadMorePosts implements the loadMoreHandler interface for infinite scroll.
-func (v *repositoryView) LoadMorePosts() tea.Cmd {
-	return v.pag.LoadMore(v.loadMorePosts)
-}
-
 // fetchInitialMonths fetches the initial months for unfollowed repos.
 func (v *repositoryView) fetchInitialMonths(state *tuicore.State) tea.Cmd {
 	v.isFetching = true

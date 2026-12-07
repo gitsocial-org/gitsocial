@@ -461,11 +461,6 @@ func (v *listReposView) IsInputActive() bool {
 	return v.addMode || v.confirm.IsActive()
 }
 
-// IsExternalList returns true if viewing an external list.
-func (v *listReposView) IsExternalList() bool {
-	return v.externalListOwner != ""
-}
-
 // Title returns the list name for the header, appending the owner when viewing
 // another repo's list.
 func (v *listReposView) Title() string {

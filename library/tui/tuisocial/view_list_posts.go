@@ -1,4 +1,4 @@
-// view_list_posts.go - Posts view for displaying timeline from a specific list
+// view_list_posts.go - Posts view for displaying timeline from a list of the workspace
 package tuisocial
 
 import (
@@ -13,28 +13,20 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// listPostsView displays posts from a specific list.
+// listPostsView displays posts from a list of the workspace.
 type listPostsView struct {
-	list              social.List
-	cardlist          *tuicore.CardList
-	externalListOwner protocol.RepoID
-	workdir           string
-	ws                gitmsg.Workspace // the value of the last load, for nested items
-	showEmail         bool
-	restoreID         string // item ID to reselect after reload ("" = none)
-	pag               tuicore.Pagination
+	list      social.List
+	cardlist  *tuicore.CardList
+	workdir   string
+	ws        gitmsg.Workspace // the value of the last load, for nested items
+	showEmail bool
+	restoreID string // item ID to reselect after reload ("" = none)
+	pag       tuicore.Pagination
 }
 
 // Bindings returns keybindings for the list posts view.
 func (v *listPostsView) Bindings() []tuicore.Binding {
 	return []tuicore.Binding{
-		{Key: "m", Label: "more", Contexts: []tuicore.Context{tuicore.ListPosts},
-			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
-				if ctx.Panel == nil || !ctx.Panel.IsExternalList() {
-					return false, nil
-				}
-				return true, ctx.Panel.LoadMorePosts()
-			}},
 		{Key: "r", Label: "repositories", Contexts: []tuicore.Context{tuicore.ListPosts},
 			Handler: func(ctx *tuicore.HandlerContext) (bool, tea.Cmd) {
 				if ctx.Panel == nil {
@@ -88,17 +80,10 @@ func (v *listPostsView) SetSize(width, height int) {
 func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
-	owner := loc.RepoParam("owner")
 	v.restoreID = ""
-
-	v.externalListOwner = owner
 	v.list = social.List{ID: listID, Name: listID}
 	v.pag.StartLoading()
 	v.cardlist.SetItems(nil)
-
-	if owner != "" {
-		return v.loadExternalListPosts(owner, listID)
-	}
 	return v.loadListPosts(listID)
 }
 
@@ -144,25 +129,6 @@ func (v *listPostsView) loadMoreListPosts() tea.Cmd {
 		posts, hasMore := tuicore.TrimPage(result.Data, tuicore.PageSize)
 		MarkUnpushedHeads(ws, posts)
 		return listPostsLoadedMsg{Workspace: ws, ListID: listID, Posts: posts, HasMore: hasMore, Append: true}
-	}
-}
-
-// LoadMorePosts implements the loadMoreHandler interface for infinite scroll.
-func (v *listPostsView) LoadMorePosts() tea.Cmd {
-	return v.pag.LoadMore(v.loadMoreListPosts)
-}
-
-// loadExternalListPosts fetches posts for an external list.
-func (v *listPostsView) loadExternalListPosts(owner protocol.RepoID, listID string) tea.Cmd {
-	workdir := v.workdir
-	return func() tea.Msg {
-		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetListPosts(ws, string(owner)+"#list:"+listID, nil)
-		if !result.Success {
-			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
-		}
-		MarkUnpushedHeads(ws, result.Data)
-		return listPostsLoadedMsg{Workspace: ws, ListID: listID, Posts: result.Data}
 	}
 }
 
@@ -222,9 +188,6 @@ func (v *listPostsView) Refresh(_ *tuicore.State) tea.Cmd {
 	if id, ok := v.cardlist.SelectedID(); ok {
 		v.restoreID = id
 	}
-	if v.externalListOwner != "" {
-		return v.loadExternalListPosts(v.externalListOwner, v.list.ID)
-	}
 	return v.loadListPosts(v.list.ID)
 }
 
@@ -232,20 +195,7 @@ func (v *listPostsView) Refresh(_ *tuicore.State) tea.Cmd {
 func (v *listPostsView) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "r":
-		if v.externalListOwner == "" {
-			return func() tea.Msg {
-				return tuicore.NavigateMsg{
-					Location: tuicore.LocListRepos(v.list.ID),
-					Action:   tuicore.NavPush,
-				}
-			}
-		}
-		return func() tea.Msg {
-			return tuicore.NavigateMsg{
-				Location: tuicore.LocExternalListRepos(v.externalListOwner, v.list.ID),
-				Action:   tuicore.NavPush,
-			}
-		}
+		return v.ToggleListView()
 	case "/":
 		query := "list:" + v.list.ID
 		return func() tea.Msg {
@@ -300,14 +250,7 @@ func (v *listPostsView) Render(state *tuicore.State) string {
 		content = v.cardlist.View()
 	}
 
-	var footer string
-	if v.externalListOwner == "" {
-		// Local list - hide "m:more" key
-		footer = tuicore.RenderFooter(state.Registry, tuicore.ListPosts, map[string]bool{"m": true})
-	} else {
-		footer = tuicore.RenderFooter(state.Registry, tuicore.ListPosts, nil)
-	}
-	return wrapper.Render(content, footer)
+	return wrapper.Render(content, tuicore.RenderFooter(state.Registry, tuicore.ListPosts, nil))
 }
 
 // IsInputActive returns false since list posts view has no text input.
@@ -315,17 +258,8 @@ func (v *listPostsView) IsInputActive() bool {
 	return false
 }
 
-// IsExternalList returns true if viewing an external list.
-func (v *listPostsView) IsExternalList() bool {
-	return v.externalListOwner != ""
-}
-
-// Title returns the list name for the header, appending the owner when viewing
-// another repo's list.
+// Title returns the list name for the header.
 func (v *listPostsView) Title() string {
-	if v.externalListOwner != "" {
-		return protocol.TypeGlyph("list", "") + "  " + v.list.Name + " · " + protocol.GetDisplayName(string(v.externalListOwner))
-	}
 	return protocol.TypeGlyph("list", "") + "  " + v.list.Name
 }
 
@@ -340,17 +274,9 @@ func (v *listPostsView) HeaderInfo() (position int, total string) {
 
 // ToggleListView switches to repos view.
 func (v *listPostsView) ToggleListView() tea.Cmd {
-	if v.externalListOwner == "" {
-		return func() tea.Msg {
-			return tuicore.NavigateMsg{
-				Location: tuicore.LocListRepos(v.list.ID),
-				Action:   tuicore.NavPush,
-			}
-		}
-	}
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocExternalListRepos(v.externalListOwner, v.list.ID),
+			Location: tuicore.LocListRepos(v.list.ID),
 			Action:   tuicore.NavPush,
 		}
 	}

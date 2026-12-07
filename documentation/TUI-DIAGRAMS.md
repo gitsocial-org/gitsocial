@@ -49,7 +49,7 @@ The keys of each view are in [TUI-KEYS.md](TUI-KEYS.md); the diagrams do not sho
 | Text | Target |
 |---|---|
 | `#commit:` ref in a subject or body | the item, else the post of a cached commit, else the commit diff |
-| `#branch:`, `#file:`, `#list:` ref | the Repository view on the branch, the Code view at the path and lines, the list |
+| `#branch:`, `#file:`, `#list:` ref | the Repository view on the branch, the Code view at the path and lines, the posts of a list of the workspace or the repositories of a list of another repository |
 | `#tag:` ref | the release that names the tag, else the diff of the tagged commit |
 | ref of a repository the cache does not hold, or a url that carries one | outside, at the url |
 | `@user@host` in a subject or body | the `author:` search |

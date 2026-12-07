@@ -201,8 +201,8 @@ func TestResolveRefLocation(t *testing.T) {
 		t.Errorf("list ref = %+v, want the workspace list", list)
 	}
 	ownedList := resolveRefLocation("https://example.com/other#list:reading", gitmsg.Workspace{RepoURL: "https://example.com/r"})
-	if ownedList.Path != "/social/list" || ownedList.Param("listID") != "reading" || ownedList.Param("owner") != "https://example.com/other" {
-		t.Errorf("list ref of another repository = %+v, want that repository's list", ownedList)
+	if ownedList.Path != "/social/list/repos" || ownedList.Param("listID") != "reading" || ownedList.Param("owner") != "https://example.com/other" {
+		t.Errorf("list ref of another repository = %+v, want the repositories of that repository's list", ownedList)
 	}
 	file := resolveRefLocation("#file:src/auth.go@main:L42-50", gitmsg.Workspace{RepoURL: "https://example.com/r"})
 	if file.Path != "/social/repository/code" || file.Param("url") != "" || file.Param("branch") != "main" || file.Param("path") != "src/auth.go" || file.Param("line") != "42" || file.Param("lineEnd") != "50" {

@@ -126,7 +126,7 @@ func (v *repoListsView) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// activateSelected navigates to the selected list's posts.
+// activateSelected opens the repositories of the selected list.
 func (v *repoListsView) activateSelected() tea.Cmd {
 	if len(v.lists) == 0 || v.cursor >= len(v.lists) {
 		return nil
@@ -134,7 +134,7 @@ func (v *repoListsView) activateSelected() tea.Cmd {
 	list := v.lists[v.cursor]
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{
-			Location: tuicore.LocExternalList(v.repoURL, list.ListID),
+			Location: tuicore.LocExternalListRepos(v.repoURL, list.ListID),
 			Action:   tuicore.NavPush,
 		}
 	}
@@ -151,26 +151,8 @@ func (v *repoListsView) handleKey(msg tea.KeyPressMsg, _ *tuicore.State) tea.Cmd
 		if v.cursor > 0 {
 			v.cursor--
 		}
-	case "enter":
-		if len(v.lists) > 0 && v.cursor < len(v.lists) {
-			list := v.lists[v.cursor]
-			return func() tea.Msg {
-				return tuicore.NavigateMsg{
-					Location: tuicore.LocExternalList(v.repoURL, list.ListID),
-					Action:   tuicore.NavPush,
-				}
-			}
-		}
-	case "r":
-		if len(v.lists) > 0 && v.cursor < len(v.lists) {
-			list := v.lists[v.cursor]
-			return func() tea.Msg {
-				return tuicore.NavigateMsg{
-					Location: tuicore.LocExternalListRepos(v.repoURL, list.ListID),
-					Action:   tuicore.NavPush,
-				}
-			}
-		}
+	case "enter", "r":
+		return v.activateSelected()
 	}
 	return nil
 }

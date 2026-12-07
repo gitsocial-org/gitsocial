@@ -169,11 +169,6 @@ func (v *SearchView) doSearchMore() tea.Cmd {
 	}
 }
 
-// LoadMorePosts implements the loadMoreHandler interface for infinite scroll.
-func (v *SearchView) LoadMorePosts() tea.Cmd {
-	return v.pag.LoadMore(v.doSearchMore)
-}
-
 // Update handles input for the search view.
 func (v *SearchView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {

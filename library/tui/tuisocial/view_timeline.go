@@ -155,11 +155,6 @@ func (v *timelineView) loadMorePosts() tea.Cmd {
 	}
 }
 
-// LoadMorePosts implements the loadMoreHandler interface for infinite scroll.
-func (v *timelineView) LoadMorePosts() tea.Cmd {
-	return v.pag.LoadMore(v.loadMorePosts)
-}
-
 // Update handles messages and returns commands.
 func (v *timelineView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {

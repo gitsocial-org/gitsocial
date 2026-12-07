@@ -26,7 +26,6 @@ type panelActions interface {
 	// State
 	GetSelectedDisplayItem() (DisplayItem, bool)
 	GetSelectedList() *SelectedList
-	IsExternalList() bool
 	// Navigation
 	GoBack() tea.Cmd
 	OpenRepository(url protocol.RepoID, branch string) tea.Cmd
@@ -40,7 +39,6 @@ type panelActions interface {
 	// List actions
 	CreateList() tea.Cmd
 	DeleteList() tea.Cmd
-	LoadMorePosts() tea.Cmd
 	ToggleListView() tea.Cmd
 	// Notification actions
 	MarkNotificationRead() tea.Cmd

@@ -2077,7 +2077,7 @@ func resolveRefLocation(ref string, ws gitmsg.Workspace) tuicore.Location {
 	}
 	if parsed.Type == protocol.RefTypeList && parsed.Value != "" {
 		if foreign {
-			return tuicore.LocExternalList(parsed.Repository, parsed.Value)
+			return tuicore.LocExternalListRepos(parsed.Repository, parsed.Value)
 		}
 		return tuicore.LocList(parsed.Value)
 	}

@@ -37,10 +37,6 @@ type (
 		GetSelectedList() *tuicore.SelectedList
 	}
 
-	externalListChecker interface {
-		IsExternalList() bool
-	}
-
 	postEditor interface {
 		EditPost() tea.Cmd
 		RetractPost() tea.Cmd
@@ -61,10 +57,6 @@ type (
 
 	listViewToggler interface {
 		ToggleListView() tea.Cmd
-	}
-
-	loadMoreHandler interface {
-		LoadMorePosts() tea.Cmd
 	}
 
 	notificationHandler interface {
@@ -588,16 +580,6 @@ func (h *Host) GetSelectedList() *tuicore.SelectedList {
 	return nil
 }
 
-// IsExternalList returns true if viewing an external list.
-func (h *Host) IsExternalList() bool {
-	if view := h.resolveView(); view != nil {
-		if checker, ok := view.(externalListChecker); ok {
-			return checker.IsExternalList()
-		}
-	}
-	return false
-}
-
 // GoBack navigates to the previous view in history.
 func (h *Host) GoBack() tea.Cmd {
 	if !h.state.Router.Back() {
@@ -679,16 +661,6 @@ func (h *Host) DeleteList() tea.Cmd {
 	if view := h.resolveView(); view != nil {
 		if handler, ok := view.(listHandler); ok {
 			return handler.DeleteList()
-		}
-	}
-	return nil
-}
-
-// LoadMorePosts delegates loading more posts to the current view.
-func (h *Host) LoadMorePosts() tea.Cmd {
-	if view := h.resolveView(); view != nil {
-		if handler, ok := view.(loadMoreHandler); ok {
-			return handler.LoadMorePosts()
 		}
 	}
 	return nil

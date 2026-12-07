@@ -497,6 +497,35 @@ func TestFlows(t *testing.T) {
 			}
 		}
 	})
+	// Enter on a list of another repository opens its repositories, and nothing of the workspace list of the same ID.
+	t.Run("ListOfAnotherRepository", func(t *testing.T) {
+		iso := SetupFixture(t)
+		ws := gitmsg.ReadWorkspace(iso.Workdir)
+		if res := social.CreateList(ws, "picks", "Picks"); !res.Success {
+			t.Fatalf("CreateList: %s", res.Error.Message)
+		}
+		if res, _ := social.AddRepositoryToList(ws, "picks", string(ws.RepoURL), "gitmsg/social", false); !res.Success {
+			t.Fatalf("AddRepositoryToList: %s", res.Error.Message)
+		}
+		ext := cache.ExternalRepoList{RepoURL: iso.ForkURL, ListID: "picks", Name: "Picks of bob", Repositories: []cache.ListRepository{{RepoURL: "https://github.com/carol/zephyr", Branch: "main"}}}
+		if err := cache.InsertExternalRepoList(ext); err != nil {
+			t.Fatalf("InsertExternalRepoList: %v", err)
+		}
+		ih := New(t, iso.Workdir, iso.CacheDir)
+		assertRendersItem(t, ih, tuicore.LocList("picks"), iso.PRSubject)
+		assertRendersItem(t, ih, tuicore.LocRepoLists(iso.ForkURL), "Picks of bob")
+		ih.SendKey("enter")
+		if got := ih.CurrentPath(); got != "/social/list/repos" {
+			t.Fatalf("enter on a list of another repository: path = %q, want /social/list/repos", got)
+		}
+		out := renderedAfterLoad(ih, []string{"github.com/carol/zephyr"})
+		assertContains(t, out, "github.com/carol/zephyr")
+		for _, hidden := range []string{iso.PRSubject, "github.com/user/repo"} {
+			if strings.Contains(out, hidden) {
+				t.Errorf("the list picks of another repository shows %q of the workspace list:\n%s", hidden, out)
+			}
+		}
+	})
 	t.Run("IssueDetailCardRows", func(t *testing.T) {
 		iso := SetupFixture(t)
 		repoURL, branch := gitmsg.ReadWorkspace(iso.Workdir).RepoURL, pm.PMBranch
