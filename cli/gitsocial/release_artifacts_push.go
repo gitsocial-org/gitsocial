@@ -43,8 +43,7 @@ leading v when no release has it.`,
 			}
 			result := release.PushArtifacts(ws, args[0], args[1:], remote)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)

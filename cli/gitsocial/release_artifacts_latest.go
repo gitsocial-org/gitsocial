@@ -50,8 +50,7 @@ Examples:
 			}
 			res := check(ws, remote)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, res.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)

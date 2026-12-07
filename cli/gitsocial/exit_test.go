@@ -2,6 +2,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -28,6 +30,35 @@ func TestCLI_inProcessFailure_exitCodes(t *testing.T) {
 				t.Errorf("output = %q, want %q", line, c.wantLine)
 			}
 		})
+	}
+}
+
+// TestCLI_exitCodeOfARefusal holds a library INVALID_ARGUMENT to exit 2 in each extension, with its text, and a library NOT_FOUND to exit 1.
+func TestCLI_exitCodeOfARefusal(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	artifact := filepath.Join(t.TempDir(), "a.txt")
+	if err := os.WriteFile(artifact, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		args     []string
+		wantCode int
+		wantLine string
+	}{
+		{[]string{"social", "post", "P", "--labels", `a"b`}, ExitInvalidArgs, "field labels has a quote"},
+		{[]string{"pm", "issue", "create", "L", "--labels", `a"b`}, ExitInvalidArgs, "field labels has a quote"},
+		{[]string{"review", "pr", "create", "S", "--head", "main"}, ExitInvalidArgs, "field base is empty"},
+		{[]string{"memo", "inherit", "add", filepath.Join(t.TempDir(), "x") + "#branch:main"}, ExitInvalidArgs, "the address has a #"},
+		{[]string{"memo", "create", " "}, ExitInvalidArgs, "memo subject cannot be empty"},
+		{[]string{"release", "artifacts", "push", "1.0.0", artifact, artifact}, ExitInvalidArgs, `duplicate artifact filename "a.txt"`},
+		{[]string{"pm", "issue", "show", "ffffffffffff"}, ExitError, "issue not found"},
+	}
+	for _, c := range cases {
+		_, stderr, code := runInProcess(t, dir, cacheDir, c.args...)
+		if code != c.wantCode || !strings.Contains(stderr, "error: "+c.wantLine) {
+			t.Errorf("%v: exit %d, stderr %q, want exit %d and %q", c.args, code, stderr, c.wantCode, c.wantLine)
+		}
 	}
 }
 

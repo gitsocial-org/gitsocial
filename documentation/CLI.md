@@ -354,6 +354,13 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 | 2 | Invalid arguments |
 | 5 | Not a git repository |
 
+A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
+
+| Rule | Test |
+|---|---|
+| A library `INVALID_ARGUMENT` is exit code 2 with its text in `social`, `pm`, `review`, `memo` and `release`, and a library `NOT_FOUND` is exit code 1 | `TestCLI_exitCodeOfARefusal` |
+| The library gives a refused argument the code `INVALID_ARGUMENT`, not `INVALID_ARGS` | `TestLibrary_oneCodeForAnArgument` |
+
 ## Environment Variables
 
 | Variable | Purpose |

@@ -227,8 +227,7 @@ func newReleaseListCmd() *cobra.Command {
 			if repoURL != "" {
 				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, release.ReleaseBranch))
 				if !fetchResult.Success {
-					PrintError(cmd, fetchResult.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
 				if !EnsureGitRepo(cmd) {
@@ -242,8 +241,7 @@ func newReleaseListCmd() *cobra.Command {
 
 			result := release.GetReleases(listRepo, branch, "", limit)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -291,8 +289,7 @@ release of any repository in the cache, with or without a leading v.`,
 
 			result := release.GetSingleRelease(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			hintSharedRef(cmd, cfg, ws, args[0])
 
@@ -432,8 +429,7 @@ two live releases is an error that lists the reference of each.`,
 			before := release.LatestStableVersion(repoURL)
 			result := release.RetractRelease(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			printLatestNotice(cmd, before, release.LatestStableVersion(repoURL))
 
@@ -498,8 +494,7 @@ of the version first.`,
 			filePaths := args[1:]
 			result := release.AddArtifacts(cfg.Workspace, version, filePaths)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -535,8 +530,7 @@ of its record when it has an artifact-url.
 			}
 			result := release.ListArtifacts(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -592,8 +586,7 @@ is no plain filename is refused, and no file is written for it.
 				fmt.Fprintf(cmd.OutOrStdout(), "Saved %s → %s\n", filename, res.Data)
 			})
 			if !count.Success {
-				PrintError(cmd, count.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, count.Error)
 			}
 			if count.Data == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No artifacts found")
@@ -714,8 +707,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 
 			res := release.GetSingleRelease(ws, args[0])
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, res.Error)
 			}
 			rel := res.Data
 
@@ -732,8 +724,7 @@ func newReleaseSBOMCmd() *cobra.Command {
 			if raw {
 				rawRes := release.GetSBOMRaw(ws, version, rel.Tag, rel.SBOM, rel.ArtifactURL)
 				if !rawRes.Success {
-					PrintError(cmd, rawRes.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, rawRes.Error)
 				}
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, json.RawMessage(rawRes.Data)); err != nil {
