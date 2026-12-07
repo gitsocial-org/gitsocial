@@ -62,6 +62,9 @@ func (v *AnalyticsView) Bindings() []tuicore.Binding {
 // Activate loads analytics data when the view becomes active.
 func (v *AnalyticsView) Activate(state *tuicore.State) tea.Cmd {
 	v.scroll = 0
+	v.data = nil
+	v.network = nil
+	v.err = ""
 	v.workdir = state.Workdir
 	v.repoURL = state.Router.Location().RepoParam("url")
 	v.showNetwork = v.repoURL == ""
@@ -159,6 +162,9 @@ func (v *AnalyticsView) Render(state *tuicore.State) string {
 	wrapper := tuicore.NewViewWrapper(state)
 	if v.data == nil {
 		content := tuicore.Dim.Render("Loading analytics...")
+		if v.err != "" {
+			content = tuicore.Dim.Render("Error: " + v.err)
+		}
 		footer := tuicore.RenderFooter(state.Registry, tuicore.Analytics, nil)
 		return wrapper.Render(content, footer)
 	}

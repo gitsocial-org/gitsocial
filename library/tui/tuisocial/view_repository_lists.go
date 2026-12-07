@@ -60,6 +60,8 @@ func (v *repoListsView) SetSize(width, height int) {
 func (v *repoListsView) Activate(state *tuicore.State) tea.Cmd {
 	v.loading = true
 	v.cursor = 0
+	v.lists = nil
+	v.lastClickIdx = -1
 	loc := state.Router.Location()
 	v.repoURL = loc.RepoParam("url")
 	v.repoName = protocol.GetDisplayName(string(v.repoURL))

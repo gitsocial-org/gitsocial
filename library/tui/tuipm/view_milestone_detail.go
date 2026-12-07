@@ -63,7 +63,8 @@ func (v *milestoneDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.milestone = nil
 	v.issues = nil
 	v.comments = nil
-	v.sectionList.SetSections(nil)
+	v.showRaw = false
+	v.sectionList.Reset()
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index
 		v.sourceTotal = state.DetailSource.Total

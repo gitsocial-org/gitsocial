@@ -211,6 +211,8 @@ func (v *postView) Activate(state *tuicore.State) tea.Cmd {
 		v.loading = true
 		v.selectedIndex = 0
 		v.scrollOffset = 0
+		v.showRaw = false
+		v.exitSearch()
 	}
 	v.requestedPostID = postID
 	return v.loadThread(postID, false)

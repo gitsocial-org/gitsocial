@@ -64,7 +64,8 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.sbomSummary = nil
 	v.sbomLoading = false
 	v.artifactInfos = nil
-	v.sectionList.SetSections(nil)
+	v.showRaw = false
+	v.sectionList.Reset()
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index
 		v.sourceTotal = state.DetailSource.Total

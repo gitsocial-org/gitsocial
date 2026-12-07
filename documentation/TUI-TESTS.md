@@ -48,6 +48,7 @@ library/tui/test/
 ├── anchors_test.go       # detail card anchors against its links
 ├── click_test.go         # a click on a desktop message
 ├── refresh_test.go       # the state of a view after a fetch result
+├── location_test.go      # the state of a view at its next location
 └── testdata/             # fixture-repo.tar.gz, fixture-fork.tar.gz, fixture.json, *.golden
 ```
 
@@ -129,6 +130,7 @@ The cache is filled with `client.SyncWorkspace`, workspace first and fork second
 | `anchors_test.go` | `Test{Issue,PR,Milestone,Sprint,Release,Memo,Post}Detail_anchorsMatchLinks` | the n-th anchor a detail card marks has the location of the n-th entry of its `Links()`, on each detail view with a body that holds a ref, a url and a mention; the issue carries an assignee, a label and a citing commit, the pull request a foreign head with a tip, a dependency, a reviewer, a label and a closed issue |
 | `click_test.go` | `TestClick_{sameTargetAsFeed,movedBranch,guardKeepsView,duringFetch,expiredIsDropped,refFallback}` | a `tuicore.ClickMsg` through `Update`: the view that Enter on the feed row opens, also for a ref on another branch, with the row and the count read; no change with an input or a choice dialog open or after 2 s; a change during a fetch; `LocRef` for a ref with no notification and the feed for an empty ref |
 | `refresh_test.go` | `TestViews_dataChangeKeepsTheState/*`, `TestForms_fetchKeepsTheText` | for each view with a row, keys that change the body, a write through the library and a fetch result: the new data, which the view did not show before, shows and the changed lines stay; each other route is in a list with its reason; a typed text in a form stays after a fetch result; on an isolated fixture, 17 s |
+| `location_test.go` | `TestViews_secondLocationEqualsAFirst/*` | for each route with a parameter, location A with keys that change the body, then location B of the same view: the title and the body equal those of B as the first location in a new model; the nav panel and the status line are not compared, because they show the history and the messages of the session; each other route is in a list with its reason; on an isolated fixture, 44 s |
 
 ## Notes
 

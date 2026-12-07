@@ -1,9 +1,11 @@
-// view_analytics_test.go - The network analytics read the followed lists under the git root
+// view_analytics_test.go - The network analytics read the followed lists under the git root, and a failed load shows its error
 package tuiviews
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,5 +42,23 @@ func TestAnalyticsNetwork_listUnderTheGitRoot(t *testing.T) {
 	msg, ok := cmd().(AnalyticsLoadedMsg)
 	if !ok || msg.Network == nil || len(msg.Network.Repos) != 1 || msg.Network.Repos[0].URL != followed {
 		t.Errorf("network analytics = %+v, want the followed repository", msg.Network)
+	}
+}
+
+// TestAnalytics_failedLoadOfASecondRepository: a failed load of repository B shows its error, not the data of repository A and not "Loading analytics..." with no end.
+func TestAnalytics_failedLoadOfASecondRepository(t *testing.T) {
+	view := NewAnalyticsView()
+	state := &tuicore.State{Width: 120, Height: 40, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocAnalyticsRepo("https://github.com/user/first"))}
+	view.Activate(state)
+	view.Update(AnalyticsLoadedMsg{Data: &cache.AnalyticsData{TotalCommits: 7}}, state)
+	if got := view.Render(state); !strings.Contains(got, "7 total") {
+		t.Fatalf("render of A = %q, want its 7 commits", got)
+	}
+	state.Router.Replace(tuicore.LocAnalyticsRepo("https://github.com/user/second"))
+	view.Activate(state)
+	view.Update(AnalyticsLoadedMsg{Err: errors.New("no analytics of the second")}, state)
+	got := view.Render(state)
+	if strings.Contains(got, "7 total") || strings.Contains(got, "Loading analytics") || !strings.Contains(got, "no analytics of the second") {
+		t.Errorf("render of B after a failed load = %q, want its error", got)
 	}
 }

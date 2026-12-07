@@ -94,10 +94,13 @@ func (v *memoDetailView) SetSize(w, h int) {
 // Activate (re)loads the memo and its comments for the current route.
 func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.showEmail = state.ShowEmailOnCards
+	v.confirm.Reset()
+	v.promote.Reset()
 	v.loaded = false
 	v.memo = nil
 	v.comments = nil
-	v.sectionList.SetSections(nil)
+	v.showRaw = false
+	v.sectionList.Reset()
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index
 		v.sourceTotal = state.DetailSource.Total

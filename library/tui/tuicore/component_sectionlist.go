@@ -83,6 +83,14 @@ func (sl *SectionList) SetSections(sections []Section) {
 	sl.focusedLink = -1
 }
 
+// Reset empties the list for a new location: no sections, no selection, no search and no highlight.
+func (sl *SectionList) Reset() {
+	sl.SetSections(nil)
+	sl.exitSearch()
+	sl.searchInput.SetValue("")
+	sl.highlightQuery = ""
+}
+
 // ReplaceSections sets new sections and keeps the selection, by the key of the selected item else by its index, and the scroll, clamped to the new size.
 func (sl *SectionList) ReplaceSections(sections []Section) {
 	key := ""

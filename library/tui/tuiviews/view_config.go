@@ -93,6 +93,10 @@ func (v *ConfigView) Activate(state *tuicore.State) tea.Cmd {
 	if ext := state.Router.Location().Param("extension"); ext != "" {
 		v.extension = ext
 	}
+	v.keys = nil
+	v.cursor = 0
+	v.lastClickIdx = -1
+	v.err = ""
 	v.editMode = false
 	v.addMode = false
 	v.addForm = nil

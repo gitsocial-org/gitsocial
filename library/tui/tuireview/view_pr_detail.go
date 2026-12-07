@@ -87,7 +87,10 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 		v.diffStats = git.DiffStats{}
 		v.commits = nil
 		v.diffCtx = review.DiffContext{}
-		v.sectionList.SetSections(nil)
+		v.behindCount = 0
+		v.versionReviews = nil
+		v.showRaw = false
+		v.sectionList.Reset()
 	}
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index

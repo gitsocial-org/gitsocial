@@ -1,4 +1,4 @@
-// view_pr_detail_test.go - The merge, close and adopt keys and the stale marker of the pull request detail
+// view_pr_detail_test.go - The merge, close and adopt keys, the stale marker and the second location of the pull request detail
 package tuireview
 
 import (
@@ -104,5 +104,28 @@ func TestPRViews_personKey(t *testing.T) {
 	v.buildSections()
 	if got := v.sectionList.View(); !strings.Contains(got, "reviewed v1 [stale]") {
 		t.Errorf("detail = %q, want the version of the review of the same person", got)
+	}
+}
+
+// TestPRDetail_secondPullRequestOfAnotherRepository: a pull request of a repository that is not local shows no "commits behind" row of the pull request before.
+func TestPRDetail_secondPullRequestOfAnotherRepository(t *testing.T) {
+	dir := formTestRepo(t, "https://forge.example/team/app.git")
+	ws := gitmsg.ReadWorkspace(dir)
+	first := review.PullRequest{ID: string(ws.RepoURL) + "#commit:abcdef012345@gitmsg/review", Repository: ws.RepoURL, State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
+	second := review.PullRequest{ID: "https://forge.example/other/app#commit:fedcba543210@gitmsg/review", Repository: "https://forge.example/other/app", State: review.PRStateOpen, Base: "#branch:main", Head: "#branch:feature"}
+	v := newPRDetailView(dir)
+	v.SetSize(120, 40)
+	state := &tuicore.State{Width: 120, Height: 40, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocReviewPRDetail(first.ID))}
+	v.Activate(state)
+	v.Update(prDetailLoadedMsg{ws: ws, pr: &first}, state)
+	v.Update(prDetailDiffMsg{prID: first.ID, behindCount: 3}, state)
+	if got := v.Render(state); !strings.Contains(got, "3 commits behind") {
+		t.Fatalf("render of the first = %q, want its behind row", got)
+	}
+	state.Router.Replace(tuicore.LocReviewPRDetail(second.ID))
+	v.Activate(state)
+	v.Update(prDetailLoadedMsg{ws: ws, pr: &second}, state)
+	if got := v.Render(state); strings.Contains(got, "commits behind") {
+		t.Errorf("render of the second = %q, want no behind row", got)
 	}
 }

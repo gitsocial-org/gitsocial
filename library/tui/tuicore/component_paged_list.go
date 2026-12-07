@@ -3,6 +3,7 @@ package tuicore
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -119,13 +120,17 @@ func (l *PagedList) SetSize(w, h int) {
 	l.cardList.SetSize(w, h)
 }
 
-// Activate reads the route and loads the first page; returning from a detail view selects its item again.
+// Activate reads the route and loads the first page; a route of another repository starts with no filter, and returning from a detail view selects its item again.
 func (l *PagedList) Activate(state *State) tea.Cmd {
 	l.showEmail = state.ShowEmailOnCards
 	l.searchActive = false
 	l.query = ""
 	l.searchInput.SetValue("")
-	l.route = state.Router.Location()
+	route := state.Router.Location()
+	if !maps.Equal(l.route.Params, route.Params) {
+		l.showAll, l.mine = false, false
+	}
+	l.route = route
 	l.cardList.SetCardOptions(l.spec.Card)
 	l.restoreID = ""
 	if state.DetailSource != nil && state.DetailSource.Path == l.spec.Path {

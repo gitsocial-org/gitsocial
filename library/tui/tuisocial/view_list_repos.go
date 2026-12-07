@@ -94,6 +94,8 @@ func (v *listReposView) load(state *tuicore.State) {
 	owner := loc.RepoParam("owner")
 
 	v.externalListOwner = owner
+	v.list = social.List{}
+	v.repos = nil
 
 	if owner != "" {
 		// External list - get repos from cache

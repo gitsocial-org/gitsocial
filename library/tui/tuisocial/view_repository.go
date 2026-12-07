@@ -189,6 +189,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	v.url = url
 	v.id = loc.RepoParam("url")
 	v.branch = branchOrAll(branch)
+	v.lastFetch = time.Time{}
 	v.name = protocol.GetDisplayName(url)
 
 	// Get last fetch time from cache

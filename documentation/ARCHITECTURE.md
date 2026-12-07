@@ -775,3 +775,13 @@ Known limits:
 - A view with no `Refresh`, such as search, stays as it is until the next navigation.
 - A plain list (the board, the branches, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
 - A load result carries no identity of its item in most views, so a late result of the item that the user left can show in the view of the next item.
+
+### Locations
+
+A view shows one location: a path and its parameters. `Activate` starts a location, and it keeps no state of the location before: no raw mode, search, confirm, cursor, data or error.
+
+| Rule | Test |
+|---|---|
+| A view at its next location shows what a new model shows at that location: the details after the raw mode, a search or a confirm, the repository with no last fetch time of the repository before, the repositories of a list that is gone with no repository of the list before, the issue, milestone and sprint lists of another repository with no "show all" and no "mine" filter, and Config with the cursor at the top | `TestViews_secondLocationEqualsAFirst` |
+| A failed load of the analytics shows its error, and a failed load of the lists of a repository shows no list of the repository before | `TestAnalytics_failedLoadOfASecondRepository`, `TestRepoLists_failedLoadOfASecondRepository` |
+| A pull request of a repository that is not local shows no `Behind` row and no version mark of the pull request before | `TestPRDetail_secondPullRequestOfAnotherRepository` |
