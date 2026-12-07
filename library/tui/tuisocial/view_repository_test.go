@@ -15,6 +15,7 @@ import (
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
@@ -191,5 +192,44 @@ func TestRepository_identityWithAnAt(t *testing.T) {
 	hashes := loadedHashes(view, workdir, tuicore.LocRepository(protocol.RepoID(repo), ""))
 	if len(hashes) != 3 || view.pag.Total(len(hashes)) != 3 {
 		t.Errorf("the view of %s shows %v with a total of %d, want the 3 commits", repo, hashes, view.pag.Total(len(hashes)))
+	}
+}
+
+// TestRepository_fetchOfOneRepositoryNeedsNoWindow: the view of a repository that a fetch of its store read shows the posts and fetches no month; a repository that no fetch read fetches its months.
+func TestRepository_fetchOfOneRepositoryNeedsNoWindow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, "")
+	src := t.TempDir()
+	if err := git.Init(src, "gitmsg/social"); err != nil {
+		t.Fatal(err)
+	}
+	git.ExecGit(src, []string{"config", "user.email", "test@test.com"})
+	git.ExecGit(src, []string{"config", "user.name", "Test User"})
+	if _, err := git.CreateCommit(src, git.CommitOptions{Message: "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"", AllowEmpty: true}); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir, workdir := t.TempDir(), t.TempDir()
+	if res := fetch.FetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.Address(src), "gitmsg/social", nil, nil); !res.Success {
+		t.Fatalf("FetchRepository() = %+v", res.Error)
+	}
+	unread := newRepositoryView(workdir)
+	unread.Activate(&tuicore.State{Workdir: workdir, CacheDir: cacheDir, Router: tuicore.NewRouter(tuicore.LocRepository("https://example.com/team/unread", ""))})
+	if !unread.isFetching {
+		t.Error("the view of a repository that no fetch read fetches no month")
+	}
+	view := newRepositoryView(workdir)
+	state := &tuicore.State{Workdir: workdir, CacheDir: cacheDir, Router: tuicore.NewRouter(tuicore.LocRepository(protocol.RepoID(src), ""))}
+	cmd := view.Activate(state)
+	if view.isFetching {
+		t.Fatal("the view of a fetched repository fetches months")
+	}
+	runRepositoryCmd(view, state, cmd)
+	if len(view.cardlist.Items()) != 1 || len(view.fetchedMonths) != 0 {
+		t.Errorf("the view shows %d posts and the months %v, want the post and no month", len(view.cardlist.Items()), view.fetchedMonths)
+	}
+	if view.handleKey(tea.KeyPressMsg{Code: '['}, state) != nil || view.isFetching {
+		t.Error("the older month key fetches a window of a repository with its full history")
 	}
 }

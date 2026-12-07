@@ -267,6 +267,7 @@ func newReviewPRListCmd() *cobra.Command {
 				if !fetchResult.Success {
 					return failResult(cmd, fetchResult.Error)
 				}
+				warnNoAnswer(cmd, fetchResult.Data)
 			} else if err := requireItems(cmd); err != nil {
 				return err
 			}

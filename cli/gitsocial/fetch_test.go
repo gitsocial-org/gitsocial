@@ -2,6 +2,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,5 +94,54 @@ func checkForkErrorsJSON(t *testing.T, dir, cacheDir, absentID string, args ...s
 	}
 	if got.Forks == nil || got.Forks.Repositories != 2 || len(got.Forks.Errors) != 1 || got.Forks.Errors[0].Repository != absentID || got.Forks.Errors[0].Error == "" {
 		t.Errorf("--json = %s, want Forks with 2 repositories and the one error of %s", jsonOut, absentID)
+	}
+}
+
+// TestFetch_unreachableFollowedRepository: a followed repository whose remote is gone gives one error line and one error of the JSON with the exit code 0, and fetch <url> and social fetch <url> of it are exit code 1 with one error line.
+func TestFetch_unreachableFollowedRepository(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir, _ := forkFetchWorkspace(t)
+	src := filepath.Join(t.TempDir(), "followed")
+	runGit(t, filepath.Dir(src), "init", "-b", "gitmsg/social", src)
+	runGit(t, src, "config", "user.email", "followed@example.com")
+	runGit(t, src, "config", "user.name", "Followed")
+	runGit(t, src, "commit", "--allow-empty", "-m", "hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"")
+	id := string(protocol.NormalizeURL(src))
+	mustRunCLI(t, dir, cacheDir, "social", "list", "create", "follow")
+	mustRunCLI(t, dir, cacheDir, "social", "list", "add", "follow", src, "--branch", "gitmsg/social")
+	if out, errOut, code := runInProcess(t, dir, cacheDir, "fetch"); code != 0 || strings.Contains(out, "✗") {
+		t.Fatalf("first fetch exit = %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runInProcess(t, dir, cacheDir, "fetch")
+	if code != 0 {
+		t.Fatalf("fetch exit = %d, want 0\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	var failed []string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "✗") {
+			failed = append(failed, line)
+		}
+	}
+	if len(failed) != 1 || !strings.HasPrefix(failed[0], "  ✗ "+id+" (") || !strings.HasSuffix(failed[0], "repository exists.)") || !strings.Contains(out, "Failed: 1 repositories") {
+		t.Errorf("stdout = %q, want one error line for %s", out, id)
+	}
+	for _, args := range [][]string{{"fetch", src}, {"social", "fetch", src}} {
+		one, oneErr, code := runInProcess(t, dir, cacheDir, args...)
+		if code != 1 || !strings.HasPrefix(oneErr, "error: fetch repository: fetch: the remote did not answer: ") || strings.Count(oneErr, "\n") != 1 || strings.Contains(one, "✓") {
+			t.Errorf("%v exit = %d\nstdout: %s\nstderr: %s\nwant exit 1 and one error line", args, code, one, oneErr)
+		}
+	}
+	jsonOut, _, code := runInProcess(t, dir, cacheDir, "--json", "fetch")
+	var got struct {
+		Errors []struct{ Repository, Error string }
+	}
+	decodeCLIJSON(t, jsonOut, &got)
+	if code != 0 || len(got.Errors) != 1 || got.Errors[0].Repository != id || got.Errors[0].Error == "" {
+		t.Errorf("--json exit = %d, output = %s, want one error of %s", code, jsonOut, id)
 	}
 }

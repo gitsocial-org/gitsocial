@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuinav"
 )
 
@@ -95,6 +96,9 @@ type State struct {
 	// Drives the exponential back-off interval; reset to 0 when an auto-fetch
 	// brings new items.
 	AutoFetchIdleStreak int
+
+	// LastFetchErrors holds the error text of each repository of the last fetch, so an automatic fetch logs only a new one.
+	LastFetchErrors map[protocol.RepoID]string
 
 	// Messages
 	Message     string

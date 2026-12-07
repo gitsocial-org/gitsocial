@@ -65,6 +65,8 @@ gitsocial fetch --list reading       # one list
 
 The first fetch in a workspace asks whether to track the default branch only or every upstream branch. `--all-branches`, `--json` or a non-interactive stdin answer without asking. The answer is saved per workspace.
 
+A followed repository whose remote cannot be reached gives the line `  ✗ <identity> (<error>)` on stdout and `Failed: <n> repositories` after the count, and the exit code stays 0. Its items stay in the cache, its last fetch time does not change, and with `--json` the key `Errors` holds its identity and the error. `social fetch` gives the same lines. `fetch <url>` of such a repository prints `error: fetch repository: <error>` on stderr with exit code 1. A `--repo` list of `pm`, `review` or `release` whose remote does not answer prints `gitsocial: <identity> did not answer: the list is from the last fetch` on stderr, none with `--json`, and lists the items of the last fetch with exit code 0.
+
 A registered fork that cannot be fetched gives the line `error: fork <identity>: <error>` on stderr, and the exit code stays 0. With `--json`, the key `Forks` holds the count of the forks, the items and the list of errors of the fork fetch. `social fetch` with no URL gives the same line and the same key. `serve`, `mirror` and `import` write a warn line of the log for each fork that cannot be fetched.
 
 ### gitsocial push

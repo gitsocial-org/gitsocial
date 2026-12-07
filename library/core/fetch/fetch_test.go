@@ -4,6 +4,7 @@ package fetch
 import (
 	"bytes"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -511,7 +512,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			_, err := db.Exec(`CREATE TRIGGER block_commit_insert BEFORE INSERT ON core_commits BEGIN SELECT RAISE(ABORT, 'blocked'); END`)
 			return err
 		})
-		_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, "https://example.com/proc-err", "main", nil, true, nil)
+		_, err := fetchAllBranches(dir, "https://example.com/proc-err", "main", nil, true, nil)
 		if err == nil {
 			t.Error("expected error from processCommits")
 		}
@@ -527,7 +528,7 @@ func TestCacheErrorPaths(t *testing.T) {
 			return err
 		})
 		sinceTime := time.Now().AddDate(0, 0, -1)
-		_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, "https://example.com/incr-err", "main", &sinceTime, true, nil)
+		_, err := fetchAllBranches(dir, "https://example.com/incr-err", "main", &sinceTime, true, nil)
 		if err == nil {
 			t.Error("expected error from processCommits")
 		}
@@ -737,7 +738,7 @@ func TestFetchFullHistory(t *testing.T) {
 	dir, commits := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, true, nil)
+	count, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", nil, true, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -757,19 +758,6 @@ func TestFetchFullHistory(t *testing.T) {
 	if dbCount != len(commits) {
 		t.Errorf("db count = %d, want %d", dbCount, len(commits))
 	}
-
-	// Verify fetch range was inserted
-	rangeCount, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
-		var c int
-		err := db.QueryRow("SELECT COUNT(*) FROM core_fetch_ranges WHERE repo_url = ?", repoURL).Scan(&c)
-		return c, err
-	})
-	if err != nil {
-		t.Fatalf("QueryLocked() error = %v", err)
-	}
-	if rangeCount == 0 {
-		t.Error("no fetch range inserted")
-	}
 }
 
 func TestFetchFullHistory_withProcessor(t *testing.T) {
@@ -783,7 +771,7 @@ func TestFetchFullHistory_withProcessor(t *testing.T) {
 	var processed int
 	proc := func(commit git.Commit, msg *protocol.Message, rURL protocol.RepoID, b string) { processed++ }
 
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, true, []CommitProcessor{proc})
+	count, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", nil, true, []CommitProcessor{proc})
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -803,12 +791,12 @@ func TestFetchFullHistory_idempotent(t *testing.T) {
 	dir, _ := initTestRepo(t, 3)
 	repoURL := testRepoURL(t)
 
-	count1, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, true, nil)
+	count1, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", nil, true, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
 
-	count2, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", nil, true, nil)
+	count2, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", nil, true, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -832,7 +820,7 @@ func TestFetchIncremental(t *testing.T) {
 
 	// Use yesterday to ensure all today's commits are included (git --since uses date granularity)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
+	count, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
 	if err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
@@ -851,7 +839,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 
 	// Fetch all first (use yesterday to avoid date boundary issues)
 	sinceTime := time.Now().AddDate(0, 0, -1)
-	_, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
+	_, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
 	if err != nil {
 		t.Fatalf("first fetchAllBranches() error = %v", err)
 	}
@@ -862,7 +850,7 @@ func TestFetchIncremental_onlyNewCommits(t *testing.T) {
 	}
 
 	// Fetch again — only the new commit should be counted
-	count, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
+	count, err := fetchAllBranches(dir, protocol.RepoID(repoURL), "main", &sinceTime, true, nil)
 	if err != nil {
 		t.Fatalf("second fetchAllBranches() error = %v", err)
 	}
@@ -1473,8 +1461,8 @@ func TestFetchAll_repoFetchError(t *testing.T) {
 	if !res.Success {
 		t.Error("FetchAll should succeed even with individual repo errors")
 	}
-	if len(res.Data.Errors) == 0 {
-		t.Error("expected errors for invalid repo")
+	if len(res.Data.Errors) != 1 || res.Data.Repositories != 0 || res.Data.Errors[0].Repository != "/nonexistent/repo" {
+		t.Errorf("stats = %+v, want one error of /nonexistent/repo and no fetched repository", res.Data)
 	}
 }
 
@@ -1586,10 +1574,10 @@ func TestFetchRepository_followedIncrementalFetchFail(t *testing.T) {
 	}
 	// Delete remote to make storage.FetchRepository fail on second call
 	os.RemoveAll(bareDir)
-	// Second fetch: incremental path, storage.FetchRepository fails → logged, continues with cached data
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
-	if err != nil {
-		t.Fatalf("second fetch should succeed with cached data: %v", err)
+	// Second fetch: incremental path, storage.FetchRepository fails, the store is read and the fetch is an error
+	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	if err == nil || count != 0 {
+		t.Fatalf("second fetch = %d, %v, want 0 and an error", count, err)
 	}
 }
 
@@ -1635,6 +1623,77 @@ func storeIsShallow(t *testing.T, cacheDir, src string) bool {
 		t.Fatalf("rev-parse: %v", err)
 	}
 	return strings.TrimSpace(res.Stdout) == "true"
+}
+
+// rangeRows counts the fetch ranges of a repository.
+func rangeRows(t *testing.T, repo string) int {
+	t.Helper()
+	n, err := cache.QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		return n, db.QueryRow(`SELECT COUNT(*) FROM core_fetch_ranges WHERE repo_url = ?`, repo).Scan(&n)
+	})
+	if err != nil {
+		t.Fatalf("count ranges: %v", err)
+	}
+	return n
+}
+
+func TestFetchRepository_followedWritesNoRange(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := monthlySource(t)
+	cacheDir := t.TempDir()
+	fetchFollowed(t, cacheDir, src)
+	fetchFollowed(t, cacheDir, src)
+	if n := rangeRows(t, src); n != 0 {
+		t.Errorf("fetch ranges after two followed fetches = %d, want 0", n)
+	}
+}
+
+// TestFetchRepository_unreachableRemoteIsAnError: a fetch that reaches no remote reads the store, returns its count with the error, and keeps the last fetch time and the ranges.
+func TestFetchRepository_unreachableRemoteIsAnError(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	src := monthlySource(t)
+	cacheDir := t.TempDir()
+	fetchFollowed(t, cacheDir, src)
+	repo := protocol.RepoID(src)
+	if _, err := cache.InsertFetchRange(repo, "2026-01-01", "2026-01-31"); err != nil {
+		t.Fatalf("InsertFetchRange() error = %v", err)
+	}
+	ranges := rangeRows(t, src)
+	const lastFetch = "2026-01-02T03:04:05Z"
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`UPDATE core_repositories SET last_fetch = ? WHERE url = ?`, lastFetch, repo)
+		return err
+	}); err != nil {
+		t.Fatalf("set the last fetch time: %v", err)
+	}
+	// A commit that is in the store and has no row, as after a fetch whose read did not complete.
+	added := datedCommit(t, src, "post 6", time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC))
+	if _, err := git.ExecGit(storage.GetStorageDir(cacheDir, repo), []string{"fetch", "upstream", "+refs/heads/gitmsg/*:refs/heads/gitmsg/*", "--no-tags"}); err != nil {
+		t.Fatalf("fetch into the store: %v", err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatalf("remove the remote: %v", err)
+	}
+	count, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
+	if err == nil {
+		t.Error("a fetch that reached no remote gave no error")
+	}
+	if count != 1 || isStale(t, src, added) || len(rowsOfHash(t, src, added)) != 1 {
+		t.Errorf("count = %d and rows of the commit of the store = %v, want 1 and one live row", count, rowsOfHash(t, src, added))
+	}
+	if after, err := cache.GetRepository(repo); err != nil || after.LastFetch.String != lastFetch {
+		t.Errorf("last fetch = %+v, %v, want %s", after, err, lastFetch)
+	}
+	if n := rangeRows(t, src); n != ranges {
+		t.Errorf("fetch ranges after a failed fetch = %d, want %d", n, ranges)
+	}
 }
 
 func TestFetchRepository_secondFetchKeepsTheHistory(t *testing.T) {
@@ -1792,6 +1851,89 @@ func TestFetchRepository_followAfterAVirtualRow(t *testing.T) {
 	fetchFollowed(t, t.TempDir(), src)
 	if live, stale := liveAndStale(t, src); live != 5 || stale != 0 {
 		t.Errorf("after the first fetch live = %d stale = %d, want 5 and 0", live, stale)
+	}
+}
+
+// storeWithUnreadCommit fetches a followed source, puts one commit with no row into its store, removes the source, and returns the source path and the store.
+func storeWithUnreadCommit(t *testing.T, cacheDir string) (string, string) {
+	t.Helper()
+	src := monthlySource(t)
+	fetchFollowed(t, cacheDir, src)
+	storageDir := storage.GetStorageDir(cacheDir, protocol.RepoID(src))
+	datedCommit(t, src, "post 6", time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC))
+	if _, err := git.ExecGit(storageDir, []string{"fetch", "upstream", "+refs/heads/gitmsg/*:refs/heads/gitmsg/*", "--no-tags"}); err != nil {
+		t.Fatalf("fetch into the store: %v", err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatalf("remove the remote: %v", err)
+	}
+	return src, storageDir
+}
+
+// TestFetchRepository_noAnswerAfterAFetchIsAnEntry: a fetch of one repository whose remote does not answer after an earlier fetch reads the store and gives its items with one error entry; a store that cannot be read stays FETCH_ERROR.
+func TestFetchRepository_noAnswerAfterAFetchIsAnEntry(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	cacheDir := t.TempDir()
+	src, storageDir := storeWithUnreadCommit(t, cacheDir)
+	res := FetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.Address(src), "gitmsg/social", nil, nil)
+	if !res.Success || res.Data.Items != 1 || res.Data.Repositories != 0 || len(res.Data.Errors) != 1 || res.Data.Errors[0].Repository != protocol.RepoID(src) {
+		t.Errorf("FetchRepository() = %+v, %+v, want success with 1 item and one error of %s", res.Data, res.Error, src)
+	}
+	if err := os.RemoveAll(filepath.Join(storageDir, "objects")); err != nil {
+		t.Fatalf("break the store: %v", err)
+	}
+	if res := FetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.Address(src), "gitmsg/social", nil, nil); res.Success || res.Error.Code != "FETCH_ERROR" {
+		t.Errorf("FetchRepository() of a broken store = %+v, %+v, want FETCH_ERROR", res.Data, res.Error)
+	}
+}
+
+// TestFetchAll_itemsBesideTheError: a member whose remote does not answer adds the items of its store and one error, and is no fetched repository.
+func TestFetchAll_itemsBesideTheError(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	cacheDir := t.TempDir()
+	src, _ := storeWithUnreadCommit(t, cacheDir)
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), cacheDir, nil, []RepoInfo{{URL: protocol.RepoID(src), Address: protocol.Address(src), Branch: "gitmsg/social"}}, nil, nil)
+	if !res.Success || res.Data.Items != 1 || res.Data.Repositories != 0 || len(res.Data.Errors) != 1 {
+		t.Errorf("FetchAll() = %+v, want 1 item, no repository and one error", res.Data)
+	}
+}
+
+// TestFetchAll_errorIsOneLine: the error of a member whose remote does not answer is one line.
+func TestFetchAll_errorIsOneLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	address := protocol.Address(filepath.Join(t.TempDir(), "absent"))
+	_, res := FetchAll(gitmsg.ReadWorkspace(dir), t.TempDir(), nil, []RepoInfo{{URL: protocol.IdentityOf(address), Address: address, Branch: "main"}}, nil, nil)
+	if len(res.Data.Errors) != 1 {
+		t.Fatalf("FetchAll() = %+v, want one error", res.Data)
+	}
+	if text := res.Data.Errors[0].Error; strings.Contains(text, "\n") || !strings.Contains(text, "Could not read from remote repository") {
+		t.Errorf("error = %q, want each line of the error on one line", text)
+	}
+}
+
+// TestRepositoryError_noUserInformation: the error of a repository holds no user information of an address.
+func TestRepositoryError_noUserInformation(t *testing.T) {
+	t.Parallel()
+	got := repositoryError("https://host.example/team/app", errors.New("fetch: fatal: unable to access 'https://user:secret@host.example/team/app/'\nfatal: no answer"))
+	if strings.Contains(got.Error, "secret") || strings.Contains(got.Error, "\n") || !strings.Contains(got.Error, "host.example/team/app") || got.Repository != "https://host.example/team/app" {
+		t.Errorf("repositoryError() = %+v, want one line with the address and no secret", got)
 	}
 }
 
@@ -1963,7 +2105,7 @@ func TestFetchAllBranches_shallowStoreMarksNoRowStale(t *testing.T) {
 	if _, err := git.ExecGit(storageDir, []string{"fetch", "upstream", "+refs/heads/gitmsg/*:refs/heads/gitmsg/*", "--depth=1", "--no-tags"}); err != nil {
 		t.Fatalf("shallow fetch: %v", err)
 	}
-	if _, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, storageDir, protocol.RepoID(src), "gitmsg/social", nil, false, nil); err != nil {
+	if _, err := fetchAllBranches(storageDir, protocol.RepoID(src), "gitmsg/social", nil, false, nil); err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
 	if live, stale := liveAndStale(t, src); live != 5 || stale != 0 {
@@ -1971,7 +2113,7 @@ func TestFetchAllBranches_shallowStoreMarksNoRowStale(t *testing.T) {
 	}
 }
 
-// TestFetchRange_utcDate: a range has the UTC dates of the command and of the commits, also in a zone where the local date differs.
+// TestFetchRange_utcDate: a window range has the date of since and, with no end, the UTC date of the command, also in a zone where the local date differs.
 func TestFetchRange_utcDate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -1989,40 +2131,16 @@ func TestFetchRange_utcDate(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("commit: %v %s", err, out)
 	}
-	since := time.Date(2026, 11, 25, 20, 0, 0, 0, zone)
-	cases := []struct {
-		name      string
-		fetch     func(protocol.RepoID) error
-		wantStart string
-	}{
-		{"full", func(url protocol.RepoID) error {
-			_, err := fetchAllBranches(ws, dir, url, "main", nil, true, nil)
-			return err
-		}, "2026-11-21"},
-		{"since", func(url protocol.RepoID) error {
-			_, err := fetchAllBranches(ws, dir, url, "main", &since, true, nil)
-			return err
-		}, "2026-11-26"},
-		{"window", func(url protocol.RepoID) error {
-			_, err := fetch30DayWindow(ws, dir, url, "main", "2026-11-01", "", nil)
-			return err
-		}, "2026-11-01"},
+	url := protocol.RepoID(testRepoURL(t))
+	if _, err := fetch30DayWindow(ws, dir, url, "main", "2026-11-01", "", nil); err != nil {
+		t.Fatalf("fetch30DayWindow() error = %v", err)
 	}
-	for _, c := range cases {
-		url := protocol.RepoID(testRepoURL(t) + "/" + c.name)
-		if err := cache.ResetRepositoryData(url); err != nil {
-			t.Fatalf("ResetRepositoryData() error = %v", err)
-		}
-		if err := c.fetch(url); err != nil {
-			t.Fatalf("%s: fetch error = %v", c.name, err)
-		}
-		ranges, err := cache.GetFetchRanges(url)
-		if err != nil || len(ranges) != 1 {
-			t.Fatalf("%s: GetFetchRanges() = %v, %v, want one range", c.name, ranges, err)
-		}
-		if ranges[0].RangeStart != c.wantStart || ranges[0].RangeEnd != "2026-12-02" {
-			t.Errorf("%s: range = %s to %s, want %s to 2026-12-02", c.name, ranges[0].RangeStart, ranges[0].RangeEnd, c.wantStart)
-		}
+	ranges, err := cache.GetFetchRanges(url)
+	if err != nil || len(ranges) != 1 {
+		t.Fatalf("GetFetchRanges() = %v, %v, want one range", ranges, err)
+	}
+	if ranges[0].RangeStart != "2026-11-01" || ranges[0].RangeEnd != "2026-12-02" {
+		t.Errorf("range = %s to %s, want 2026-11-01 to 2026-12-02", ranges[0].RangeStart, ranges[0].RangeEnd)
 	}
 }
 

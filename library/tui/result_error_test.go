@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	zone "github.com/lrstanley/bubblezone/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -55,5 +56,38 @@ func TestResultWithAnError_refreshesTheView(t *testing.T) {
 				t.Errorf("status line = %q, want %q", got, row.want)
 			}
 		})
+	}
+}
+
+// TestAutoFetch_logsARepeatedErrorOnce: an automatic fetch logs the error of a repository only when it differs from the cycle before, and a fetch that the user starts logs each error.
+func TestAutoFetch_logsARepeatedErrorOnce(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	zone.NewGlobal()
+	workdir := t.TempDir()
+	if err := git.Init(workdir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	m := NewModel(workdir, t.TempDir())
+	failed := func(text string) fetch.Stats {
+		return fetch.Stats{Errors: []fetch.Error{{Repository: "https://example.com/team/app", Error: text}}}
+	}
+	for i, step := range []struct {
+		msg  tuisocial.FetchCompletedMsg
+		logs int
+	}{
+		{tuisocial.FetchCompletedMsg{Auto: true, Stats: failed("no answer")}, 1},
+		{tuisocial.FetchCompletedMsg{Auto: true, Stats: failed("no answer")}, 1},
+		{tuisocial.FetchCompletedMsg{Auto: true, Stats: failed("refused")}, 2},
+		{tuisocial.FetchCompletedMsg{Stats: failed("refused")}, 3},
+		{tuisocial.FetchCompletedMsg{Auto: true}, 3},
+		{tuisocial.FetchCompletedMsg{Auto: true, Stats: failed("refused")}, 4},
+	} {
+		m.Update(step.msg)
+		if got := m.host.State().ErrorLogCount(); got != step.logs {
+			t.Errorf("step %d: log entries = %d, want %d", i, got, step.logs)
+		}
+		if len(step.msg.Stats.Errors) > 0 && m.host.State().Message != "Fetch complete (1 errors)" {
+			t.Errorf("step %d: status line = %q, want the count of the errors", i, m.host.State().Message)
+		}
 	}
 }

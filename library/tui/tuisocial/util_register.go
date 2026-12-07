@@ -354,11 +354,16 @@ func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, 
 		return true, ctx.Host().RefreshView()
 	}
 	ctx.Host().SetFetchStatus(time.Now(), msg.Stats.Items)
+	st := ctx.Host().State()
+	previous := st.LastFetchErrors
+	st.LastFetchErrors = make(map[protocol.RepoID]string, len(msg.Stats.Errors))
+	for _, fetchErr := range msg.Stats.Errors {
+		st.LastFetchErrors[fetchErr.Repository] = fetchErr.Error
+	}
 	if msg.Auto {
 		// Drive auto-fetch back-off: reset when this cycle brought something,
 		// otherwise lengthen the idle streak (capped — beyond this the interval
 		// is already pinned at its ceiling).
-		st := ctx.Host().State()
 		switch {
 		case msg.Stats.Items > 0:
 			st.AutoFetchIdleStreak = 0
@@ -374,9 +379,11 @@ func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, 
 		warnMsg := fmt.Sprintf("Fetch complete (%d errors)", errCount)
 		ctx.Host().SetMessage(warnMsg, tuicore.MessageTypeWarning)
 		for _, fetchErr := range msg.Stats.Errors {
-			ctx.Host().State().AddLogEntry(tuicore.LogSeverityWarn, string(fetchErr.Repository)+": "+fetchErr.Error, "fetch")
+			if !msg.Auto || previous[fetchErr.Repository] != fetchErr.Error {
+				st.AddLogEntry(tuicore.LogSeverityWarn, string(fetchErr.Repository)+": "+fetchErr.Error, "fetch")
+			}
 		}
-		ctx.Nav().SetErrorLogCount(ctx.Host().State().ErrorLogCount())
+		ctx.Nav().SetErrorLogCount(st.ErrorLogCount())
 	} else if summary := formatFetchSummary(msg.Breakdown); summary != "" {
 		msgCmd = ctx.Host().SetMessageWithTimeout(summary, tuicore.MessageTypeSuccess, 5*time.Second)
 	} else if !msg.Auto {

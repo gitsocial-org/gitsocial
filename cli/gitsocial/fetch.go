@@ -59,6 +59,9 @@ For extension-specific options, use the extension's fetch command directly:
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
 				}
+				if err := failedRepositoryFetch(cmd, result.Data); err != nil {
+					return err
+				}
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, result.Data); err != nil {
 						return err
@@ -184,6 +187,25 @@ func runFullFetch(cmd *cobra.Command, cfg *Config, opts client.FetchOptions, ass
 	ws := cfg.Workspace
 	opts.FetchAllBranches = resolveWorkspaceMode(cmd, ws, cfg.JSONOutput, assumeYes, allBranches)
 	return client.Fetch(ws, cfg.CacheDir, opts)
+}
+
+// failedRepositoryFetch prints the error of a fetch of one repository whose remote did not answer and returns exit code 1, else nil.
+func failedRepositoryFetch(cmd *cobra.Command, stats fetch.Stats) error {
+	if len(stats.Errors) == 0 {
+		return nil
+	}
+	PrintError(cmd, "fetch repository: "+stats.Errors[0].Error)
+	return exit(ExitError)
+}
+
+// warnNoAnswer prints one stderr line, none with --json, for each repository whose remote did not answer, so a --repo list shows the last fetch.
+func warnNoAnswer(cmd *cobra.Command, stats fetch.Stats) {
+	if cfg := GetConfig(cmd); cfg != nil && cfg.JSONOutput {
+		return
+	}
+	for _, e := range stats.Errors {
+		fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: %s did not answer: the list is from the last fetch\n", e.Repository)
+	}
 }
 
 // printForkErrors prints one error line on stderr for each fork that the fetch could not read.

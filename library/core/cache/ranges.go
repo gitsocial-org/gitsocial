@@ -4,7 +4,6 @@ package cache
 import (
 	"database/sql"
 	"log/slog"
-	"sort"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -19,11 +18,6 @@ type FetchRange struct {
 	FetchedAt    time.Time
 	CommitCount  int
 	ErrorMessage sql.NullString
-}
-
-type DateGap struct {
-	Start string
-	End   string
 }
 
 // InsertFetchRange creates a new fetch range record for tracking.
@@ -78,67 +72,6 @@ func GetFetchRanges(repoURL protocol.RepoID) ([]FetchRange, error) {
 	defer rows.Close()
 
 	return scanFetchRanges(rows)
-}
-
-// FindMissingRanges finds date gaps that haven't been fetched yet.
-func FindMissingRanges(repoURL protocol.RepoID, desiredStart, desiredEnd string) ([]DateGap, error) {
-	db := dbPtr.Load()
-	if db == nil {
-		return nil, ErrNotOpen
-	}
-	rows, err := db.Query(`
-		SELECT id, repo_url, range_start, range_end, status, fetched_at, commit_count, error_message
-		FROM core_fetch_ranges
-		WHERE repo_url = ? AND status = 'complete'
-		  AND range_end >= ? AND range_start <= ?
-		ORDER BY range_start`,
-		repoURL, desiredStart, desiredEnd)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	ranges, err := scanFetchRanges(rows)
-	if err != nil {
-		return nil, err
-	}
-
-	return computeGaps(ranges, desiredStart, desiredEnd), nil
-}
-
-// computeGaps computes unfetched date gaps from a list of ranges.
-func computeGaps(ranges []FetchRange, desiredStart, desiredEnd string) []DateGap {
-	if len(ranges) == 0 {
-		return []DateGap{{Start: desiredStart, End: desiredEnd}}
-	}
-
-	sort.Slice(ranges, func(i, j int) bool {
-		return ranges[i].RangeStart < ranges[j].RangeStart
-	})
-
-	var gaps []DateGap
-	cursor := desiredStart
-
-	for _, r := range ranges {
-		if r.RangeStart > cursor {
-			gapEnd := r.RangeStart
-			if gapEnd > desiredEnd {
-				gapEnd = desiredEnd
-			}
-			if cursor < gapEnd {
-				gaps = append(gaps, DateGap{Start: cursor, End: gapEnd})
-			}
-		}
-		if r.RangeEnd > cursor {
-			cursor = r.RangeEnd
-		}
-	}
-
-	if cursor < desiredEnd {
-		gaps = append(gaps, DateGap{Start: cursor, End: desiredEnd})
-	}
-
-	return gaps
 }
 
 // scanFetchRanges scans database rows into FetchRange structs.

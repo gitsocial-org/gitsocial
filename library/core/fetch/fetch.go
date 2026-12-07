@@ -2,6 +2,7 @@
 package fetch
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -37,6 +38,9 @@ type Options struct {
 	OnProgress       func(repoURL protocol.RepoID, processed, total int)
 	WorkspaceSyncs   []WorkspaceSyncFunc // the workspace sync of each extension; with none, the caller's sync ingests the workspace
 }
+
+// errNoAnswer marks a network fetch that failed after a fetch before it, so the store still holds that fetch.
+var errNoAnswer = errors.New("the remote did not answer")
 
 // RepoInfo identifies a repository to fetch.
 type RepoInfo struct {
@@ -154,16 +158,14 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 			count, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
 
 			mu.Lock()
+			// A failed network fetch still read the store, so its items count beside its error.
+			stats.Items += count
 			if err != nil {
 				log.Warn("fetch failed", "repo", r.URL, "error", err)
-				stats.Errors = append(stats.Errors, Error{
-					Repository: r.URL,
-					Error:      err.Error(),
-				})
+				stats.Errors = append(stats.Errors, repositoryError(r.URL, err))
 			} else {
 				log.Debug("fetched repo", "repo", r.URL, "items", count)
 				stats.Repositories++
-				stats.Items += count
 			}
 			processed := stats.Repositories + len(stats.Errors)
 			mu.Unlock()
@@ -190,13 +192,22 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	return ws, result.Ok(stats)
 }
 
+// repositoryError gives the error of one repository as one line with no user information of an address.
+func repositoryError(repoURL protocol.RepoID, err error) Error {
+	return Error{Repository: repoURL, Error: result.OneLine(protocol.TextWithoutUserInformation(err.Error()))}
+}
+
 // FetchRepository fetches a followed repository's history, keyed by the identity of the address; the address serves a new clone only.
 func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string, processors []CommitProcessor, hooks []PostFetchHook) result.Result[Stats] {
 	if branch == "" {
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, protocol.IdentityOf(address), address, false, branch, true, "", "", processors, hooks)
+	repoURL := protocol.IdentityOf(address)
+	count, err := fetchRepository(ws, cacheDir, repoURL, address, false, branch, true, "", "", processors, hooks)
+	if errors.Is(err, errNoAnswer) {
+		return result.Ok(Stats{Items: count, Errors: []Error{repositoryError(repoURL, err)}})
+	}
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
 	}
@@ -224,7 +235,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 	})
 }
 
-// fetchRepository clones or updates a repository and processes its commits; setRemote is true when the caller owns the address.
+// fetchRepository clones or updates a repository and processes its commits, and returns the count with the error of a failed network fetch, after it read the store; setRemote is true when the caller owns the address.
 func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, &storage.EnsureOptions{
 		IsPersistent: isFollowed,
@@ -254,11 +265,13 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	// so git log --all returns commits across multiple branches. Always use
 	// per-commit branch tracking so each commit lands under its actual refname.
 	var count int
+	var fetchErr error
 	if isFollowed {
 		shallow, shallowErr := storage.IsShallow(storageDir)
 		if shallowErr != nil {
 			return 0, fmt.Errorf("read shallow state: %w", shallowErr)
 		}
+		var since *time.Time
 		switch {
 		case shallow:
 			// A followed repository has its full history, so a shallow store is fetched in full again, also with no fetched row.
@@ -266,26 +279,25 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 				// A transport that refuses a shallow request, such as dumb http, still gives the new commits to a plain fetch.
 				log.Warn("unshallow fetch failed, fetching the new commits only", "url", repoURL, "error", err)
 				if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-					return 0, fmt.Errorf("fetch shallow store: %w", err)
+					fetchErr = fmt.Errorf("fetch shallow store: %w: %w", errNoAnswer, err)
 				}
 			}
 			if shallow, err = storage.IsShallow(storageDir); err != nil {
 				return 0, fmt.Errorf("read shallow state: %w", err)
 			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, !shallow, processors)
 		case !meta.HasCommits:
 			// A plain fetch keeps a complete store complete, so the stale mark reads the full history.
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-				return 0, fmt.Errorf("fetch full: %w", err)
+				fetchErr = fmt.Errorf("fetch full: %w", err)
 			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, nil, true, processors)
 		default:
 			// A plain fetch of a complete store brings only the new objects, and the store stays complete.
 			if err := storage.FetchRepository(storageDir, branch, nil); err != nil {
-				log.Debug("incremental fetch failed, continuing with cached data", "url", repoURL, "error", err)
+				fetchErr = fmt.Errorf("fetch: %w: %w", errNoAnswer, err)
 			}
-			count, err = fetchAllBranches(ws, storageDir, repoURL, branch, sinceWithOverlap(meta.NewestCommitTime), true, processors)
+			since = sinceWithOverlap(meta.NewestCommitTime)
 		}
+		count, err = fetchAllBranches(storageDir, repoURL, branch, since, !shallow, processors)
 	} else {
 		fetchOpts := &storage.FetchOptions{Since: defaultSince}
 		if err := storage.FetchRepository(storageDir, branch, fetchOpts); err != nil {
@@ -293,16 +305,23 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 		}
 		count, err = fetch30DayWindow(ws, storageDir, repoURL, branch, defaultSince, defaultBefore, processors)
 	}
+	// A store that cannot be read is a hard error, also after a network failure.
+	if err != nil && fetchErr != nil {
+		return 0, fmt.Errorf("%s: %w", fetchErr, err)
+	}
 	if err != nil {
 		return 0, err
 	}
 
-	if err := cache.UpdateRepositoryLastFetch(repoURL); err != nil {
-		log.Debug("update last fetch failed", "url", repoURL, "error", err)
+	// A failed network fetch keeps the last fetch time, so the time says when the remote last answered.
+	if fetchErr == nil {
+		if err := cache.UpdateRepositoryLastFetch(repoURL); err != nil {
+			log.Debug("update last fetch failed", "url", repoURL, "error", err)
+		}
 	}
 	runHooks(ws, hooks, storageDir, repoURL, branch)
 
-	return count, nil
+	return count, fetchErr
 }
 
 // sinceWithOverlap returns the newest cached commit time less a minute, the overlap that keeps a same-second commit in; the repeats cost an insert-ignore.
@@ -311,8 +330,8 @@ func sinceWithOverlap(newest time.Time) *time.Time {
 	return &start
 }
 
-// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and reads the commits with no row and marks stale only from a complete store; the range has UTC dates, and with no commit it starts at the date of the command.
-func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, complete bool, processors []CommitProcessor) (int, error) {
+// fetchAllBranches processes commits with per-commit branch tracking, from since when it is set, and reads the commits with no row and marks stale only from a complete store; it writes no fetch range.
+func fetchAllBranches(storageDir string, repoURL protocol.RepoID, fallbackBranch string, since *time.Time, complete bool, processors []CommitProcessor) (int, error) {
 	gitCommits, err := git.GetCommits(storageDir, &git.GetCommitsOptions{All: true, Since: since})
 	if err != nil {
 		return 0, fmt.Errorf("get commits: %w", err)
@@ -339,18 +358,6 @@ func fetchAllBranches(ws gitmsg.Workspace, storageDir string, repoURL protocol.R
 				log.Warn("read missing commits", "error", err, "repo", repoURL)
 			}
 			count += late
-		}
-	}
-	startDate := ws.Today
-	if since != nil {
-		startDate = since.UTC().Format(time.DateOnly)
-	} else if len(gitCommits) > 0 {
-		startDate = gitCommits[len(gitCommits)-1].Timestamp.UTC().Format(time.DateOnly)
-	}
-	endDate := ws.Today
-	if rangeID, err := cache.InsertFetchRange(repoURL, startDate, endDate); err == nil {
-		if err := cache.UpdateFetchRangeStatus(rangeID, "complete", count, ""); err != nil {
-			log.Debug("update fetch range status", "error", err, "rangeID", rangeID)
 		}
 	}
 	return count, nil

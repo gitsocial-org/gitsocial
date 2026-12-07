@@ -205,7 +205,7 @@ func TestFetchForks_takesTheForksOfTheValue(t *testing.T) {
 	}
 }
 
-// TestFetchRepository_keysByIdentity fetches a repository at an address with a .git suffix, with and without a date window: the storage directory, the repository row and the fetch range are those of its identity.
+// TestFetchRepository_keysByIdentity fetches a repository at an address with a .git suffix, with and without a date window: the storage directory, the repository row and the fetch range of the window are those of its identity.
 func TestFetchRepository_keysByIdentity(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -249,6 +249,8 @@ func TestFetchRepository_keysByIdentity(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v", query, err)
 				}
+				// Only the window fetch writes a range.
+				want = want && (name == "ranged.git" || !strings.Contains(query, "core_fetch_ranges"))
 				if (count > 0) != want {
 					t.Errorf("%s: %s with %q = %d rows, want rows: %v", name, query, key, count, want)
 				}

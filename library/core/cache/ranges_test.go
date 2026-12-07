@@ -111,99 +111,6 @@ func TestHasFetchRanges(t *testing.T) {
 	}
 }
 
-func TestComputeGaps(t *testing.T) {
-	tests := []struct {
-		name   string
-		ranges []FetchRange
-		start  string
-		end    string
-		want   int
-	}{
-		{
-			name:   "no ranges - entire period is a gap",
-			ranges: nil,
-			start:  "2025-10-01",
-			end:    "2025-10-31",
-			want:   1,
-		},
-		{
-			name: "full coverage - no gaps",
-			ranges: []FetchRange{
-				{RangeStart: "2025-10-01", RangeEnd: "2025-10-31"},
-			},
-			start: "2025-10-01",
-			end:   "2025-10-31",
-			want:  0,
-		},
-		{
-			name: "gap at start",
-			ranges: []FetchRange{
-				{RangeStart: "2025-10-15", RangeEnd: "2025-10-31"},
-			},
-			start: "2025-10-01",
-			end:   "2025-10-31",
-			want:  1,
-		},
-		{
-			name: "gap at end",
-			ranges: []FetchRange{
-				{RangeStart: "2025-10-01", RangeEnd: "2025-10-15"},
-			},
-			start: "2025-10-01",
-			end:   "2025-10-31",
-			want:  1,
-		},
-		{
-			name: "gap in middle",
-			ranges: []FetchRange{
-				{RangeStart: "2025-10-01", RangeEnd: "2025-10-10"},
-				{RangeStart: "2025-10-20", RangeEnd: "2025-10-31"},
-			},
-			start: "2025-10-01",
-			end:   "2025-10-31",
-			want:  1,
-		},
-		{
-			name: "multiple gaps",
-			ranges: []FetchRange{
-				{RangeStart: "2025-10-05", RangeEnd: "2025-10-10"},
-				{RangeStart: "2025-10-20", RangeEnd: "2025-10-25"},
-			},
-			start: "2025-10-01",
-			end:   "2025-10-31",
-			want:  3,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gaps := computeGaps(tt.ranges, tt.start, tt.end)
-			if len(gaps) != tt.want {
-				t.Errorf("computeGaps() returned %d gaps, want %d: %+v", len(gaps), tt.want, gaps)
-			}
-		})
-	}
-}
-
-func TestFindMissingRanges(t *testing.T) {
-	setupTestDB(t)
-
-	// Insert a completed range with fetched_at set
-	ExecLocked(func(db *sql.DB) error {
-		_, err := db.Exec(`INSERT INTO core_fetch_ranges (repo_url, range_start, range_end, status, fetched_at, commit_count) VALUES (?, ?, ?, 'complete', '2025-10-20T00:00:00Z', 10)`,
-			"https://github.com/user/repo", "2025-10-10", "2025-10-20")
-		return err
-	})
-
-	gaps, err := FindMissingRanges("https://github.com/user/repo", "2025-10-01", "2025-10-31")
-	if err != nil {
-		t.Fatalf("FindMissingRanges() error = %v", err)
-	}
-	if len(gaps) != 2 {
-		t.Errorf("len(gaps) = %d, want 2", len(gaps))
-	}
-}
-
 func TestGetFetchedMonths(t *testing.T) {
 	setupTestDB(t)
 
@@ -249,15 +156,6 @@ func TestGetFetchRanges_queryError(t *testing.T) {
 	}
 }
 
-func TestFindMissingRanges_queryError(t *testing.T) {
-	setupTestDB(t)
-	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_fetch_ranges"); return err })
-	_, err := FindMissingRanges("url", "2025-10-01", "2025-10-31")
-	if err == nil {
-		t.Error("FindMissingRanges() should fail when table is dropped")
-	}
-}
-
 func TestHasFetchRanges_queryError(t *testing.T) {
 	setupTestDB(t)
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_fetch_ranges"); return err })
@@ -299,14 +197,6 @@ func TestGetFetchRanges_notOpen(t *testing.T) {
 	}
 }
 
-func TestFindMissingRanges_notOpen(t *testing.T) {
-	Reset()
-	_, err := FindMissingRanges("url", "2025-10-01", "2025-10-31")
-	if err != ErrNotOpen {
-		t.Errorf("FindMissingRanges() error = %v, want ErrNotOpen", err)
-	}
-}
-
 func TestHasFetchRanges_notOpen(t *testing.T) {
 	Reset()
 	if HasFetchRanges("url") {
@@ -322,19 +212,6 @@ func TestGetFetchedMonths_notOpen(t *testing.T) {
 	}
 }
 
-func TestComputeGaps_gapEndBeyondDesired(t *testing.T) {
-	// Range starts after cursor and extends beyond desiredEnd
-	gaps := computeGaps([]FetchRange{
-		{RangeStart: "2025-10-20", RangeEnd: "2025-10-31"},
-	}, "2025-10-01", "2025-10-15")
-	if len(gaps) != 1 {
-		t.Fatalf("computeGaps() = %d gaps, want 1", len(gaps))
-	}
-	if gaps[0].End != "2025-10-15" {
-		t.Errorf("gap end = %q, want 2025-10-15 (clamped to desiredEnd)", gaps[0].End)
-	}
-}
-
 func TestScanFetchRanges_scanError(t *testing.T) {
 	setupTestDB(t)
 	// Insert a row with non-numeric commit_count to trigger scan error on fr.CommitCount (int)
@@ -346,18 +223,6 @@ func TestScanFetchRanges_scanError(t *testing.T) {
 
 	_, err := GetFetchRanges("url")
 	// Some drivers handle this gracefully, some don't. Just exercise the path.
-	_ = err
-}
-
-func TestFindMissingRanges_scanError(t *testing.T) {
-	setupTestDB(t)
-	ExecLocked(func(db *sql.DB) error {
-		_, err := db.Exec(`INSERT INTO core_fetch_ranges (repo_url, range_start, range_end, status, fetched_at, commit_count)
-			VALUES ('url', '2025-10-01', '2025-10-31', 'complete', '2025-10-15', X'DEADBEEF')`)
-		return err
-	})
-
-	_, err := FindMissingRanges("url", "2025-10-01", "2025-10-31")
 	_ = err
 }
 

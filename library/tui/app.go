@@ -1645,6 +1645,9 @@ func (m Model) fetchAddedRepo(member string) tea.Cmd {
 		if !result.Success {
 			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
+		if len(result.Data.Errors) > 0 {
+			return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Err: fmt.Errorf("fetch repository: %s", result.Data.Errors[0].Error)}
+		}
 		return tuisocial.RepoFetchedAfterAddMsg{RepoURL: member, Posts: result.Data.Items}
 	}
 }

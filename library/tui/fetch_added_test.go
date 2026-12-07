@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,5 +50,36 @@ func TestFetchRepository_newMemberAtItsAddress(t *testing.T) {
 	}
 	if got := strings.TrimSpace(upstream.Stdout); got != address {
 		t.Errorf("remote.upstream.url = %q, want the address %q", got, address)
+	}
+}
+
+// TestFetchAddedRepo_noAnswerIsAnError: the fetch after an add of a member whose remote does not answer after an earlier fetch is an error.
+func TestFetchAddedRepo_noAnswerIsAnError(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	source := t.TempDir()
+	if err := git.Init(source, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	for _, args := range [][]string{{"config", "user.email", "t@t.com"}, {"config", "user.name", "T"}} {
+		if _, err := git.ExecGit(source, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if _, err := git.CreateCommit(source, git.CommitOptions{Message: "first", AllowEmpty: true}); err != nil {
+		t.Fatalf("CreateCommit() error = %v", err)
+	}
+	workdir := t.TempDir()
+	if err := git.Init(workdir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	m := Model{workdir: workdir, cacheDir: t.TempDir()}
+	if msg := m.fetchAddedRepo(source + "#branch:main")().(tuisocial.RepoFetchedAfterAddMsg); msg.Err != nil {
+		t.Fatalf("first fetchAddedRepo() = %+v", msg)
+	}
+	if err := os.RemoveAll(source); err != nil {
+		t.Fatal(err)
+	}
+	if msg := m.fetchAddedRepo(source + "#branch:main")().(tuisocial.RepoFetchedAfterAddMsg); msg.Err == nil || !strings.Contains(msg.Err.Error(), "the remote did not answer") {
+		t.Errorf("fetchAddedRepo() with no answer = %+v, want an error", msg)
 	}
 }

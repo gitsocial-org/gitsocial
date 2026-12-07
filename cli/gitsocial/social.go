@@ -809,6 +809,9 @@ Examples:
 					PrintError(cmd, result.Error.Text())
 					return exit(ExitCode(result.Error.Code))
 				}
+				if err := failedRepositoryFetch(cmd, result.Data); err != nil {
+					return err
+				}
 
 				if cfg.JSONOutput {
 					if err := PrintJSON(cmd, result.Data); err != nil {

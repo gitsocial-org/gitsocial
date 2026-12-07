@@ -52,15 +52,15 @@ func (e *Error) Text() string {
 	if e.Details == nil {
 		return e.Message
 	}
-	details := oneLine(fmt.Sprint(e.Details))
+	details := OneLine(fmt.Sprint(e.Details))
 	if details == "" {
 		return e.Message
 	}
 	return e.Message + ": " + details
 }
 
-// oneLine joins the non-empty trimmed lines of s with "; ".
-func oneLine(s string) string {
+// OneLine joins the non-empty trimmed lines of s with "; ".
+func OneLine(s string) string {
 	var lines []string
 	for _, line := range strings.Split(s, "\n") {
 		if line = strings.TrimSpace(line); line != "" {

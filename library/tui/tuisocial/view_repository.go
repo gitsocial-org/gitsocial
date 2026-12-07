@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -191,12 +192,17 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	// Check if unfollowed and has no cached data - auto-fetch
 	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitDir)
 	v.inList = isFollowed
-	hasRanges := cache.HasFetchRanges(v.id)
-	if !isFollowed && !hasRanges {
+	if !isFollowed && !cache.HasFetchRanges(v.id) && !storeWasFetched(v.cacheDir, v.id) {
 		return v.fetchInitialMonths(state)
 	}
 
 	return v.loadPosts()
+}
+
+// storeWasFetched reports whether a fetch of the full history read the store of the repository in this cache, which writes no range.
+func storeWasFetched(cacheDir string, id protocol.RepoID) bool {
+	repo, err := cache.GetRepository(id)
+	return err == nil && repo.LastFetch.Valid && repo.StoragePath == storage.GetStorageDir(cacheDir, id)
 }
 
 // branchOrAll returns the branch a location names, or every branch when it names none.

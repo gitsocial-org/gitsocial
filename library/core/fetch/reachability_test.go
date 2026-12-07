@@ -235,7 +235,7 @@ func TestFetchAllBranches_shallowStoreSkipsTheMissingSet(t *testing.T) {
 		t.Fatalf("delete the row: %v", err)
 	}
 	since := time.Date(2026, 5, 10, 11, 59, 0, 0, time.UTC)
-	if _, err := fetchAllBranches(gitmsg.Workspace{Now: time.Now()}, storageDir, protocol.RepoID(src), "gitmsg/social", &since, false, nil); err != nil {
+	if _, err := fetchAllBranches(storageDir, protocol.RepoID(src), "gitmsg/social", &since, false, nil); err != nil {
 		t.Fatalf("fetchAllBranches() error = %v", err)
 	}
 	if got := rowsOfHash(t, src, parent); len(got) != 0 {
