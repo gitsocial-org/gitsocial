@@ -139,7 +139,7 @@ func exploreRows(ws gitmsg.Workspace, mode exploreMode, target protocol.RepoID) 
 		}
 		return exploreLoadedMsg{rows: rows}
 	default:
-		res := social.GetRepositories(ws, "all", 0)
+		res := social.GetRepositories(ws, 0)
 		if !res.Success {
 			return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}

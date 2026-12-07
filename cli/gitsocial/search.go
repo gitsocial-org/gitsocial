@@ -178,6 +178,16 @@ Examples:
 				}
 				list = ""
 			}
+			if list != "" {
+				// The lists of a new cache are there after the sync of the workspace.
+				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
+					slog.Debug("sync workspace", "error", err)
+				}
+				if list, err = listOfText(ws, list); err != nil {
+					PrintError(cmd, err.Error())
+					return exit(ExitError)
+				}
+			}
 
 			result, err := search.Search(ws, search.Params{
 				Query:      query,

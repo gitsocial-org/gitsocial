@@ -435,3 +435,22 @@ func TestWorkspaceListRepositories_joinsByTheKey(t *testing.T) {
 		t.Errorf("a member of %s with no list there is followed, want it not followed: the list of %s has the same ID", a, b)
 	}
 }
+
+// TestListIDOf_exactNameFirst: the ID wins, then the exact name, then a name with no case, and of two names with no case the first by ID.
+func TestListIDOf_exactNameFirst(t *testing.T) {
+	setupTestDB(t)
+	for _, l := range []CachedList{{ID: "b-list", Name: "Dup"}, {ID: "a-list", Name: "dup"}, {ID: "Dup", Name: "Other"}} {
+		l.GitDir = "/workspace"
+		if err := InsertList(l); err != nil {
+			t.Fatalf("InsertList %s: %v", l.ID, err)
+		}
+	}
+	for text, want := range map[string]string{"Dup": "Dup", "dup": "a-list", "DUP": "a-list", "other": "Dup", "none": "none"} {
+		if got := ListIDOf("/workspace", text); got != want {
+			t.Errorf("ListIDOf(%q) = %q, want %q", text, got, want)
+		}
+	}
+	if got := ListIDOf("/workspace", "Dup "); got != "Dup " {
+		t.Errorf("ListIDOf of a text with a space = %q, want the text", got)
+	}
+}

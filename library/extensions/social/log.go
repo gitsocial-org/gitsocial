@@ -14,15 +14,16 @@ import (
 )
 
 type GetLogsOptions struct {
-	Limit  int
-	Types  []LogEntryType
-	After  *time.Time
-	Before *time.Time
-	Author string
+	Limit    int
+	Timeline bool // each ref of the workspace with its state refs, in place of the social branch alone
+	Types    []LogEntryType
+	After    *time.Time
+	Before   *time.Time
+	Author   string
 }
 
-// GetLogs retrieves activity log entries with optional filtering.
-func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]LogEntry] {
+// GetLogs retrieves activity log entries with optional filtering; the limit counts the entries that pass the filters.
+func GetLogs(ws gitmsg.Workspace, opts *GetLogsOptions) Result[[]LogEntry] {
 	if opts == nil {
 		opts = &GetLogsOptions{Limit: 20}
 	}
@@ -30,32 +31,32 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 		opts.Limit = 20
 	}
 
-	branch := gitmsg.GetExtBranch(ws.Dir, "social")
-
 	gitOpts := &git.GetCommitsOptions{
-		Branch: branch,
-		Limit:  opts.Limit * 2,
+		Branch:    gitmsg.GetExtBranch(ws.Dir, "social"),
+		All:       opts.Timeline,
+		StateRefs: opts.Timeline,
 	}
+	refMap := socialRefTips(ws)
 
-	switch {
-	case scope == "" || scope == "repository:my":
-		// default: current workspace
-	case scope == "timeline":
-		gitOpts.All = true
-		gitOpts.StateRefs = true
-	case strings.HasPrefix(scope, "list:"):
-		return failure[[]LogEntry]("INVALID_SCOPE", "list scope is not supported for logs: use gitsocial search")
-	case strings.HasPrefix(scope, "repository:"):
-		return failure[[]LogEntry]("INVALID_SCOPE", "external repository scope is not supported for logs: use gitsocial search")
-	default:
-		return failure[[]LogEntry]("INVALID_SCOPE", "unknown scope: "+scope)
+	var entries []LogEntry
+	// Each chunk reads the commits after the chunk before, so a filter with few matches reads the history one time.
+	for chunk := opts.Limit * 2; ; chunk *= 4 {
+		gitOpts.Limit = chunk
+		commits, records, err := git.ReadCommits(ws.Dir, gitOpts)
+		if err != nil {
+			return failureWithDetails[[]LogEntry]("GIT_ERROR", "read commits", err)
+		}
+		entries = append(entries, logEntries(commits, refMap, opts, opts.Limit-len(entries))...)
+		if len(entries) >= opts.Limit || records < chunk {
+			break
+		}
+		gitOpts.Skip += records
 	}
+	return success(entries)
+}
 
-	commits, err := git.GetCommits(ws.Dir, gitOpts)
-	if err != nil {
-		return failureWithDetails[[]LogEntry]("GIT_ERROR", "read commits", err)
-	}
-
+// socialRefTips maps the tip of each social state ref of the workspace to its name under refs/gitmsg/.
+func socialRefTips(ws gitmsg.Workspace) map[string]string {
 	refs, err := git.ListRefs(ws.Dir, "social/")
 	if err != nil {
 		log.Debug("list social refs failed", "error", err)
@@ -71,7 +72,11 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 			refMap[strings.TrimSpace(hash)] = ref
 		}
 	}
+	return refMap
+}
 
+// logEntries returns the entries of the commits that pass the filters, at most limit of them.
+func logEntries(commits []git.Commit, refMap map[string]string, opts *GetLogsOptions, limit int) []LogEntry {
 	var entries []LogEntry
 	for _, commit := range commits {
 		entry := commitToLogEntry(commit, refMap)
@@ -79,12 +84,11 @@ func GetLogs(ws gitmsg.Workspace, scope string, opts *GetLogsOptions) Result[[]L
 			continue
 		}
 		entries = append(entries, entry)
-		if len(entries) >= opts.Limit {
+		if len(entries) >= limit {
 			break
 		}
 	}
-
-	return success(entries)
+	return entries
 }
 
 // matchesLogFilters checks if a log entry matches the filter criteria.

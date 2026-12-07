@@ -3,7 +3,6 @@ package social
 
 import (
 	"sort"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -11,15 +10,18 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// GetRepositories retrieves repositories based on scope (all or by list).
-func GetRepositories(ws gitmsg.Workspace, scope string, limit int) Result[[]Repository] {
-	var res Result[[]Repository]
-	if strings.HasPrefix(scope, "list:") {
-		listID := strings.TrimPrefix(scope, "list:")
-		res = getRepositoriesByList(ws, listID)
-	} else {
-		res = getAllRepositories(ws)
-	}
+// GetRepositories returns the repositories of the lists of the workspace and of the cache, at most limit of them for a limit above zero.
+func GetRepositories(ws gitmsg.Workspace, limit int) Result[[]Repository] {
+	return limitRepositories(getAllRepositories(ws), limit)
+}
+
+// GetListRepositories returns the repositories of a list of the workspace, at most limit of them for a limit above zero; an unknown list is LIST_NOT_FOUND.
+func GetListRepositories(ws gitmsg.Workspace, listID string, limit int) Result[[]Repository] {
+	return limitRepositories(getRepositoriesByList(ws, listID), limit)
+}
+
+// limitRepositories cuts a result to its first limit repositories for a limit above zero.
+func limitRepositories(res Result[[]Repository], limit int) Result[[]Repository] {
 	if res.Success && limit > 0 && len(res.Data) > limit {
 		res.Data = res.Data[:limit]
 	}

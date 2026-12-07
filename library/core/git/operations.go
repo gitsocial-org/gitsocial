@@ -140,6 +140,7 @@ func Init(workdir string, initialBranch string) error {
 type GetCommitsOptions struct {
 	Branch      string
 	Limit       int
+	Skip        int // the count of commits of the walk to pass before the first one that is read
 	Since       *time.Time
 	Until       *time.Time
 	All         bool
@@ -152,8 +153,18 @@ type GetCommitsOptions struct {
 	Hashes []string
 }
 
-// GetCommits retrieves commits from the repository with filtering options.
+// GetCommits retrieves commits from the repository with filtering options; a failed git log gives no commit and no error.
 func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
+	commits, _, err := ReadCommits(workdir, opts)
+	if err != nil {
+		slog.Debug("get commits", "error", err, "workdir", workdir)
+		return []Commit{}, nil
+	}
+	return commits, nil
+}
+
+// ReadCommits reads commits as GetCommits does, and returns the count of records that git gave, a record that does not parse included, and the error of git.
+func ReadCommits(workdir string, opts *GetCommitsOptions) ([]Commit, int, error) {
 	if opts == nil {
 		opts = &GetCommitsOptions{}
 	}
@@ -183,7 +194,7 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 			args = append(args, opts.IncludeRefs...)
 		}
 		if len(args) == 1 {
-			return []Commit{}, nil
+			return []Commit{}, 0, nil
 		}
 	}
 
@@ -196,6 +207,9 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 	}
 	if opts.Limit > 0 {
 		args = append(args, fmt.Sprintf("--max-count=%d", opts.Limit))
+	}
+	if opts.Skip > 0 {
+		args = append(args, fmt.Sprintf("--skip=%d", opts.Skip))
 	}
 	args = append(args,
 		"--format="+commitFormat,
@@ -222,11 +236,15 @@ func GetCommits(workdir string, opts *GetCommitsOptions) ([]Commit, error) {
 	defer cancel()
 	result, err := ExecGitContext(ctx, workdir, args)
 	if err != nil {
-		slog.Debug("get commits", "error", err, "workdir", workdir)
-		return []Commit{}, nil
+		return []Commit{}, 0, err
 	}
-
-	return parseCommits(result.Stdout), nil
+	records := 0
+	for _, record := range commitRecords(result.Stdout) {
+		if strings.TrimSpace(record) != "" {
+			records++
+		}
+	}
+	return parseCommits(result.Stdout), records, nil
 }
 
 // parseCommits reads the output of commitFormat; the message is between the fourth and the last unit separator, so a separator in the message stays in it.

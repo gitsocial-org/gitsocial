@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"slices"
 	"strings"
 	"time"
 
@@ -245,4 +246,27 @@ func GetListIDs(gitDir string) ([]string, error) {
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// ListIDOf returns the ID of the list of a common git directory that a text names: the ID, else the exact name, else a name with no case, the first by ID; with no match, or a cache that cannot be read, it returns the text.
+func ListIDOf(gitDir, text string) string {
+	lists, err := GetLists(gitDir)
+	if err != nil {
+		return text
+	}
+	slices.SortFunc(lists, func(a, b CachedList) int { return strings.Compare(a.ID, b.ID) })
+	lower := strings.ToLower(text)
+	matches := []func(CachedList) bool{
+		func(l CachedList) bool { return l.ID == text },
+		func(l CachedList) bool { return l.Name == text },
+		func(l CachedList) bool { return strings.ToLower(l.Name) == lower },
+	}
+	for _, match := range matches {
+		for _, l := range lists {
+			if match(l) {
+				return l.ID
+			}
+		}
+	}
+	return text
 }

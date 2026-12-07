@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -196,7 +197,12 @@ func newSocialTimelineCmd() *cobra.Command {
 				}
 				result = social.GetRepositoryPosts(ws, id, branch, opts)
 			case listName != "":
-				result = social.GetListPosts(ws, listName, opts)
+				listID, err := listOfText(ws, listName)
+				if err != nil {
+					PrintError(cmd, err.Error())
+					return exit(ExitError)
+				}
+				result = social.GetListPosts(ws, listID, opts)
 			default:
 				result = social.GetTimelinePosts(ws, opts)
 			}
@@ -219,7 +225,7 @@ func newSocialTimelineCmd() *cobra.Command {
 
 	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Filter by repository URL, my or workspace")
 	cmd.Flags().StringVarP(&branch, "branch", "b", "", "Branch of the --repo repository, default every branch")
-	cmd.Flags().StringVarP(&listName, "list", "l", "", "Filter by list name")
+	cmd.Flags().StringVarP(&listName, "list", "l", "", "Filter by the name or the ID of a list")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of posts")
 
 	return cmd
@@ -247,6 +253,19 @@ func repositoryKnown(ws gitmsg.Workspace, id protocol.RepoID) bool {
 	}
 	count, err := cache.CountLiveCommitsByRepo(id)
 	return err == nil && count > 0
+}
+
+// listOfText returns the ID of the list of the workspace that a text names, by its ID or its name with no case; a list that the workspace does not have is an error.
+func listOfText(ws gitmsg.Workspace, text string) (string, error) {
+	listID := cache.ListIDOf(ws.CommonDir, text)
+	res := social.GetList(ws, listID)
+	if !res.Success {
+		return "", errors.New(res.Error.Text())
+	}
+	if res.Data == nil {
+		return "", fmt.Errorf("list '%s' not found", text)
+	}
+	return listID, nil
 }
 
 // newSocialPostCmd creates the command to create a new post.

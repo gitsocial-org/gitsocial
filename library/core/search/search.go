@@ -186,7 +186,7 @@ func querySource(ws gitmsg.Workspace, params Params, parsed parsedQuery) searchQ
 	}
 	list := cmp.Or(params.List, parsed.List)
 	if list != "" {
-		q.ListID = resolveListID(ws, list)
+		q.ListID = cache.ListIDOf(ws.CommonDir, list)
 	}
 	if len(q.RepoURLs) == 0 && list == "" && !q.noRow {
 		q.timeline = true
@@ -206,26 +206,6 @@ func inferTypeFromFilters(params Params) string {
 		return "release"
 	}
 	return ""
-}
-
-// resolveListID resolves a list filter value to the ID of a list of the workspace: an ID directly or a case-insensitive name match.
-func resolveListID(ws gitmsg.Workspace, value string) string {
-	lists, err := cache.GetLists(ws.CommonDir)
-	if err != nil {
-		return value
-	}
-	for _, l := range lists {
-		if l.ID == value {
-			return value
-		}
-	}
-	lower := strings.ToLower(value)
-	for _, l := range lists {
-		if strings.ToLower(l.Name) == lower {
-			return l.ID
-		}
-	}
-	return value
 }
 
 // queryCount returns the total count of items matching the search filters (no LIMIT).

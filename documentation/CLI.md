@@ -190,7 +190,7 @@ Forks are for two-way collaboration on the same items. Lists (`gitsocial social 
 ### gitsocial explore
 
 ```
-gitsocial explore [--list <name>] [--limit <n>]   # cached repositories
+gitsocial explore [--list <name>] [--limit <n>]   # cached repositories, or the repositories of a list by its name or its ID
 ```
 
 ### gitsocial related
@@ -201,7 +201,7 @@ gitsocial related <repository>         # repositories sharing lists or authors w
 
 ### gitsocial log
 
-Activity log of this repository, or of the timeline with `--scope timeline`.
+Activity log of this repository, or of the timeline with `--scope timeline`. `--scope repository:` takes `my`, `workspace` or the URL of this repository. A list or another repository is exit code 1 (use `gitsocial search`), and another scope is exit code 2. The limit counts the entries that pass the filters.
 
 ```
 gitsocial log [--type post,comment] [--after <date>] [--author <email>] [--limit <n>]
@@ -219,9 +219,9 @@ gitsocial search --type pr --group-by state --count-only
 ```
 
 - `--type` takes post, comment, repost, quote, pr, issue, milestone, sprint, release or memo. An inline prefix in the query sets the same filters; the flag has priority.
-- `--scope` takes `timeline`, the default, `list:<name>`, with the name or the ID of a list, or `repository:<url>`. Another value is exit code 2. `--sort` takes `score`, the default, or `date`.
+- `--scope` takes `timeline`, the default, `list:<name>`, with the name or the ID of a list, or `repository:<url>`. Another value is exit code 2, and a list that the workspace does not have is exit code 1 with `list '<name>' not found`. `--sort` takes `score`, the default, or `date`.
 - The timeline is the workspace, its registered forks and the members of its lists. A repository and a list replace it, and together they are an intersection: `--scope list:team --repo <url>` finds the items of `<url>` when `<url>` is a member of `team`. Of two filters of one kind, the first of `--tier`, `--repo`, `--scope` and the inline prefix wins, so `search "hello list:team" --scope list:other` searches `other`.
-- `my` and `workspace` name this repository in `--repo`, `repository:` and `repo:`, so a repository whose address normalizes to `my` or `workspace` cannot be named by that text. A `--repo` or a `--scope repository:` that names no repository is exit code 2, and an inline `repo:` that names no repository gives no result.
+- `my` and `workspace` name this repository in `--repo`, `repository:` and `repo:`, so a repository whose address normalizes to `my` or `workspace` cannot be named by that text. A `--repo` or a `--scope repository:` that names no repository is exit code 2, and an inline `repo:` or `list:` that names no repository or list gives no result.
 - `--group-by` takes state, author, type, extension, repo, label, assignee, reviewer, milestone or base. `--top` sets the maximum number of items for each group, and `--count-only` prints only the counts.
 - `--assignee`, `--milestone` and `--sprint` imply `--type issue`. `--reviewer`, `--draft` and `--base` imply `--type pr`. `--prerelease` and `--tag` imply `--type release`.
 - `--tier` needs `--type memo` and takes session, personal, project, inherited or external. Its repositories replace the scope, and it does not go with `--repo`.

@@ -112,7 +112,7 @@ func TestGetLogs_entryTypes(t *testing.T) {
 		t.Fatalf("CreateList() failed: %s", r.Error.Message)
 	}
 
-	result := GetLogs(gitmsg.ReadWorkspace(workdir), "timeline", &GetLogsOptions{Limit: 50})
+	result := GetLogs(gitmsg.ReadWorkspace(workdir), &GetLogsOptions{Limit: 50, Timeline: true})
 	if !result.Success {
 		t.Fatalf("GetLogs() failed: %s", result.Error.Message)
 	}
@@ -259,5 +259,27 @@ func TestCommitToLogEntry(t *testing.T) {
 	}
 	if entry.PostID != "abc123def456" {
 		t.Errorf("PostID = %q", entry.PostID)
+	}
+}
+
+// TestGetLogs_filterBeforeTheLimit: a type filter gives the limit of entries when that many match, also when newer entries of other types fill the read before the filter.
+func TestGetLogs_filterBeforeTheLimit(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	post := CreatePost(ws, "A post with a comment", nil)
+	if !post.Success {
+		t.Fatalf("CreatePost: %s", post.Error.Message)
+	}
+	if c := CreateComment(ws, post.Data.ID, "The comment", nil); !c.Success {
+		t.Fatalf("CreateComment: %s", c.Error.Message)
+	}
+	for i := 0; i < 4; i++ {
+		if p := CreatePost(ws, "A newer post", nil); !p.Success {
+			t.Fatalf("CreatePost: %s", p.Error.Message)
+		}
+	}
+	result := GetLogs(gitmsg.ReadWorkspace(workdir), &GetLogsOptions{Limit: 1, Types: []LogEntryType{logTypeComment}})
+	if !result.Success || len(result.Data) != 1 || result.Data[0].Type != logTypeComment {
+		t.Errorf("log of the comments with a limit of 1 = %+v, want the comment", result)
 	}
 }

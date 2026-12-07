@@ -68,6 +68,31 @@ func TestSocialTimeline_repositoryThatNamesNoIdentity(t *testing.T) {
 	}
 }
 
+// TestListOfText_unknownList: timeline --list, explore --list and search --scope list: take the ID or the name of a list, and an unknown list is LIST_NOT_FOUND.
+func TestListOfText_unknownList(t *testing.T) {
+	dir, cacheDir := searchScopeWorkspace(t, false)
+	for _, args := range [][]string{
+		{"social", "timeline", "--list", "team"},
+		{"social", "timeline", "--list", "Mates"},
+		{"explore", "--list", "team"},
+		{"explore", "--list", "Mates"},
+	} {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, args...); code != ExitSuccess || !strings.Contains(stdout, "followed") {
+			t.Errorf("%v: exit %d\n%s%s\nwant the member of the list", args, code, stdout, stderr)
+		}
+	}
+	for _, args := range [][]string{
+		{"social", "timeline", "--list", "nope"},
+		{"explore", "--list", "nope"},
+		{"search", "hello", "--scope", "list:nope"},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+		if code != ExitError || !strings.Contains(stderr, "list 'nope' not found") {
+			t.Errorf("%v: exit %d\n%s%s\nwant exit %d and list 'nope' not found", args, code, stdout, stderr, ExitError)
+		}
+	}
+}
+
 // TestSocialTimeline_repositoryWithABranchSuffix: a --repo with @<branch> after a repository that the cache knows is exit code 2 with the form of --branch, and an identity with an @ that has rows reads its posts.
 func TestSocialTimeline_repositoryWithABranchSuffix(t *testing.T) {
 	dir, cacheDir := timelineWorkspace(t, map[[2]string]string{
@@ -86,5 +111,23 @@ func TestSocialTimeline_repositoryWithABranchSuffix(t *testing.T) {
 	stdout, stderr, code := runInProcess(t, dir, cacheDir, "social", "timeline", "--repo", "ssh://git@github.com/at/ssh")
 	if code != ExitSuccess || !strings.Contains(stdout, "post of the ssh repository") {
 		t.Errorf("timeline --repo ssh://git@github.com/at/ssh: exit %d\n%s%s\nwant its post", code, stdout, stderr)
+	}
+}
+
+// TestListOfText_newCache: on a new cache, timeline --list, explore --list and search --scope list: find a list by its name after the sync of the workspace.
+func TestListOfText_newCache(t *testing.T) {
+	dir, _ := searchScopeWorkspace(t, false)
+	for _, args := range [][]string{
+		{"social", "timeline", "--list", "Mates"},
+		{"explore", "--list", "Mates"},
+		{"search", "hello", "--scope", "list:Mates"},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, t.TempDir(), args...)
+		if code != ExitSuccess || strings.Contains(stderr, "not found") {
+			t.Errorf("%v on a new cache: exit %d\n%s%s\nwant exit 0", args, code, stdout, stderr)
+		}
+	}
+	if stdout := mustRunCLI(t, dir, t.TempDir(), "explore", "--list", "Mates"); !strings.Contains(stdout, "followed") {
+		t.Errorf("explore --list Mates on a new cache:\n%s\nwant the member of the list", stdout)
 	}
 }

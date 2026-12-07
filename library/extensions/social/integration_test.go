@@ -2067,7 +2067,7 @@ func TestStatusAndRepositories(t *testing.T) {
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-discovery", "https://github.com/a/b", "main", false)
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "repo-discovery", "https://github.com/c/d", "main", false)
 
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), 0)
 		if !result.Success {
 			t.Fatalf("GetRepositories() failed: %s", result.Error.Message)
 		}
@@ -2082,9 +2082,9 @@ func TestStatusAndRepositories(t *testing.T) {
 		CreateList(gitmsg.ReadWorkspace(workdir), "list-repos", "List Repos")
 		AddRepositoryToList(gitmsg.ReadWorkspace(workdir), "list-repos", "https://github.com/x/y", "main", false)
 
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:list-repos", 0)
+		result := GetListRepositories(gitmsg.ReadWorkspace(workdir), "list-repos", 0)
 		if !result.Success {
-			t.Fatalf("GetRepositories(list:) failed: %s", result.Error.Message)
+			t.Fatalf("GetListRepositories() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) != 1 {
 			t.Errorf("expected 1 repository, got %d", len(result.Data))
@@ -2094,7 +2094,7 @@ func TestStatusAndRepositories(t *testing.T) {
 	t.Run("GetRepositories_listNotFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:nonexistent", 0)
+		result := GetListRepositories(gitmsg.ReadWorkspace(workdir), "nonexistent", 0)
 		if result.Success && len(result.Data) > 0 {
 			t.Error("non-existent list should return empty or error")
 		}
@@ -2107,7 +2107,7 @@ func TestStatusAndRepositories(t *testing.T) {
 			URL:    "https://github.com/cached/repo",
 			Branch: "main",
 		})
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), 0)
 		if !result.Success {
 			t.Fatal(result.Error.Message)
 		}
@@ -2138,7 +2138,7 @@ func TestStatusAndRepositories(t *testing.T) {
 				repoURL, "2025-01-01T00:00:00Z", "2025-06-01T00:00:00Z", "complete", 10)
 			return err
 		})
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "list:range-list", 0)
+		result := GetListRepositories(gitmsg.ReadWorkspace(workdir), "range-list", 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2164,7 +2164,7 @@ func TestStatusAndRepositories(t *testing.T) {
 				externalRepo, "2026-01-01", "2026-01-31", "complete", time.Now().Format(time.RFC3339), 10)
 			return err
 		})
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2190,7 +2190,7 @@ func TestStatusAndRepositories(t *testing.T) {
 			URL:    "https://github.com/cached/repo",
 			Branch: "main",
 		})
-		result := GetRepositories(gitmsg.ReadWorkspace(workdir), "all", 0)
+		result := GetRepositories(gitmsg.ReadWorkspace(workdir), 0)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2297,29 +2297,12 @@ func TestLogsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Log test post", nil)
 
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), nil)
 		if !result.Success {
 			t.Fatalf("GetLogs() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) == 0 {
 			t.Error("expected at least 1 log entry")
-		}
-	})
-
-	t.Run("GetLogs_invalidScope", func(t *testing.T) {
-		t.Parallel()
-		workdir := cloneFixture(t)
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "list:some-list", nil)
-		if result.Success {
-			t.Error("GetLogs(list:) should fail")
-		}
-		if result.Error.Code != "INVALID_SCOPE" {
-			t.Errorf("error code = %q, want INVALID_SCOPE", result.Error.Code)
-		}
-
-		result = GetLogs(gitmsg.ReadWorkspace(workdir), "repository:https://example.com", nil)
-		if result.Success {
-			t.Error("GetLogs(repository:) should fail")
 		}
 	})
 
@@ -2332,19 +2315,9 @@ func TestLogsIntegration(t *testing.T) {
 			Types:  []LogEntryType{logTypePost},
 			Author: "test",
 		}
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), opts)
 		if !result.Success {
 			t.Fatalf("GetLogs() failed: %s", result.Error.Message)
-		}
-	})
-
-	t.Run("GetLogs_repositoryMyScope", func(t *testing.T) {
-		t.Parallel()
-		workdir := cloneFixture(t)
-		CreatePost(gitmsg.ReadWorkspace(workdir), "My repo log", nil)
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "repository:my", nil)
-		if !result.Success {
-			t.Fatalf("GetLogs(repository:my) failed: %s", result.Error.Message)
 		}
 	})
 
@@ -2353,21 +2326,9 @@ func TestLogsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline log", nil)
 		_ = syncWorkspace(workdir)
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "timeline", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), &GetLogsOptions{Timeline: true})
 		if !result.Success {
-			t.Fatalf("GetLogs(timeline) failed: %s", result.Error.Message)
-		}
-	})
-
-	t.Run("GetLogs_unknownScope", func(t *testing.T) {
-		t.Parallel()
-		workdir := cloneFixture(t)
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "something:random", nil)
-		if result.Success {
-			t.Error("expected failure for unknown scope")
-		}
-		if result.Error.Code != "INVALID_SCOPE" {
-			t.Errorf("error code = %q, want INVALID_SCOPE", result.Error.Code)
+			t.Fatalf("GetLogs() of the timeline failed: %s", result.Error.Message)
 		}
 	})
 
@@ -2378,7 +2339,7 @@ func TestLogsIntegration(t *testing.T) {
 		after := time.Now().Add(-1 * time.Hour)
 		before := time.Now().Add(1 * time.Hour)
 		opts := &GetLogsOptions{After: &after, Before: &before}
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), opts)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2389,7 +2350,7 @@ func TestLogsIntegration(t *testing.T) {
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Type exclude log", nil)
 		opts := &GetLogsOptions{Types: []LogEntryType{logTypeComment}}
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", opts)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), opts)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -2407,7 +2368,7 @@ func TestLogsIntegration(t *testing.T) {
 		// Create a post with content > 80 chars
 		longContent := "This is a very long post content that exceeds eighty characters limit for truncation in log details"
 		CreatePost(gitmsg.ReadWorkspace(workdir), longContent, nil)
-		result := GetLogs(gitmsg.ReadWorkspace(workdir), "", nil)
+		result := GetLogs(gitmsg.ReadWorkspace(workdir), nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
