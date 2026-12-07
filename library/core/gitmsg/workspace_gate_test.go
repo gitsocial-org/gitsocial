@@ -207,6 +207,7 @@ func otherDirNames() map[string]string {
 		"treedir":    "a directory path inside the git tree of a site page",
 		"sharddir":   "the bucket key prefix of a shard corpus of the site",
 		"clickdir":   "the directory of the click sockets of the running TUIs",
+		"clonedir":   "the common git directory of a workspace of the cache that holds the rows of a followed repository",
 	}
 }
 
@@ -223,7 +224,8 @@ func fieldAllowed() map[string]string {
 // readAllowed holds each function of the workspace level that reads the value one time, with its reason.
 func readAllowed() map[string]string {
 	return map[string]string{
-		"library/import.Run": "the value at the end of a long import, for the fetch or the sync after it",
+		"library/core/fetch.WorkspaceClone": "the clone of an identity in the cache, checked against the identity before a fetch",
+		"library/import.Run":                "the value at the end of a long import, for the fetch or the sync after it",
 	}
 }
 

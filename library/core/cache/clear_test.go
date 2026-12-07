@@ -110,3 +110,40 @@ func TestClearAll(t *testing.T) {
 		t.Error("repositories/ should be removed")
 	}
 }
+
+// TestDeleteRepository_deletesTheTips: the delete of a repository deletes its gate and its clone fact, and the delete of an old identity deletes its clone fact; the tips of other keys stay.
+func TestDeleteRepository_deletesTheTips(t *testing.T) {
+	setupTestDB(t)
+	const repo, old, other = "https://example.com/team/deleted", "https://token@example.com/team/old", "https://example.com/team/other"
+	for _, key := range []string{"workspace:" + repo, "workspace-dir:" + repo, "workspace-dir:" + old, "workspace:" + old, "workspace:" + other, "workspace-dir:" + other} {
+		if err := SetSyncTip(key, "tip"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := DeleteRepository(repo); err != nil {
+		t.Fatalf("DeleteRepository() error = %v", err)
+	}
+	if err := DeleteOldIdentity(old, other); err != nil {
+		t.Fatalf("DeleteOldIdentity() error = %v", err)
+	}
+	for key, want := range map[string]bool{"workspace:" + repo: false, "workspace-dir:" + repo: false, "workspace:" + old: false, "workspace-dir:" + old: false, "workspace:" + other: true, "workspace-dir:" + other: true} {
+		if _, err := GetSyncTip(key); (err == nil) != want {
+			t.Errorf("the tip %s is there = %v, want %v", key, err == nil, want)
+		}
+	}
+}
+
+// TestDeleteOldIdentity_onlyTheCloneFact: a cache that holds only the clone fact of an old identity loses it.
+func TestDeleteOldIdentity_onlyTheCloneFact(t *testing.T) {
+	setupTestDB(t)
+	const old, identity = "https://token@example.com/team/fact", "https://example.com/team/fact"
+	if err := SetSyncTip("workspace-dir:"+old, "/clone"); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteOldIdentity(old, identity); err != nil {
+		t.Fatalf("DeleteOldIdentity() error = %v", err)
+	}
+	if _, err := GetSyncTip("workspace-dir:" + old); err == nil {
+		t.Error("the clone fact of the old identity is there after the delete")
+	}
+}

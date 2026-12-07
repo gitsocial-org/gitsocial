@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -879,5 +880,223 @@ func TestIngestWorkspaceCommits_gitErrorHasItsCause(t *testing.T) {
 	}
 	if got := countCachedCommits(t, string(ws.RepoURL)); got != 0 {
 		t.Errorf("cached commits = %d, want 0", got)
+	}
+}
+
+// cloneFact returns the stored directory of the clone of an identity and whether the row exists.
+func cloneFact(t *testing.T, repoURL protocol.RepoID) (string, bool) {
+	t.Helper()
+	dir, err := cache.GetSyncTip("workspace-dir:" + string(repoURL))
+	return dir, err == nil
+}
+
+// syncedClone makes a workspace with a bare origin and one unpushed commit, synced, and returns the directory, the origin, the identity and the short hash of the unpushed commit.
+func syncedClone(t *testing.T) (dir, bare string, repo protocol.RepoID, unpushed string) {
+	t.Helper()
+	dir = initWorkspace(t)
+	bare = pushToBare(t, dir, false)
+	mustGit(t, dir, "fetch", "-q", "origin")
+	syncLocal(t, dir)
+	unpushed = datedCommit(t, dir, "unpushed", time.Now().Add(-time.Minute))
+	syncLocal(t, dir)
+	repo = gitmsg.ReadWorkspace(dir).RepoURL
+	if isStale(t, string(repo), unpushed) {
+		t.Fatal("the unpushed commit is stale after the sync")
+	}
+	return dir, bare, repo, unpushed
+}
+
+// staleByTheOrigin marks stale each row of the identity that the origin does not hold, as a fetch of the origin into a store does.
+func staleByTheOrigin(t *testing.T, repo protocol.RepoID, bare string) {
+	t.Helper()
+	live, err := git.GetAllCommitHashes(bare)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cache.MarkCommitsStaleByRepo(repo, live); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestWorkspaceSync_recordsTheClone: the sync of a workspace with a remote records its common git directory, also with a closed gate and in a bare repository; a workspace with no remote and a directory that is no repository record none.
+func TestWorkspaceSync_recordsTheClone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := initWorkspace(t)
+	bare := pushToBare(t, dir, false)
+	ws := gitmsg.ReadWorkspace(dir)
+	syncLocal(t, dir)
+	if got, _ := cloneFact(t, ws.RepoURL); got != ws.CommonDir {
+		t.Errorf("clone after the first sync = %q, want %q", got, ws.CommonDir)
+	}
+	if err := cache.SetSyncTip("workspace-dir:"+string(ws.RepoURL), "/elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+	syncLocal(t, dir)
+	if got, _ := cloneFact(t, ws.RepoURL); got != ws.CommonDir {
+		t.Errorf("clone after a sync with a closed gate = %q, want %q", got, ws.CommonDir)
+	}
+	bareClone := t.TempDir()
+	mustGit(t, bareClone, "clone", "-q", "--bare", bare, ".")
+	bareWs := gitmsg.ReadWorkspace(bareClone)
+	if _, err := SyncWorkspaceLocal(bareWs, nil); err != nil {
+		t.Fatalf("sync of the bare repository: %v", err)
+	}
+	if got, _ := cloneFact(t, bareWs.RepoURL); bareWs.RepoURL != ws.RepoURL || got != bareWs.CommonDir {
+		t.Errorf("clone after the sync of a bare repository = %q, want %q", got, bareWs.CommonDir)
+	}
+	local := gitmsg.ReadWorkspace(initWorkspace(t))
+	syncLocal(t, local.Dir)
+	plain := gitmsg.ReadWorkspace(t.TempDir())
+	_, _ = SyncWorkspaceLocal(plain, nil) // a directory that is no repository has no refs to list
+	for _, other := range []gitmsg.Workspace{local, plain} {
+		if got, ok := cloneFact(t, other.RepoURL); ok {
+			t.Errorf("clone of %s = %q, want no row", other.RepoURL, got)
+		}
+	}
+}
+
+// TestWorkspaceSync_firstFactOpensTheGate: a sync with a closed gate and no clone fact, or an empty one, compares each row, so a row that a fetch of the origin marked stale is live again; a fact of another directory keeps the gate closed.
+func TestWorkspaceSync_firstFactOpensTheGate(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	key := "workspace-dir:" + string(repo)
+	staleByTheOrigin(t, repo, bare)
+	if err := cache.SetSyncTip(key, ""); err != nil {
+		t.Fatal(err)
+	}
+	syncLocal(t, dir)
+	if isStale(t, string(repo), unpushed) {
+		t.Error("a sync with an empty clone fact did not repair the row")
+	}
+	staleByTheOrigin(t, repo, bare)
+	if err := cache.SetSyncTip(key, "/elsewhere"); err != nil {
+		t.Fatal(err)
+	}
+	syncLocal(t, dir)
+	if !isStale(t, string(repo), unpushed) {
+		t.Error("a sync with the fact of another directory opened the gate")
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec("DELETE FROM core_sync_tips WHERE key = ?", key)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	syncLocal(t, dir)
+	if isStale(t, string(repo), unpushed) {
+		t.Error("a sync with no clone fact did not repair the row")
+	}
+	staleByTheOrigin(t, repo, bare)
+	if err := cache.SetSyncTip(key, ""); err != nil {
+		t.Fatal(err)
+	}
+	ws := gitmsg.ReadWorkspace(dir)
+	if err := SyncWorkspaceQuick(ws, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fact, _ := cloneFact(t, repo); fact != "" {
+		t.Errorf("the fact after the quick pass = %q, want none before the comparison", fact)
+	}
+	if err := SyncWorkspaceContinue(ws, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if fact, _ := cloneFact(t, repo); isStale(t, string(repo), unpushed) || fact != ws.CommonDir {
+		t.Errorf("after the quick and the continue pass: stale %v, fact %q; want a live row and the fact %q", isStale(t, string(repo), unpushed), fact, ws.CommonDir)
+	}
+}
+
+// TestWorkspaceClone_directoryOfAnotherIdentity: a stored directory that is gone, is empty or holds another project is no clone of the identity, and the check empties the fact and keeps the gate.
+func TestWorkspaceClone_directoryOfAnotherIdentity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, _, repo, _ := syncedClone(t)
+	follower := gitmsg.ReadWorkspace(initWorkspace(t))
+	clone := gitmsg.ReadWorkspace(dir).CommonDir
+	if got := WorkspaceClone(follower, repo); got != clone {
+		t.Fatalf("WorkspaceClone() = %q, want %q", got, clone)
+	}
+	gate, _ := cache.GetSyncTip(workspaceTipKey(repo))
+	other := initWorkspace(t)
+	pushToBare(t, other, false)
+	removed := t.TempDir()
+	if err := os.RemoveAll(removed); err != nil {
+		t.Fatal(err)
+	}
+	for name, stored := range map[string]string{"removed": removed, "empty": t.TempDir(), "another project": gitmsg.ReadWorkspace(other).CommonDir, "the work tree of the clone": dir} {
+		if err := cache.SetSyncTip(workspaceCloneKey(repo), stored); err != nil {
+			t.Fatal(err)
+		}
+		if got := WorkspaceClone(follower, repo); got != "" {
+			t.Errorf("%s: WorkspaceClone() = %q, want no clone", name, got)
+		}
+		if fact, _ := cloneFact(t, repo); fact != "" {
+			t.Errorf("%s: the fact after the check = %q, want empty", name, fact)
+		}
+		if now, _ := cache.GetSyncTip(workspaceTipKey(repo)); now != gate {
+			t.Errorf("%s: the check changed the gate", name)
+		}
+	}
+}
+
+// TestWorkspaceClone_linkedWorktree: a sync from a linked worktree records the directory of the main tree, and the clone holds after the worktree is removed.
+func TestWorkspaceClone_linkedWorktree(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := initWorkspace(t)
+	pushToBare(t, dir, false)
+	linked := filepath.Join(t.TempDir(), "wt")
+	mustGit(t, dir, "worktree", "add", "-q", "-b", "side", linked)
+	ws := gitmsg.ReadWorkspace(linked)
+	syncLocal(t, linked)
+	main := gitmsg.ReadWorkspace(dir).CommonDir
+	if got, _ := cloneFact(t, ws.RepoURL); got != main || ws.CommonDir != main {
+		t.Errorf("clone after the sync of the linked worktree = %q, want the main tree %q", got, main)
+	}
+	mustGit(t, dir, "worktree", "remove", linked)
+	if got := WorkspaceClone(gitmsg.ReadWorkspace(initWorkspace(t)), ws.RepoURL); got != main {
+		t.Errorf("WorkspaceClone() after the worktree is removed = %q, want %q", got, main)
+	}
+}
+
+// TestWorkspaceClone_costOfTheCheck: an identity with no fact and the identity of the value start no git process, and an identity with the fact starts three.
+func TestWorkspaceClone_costOfTheCheck(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, _, repo, _ := syncedClone(t)
+	own := gitmsg.ReadWorkspace(dir)
+	follower := gitmsg.ReadWorkspace(initWorkspace(t))
+	for _, tc := range []struct {
+		name      string
+		ws        gitmsg.Workspace
+		identity  protocol.RepoID
+		want      int
+		wantClone string
+	}{
+		{"no fact", follower, "https://example.com/team/none", 0, ""},
+		{"the value", own, repo, 0, own.CommonDir},
+		{"the fact", follower, repo, 3, own.CommonDir},
+	} {
+		count := 0
+		restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+			count++
+			return git.DefaultExec(ctx, workdir, args)
+		})
+		got := WorkspaceClone(tc.ws, tc.identity)
+		restore()
+		if count != tc.want || got != tc.wantClone {
+			t.Errorf("%s: WorkspaceClone() = %q with %d git processes, want %q with %d", tc.name, got, count, tc.wantClone, tc.want)
+		}
 	}
 }

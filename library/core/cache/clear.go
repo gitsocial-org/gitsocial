@@ -35,8 +35,9 @@ var repoRowDeletes = []string{
 	"DELETE FROM core_commits WHERE repo_url = ?",
 }
 
-// repoRecordDeletes removes the repository itself: its record, its fetch ranges, its list memberships and its follower rows.
+// repoRecordDeletes removes the repository itself: its record, its fetch ranges, its list memberships, its follower rows, its sync gate and its clone fact.
 var repoRecordDeletes = []string{
+	"DELETE FROM core_sync_tips WHERE key = 'workspace:' || ? OR key = 'workspace-dir:' || ?",
 	"DELETE FROM social_followers WHERE repo_url = ? OR workspace_url = ?",
 	"DELETE FROM social_repo_list_repositories WHERE owner_repo_url = ?",
 	"DELETE FROM social_repo_lists WHERE repo_url = ?",
@@ -105,11 +106,11 @@ func DeleteRepository(repoURL protocol.RepoID) error {
 	})
 }
 
-// DeleteOldIdentity deletes each row of an identity that older code gave the workspace, its record and its sync tip included, and moves the read state of notifications, which is found by the hash, to the identity; a cache with no row of it is not written.
+// DeleteOldIdentity deletes each row of an identity that older code gave the workspace, its record, its sync tip and its clone fact included, and moves the read state of notifications, which is found by the hash, to the identity; a cache with no row of it is not written.
 func DeleteOldIdentity(oldIdentity, identity protocol.RepoID) error {
 	return ExecLocked(func(db *sql.DB) error {
 		var found bool
-		if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM core_commits WHERE repo_url = ?) OR EXISTS(SELECT 1 FROM core_repositories WHERE url = ?) OR EXISTS(SELECT 1 FROM core_sync_tips WHERE key = 'workspace:' || ?) OR EXISTS(SELECT 1 FROM core_notification_state WHERE repo_url = ?)`, oldIdentity, oldIdentity, oldIdentity, oldIdentity).Scan(&found); err != nil || !found {
+		if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM core_commits WHERE repo_url = ?) OR EXISTS(SELECT 1 FROM core_repositories WHERE url = ?) OR EXISTS(SELECT 1 FROM core_sync_tips WHERE key IN ('workspace:' || ?, 'workspace-dir:' || ?)) OR EXISTS(SELECT 1 FROM core_notification_state WHERE repo_url = ?)`, oldIdentity, oldIdentity, oldIdentity, oldIdentity, oldIdentity).Scan(&found); err != nil || !found {
 			return err
 		}
 		tx, err := db.Begin()
@@ -123,7 +124,7 @@ func DeleteOldIdentity(oldIdentity, identity protocol.RepoID) error {
 				deletes = append(deletes, q)
 			}
 		}
-		deletes = append(deletes, "DELETE FROM core_repository_meta WHERE repo_url = ?", "DELETE FROM core_sync_tips WHERE key = 'workspace:' || ?")
+		deletes = append(deletes, "DELETE FROM core_repository_meta WHERE repo_url = ?")
 		if err := deleteRepoRows(tx, oldIdentity, deletes); err != nil {
 			return err
 		}

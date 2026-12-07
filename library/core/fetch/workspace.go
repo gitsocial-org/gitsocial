@@ -37,6 +37,7 @@ type workspaceSyncContext struct {
 	stable        []homeBranch
 	code          []homeBranch
 	since         map[string][]string
+	recordClone   bool
 }
 
 // resolveWorkspaceSyncContext gathers the per-sync state, or returns nil when the walked refs match the last full sync.
@@ -47,9 +48,17 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 	if err != nil {
 		return nil, err
 	}
-	tipKey := "workspace:" + repoURL
-	persisted, err := cache.GetSyncTip(string(tipKey))
+	tipKey := workspaceTipKey(repoURL)
+	persisted, err := cache.GetSyncTip(tipKey)
+	recordClone, firstFact := workspaceCloneFact(ws)
+	// The first fact of a clone opens the gate one time, so the rows that a fetch of its origin marked stale are compared again.
+	if firstFact {
+		persisted = ""
+	}
 	if err == nil && persisted == homeMarker+combinedTip {
+		if recordClone {
+			recordWorkspaceClone(ws)
+		}
 		return nil, nil
 	}
 
@@ -62,9 +71,10 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 		defaultBranch: "main",
 		procs:         procs,
 		combinedTip:   combinedTip,
-		tipKey:        string(tipKey),
+		tipKey:        tipKey,
 		stable:        stable,
 		code:          code,
+		recordClone:   recordClone,
 	}
 	if name := defaultOfStable(stable); name != "" {
 		ctx.defaultBranch = name
@@ -76,6 +86,55 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 		}
 	}
 	return ctx, nil
+}
+
+// workspaceTipKey returns the key of the gate of the workspace sync of an identity.
+func workspaceTipKey(repoURL protocol.RepoID) string {
+	return "workspace:" + string(repoURL)
+}
+
+// workspaceCloneKey returns the key of the fact that names the clone whose sync writes the rows of an identity.
+func workspaceCloneKey(repoURL protocol.RepoID) string {
+	return "workspace-dir:" + string(repoURL)
+}
+
+// workspaceCloneFact reports whether the clone fact of a workspace with a remote is not its common git directory, and whether the identity has no fact yet.
+func workspaceCloneFact(ws gitmsg.Workspace) (bool, bool) {
+	if ws.Address == "" {
+		return false, false
+	}
+	stored, err := cache.GetSyncTip(workspaceCloneKey(ws.RepoURL))
+	if err == nil && stored == ws.CommonDir {
+		return false, false
+	}
+	return true, stored == ""
+}
+
+// recordWorkspaceClone stores the common git directory of a workspace as the clone of its identity; only a pass that finishes calls it.
+func recordWorkspaceClone(ws gitmsg.Workspace) {
+	if err := cache.SetSyncTip(workspaceCloneKey(ws.RepoURL), ws.CommonDir); err != nil {
+		log.Debug("record the clone of the workspace", "repo", ws.RepoURL, "error", err)
+	}
+}
+
+// WorkspaceClone returns the common git directory of the clone of this cache whose sync writes the rows of an identity, else ""; a stored directory that is no longer that clone empties the fact.
+func WorkspaceClone(ws gitmsg.Workspace, identity protocol.RepoID) string {
+	if ws.Address != "" && identity == ws.RepoURL {
+		return ws.CommonDir
+	}
+	key := workspaceCloneKey(identity)
+	cloneDir, err := cache.GetSyncTip(key)
+	if err != nil || cloneDir == "" {
+		return ""
+	}
+	if clone := gitmsg.ReadWorkspace(cloneDir); clone.Repository && clone.RepoURL == identity && clone.CommonDir == cloneDir {
+		return cloneDir
+	}
+	log.Info("the clone of a repository is gone, it is fetched from its address", "repo", identity, "clone", cloneDir)
+	if err := cache.SetSyncTip(key, ""); err != nil {
+		log.Debug("empty the clone fact", "repo", identity, "error", err)
+	}
+	return ""
 }
 
 // IngestWorkspaceCommits reads the commits of hashes from the workspace and stores each under branch through the ingest of the workspace sync, for a writer that makes many commits at once.
@@ -309,4 +368,7 @@ func finalizeWorkspaceSync(ctx *workspaceSyncContext, branches []homeBranch, lis
 		log.Warn("mark stale commits", "error", err, "repo", ctx.repoURL)
 	}
 	_ = cache.SetSyncTip(ctx.tipKey, homeMarker+ctx.combinedTip)
+	if ctx.recordClone {
+		recordWorkspaceClone(ctx.ws)
+	}
 }
