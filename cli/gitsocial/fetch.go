@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/mattn/go-isatty"
@@ -67,7 +69,7 @@ For extension-specific options, use the extension's fetch command directly:
 						return err
 					}
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", protocol.WithoutUserInformation(repoURL), result.Data.Items)
+					printOneRepository(cmd.OutOrStdout(), address, result.Data)
 					printUnread(cmd.OutOrStdout(), client.Deliver(ws, cfg.CacheDir, "", true))
 				}
 				return nil
@@ -103,6 +105,7 @@ For extension-specific options, use the extension's fetch command directly:
 				for _, e := range stats.Errors {
 					fmt.Fprintf(cmd.OutOrStdout(), "  ✗ %s (%s)\n", e.Repository, e.Error)
 				}
+				printClones(cmd.OutOrStdout(), stats, forkStats)
 
 				if stats.Repositories > 0 || len(stats.Errors) == 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "\nFetched %d items from %d repositories\n", stats.Items, stats.Repositories)
@@ -205,6 +208,24 @@ func warnNoAnswer(cmd *cobra.Command, stats fetch.Stats) {
 	}
 	for _, e := range stats.Errors {
 		fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: %s did not answer: the list is from the last fetch\n", e.Repository)
+	}
+}
+
+// printOneRepository prints the line of a fetch of one repository: the = line of a repository that a clone of the cache holds, else the count of its posts.
+func printOneRepository(out io.Writer, address protocol.Address, stats fetch.Stats) {
+	if cloneDir := stats.Clones[protocol.IdentityOf(address)]; cloneDir != "" {
+		fmt.Fprintf(out, "= %s (read from the clone at %s as of its last sync)\n", protocol.WithoutUserInformation(string(address)), cloneDir)
+		return
+	}
+	fmt.Fprintf(out, "✓ %s (%d posts)\n", protocol.WithoutUserInformation(string(address)), stats.Items)
+}
+
+// printClones prints the = line of each member and each fork that a clone of the cache holds, by identity.
+func printClones(out io.Writer, members, forks fetch.Stats) {
+	for _, stats := range []fetch.Stats{members, forks} {
+		for _, id := range slices.Sorted(maps.Keys(stats.Clones)) {
+			fmt.Fprintf(out, "  = %s (read from the clone at %s as of its last sync)\n", id, stats.Clones[id])
+		}
 	}
 }
 

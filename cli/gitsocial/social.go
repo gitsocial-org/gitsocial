@@ -818,7 +818,7 @@ Examples:
 						return err
 					}
 				} else {
-					fmt.Fprintf(cmd.OutOrStdout(), "✓ %s (%d posts)\n", protocol.WithoutUserInformation(repoURL), result.Data.Items)
+					printOneRepository(cmd.OutOrStdout(), address, result.Data)
 				}
 				return nil
 			}
@@ -853,6 +853,7 @@ Examples:
 				for _, e := range stats.Errors {
 					fmt.Fprintf(cmd.OutOrStdout(), "  ✗ %s (%s)\n", e.Repository, e.Error)
 				}
+				printClones(cmd.OutOrStdout(), stats, forkStats)
 
 				if stats.Repositories > 0 || len(stats.Errors) == 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "\nFetched %d items from %d repositories\n", stats.Items, stats.Repositories)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -143,5 +144,61 @@ func TestFetch_unreachableFollowedRepository(t *testing.T) {
 	decodeCLIJSON(t, jsonOut, &got)
 	if code != 0 || len(got.Errors) != 1 || got.Errors[0].Repository != id || got.Errors[0].Error == "" {
 		t.Errorf("--json exit = %d, output = %s, want one error of %s", code, jsonOut, id)
+	}
+}
+
+// cloneWorkspace makes a workspace with a bare origin and one commit, and gives the workspace and the origin.
+func cloneWorkspace(t *testing.T) (string, string) {
+	t.Helper()
+	origin := t.TempDir()
+	runGit(t, origin, "init", "--bare", "-b", "main")
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"clone", origin, "."},
+		{"config", "user.email", "clone-test@example.com"},
+		{"config", "user.name", "Clone Test"},
+		{"commit", "--allow-empty", "-m", "init"},
+		{"push", "origin", "main"},
+	} {
+		runGit(t, dir, args...)
+	}
+	return dir, origin
+}
+
+// TestFetch_memberThatIsAWorkspaceLine: a list member and a fork that are a workspace of the cache each give the = line with the clone directory, fetch <url> of it gives the = line in place of the ✓ line, and --json holds the key Clones, also in Forks.
+func TestFetch_memberThatIsAWorkspaceLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	clone, cloneOrigin := cloneWorkspace(t)
+	cacheDir := t.TempDir()
+	mustRunCLI(t, clone, cacheDir, "fetch")
+	dir, _ := cloneWorkspace(t)
+	mustRunCLI(t, dir, cacheDir, "social", "list", "create", "follow")
+	mustRunCLI(t, dir, cacheDir, "social", "list", "add", "follow", cloneOrigin, "--branch", "main")
+	mustRunCLI(t, dir, cacheDir, "fork", "add", cloneOrigin)
+	id := string(protocol.NormalizeURL(cloneOrigin))
+	commonDir := gitmsg.ReadWorkspace(clone).CommonDir
+	line := "  = " + id + " (read from the clone at " + commonDir + " as of its last sync)\n"
+	for _, args := range [][]string{{"fetch"}, {"social", "fetch"}} {
+		out, errOut, code := runInProcess(t, dir, cacheDir, args...)
+		if code != 0 || strings.Count(out, line) != 2 {
+			t.Errorf("%v exit = %d\nstdout: %s\nstderr: %s\nwant two lines %q", args, code, out, errOut, line)
+		}
+	}
+	for _, args := range [][]string{{"fetch", cloneOrigin}, {"social", "fetch", cloneOrigin}} {
+		out, errOut, code := runInProcess(t, dir, cacheDir, args...)
+		if want := "= " + cloneOrigin + " (read from the clone at " + commonDir + " as of its last sync)\n"; code != 0 || !strings.HasPrefix(out, want) || strings.Contains(out, "✓") {
+			t.Errorf("%v exit = %d\nstdout: %s\nstderr: %s\nwant the line %q", args, code, out, errOut, want)
+		}
+	}
+	jsonOut, _, code := runInProcess(t, dir, cacheDir, "--json", "fetch")
+	var got struct {
+		Clones map[string]string
+		Forks  struct{ Clones map[string]string }
+	}
+	decodeCLIJSON(t, jsonOut, &got)
+	if code != 0 || got.Clones[id] != commonDir || got.Forks.Clones[id] != commonDir {
+		t.Errorf("--json exit = %d, output = %s, want the clone of %s in Clones and Forks.Clones", code, jsonOut, id)
 	}
 }
