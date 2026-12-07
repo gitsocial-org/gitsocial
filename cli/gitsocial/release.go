@@ -50,6 +50,7 @@ func newReleaseStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show release extension status",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			branch := release.ReleaseBranch
@@ -80,6 +81,7 @@ func newReleaseInitCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsRepository),
 		Short:       "Initialize GitRelease in this repository",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
@@ -207,6 +209,7 @@ func newReleaseListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List releases",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace

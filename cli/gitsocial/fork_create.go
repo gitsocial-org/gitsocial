@@ -57,13 +57,11 @@ everything, as does --no-filter.
 Afterwards origin is your fork and upstream is the source. Nothing is
 pushed: commit your work, then run gitsocial push.`,
 		Args: cobra.RangeArgs(1, 2),
-		// A composite command (forge API, clone, git config): a mid-run
-		// failure is not a usage error, so keep the output to the one message
-		// main prints.
+		// A failure mid-run is no usage error: failError prints its one line.
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runForkCreate(cmd, args, &f)
+			return failError(cmd, runForkCreate(cmd, args, &f))
 		},
 	}
 	cmd.Flags().StringVar(&f.to, "to", "", "Destination forge URL or s3:// URL for the fork")

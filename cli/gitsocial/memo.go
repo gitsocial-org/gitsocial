@@ -49,6 +49,7 @@ func newMemoStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show memo extension status",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -130,6 +131,7 @@ func newMemoProjectCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsRepository),
 		Short:       "Initialize the project memo branch",
+		Args:        cobra.NoArgs,
 		Long:        `Initialize the project memo branch. Running it again changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
@@ -154,6 +156,7 @@ func newMemoPersonalCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsNothing),
 		Short:       "Initialize the personal bare repository",
+		Args:        cobra.NoArgs,
 		Long: `Initialize the personal bare repo for personal-tier memos. Running it
 again changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -213,6 +216,7 @@ the UTC day. The resolved id is printed.`,
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List active sessions with ages",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := sessionWorkspace(cfg)
@@ -346,6 +350,7 @@ address with no #: an address with a # is refused.`,
 		Use:         "list",
 		Annotations: needs(needsRepository),
 		Short:       "List inherited memo source repos",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			urls := memo.ListInherits(cfg.Workspace)
@@ -571,6 +576,7 @@ func newMemoListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List memos across tiers",
+		Args:        cobra.NoArgs,
 		Long: `List memos across tiers. Session, personal, project and inherited memos
 show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,

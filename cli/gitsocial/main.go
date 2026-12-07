@@ -109,7 +109,7 @@ func main() {
 	os.Exit(exitCode(err))
 }
 
-// printUnprintedError prints an error that no command printed, such as one of cobra or one that RunE returns, each URL in it with no user information.
+// printUnprintedError prints an error of cobra itself, such as an unknown flag, with the usage, each URL in it with no user information; a command prints its own errors.
 func printUnprintedError(w io.Writer, cmd *cobra.Command, err error) {
 	var coded exitError
 	if err != nil && !errors.As(err, &coded) {
@@ -163,6 +163,7 @@ func newTUICmd() *cobra.Command {
 		Use:         "tui",
 		Annotations: needs(needsRepository),
 		Short:       "Launch interactive TUI for browsing posts",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			if err := tui.Run(cfg.WorkDir, cfg.CacheDir); err != nil {

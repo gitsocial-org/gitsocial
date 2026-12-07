@@ -87,7 +87,7 @@ Examples:
   gitsocial import social --state open --limit 100 --dry-run`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImport(cmd, args, "all", allExtensions, &f)
+			return failError(cmd, runImport(cmd, args, "all", allExtensions, &f))
 		},
 	}
 	addImportFlags(cmd, &f, true, 0)
@@ -118,7 +118,7 @@ func newImportSubCmd(name, short string, extensions []string, defaultLimit int) 
 		Short:       short,
 		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runImport(cmd, args, name, extensions, &f)
+			return failError(cmd, runImport(cmd, args, name, extensions, &f))
 		},
 	}
 	addImportFlags(cmd, &f, hasSocial, defaultLimit)

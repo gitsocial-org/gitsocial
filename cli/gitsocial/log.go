@@ -26,6 +26,7 @@ func newLogCmd() *cobra.Command {
 		Use:         "log",
 		Annotations: needs(needsRepository),
 		Short:       "Show activity log",
+		Args:        cobra.NoArgs,
 		Long: `Show the activity log of this repository, or of the timeline with
 --scope timeline.
 

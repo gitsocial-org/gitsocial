@@ -49,6 +49,7 @@ func newReviewStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show review extension status",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -85,6 +86,7 @@ func newReviewInitCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsRepository),
 		Short:       "Initialize GitReview in this repository",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
@@ -260,6 +262,7 @@ func newReviewPRListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List pull requests",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			states := text.SplitCSV(state)
 			for _, s := range states {

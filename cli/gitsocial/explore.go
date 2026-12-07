@@ -16,6 +16,7 @@ func newExploreCmd() *cobra.Command {
 		Use:         "explore",
 		Annotations: needs(needsItems),
 		Short:       "Browse and discover repositories",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			result := social.GetRepositories(cfg.Workspace, limit)

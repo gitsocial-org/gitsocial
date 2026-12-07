@@ -144,3 +144,17 @@ func TestCommandTreeJSONOutput(t *testing.T) {
 		})
 	}
 }
+
+// TestCommandTree_eachRunnableCommandHasArgs: each runnable command names the count of its arguments, so a stray word is exit 2 with the usage and not ignored.
+func TestCommandTree_eachRunnableCommandHasArgs(t *testing.T) {
+	var missing []string
+	for path, cmd := range walkCommands(buildRootCmd()) {
+		if cmd.Runnable() && cmd.Args == nil {
+			missing = append(missing, path)
+		}
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Errorf("%d runnable commands have no Args: %s", len(missing), strings.Join(missing, ", "))
+	}
+}

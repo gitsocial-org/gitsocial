@@ -46,6 +46,7 @@ func newStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show GitSocial status for this repository",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace

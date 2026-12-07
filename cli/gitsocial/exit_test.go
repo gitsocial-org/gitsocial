@@ -2,7 +2,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,7 +22,7 @@ func TestCLI_inProcessFailure_exitCodes(t *testing.T) {
 		wantLine string
 	}{
 		{"not a repository", []string{"pm", "init"}, ExitNotRepo, "error: not a git repository"},
-		{"unknown flag", []string{"status", "--no-such-flag"}, ExitError, "unknown flag: --no-such-flag"},
+		{"unknown flag", []string{"status", "--no-such-flag"}, ExitInvalidArgs, "unknown flag: --no-such-flag"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -86,4 +90,96 @@ func TestCLI_headerLineInTheBody(t *testing.T) {
 	if stdout, _, _ := runInProcess(t, dir, cacheDir, "pm", "issue", "list", "--state", "all"); strings.Contains(stdout, "Header") {
 		t.Errorf("pm issue list = %q, want no issue", stdout)
 	}
+}
+
+// TestCLI_runErrorHasNoUsage: an error of clone, fork create, import, import avatars, mirror and the remote helper is exit 1 with one error line and no usage, and the JSON error with --json.
+func TestCLI_runErrorHasNoUsage(t *testing.T) {
+	empty, noOrigin, cacheDir := t.TempDir(), t.TempDir(), t.TempDir()
+	runGit(t, noOrigin, "init", "-q", "-b", "main")
+	runGit(t, noOrigin, "-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "--allow-empty", "-m", "init")
+	for _, row := range []struct {
+		dir  string
+		args []string
+		line string
+	}{
+		{empty, []string{"clone", filepath.Join(empty, "none"), filepath.Join(empty, "c")}, "does not exist"},
+		{empty, []string{"fork", "create", "not-a-url"}, "cannot fork not-a-url automatically"},
+		{empty, []string{"mirror", "--dir", filepath.Join(empty, "x")}, "--dir applies only with a forge URL"},
+		{empty, []string{"__git-remote-s3", "origin", "notanurl"}, "GIT_DIR not set"},
+		{noOrigin, []string{"import"}, "no URL given and no origin remote"},
+		{noOrigin, []string{"import", "pm"}, "no URL given and no origin remote"},
+		{noOrigin, []string{"import", "avatars"}, "no URL given and no origin remote"},
+	} {
+		stdout, stderr, code := runInProcess(t, row.dir, cacheDir, row.args...)
+		if code != ExitError || stdout != "" || !strings.HasPrefix(stderr, "error: ") || strings.Count(stderr, "\n") != 1 || !strings.Contains(stderr, row.line) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want exit %d and one error line with %q", row.args, code, stdout, stderr, ExitError, row.line)
+		}
+		if row.args[0] == "__git-remote-s3" {
+			continue
+		}
+		stdout, stderr, code = runInProcess(t, row.dir, cacheDir, append([]string{"--json"}, row.args...)...)
+		var got map[string]string
+		if err := json.Unmarshal([]byte(stdout), &got); code != ExitError || err != nil || !strings.Contains(got["error"], row.line) || stderr != "" {
+			t.Errorf("--json %v: exit %d, stdout %q, stderr %q, want exit %d and the JSON error", row.args, code, stdout, stderr, ExitError)
+		}
+	}
+}
+
+// TestCLI_errorOfCobra: an unknown flag, a wrong count of arguments, an unknown command and a word after a command that takes none are exit 2 with the error and the usage; --help is exit 0.
+func TestCLI_errorOfCobra(t *testing.T) {
+	dir := initCLITestRepo(t)
+	for _, row := range []struct {
+		args []string
+		code int
+		line string
+	}{
+		{[]string{"status", "--no-such-flag"}, ExitInvalidArgs, "unknown flag: --no-such-flag"},
+		{[]string{"pm", "issue", "show"}, ExitInvalidArgs, "accepts 1 arg(s), received 0"},
+		{[]string{"pm", "issue", "list", "--limit", "abc"}, ExitInvalidArgs, `invalid argument "abc"`},
+		{[]string{"bogus-command"}, ExitInvalidArgs, `unknown command "bogus-command"`},
+		{[]string{"status", "x"}, ExitInvalidArgs, `unknown command "x" for "gitsocial status"`},
+		{[]string{"pm", "issue", "list", "x"}, ExitInvalidArgs, `unknown command "x" for "gitsocial pm issue list"`},
+		{[]string{"status", "--help"}, ExitSuccess, "Usage:"},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, t.TempDir(), row.args...)
+		if code != row.code || !strings.Contains(stdout+stderr, row.line) || !strings.Contains(stdout+stderr, "Usage:") {
+			t.Errorf("%v: exit %d, want %d with %q and the usage\n%s%s", row.args, code, row.code, row.line, stdout, stderr)
+		}
+	}
+}
+
+// TestCLI_rootHookError: an error of the root hook (no home for the cache, a cache that does not open) is exit 1 with one error line and no usage, and the JSON error on stdout with --json.
+func TestCLI_rootHookError(t *testing.T) {
+	cacheFile := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(cacheFile, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runInProcess(t, t.TempDir(), cacheFile, "status")
+	if code != ExitError || stdout != "" || !strings.HasPrefix(stderr, "error: ") || strings.Count(stderr, "\n") != 1 {
+		t.Errorf("status with a cache that does not open: exit %d, stdout %q, stderr %q, want exit %d and one error line", code, stdout, stderr, ExitError)
+	}
+	stdout, stderr, code = runInProcess(t, t.TempDir(), cacheFile, "--json", "status")
+	if !jsonError(stdout) || stderr != "" || code != ExitError {
+		t.Errorf("--json status with a cache that does not open: exit %d, stdout %q, stderr %q, want exit %d and the JSON error", code, stdout, stderr, ExitError)
+	}
+	var env []string
+	for _, entry := range os.Environ() {
+		if !strings.HasPrefix(entry, "HOME=") && !strings.HasPrefix(entry, cacheDirEnv+"=") {
+			env = append(env, entry)
+		}
+	}
+	noHome := exec.Command(cliBinary(t), "-C", t.TempDir(), "--json", "status")
+	var out, errOut bytes.Buffer
+	noHome.Env, noHome.Stdout, noHome.Stderr = env, &out, &errOut
+	err := noHome.Run()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != ExitError || !jsonError(out.String()) || errOut.Len() != 0 {
+		t.Errorf("--json status with no home: %v, stdout %q, stderr %q, want exit %d and the JSON error", err, out.String(), errOut.String(), ExitError)
+	}
+}
+
+// jsonError reports whether the text is one JSON object with a non-empty error.
+func jsonError(text string) bool {
+	var got map[string]string
+	return json.Unmarshal([]byte(text), &got) == nil && got["error"] != "" && len(got) == 1
 }

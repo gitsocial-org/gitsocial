@@ -39,7 +39,7 @@ func (e exitError) Error() string { return fmt.Sprintf("exit code %d", e.code) }
 // exit returns the error a command returns to exit with the given code.
 func exit(code int) error { return exitError{code: code} }
 
-// exitCode reports the process exit code for a command error.
+// exitCode reports the process exit code for a command error; an error of cobra itself, such as an unknown flag, is exit 2.
 func exitCode(err error) int {
 	if err == nil {
 		return ExitSuccess
@@ -48,7 +48,17 @@ func exitCode(err error) int {
 	if errors.As(err, &coded) {
 		return coded.code
 	}
-	return ExitError
+	return ExitInvalidArgs
+}
+
+// failError prints an error that a command returns by PrintError and returns exit 1; an exit error passes as it is.
+func failError(cmd *cobra.Command, err error) error {
+	var coded exitError
+	if err == nil || errors.As(err, &coded) {
+		return err
+	}
+	PrintError(cmd, err.Error())
+	return exit(ExitError)
 }
 
 type Config struct {

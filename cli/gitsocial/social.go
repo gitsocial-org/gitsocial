@@ -50,6 +50,7 @@ func newSocialStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show social extension status",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -109,6 +110,7 @@ func newSocialInitCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsRepository),
 		Short:       "Initialize GitSocial in this repository",
+		Args:        cobra.NoArgs,
 		Long: `Initialize GitSocial in this repository.
 
 An init of an initialized repository keeps the config; --branch then
@@ -162,6 +164,7 @@ func newSocialTimelineCmd() *cobra.Command {
 		Use:         "timeline",
 		Annotations: needs(needsItems),
 		Short:       "View posts from your timeline",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if branch != "" && repoURL == "" {
 				PrintError(cmd, "--branch needs --repo")
@@ -879,6 +882,7 @@ func newSocialFollowersCmd() *cobra.Command {
 		Use:         "followers",
 		Annotations: needs(needsRepository),
 		Short:       "List repositories that follow you",
+		Args:        cobra.NoArgs,
 		Long: `List repositories that follow your workspace.
 
 A repository "follows" you if they have your repository URL in one of their lists.

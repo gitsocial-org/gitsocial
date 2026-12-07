@@ -163,7 +163,7 @@ Internal helpers                      return error
 - A batch operation that continues on failure logs the failure instead of returning it.
 - An intentionally ignored error carries a comment.
 - One `*cobra.Command` per file under `cli/gitsocial/`, registered in `init()`.
-- A CLI command returns its exit code as an error through `RunE`, and `main` exits once.
+- A CLI command returns its exit code as an error through `RunE`, and `main` exits once. A `RunE` that returns another error wraps it with `failError`, because `main` gives each other error the usage and exit code 2 of an error of cobra. Each runnable command sets `Args`, `cobra.NoArgs` when it takes none.
 - A runnable CLI command declares what it needs with `Annotations: needs(...)`: nothing, a repository, or the items of the workspace; the root hook checks it, and for the items it syncs the workspace.
 - A CLI flag with a set of values checks its value with `enumFlag`, and a date flag reads its value with `dateFlag`, before the command does its work.
 - A TUI view implements the `View` interface (`Update`, `Render`), with examples in `library/tui/tuicore/`.

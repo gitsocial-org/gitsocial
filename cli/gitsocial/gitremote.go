@@ -50,7 +50,7 @@ a command to run by hand.`,
 				}
 				site.PostPushMaintenance(out, func() ([]site.ForkPull, error) { return openForkPulls(workdir, cfg.CacheDir) })
 			}
-			return objstore.RunHelper(name, url, objstore.HelperEnvFromOS(), cmd.InOrStdin(), cmd.OutOrStdout(), hook)
+			return failError(cmd, objstore.RunHelper(name, url, objstore.HelperEnvFromOS(), cmd.InOrStdin(), cmd.OutOrStdout(), hook))
 		},
 	}
 }

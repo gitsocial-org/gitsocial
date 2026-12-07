@@ -85,6 +85,7 @@ func newPMStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsItems),
 		Short:       "Show PM extension status",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -126,6 +127,7 @@ func newPMInitCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsRepository),
 		Short:       "Initialize GitPM in this repository",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
@@ -218,6 +220,7 @@ func newPMIssueListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List issues",
+		Args:        cobra.NoArgs,
 		Long: `List issues with optional filtering and sorting.
 
 Filter syntax:
@@ -770,6 +773,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List milestones",
+		Args:        cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			var err error
 			state, err = enumFlag(cmd, "state", state, append(pmStates(), "all")...)
@@ -1143,6 +1147,7 @@ func newPMSprintListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List sprints",
+		Args:        cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			var err error
 			state, err = enumFlag(cmd, "state", state, append(sprintStates(), "all")...)
@@ -1725,6 +1730,7 @@ func newPMBoardCmd() *cobra.Command {
 		Use:         "board",
 		Annotations: needs(needsItems),
 		Short:       "Show kanban board view of issues",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace

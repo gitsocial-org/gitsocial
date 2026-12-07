@@ -31,22 +31,24 @@ func newRootCmd() *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			// The config is in the context first, so an error of the hook has the JSON form with --json.
+			cmd.SetContext(WithConfig(context.Background(), cfg))
 			if cfg.WorkDir == "" {
 				wd, err := os.Getwd()
 				if err != nil {
-					return err
+					return failError(cmd, err)
 				}
 				cfg.WorkDir = wd
 			}
 
 			cacheDir, err := resolveCacheDir(cfg.CacheDir)
 			if err != nil {
-				return err
+				return failError(cmd, err)
 			}
 			cfg.CacheDir = cacheDir
 			// The git that a push runs execs the remote helper with this environment, so the hook reads the same cache.
 			if err := os.Setenv(cacheDirEnv, cfg.CacheDir); err != nil {
-				return err
+				return failError(cmd, err)
 			}
 
 			initLogging(cmd.ErrOrStderr(), cfg.JSONOutput)
@@ -58,14 +60,12 @@ func newRootCmd() *cobra.Command {
 				ensureWorkspaceS3Alias(cfg.Workspace)
 			}
 
-			cmd.SetContext(WithConfig(context.Background(), cfg))
-
 			// The remote helper opens the cache only for the fork pull request area of a site step.
 			if cmd.Name() == "__git-remote-s3" {
 				return nil
 			}
 			if err := cache.Open(cfg.CacheDir); err != nil {
-				return err
+				return failError(cmd, err)
 			}
 			moveOldWorkspaceIdentity(cmd, cfg)
 			return requireNeed(cmd)

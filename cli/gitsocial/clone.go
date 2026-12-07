@@ -39,36 +39,41 @@ and the clone's local config records the s3 helper alias, so plain git
 works in the clone too.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg := GetConfig(cmd)
-			remoteURL := args[0]
-			if identity, isS3, err := protocol.ResolveS3URL(remoteURL); err != nil {
-				return err
-			} else if isS3 {
-				remoteURL = identity
-			}
-			dir := ""
-			if len(args) == 2 {
-				dir = args[1]
-			} else {
-				derived, err := cloneDir(remoteURL)
-				if err != nil {
-					return err
-				}
-				dir = derived
-			}
-			ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
-			defer cancel()
-			repoDir, err := cloneRepo(ctx, cfg.WorkDir, remoteURL, dir)
-			if err != nil {
-				return err
-			}
-			if strings.HasPrefix(remoteURL, "s3://") {
-				ensureUpstreamRemote(repoDir, remoteURL)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Cloned into '%s'\n", dir)
-			return nil
+			return failError(cmd, runClone(cmd, args))
 		},
 	}
+}
+
+// runClone clones the repository of the first argument into the second, or into the directory that its URL names.
+func runClone(cmd *cobra.Command, args []string) error {
+	cfg := GetConfig(cmd)
+	remoteURL := args[0]
+	if identity, isS3, err := protocol.ResolveS3URL(remoteURL); err != nil {
+		return err
+	} else if isS3 {
+		remoteURL = identity
+	}
+	dir := ""
+	if len(args) == 2 {
+		dir = args[1]
+	} else {
+		derived, err := cloneDir(remoteURL)
+		if err != nil {
+			return err
+		}
+		dir = derived
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
+	defer cancel()
+	repoDir, err := cloneRepo(ctx, cfg.WorkDir, remoteURL, dir)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(remoteURL, "s3://") {
+		ensureUpstreamRemote(repoDir, remoteURL)
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "Cloned into '%s'\n", dir)
+	return nil
 }
 
 // cloneRepo clones remoteURL into dir (resolved against workdir) with any

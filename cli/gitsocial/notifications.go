@@ -25,6 +25,7 @@ func newNotificationsCmd() *cobra.Command {
 		Use:         "notifications",
 		Annotations: needs(needsItems),
 		Short:       "View and manage notifications",
+		Args:        cobra.NoArgs,
 		Long: `View notifications about activity on your work: comments, reposts, and
 quotes on your posts, mentions, edits to your items, follows, and PR, issue,
 and release activity from other users.
@@ -91,6 +92,7 @@ func newNotificationsCountCmd() *cobra.Command {
 		Use:         "count",
 		Annotations: needs(needsItems),
 		Short:       "Show unread notification count",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			count, err := notifications.GetUnreadCount(cfg.Workspace)
@@ -165,6 +167,7 @@ func newNotificationsReadAllCmd() *cobra.Command {
 		Use:         "read-all",
 		Annotations: needs(needsItems),
 		Short:       "Mark all notifications as read",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			if err := notifications.MarkAllAsRead(cfg.Workspace); err != nil {
@@ -220,6 +223,7 @@ func newNotificationsUnreadAllCmd() *cobra.Command {
 		Use:         "unread-all",
 		Annotations: needs(needsItems),
 		Short:       "Mark all notifications as unread",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			if err := notifications.MarkAllAsUnread(cfg.Workspace); err != nil {

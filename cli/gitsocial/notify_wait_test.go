@@ -25,11 +25,11 @@ func TestNotifyWait_args(t *testing.T) {
 		args []string
 		want int
 	}{
-		{[]string{"GitSocial", "body"}, ExitError},
+		{[]string{"GitSocial", "body"}, ExitInvalidArgs},
 		{[]string{"GitSocial", "body", "https://site.example/"}, ExitSuccess},
-		{[]string{"GitSocial", "body", "", "/tmp/click/1-2.sock"}, ExitError},
+		{[]string{"GitSocial", "body", "", "/tmp/click/1-2.sock"}, ExitInvalidArgs},
 		{[]string{"GitSocial", "body", "", "/tmp/click/1-2.sock", "#commit:0123456789ab"}, ExitSuccess},
-		{[]string{"GitSocial", "body", "", "/tmp/click/1-2.sock", "#commit:0123456789ab", "extra"}, ExitError},
+		{[]string{"GitSocial", "body", "", "/tmp/click/1-2.sock", "#commit:0123456789ab", "extra"}, ExitInvalidArgs},
 	} {
 		_, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"notify-wait", "--"}, c.args...)...)
 		if code != c.want {

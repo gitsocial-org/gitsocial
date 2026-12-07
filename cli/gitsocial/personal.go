@@ -37,6 +37,7 @@ func newPersonalInitCmd() *cobra.Command {
 		Use:         "init",
 		Annotations: needs(needsNothing),
 		Short:       "Create the personal bare repository",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := settings.EnsurePersonalRepo()
 			if err != nil {
@@ -74,6 +75,7 @@ func newPersonalSyncCmd() *cobra.Command {
 		Use:         "sync",
 		Annotations: needs(needsNothing),
 		Short:       "Sync the personal repo with its remote",
+		Args:        cobra.NoArgs,
 		Long: `Sync the personal bare repo with its remote.
 
 Each refs/heads/gitmsg/* branch is fetched and pushed through the
@@ -156,6 +158,7 @@ func newPersonalStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: needs(needsNothing),
 		Short:       "Show the personal repository state",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := settings.PersonalRepoPath()
 			if err != nil {

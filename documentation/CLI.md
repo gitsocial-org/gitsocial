@@ -379,6 +379,8 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 
 A command that needs a repository or the items is exit code 5 in another directory, also when a required flag is missing or the value of a flag is not valid. A command that needs nothing, such as a list or a memo command, checks the values of its flags first, so a value that is not valid is exit code 2 also outside a repository.
 
+An unknown flag, a wrong count of arguments and an unknown command print `Error: <text>` and the usage of the command, with exit code 2. Each other error is one line, `error: <text>` on stderr, or `{"error": "<text>"}` on stdout with `--json`, and no usage. An error of cobra has no JSON form: with `--json` it prints the text and the usage on stderr and nothing on stdout. A command that takes no argument refuses a word after it with exit code 2.
+
 A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
 
 A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuses another value with exit code 2 and `invalid --<flag> "<value>": use <set>`, before the command reads or writes an item. Each state filter takes `all`, and a flag that takes `canceled` also takes `cancelled` and writes or finds `canceled`. An empty value, such as `--state ""`, is the flag not given; only the `--state` of an edit refuses it, because an edit cannot clear a state. A date flag takes `YYYY-MM-DD` and refuses another value with exit code 2 and `invalid --<flag> "<value>": use YYYY-MM-DD`.
@@ -393,6 +395,13 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | An empty value of a flag is the flag not given, and an empty `--state` of an edit is exit code 2 | `TestCLI_enumFlagEmptyValue`, `TestCLI_enumFlagValues` |
 | `cancelled` is `canceled` in each flag that takes `canceled`: an edit writes `canceled`, and a filter finds what `canceled` finds | `TestCLI_cancelledSpelling` |
 | A date flag takes `YYYY-MM-DD`, and another value is exit code 2 with one error line and writes nothing | `TestCLI_dateFlagValues` |
+| An error of `clone`, `fork create`, `import`, `import avatars`, `mirror` and the remote helper is exit code 1 with one error line and no usage, or the JSON error with `--json` | `TestCLI_runErrorHasNoUsage` |
+| An unknown flag, a wrong count of arguments and an unknown command are exit code 2 with the usage, and `--help` is exit code 0 | `TestCLI_errorOfCobra`, `TestCLI_inProcessFailure_exitCodes` |
+| Each runnable command names the count of its arguments, so a word after a command that takes none is exit code 2 | `TestCommandTree_eachRunnableCommandHasArgs`, `TestCLI_errorOfCobra` |
+| Each return of a `RunE` or a `PreRunE` is nil or an exit error, through the functions that it calls | `TestLibrary_runEReturnsAnExitError` |
+| An error of the root hook, such as a cache directory that does not open, is exit code 1 with one error line, or the JSON error with `--json` | `TestCLI_rootHookError` |
+
+Known limit: an unknown word after a command group, such as `gitsocial pm bogus`, prints the help of the group with exit code 0.
 
 Known limit: an inline filter has no check of its value, so `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
 

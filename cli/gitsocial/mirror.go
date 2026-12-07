@@ -86,13 +86,11 @@ Examples:
   gitsocial mirror --url https://project.example.org/
   gitsocial mirror -n 50 --dry-run`,
 		Args: cobra.MaximumNArgs(2),
-		// A long-running composite command: a mid-run failure (gh auth, S3
-		// credentials, push) is not a usage error, so keep the output to the
-		// one message main prints instead of usage + a duplicated error.
+		// A failure mid-run is no usage error: failError prints its one line.
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runMirror(cmd, args, &f)
+			return failError(cmd, runMirror(cmd, args, &f))
 		},
 	}
 	cmd.Flags().StringVar(&f.dir, "dir", "", "Workspace directory for the cold start")
