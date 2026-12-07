@@ -77,9 +77,9 @@ func newTimelineView(workdir string, showEmail bool) *timelineView {
 
 // resolveItem fetches a post by ID via API.
 func (v *timelineView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(v.ws, "post:"+itemID, nil)
-	if result.Success && len(result.Data) > 0 {
-		post := result.Data[0]
+	result := social.GetPost(v.ws, itemID)
+	if result.Success {
+		post := result.Data
 		post.Display.UserEmail = v.ws.Email
 		post.Display.ShowEmail = v.showEmail
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
@@ -96,7 +96,7 @@ func (v *timelineView) SetSize(width, height int) {
 func (v *timelineView) Activate(_ *tuicore.State) tea.Cmd {
 	if len(v.cardlist.Items()) == 0 {
 		v.ws = gitmsg.ReadWorkspace(v.workdir)
-		result := social.GetPosts(v.ws, "timeline", &social.GetPostsOptions{
+		result := social.GetTimelinePosts(v.ws, &social.GetPostsOptions{
 			Limit: 10, SkipUnpushed: true,
 		})
 		if result.Success && len(result.Data) > 0 {
@@ -121,7 +121,7 @@ func (v *timelineView) loadPosts() tea.Cmd {
 	limit := v.pag.Limit()
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{
+		result := social.GetTimelinePosts(ws, &social.GetPostsOptions{
 			Limit: limit + 1,
 		})
 		if !result.Success {
@@ -145,7 +145,7 @@ func (v *timelineView) loadMorePosts() tea.Cmd {
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		result := social.GetTimelinePosts(ws, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text()), Append: true}
 		}

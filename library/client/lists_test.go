@@ -78,12 +78,11 @@ func seedListRelease(t *testing.T, key protocol.CommitKey) {
 	}
 }
 
-// postRepos returns the sorted repositories of the posts of a scope, one time each.
-func postRepos(t *testing.T, ws gitmsg.Workspace, scope string) []string {
+// postRepos returns the sorted repositories of the posts of a reader, one time each.
+func postRepos(t *testing.T, res social.Result[[]social.Post]) []string {
 	t.Helper()
-	res := social.GetPosts(ws, scope, nil)
 	if !res.Success {
-		t.Fatalf("GetPosts(%s): %s", scope, res.Error.Message)
+		t.Fatalf("read posts: %s", res.Error.Message)
 	}
 	out := make([]string, 0, len(res.Data))
 	for _, p := range res.Data {
@@ -182,11 +181,11 @@ func TestLists_twoWorkspacesOneID(t *testing.T) {
 				if got := cachedLists(t, o.ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(wantLists) {
 					t.Errorf("%s: cached lists = %v, want %v", name, got, wantLists)
 				}
-				if got := postRepos(t, o.ws, "list:team"); !slices.Equal(got, []string{o.team}) {
+				if got := postRepos(t, social.GetListPosts(o.ws, "team", nil)); !slices.Equal(got, []string{o.team}) {
 					t.Errorf("%s: list posts = %v, want %v", name, got, []string{o.team})
 				}
 				both := sortedSet([]string{o.team, o.inherit})
-				if got := postRepos(t, o.ws, "timeline"); !slices.Equal(got, both) {
+				if got := postRepos(t, social.GetTimelinePosts(o.ws, nil)); !slices.Equal(got, both) {
 					t.Errorf("%s: timeline = %v, want %v", name, got, both)
 				}
 				if got := social.CountListPosts(o.ws, "team"); got != 2 {
@@ -290,9 +289,9 @@ func TestListReaders_workspaceOfTheList(t *testing.T) {
 			}
 			return out
 		}, []string{repoA}},
-		{"list posts", func() []string { return postRepos(t, wsA, "list:team") }, []string{repoA}},
+		{"list posts", func() []string { return postRepos(t, social.GetListPosts(wsA, "team", nil)) }, []string{repoA}},
 		{"list count", func() []string { return []string{fmt.Sprint(social.CountListPosts(wsA, "team"))} }, []string{"2"}},
-		{"timeline", func() []string { return postRepos(t, wsA, "timeline") }, []string{repoA}},
+		{"timeline", func() []string { return postRepos(t, social.GetTimelinePosts(wsA, nil)) }, []string{repoA}},
 		{"thread notifications", func() []string { return notificationKeys(t, wsA, "comment") }, []string{"a00000000002"}},
 		{"follow notification branch", func() []string {
 			all, _ := notifications.GetAll(wsA, notifications.Filter{})
@@ -363,7 +362,7 @@ func TestLists_linkedWorktreeSharesTheLists(t *testing.T) {
 	if wsLinked.Root == wsMain.Root {
 		t.Fatalf("the linked worktree has the root %q of the main tree, want its own", wsLinked.Root)
 	}
-	if got := postRepos(t, wsLinked, "list:team"); !slices.Equal(got, []string{member}) {
+	if got := postRepos(t, social.GetListPosts(wsLinked, "team", nil)); !slices.Equal(got, []string{member}) {
 		t.Errorf("list posts in the linked worktree = %v, want %v", got, []string{member})
 	}
 	res, err := search.Search(wsLinked, search.Params{Query: "list:team"})
@@ -377,7 +376,7 @@ func TestLists_linkedWorktreeSharesTheLists(t *testing.T) {
 	if got := sortedSet(found); !slices.Equal(got, []string{member}) {
 		t.Errorf("search list:team in the linked worktree = %v, want %v", got, []string{member})
 	}
-	if got := postRepos(t, wsLinked, "timeline"); !slices.Equal(got, []string{member}) {
+	if got := postRepos(t, social.GetTimelinePosts(wsLinked, nil)); !slices.Equal(got, []string{member}) {
 		t.Errorf("timeline in the linked worktree = %v, want %v", got, []string{member})
 	}
 	if got := notificationKeys(t, wsLinked, "new-release"); !slices.Equal(got, []string{rel.Hash}) {
@@ -421,7 +420,7 @@ func TestLists_bareRepositoryEachSpelling(t *testing.T) {
 	social.SyncWorkspaceBatch(first, nil, first.RepoURL, "main")
 	for name, read := range spellings {
 		ws := read()
-		if got := postRepos(t, ws, "list:team"); !slices.Equal(got, []string{member}) {
+		if got := postRepos(t, social.GetListPosts(ws, "team", nil)); !slices.Equal(got, []string{member}) {
 			t.Errorf("%s: list posts before a sync of this spelling = %v, want %v", name, got, []string{member})
 		}
 		social.SyncWorkspaceBatch(ws, nil, ws.RepoURL, "main")
@@ -464,10 +463,10 @@ func TestLists_deletedListLeavesTheCache(t *testing.T) {
 	if got := cachedLists(t, ws.CommonDir); fmt.Sprint(got) != fmt.Sprint(map[string][]string{"keep": {}}) {
 		t.Errorf("cached lists after the sync = %v, want the list keep with no member", got)
 	}
-	if got := postRepos(t, ws, "list:team"); len(got) != 0 {
+	if got := postRepos(t, social.GetListPosts(ws, "team", nil)); len(got) != 0 {
 		t.Errorf("posts of the deleted list = %v, want none", got)
 	}
-	if got := postRepos(t, ws, "timeline"); len(got) != 0 {
+	if got := postRepos(t, social.GetTimelinePosts(ws, nil)); len(got) != 0 {
 		t.Errorf("timeline after the delete = %v, want none", got)
 	}
 	if got := notificationKeys(t, ws, "new-release"); slices.Contains(got, rel.Hash) {

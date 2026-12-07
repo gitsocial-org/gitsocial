@@ -64,9 +64,9 @@ func newListPostsView(workdir string) *listPostsView {
 
 // resolveItem fetches a post by ID via API.
 func (v *listPostsView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(v.ws, "post:"+itemID, nil)
-	if result.Success && len(result.Data) > 0 {
-		post := result.Data[0]
+	result := social.GetPost(v.ws, itemID)
+	if result.Success {
+		post := result.Data
 		post.Display.UserEmail = v.ws.Email
 		post.Display.ShowEmail = v.showEmail
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
@@ -114,7 +114,7 @@ func (v *listPostsView) loadListPosts(listID string) tea.Cmd {
 			if listResult.Success {
 				list = listResult.Data
 			}
-			result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: limit + 1})
+			result := social.GetListPosts(ws, listID, &social.GetPostsOptions{Limit: limit + 1})
 			if !result.Success {
 				return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 			}
@@ -137,7 +137,7 @@ func (v *listPostsView) loadMoreListPosts() tea.Cmd {
 	cursor := v.pag.Cursor
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "list:"+listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		result := social.GetListPosts(ws, listID, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -157,7 +157,7 @@ func (v *listPostsView) loadExternalListPosts(owner protocol.RepoID, listID stri
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "list:"+string(owner)+"#list:"+listID, nil)
+		result := social.GetListPosts(ws, string(owner)+"#list:"+listID, nil)
 		if !result.Success {
 			return listPostsLoadedMsg{ListID: listID, Err: fmt.Errorf("%s", result.Error.Text())}
 		}

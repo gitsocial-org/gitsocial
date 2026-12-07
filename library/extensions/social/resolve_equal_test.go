@@ -113,9 +113,9 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 			s.Chains[hash] = parentChainHashes(t, repo, hash)
 			continue
 		}
-		thread := getThreadPosts(gitmsg.Workspace{Dir: t.TempDir()}, root)
+		thread := GetThread(gitmsg.Workspace{Dir: t.TempDir()}, root)
 		if !thread.Success {
-			t.Fatalf("getThreadPosts(%s) failed: %s", hash, thread.Error.Message)
+			t.Fatalf("GetThread(%s) failed: %s", hash, thread.Error.Message)
 		}
 		var replies []Post
 		for _, p := range thread.Data {

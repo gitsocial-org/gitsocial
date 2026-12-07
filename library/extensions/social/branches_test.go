@@ -1,4 +1,4 @@
-// branches_test.go - The branch of a repository scope filters the posts, and the branch list of the cache counts what the scope shows
+// branches_test.go - The branch of a repository filters its posts, and the branch list of the cache counts what the reader shows
 package social
 
 import (
@@ -15,7 +15,7 @@ import (
 func hashesOf(t *testing.T, result Result[[]Post]) map[string]bool {
 	t.Helper()
 	if !result.Success {
-		t.Fatalf("GetPosts() failed: %s", result.Error.Message)
+		t.Fatalf("a reader of the posts failed: %s", result.Error.Message)
 	}
 	hashes := make(map[string]bool, len(result.Data))
 	for _, p := range result.Data {
@@ -24,8 +24,8 @@ func hashesOf(t *testing.T, result Result[[]Post]) map[string]bool {
 	return hashes
 }
 
-// TestGetPosts_workspaceBranchScope checks that repository:workspace@<branch> reads that branch of the workspace only, and that the scope with no branch reads every branch.
-func TestGetPosts_workspaceBranchScope(t *testing.T) {
+// TestGetRepositoryPosts_workspaceBranch checks that a branch of the workspace reads that branch only, and that no branch reads every branch.
+func TestGetRepositoryPosts_workspaceBranch(t *testing.T) {
 	t.Parallel()
 	workdir := cloneFixture(t)
 	post := CreatePost(gitmsg.ReadWorkspace(workdir), "On the social branch", nil)
@@ -38,29 +38,30 @@ func TestGetPosts_workspaceBranchScope(t *testing.T) {
 	}
 	fullSync(t, workdir)
 	postHash := protocol.ParseRef(post.Data.ID).Value
+	ws := gitmsg.ReadWorkspace(workdir)
 
-	all := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil))
+	all := hashesOf(t, GetRepositoryPosts(ws, ws.RepoURL, "", nil))
 	if !all[postHash] || !all[onMain] {
 		t.Errorf("the scope with no branch misses a post: social=%v main=%v", all[postHash], all[onMain])
 	}
-	social := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace@gitmsg/social", nil))
+	social := hashesOf(t, GetRepositoryPosts(ws, ws.RepoURL, "gitmsg/social", nil))
 	if !social[postHash] || social[onMain] {
 		t.Errorf("the social branch scope: social=%v main=%v, want the social post only", social[postHash], social[onMain])
 	}
-	main := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my@main", nil))
+	main := hashesOf(t, GetRepositoryPosts(ws, ws.RepoURL, "main", nil))
 	if main[postHash] || !main[onMain] {
 		t.Errorf("the main scope: social=%v main=%v, want the main commit only", main[postHash], main[onMain])
 	}
-	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "gitmsg/social", true); n != len(social) {
+	if n := CountRepository(ws.RepoURL, "gitmsg/social"); n != len(social) {
 		t.Errorf("CountRepository(gitmsg/social) = %d, want %d", n, len(social))
 	}
-	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "", true); n != len(all) {
+	if n := CountRepository(ws.RepoURL, ""); n != len(all) {
 		t.Errorf("CountRepository() = %d, want %d", n, len(all))
 	}
 }
 
-// TestGetPosts_remoteBranchScopeHidesOtherBranches checks that a remote scope with a branch leaves the gitmsg/social posts of the remote out, which the Repository view avoids by sending no branch.
-func TestGetPosts_remoteBranchScopeHidesOtherBranches(t *testing.T) {
+// TestGetRepositoryPosts_remoteBranchHidesOtherBranches checks that a remote repository with a branch leaves the gitmsg/social posts of the remote out, which the Repository view avoids by sending no branch.
+func TestGetRepositoryPosts_remoteBranchHidesOtherBranches(t *testing.T) {
 	t.Parallel()
 	repo := "https://example.com/followed/" + t.Name()
 	if err := cache.InsertCommits([]cache.Commit{
@@ -70,11 +71,11 @@ func TestGetPosts_remoteBranchScopeHidesOtherBranches(t *testing.T) {
 		t.Fatalf("InsertCommits() error = %v", err)
 	}
 	workdir := cloneFixture(t)
-	onMain := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+repo+"@main", nil))
+	onMain := hashesOf(t, GetRepositoryPosts(gitmsg.ReadWorkspace(workdir), protocol.RepoID(repo), "main", nil))
 	if onMain["post00000001"] || !onMain["main00000001"] {
 		t.Errorf("the main scope: social=%v main=%v, want main only", onMain["post00000001"], onMain["main00000001"])
 	}
-	all := hashesOf(t, GetPosts(gitmsg.ReadWorkspace(workdir), "repository:"+repo, nil))
+	all := hashesOf(t, GetRepositoryPosts(gitmsg.ReadWorkspace(workdir), protocol.RepoID(repo), "", nil))
 	if !all["post00000001"] || !all["main00000001"] {
 		t.Errorf("the scope with no branch: social=%v main=%v, want both", all["post00000001"], all["main00000001"])
 	}
@@ -110,14 +111,14 @@ func TestGetRepositoryBranches(t *testing.T) {
 	for _, b := range branches {
 		counts[b.Name] = b.Commits
 		total += b.Commits
-		if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", b.Name, true); n != b.Commits {
+		if n := CountRepository(gitmsg.ReadWorkspace(workdir).RepoURL, b.Name); n != b.Commits {
 			t.Errorf("%s: branch count %d, the Repository view counts %d", b.Name, b.Commits, n)
 		}
 	}
 	if counts["main"] != 2 || counts["feature/x"] != 1 || counts["gitmsg/social"] != 1 {
 		t.Errorf("counts = %v, want main 2, feature/x 1, gitmsg/social 1", counts)
 	}
-	if n := CountRepository(gitmsg.ReadWorkspace(workdir), "", "", true); n != total {
+	if n := CountRepository(gitmsg.ReadWorkspace(workdir).RepoURL, ""); n != total {
 		t.Errorf("CountRepository() = %d, the branch counts sum to %d", n, total)
 	}
 }

@@ -135,9 +135,9 @@ func newRepositoryView(workdir string) *repositoryView {
 
 // resolveItem fetches a post by ID via API.
 func (v *repositoryView) resolveItem(itemID string) (tuicore.DisplayItem, bool) {
-	result := social.GetPosts(v.ws, "post:"+itemID, nil)
-	if result.Success && len(result.Data) > 0 {
-		post := result.Data[0]
+	result := social.GetPost(v.ws, itemID)
+	if result.Success {
+		post := result.Data
 		post.Display.UserEmail = v.ws.Email
 		return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 	}
@@ -207,18 +207,6 @@ func branchOrAll(branch string) string {
 	return branch
 }
 
-// scope returns the GetPosts scope of the view, with the branch when one is picked.
-func (v *repositoryView) scope() string {
-	scope := "repository:workspace"
-	if !v.isWorkspace {
-		scope = "repository:" + v.url
-	}
-	if v.branch != allBranches {
-		scope += "@" + v.branch
-	}
-	return scope
-}
-
 // scopeBranch returns the branch the social queries take, empty for every branch; the fetch takes v.branch, where * is every branch.
 func (v *repositoryView) scopeBranch() string {
 	if v.branch == allBranches {
@@ -236,13 +224,12 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 	v.pag.HasMore = false
 	workdir := v.workdir
 	limit := v.pag.Limit()
-	scope := v.scope()
 	isWs := v.isWorkspace
 	repoURL := v.id
 	repoBranch := v.scopeBranch()
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, scope, &social.GetPostsOptions{Limit: limit + 1})
+		result := social.GetRepositoryPosts(ws, repositoryOf(ws, repoURL, isWs), repoBranch, &social.GetPostsOptions{Limit: limit + 1})
 		if !result.Success {
 			return repositoryLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}
@@ -256,9 +243,17 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 		return msg
 	}
 	countCmd := func() tea.Msg {
-		return repositoryCountLoadedMsg{Total: social.CountRepository(gitmsg.ReadWorkspace(workdir), repoURL, repoBranch, isWs)}
+		return repositoryCountLoadedMsg{Total: social.CountRepository(repositoryOf(gitmsg.ReadWorkspace(workdir), repoURL, isWs), repoBranch)}
 	}
 	return tea.Batch(pageCmd, countCmd)
+}
+
+// repositoryOf returns the identity that the view reads: that of the workspace value of the load for the workspace, else id.
+func repositoryOf(ws gitmsg.Workspace, id protocol.RepoID, isWorkspace bool) protocol.RepoID {
+	if isWorkspace {
+		return ws.RepoURL
+	}
+	return id
 }
 
 // readRepositoryState reads the last fetch time, the fetched months, the lists and the followers of a repository that is not the workspace.
@@ -284,10 +279,12 @@ func (v *repositoryView) loadMorePosts() tea.Cmd {
 	v.pag.StartLoading()
 	workdir := v.workdir
 	cursor := v.pag.Cursor
-	scope := v.scope()
+	isWs := v.isWorkspace
+	repoURL := v.id
+	branch := v.scopeBranch()
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, scope, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
+		result := social.GetRepositoryPosts(ws, repositoryOf(ws, repoURL, isWs), branch, &social.GetPostsOptions{Limit: tuicore.PageSize + 1, Cursor: cursor})
 		if !result.Success {
 			return repositoryLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

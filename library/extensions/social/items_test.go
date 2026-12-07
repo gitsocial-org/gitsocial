@@ -546,23 +546,6 @@ func TestGetSocialItemByRef_emptyRef(t *testing.T) {
 	}
 }
 
-func TestGetSocialItems_filterByType(t *testing.T) {
-	setupTestDB(t)
-	insertItemsTestCommit(t, itemsTestRepoURL, "typ1_1234567")
-	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ1_1234567", Branch: itemsTestBranch, Type: "post"})
-	insertItemsTestCommit(t, itemsTestRepoURL, "typ2_1234567")
-	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "typ2_1234567", Branch: itemsTestBranch, Type: "comment",
-		OriginalRepoURL: sql.Null[protocol.RepoID]{V: itemsTestRepoURL, Valid: true}, OriginalHash: "typ1_1234567", OriginalBranch: itemsTestBranch})
-
-	items, err := getSocialItems(socialQuery{Types: []string{"post"}, RepoURL: itemsTestRepoURL})
-	if err != nil {
-		t.Fatalf("getSocialItems() error = %v", err)
-	}
-	if len(items) != 1 {
-		t.Errorf("expected 1 post, got %d", len(items))
-	}
-}
-
 func TestGetSocialItems_limitOffset(t *testing.T) {
 	setupTestDB(t)
 	for i := 0; i < 5; i++ {
@@ -587,41 +570,6 @@ func TestGetSocialItems_limitOffset(t *testing.T) {
 	}
 	if len(items) != 2 {
 		t.Errorf("expected 2 items with limit=2, got %d", len(items))
-	}
-}
-
-func TestGetSocialItems_sinceUntil(t *testing.T) {
-	setupTestDB(t)
-	if err := cache.InsertCommits([]cache.Commit{{
-		Hash:        "date12345678",
-		RepoURL:     itemsTestRepoURL,
-		Branch:      itemsTestBranch,
-		AuthorName:  "Test",
-		AuthorEmail: "test@test.com",
-		Message:     "test",
-		Timestamp:   time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC),
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	InsertSocialItem(SocialItem{RepoURL: itemsTestRepoURL, Hash: "date12345678", Branch: itemsTestBranch, Type: "post"})
-
-	since := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-	until := time.Date(2025, 6, 30, 0, 0, 0, 0, time.UTC)
-	items, err := getSocialItems(socialQuery{RepoURL: itemsTestRepoURL, Since: &since, Until: &until})
-	if err != nil {
-		t.Fatalf("error = %v", err)
-	}
-	if len(items) != 1 {
-		t.Errorf("expected 1 item in range, got %d", len(items))
-	}
-
-	before := time.Date(2025, 5, 1, 0, 0, 0, 0, time.UTC)
-	items2, err := getSocialItems(socialQuery{RepoURL: itemsTestRepoURL, Until: &before})
-	if err != nil {
-		t.Fatalf("error = %v", err)
-	}
-	if len(items2) != 0 {
-		t.Errorf("expected 0 items before May, got %d", len(items2))
 	}
 }
 
@@ -1271,9 +1219,9 @@ func TestGetListPosts_followerMark(t *testing.T) {
 		t.Fatalf("insertFollower() error = %v", err)
 	}
 
-	result := getListPosts(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp", RepoURL: protocol.RepoID(wsURL)}, "follow-list", &GetPostsOptions{})
+	result := GetListPosts(gitmsg.Workspace{Root: "/tmp", CommonDir: "/tmp", RepoURL: protocol.RepoID(wsURL)}, "follow-list", &GetPostsOptions{})
 	if !result.Success {
-		t.Fatalf("getListPosts() failed: %s", result.Error.Message)
+		t.Fatalf("GetListPosts() failed: %s", result.Error.Message)
 	}
 	if len(result.Data) != 1 {
 		t.Fatalf("posts = %d, want 1", len(result.Data))
@@ -1649,8 +1597,8 @@ func TestGetParentChain_memberOfAnotherThread(t *testing.T) {
 	}
 }
 
-// TestGetPosts_pagesOfOneTimestamp loads the timeline, a repository and a list, each with posts of one timestamp, in pages of two: each post is on one page, in the order of one load with no limit.
-func TestGetPosts_pagesOfOneTimestamp(t *testing.T) {
+// TestPostReaders_pagesOfOneTimestamp loads the timeline, a repository and a list, each with posts of one timestamp, in pages of two: each post is on one page, in the order of one load with no limit.
+func TestPostReaders_pagesOfOneTimestamp(t *testing.T) {
 	setupTestDB(t)
 	const workspaceURL, followedURL = "https://github.com/pages/ws", "https://github.com/pages/followed"
 	seedList(t, "pages-list", "/tmp/pages", followedURL)
@@ -1660,11 +1608,16 @@ func TestGetPosts_pagesOfOneTimestamp(t *testing.T) {
 		seedSocialRow(t, SocialItem{RepoURL: followedURL, Hash: fmt.Sprintf("%s2%010d", letter, i), Branch: itemsTestBranch, Type: "post"}, "a@example.com", at)
 	}
 	ws := gitmsg.Workspace{Root: "/tmp/pages", CommonDir: "/tmp/pages", RepoURL: workspaceURL}
-	for scope, count := range map[string]int{"timeline": 10, "repository:" + followedURL: 5, "list:pages-list": 5} {
+	readers := map[string]func(*GetPostsOptions) Result[[]Post]{
+		"timeline":   func(opts *GetPostsOptions) Result[[]Post] { return GetTimelinePosts(ws, opts) },
+		"repository": func(opts *GetPostsOptions) Result[[]Post] { return GetRepositoryPosts(ws, followedURL, "", opts) },
+		"list":       func(opts *GetPostsOptions) Result[[]Post] { return GetListPosts(ws, "pages-list", opts) },
+	}
+	for scope, count := range map[string]int{"timeline": 10, "repository": 5, "list": 5} {
 		all, paged := testutil.Pages(func(cursor string, limit int) ([]string, []string) {
 			var ids []string
 			var cursors []string
-			for _, post := range GetPosts(ws, scope, &GetPostsOptions{Limit: limit, Cursor: cursor, SkipUnpushed: true}).Data {
+			for _, post := range readers[scope](&GetPostsOptions{Limit: limit, Cursor: cursor, SkipUnpushed: true}).Data {
 				ids, cursors = append(ids, post.ID), append(cursors, cache.PageCursor(post.Timestamp, protocol.RefHash(post.ID)))
 			}
 			return ids, cursors

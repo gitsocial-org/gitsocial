@@ -39,10 +39,10 @@ func TestSocialEdits_lastWriteIsLatest(t *testing.T) {
 			}
 			commentTimes = append(commentTimes, tip())
 		}
-		if got := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+post.Data.ID, nil); got.Success && len(got.Data) == 1 && !got.Data[0].IsRetracted {
+		if got := GetPost(gitmsg.ReadWorkspace(workdir), post.Data.ID); got.Success && !got.Data.IsRetracted {
 			t.Errorf("run %d: post = %+v, want the retraction as the latest version", run, got.Data)
 		}
-		if got := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+comment.Data.ID, nil); !got.Success || len(got.Data) != 1 || got.Data[0].Content != second {
+		if got := GetPost(gitmsg.ReadWorkspace(workdir), comment.Data.ID); !got.Success || got.Data.Content != second {
 			t.Errorf("run %d: comment = %+v, want the content %q of the last edit", run, got.Data, second)
 		}
 		testutil.CheckVersionTimes(t, "post", postTimes)

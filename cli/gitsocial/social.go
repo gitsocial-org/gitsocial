@@ -161,6 +161,7 @@ changes only the branch.`,
 func newSocialTimelineCmd() *cobra.Command {
 	var listName string
 	var repoURL string
+	var branch string
 	var limit int
 
 	cmd := &cobra.Command{
@@ -170,26 +171,35 @@ func newSocialTimelineCmd() *cobra.Command {
 			if !EnsureGitRepo(cmd) {
 				return exit(ExitNotRepo)
 			}
+			if branch != "" && repoURL == "" {
+				PrintError(cmd, "--branch needs --repo")
+				return exit(ExitInvalidArgs)
+			}
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
 				slog.Debug("sync workspace", "error", err)
 			}
-			scope := "timeline"
-			if repoURL != "" {
-				if repoURL == "workspace" || repoURL == "my" {
-					scope = "repository:workspace"
-				} else {
-					scope = "repository:" + repoURL
+			opts := &social.GetPostsOptions{Limit: limit}
+			var result social.Result[[]social.Post]
+			switch {
+			case repoURL != "":
+				id := gitmsg.RepositoryOfText(ws, repoURL)
+				if id == "" {
+					PrintError(cmd, fmt.Sprintf("invalid --repo %q: use a repository URL, my or workspace", repoURL))
+					return exit(ExitInvalidArgs)
 				}
-			} else if listName != "" {
-				scope = "list:" + listName
+				if before, after, ok := branchSuffix(ws, repoURL, id); ok {
+					PrintError(cmd, fmt.Sprintf("--repo takes no @<branch>: use --repo %s --branch %s", before, after))
+					return exit(ExitInvalidArgs)
+				}
+				result = social.GetRepositoryPosts(ws, id, branch, opts)
+			case listName != "":
+				result = social.GetListPosts(ws, listName, opts)
+			default:
+				result = social.GetTimelinePosts(ws, opts)
 			}
-
-			result := social.GetPosts(ws, scope, &social.GetPostsOptions{
-				Limit: limit,
-			})
 
 			if !result.Success {
 				PrintError(cmd, result.Error.Text())
@@ -207,11 +217,36 @@ func newSocialTimelineCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Filter by repository URL, or workspace")
+	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Filter by repository URL, my or workspace")
+	cmd.Flags().StringVarP(&branch, "branch", "b", "", "Branch of the --repo repository, default every branch")
 	cmd.Flags().StringVarP(&listName, "list", "l", "", "Filter by list name")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of posts")
 
 	return cmd
+}
+
+// branchSuffix splits a --repo text at its last @ when its identity is unknown to the cache and the text before the @ names a known repository.
+func branchSuffix(ws gitmsg.Workspace, text string, id protocol.RepoID) (string, string, bool) {
+	at := strings.LastIndex(text, "@")
+	if at <= 0 || at == len(text)-1 || repositoryKnown(ws, id) {
+		return "", "", false
+	}
+	return text[:at], text[at+1:], repositoryKnown(ws, gitmsg.RepositoryOfText(ws, text[:at]))
+}
+
+// repositoryKnown reports whether a repository is the workspace, a repository of the cache or one with a live row.
+func repositoryKnown(ws gitmsg.Workspace, id protocol.RepoID) bool {
+	if id == "" {
+		return false
+	}
+	if id == ws.RepoURL {
+		return true
+	}
+	if _, err := cache.GetRepository(id); err == nil {
+		return true
+	}
+	count, err := cache.CountLiveCommitsByRepo(id)
+	return err == nil && count > 0
 }
 
 // newSocialPostCmd creates the command to create a new post.

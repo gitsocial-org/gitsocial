@@ -278,9 +278,9 @@ func TestFlows(t *testing.T) {
 		} {
 			assertRendersItem(t, h, tuicore.LocDetail(item.id), item.title)
 		}
-		res := social.GetPosts(gitmsg.ReadWorkspace(f.Workdir), "timeline", nil)
+		res := social.GetTimelinePosts(gitmsg.ReadWorkspace(f.Workdir), nil)
 		if !res.Success {
-			t.Fatalf("GetPosts timeline: %s", res.Error.Message)
+			t.Fatalf("GetTimelinePosts: %s", res.Error.Message)
 		}
 		ids := map[social.PostType]string{}
 		for _, p := range res.Data {
@@ -333,7 +333,7 @@ func TestFlows(t *testing.T) {
 		iso := SetupFixture(t)
 		ws := gitmsg.ReadWorkspace(iso.Workdir)
 		commentID := ""
-		for _, p := range social.GetPosts(ws, "thread:"+iso.PostID, nil).Data {
+		for _, p := range social.GetThread(ws, iso.PostID).Data {
 			if p.Type == social.PostTypeComment {
 				commentID = p.ID
 			}
@@ -365,7 +365,7 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys("end", "X")
 		assertContains(t, ih.Rendered(), "Retract this post? [y/n]")
 		ih.SendKey("n")
-		thread := social.GetPosts(gitmsg.ReadWorkspace(iso.Workdir), "thread:"+iso.PostID, nil)
+		thread := social.GetThread(gitmsg.ReadWorkspace(iso.Workdir), iso.PostID)
 		if !thread.Success || len(thread.Data) == 0 || !social.SamePost(thread.Data[0].ID, iso.PostID) || thread.Data[0].IsRetracted {
 			t.Fatalf("the thread after X and y on the comment row = %+v, want the live root first", thread)
 		}

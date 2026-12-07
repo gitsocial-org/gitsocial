@@ -209,9 +209,8 @@ func (v *postFormView) Activate(state *tuicore.State) tea.Cmd {
 	var prefill postFormData
 	if mode == postFormEdit && targetID != "" {
 		// Prefill from the existing post.
-		res := social.GetPosts(gitmsg.ReadWorkspace(v.workdir), "post:"+targetID, nil)
-		if res.Success && len(res.Data) > 0 {
-			p := res.Data[0]
+		if res := social.GetPost(gitmsg.ReadWorkspace(v.workdir), targetID); res.Success {
+			p := res.Data
 			prefill = postFormData{
 				Body:   p.CleanContent,
 				Labels: append([]string(nil), p.Labels...),

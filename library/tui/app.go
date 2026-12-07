@@ -1615,7 +1615,7 @@ func (m Model) refreshTimeline() tea.Cmd {
 	workdir := m.workdir
 	pageCmd := func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "timeline", &social.GetPostsOptions{Limit: tuicore.PageSize + 1})
+		result := social.GetTimelinePosts(ws, &social.GetPostsOptions{Limit: tuicore.PageSize + 1})
 		if !result.Success {
 			return tuisocial.TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

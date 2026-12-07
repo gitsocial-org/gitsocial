@@ -328,9 +328,9 @@ func TestRun_CreatesItems(t *testing.T) {
 		t.Errorf("PR base = %q, head = %q", pr.Data.Base, pr.Data.Head)
 	}
 
-	posts := social.GetPosts(opts.Workspace, "repository:workspace", nil)
+	posts := social.GetRepositoryPosts(opts.Workspace, opts.Workspace.RepoURL, "", nil)
 	if !posts.Success {
-		t.Fatalf("GetPosts() failed: %s", posts.Error.Message)
+		t.Fatalf("GetRepositoryPosts() failed: %s", posts.Error.Message)
 	}
 	var sawPost bool
 	for _, p := range posts.Data {

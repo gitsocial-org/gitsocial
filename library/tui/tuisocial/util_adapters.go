@@ -686,12 +686,12 @@ func makeMarkAllUnreadFunc() tuicore.MarkAllUnreadFunc {
 	return func(workdir string) error { return notifications.MarkAllAsUnread(gitmsg.ReadWorkspace(workdir)) }
 }
 
-// makeResolveItemFunc creates a ResolveItemFunc that wraps social.GetPosts.
+// makeResolveItemFunc creates a ResolveItemFunc that wraps social.GetPost.
 func makeResolveItemFunc() tuicore.ResolveItemFunc {
 	return func(ws gitmsg.Workspace, itemID string) (tuicore.DisplayItem, bool) {
-		result := social.GetPosts(ws, "post:"+itemID, nil)
-		if result.Success && len(result.Data) > 0 {
-			post := result.Data[0]
+		result := social.GetPost(ws, itemID)
+		if result.Success {
+			post := result.Data
 			post.Display.UserEmail = ws.Email
 			return tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post), true
 		}

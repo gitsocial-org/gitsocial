@@ -67,6 +67,12 @@ func initWorkspace(t *testing.T) string {
 	return workdir
 }
 
+// workspacePosts reads the posts of the workspace of workdir.
+func workspacePosts(workdir string, opts *GetPostsOptions) Result[[]Post] {
+	ws := gitmsg.ReadWorkspace(workdir)
+	return GetRepositoryPosts(ws, ws.RepoURL, "", opts)
+}
+
 // syncWorkspace runs the batch workspace sync with this extension's sync func.
 func syncWorkspace(workdir string) error {
 	_, err := fetch.SyncWorkspaceLocal(gitmsg.ReadWorkspace(workdir), []fetch.WorkspaceSyncFunc{SyncWorkspaceBatch})
@@ -318,55 +324,55 @@ func TestPostCRUD(t *testing.T) {
 	})
 }
 
-func TestGetPostsIntegration(t *testing.T) {
+func TestPostReadersIntegration(t *testing.T) {
 	t.Parallel()
 
-	t.Run("GetPosts_timeline", func(t *testing.T) {
+	t.Run("PostReaders_timeline", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline post 1", nil)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Timeline post 2", nil)
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", nil)
+		result := GetTimelinePosts(gitmsg.ReadWorkspace(workdir), nil)
 		if !result.Success {
-			t.Fatalf("GetPosts(timeline) failed: %s", result.Error.Message)
+			t.Fatalf("GetTimelinePosts() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) < 2 {
 			t.Errorf("expected at least 2 posts, got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_repositoryMy", func(t *testing.T) {
+	t.Run("PostReaders_repositoryMy", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "My post 1", nil)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "My post 2", nil)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", nil)
+		result := workspacePosts(workdir, nil)
 		if !result.Success {
-			t.Fatalf("GetPosts(repository:my) failed: %s", result.Error.Message)
+			t.Fatalf("GetRepositoryPosts() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) < 2 {
 			t.Errorf("expected at least 2 posts, got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_repositoryWorkspace", func(t *testing.T) {
+	t.Run("PostReaders_repositoryWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace post", nil)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil)
+		result := workspacePosts(workdir, nil)
 		if !result.Success {
-			t.Fatalf("GetPosts(repository:workspace) failed: %s", result.Error.Message)
+			t.Fatalf("GetRepositoryPosts() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) < 1 {
 			t.Errorf("expected at least 1 post, got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_workspaceScopesSkipStateRefs", func(t *testing.T) {
+	t.Run("PostReaders_workspaceScopesSkipStateRefs", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace post", nil)
@@ -386,20 +392,18 @@ func TestGetPostsIntegration(t *testing.T) {
 			t.Fatalf("InsertSocialItem() error = %v", err)
 		}
 
-		for _, scope := range []string{"repository:workspace", "repository:my"} {
-			result := GetPosts(gitmsg.ReadWorkspace(workdir), scope, &GetPostsOptions{Limit: 50})
-			if !result.Success {
-				t.Fatalf("GetPosts(%s) failed: %s", scope, result.Error.Message)
-			}
-			for _, p := range result.Data {
-				if p.Display.CommitHash == "d44400000001" {
-					t.Errorf("GetPosts(%s) returned a refs/gitmsg state-ref commit", scope)
-				}
+		result := workspacePosts(workdir, &GetPostsOptions{Limit: 50})
+		if !result.Success {
+			t.Fatalf("GetRepositoryPosts() failed: %s", result.Error.Message)
+		}
+		for _, p := range result.Data {
+			if p.Display.CommitHash == "d44400000001" {
+				t.Error("GetRepositoryPosts() returned a refs/gitmsg state-ref commit")
 			}
 		}
 	})
 
-	t.Run("GetPosts_singlePost", func(t *testing.T) {
+	t.Run("PostReaders_singlePost", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		created := CreatePost(gitmsg.ReadWorkspace(workdir), "Single post lookup", nil)
@@ -408,19 +412,16 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+created.Data.ID, nil)
+		result := GetPost(gitmsg.ReadWorkspace(workdir), created.Data.ID)
 		if !result.Success {
-			t.Fatalf("GetPosts(post:id) failed: %s", result.Error.Message)
+			t.Fatalf("GetPost() failed: %s", result.Error.Message)
 		}
-		if len(result.Data) != 1 {
-			t.Fatalf("expected 1 post, got %d", len(result.Data))
-		}
-		if result.Data[0].Content != "Single post lookup" {
-			t.Errorf("Content = %q", result.Data[0].Content)
+		if result.Data.Content != "Single post lookup" {
+			t.Errorf("Content = %q", result.Data.Content)
 		}
 	})
 
-	t.Run("GetPosts_thread", func(t *testing.T) {
+	t.Run("PostReaders_thread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread root", nil)
@@ -435,83 +436,71 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 		_ = syncWorkspace(workdir)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+post.Data.ID, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), post.Data.ID)
 		if !result.Success {
-			t.Fatalf("GetPosts(thread:id) failed: %s", result.Error.Message)
+			t.Fatalf("GetThread() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) < 2 {
 			t.Errorf("expected at least 2 posts (root + reply), got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_invalidScope", func(t *testing.T) {
-		t.Parallel()
-		workdir := cloneFixture(t)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "invalid:scope", nil)
-		if result.Success {
-			t.Error("GetPosts() should fail for invalid scope")
-		}
-		if result.Error.Code != "INVALID_SCOPE" {
-			t.Errorf("error code = %q, want INVALID_SCOPE", result.Error.Code)
-		}
-	})
-
-	t.Run("GetPosts_repositoryExternal", func(t *testing.T) {
+	t.Run("PostReaders_repositoryExternal", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "External repo test post", nil)
 		_ = syncWorkspace(workdir)
 		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+workspaceURL), nil)
+		result := GetRepositoryPosts(gitmsg.ReadWorkspace(workdir), workspaceURL, "", nil)
 		if !result.Success {
-			t.Fatalf("GetPosts(repository:URL) failed: %s", result.Error.Message)
+			t.Fatalf("GetRepositoryPosts() failed: %s", result.Error.Message)
 		}
 		if len(result.Data) < 1 {
 			t.Errorf("expected at least 1 post, got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_listScope", func(t *testing.T) {
+	t.Run("PostReaders_listScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "post-list", "Post List")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:post-list", nil)
+		result := GetListPosts(gitmsg.ReadWorkspace(workdir), "post-list", nil)
 		if !result.Success {
-			t.Fatalf("GetPosts(list:) failed: %s", result.Error.Message)
+			t.Fatalf("GetListPosts() failed: %s", result.Error.Message)
 		}
 	})
 
-	t.Run("GetPosts_withOptions", func(t *testing.T) {
+	t.Run("PostReaders_withOptions", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Options test", nil)
 		_ = syncWorkspace(workdir)
 
 		opts := &GetPostsOptions{Limit: 1}
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts)
+		result := workspacePosts(workdir, opts)
 		if !result.Success {
-			t.Fatalf("GetPosts with opts failed: %s", result.Error.Message)
+			t.Fatalf("GetRepositoryPosts() with a limit failed: %s", result.Error.Message)
 		}
 		if len(result.Data) > 1 {
 			t.Errorf("expected at most 1 post with limit=1, got %d", len(result.Data))
 		}
 	})
 
-	t.Run("GetPosts_repositoryWithBranch", func(t *testing.T) {
+	t.Run("PostReaders_repositoryWithBranch", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Branch scope post", nil)
 		_ = syncWorkspace(workdir)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+wsURL+"@"+protocol.RepoID(branch)), nil)
+		result := GetRepositoryPosts(gitmsg.ReadWorkspace(workdir), wsURL, branch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
 	})
 
-	t.Run("GetPosts_threadWithNestedComments", func(t *testing.T) {
+	t.Run("PostReaders_threadWithNestedComments", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		root := CreatePost(gitmsg.ReadWorkspace(workdir), "Deep thread root", nil)
@@ -529,7 +518,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			t.Fatal(c2.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+root.Data.ID, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), root.Data.ID)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -538,7 +527,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_threadFromComment", func(t *testing.T) {
+	t.Run("PostReaders_threadFromComment", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		root := CreatePost(gitmsg.ReadWorkspace(workdir), "Thread parent chain root", nil)
@@ -560,7 +549,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 
 		// Request thread from c1 - root should appear in parent chain
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+c1.Data.ID, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), c1.Data.ID)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -570,10 +559,10 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_threadInvalidRef", func(t *testing.T) {
+	t.Run("PostReaders_threadInvalidRef", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:not-a-valid-ref", nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), "not-a-valid-ref")
 		if result.Success {
 			t.Error("expected failure for invalid thread ref")
 		}
@@ -582,11 +571,11 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_singlePost_notFound", func(t *testing.T) {
+	t.Run("PostReaders_singlePost_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		// Use a valid-looking ref that doesn't exist in the cache - returns CACHE_ERROR (sql.ErrNoRows)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:https://github.com/no/repo#commit:aabbccddee11@main", nil)
+		result := GetPost(gitmsg.ReadWorkspace(workdir), "https://github.com/no/repo#commit:aabbccddee11@main")
 		if result.Success {
 			t.Fatal("expected failure for nonexistent post")
 		}
@@ -595,7 +584,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_threadRootNotInResults", func(t *testing.T) {
+	t.Run("PostReaders_threadRootNotInResults", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
@@ -624,7 +613,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		})
 
 		rootRef := string(workspaceURL) + "#commit:" + rootHash + "@" + branch
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+rootRef, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), rootRef)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -640,11 +629,11 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_workspaceScope", func(t *testing.T) {
+	t.Run("PostReaders_workspaceScope", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace scope test", nil)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:workspace", nil)
+		result := workspacePosts(workdir, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -653,7 +642,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_timelineWithListPosts", func(t *testing.T) {
+	t.Run("PostReaders_timelineWithListPosts", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		workspaceURL := gitmsg.ReadWorkspace(workdir).RepoURL
@@ -675,7 +664,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		// Create workspace post
 		CreatePost(gitmsg.ReadWorkspace(workdir), "Local timeline post", nil)
 
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "timeline", nil)
+		result := GetTimelinePosts(gitmsg.ReadWorkspace(workdir), nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -698,7 +687,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_listScopeWithData", func(t *testing.T) {
+	t.Run("PostReaders_listScopeWithData", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		externalRepo := "https://github.com/lspd/repo"
@@ -712,7 +701,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			Message: "List post", Timestamp: time.Now(),
 		}})
 		_ = InsertSocialItem(SocialItem{RepoURL: protocol.RepoID(externalRepo), Hash: "lspd12345678", Branch: "main", Type: "post"})
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:lspd-list", nil)
+		result := GetListPosts(gitmsg.ReadWorkspace(workdir), "lspd-list", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -721,7 +710,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_threadBranchDefault", func(t *testing.T) {
+	t.Run("PostReaders_threadBranchDefault", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
@@ -732,9 +721,9 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 		_ = syncWorkspace(workdir)
 		parsed := protocol.ParseRef(post.Data.ID)
-		// Build a ref WITHOUT branch -> triggers branch="" -> defaulting to "main" in getThreadPosts
+		// Build a ref WITHOUT branch -> triggers branch="" -> defaulting to "main" in GetThread
 		refNoBranch := string(parsed.Repository) + "#commit:" + parsed.Value
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+refNoBranch, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), refNoBranch)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -742,7 +731,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = branch
 	})
 
-	t.Run("GetPosts_singlePostWorkspace", func(t *testing.T) {
+	t.Run("PostReaders_singlePostWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		post := CreatePost(gitmsg.ReadWorkspace(workdir), "Workspace single post", nil)
@@ -750,25 +739,22 @@ func TestGetPostsIntegration(t *testing.T) {
 			t.Fatal(post.Error.Message)
 		}
 		_ = syncWorkspace(workdir)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "post:"+post.Data.ID, nil)
+		result := GetPost(gitmsg.ReadWorkspace(workdir), post.Data.ID)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
-		if len(result.Data) != 1 {
-			t.Fatalf("expected 1 post, got %d", len(result.Data))
-		}
-		if !result.Data[0].Display.IsWorkspacePost {
+		if !result.Data.Display.IsWorkspacePost {
 			t.Error("expected IsWorkspacePost=true for workspace post")
 		}
 	})
 
-	t.Run("GetPosts_threadRootNotInThread", func(t *testing.T) {
+	t.Run("PostReaders_threadRootNotInThread", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Insert a post into core_commits but NOT into social_items
-		// This tests the fallback in getThreadPosts (lines 482-490)
+		// This tests the fallback in GetThread (lines 482-490)
 		rootHash := "aab011220011"
 		_ = cache.InsertCommits([]cache.Commit{{
 			Hash: rootHash, RepoURL: wsURL, Branch: branch,
@@ -776,7 +762,7 @@ func TestGetPostsIntegration(t *testing.T) {
 			Message: "Thread root without social_items", Timestamp: time.Now(),
 		}})
 		postRef := protocol.CreateRef(protocol.RefTypeCommit, rootHash, wsURL, branch)
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "thread:"+postRef, nil)
+		result := GetThread(gitmsg.ReadWorkspace(workdir), postRef)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -792,7 +778,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_repositoryExternalMatchingWorkspace", func(t *testing.T) {
+	t.Run("PostReaders_repositoryExternalMatchingWorkspace", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		wsURL := gitmsg.ReadWorkspace(workdir).RepoURL
@@ -801,7 +787,7 @@ func TestGetPostsIntegration(t *testing.T) {
 		_ = syncWorkspace(workdir)
 		branch := gitmsg.GetExtBranch(workdir, "social")
 		// Query by the workspace URL as a repository scope (not "my" or "workspace")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), string("repository:"+wsURL+"@"+protocol.RepoID(branch)), nil)
+		result := GetRepositoryPosts(gitmsg.ReadWorkspace(workdir), wsURL, branch, nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
@@ -812,40 +798,16 @@ func TestGetPostsIntegration(t *testing.T) {
 		}
 	})
 
-	t.Run("GetPosts_listScope_nilOpts", func(t *testing.T) {
+	t.Run("PostReaders_listScope_nilOpts", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
 		CreateList(gitmsg.ReadWorkspace(workdir), "nil-opts-list", "Nil Opts")
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "list:nil-opts-list", nil)
+		result := GetListPosts(gitmsg.ReadWorkspace(workdir), "nil-opts-list", nil)
 		if !result.Success {
 			t.Fatalf("error: %s", result.Error.Message)
 		}
 	})
 
-	t.Run("GetPosts_repositoryMyWithDateRange", func(t *testing.T) {
-		t.Parallel()
-		workdir := cloneFixture(t)
-		CreatePost(gitmsg.ReadWorkspace(workdir), "Date range post", nil)
-		// Exercise the Since/Until code path in getMyPosts - just verify it doesn't error
-		since := time.Now().Add(-24 * time.Hour)
-		until := time.Now().Add(24 * time.Hour)
-		opts := &GetPostsOptions{Since: &since, Until: &until}
-		result := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts)
-		if !result.Success {
-			t.Fatalf("error: %s", result.Error.Message)
-		}
-		// Also test with narrow range that excludes the post
-		old := time.Now().Add(-48 * time.Hour)
-		oldEnd := time.Now().Add(-47 * time.Hour)
-		opts2 := &GetPostsOptions{Since: &old, Until: &oldEnd}
-		result2 := GetPosts(gitmsg.ReadWorkspace(workdir), "repository:my", opts2)
-		if !result2.Success {
-			t.Fatalf("error: %s", result2.Error.Message)
-		}
-		if len(result2.Data) != 0 {
-			t.Errorf("expected 0 posts in old date range, got %d", len(result2.Data))
-		}
-	})
 }
 
 func TestSyncWorkspace(t *testing.T) {
@@ -2457,7 +2419,7 @@ func TestLogsIntegration(t *testing.T) {
 	})
 }
 
-// (TestGetPosts_repositoryExternal, TestGetPosts_listScope, TestGetPosts_withOptions are in TestGetPostsIntegration group)
+// (TestPostReaders_repositoryExternal, TestPostReaders_listScope, TestPostReaders_withOptions are in TestPostReadersIntegration group)
 
 func TestVersionAndResolve(t *testing.T) {
 	t.Parallel()
@@ -3471,7 +3433,7 @@ func setupExternalInteraction(t *testing.T, workdir, interactionType string) (ex
 
 // (TestGetRepositories_allWithCachedRepos is in TestStatusAndRepositories group)
 
-// (TestGetPosts_repositoryWithBranch is in TestGetPostsIntegration group)
+// (TestPostReaders_repositoryWithBranch is in TestPostReadersIntegration group)
 
 // (TestResolveItem_fromCachedCommit, TestResolveItem_notFound are in TestVersionAndResolve group)
 
@@ -3501,7 +3463,7 @@ func TestResolveItem_fromWorkspaceCommit(t *testing.T) {
 
 // (TestResolveItem_emptyRef is in TestVersionAndResolve group)
 
-// (TestGetPosts_threadWithNestedComments is in TestGetPostsIntegration group)
+// (TestPostReaders_threadWithNestedComments is in TestPostReadersIntegration group)
 
 // --- processWorkspaceBatch ---
 
@@ -3685,7 +3647,7 @@ func TestFetchIntegration(t *testing.T) {
 
 // (TestGetRepositories_listNotFound is in TestStatusAndRepositories group)
 
-// (TestGetPosts_threadFromComment, TestGetPosts_threadInvalidRef, TestGetPosts_singlePost_notFound are in TestGetPostsIntegration group)
+// (TestPostReaders_threadFromComment, TestPostReaders_threadInvalidRef, TestPostReaders_singlePost_notFound are in TestPostReadersIntegration group)
 
 // --- markAllAsRead/markAllAsUnread with BOTH items AND followers ---
 
@@ -3787,7 +3749,7 @@ func TestFormatRelativeTime_justNow(t *testing.T) {
 	}
 }
 
-// (TestGetPosts_listScope_nilOpts, TestGetPosts_repositoryMyWithDateRange are in TestGetPostsIntegration group)
+// (TestPostReaders_listScope_nilOpts is in TestPostReadersIntegration group)
 
 // --- GetNotifications with limit ---
 
@@ -3795,7 +3757,7 @@ func TestFormatRelativeTime_justNow(t *testing.T) {
 
 // --- GetUnreadCount with both items and followers ---
 
-// (TestGetPosts_threadRootNotInResults is in TestGetPostsIntegration group)
+// (TestPostReaders_threadRootNotInResults is in TestPostReadersIntegration group)
 
 // (TestGetRepositories_withCachedRepos, TestGetRepositories_listWithFetchRanges are in TestStatusAndRepositories group)
 
@@ -3844,9 +3806,9 @@ func TestUpgradeVirtualItem_withVirtualCommit(t *testing.T) {
 
 // (TestStatus_initialized is in TestStatusAndRepositories group)
 
-// (TestGetPosts_workspaceScope is in TestGetPostsIntegration group)
+// (TestPostReaders_workspaceScope is in TestPostReadersIntegration group)
 
-// (TestGetPosts_timelineWithListPosts is in TestGetPostsIntegration group)
+// (TestPostReaders_timelineWithListPosts is in TestPostReadersIntegration group)
 
 // --- processWorkspaceBatch with non-social commits ---
 
@@ -4022,15 +3984,15 @@ func TestProcessSocialCommit_replyToNoBranch(t *testing.T) {
 
 // (TestGetRepositories_allWithFetchRangesData is in TestStatusAndRepositories group)
 
-// (TestGetPosts_listScopeWithData is in TestGetPostsIntegration group)
+// (TestPostReaders_listScopeWithData is in TestPostReadersIntegration group)
 
-// (TestGetPosts_threadBranchDefault is in TestGetPostsIntegration group)
+// (TestPostReaders_threadBranchDefault is in TestPostReadersIntegration group)
 
 // (TestGetLogs_longContentTruncation is in TestLogsIntegration group)
 
 // (Search coverage tests are in TestSearchIntegration group)
 
-// (TestGetPosts_singlePostWorkspace is in TestGetPostsIntegration group)
+// (TestPostReaders_singlePostWorkspace is in TestPostReadersIntegration group)
 
 // (TestFetch_malformedRepoRef, TestFetch_listIDFilterSkipsOther are in TestFetchIntegration group)
 
@@ -4051,7 +4013,7 @@ func TestSortThreadTree_directChildNoBranching(t *testing.T) {
 	}
 }
 
-// (TestGetPosts_repositoryExternalMatchingWorkspace is in TestGetPostsIntegration group)
+// (TestPostReaders_repositoryExternalMatchingWorkspace is in TestPostReadersIntegration group)
 
 // --- GetUnreadCount integration ---
 
@@ -4288,7 +4250,7 @@ func TestRecountInteractions_excludesStale(t *testing.T) {
 	}
 }
 
-// (TestGetPosts_threadRootNotInThread is in TestGetPostsIntegration group)
+// (TestPostReaders_threadRootNotInThread is in TestPostReadersIntegration group)
 
 // (TestGetLists_withData, TestAddRepositoryToList_emptyBranch are in TestListManagement group)
 

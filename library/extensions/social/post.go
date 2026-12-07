@@ -104,48 +104,19 @@ func dropOtherVirtualRows(db *sql.DB, row cache.RowKey) error {
 	return nil
 }
 
-// GetPosts retrieves posts based on scope (timeline, repository, list, etc.).
-func GetPosts(ws gitmsg.Workspace, scope string, opts *GetPostsOptions) Result[[]Post] {
-	if opts == nil {
-		opts = &GetPostsOptions{}
-	}
-
-	var result Result[[]Post]
-	switch {
-	case scope == "timeline":
-		result = getTimelinePosts(ws, opts)
-	case strings.HasPrefix(scope, "repository:"):
-		typed, branch, _ := strings.Cut(strings.TrimPrefix(scope, "repository:"), "@")
-		if typed == "my" || typed == "workspace" {
-			result = getWorkspacePosts(ws, branch, opts)
-		} else {
-			result = getRepositoryPosts(ws, protocol.NormalizeURL(typed), branch, opts)
-		}
-	case strings.HasPrefix(scope, "list:"):
-		listID := strings.TrimPrefix(scope, "list:")
-		result = getListPosts(ws, listID, opts)
-	case strings.HasPrefix(scope, "post:"):
-		postID := strings.TrimPrefix(scope, "post:")
-		result = getSinglePost(ws, postID)
-	case strings.HasPrefix(scope, "thread:"):
-		postID := strings.TrimPrefix(scope, "thread:")
-		result = getThreadPosts(ws, postID)
-	default:
-		return failure[[]Post]("INVALID_SCOPE", "unknown scope: "+scope)
-	}
-	if result.Success {
-		annotateVerified(result.Data)
-	}
-	return result
-}
-
+// GetPostsOptions are the page options of a reader of the posts.
 type GetPostsOptions struct {
-	Types        []PostType
-	Since        *time.Time
-	Until        *time.Time
 	Limit        int
 	Cursor       string // cache.PageCursor of the last post of the page before (keyset pagination)
 	SkipUnpushed bool   // skip unpushed decoration for fast initial load
+}
+
+// pageOptions returns the options of a reader, with no limit and no cursor for nil.
+func pageOptions(opts *GetPostsOptions) GetPostsOptions {
+	if opts == nil {
+		return GetPostsOptions{}
+	}
+	return *opts
 }
 
 // CreatePostOptions configures post creation.
@@ -268,8 +239,9 @@ func recordSocialCommit(item SocialItem, message string, author resolve.Author, 
 	}
 }
 
-// getTimelinePosts retrieves posts from all subscribed lists and workspace.
-func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post] {
+// GetTimelinePosts reads the posts of the timeline: the lists, the workspace and its forks, newest first.
+func GetTimelinePosts(ws gitmsg.Workspace, options *GetPostsOptions) Result[[]Post] {
+	opts := pageOptions(options)
 	// Every unpushed commit, so a cross-extension or feature-branch item gets the badge.
 	var unpushed map[string]struct{}
 	if !opts.SkipUnpushed {
@@ -291,7 +263,7 @@ func getTimelinePosts(ws gitmsg.Workspace, opts *GetPostsOptions) Result[[]Post]
 		}
 		posts = append(posts, post)
 	}
-
+	annotateVerified(posts)
 	return success(posts)
 }
 
@@ -302,12 +274,12 @@ func CountTimeline(ws gitmsg.Workspace) int {
 	return count
 }
 
-// CountRepository returns the total number of posts for a repository scope; an empty branch counts every branch.
-func CountRepository(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, isWorkspace bool) int {
-	if isWorkspace {
-		repoURL = ws.RepoURL
+// CountRepository returns the total number of posts of a repository, zero for no identity; an empty branch counts every branch.
+func CountRepository(repo protocol.RepoID, branch string) int {
+	if repo == "" {
+		return 0
 	}
-	count, _ := getAllItemsCount(socialQuery{RepoURL: repoURL, Branch: branch})
+	count, _ := getAllItemsCount(socialQuery{RepoURL: repo, Branch: branch})
 	return count
 }
 
@@ -317,17 +289,22 @@ func CountListPosts(ws gitmsg.Workspace, listID string) int {
 	return count
 }
 
-// getWorkspacePosts retrieves posts from the workspace repository; an empty branch reads every branch.
-func getWorkspacePosts(ws gitmsg.Workspace, branch string, opts *GetPostsOptions) Result[[]Post] {
-	unpushed, _ := git.GetAllUnpushedCommits(ws.Dir)
-
+// GetRepositoryPosts reads the posts of one repository, newest first, with the marks of the workspace when it is the workspace; an empty branch reads every branch, and no identity is INVALID_ARGUMENT.
+func GetRepositoryPosts(ws gitmsg.Workspace, repo protocol.RepoID, branch string, options *GetPostsOptions) Result[[]Post] {
+	if repo == "" {
+		return failure[[]Post]("INVALID_ARGUMENT", "the repository has no identity")
+	}
+	opts := pageOptions(options)
+	isWorkspace := repo == ws.RepoURL
+	var unpushed map[string]struct{}
+	if isWorkspace {
+		unpushed, _ = git.GetAllUnpushedCommits(ws.Dir)
+	}
 	items, err := getSocialItems(socialQuery{
-		RepoURL:          ws.RepoURL,
+		RepoURL:          repo,
 		Branch:           branch,
 		Limit:            opts.Limit,
 		Cursor:           opts.Cursor,
-		Since:            opts.Since,
-		Until:            opts.Until,
 		ForFollowerCheck: string(ws.RepoURL),
 	})
 	if err != nil {
@@ -337,52 +314,22 @@ func getWorkspacePosts(ws gitmsg.Workspace, branch string, opts *GetPostsOptions
 	posts := make([]Post, 0, len(items))
 	for _, item := range items {
 		post := SocialItemToPost(item)
-		_, post.Display.IsUnpushed = unpushed[item.Hash]
-		post.Display.IsWorkspacePost = true
-		posts = append(posts, post)
-	}
-
-	return success(posts)
-}
-
-// getRepositoryPosts retrieves posts from a specific external repository.
-func getRepositoryPosts(ws gitmsg.Workspace, repoURL protocol.RepoID, branch string, opts *GetPostsOptions) Result[[]Post] {
-	items, err := getSocialItems(socialQuery{
-		RepoURL:          repoURL,
-		Branch:           branch,
-		Limit:            opts.Limit,
-		Cursor:           opts.Cursor,
-		Since:            opts.Since,
-		Until:            opts.Until,
-		ForFollowerCheck: string(ws.RepoURL),
-	})
-	if err != nil {
-		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)
-	}
-
-	posts := make([]Post, 0, len(items))
-	for _, item := range items {
-		post := SocialItemToPost(item)
-		if item.RepoURL == ws.RepoURL {
+		if isWorkspace {
 			post.Display.IsWorkspacePost = true
+			_, post.Display.IsUnpushed = unpushed[item.Hash]
 		}
 		posts = append(posts, post)
 	}
-
+	annotateVerified(posts)
 	return success(posts)
 }
 
-// getListPosts retrieves posts from repositories in a specific list of the workspace.
-func getListPosts(ws gitmsg.Workspace, listID string, opts *GetPostsOptions) Result[[]Post] {
-	limit := 0
-	cursor := ""
-	if opts != nil {
-		limit = opts.Limit
-		cursor = opts.Cursor
-	}
+// GetListPosts reads the posts of the members of a list of the workspace, newest first.
+func GetListPosts(ws gitmsg.Workspace, listID string, options *GetPostsOptions) Result[[]Post] {
+	opts := pageOptions(options)
 	// A list scope reads the lists alone; the follower mark still reads against the workspace.
-	wheres, whereArgs := listTimelineWheres(ws, []string{listID}, cursor)
-	items, err := queryTimeline(wheres, whereArgs, ws.RepoURL, limit)
+	wheres, whereArgs := listTimelineWheres(ws, []string{listID}, opts.Cursor)
+	items, err := queryTimeline(wheres, whereArgs, ws.RepoURL, opts.Limit)
 	if err != nil {
 		return failureWithDetails[[]Post]("CACHE_ERROR", "read posts", err)
 	}
@@ -391,63 +338,64 @@ func getListPosts(ws gitmsg.Workspace, listID string, opts *GetPostsOptions) Res
 	for _, item := range items {
 		posts = append(posts, timelinePost(item))
 	}
-
+	annotateVerified(posts)
 	return success(posts)
 }
 
-// getSinglePost retrieves a single post by its ID.
-func getSinglePost(ws gitmsg.Workspace, postID string) Result[[]Post] {
-	postID = cache.ResolveRefToCanonical(postID)
-	item, err := GetSocialItemByRef(ws, postID)
+// GetPost reads the post that a reference from a user names, by gitmsg.UserRef, as its first version.
+func GetPost(ws gitmsg.Workspace, ref string) Result[Post] {
+	item, err := GetSocialItemByRef(ws, cache.ResolveRefToCanonical(ref))
 	if err != nil {
-		return failureWithDetails[[]Post]("CACHE_ERROR", "read post", err)
+		return failureWithDetails[Post]("CACHE_ERROR", "read post", err)
 	}
-
-	if item == nil {
-		return success([]Post{})
-	}
-	post := SocialItemToPost(*item)
-	if item.RepoURL == ws.RepoURL {
-		post.Display.IsWorkspacePost = true
-	}
-	return success([]Post{post})
+	posts := []Post{SocialItemToPost(*item)}
+	posts[0].Display.IsWorkspacePost = item.RepoURL == ws.RepoURL
+	annotateVerified(posts)
+	return success(posts[0])
 }
 
-// getThreadPosts retrieves a post, its ancestors and all its replies as a thread.
-func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
-	canonicalPostID := cache.ResolveRefToCanonical(postID)
-	parsed := protocol.ParseRef(canonicalPostID)
-	if parsed.Value == "" {
-		return failure[[]Post]("INVALID_REF", "invalid post ID: "+postID)
+// GetThread reads a post, its ancestors and its replies as a thread; the commit key of the reference is that of resolve.RefKey, so a retracted root keeps its replies.
+func GetThread(ws gitmsg.Workspace, ref string) Result[[]Post] {
+	given, ok := resolve.RefKey(ref, "")
+	if !ok {
+		return failure[[]Post]("INVALID_REF", "invalid post ID: "+ref)
+	}
+	key := protocol.CommitKey{RepoURL: given.RepoURL, Hash: given.Hash}
+	if canonical, err := cache.ResolveToCanonical(key); err == nil && canonical.Hash != "" && canonical.RepoURL != "" {
+		key = canonical
 	}
 
 	// The root is the live row of the hash, whatever branch the ref names.
-	branch := parsed.Branch
-	if root, err := cache.GetCommit(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value}); err == nil {
+	branch := given.Branch
+	if root, err := cache.GetCommit(key); err == nil {
 		branch = root.Branch
 	}
-	rootID := protocol.CreateRef(protocol.RefTypeCommit, parsed.Value, parsed.Repository, branch)
+	rootID := protocol.CreateRef(protocol.RefTypeCommit, key.Hash, key.RepoURL, branch)
 
 	// Every unpushed commit, so a cross-extension item in the thread gets the badge.
 	unpushed, _ := git.GetAllUnpushedCommits(ws.Dir)
-
-	items, err := getThread(ws, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
-	if err != nil {
-		return failureWithDetails[[]Post]("CACHE_ERROR", "read thread", err)
-	}
-
-	// A failed ancestor read drops the thread context, not the thread.
-	parentItems, _ := getParentChain(ws, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
-
-	posts := make([]Post, 0, len(items))
-	var rootPost Post
-	for _, item := range items {
+	toPost := func(item SocialItem) Post {
 		p := SocialItemToPost(item)
 		if item.RepoURL == ws.RepoURL {
 			p.Display.IsWorkspacePost = true
 			_, p.Display.IsUnpushed = unpushed[item.Hash]
 		}
-		if item.RepoURL == parsed.Repository && item.Hash == parsed.Value {
+		return p
+	}
+
+	items, err := getThread(ws, key)
+	if err != nil {
+		return failureWithDetails[[]Post]("CACHE_ERROR", "read thread", err)
+	}
+
+	// A failed ancestor read drops the thread context, not the thread.
+	parentItems, _ := getParentChain(ws, key)
+
+	posts := make([]Post, 0, len(items))
+	var rootPost Post
+	for _, item := range items {
+		p := toPost(item)
+		if item.RepoURL == key.RepoURL && item.Hash == key.Hash {
 			p.Depth = 0
 			rootPost = p
 		}
@@ -456,14 +404,9 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 
 	// The view LEFT JOINs social_items, so a root with no social item still reads.
 	if rootPost.ID == "" {
-		item, err := GetSocialItem(ws, protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
-		if err == nil && item != nil {
-			rootPost = SocialItemToPost(*item)
+		if item, err := GetSocialItem(ws, key); err == nil && item != nil {
+			rootPost = toPost(*item)
 			rootPost.Depth = 0
-			if item.RepoURL == ws.RepoURL {
-				rootPost.Display.IsWorkspacePost = true
-				_, rootPost.Display.IsUnpushed = unpushed[item.Hash]
-			}
 		}
 	}
 
@@ -471,18 +414,13 @@ func getThreadPosts(ws gitmsg.Workspace, postID string) Result[[]Post] {
 
 	result := make([]Post, 0, len(parentItems)+len(sorted)+1)
 	for _, item := range parentItems {
-		p := SocialItemToPost(item)
-		if item.RepoURL == ws.RepoURL {
-			p.Display.IsWorkspacePost = true
-			_, p.Display.IsUnpushed = unpushed[item.Hash]
-		}
-		result = append(result, p)
+		result = append(result, toPost(item))
 	}
 	if rootPost.ID != "" {
 		result = append(result, rootPost)
 	}
 	result = append(result, sorted...)
-
+	annotateVerified(result)
 	return success(result)
 }
 

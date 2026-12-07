@@ -94,7 +94,7 @@ func TestTimeline_fastEditThenMergeHidesTheClose(t *testing.T) {
 	if r := MergePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, MergeStrategyFF); !r.Success {
 		t.Fatalf("MergePR: %s", r.Error.Message)
 	}
-	timeline := social.GetPosts(gitmsg.ReadWorkspace(dir), "timeline", &social.GetPostsOptions{SkipUnpushed: true})
+	timeline := social.GetTimelinePosts(gitmsg.ReadWorkspace(dir), &social.GetPostsOptions{SkipUnpushed: true})
 	if !timeline.Success {
 		t.Fatalf("timeline: %s", timeline.Error.Message)
 	}

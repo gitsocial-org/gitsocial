@@ -248,9 +248,9 @@ func TestGetThread_movedRoot(t *testing.T) {
 
 	threads := make([][]Post, 0, 2)
 	for _, branch := range []string{movedFromBranch, itemsTestBranch} {
-		res := getThreadPosts(gitmsg.Workspace{Dir: workdir}, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", protocol.RepoID(repo), branch))
+		res := GetThread(gitmsg.Workspace{Dir: workdir}, protocol.CreateRef(protocol.RefTypeCommit, "7d0000000001", protocol.RepoID(repo), branch))
 		if !res.Success {
-			t.Fatalf("getThreadPosts(@%s) failed: %s", branch, res.Error.Message)
+			t.Fatalf("GetThread(@%s) failed: %s", branch, res.Error.Message)
 		}
 		threads = append(threads, res.Data)
 	}

@@ -127,9 +127,9 @@ func BenchmarkListReaders(b *testing.B) {
 		name string
 		read func() int
 	}{
-		{"list_posts", func() int { return len(getListPosts(ws, "list7", &GetPostsOptions{Limit: 50}).Data) }},
+		{"list_posts", func() int { return len(GetListPosts(ws, "list7", &GetPostsOptions{Limit: 50}).Data) }},
 		{"list_count", func() int { return CountListPosts(ws, "list7") }},
-		{"timeline", func() int { return len(getTimelinePosts(ws, &GetPostsOptions{Limit: 50, SkipUnpushed: true}).Data) }},
+		{"timeline", func() int { return len(GetTimelinePosts(ws, &GetPostsOptions{Limit: 50, SkipUnpushed: true}).Data) }},
 		{"notifications", func() int {
 			n, err := getNotifications(ws, notificationFilter{})
 			if err != nil {

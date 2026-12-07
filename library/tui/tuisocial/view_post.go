@@ -229,7 +229,7 @@ func (v *postView) loadThread(postID string, refresh bool) tea.Cmd {
 	workdir := v.workdir
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetPosts(ws, "thread:"+postID, nil)
+		result := social.GetThread(ws, postID)
 		if !result.Success {
 			return threadLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
 		}

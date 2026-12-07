@@ -92,14 +92,14 @@ func TestListScope_onlyTheList(t *testing.T) {
 	seedSocialRow(t, SocialItem{RepoURL: workspaceURL, Hash: "1500000000b1", Branch: itemsTestBranch, Type: "post"}, "me@example.com", at)
 	ws := gitmsg.Workspace{Root: "/tmp/listscope", CommonDir: "/tmp/listscope", RepoURL: workspaceURL}
 
-	if res := getListPosts(ws, "scope-list", &GetPostsOptions{}); !res.Success || len(res.Data) != 2 {
+	if res := GetListPosts(ws, "scope-list", &GetPostsOptions{}); !res.Success || len(res.Data) != 2 {
 		t.Errorf("list posts = %+v, want the two posts of the list", res)
 	}
 	if n := CountListPosts(ws, "scope-list"); n != 2 {
 		t.Errorf("CountListPosts = %d, want 2", n)
 	}
 	cursor := at.Add(30 * time.Minute).Format(time.RFC3339)
-	res := getListPosts(ws, "scope-list", &GetPostsOptions{Cursor: cursor})
+	res := GetListPosts(ws, "scope-list", &GetPostsOptions{Cursor: cursor})
 	if !res.Success || len(res.Data) != 1 || res.Data[0].Display.CommitHash != "1500000000a1" {
 		t.Errorf("list posts before %s = %+v, want the older post alone", cursor, res.Data)
 	}
@@ -148,7 +148,7 @@ func TestTimeline_followerMark(t *testing.T) {
 	if err := insertFollower(ws, protocol.CommitKey{RepoURL: followerURL}, "tl-list", time.Now()); err != nil {
 		t.Fatalf("insertFollower: %v", err)
 	}
-	res := getTimelinePosts(ws, &GetPostsOptions{SkipUnpushed: true})
+	res := GetTimelinePosts(ws, &GetPostsOptions{SkipUnpushed: true})
 	if !res.Success || len(res.Data) != 1 || !res.Data[0].Display.FollowsYou {
 		t.Errorf("timeline = %+v, want the post of the follower with the follower mark", res.Data)
 	}

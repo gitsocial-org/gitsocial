@@ -181,3 +181,15 @@ func TestRepositoryFollowed_listUnderTheGitRoot(t *testing.T) {
 		t.Errorf("the view fetches months of %s, want the posts of a followed repository", remote)
 	}
 }
+
+// TestRepository_identityWithAnAt: the view of a repository whose identity has an @ lists its posts, and its total equals the page.
+func TestRepository_identityWithAnAt(t *testing.T) {
+	workdir := t.TempDir()
+	repo := string(protocol.NormalizeURL("ssh://git@host.example/team/app"))
+	seedBranches(t, workdir, repo)
+	view := newRepositoryView(workdir)
+	hashes := loadedHashes(view, workdir, tuicore.LocRepository(protocol.RepoID(repo), ""))
+	if len(hashes) != 3 || view.pag.Total(len(hashes)) != 3 {
+		t.Errorf("the view of %s shows %v with a total of %d, want the 3 commits", repo, hashes, view.pag.Total(len(hashes)))
+	}
+}

@@ -521,11 +521,8 @@ func socialItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*SocialIte
 }
 
 type socialQuery struct {
-	Types            []string
 	RepoURL          protocol.RepoID
 	Branch           string
-	Since            *time.Time
-	Until            *time.Time
 	Limit            int
 	Cursor           string // cache.PageCursor of the last row of the page before (keyset pagination)
 	ForFollowerCheck string // Workspace URL the FollowsYou mark is read against
@@ -536,13 +533,6 @@ func socialWhere(q socialQuery) ([]string, []interface{}) {
 	var where []string
 	var args []interface{}
 
-	if len(q.Types) > 0 {
-		where = append(where, "v.type IN ("+placeholders(len(q.Types))+")")
-		for _, t := range q.Types {
-			args = append(args, t)
-		}
-	}
-
 	if q.RepoURL != "" {
 		where = append(where, "v.repo_url = ?", "v.branch NOT LIKE 'refs/gitmsg/%'")
 		args = append(args, q.RepoURL)
@@ -551,16 +541,6 @@ func socialWhere(q socialQuery) ([]string, []interface{}) {
 	if q.Branch != "" {
 		where = append(where, "v.branch = ?")
 		args = append(args, q.Branch)
-	}
-
-	if q.Since != nil {
-		where = append(where, "v.timestamp >= ?")
-		args = append(args, q.Since.Format(time.RFC3339))
-	}
-
-	if q.Until != nil {
-		where = append(where, "v.timestamp <= ?")
-		args = append(args, q.Until.Format(time.RFC3339))
 	}
 
 	if q.Cursor != "" {
