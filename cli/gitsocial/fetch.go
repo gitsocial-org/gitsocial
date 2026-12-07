@@ -27,8 +27,9 @@ func newFetchCmd() *cobra.Command {
 	var allBranches bool
 
 	cmd := &cobra.Command{
-		Use:   "fetch [url]",
-		Short: "Fetch updates from all extensions",
+		Use:         "fetch [url]",
+		Annotations: needs(needsRepository),
+		Short:       "Fetch updates from all extensions",
 		Long: `Fetch updates from all extensions.
 
 This is a convenience wrapper that calls each extension's fetch command.
@@ -43,10 +44,6 @@ For extension-specific options, use the extension's fetch command directly:
   gitsocial social fetch --list reading`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			if len(args) == 1 {

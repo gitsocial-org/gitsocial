@@ -20,8 +20,9 @@ func newImportAvatarsCmd() *cobra.Command {
 	var dryRun bool
 	var setEmail, setFile, remote string
 	cmd := &cobra.Command{
-		Use:   "avatars [url]",
-		Short: "Copy author pictures for the site",
+		Use:         "avatars [url]",
+		Annotations: needs(needsRepository),
+		Short:       "Copy author pictures for the site",
 		Long: `Copy the GitHub picture of each author of the workspace into the local
 avatar store and the s3 remote, for the avatars of the site. With no URL
 origin is used. With no s3 remote the run fills only the store, and the
@@ -43,9 +44,6 @@ Examples:
   gitsocial import avatars --set-email ada@example.com --set-file ada.png`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			rawURL := string(ws.Address)

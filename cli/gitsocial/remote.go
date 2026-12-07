@@ -40,8 +40,9 @@ func newRemotePutCmd() *cobra.Command {
 	var remote string
 	var contentType string
 	cmd := &cobra.Command{
-		Use:   "put <key> <file>",
-		Short: "Upload one file to an s3 remote's bucket",
+		Use:         "put <key> <file>",
+		Annotations: needs(needsRepository),
+		Short:       "Upload one file to an s3 remote's bucket",
 		Long: `Upload <file> to the s3 remote's bucket at <key> (under the remote's prefix)
 as a plain object, overwriting any existing object at that key. Remote defaults
 to the gitsocial push remote. Used by the release driver to publish foreign
@@ -49,9 +50,6 @@ objects such as install.sh at the bucket root. The Cache-Control header follows
 the key's mutability, so a root key like install.sh is stored no-cache.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			key, file := args[0], args[1]
 			if remote == "" {
@@ -95,8 +93,9 @@ the key's mutability, so a root key like install.sh is stored no-cache.`,
 // multi-valued: a bare `gitsocial push` fans out to every configured remote.
 func newRemoteDefaultCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "default [name...]",
-		Short: "Set or show the default push remotes",
+		Use:         "default [name...]",
+		Annotations: needs(needsRepository),
+		Short:       "Set or show the default push remotes",
 		Long: `Set the remote(s) gitsocial pushes to by default, stored in
 git config gitsocial.pushRemote (multi-valued). With no argument, prints the
 current resolution: the configured names, or "heuristic: <resolved>" when unset.
@@ -108,9 +107,6 @@ Examples:
   gitsocial remote default r2 s3      # Push to both "r2" and "s3" by default`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 
 			if len(args) == 0 {
@@ -148,8 +144,9 @@ func newRemoteAddCmd() *cobra.Command {
 	var makeDefault bool
 	var enableSite bool
 	cmd := &cobra.Command{
-		Use:   "add [name] <url>",
-		Short: "Add a git or s3 remote",
+		Use:         "add [name] <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Add a git or s3 remote",
 		Long: `Add a git remote. An s3:// URL or a pasted AWS S3 console URL is
 normalized to s3://<endpoint-host>/<bucket>/<prefix> and the s3 helper
 alias is recorded, so plain git works there too. The name defaults to
@@ -166,9 +163,6 @@ Examples:
   gitsocial remote add s3 s3://<endpoint-host>/<bucket>/repo --default --site`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			name, rawURL := "origin", args[0]
 			if len(args) == 2 {

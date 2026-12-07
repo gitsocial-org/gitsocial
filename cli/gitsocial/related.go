@@ -16,14 +16,11 @@ func newRelatedCmd() *cobra.Command {
 	var limit int
 
 	cmd := &cobra.Command{
-		Use:   "related <repository>",
-		Short: "Find repositories related to one",
-		Args:  cobra.ExactArgs(1),
+		Use:         "related <repository>",
+		Annotations: needs(needsItems),
+		Short:       "Find repositories related to one",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			repoURL := protocol.NormalizeURL(normalizeRepoURL(args[0]))
 			result := social.GetRelatedRepositories(cfg.Workspace, repoURL)

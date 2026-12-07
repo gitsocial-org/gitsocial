@@ -38,13 +38,11 @@ func NewExtConfigCmd(ext string) *cobra.Command {
 // newExtConfigGetCmd builds the command that prints one extension config value.
 func newExtConfigGetCmd(ext string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <key>",
-		Short: "Get a config value",
-		Args:  cobra.ExactArgs(1),
+		Use:         "get <key>",
+		Annotations: needs(needsRepository),
+		Short:       "Get a config value",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			key := args[0]
 			value, ok := gitmsg.GetExtConfigValue(cfg.WorkDir, ext, key)
@@ -65,13 +63,11 @@ func newExtConfigGetCmd(ext string) *cobra.Command {
 // newExtConfigSetCmd builds the command that sets one extension config value.
 func newExtConfigSetCmd(ext string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <key> <value>",
-		Short: "Set a config value",
-		Args:  cobra.ExactArgs(2),
+		Use:         "set <key> <value>",
+		Annotations: needs(needsRepository),
+		Short:       "Set a config value",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			key := args[0]
 			value := args[1]
@@ -92,13 +88,11 @@ func newExtConfigSetCmd(ext string) *cobra.Command {
 // newExtConfigListCmd builds the command that lists an extension's config values.
 func newExtConfigListCmd(ext string) *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List all config values",
-		Args:  cobra.NoArgs,
+		Use:         "list",
+		Annotations: needs(needsRepository),
+		Short:       "List all config values",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			items := gitmsg.ListExtConfig(cfg.WorkDir, ext)
 			if cfg.JSONOutput {
@@ -170,13 +164,11 @@ func configReadable(cmd *cobra.Command, workdir, ext string) bool {
 func newSiteConfigGetCmd() *cobra.Command {
 	var remote string
 	cmd := &cobra.Command{
-		Use:   "get <key>",
-		Short: "Get a site customization value",
-		Args:  cobra.ExactArgs(1),
+		Use:         "get <key>",
+		Annotations: needs(needsRepository),
+		Short:       "Get a site customization value",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			key := args[0]
 			val := site.SiteValue(effectiveSiteConfig(cfg, remote), key)
@@ -200,13 +192,11 @@ func newSiteConfigGetCmd() *cobra.Command {
 func newSiteConfigListCmd() *cobra.Command {
 	var remote string
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List site customization values",
-		Args:  cobra.NoArgs,
+		Use:         "list",
+		Annotations: needs(needsRepository),
+		Short:       "List site customization values",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			c := effectiveSiteConfig(cfg, remote)
 			if cfg.JSONOutput {
@@ -232,8 +222,9 @@ func newSiteConfigListCmd() *cobra.Command {
 func newSiteConfigSetCmd() *cobra.Command {
 	var remote string
 	cmd := &cobra.Command{
-		Use:   "set <key> <value>",
-		Short: "Set a site customization value",
+		Use:         "set <key> <value>",
+		Annotations: needs(needsRepository),
+		Short:       "Set a site customization value",
 		Long: `Set a site customization value. Valid keys: title, description, accent,
 accentDark, favicon, image, url, publish, pages, forkPullRequests,
 objectStore, filesInclude, filesExclude.
@@ -259,9 +250,6 @@ and applies only to pushes to that remote. Only url, publish and pages
 are overridable per remote.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			key, value := args[0], args[1]
 			var resolved, label string

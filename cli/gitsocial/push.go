@@ -25,8 +25,9 @@ func newPushCmd() *cobra.Command {
 	var full bool
 
 	cmd := &cobra.Command{
-		Use:   "push [remote...]",
-		Short: "Send local changes to remotes",
+		Use:         "push [remote...]",
+		Annotations: needs(needsRepository),
+		Short:       "Send local changes to remotes",
 		Long: `Send local GitMsg data to one or more remotes. A push to an s3 remote
 with site.publish then rebuilds the browser static site.
 
@@ -55,10 +56,6 @@ Examples:
   gitsocial push --full          # detach a thin fork bucket`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			var remotes []string

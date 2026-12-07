@@ -68,8 +68,9 @@ func newImportCmd() *cobra.Command {
 	var f importFlags
 	allExtensions := []string{"pm", "release", "review", "social"}
 	cmd := &cobra.Command{
-		Use:   "import [url]",
-		Short: "Import data from external platforms",
+		Use:         "import [url]",
+		Annotations: needs(needsRepository),
+		Short:       "Import data from external platforms",
 		Long: `Import issues, releases, pull requests and discussions from a forge.
 With no URL origin is used; with no subcommand every type is imported in
 dependency order. Re-running skips what is already imported.
@@ -112,9 +113,10 @@ func newImportSubCmd(name, short string, extensions []string, defaultLimit int) 
 		}
 	}
 	cmd := &cobra.Command{
-		Use:   name + " [url]",
-		Short: short,
-		Args:  cobra.MaximumNArgs(1),
+		Use:         name + " [url]",
+		Annotations: needs(needsRepository),
+		Short:       short,
+		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runImport(cmd, args, name, extensions, &f)
 		},
@@ -168,9 +170,6 @@ func importSource(ws gitmsg.Workspace, args []string) (protocol.Address, string,
 func runImport(cmd *cobra.Command, args []string, label string, extensions []string, f *importFlags) error {
 	if err := validateImportFlags(f); err != nil {
 		return err
-	}
-	if !EnsureGitRepo(cmd) {
-		return exit(ExitNotRepo)
 	}
 	cfg := GetConfig(cmd)
 	ws := cfg.Workspace

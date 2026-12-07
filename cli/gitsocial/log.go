@@ -23,8 +23,9 @@ func newLogCmd() *cobra.Command {
 	var author string
 
 	cmd := &cobra.Command{
-		Use:   "log",
-		Short: "Show activity log",
+		Use:         "log",
+		Annotations: needs(needsRepository),
+		Short:       "Show activity log",
 		Long: `Show the activity log of this repository, or of the timeline with
 --scope timeline.
 
@@ -45,10 +46,6 @@ Examples:
   gitsocial log --after 2024-01-01 --before 2024-06-01
   gitsocial log --author dev@example.com`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			var types []social.LogEntryType
 			if typeFilter != "" {
 				for _, t := range strings.Split(typeFilter, ",") {

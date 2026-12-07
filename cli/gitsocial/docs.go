@@ -22,8 +22,9 @@ func newDocsCmd() *cobra.Command {
 // newDocsKeybindingsCmd builds the command that generates keybinding docs.
 func newDocsKeybindingsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "keybindings",
-		Short: "Generate keybinding documentation",
+		Use:         "keybindings",
+		Annotations: needs(needsNothing),
+		Short:       "Generate keybinding documentation",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			docs := tuikeydoc.CollectAll()
 			if cfg := GetConfig(cmd); cfg != nil && cfg.JSONOutput {

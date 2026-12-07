@@ -12,8 +12,9 @@ import (
 // newNotifyWaitCmd creates the hidden command that the Linux sender starts in a detached process.
 func newNotifyWaitCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "notify-wait -- <title> <body> <url> [<socket> <ref>]",
-		Short: "Show a desktop message and wait for its click",
+		Use:         "notify-wait -- <title> <body> <url> [<socket> <ref>]",
+		Annotations: needs(needsNothing),
+		Short:       "Show a desktop message and wait for its click",
 		Long: `Show one desktop message through the session D-Bus and wait for its
 click or its close. On a click, send the ref to the socket of the TUI
 when the message names a socket, else open the URL. In Ghostty, GNOME

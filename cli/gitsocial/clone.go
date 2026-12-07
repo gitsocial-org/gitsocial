@@ -31,8 +31,9 @@ const (
 // runner (which injects the s3 helper alias), so s3:// URLs need no setup.
 func newCloneCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "clone <url> [directory]",
-		Short: "Clone a repository, s3:// included",
+		Use:         "clone <url> [directory]",
+		Annotations: needs(needsNothing),
+		Short:       "Clone a repository, s3:// included",
 		Long: `Clone a repository. An s3:// URL needs no extra setup: it is normalized,
 and the clone's local config records the s3 helper alias, so plain git
 works in the clone too.`,

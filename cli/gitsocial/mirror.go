@@ -55,8 +55,9 @@ type mirrorTarget struct {
 func newMirrorCmd() *cobra.Command {
 	var f mirrorFlags
 	cmd := &cobra.Command{
-		Use:   "mirror [forge-url] [s3-url]",
-		Short: "Mirror a forge project into a bucket",
+		Use:         "mirror [forge-url] [s3-url]",
+		Annotations: needs(needsNothing),
+		Short:       "Mirror a forge project into a bucket",
 		Long: `Mirror a forge-hosted project into an S3 bucket as a browsable site.
 mirror fetches from the forge, imports issues, pull requests, releases
 and discussions, then pushes data and code, and rebuilds the site.

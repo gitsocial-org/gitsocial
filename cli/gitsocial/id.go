@@ -28,16 +28,14 @@ func newIDCmd() *cobra.Command {
 // newIDVerifyCmd builds the command that verifies a commit signature.
 func newIDVerifyCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "verify <commit>",
-		Short: "Verify a commit signature",
+		Use:         "verify <commit>",
+		Annotations: needs(needsRepository),
+		Short:       "Verify a commit signature",
 		Long: `Verify a commit's signature against the forge's attestations and, when
 identity.dns_verification is on, a DNS binding. The trust model is in
 documentation/IDENTITY.md.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 
 			hash := args[0]
@@ -95,8 +93,9 @@ documentation/IDENTITY.md.`,
 // newIDResolveCmd builds the command that resolves an identity over DNS.
 func newIDResolveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "resolve <email>",
-		Short: "Resolve an identity over DNS",
+		Use:         "resolve <email>",
+		Annotations: needs(needsNothing),
+		Short:       "Resolve an identity over DNS",
 		Long: `Resolve an email address to its identity through the DNS well-known
 endpoint of its domain.`,
 		Args: cobra.ExactArgs(1),

@@ -28,9 +28,10 @@ func newSettingsCmd() *cobra.Command {
 // newSettingsGetCmd creates the command to retrieve a settings value by key.
 func newSettingsGetCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "get <key>",
-		Short: "Get a settings value",
-		Args:  cobra.ExactArgs(1),
+		Use:         "get <key>",
+		Annotations: needs(needsNothing),
+		Short:       "Get a settings value",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			key := args[0]
@@ -68,9 +69,10 @@ func newSettingsGetCmd() *cobra.Command {
 // initialized at PersonalRepoPath() on first write.
 func newSettingsSetCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <key> <value>",
-		Short: "Set a settings value",
-		Args:  cobra.ExactArgs(2),
+		Use:         "set <key> <value>",
+		Annotations: needs(needsNothing),
+		Short:       "Set a settings value",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			key := args[0]
@@ -94,9 +96,10 @@ func newSettingsSetCmd() *cobra.Command {
 // newSettingsListCmd creates the command to list all settings values.
 func newSettingsListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List all settings values",
-		Args:  cobra.NoArgs,
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List all settings values",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 

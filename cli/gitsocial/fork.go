@@ -28,8 +28,9 @@ func newForkCmd() *cobra.Command {
 // newForkAddCmd builds the command that registers a fork.
 func newForkAddCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "add <url>",
-		Short: "Register a fork for PR and issue discovery",
+		Use:         "add <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Register a fork for PR and issue discovery",
 		Long: `Register a fork so its PRs, issues, and comments surface alongside yours.
 
 Use a fork when another repo is a true fork of yours (or yours of theirs) and
@@ -43,9 +44,6 @@ and just follow an upstream for awareness), use a list instead:
 A list follows a repo without entangling its items with your own.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			removed, err := gitmsg.RegisterFork(cfg.WorkDir, args[0])
 			if err != nil {
@@ -66,13 +64,11 @@ A list follows a repo without entangling its items with your own.`,
 // newForkRemoveCmd builds the command that removes a registered fork.
 func newForkRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <url>",
-		Short: "Remove a registered fork",
-		Args:  cobra.ExactArgs(1),
+		Use:         "remove <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Remove a registered fork",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			if err := gitmsg.RemoveFork(cfg.WorkDir, args[0]); err != nil {
 				PrintError(cmd, err.Error())
@@ -91,13 +87,11 @@ func newForkRemoveCmd() *cobra.Command {
 // newForkListCmd builds the command that lists registered forks.
 func newForkListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List registered forks",
-		Args:  cobra.NoArgs,
+		Use:         "list",
+		Annotations: needs(needsRepository),
+		Short:       "List registered forks",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			forks := cfg.Workspace.Forks
 			if cfg.JSONOutput {

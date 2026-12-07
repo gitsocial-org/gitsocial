@@ -75,8 +75,9 @@ func maskKey(key string) string {
 // newCredentialsSetCmd builds the command that stores a key pair for a host.
 func newCredentialsSetCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "set <remote-or-host>",
-		Short: "Store a key pair for an endpoint host",
+		Use:         "set <remote-or-host>",
+		Annotations: needs(needsNothing),
+		Short:       "Store a key pair for an endpoint host",
 		Long: `Store an S3 key pair for a remote, resolved to its endpoint host, or for
 a bare endpoint host. A remote name needs a repository; an endpoint host
 works in any directory. Reads two lines from stdin, the access key then the
@@ -133,8 +134,9 @@ The file is written with 0600 permissions.`,
 // newCredentialsListCmd builds the command that lists stored credential hosts.
 func newCredentialsListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List stored credential hosts",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List stored credential hosts",
 		Long: `List the endpoint hosts with stored credentials. Access keys print
 masked, and secret keys do not print.`,
 		Args: cobra.NoArgs,
@@ -172,9 +174,10 @@ masked, and secret keys do not print.`,
 // newCredentialsRemoveCmd builds the command that removes a host's credentials.
 func newCredentialsRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <host>",
-		Short: "Remove the credentials for a host",
-		Args:  cobra.ExactArgs(1),
+		Use:         "remove <host>",
+		Annotations: needs(needsNothing),
+		Short:       "Remove the credentials for a host",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			host := strings.ToLower(strings.TrimSpace(args[0]))

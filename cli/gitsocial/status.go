@@ -43,13 +43,10 @@ type cacheStatus struct {
 // newStatusCmd creates the command to show GitMsg status for the current repository.
 func newStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show GitSocial status for this repository",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show GitSocial status for this repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			status := getStatusData(cfg, ws)

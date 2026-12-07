@@ -39,8 +39,9 @@ func newServeCmd() *cobra.Command {
 	var addr string
 	var fetchOn bool
 	cmd := &cobra.Command{
-		Use:   "serve",
-		Short: "Serve the site of the workspace on loopback",
+		Use:         "serve",
+		Annotations: needs(needsRepository),
+		Short:       "Serve the site of the workspace on loopback",
 		Long: `Show the site of the workspace in a browser. serve starts a loopback
 bucket in the process, pushes the workspace to it and serves the site
 app from the bucket. A change to a branch, a tag or a state ref pushes
@@ -62,9 +63,6 @@ Examples:
   gitsocial serve --fetch=false       # push on ref changes only`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			if err := runServe(ctx, GetConfig(cmd), addr, serveFetchInterval(fetchOn), cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {

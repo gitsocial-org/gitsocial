@@ -15,8 +15,9 @@ import (
 // newNotificationsLevelCmd creates the command that sets or prints the notification level of a repository.
 func newNotificationsLevelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "level [<repository>] [all|default|off]",
-		Short: "Set or show the notification level of a repository",
+		Use:         "level [<repository>] [all|default|off]",
+		Annotations: needs(needsRepository),
+		Short:       "Set or show the notification level of a repository",
 		Long: `Set the notification level of a repository, or print the levels. The level
 is in your personal settings, not in the repository.
 
@@ -44,9 +45,6 @@ Examples:
 
 // runNotificationsLevel prints the levels, prints the level of one repository, or writes a level.
 func runNotificationsLevel(cmd *cobra.Command, args []string) error {
-	if !EnsureGitRepo(cmd) {
-		return exit(ExitNotRepo)
-	}
 	cfg := GetConfig(cmd)
 	ws := cfg.Workspace
 	workspaceURL := ws.RepoURL

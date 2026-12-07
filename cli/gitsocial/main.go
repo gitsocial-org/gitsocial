@@ -160,13 +160,10 @@ func buildRootCmd() *cobra.Command {
 // newTUICmd creates the command for launching the interactive TUI.
 func newTUICmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "tui",
-		Short: "Launch interactive TUI for browsing posts",
+		Use:         "tui",
+		Annotations: needs(needsRepository),
+		Short:       "Launch interactive TUI for browsing posts",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			if err := tui.Run(cfg.WorkDir, cfg.CacheDir); err != nil {
 				PrintError(cmd, err.Error())

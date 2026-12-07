@@ -16,6 +16,7 @@ func TestCLI_referenceAfterAPlainFetch(t *testing.T) {
 	runGit(t, clone, "clone", "-q", source, ".")
 	for _, args := range [][]string{
 		{"pm", "issue", "show", issue},
+		{"show", issue},
 	} {
 		stdout, stderr, code := runInProcess(t, clone, t.TempDir(), args...)
 		if code != ExitSuccess || !strings.Contains(stdout, "Plain fetch issue") {
@@ -33,6 +34,7 @@ func TestCLI_outsideARepository(t *testing.T) {
 		{"pm", "issue", "create", "I"},
 		{"review", "feedback", "comment", "a comment"},
 		{"review", "pr", "show", "ffffffffffff"},
+		{"import", "--labels", "bogus"},
 	} {
 		stdout, stderr, code := runInProcess(t, t.TempDir(), t.TempDir(), args...)
 		if code != ExitNotRepo || stdout != "" || stderr != "error: not a git repository\n" {

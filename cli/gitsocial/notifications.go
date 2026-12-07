@@ -22,8 +22,9 @@ func newNotificationsCmd() *cobra.Command {
 	var typeFilter string
 
 	cmd := &cobra.Command{
-		Use:   "notifications",
-		Short: "View and manage notifications",
+		Use:         "notifications",
+		Annotations: needs(needsItems),
+		Short:       "View and manage notifications",
 		Long: `View notifications about activity on your work: comments, reposts, and
 quotes on your posts, mentions, edits to your items, follows, and PR, issue,
 and release activity from other users.
@@ -34,10 +35,6 @@ Use --type to filter by notification type (comma-separated).
 Valid types: mention, comment, repost, quote, follow, fork-pr, feedback,
 approved, changes-requested, issue-assigned, new-release, edit, activity`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			filter := notifications.Filter{
 				UnreadOnly: !all,
@@ -91,13 +88,10 @@ approved, changes-requested, issue-assigned, new-release, edit, activity`,
 // newNotificationsCountCmd creates the command to show unread notification count.
 func newNotificationsCountCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "count",
-		Short: "Show unread notification count",
+		Use:         "count",
+		Annotations: needs(needsItems),
+		Short:       "Show unread notification count",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			count, err := notifications.GetUnreadCount(cfg.Workspace)
 			if err != nil {
@@ -136,14 +130,11 @@ func notificationID(n notifications.Notification) string {
 // newNotificationsReadCmd creates the command to mark a notification as read.
 func newNotificationsReadCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "read <notification-id>",
-		Short: "Mark a notification as read",
-		Args:  cobra.ExactArgs(1),
+		Use:         "read <notification-id>",
+		Annotations: needs(needsRepository),
+		Short:       "Mark a notification as read",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			id := args[0]
 
@@ -171,13 +162,10 @@ func newNotificationsReadCmd() *cobra.Command {
 // newNotificationsReadAllCmd creates the command to mark all notifications as read.
 func newNotificationsReadAllCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "read-all",
-		Short: "Mark all notifications as read",
+		Use:         "read-all",
+		Annotations: needs(needsItems),
+		Short:       "Mark all notifications as read",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			if err := notifications.MarkAllAsRead(cfg.Workspace); err != nil {
 				PrintError(cmd, "mark all as read: "+err.Error())
@@ -197,14 +185,11 @@ func newNotificationsReadAllCmd() *cobra.Command {
 // newNotificationsUnreadCmd creates the command to mark a notification as unread.
 func newNotificationsUnreadCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "unread <notification-id>",
-		Short: "Mark a notification as unread",
-		Args:  cobra.ExactArgs(1),
+		Use:         "unread <notification-id>",
+		Annotations: needs(needsRepository),
+		Short:       "Mark a notification as unread",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			id := args[0]
 
@@ -232,13 +217,10 @@ func newNotificationsUnreadCmd() *cobra.Command {
 // newNotificationsUnreadAllCmd creates the command to mark all notifications as unread.
 func newNotificationsUnreadAllCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "unread-all",
-		Short: "Mark all notifications as unread",
+		Use:         "unread-all",
+		Annotations: needs(needsItems),
+		Short:       "Mark all notifications as unread",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			if err := notifications.MarkAllAsUnread(cfg.Workspace); err != nil {
 				PrintError(cmd, "mark all as unread: "+err.Error())

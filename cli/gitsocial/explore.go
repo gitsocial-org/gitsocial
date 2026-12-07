@@ -2,11 +2,8 @@
 package main
 
 import (
-	"log/slog"
-
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -16,19 +13,13 @@ func newExploreCmd() *cobra.Command {
 	var limit int
 
 	cmd := &cobra.Command{
-		Use:   "explore",
-		Short: "Browse and discover repositories",
+		Use:         "explore",
+		Annotations: needs(needsItems),
+		Short:       "Browse and discover repositories",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			result := social.GetRepositories(cfg.Workspace, limit)
 			if listName != "" {
-				if _, err := client.SyncWorkspaceLocal(cfg.Workspace); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
 				listID, err := listOfText(cfg.Workspace, listName)
 				if err != nil {
 					PrintError(cmd, err.Error())

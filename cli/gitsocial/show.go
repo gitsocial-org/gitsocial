@@ -22,8 +22,9 @@ import (
 // newShowCmd creates the top-level show command that auto-detects the extension.
 func newShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <ref>",
-		Short: "Show item details (auto-detects extension)",
+		Use:         "show <ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show item details (auto-detects extension)",
 		Long: `Show full details for any GitSocial item by its ref.
 
 Automatically detects whether the ref is an issue, pull request, release,
@@ -34,10 +35,6 @@ Examples:
   gitsocial show https://github.com/user/repo#commit:abc123`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ref := args[0]
 			ws := cfg.Workspace

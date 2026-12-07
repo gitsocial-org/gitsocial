@@ -34,8 +34,9 @@ func newPersonalCmd() *cobra.Command {
 func newPersonalInitCmd() *cobra.Command {
 	var remote string
 	cmd := &cobra.Command{
-		Use:   "init",
-		Short: "Create the personal bare repository",
+		Use:         "init",
+		Annotations: needs(needsNothing),
+		Short:       "Create the personal bare repository",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := settings.EnsurePersonalRepo()
 			if err != nil {
@@ -70,8 +71,9 @@ func newPersonalInitCmd() *cobra.Command {
 func newPersonalSyncCmd() *cobra.Command {
 	var pushOnly, fetchOnly bool
 	cmd := &cobra.Command{
-		Use:   "sync",
-		Short: "Sync the personal repo with its remote",
+		Use:         "sync",
+		Annotations: needs(needsNothing),
+		Short:       "Sync the personal repo with its remote",
 		Long: `Sync the personal bare repo with its remote.
 
 Each refs/heads/gitmsg/* branch is fetched and pushed through the
@@ -151,8 +153,9 @@ are re-indexed into the cache.`,
 // newPersonalStatusCmd builds the command that shows the personal repo state.
 func newPersonalStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show the personal repository state",
+		Use:         "status",
+		Annotations: needs(needsNothing),
+		Short:       "Show the personal repository state",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := settings.PersonalRepoPath()
 			if err != nil {
