@@ -177,7 +177,7 @@ func TestPRWriters_refuseFeedbackID(t *testing.T) {
 	}
 }
 
-// TestPRCreate_needsBaseAndHead holds pr create with no --base or no --head to exit 1, an error that names the field, and no commit.
+// TestPRCreate_needsBaseAndHead holds pr create with no --base or no --head to exit 2, an error that names the field, and no commit.
 func TestPRCreate_needsBaseAndHead(t *testing.T) {
 	dir := destructiveRepo(t)
 	cacheDir := t.TempDir()
@@ -187,8 +187,8 @@ func TestPRCreate_needsBaseAndHead(t *testing.T) {
 		field string
 	}{{[]string{"--head", "feature-merge"}, "base"}, {[]string{"--base", "main"}, "head"}, {nil, "base"}} {
 		stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"review", "pr", "create", "No branch"}, c.args...)...)
-		if code != ExitError || !strings.Contains(stderr, "field "+c.field+" is empty") {
-			t.Errorf("pr create %v: exit %d, want %d and the field %s\n%s%s", c.args, code, ExitError, c.field, stdout, stderr)
+		if code != ExitInvalidArgs || !strings.Contains(stderr, "field "+c.field+" is empty") {
+			t.Errorf("pr create %v: exit %d, want %d and the field %s\n%s%s", c.args, code, ExitInvalidArgs, c.field, stdout, stderr)
 		}
 	}
 	if out := gitOutput(t, dir, "log", "--all", "--format=%s"); strings.Contains(out, "No branch") {

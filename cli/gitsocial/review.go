@@ -238,8 +238,7 @@ func newReviewPRCreateCmd() *cobra.Command {
 
 			result := review.CreatePR(ws, subject, body, opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -282,8 +281,7 @@ func newReviewPRListCmd() *cobra.Command {
 			if repoURL != "" {
 				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, review.ReviewBranch))
 				if !fetchResult.Success {
-					PrintError(cmd, fetchResult.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
 				if !EnsureGitRepo(cmd) {
@@ -306,8 +304,7 @@ func newReviewPRListCmd() *cobra.Command {
 				result = review.GetPullRequests(protocol.NormalizeURL(repoURL), branch, states, "", limit)
 			}
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -355,8 +352,7 @@ func newReviewPRShowCmd() *cobra.Command {
 
 			result := review.GetPRDetail(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			hintSharedRef(cmd, cfg, ws, args[0])
 
@@ -484,8 +480,7 @@ func newReviewPREditCmd() *cobra.Command {
 
 			result := review.UpdatePR(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			// Only the detail reader fills the summary and the merge or close author.
 			if detail := review.GetPRDetail(ws, result.Data.ID); detail.Success {
@@ -535,8 +530,7 @@ branches, which signals that new code is ready for review.`,
 			before := review.GetPR(ws, args[0])
 			result := review.UpdatePRTips(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -580,8 +574,7 @@ with REVIEW_STALE: each reviewer that the error names approves again.`,
 
 			result := review.MergePR(ws, args[0], review.MergeStrategy(strategy))
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			// Publish the merged base so origin's code agrees with the merged
@@ -625,8 +618,7 @@ func newReviewPRCloseCmd() *cobra.Command {
 
 			result := review.ClosePR(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -656,8 +648,7 @@ func newReviewPRAdoptCmd() *cobra.Command {
 			}
 			result := review.AdoptPR(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -687,8 +678,7 @@ func newReviewPRRetractCmd() *cobra.Command {
 
 			result := review.RetractPR(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -724,8 +714,7 @@ func newReviewPRDiffCmd() *cobra.Command {
 			if !cmd.Flags().Changed("from") || !cmd.Flags().Changed("to") {
 				vRes := review.GetPRVersions(ws, args[0])
 				if !vRes.Success {
-					PrintError(cmd, vRes.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, vRes.Error)
 				}
 				n := len(vRes.Data)
 				if n < 2 {
@@ -742,8 +731,7 @@ func newReviewPRDiffCmd() *cobra.Command {
 
 			result := review.ComparePRVersions(ws, cfg.CacheDir, args[0], from, to)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -785,8 +773,7 @@ func newReviewPRSyncCmd() *cobra.Command {
 
 			result := review.SyncPRBranch(ws, args[0], strategy)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -819,8 +806,7 @@ func newReviewPRReadyCmd() *cobra.Command {
 			}
 			result := review.MarkReady(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -849,8 +835,7 @@ func newReviewPRDraftCmd() *cobra.Command {
 			}
 			result := review.ConvertToDraft(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -879,8 +864,7 @@ func newReviewPRStackCmd() *cobra.Command {
 			}
 			result := review.GetStack(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -929,8 +913,7 @@ func newReviewPRRebaseStackCmd() *cobra.Command {
 			}
 			result := review.RebaseStack(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -962,8 +945,7 @@ func newReviewPRSyncStackCmd() *cobra.Command {
 			}
 			result := review.SyncStackTips(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -1020,8 +1002,7 @@ func newFeedbackApproveCmd() *cobra.Command {
 			}
 			result := review.CreateFeedback(ws, message, opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1066,8 +1047,7 @@ func newFeedbackRequestChangesCmd() *cobra.Command {
 			}
 			result := review.CreateFeedback(ws, message, opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1130,8 +1110,7 @@ func newFeedbackCommentCmd() *cobra.Command {
 
 			result := review.CreateFeedback(ws, content, opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1209,8 +1188,7 @@ keeps its value, and the pull request and the code location stay.`,
 
 			result := review.UpdateFeedback(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1248,8 +1226,7 @@ and in no review summary. You can retract only a feedback of this repository.`,
 
 			result := review.RetractFeedback(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1297,13 +1274,11 @@ Examples:
 			}
 			feedback := review.GetFeedback(ws, args[0])
 			if !feedback.Success {
-				PrintError(cmd, feedback.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, feedback.Error)
 			}
 			result := review.ApplySuggestion(ws, feedback.Data)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{"applied": result.Data})
