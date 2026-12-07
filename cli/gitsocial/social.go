@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -48,13 +47,10 @@ func init() {
 // newSocialStatusCmd creates the command to show social extension status.
 func newSocialStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show social extension status",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show social extension status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			result := social.Status(ws, cfg.CacheDir)
@@ -110,17 +106,14 @@ func newSocialInitCmd() *cobra.Command {
 	var branch string
 
 	cmd := &cobra.Command{
-		Use:   "init",
-		Short: "Initialize GitSocial in this repository",
+		Use:         "init",
+		Annotations: needs(needsRepository),
+		Short:       "Initialize GitSocial in this repository",
 		Long: `Initialize GitSocial in this repository.
 
 An init of an initialized repository keeps the config; --branch then
 changes only the branch.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			if !configReadable(cmd, cfg.WorkDir, "social") {
 				return exit(ExitError)
@@ -166,12 +159,10 @@ func newSocialTimelineCmd() *cobra.Command {
 	var limit int
 
 	cmd := &cobra.Command{
-		Use:   "timeline",
-		Short: "View posts from your timeline",
+		Use:         "timeline",
+		Annotations: needs(needsItems),
+		Short:       "View posts from your timeline",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			if branch != "" && repoURL == "" {
 				PrintError(cmd, "--branch needs --repo")
 				return exit(ExitInvalidArgs)
@@ -179,9 +170,6 @@ func newSocialTimelineCmd() *cobra.Command {
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			opts := &social.GetPostsOptions{Limit: limit}
 			var result social.Result[[]social.Post]
 			switch {
@@ -272,14 +260,11 @@ func listOfText(ws gitmsg.Workspace, text string) (string, error) {
 func newSocialPostCmd() *cobra.Command {
 	var labelsStr string
 	cmd := &cobra.Command{
-		Use:   "post <text>",
-		Short: "Create a new post",
-		Args:  cobra.ExactArgs(1),
+		Use:         "post <text>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new post",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			content := args[0]
 
@@ -324,14 +309,11 @@ func newSocialPostCmd() *cobra.Command {
 func newSocialEditCmd() *cobra.Command {
 	var labelsStr string
 	cmd := &cobra.Command{
-		Use:   "edit <post-id> <new-text>",
-		Short: "Edit an existing post",
-		Args:  cobra.ExactArgs(2),
+		Use:         "edit <post-id> <new-text>",
+		Annotations: needs(needsItems),
+		Short:       "Edit an existing post",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			postID := args[0]
 			content := args[1]
@@ -381,14 +363,11 @@ func newSocialEditCmd() *cobra.Command {
 // newSocialRetractCmd creates the command to retract a post.
 func newSocialRetractCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "retract <post-id>",
-		Short: "Retract a post",
-		Args:  cobra.ExactArgs(1),
+		Use:         "retract <post-id>",
+		Annotations: needs(needsItems),
+		Short:       "Retract a post",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			postID := args[0]
 
@@ -416,14 +395,11 @@ func newSocialRetractCmd() *cobra.Command {
 func newSocialCommentCmd() *cobra.Command {
 	var labelsStr string
 	cmd := &cobra.Command{
-		Use:   "comment <post-id> <text>",
-		Short: "Comment on a post",
-		Args:  cobra.ExactArgs(2),
+		Use:         "comment <post-id> <text>",
+		Annotations: needs(needsItems),
+		Short:       "Comment on a post",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			postID := args[0]
 			content := args[1]
@@ -464,14 +440,11 @@ func newSocialCommentCmd() *cobra.Command {
 func newSocialRepostCmd() *cobra.Command {
 	var labelsStr string
 	cmd := &cobra.Command{
-		Use:   "repost <post-id>",
-		Short: "Repost a post",
-		Args:  cobra.ExactArgs(1),
+		Use:         "repost <post-id>",
+		Annotations: needs(needsItems),
+		Short:       "Repost a post",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			postID := args[0]
 
@@ -503,14 +476,11 @@ func newSocialRepostCmd() *cobra.Command {
 func newSocialQuoteCmd() *cobra.Command {
 	var labelsStr string
 	cmd := &cobra.Command{
-		Use:   "quote <post-id> <text>",
-		Short: "Quote a post with your own commentary",
-		Args:  cobra.ExactArgs(2),
+		Use:         "quote <post-id> <text>",
+		Annotations: needs(needsItems),
+		Short:       "Quote a post with your own commentary",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			postID := args[0]
 			content := args[1]
@@ -570,14 +540,11 @@ func newSocialListCmd() *cobra.Command {
 // newSocialListShowCmd creates the command to show lists or a specific list.
 func newSocialListShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show [name]",
-		Short: "Show lists or a specific list",
-		Args:  cobra.MaximumNArgs(1),
+		Use:         "show [name]",
+		Annotations: needs(needsItems),
+		Short:       "Show lists or a specific list",
+		Args:        cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			ws := cfg.Workspace
@@ -645,14 +612,11 @@ func listsForOutput(lists []social.List) []social.List {
 // newSocialListLsCmd creates the command to list all lists.
 func newSocialListLsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "ls",
-		Short: "List all lists (alias for 'show')",
-		Args:  cobra.NoArgs,
+		Use:         "ls",
+		Annotations: needs(needsItems),
+		Short:       "List all lists (alias for 'show')",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			result := social.GetLists(cfg.Workspace)
 			if !result.Success {
@@ -676,14 +640,11 @@ func newSocialListCreateCmd() *cobra.Command {
 	var name string
 
 	cmd := &cobra.Command{
-		Use:   "create <id>",
-		Short: "Create a new list",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <id>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new list",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			listID := args[0]
 			ws := cfg.Workspace
@@ -711,14 +672,11 @@ func newSocialListCreateCmd() *cobra.Command {
 // newSocialListDeleteCmd creates the command to delete a list.
 func newSocialListDeleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "delete <id>",
-		Short: "Delete a list",
-		Args:  cobra.ExactArgs(1),
+		Use:         "delete <id>",
+		Annotations: needs(needsItems),
+		Short:       "Delete a list",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			listID := args[0]
 			ws := cfg.Workspace
@@ -745,14 +703,11 @@ func newSocialListAddCmd() *cobra.Command {
 	var allBranches bool
 
 	cmd := &cobra.Command{
-		Use:   "add <list-id> <repository-url>",
-		Short: "Add a repository to a list",
-		Args:  cobra.ExactArgs(2),
+		Use:         "add <list-id> <repository-url>",
+		Annotations: needs(needsItems),
+		Short:       "Add a repository to a list",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			if allBranches && branch != "" {
 				PrintError(cmd, "--all-branches and --branch are mutually exclusive")
 				return exit(ExitInvalidArgs)
@@ -793,14 +748,11 @@ func newSocialListAddCmd() *cobra.Command {
 // newSocialListRemoveCmd creates the command to remove a repository from a list.
 func newSocialListRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <list-id> <repository-url>",
-		Short: "Remove a repository from a list",
-		Args:  cobra.ExactArgs(2),
+		Use:         "remove <list-id> <repository-url>",
+		Annotations: needs(needsItems),
+		Short:       "Remove a repository from a list",
+		Args:        cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			listID := args[0]
 			repoURL := args[1]
@@ -833,8 +785,9 @@ func newSocialFetchCmd() *cobra.Command {
 	var parallel int
 
 	cmd := &cobra.Command{
-		Use:   "fetch [url]",
-		Short: "Fetch social updates",
+		Use:         "fetch [url]",
+		Annotations: needs(needsRepository),
+		Short:       "Fetch social updates",
 		Long: `Fetch social updates from subscribed repositories and populate the cache.
 
 Examples:
@@ -843,10 +796,6 @@ Examples:
   gitsocial social fetch https://github.com/user/repo  # Fetch specific repo`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			if len(args) == 1 {
@@ -923,17 +872,14 @@ Examples:
 // newSocialFollowersCmd creates the command to list repositories following the workspace.
 func newSocialFollowersCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "followers",
-		Short: "List repositories that follow you",
+		Use:         "followers",
+		Annotations: needs(needsRepository),
+		Short:       "List repositories that follow you",
 		Long: `List repositories that follow your workspace.
 
 A repository "follows" you if they have your repository URL in one of their lists.
 This is detected during fetch when parsing remote repository lists.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			workspaceURL := protocol.IdentityOf(ws.Address)
@@ -975,8 +921,9 @@ This is detected during fetch when parsing remote repository lists.`,
 // newSocialListRepoCmd creates the command to show lists defined by a repository.
 func newSocialListRepoCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "repo <url>",
-		Short: "Show lists defined by a repository",
+		Use:         "repo <url>",
+		Annotations: needs(needsItems),
+		Short:       "Show lists defined by a repository",
 		Long: `Show the social lists defined by a repository.
 
 For the current workspace, lists are read from git refs directly.
@@ -986,10 +933,6 @@ Examples:
   gitsocial social list repo https://github.com/user/repo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			repoURL := protocol.NormalizeURL(args[0])
 
