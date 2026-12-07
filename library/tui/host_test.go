@@ -1,7 +1,11 @@
-// host_test.go - Tests for layout calculation
+// host_test.go - Tests for layout calculation and for the host that gives a result to the location of its command
 package tui
 
 import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,5 +112,103 @@ func TestRefreshView_neverActivates(t *testing.T) {
 	}
 	if view.activations != 0 {
 		t.Errorf("RefreshView called Activate %d times, want 0", view.activations)
+	}
+}
+
+// loadResult is the result of a load of a loadView, named by the ID of its location.
+type loadResult struct{ id string }
+
+// loadView loads the ID of its location with a command of one form, a plain command, a batch or a sequence, and records each result that it gets.
+type loadView struct {
+	form string
+	got  []string
+}
+
+func (v *loadView) Update(msg tea.Msg, _ *tuicore.State) tea.Cmd {
+	if r, ok := msg.(loadResult); ok {
+		v.got = append(v.got, r.id)
+	}
+	return nil
+}
+func (v *loadView) Render(*tuicore.State) string { return "" }
+func (v *loadView) Activate(state *tuicore.State) tea.Cmd {
+	id := state.Router.Location().Param("id")
+	load := func() tea.Msg { return loadResult{id} }
+	other := func() tea.Msg { return nil }
+	switch v.form {
+	case "batch":
+		return tea.Batch(load, other)
+	case "sequence":
+		return tea.Sequence(other, load)
+	}
+	return load
+}
+
+// resultsOf runs a command and each command of its batches and sequences, and returns the results in order.
+func resultsOf(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		var msgs []tea.Msg
+		for _, c := range batch {
+			msgs = append(msgs, resultsOf(c)...)
+		}
+		return msgs
+	}
+	if rv := reflect.ValueOf(msg); rv.Kind() == reflect.Slice && strings.HasSuffix(fmt.Sprintf("%T", msg), ".sequenceMsg") {
+		var msgs []tea.Msg
+		for i := 0; i < rv.Len(); i++ {
+			msgs = append(msgs, resultsOf(rv.Index(i).Interface().(tea.Cmd))...)
+		}
+		return msgs
+	}
+	if msg == nil {
+		return nil
+	}
+	return []tea.Msg{msg}
+}
+
+// TestHost_resultOfAnotherLocation: a late result of location A does not reach the view at location B, in each order and for a plain command, a batch and a sequence.
+func TestHost_resultOfAnotherLocation(t *testing.T) {
+	for _, form := range []string{"plain", "batch", "sequence"} {
+		for _, aFirst := range []bool{true, false} {
+			view := &loadView{form: form}
+			host := NewHost(&tuicore.State{Router: tuicore.NewRouter(tuicore.Location{Path: "/load", Params: map[string]string{"id": "A"}}), Registry: tuicore.NewRegistry()})
+			host.AddView("/load", view)
+			cmdA := host.ActivateView()
+			host.state.Router.Replace(tuicore.Location{Path: "/load", Params: map[string]string{"id": "B"}})
+			cmdB := host.ActivateView()
+			order := []tea.Cmd{cmdB, cmdA}
+			if aFirst {
+				order = []tea.Cmd{cmdA, cmdB}
+			}
+			for _, cmd := range order {
+				for _, msg := range resultsOf(cmd) {
+					host.Update(msg)
+				}
+			}
+			if !slices.Equal(view.got, []string{"B"}) {
+				t.Errorf("%s, A first %v: the view got %v, want only B", form, aFirst, view.got)
+			}
+		}
+	}
+}
+
+// TestHost_resultOfAViewThatIsNotActive: a result reaches its view while another view is active and the view still shows the location of the command.
+func TestHost_resultOfAViewThatIsNotActive(t *testing.T) {
+	view, form := &loadView{}, &activateOnlyView{}
+	host := NewHost(&tuicore.State{Router: tuicore.NewRouter(tuicore.Location{Path: "/load", Params: map[string]string{"id": "A"}}), Registry: tuicore.NewRegistry()})
+	host.AddView("/load", view)
+	host.AddView("/form", form)
+	cmd := host.ActivateView()
+	host.state.Router.Push(tuicore.Location{Path: "/form"})
+	host.ActivateView()
+	for _, msg := range resultsOf(cmd) {
+		host.Update(msg)
+	}
+	if !slices.Equal(view.got, []string{"A"}) {
+		t.Errorf("the view under the form got %v, want A", view.got)
 	}
 }

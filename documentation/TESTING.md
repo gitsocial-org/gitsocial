@@ -129,7 +129,7 @@ A guarded test calls `fullTierOnly` and runs only under `GITSOCIAL_TEST_FULL=1`.
 
 | Test | Package |
 |---|---|
-| `TestSmoke`, `TestSequence`, `TestGolden/LayoutProperties` | `library/tui/test`, the matrices in [TUI-TESTS.md](TUI-TESTS.md) |
+| `TestSmoke`, `TestSequence`, `TestGolden/LayoutProperties`, `TestViews_secondLocationEqualsAFirst`, `TestViews_returnAfterADataChangeEqualsAFirst`, `TestResults_eachViewShowsTheLastLocation` | `library/tui/test`, the matrices in [TUI-TESTS.md](TUI-TESTS.md) |
 | `TestCommandTreeJSONOutput` | `cli/gitsocial`, the `--json` walk |
 | `TestS3Helper_*` | `cli/gitsocial`, the child-process helper suite |
 | `TestSiteFixtureBuild` | `library/core/site`, the showcase fixture build |

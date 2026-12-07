@@ -776,7 +776,6 @@ Known limits:
 - A view with no `Refresh` stays as it is after a data change until the next navigation.
 - Each return to the timeline and to the notifications loads them again, one query each.
 - A plain list (the board, the branches, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
-- A load result carries no identity of its item in most views, so a late result of the item that the user left can show in the view of the next item.
 
 ### Locations
 
@@ -791,7 +790,14 @@ A view shows one location: a path and its parameters, which `Location.Key` names
 | After left or right in a detail, the return selects the item that the detail shows, in the issue list, the timeline, the repository and the search | `TestViews_backAfterRightSelectsTheShownItem`, `TestListViews_selectionOfEachAction` |
 | A detail that a row of a list opens again starts from zero | `TestViews_openFromAListStartsTheDetail` |
 | A return to a retracted issue shows `Issue not found`, not the issue before the retraction | `TestFlows/IssueDetailCloseAndRetract` |
+| A result names its location: the host wraps each command of a view, in a batch and a sequence too, and gives the result to that view only while it shows that location, also when another view is active; a late result of the location before is dropped | `TestHost_resultOfAnotherLocation`, `TestHost_resultOfAViewThatIsNotActive`, `TestResults_eachViewShowsTheLastLocation`, `TestResults_loadOfAViewUnderAForm` |
+| A late refresh of post A does not show `post not found in thread` on post B, and a late load of issue A does not show in issue B, so close acts on B | `TestResults_lateResultOfThePostBefore`, `TestResults_lateResultOfTheIssueBefore` |
+| A navigation that a key of the active view starts acts also after the view left its location | `TestResults_navigationOfAViewThatLeftItsLocation` |
+| A view that is not active gets its result, and the app drops a navigation that the view asks for in the handling of that result, such as the return after a retraction of a memo or after the load error of an edit form; a command that it returns, such as a load, runs; a navigation of the active view after its result acts | `TestResults_navigationOfAResultOfAViewThatIsNotActive` |
+
+The wrap reads the function of a command: a command of this module, and a Bubbletea batch or sequence, carry results; a blink, a tick or a form step of another module goes to the active view as before, and a message of Bubbletea acts in the program.
 
 Known limits:
 
 - A detail that a link opens again keeps the position of its list from the first navigation, such as `3/10`, and no search highlight of a new source.
+- A result that the message bus forwards, such as the loads of the timeline, the notifications and the lists and the message of a new item, has no location and goes to the active view, as before.

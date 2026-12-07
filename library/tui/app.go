@@ -497,6 +497,13 @@ func drainBgSyncCmd(ch chan tea.Msg) tea.Cmd {
 
 // Update handles messages and returns updated model with commands.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	located, isLocated := msg.(locatedMsg)
+	if isLocated {
+		msg = located.msg
+		if _, nav := msg.(tuicore.NavigateMsg); nav && located.background {
+			return m, nil
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.ready = true
@@ -530,6 +537,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// An unhandled message is an async result, so it goes to the host whatever
 	// has focus, and a right-panel view updates during nav-cursor preview.
+	if isLocated {
+		return m, m.host.Update(located)
+	}
 	return m, m.host.Update(msg)
 }
 

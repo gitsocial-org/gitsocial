@@ -156,6 +156,8 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	branch := loc.Param("branch")
 	v.cacheDir = state.CacheDir
 	v.workdir = state.Workdir
+	v.isFetching = false
+	v.fetchingLabel = ""
 	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.gitDir = ws.CommonDir
 	v.restoreID = ""

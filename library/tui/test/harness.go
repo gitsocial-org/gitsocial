@@ -93,6 +93,13 @@ func (h *Harness) NavigateTo(loc tuicore.Location) {
 	})
 }
 
+// hold sends a message and returns its command with no run, so a test can give its results later.
+func (h *Harness) hold(msg tea.Msg) tea.Cmd {
+	m, cmd := h.model.Update(msg)
+	h.model = toModel(m)
+	return cmd
+}
+
 // DrainCmds re-runs Init() and drains — useful after Navigate to load view data.
 func (h *Harness) DrainCmds() {
 	// Activate the current view by sending a no-op navigate to trigger data loading

@@ -4,6 +4,8 @@ package tui
 import (
 	"fmt"
 	colorlib "image/color"
+	"reflect"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -188,11 +190,18 @@ func (h *Host) SetFocused(focused bool) {
 	h.state.Focused = focused
 }
 
-// Update delegates message handling to the active view.
+// Update gives a result to the view of its command while that view shows the location of the command, and each other message to the active view.
 func (h *Host) Update(msg tea.Msg) tea.Cmd {
+	if r, ok := msg.(locatedMsg); ok {
+		if h.shown[r.view] != r.key {
+			return nil
+		}
+		at := locatedMsg{view: r.view, key: r.key, background: r.view != h.resolveView()}
+		return locateCmd(at, r.view.Update(r.msg, h.state))
+	}
 	view := h.resolveView()
 	if view != nil {
-		return view.Update(msg, h.state)
+		return h.locate(view, view.Update(msg, h.state))
 	}
 	// No view found — handle ESC to navigate back instead of getting stuck
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
@@ -233,7 +242,7 @@ func (h *Host) View() string {
 func (h *Host) ActivateView() tea.Cmd {
 	view := h.resolveView()
 	if refresher, ok := view.(tuicore.ViewRefresher); ok && h.shown[view] == h.state.Router.Location().Key() {
-		return refresher.Refresh(h.state)
+		return h.locate(view, refresher.Refresh(h.state))
 	}
 	return h.StartView()
 }
@@ -246,17 +255,70 @@ func (h *Host) StartView() tea.Cmd {
 	}
 	h.shown[view] = h.state.Router.Location().Key()
 	if activator, ok := view.(tuicore.ViewActivator); ok {
-		return activator.Activate(h.state)
+		return h.locate(view, activator.Activate(h.state))
 	}
 	return nil
 }
 
 // RefreshView reloads the data of the current view and keeps its state; a view with no Refresh stays as it is.
 func (h *Host) RefreshView() tea.Cmd {
-	if refresher, ok := h.resolveView().(tuicore.ViewRefresher); ok {
-		return refresher.Refresh(h.state)
+	view := h.resolveView()
+	if refresher, ok := view.(tuicore.ViewRefresher); ok {
+		return h.locate(view, refresher.Refresh(h.state))
 	}
 	return nil
+}
+
+// locatedMsg is a result of a command of a view, with the key of the location that the view showed when the command started.
+type locatedMsg struct {
+	view       tuicore.View
+	key        string
+	background bool // the command came from the handling of a result while another view was active, so the app drops its navigation
+	msg        tea.Msg
+}
+
+// The commands of this module carry the results of a view; a command of another module, such as a blink or a tick, carries none, and a Batch or Sequence of Bubbletea holds commands of a view.
+const (
+	modulePath = "github.com/gitsocial-org/gitsocial"
+	teaPath    = "charm.land/bubbletea/v2"
+)
+
+// locate wraps a command of a view so that each result names the view and the location that it shows; a batch and a sequence keep their form.
+func (h *Host) locate(view tuicore.View, cmd tea.Cmd) tea.Cmd {
+	return locateCmd(locatedMsg{view: view, key: h.shown[view]}, cmd)
+}
+
+// locateCmd wraps a command of this module, or a batch or sequence of Bubbletea, so that its results carry the view, the key and the mark of at; it leaves each other command as it is.
+func locateCmd(at locatedMsg, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	name := runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name()
+	if !strings.HasPrefix(name, modulePath+"/") && !strings.HasPrefix(name, teaPath+".compactCmds") {
+		return cmd
+	}
+	return func() tea.Msg {
+		msg := cmd()
+		if msg == nil {
+			return nil
+		}
+		rv := reflect.ValueOf(msg)
+		if rv.Kind() == reflect.Slice && rv.Type().PkgPath() == teaPath {
+			cmds := make([]tea.Cmd, rv.Len())
+			for i := range cmds {
+				cmds[i] = locateCmd(at, rv.Index(i).Interface().(tea.Cmd))
+			}
+			if _, ok := msg.(tea.BatchMsg); ok {
+				return tea.BatchMsg(cmds)
+			}
+			return tea.Sequence(cmds...)()
+		}
+		if rv.Type().PkgPath() == teaPath {
+			return msg
+		}
+		at.msg = msg
+		return at
+	}
 }
 
 // CurrentContext returns the context for the current view.
