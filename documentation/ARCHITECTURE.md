@@ -357,7 +357,7 @@ Known limits:
 
 ### Workspace home branch
 
-The workspace sync stores each commit under one branch, its home, and the home is a function of the current refs. A cache built from empty has the same live rows as a cache that followed each change. `core/fetch/home.go` computes the home, and `SyncWorkspaceOrigin` and each `SyncWorkspace*` function ingest through it, with the workspace sync function of each extension and the mention and trailer processors.
+The workspace sync stores each commit under one branch, its home, and the home is a function of the current refs. A cache built from empty has the same live rows as a cache that followed each change. `core/fetch/home.go` computes the home, and `SyncWorkspaceOrigin` and each `SyncWorkspace*` function ingest through it, with the workspace sync function of each extension and the mention and trailer processors. An import stores the rows of the first versions that it writes through the same ingest, under the branch of the write (`fetch.IngestWorkspaceCommits`).
 
 | Rule | Value | Test |
 |---|---|---|
@@ -662,7 +662,7 @@ Known limits: the site shows a memo whose `expires/` date is past (a static page
 
 #### Import
 
-An import writes the first versions of new items with one git fast-import for each kind: the milestones, the issues, the comments of the issues, the releases, the pull requests, the comments of the pull requests, the posts, and the comments of the posts for each level of replies. It writes each edit through the writer of its extension: `pm.UpdateMilestone`, `pm.UpdateIssue`, `review.UpdatePR`, `release.EditRelease` and `social.EditPost`. An edit carries only the fields that the forge changed, and the writer carries each other field of the current version.
+An import writes the first versions of new items with one git fast-import for each kind: the milestones, the issues, the comments of the issues, the releases, the pull requests, the comments of the pull requests, the posts, and the comments of the posts for each level of replies. It stores the cache rows of these commits through the ingest of the workspace sync (`fetch.IngestWorkspaceCommits`, with the sync functions that the caller gives in `Options.WorkspaceSyncs`, `client.WorkspaceSyncs`), so their rows and their mentions are those of a sync, and an `@email` mention in a forge text gives a notification to the person of that email. It writes each edit through the writer of its extension: `pm.UpdateMilestone`, `pm.UpdateIssue`, `review.UpdatePR`, `release.EditRelease` and `social.EditPost`. An edit carries only the fields that the forge changed, and the writer carries each other field of the current version.
 
 The git author time of an imported commit is the forge time of its event: the creation for a first version, the close or the merge for a state edit, and the time of the run when the forge gives none or a later time. Each other edit has the time of the run. An edit of the import is at least one second after the latest version of its item, so it is the latest version also when a run starts in the second of the run before it. This is the rule of the import, which gives its own author times and does not wait; the other writers wait for the next second. The cache time is the author time, so a reader of the raw cache time shows the forge time, and a cache that is built again from the commits has the same rows. The `origin-time` field holds the forge time that a list shows.
 
@@ -678,6 +678,10 @@ Known limits of the import:
 
 | Rule | Test |
 |---|---|
+| After an import and an `--update`, the cache rows of each table on the branches of the import, the mentions included, equal those of a cache that the workspace sync builds again from the commits, also with a social branch of another name; each table of the schema with no row in the comparison has a reason in the test. After the full workspace sync of a command, each row of each table equals that of a new cache that the same sync builds | `TestImport_cacheEqualsARebuild` |
+| An `@email` mention in an imported text gives one mention notification on the cache of the import, and an `--update` with no forge change adds none; an edit of a text with the mention gives one more, as a sync of that edit gives it | `TestImport_mentionGivesANotification` |
+| A run that is no dry run and has no `Options.WorkspaceSyncs` gives an error before it writes a commit, and each `importpkg.Options` of the library and the CLI sets them | `TestRun_refusesNoWorkspaceSyncs`, `TestLibrary_importGivesTheWorkspaceSyncs` |
+| A run first syncs the workspace into the cache and maps each imported first version that the mapping does not have, so a run after one that stopped after a fast-import does not import those items again | `TestRun_rerunAfterAFailedIngestSkipsTheItems` |
 | One run writes at most one edit of an item: the close, the links, the parent and the stack parent of a new item are one edit, and an `--update` with no forge change writes none | `TestImport_oneEditForEachItem` |
 | An `--update` edit carries each field that the forge did not change: the links, the parent, the milestone, the labels, the assignees, the reviewers, the stack, and a local due date, sprint and `closes`; it compares the draft flag with the forge | `TestImportUpdate_carriesEachField` |
 | The cache time of each imported commit is its git author time, and the readers show the time of the forge | `TestImport_cacheTimeIsTheAuthorTime` |

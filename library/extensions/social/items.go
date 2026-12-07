@@ -282,7 +282,7 @@ func InsertSocialItem(item SocialItem) error {
 			return err
 		}
 
-		// A caller that writes an item without a fetch, such as an import, clears the flag here; a fetch has cleared it in InsertCommits.
+		// A caller that wrote no row through InsertCommits clears the flag here; InsertCommits has cleared it for the others.
 		if _, err := db.Exec(`UPDATE core_commits SET is_virtual = 0, fetched_at = datetime('now')
 			WHERE repo_url = ? AND hash = ? AND branch = ? AND is_virtual = 1`,
 			item.RepoURL, item.Hash, item.Branch); err != nil {

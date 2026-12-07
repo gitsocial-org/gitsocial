@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -148,10 +149,11 @@ func newFakeAdapter() *fakeAdapter {
 func newRunOptions(t *testing.T) Options {
 	t.Helper()
 	return Options{
-		Workspace:  gitmsg.ReadWorkspace(testutil.CopyRepo(t, runRepoTemplate)),
-		RepoURL:    "https://github.com/acme/widgets",
-		CacheDir:   t.TempDir(),
-		Extensions: []string{"all"},
+		Workspace:      gitmsg.ReadWorkspace(testutil.CopyRepo(t, runRepoTemplate)),
+		RepoURL:        "https://github.com/acme/widgets",
+		CacheDir:       t.TempDir(),
+		Extensions:     []string{"all"},
+		WorkspaceSyncs: client.WorkspaceSyncs(),
 	}
 }
 
@@ -470,7 +472,7 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 	adapter := newFakeAdapter()
 	stats, _, err := Run(adapter, Options{
 		Workspace: gitmsg.ReadWorkspace(opts.Workspace.Dir), RepoURL: opts.RepoURL, CacheDir: opts.CacheDir,
-		Extensions: []string{"pm"},
+		Extensions: []string{"pm"}, WorkspaceSyncs: opts.WorkspaceSyncs,
 	})
 	if err != nil {
 		t.Fatalf("Run() error = %v", err)

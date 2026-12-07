@@ -31,7 +31,7 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 		FetchAllBranches: opts.FetchAllBranches,
 		ExtraProcessors:  extraProcessors(),
 		ExtraHooks:       review.PostFetchHooks(),
-		WorkspaceSyncs:   workspaceSyncs(),
+		WorkspaceSyncs:   WorkspaceSyncs(),
 		OnProgress:       opts.OnProgress,
 	})
 	forkStats := FetchForks(ws, cacheDir)
@@ -77,7 +77,7 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 
 // SyncWorkspace ingests the workspace into the cache and returns when it is current.
 func SyncWorkspace(ws gitmsg.Workspace) error {
-	err := fetch.SyncWorkspace(ws, workspaceSyncs())
+	err := fetch.SyncWorkspace(ws, WorkspaceSyncs())
 	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
 	return err
@@ -85,7 +85,7 @@ func SyncWorkspace(ws gitmsg.Workspace) error {
 
 // SyncWorkspaceLocal ingests the workspace without the network identity backfill.
 func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
-	changed, err := fetch.SyncWorkspaceLocal(ws, workspaceSyncs())
+	changed, err := fetch.SyncWorkspaceLocal(ws, WorkspaceSyncs())
 	social.SyncWorkspaceLists(ws)
 	if changed {
 		recountSocialInteractions()
@@ -95,14 +95,14 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
 
 // SyncWorkspaceQuick ingests the most recent workspace commits and returns.
 func SyncWorkspaceQuick(ws gitmsg.Workspace) error {
-	err := fetch.SyncWorkspaceQuick(ws, workspaceSyncs())
+	err := fetch.SyncWorkspaceQuick(ws, WorkspaceSyncs())
 	social.SyncWorkspaceLists(ws)
 	return err
 }
 
 // SyncWorkspaceContinue ingests the commits older than the quick pass, reporting progress per chunk.
 func SyncWorkspaceContinue(ws gitmsg.Workspace, onProgress func(fetch.SyncProgress)) error {
-	err := fetch.SyncWorkspaceContinue(ws, workspaceSyncs(), onProgress)
+	err := fetch.SyncWorkspaceContinue(ws, WorkspaceSyncs(), onProgress)
 	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
 	return err
@@ -123,7 +123,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (gitmsg.Works
 	if opts != nil {
 		withSyncs = *opts
 	}
-	withSyncs.WorkspaceSyncs = workspaceSyncs()
+	withSyncs.WorkspaceSyncs = WorkspaceSyncs()
 	ws, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	social.SyncWorkspaceLists(ws)
 	recountSocialInteractions()
@@ -153,8 +153,8 @@ func hooks() []fetch.PostFetchHook {
 	return append(social.Hooks(), review.PostFetchHooks()...)
 }
 
-// workspaceSyncs returns the workspace sync of every extension, social first.
-func workspaceSyncs() []fetch.WorkspaceSyncFunc {
+// WorkspaceSyncs returns the workspace sync of every extension, social first.
+func WorkspaceSyncs() []fetch.WorkspaceSyncFunc {
 	return []fetch.WorkspaceSyncFunc{
 		social.SyncWorkspaceBatch,
 		pm.SyncWorkspaceBatch,

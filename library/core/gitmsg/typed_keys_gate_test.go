@@ -318,7 +318,6 @@ func rowKeyWriters() map[string]string {
 		"library/extensions/review.rowKeyOf":              "the row key of a review item row",
 		"library/extensions/social.rowKeyOf":              "the row key of a social item row",
 		"library/extensions/social.upgradeVirtualItem":    "a fetch processor: the row of a fetched commit under its branch",
-		"library/import.commitFirstVersions":              "a local writer: the row of each commit that it wrote, under its branch",
 		"library/tui/tuicore.MessageVersionItem.Row":      "the row of a version that gitmsg.GetHistory read from the cache, or cache.LiveRow",
 		"library/tui/tuireview.prVersionItem.Row":         "the row of a version that review.GetPRVersions read from the cache, or cache.LiveRow",
 		"library/tui/tuisocial.postVersionItem.Row":       "the row of a version that social.GetEditHistoryPosts read through gitmsg.GetHistory, or cache.LiveRow",

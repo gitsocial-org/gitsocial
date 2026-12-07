@@ -621,14 +621,15 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		spinner.Start()
 	}
 	stats, imported, err := importpkg.Run(adapter, importpkg.Options{
-		Workspace:  ws,
-		RepoURL:    repoURL,
-		CacheDir:   cfg.CacheDir,
-		Extensions: []string{"pm", "release", "review", "social"},
-		LabelMode:  "auto",
-		FetchOpts:  fetchOpts,
-		Counts:     &counts,
-		Mapping:    mapping,
+		Workspace:      ws,
+		RepoURL:        repoURL,
+		CacheDir:       cfg.CacheDir,
+		Extensions:     []string{"pm", "release", "review", "social"},
+		LabelMode:      "auto",
+		FetchOpts:      fetchOpts,
+		Counts:         &counts,
+		Mapping:        mapping,
+		WorkspaceSyncs: client.WorkspaceSyncs(),
 		OnProgress: func(ev importpkg.ProgressEvent) {
 			if cfg.JSONOutput {
 				return

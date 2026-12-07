@@ -1960,15 +1960,16 @@ func (m *Model) startImport(adapter importpkg.SourceAdapter, repoURL protocol.Re
 		}
 		ws := gitmsg.ReadWorkspace(workdir)
 		opts := importpkg.Options{
-			Workspace:  ws,
-			RepoURL:    repoURL,
-			Address:    ws.Address,
-			CacheDir:   cacheDir,
-			Extensions: []string{"pm", "release", "review", "social"},
-			LabelMode:  "auto",
-			FetchOpts:  fetchOpts,
-			Counts:     counts,
-			Mapping:    mapping,
+			Workspace:      ws,
+			RepoURL:        repoURL,
+			Address:        ws.Address,
+			CacheDir:       cacheDir,
+			Extensions:     []string{"pm", "release", "review", "social"},
+			LabelMode:      "auto",
+			FetchOpts:      fetchOpts,
+			Counts:         counts,
+			Mapping:        mapping,
+			WorkspaceSyncs: client.WorkspaceSyncs(),
 			OnProgress: func(ev importpkg.ProgressEvent) {
 				select {
 				case ch <- importProgressMsg{Event: ev}:

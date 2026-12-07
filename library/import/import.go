@@ -3,7 +3,6 @@ package importpkg
 
 import (
 	"cmp"
-	"database/sql"
 	"fmt"
 	"maps"
 	"sort"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
@@ -49,6 +49,8 @@ type Options struct {
 	Counts     *ItemCounts         // pre-fetched counts (skip counting if set)
 	Mapping    *MappingFile        // pre-loaded mapping; used only when the on-disk file is empty (e.g. carries RebuildMapping results)
 	OnProgress func(ProgressEvent) // optional progress callback
+	// WorkspaceSyncs are the sync functions of the workspace sync, which store the cache rows of each first version.
+	WorkspaceSyncs []fetch.WorkspaceSyncFunc
 }
 
 // flushMapping writes the mapping to disk if not a dry run.
@@ -63,6 +65,10 @@ func flushMapping(opts Options, mapping *MappingFile) {
 // Run executes the full import pipeline for the requested extensions, and returns the workspace value after the forks that it registers.
 func Run(adapter SourceAdapter, opts Options) (Stats, gitmsg.Workspace, error) {
 	ws := opts.Workspace
+	// With no sync functions the first versions would have no item rows, which no later sync repairs.
+	if !opts.DryRun && len(opts.WorkspaceSyncs) == 0 {
+		return Stats{}, ws, fmt.Errorf("import: no WorkspaceSyncs in the options")
+	}
 	progress := func(ext string, phase ProgressPhase, stats Stats, itemCount, itemTotal int, detail string) {
 		if opts.OnProgress != nil {
 			opts.OnProgress(ProgressEvent{
@@ -96,17 +102,19 @@ func Run(adapter SourceAdapter, opts Options) (Stats, gitmsg.Workspace, error) {
 			return Stats{}, ws, err
 		}
 		defer unlock()
+		// A run that stopped after a fast-import left commits with no rows and no mapping entry: the sync stores the rows, and the scan below maps the items.
+		if _, err := fetch.SyncWorkspaceLocal(ws, opts.WorkspaceSyncs); err != nil {
+			log.Warn("workspace sync before the import failed", "error", err)
+		}
 	}
 	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, opts.MapFile)
 	if err != nil {
 		return Stats{}, ws, err
 	}
-	if len(mapping.Items) == 0 {
-		if opts.Mapping != nil && len(opts.Mapping.Items) > 0 {
-			mapping = opts.Mapping
-		} else {
-			RebuildMapping(opts.Workspace, mapping)
-		}
+	if len(mapping.Items) == 0 && opts.Mapping != nil && len(opts.Mapping.Items) > 0 {
+		mapping = opts.Mapping
+	} else if !opts.DryRun || len(mapping.Items) == 0 {
+		RebuildMapping(opts.Workspace, mapping)
 	}
 	mapping.Source = adapter.Platform()
 	mapping.RepoURL = opts.RepoURL
@@ -271,12 +279,9 @@ func countPM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 	return stats
 }
 
-// commitFirstVersions writes the first versions of items on branch with one git fast-import, each at the author time that runTime gives for its forge time, and caches each commit with that time and the extension row that its message gives.
-func commitFirstVersions(ws gitmsg.Workspace, branch string, messages []string, forgeTimes []time.Time) ([]string, error) {
-	authorName, authorEmail, err := git.GetAuthorIdentity(ws.Dir)
-	if err != nil {
-		return nil, fmt.Errorf("get author: %w", err)
-	}
+// commitFirstVersions writes the first versions of items on branch with one git fast-import, each at the author time that runTime gives for its forge time, and stores their cache rows through the ingest of the workspace sync.
+func commitFirstVersions(opts Options, branch string, messages []string, forgeTimes []time.Time) ([]string, error) {
+	ws := opts.Workspace
 	times := make([]time.Time, len(forgeTimes))
 	for i, t := range forgeTimes {
 		times[i] = runTime(ws, t)
@@ -285,37 +290,7 @@ func commitFirstVersions(ws gitmsg.Workspace, branch string, messages []string, 
 	if err != nil {
 		return nil, fmt.Errorf("fast-import: %w", err)
 	}
-	commits := make([]cache.Commit, len(hashes))
-	for i, hash := range hashes {
-		commits[i] = cache.Commit{
-			Hash: hash, RepoURL: ws.RepoURL, Branch: branch,
-			AuthorName: authorName, AuthorEmail: authorEmail,
-			Message: messages[i], Timestamp: times[i],
-		}
-	}
-	if err := cache.InsertCommits(commits); err != nil {
-		return nil, fmt.Errorf("cache: %w", err)
-	}
-	var pmItems []pm.PMItem
-	for i, hash := range hashes {
-		msg := protocol.ParseMessage(messages[i])
-		if msg == nil {
-			continue
-		}
-		row := cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: ws.RepoURL, Hash: hash}, Branch: branch}
-		switch msg.Header.Ext {
-		case "pm":
-			pmItems = append(pmItems, pm.MessageToPMItem(msg, row))
-		case "review":
-			err = review.InsertReviewItem(review.MessageToReviewItem(msg, row))
-		case "release":
-			err = releasepkg.InsertReleaseItem(releasepkg.MessageToReleaseItem(msg, row))
-		}
-		if err != nil {
-			return nil, fmt.Errorf("cache: %w", err)
-		}
-	}
-	if err := pm.InsertPMItems(pmItems); err != nil {
+	if err := fetch.IngestWorkspaceCommits(ws, branch, hashes, opts.WorkspaceSyncs); err != nil {
 		return nil, fmt.Errorf("cache: %w", err)
 	}
 	return hashes, nil
@@ -389,7 +364,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		msTimes = append(msTimes, m.CreatedAt)
 	}
 	if len(msMessages) > 0 {
-		hashes, err := commitFirstVersions(opts.Workspace, branch, msMessages, msTimes)
+		hashes, err := commitFirstVersions(opts, branch, msMessages, msTimes)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "milestone", Message: err.Error()})
 			return stats
@@ -422,7 +397,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 		issueTimes = append(issueTimes, issue.CreatedAt)
 	}
 	if len(issueMessages) > 0 {
-		hashes, err := commitFirstVersions(opts.Workspace, branch, issueMessages, issueTimes)
+		hashes, err := commitFirstVersions(opts, branch, issueMessages, issueTimes)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "issue", Message: err.Error()})
 			return stats
@@ -564,7 +539,7 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := commitFirstVersions(opts.Workspace, branch, messages, times)
+	hashes, err := commitFirstVersions(opts, branch, messages, times)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "release", Message: err.Error()})
 		return stats
@@ -644,7 +619,7 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 		prMessages = append(prMessages, msg)
 	}
 	if len(prMessages) > 0 {
-		hashes, err := commitFirstVersions(opts.Workspace, branch, prMessages, prTimes)
+		hashes, err := commitFirstVersions(opts, branch, prMessages, prTimes)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "pr", Message: err.Error()})
 			return stats, ws
@@ -789,7 +764,6 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 		}
 		return stats
 	}
-	repoURL := opts.Workspace.RepoURL
 	branch, err := social.WriteBranch(opts.Workspace)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "post", Message: err.Error()})
@@ -823,23 +797,15 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	}
 	// Phase 2: batch create post commits
 	if len(postMessages) > 0 {
-		postHashes, err := commitFirstVersions(opts.Workspace, branch, postMessages, postTimes)
+		postHashes, err := commitFirstVersions(opts, branch, postMessages, postTimes)
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{Type: "post", Message: err.Error()})
 			return stats
 		}
-		// Phase 3: cache + mapping
+		// Phase 3: mapping
 		for i, entry := range postEntries {
-			hash := postHashes[i]
-			if err := social.InsertSocialItem(social.SocialItem{
-				RepoURL: repoURL, Hash: hash, Branch: branch,
-				Type: "post",
-			}); err != nil {
-				stats.Errors = append(stats.Errors, ImportError{Type: "post", Message: "cache: " + err.Error()})
-				continue
-			}
 			key := MappingKey(platform, "post", entry.item.ExternalID)
-			mapping.Record(key, MappedItem{Hash: hash, Branch: branch, Type: "post"})
+			mapping.Record(key, MappedItem{Hash: postHashes[i], Branch: branch, Type: "post"})
 			stats.Posts++
 		}
 		flushMapping(opts, mapping)
@@ -908,7 +874,6 @@ func flattenOrphanReplies(comments []ImportComment) []ImportComment {
 func commitDiscussionComments(opts Options, comments []ImportComment, mapping *MappingFile, postLookup, commentLookup map[string]refSource) Stats {
 	stats := Stats{}
 	platform := mapping.Source
-	repoURL := opts.Workspace.RepoURL
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
 	authorName, authorEmail, err := git.GetAuthorIdentity(opts.Workspace.Dir)
 	if err != nil {
@@ -917,10 +882,8 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 	}
 	now := opts.Workspace.Now
 	type commentEntry struct {
-		item       ImportComment
-		message    string
-		postHash   string
-		parentHash string
+		item    ImportComment
+		message string
 	}
 	var entries []commentEntry
 	var messages []string
@@ -965,38 +928,20 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: comment.ExternalID, Type: "comment", Message: err.Error()})
 			continue
 		}
-		entries = append(entries, commentEntry{item: comment, message: msg, postHash: postHash, parentHash: parentHash})
+		entries = append(entries, commentEntry{item: comment, message: msg})
 		messages = append(messages, msg)
 		times = append(times, comment.CreatedAt)
 	}
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := commitFirstVersions(opts.Workspace, branch, messages, times)
+	hashes, err := commitFirstVersions(opts, branch, messages, times)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: err.Error()})
 		return stats
 	}
 	for i, entry := range entries {
 		hash := hashes[i]
-		var replyToRepoURL protocol.RepoID
-		replyToBranch := ""
-		if entry.parentHash != "" {
-			replyToRepoURL, replyToBranch = repoURL, branch
-		}
-		if err := social.InsertSocialItem(social.SocialItem{
-			RepoURL: repoURL, Hash: hash, Branch: branch,
-			Type:            "comment",
-			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: repoURL != ""},
-			OriginalHash:    entry.postHash,
-			OriginalBranch:  branch,
-			ReplyToRepoURL:  replyToRepoURL,
-			ReplyToHash:     entry.parentHash,
-			ReplyToBranch:   replyToBranch,
-		}); err != nil {
-			stats.Errors = append(stats.Errors, ImportError{Type: "comment", Message: "cache: " + err.Error()})
-			continue
-		}
 		key := MappingKey(platform, "comment", entry.item.ExternalID)
 		mapping.Record(key, MappedItem{Hash: hash, Branch: branch, Type: "comment"})
 		stats.Comments++
@@ -1124,7 +1069,6 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		}
 		return stats
 	}
-	repoURL := opts.Workspace.RepoURL
 	branch, err := social.WriteBranch(opts.Workspace)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: err.Error()})
@@ -1138,9 +1082,8 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 	}
 	now := opts.Workspace.Now
 	type commentEntry struct {
-		item       ImportComment
-		message    string
-		parentHash string
+		item    ImportComment
+		message string
 	}
 	var entries []commentEntry
 	var messages []string
@@ -1171,31 +1114,20 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: c.ExternalID, Type: commentKeyType, Message: err.Error()})
 			continue
 		}
-		entries = append(entries, commentEntry{item: c, message: msg, parentHash: parentHash})
+		entries = append(entries, commentEntry{item: c, message: msg})
 		messages = append(messages, msg)
 		times = append(times, c.CreatedAt)
 	}
 	if len(messages) == 0 {
 		return stats
 	}
-	hashes, err := commitFirstVersions(opts.Workspace, branch, messages, times)
+	hashes, err := commitFirstVersions(opts, branch, messages, times)
 	if err != nil {
 		stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: err.Error()})
 		return stats
 	}
 	for i, entry := range entries {
-		hash := hashes[i]
-		if err := social.InsertSocialItem(social.SocialItem{
-			RepoURL: repoURL, Hash: hash, Branch: branch,
-			Type:            "comment",
-			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true},
-			OriginalHash:    entry.parentHash,
-			OriginalBranch:  parentBranch,
-		}); err != nil {
-			stats.Errors = append(stats.Errors, ImportError{Type: commentKeyType, Message: "cache: " + err.Error()})
-			continue
-		}
-		mapping.Record(MappingKey(platform, commentKeyType, entry.item.ExternalID), MappedItem{Hash: hash, Branch: branch, Type: commentKeyType})
+		mapping.Record(MappingKey(platform, commentKeyType, entry.item.ExternalID), MappedItem{Hash: hashes[i], Branch: branch, Type: commentKeyType})
 		stats.Comments++
 	}
 	return stats

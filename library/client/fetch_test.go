@@ -113,8 +113,8 @@ func TestProcessorSetsCoverEveryExtension(t *testing.T) {
 			}
 		}
 	}
-	if got := len(workspaceSyncs()); got != len(cases)+2 {
-		t.Errorf("workspaceSyncs has %d entries, want %d (one per extension and the notification processors)", got, len(cases)+2)
+	if got := len(WorkspaceSyncs()); got != len(cases)+2 {
+		t.Errorf("WorkspaceSyncs has %d entries, want %d (one per extension and the notification processors)", got, len(cases)+2)
 	}
 }
 
@@ -140,7 +140,7 @@ func TestWorkspaceSyncsRecordMentions(t *testing.T) {
 	commit := git.Commit{Hash: "cccc000000000000000000000000000000000002", Message: "ping @grace@example.com", Author: "Ada", Email: "ada@example.com", Timestamp: time.Now(), Refname: "refs/heads/main"}
 	seedCommit(t, commit, "main")
 	workdir := t.TempDir()
-	for _, sync := range workspaceSyncs() {
+	for _, sync := range WorkspaceSyncs() {
 		sync(gitmsg.ReadWorkspace(workdir), []git.Commit{commit}, testRepoURL, "main")
 	}
 	if got := rowCount(t, "core_mentions", commit.Hash); got != 1 {
@@ -178,8 +178,8 @@ func TestBackfillSpecsCoverEveryExtension(t *testing.T) {
 		}
 		seen[s.Extension] = true
 	}
-	if got := len(workspaceSyncs()); got != len(want)+1 {
-		t.Errorf("workspaceSyncs has %d entries, want %d (one per extension and the notification processors)", got, len(want)+1)
+	if got := len(WorkspaceSyncs()); got != len(want)+1 {
+		t.Errorf("WorkspaceSyncs has %d entries, want %d (one per extension and the notification processors)", got, len(want)+1)
 	}
 }
 

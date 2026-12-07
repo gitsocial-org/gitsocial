@@ -279,19 +279,20 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 	// The import stamps its commits with the time after the prompt, so the workspace is read again here.
 	cfg.Workspace = gitmsg.ReadWorkspace(cfg.WorkDir)
 	opts := importpkg.Options{
-		Workspace:  cfg.Workspace,
-		RepoURL:    repoURL,
-		Address:    address,
-		CacheDir:   cfg.CacheDir,
-		Extensions: extensions,
-		MapFile:    f.mapFile,
-		LabelMode:  f.labels,
-		DryRun:     f.dryRun,
-		Update:     f.update,
-		Verbose:    f.verbose,
-		FetchOpts:  fetchOpts,
-		Counts:     &counts,
-		Mapping:    mapping,
+		Workspace:      cfg.Workspace,
+		RepoURL:        repoURL,
+		Address:        address,
+		CacheDir:       cfg.CacheDir,
+		Extensions:     extensions,
+		MapFile:        f.mapFile,
+		LabelMode:      f.labels,
+		DryRun:         f.dryRun,
+		Update:         f.update,
+		Verbose:        f.verbose,
+		FetchOpts:      fetchOpts,
+		Counts:         &counts,
+		Mapping:        mapping,
+		WorkspaceSyncs: client.WorkspaceSyncs(),
 		OnProgress: func(ev importpkg.ProgressEvent) {
 			if cfg.JSONOutput {
 				return

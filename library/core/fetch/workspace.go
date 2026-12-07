@@ -2,6 +2,7 @@
 package fetch
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -77,20 +78,41 @@ func resolveWorkspaceSyncContext(ws gitmsg.Workspace, procs []WorkspaceSyncFunc)
 	return ctx, nil
 }
 
-// processCommitBatch inserts a batch of git commits into the cache and runs each extension sync against them.
-func processCommitBatch(ctx *workspaceSyncContext, commits []git.Commit) {
+// IngestWorkspaceCommits reads the commits of hashes from the workspace and stores each under branch through the ingest of the workspace sync, for a writer that makes many commits at once.
+func IngestWorkspaceCommits(ws gitmsg.Workspace, branch string, hashes []string, procs []WorkspaceSyncFunc) error {
+	for start := 0; start < len(hashes); start += noWalkLimit {
+		batch := hashes[start:min(start+noWalkLimit, len(hashes))]
+		commits, _, err := git.ReadCommits(ws.Dir, &git.GetCommitsOptions{Hashes: batch})
+		if err != nil {
+			return fmt.Errorf("read commits: %w", err)
+		}
+		if len(commits) != len(batch) {
+			return fmt.Errorf("read commits: %d of %d", len(commits), len(batch))
+		}
+		for k := range commits {
+			commits[k].Refname = localRefPrefix + branch
+		}
+		if err := ingestCommits(ws, branch, commits, procs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ingestCommits inserts git commits into the cache of the workspace and runs each extension sync against them; a commit with no branch in its refname takes defaultBranch.
+func ingestCommits(ws gitmsg.Workspace, defaultBranch string, commits []git.Commit, procs []WorkspaceSyncFunc) error {
 	if len(commits) == 0 {
-		return
+		return nil
 	}
 	cacheCommits := make([]cache.Commit, 0, len(commits))
 	for _, gc := range commits {
 		branch := CleanRefname(gc.Refname)
 		if branch == "" {
-			branch = ctx.defaultBranch
+			branch = defaultBranch
 		}
 		cacheCommits = append(cacheCommits, cache.Commit{
 			Hash:        gc.Hash,
-			RepoURL:     ctx.repoURL,
+			RepoURL:     ws.RepoURL,
 			Branch:      branch,
 			AuthorName:  gc.Author,
 			AuthorEmail: gc.Email,
@@ -100,23 +122,23 @@ func processCommitBatch(ctx *workspaceSyncContext, commits []git.Commit) {
 	}
 	// No extension row is written for a batch whose core rows are absent.
 	if err := cache.InsertCommits(cacheCommits); err != nil {
-		log.Warn("workspace sync insert failed", "error", err)
-		return
+		return fmt.Errorf("insert commits: %w", err)
 	}
 	if _, err := cache.ReconcileVersions(); err != nil {
 		log.Debug("workspace sync reconcile failed", "error", err)
 	}
 	// Identity backfill runs in BackfillWorkspaceIdentity, off this path: it waits on forge round-trips.
 	var wg sync.WaitGroup
-	for _, proc := range ctx.procs {
+	for _, proc := range procs {
 		proc := proc
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			proc(ctx.ws, commits, ctx.repoURL, ctx.defaultBranch)
+			proc(ws, commits, ws.RepoURL, defaultBranch)
 		}()
 	}
 	wg.Wait()
+	return nil
 }
 
 // SyncWorkspace brings the cache to the state of the workspace refs, then runs the identity backfill.
@@ -204,7 +226,9 @@ func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit in
 	}
 	for start := 0; start < len(commits); start += quickPassLimit {
 		end := min(start+quickPassLimit, len(commits))
-		processCommitBatch(ctx, commits[start:end])
+		if err := ingestCommits(ctx.ws, ctx.defaultBranch, commits[start:end], ctx.procs); err != nil {
+			log.Warn("workspace sync insert failed", "error", err)
+		}
 		if onProgress != nil {
 			onProgress(SyncProgress{Processed: end, Total: len(commits)})
 		}

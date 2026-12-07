@@ -2,7 +2,9 @@
 package fetch
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -852,5 +854,30 @@ func TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs(t *testing.T) {
 	}
 	if seen[second] != "main" {
 		t.Errorf("sync branch for %s = %q, want main", second, seen[second])
+	}
+}
+
+// TestIngestWorkspaceCommits_gitErrorHasItsCause: a read of the commits that git refuses gives an error with the text of git, and stores no row.
+func TestIngestWorkspaceCommits_gitErrorHasItsCause(t *testing.T) {
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	hash := datedCommit(t, dir, "one", time.Now())
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if args[0] == "log" {
+			return nil, errors.New("fatal: bad object")
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+	ws := gitmsg.ReadWorkspace(dir)
+	err := IngestWorkspaceCommits(ws, "main", []string{hash}, nil)
+	restore()
+	if err == nil || !strings.HasPrefix(err.Error(), "read commits: ") || !strings.Contains(err.Error(), "fatal: bad object") {
+		t.Errorf("IngestWorkspaceCommits() error = %v, want read commits: and the text of git", err)
+	}
+	if got := countCachedCommits(t, string(ws.RepoURL)); got != 0 {
+		t.Errorf("cached commits = %d, want 0", got)
 	}
 }
