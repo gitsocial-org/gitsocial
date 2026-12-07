@@ -3,6 +3,7 @@ package social
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -339,9 +340,12 @@ func GetListPosts(ws gitmsg.Workspace, listID string, options *GetPostsOptions) 
 	return success(posts)
 }
 
-// GetPost reads the post that a reference from a user names, by gitmsg.UserRef, as its first version.
+// GetPost reads the post that a reference from a user names, by gitmsg.UserRef, as its first version; a reference of no post is NOT_FOUND.
 func GetPost(ws gitmsg.Workspace, ref string) Result[Post] {
 	item, err := GetSocialItemByRef(ws, cache.ResolveRefToCanonical(ref))
+	if errors.Is(err, sql.ErrNoRows) {
+		return failure[Post]("NOT_FOUND", "post not found: "+ref)
+	}
 	if err != nil {
 		return failureWithDetails[Post]("CACHE_ERROR", "read post", err)
 	}

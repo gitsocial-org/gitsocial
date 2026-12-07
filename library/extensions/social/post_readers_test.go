@@ -134,11 +134,16 @@ func TestGetThread_hashOfAnEditGivesItsItem(t *testing.T) {
 	}
 }
 
-// TestGetPost_referenceOfNoItem: a reference that names no item is a failure, CACHE_ERROR with no rows as on main.
+// TestGetPost_referenceOfNoItem: a reference that names no item is NOT_FOUND with the reference in the text, and a failed read of the cache stays CACHE_ERROR.
 func TestGetPost_referenceOfNoItem(t *testing.T) {
 	setupTestDB(t)
 	ws := gitmsg.Workspace{Dir: t.TempDir(), RepoURL: "https://github.com/readers/ws"}
-	if res := GetPost(ws, "https://github.com/readers/none#commit:a7f7000000ff"); res.Success || res.Error.Code != "CACHE_ERROR" {
-		t.Errorf("post of no item = %+v, want CACHE_ERROR", res.Error)
+	const ref = "https://github.com/readers/none#commit:a7f7000000ff"
+	if res := GetPost(ws, ref); res.Success || res.Error.Code != "NOT_FOUND" || res.Error.Text() != "post not found: "+ref {
+		t.Errorf("post of no item = %+v, want NOT_FOUND with post not found: %s", res.Error, ref)
+	}
+	cache.Reset()
+	if res := GetPost(ws, ref); res.Success || res.Error.Code != "CACHE_ERROR" {
+		t.Errorf("post with no cache = %+v, want CACHE_ERROR", res.Error)
 	}
 }

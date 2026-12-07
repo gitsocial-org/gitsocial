@@ -576,13 +576,13 @@ func TestPostReadersIntegration(t *testing.T) {
 	t.Run("PostReaders_singlePost_notFound", func(t *testing.T) {
 		t.Parallel()
 		workdir := cloneFixture(t)
-		// Use a valid-looking ref that doesn't exist in the cache - returns CACHE_ERROR (sql.ErrNoRows)
+		// A reference that names no post in the cache is NOT_FOUND.
 		result := GetPost(gitmsg.ReadWorkspace(workdir), "https://github.com/no/repo#commit:aabbccddee11@main")
 		if result.Success {
 			t.Fatal("expected failure for nonexistent post")
 		}
-		if result.Error.Code != "CACHE_ERROR" {
-			t.Errorf("expected CACHE_ERROR, got %q", result.Error.Code)
+		if result.Error.Code != "NOT_FOUND" {
+			t.Errorf("expected NOT_FOUND, got %q", result.Error.Code)
 		}
 	})
 
