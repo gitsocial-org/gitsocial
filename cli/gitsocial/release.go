@@ -183,8 +183,7 @@ func newReleaseCreateCmd() *cobra.Command {
 
 			result := release.CreateRelease(cfg.Workspace, subject, body, opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -378,8 +377,7 @@ two live releases is an error that lists the reference of each.`,
 			before := release.LatestStableVersion(repoURL)
 			result := release.EditRelease(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 			printLatestNotice(cmd, before, release.LatestStableVersion(repoURL))
 

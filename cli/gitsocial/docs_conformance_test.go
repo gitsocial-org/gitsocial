@@ -127,8 +127,6 @@ func TestExitCodesMatchDocumentation(t *testing.T) {
 		ExitSuccess:     "Success",
 		ExitError:       "General error",
 		ExitInvalidArgs: "Invalid arguments",
-		ExitPermission:  "Permission denied",
-		ExitNetwork:     "Network error",
 		ExitNotRepo:     "Not a git repository",
 	}
 	got := map[int]string{}

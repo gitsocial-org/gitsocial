@@ -17,14 +17,13 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 const (
 	ExitSuccess     = 0
 	ExitError       = 1
 	ExitInvalidArgs = 2
-	ExitPermission  = 3
-	ExitNetwork     = 4
 	ExitNotRepo     = 5
 )
 
@@ -222,20 +221,18 @@ func ResolveDisplayIdentity(name, email string, ts time.Time, origin *protocol.O
 	return name, email, ts
 }
 
-// ExitCode converts an error code string to an exit code integer.
+// ExitCode gives the exit code of a library error code: INVALID_ARGUMENT is 2, each other code is 1.
 func ExitCode(code string) int {
-	switch code {
-	case "NOT_A_REPOSITORY":
-		return ExitNotRepo
-	case "INVALID_ARGUMENT":
+	if code == "INVALID_ARGUMENT" {
 		return ExitInvalidArgs
-	case "PERMISSION_DENIED":
-		return ExitPermission
-	case "NETWORK_ERROR":
-		return ExitNetwork
-	default:
-		return ExitError
 	}
+	return ExitError
+}
+
+// failResult prints the error of a failed library result and returns the exit of its code.
+func failResult(cmd *cobra.Command, e *result.Error) error {
+	PrintError(cmd, e.Text())
+	return exit(ExitCode(e.Code))
 }
 
 // readStdin reads all of the input as lines with no final newline and no carriage return at a line end.

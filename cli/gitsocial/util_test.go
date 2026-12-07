@@ -18,10 +18,9 @@ func TestExitCode(t *testing.T) {
 		code string
 		want int
 	}{
-		{"NOT_A_REPOSITORY", ExitNotRepo},
 		{"INVALID_ARGUMENT", ExitInvalidArgs},
-		{"PERMISSION_DENIED", ExitPermission},
-		{"NETWORK_ERROR", ExitNetwork},
+		{"INVALID_REF", ExitError},
+		{"NOT_FOUND", ExitError},
 		{"UNKNOWN_ERROR", ExitError},
 		{"", ExitError},
 	}

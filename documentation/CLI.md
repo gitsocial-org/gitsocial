@@ -352,8 +352,6 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 | 0 | Success |
 | 1 | General error |
 | 2 | Invalid arguments |
-| 3 | Permission denied |
-| 4 | Network error |
 | 5 | Not a git repository |
 
 ## Environment Variables
