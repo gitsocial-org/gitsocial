@@ -113,6 +113,7 @@ func (v *memoDetailView) Activate(state *tuicore.State) tea.Cmd {
 
 // Refresh loads the memo again and keeps the selected row and the scroll.
 func (v *memoDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadMemo(state.Router.Location().Params["memoID"])
 }
 

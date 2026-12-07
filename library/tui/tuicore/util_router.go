@@ -3,6 +3,7 @@ package tuicore
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -540,6 +541,15 @@ func (r *Router) NavItemID() string {
 	}
 	// Use registry for all other paths
 	return GetNavItemIDForPath(path)
+}
+
+// Key names the location: its path and its parameters in sorted order.
+func (l Location) Key() string {
+	params := url.Values{}
+	for k, v := range l.Params {
+		params.Set(k, v)
+	}
+	return l.Path + "?" + params.Encode()
 }
 
 // Param returns a location parameter or empty string.

@@ -92,7 +92,8 @@ func (v *issueDetailView) Activate(state *tuicore.State) tea.Cmd {
 }
 
 // Refresh loads the issue again and keeps the selected row and the scroll.
-func (v *issueDetailView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *issueDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadIssue()
 }
 
@@ -189,6 +190,9 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
 	case issueDetailLoadedMsg:
 		v.loaded = true
+		if msg.Err != nil {
+			v.issue = nil
+		}
 		if msg.Err == nil {
 			v.ws, v.userEmail, v.workspaceURL = msg.Workspace, msg.Workspace.Email, msg.Workspace.RepoURL
 			v.issue = msg.Issue

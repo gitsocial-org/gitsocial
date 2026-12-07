@@ -158,15 +158,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	v.workdir = state.Workdir
 	ws := gitmsg.ReadWorkspace(state.Workdir)
 	v.gitDir = ws.CommonDir
-
-	// Restore cursor position when returning from detail view (by ID, so it
-	// survives reordering and newly-fetched posts).
 	v.restoreID = ""
-	if state.DetailSource != nil && state.DetailSource.Path == "/social/repository" {
-		if id, ok := v.GetItemAt(state.DetailSource.Index); ok {
-			v.restoreID = id
-		}
-	}
 
 	// Check if URL matches workspace origin
 	originURL := protocol.WithoutUserInformation(string(ws.Address))
@@ -190,29 +182,8 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 	v.id = loc.RepoParam("url")
 	v.branch = branchOrAll(branch)
 	v.lastFetch = time.Time{}
+	v.fetchedMonths, v.allLists, v.followerSet = nil, nil, nil
 	v.name = protocol.GetDisplayName(url)
-
-	// Get last fetch time from cache
-	if repo, err := cache.GetRepository(v.id); err == nil && repo.LastFetch.Valid {
-		v.lastFetch, _ = time.Parse(time.RFC3339, repo.LastFetch.String)
-	}
-
-	// Load fetched months for this repo
-	if months, err := cache.GetFetchedMonths(v.id); err == nil {
-		v.fetchedMonths = months
-	}
-
-	// Load all lists for follow status detection
-	if listsResult := social.GetLists(ws); listsResult.Success {
-		v.allLists = listsResult.Data
-	}
-
-	// Load follower set for mutual follow detection
-	var followerErr error
-	v.followerSet, followerErr = social.GetFollowerSet(ws)
-	if followerErr != nil {
-		log.Debug("failed to get follower set", "error", followerErr)
-	}
 
 	// Check if unfollowed and has no cached data - auto-fetch
 	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitDir)
@@ -273,12 +244,34 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 		}
 		posts, hasMore := tuicore.TrimPage(result.Data, limit)
 		MarkUnpushedHeads(ws, posts)
-		return repositoryLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
+		msg := repositoryLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
+		if !isWs {
+			msg.LastFetch, msg.Months, msg.Lists, msg.Followers = readRepositoryState(ws, repoURL)
+		}
+		return msg
 	}
 	countCmd := func() tea.Msg {
 		return repositoryCountLoadedMsg{Total: social.CountRepository(gitmsg.ReadWorkspace(workdir), repoURL, repoBranch, isWs)}
 	}
 	return tea.Batch(pageCmd, countCmd)
+}
+
+// readRepositoryState reads the last fetch time, the fetched months, the lists and the followers of a repository that is not the workspace.
+func readRepositoryState(ws gitmsg.Workspace, id protocol.RepoID) (time.Time, []string, []social.List, map[protocol.RepoID]bool) {
+	var lastFetch time.Time
+	if repo, err := cache.GetRepository(id); err == nil && repo.LastFetch.Valid {
+		lastFetch, _ = time.Parse(time.RFC3339, repo.LastFetch.String)
+	}
+	months, _ := cache.GetFetchedMonths(id) // no months shows no range
+	var lists []social.List
+	if res := social.GetLists(ws); res.Success {
+		lists = res.Data
+	}
+	followers, err := social.GetFollowerSet(ws)
+	if err != nil {
+		log.Debug("failed to get follower set", "error", err)
+	}
+	return lastFetch, months, lists, followers
 }
 
 // loadMorePosts fetches the next page of repository posts.
@@ -482,7 +475,8 @@ func (v *repositoryView) navigateToSelected() tea.Cmd {
 }
 
 // Refresh reloads posts in place, preserving the focused row by ID.
-func (v *repositoryView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *repositoryView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	if id, ok := v.cardlist.SelectedID(); ok {
 		v.restoreID = id
 	}
@@ -525,6 +519,9 @@ func (v *repositoryView) handleLoaded(msg repositoryLoadedMsg, state *tuicore.St
 	v.pag.Done(msg.HasMore, cursor)
 	v.pag.SetTotal(msg.Total)
 	v.ws = msg.Workspace
+	if !msg.Append && !v.isWorkspace {
+		v.lastFetch, v.fetchedMonths, v.allLists, v.followerSet = msg.LastFetch, msg.Months, msg.Lists, msg.Followers
+	}
 	items := postsToItems(msg.Posts, v.ws.Email, v.showEmail)
 	if msg.Append {
 		v.cardlist.AppendItems(items)
@@ -782,4 +779,9 @@ func (v *repositoryView) SearchInRepository() tea.Cmd {
 			Action:   tuicore.NavPush,
 		}
 	}
+}
+
+// SetSourceCursor selects the row that the detail of the repository shows after left or right.
+func (v *repositoryView) SetSourceCursor(index int) {
+	v.cardlist.SetSelected(index)
 }

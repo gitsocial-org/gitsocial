@@ -78,20 +78,17 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 	v.showEmail = state.ShowEmailOnCards
 	prID := state.Router.Location().Param("prID")
 	v.focusID = state.Router.Location().Param("focusID")
-	preserveCursor := v.pr != nil && v.pr.ID == prID && v.focusID == ""
 	v.loaded = false
 	v.confirm.Reset()
 	v.choice.Reset()
-	if !preserveCursor {
-		v.diffLoaded = false
-		v.diffStats = git.DiffStats{}
-		v.commits = nil
-		v.diffCtx = review.DiffContext{}
-		v.behindCount = 0
-		v.versionReviews = nil
-		v.showRaw = false
-		v.sectionList.Reset()
-	}
+	v.diffLoaded = false
+	v.diffStats = git.DiffStats{}
+	v.commits = nil
+	v.diffCtx = review.DiffContext{}
+	v.behindCount = 0
+	v.versionReviews = nil
+	v.showRaw = false
+	v.sectionList.Reset()
 	if state.DetailSource != nil {
 		v.sourceIndex = state.DetailSource.Index
 		v.sourceTotal = state.DetailSource.Total
@@ -109,6 +106,7 @@ func (v *prDetailView) Activate(state *tuicore.State) tea.Cmd {
 
 // Refresh loads the pull request again and keeps the selected row and the scroll.
 func (v *prDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadPR(state.Router.Location().Param("prID"))
 }
 

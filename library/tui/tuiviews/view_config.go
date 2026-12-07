@@ -104,6 +104,11 @@ func (v *ConfigView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadConfig(state.Workdir)
 }
 
+// Refresh reads the config again and keeps the cursor and an open input or form.
+func (v *ConfigView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.loadConfig(state.Workdir)
+}
+
 // keysHiddenByDedicatedViews are config keys that have their own dedicated views
 // and should not appear in the raw config key-value list.
 var keysHiddenByDedicatedViews = map[string]map[string]bool{
@@ -145,6 +150,7 @@ func (v *ConfigView) HandleLoaded(msg ConfigViewLoadedMsg) {
 		return
 	}
 	v.keys = msg.Keys
+	v.cursor = max(min(v.cursor, len(v.keys)-1), 0)
 	v.err = ""
 }
 

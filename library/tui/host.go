@@ -125,7 +125,8 @@ type ClearMessageMsg struct {
 type Host struct {
 	state          *tuicore.State
 	views          map[string]tuicore.View
-	sortedPatterns []string // pre-sorted view patterns (longest first) for prefix matching
+	shown          map[tuicore.View]string // the key of the location that each view object shows
+	sortedPatterns []string                // pre-sorted view patterns (longest first) for prefix matching
 	// Frame cache — avoids renderFrame() when inner content unchanged
 	frameCache struct {
 		content  string
@@ -143,6 +144,7 @@ func NewHost(state *tuicore.State) *Host {
 	return &Host{
 		state: state,
 		views: make(map[string]tuicore.View),
+		shown: make(map[tuicore.View]string),
 	}
 }
 
@@ -227,13 +229,24 @@ func (h *Host) View() string {
 	return fc.rendered
 }
 
-// ActivateView activates the current view based on router location.
+// ActivateView shows the location of the router: a Refresh when its view shows that location already, else an Activate.
 func (h *Host) ActivateView() tea.Cmd {
 	view := h.resolveView()
-	if view != nil {
-		if activator, ok := view.(tuicore.ViewActivator); ok {
-			return activator.Activate(h.state)
-		}
+	if refresher, ok := view.(tuicore.ViewRefresher); ok && h.shown[view] == h.state.Router.Location().Key() {
+		return refresher.Refresh(h.state)
+	}
+	return h.StartView()
+}
+
+// StartView activates the view of the router at its location from zero.
+func (h *Host) StartView() tea.Cmd {
+	view := h.resolveView()
+	if view == nil {
+		return nil
+	}
+	h.shown[view] = h.state.Router.Location().Key()
+	if activator, ok := view.(tuicore.ViewActivator); ok {
+		return activator.Activate(h.state)
 	}
 	return nil
 }

@@ -684,8 +684,6 @@ func (m *Model) handleImportCompleted(msg importCompletedMsg) tea.Cmd {
 		m.host.State().AddLogEntry(tuicore.LogSeverityWarn, label+": "+e.Message, "import")
 	}
 	m.nav.SetErrorLogCount(m.host.State().ErrorLogCount())
-	// The import wrote new commits, so counts and views reload.
-	m.host.State().IdentityGeneration++
 	summary := formatImportSummary(msg.Stats)
 	msgType := tuicore.MessageTypeSuccess
 	if len(msg.Stats.Errors) > 0 {
@@ -828,12 +826,10 @@ func (m *Model) handleSyncMsg(msg tea.Msg) (bool, tea.Cmd) {
 
 	case bgSyncProgressMsg:
 		// A chunk of older commits landed; re-query card lists against the larger cache.
-		m.host.State().IdentityGeneration++
 		return true, tea.Batch(m.host.RefreshView(), drainBgSyncCmd(m.bgSyncCh))
 
 	case bgSyncCompletedMsg:
 		// History sync and identity backfill are done, so badges populate on this refresh.
-		m.host.State().IdentityGeneration++
 		m.host.State().BackgroundSyncing = false
 		if msg.Err != nil {
 			return true, tea.Batch(m.host.RefreshView(), m.reportSyncError("History sync failed", msg.Err))
@@ -841,10 +837,7 @@ func (m *Model) handleSyncMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, m.host.RefreshView()
 
 	case localSyncDoneMsg:
-		// Bump IdentityGeneration as a fetch does, so a cached view reloads instead
-		// of restoring a stale cursor.
 		if msg.changed {
-			m.host.State().IdentityGeneration++
 			return true, m.host.RefreshView()
 		}
 		return true, nil
@@ -1175,6 +1168,9 @@ func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
 	// Focus content after navigation, unless caller asked to keep focus (nav preview)
 	if !msg.KeepFocus {
 		m.setFocus(FocusContent)
+	}
+	if msg.SourcePath != "" {
+		return tea.Batch(m.host.StartView(), m.maybeLocalSync())
 	}
 	return tea.Batch(m.host.ActivateView(), m.maybeLocalSync())
 }

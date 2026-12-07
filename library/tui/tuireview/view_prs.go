@@ -4,8 +4,6 @@ package tuireview
 import (
 	"fmt"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -35,7 +33,7 @@ func newPRsView(workdir string) *prsView {
 			{Key: "F", Label: "filter", Action: (*tuicore.PagedList).ToggleAll},
 			{Key: "m", Label: "mine", Action: (*tuicore.PagedList).ToggleMine},
 			{Key: "K", Label: "forks", Action: tuicore.OpenAction(tuicore.LocForks)},
-			{Key: "r", Label: "refresh", Action: func(l *tuicore.PagedList) tea.Cmd { return l.Refresh(nil) }},
+			{Key: "r", Label: "refresh", Action: (*tuicore.PagedList).Reload},
 			{Key: "/", Label: "search", Action: (*tuicore.PagedList).OpenSearch},
 			{Key: "p", Label: "push", Handler: tuicore.PushHandler},
 		},

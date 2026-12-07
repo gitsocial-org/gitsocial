@@ -2,11 +2,14 @@
 package tuisocial
 
 import (
+	"time"
+
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
@@ -26,6 +29,11 @@ type repositoryLoadedMsg struct {
 	Append    bool
 	Total     int
 	Err       error
+	// the state of a repository that is not the workspace, which each first page reads again
+	LastFetch time.Time
+	Months    []string
+	Lists     []social.List
+	Followers map[protocol.RepoID]bool
 }
 
 // repositoryCountLoadedMsg is sent when the repository total count finishes

@@ -89,15 +89,7 @@ func (v *listPostsView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
 	owner := loc.RepoParam("owner")
-
-	// Restore cursor position when returning from detail view (by ID). Read the
-	// id before SetItems(nil) below clears the list.
 	v.restoreID = ""
-	if state.DetailSource != nil && state.DetailSource.Path == "/social/list" {
-		if id, ok := v.GetItemAt(state.DetailSource.Index); ok {
-			v.restoreID = id
-		}
-	}
 
 	v.externalListOwner = owner
 	v.list = social.List{ID: listID, Name: listID}
@@ -415,4 +407,9 @@ func (v *listPostsView) SearchInList() tea.Cmd {
 			Action:   tuicore.NavPush,
 		}
 	}
+}
+
+// SetSourceCursor selects the row that the detail of the list shows after left or right.
+func (v *listPostsView) SetSourceCursor(index int) {
+	v.cardlist.SetSelected(index)
 }

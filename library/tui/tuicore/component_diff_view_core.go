@@ -162,6 +162,40 @@ func (c *DiffViewCore) LoadDiffs(diffs []git.FileDiff, stats git.DiffStats) {
 	c.rebuild()
 }
 
+// ReloadDiffs replaces the diffs and keeps the open files and the cursor of the files that stay.
+func (c *DiffViewCore) ReloadDiffs(diffs []git.FileDiff, stats git.DiffStats) {
+	opened := map[string]bool{}
+	for _, r := range c.state.Folds {
+		if r.Kind == diff.FoldFile && r.UserOpened {
+			opened[c.FilePath(r.Start.FileIdx)] = true
+		}
+	}
+	anchor := c.CursorAnchor()
+	path := c.FilePath(anchor.FileIdx)
+	c.LoadDiffs(diffs, stats)
+	for i := range c.state.Folds {
+		if r := &c.state.Folds[i]; r.Kind == diff.FoldFile && opened[c.FilePath(r.Start.FileIdx)] {
+			r.UserOpened = true
+		}
+	}
+	c.rebuild()
+	fileIdx := -1
+	for i := range c.logical.Files {
+		if c.FilePath(i) == path {
+			fileIdx = i
+			break
+		}
+	}
+	if anchor.FileIdx = fileIdx; fileIdx < 0 {
+		anchor = diff.RowAnchor{}
+	}
+	c.restoreCursorByAnchor(anchor)
+	c.syncSelectedFile()
+	if c.searchActive {
+		c.updateSearch()
+	}
+}
+
 // SetSize updates dimensions and rebuilds if needed.
 func (c *DiffViewCore) SetSize(w, h int) {
 	if c.width == w && c.height == h {

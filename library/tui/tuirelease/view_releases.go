@@ -30,7 +30,7 @@ func newReleasesView(workdir string) *releasesView {
 		Open:      tuicore.LocReleaseDetail,
 		Keys: []tuicore.PagedKey{
 			{Key: "n", Label: "new", Action: tuicore.OpenAction(tuicore.LocReleaseNew)},
-			{Key: "r", Label: "refresh", Action: func(l *tuicore.PagedList) tea.Cmd { return l.Refresh(nil) }},
+			{Key: "r", Label: "refresh", Action: (*tuicore.PagedList).Reload},
 			{Key: "/", Label: "search", Action: (*tuicore.PagedList).OpenSearch},
 			{Key: "p", Label: "push", Handler: tuicore.PushHandler},
 			{Key: "L", Label: "push lfs", Handler: lfsPushHandler},

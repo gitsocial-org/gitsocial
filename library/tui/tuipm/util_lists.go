@@ -2,8 +2,6 @@
 package tuipm
 
 import (
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -38,7 +36,7 @@ func pmListKeys(newItem tuicore.Location) []tuicore.PagedKey {
 		{Key: "n", Label: "new", Action: tuicore.OpenAction(newItem), Hidden: isRemoteRoute},
 		{Key: "F", Label: "filter", Action: (*tuicore.PagedList).ToggleAll},
 		{Key: "m", Label: "mine", Action: (*tuicore.PagedList).ToggleMine},
-		{Key: "r", Label: "refresh", Action: func(l *tuicore.PagedList) tea.Cmd { return l.Refresh(nil) }},
+		{Key: "r", Label: "refresh", Action: (*tuicore.PagedList).Reload},
 		{Key: "/", Label: "search", Action: (*tuicore.PagedList).OpenSearch},
 		{Key: "p", Label: "push", Handler: tuicore.PushHandler},
 	}

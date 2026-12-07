@@ -90,6 +90,7 @@ func (v *HistoryView) Activate(state *State) tea.Cmd {
 
 // Refresh loads the history again and keeps the cursor on the selected version.
 func (v *HistoryView) Refresh(state *State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	ref := state.Router.Location().Param(v.cfg.ParamName)
 	if ref == "" {
 		return nil

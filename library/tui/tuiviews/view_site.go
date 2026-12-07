@@ -82,12 +82,23 @@ func (v *SiteView) Activate(state *tuicore.State) tea.Cmd {
 	v.input.Blur()
 	v.err = ""
 	v.cursor = 0
+	v.read()
+	return nil
+}
+
+// Refresh reads the site customization again and keeps the cursor and an open input.
+func (v *SiteView) Refresh(*tuicore.State) tea.Cmd {
+	v.read()
+	return nil
+}
+
+// read reads the site customization of the workspace, or the error of the read.
+func (v *SiteView) read() {
 	if c, err := site.ReadWorkspaceSiteCustomization(gitmsg.ReadWorkspace(v.workdir)); err != nil {
 		v.err = err.Error()
 	} else {
 		v.config = c
 	}
-	return nil
 }
 
 // Update handles messages and returns commands.

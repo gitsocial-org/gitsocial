@@ -60,19 +60,26 @@ func (v *configView) SetSize(width, height int) {}
 
 // Activate loads the config when the view becomes active.
 func (v *configView) Activate(state *tuicore.State) tea.Cmd {
-	return v.loadConfig()
+	return v.loadConfig(false)
+}
+
+// Refresh reads the config again and keeps the cursor.
+func (v *configView) Refresh(*tuicore.State) tea.Cmd {
+	return v.loadConfig(true)
 }
 
 // loadConfig loads PM configuration.
-func (v *configView) loadConfig() tea.Cmd {
+func (v *configView) loadConfig(keepCursor bool) tea.Cmd {
 	return func() tea.Msg {
 		config := pm.GetPMConfig(gitmsg.ReadWorkspace(v.workdir))
-		return pmConfigLoadedMsg{framework: config.Framework}
+		return pmConfigLoadedMsg{framework: config.Framework, keepCursor: keepCursor}
 	}
 }
 
+// pmConfigLoadedMsg is the framework of a load; a refresh keeps the cursor, and a first load puts it on the framework.
 type pmConfigLoadedMsg struct {
-	framework string
+	framework  string
+	keepCursor bool
 }
 
 // Update handles messages and returns commands.
@@ -87,7 +94,9 @@ func (v *configView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		if v.framework == "" {
 			v.framework = "minimal"
 		}
-		v.cursor = v.frameworkIndex(v.framework)
+		if !msg.keepCursor {
+			v.cursor = v.frameworkIndex(v.framework)
+		}
 	case pmConfigSavedMsg:
 		if msg.Err != "" {
 			v.err = msg.Err

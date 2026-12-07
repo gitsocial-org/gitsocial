@@ -53,6 +53,11 @@ func (v *IdentityView) Activate(state *tuicore.State) tea.Cmd {
 	return nil
 }
 
+// Refresh reads the value of the workspace again and keeps an open lookup with its typed text.
+func (v *IdentityView) Refresh(state *tuicore.State) tea.Cmd {
+	return v.Activate(state)
+}
+
 // Update handles policy toggles and the on-demand email lookup.
 func (v *IdentityView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {

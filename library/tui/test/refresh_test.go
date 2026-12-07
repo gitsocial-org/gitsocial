@@ -5,18 +5,25 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/settings"
+	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
+	"github.com/gitsocial-org/gitsocial/library/tui"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuisocial"
 )
@@ -61,15 +68,10 @@ var routesWithNoStateRow = map[string]string{
 	"/review/pr/interdiff":       "no Refresh: the diff of two fixed versions",
 	"/release/sbom":              "no Refresh: the SBOM of a fixed release",
 	"/social/repository/code":    "no Refresh: the files of a fixed commit",
-	"/search":                    "no Refresh: the results stay until the next query",
+	"/search":                    "a Refresh that keeps the results until the next query",
 	"/search/help":               "no Refresh: static text",
 	"/help":                      "no Refresh: static text",
 	"/errorlog":                  "no Refresh: the log of the session, not the cache",
-	"/config":                    "no Refresh: a fetched config shows at the next navigation",
-	"/settings":                  "no Refresh: a fetched config shows at the next navigation",
-	"/config/site":               "no Refresh: a fetched config shows at the next navigation",
-	"/config/identity":           "no Refresh: a fetched config shows at the next navigation",
-	"/pm/config":                 "no Refresh: a fetched config shows at the next navigation",
 	"/pm/new-issue":              "a form, held by TestForms_fetchKeepsTheText",
 	"/pm/edit-issue":             "a form, held by TestForms_fetchKeepsTheText",
 	"/pm/new-milestone":          "a form, held by TestForms_fetchKeepsTheText",
@@ -87,9 +89,8 @@ var routesWithNoStateRow = map[string]string{
 	"/memo/edit":                 "a form, held by TestForms_fetchKeepsTheText",
 }
 
-// TestViews_dataChangeKeepsTheState makes state in each view, writes new data, sends a fetch result, and finds the new data and the state.
-func TestViews_dataChangeKeepsTheState(t *testing.T) {
-	f := SetupFixture(t)
+// stateRows returns the rows of the routes that a fetch refreshes; each seed builds on the data of the rows before it.
+func stateRows(f *Fixture) []stateRow {
 	ws := func() gitmsg.Workspace { return gitmsg.ReadWorkspace(f.Workdir) }
 	comment := func(t *testing.T, target, text string) string {
 		t.Helper()
@@ -157,7 +158,7 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 		}
 		return name
 	}
-	rows := []stateRow{
+	return []stateRow{
 		commentRow("Issue", func() string { return f.IssueID }, tuicore.LocPMIssueDetail),
 		commentRow("Milestone", func() string { return f.MilestoneID }, tuicore.LocPMMilestoneDetail),
 		commentRow("Sprint", func() string { return f.SprintID }, tuicore.LocPMSprintDetail),
@@ -192,6 +193,25 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 			write: func(t *testing.T, f *Fixture) string { return feedback(t, "Second feedback on the alpha line") },
 		},
 		{
+			name: "pull request diff, a new head",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.LocReviewDiff(f.PRID) },
+			keys: []string{"enter", "j", "j"},
+			write: func(t *testing.T, f *Fixture) string {
+				gitOut(t, f.Workdir, "checkout", "dark-mode")
+				if err := os.WriteFile(filepath.Join(f.Workdir, "beta.txt"), []byte("beta body\n"), 0o600); err != nil {
+					t.Fatalf("write beta.txt: %v", err)
+				}
+				gitOut(t, f.Workdir, "add", "beta.txt")
+				gitOut(t, f.Workdir, "commit", "-q", "-m", "Add beta file")
+				gitOut(t, f.Workdir, "checkout", "main")
+				if res := review.UpdatePRTips(ws(), f.PRID); !res.Success {
+					t.Fatalf("UpdatePRTips: %s", res.Error.Message)
+				}
+				return "beta.txt"
+			},
+			changes: []string{"Files Changed", "Files:"},
+		},
+		{
 			name: "analytics",
 			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/analytics"} },
 			keys: []string{"j", "j", "j"},
@@ -220,7 +240,7 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 		{
 			name: "history in the detail of a version",
 			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.LocPMIssueHistory(f.IssueID) },
-			keys: []string{"down", "enter"},
+			keys: []string{"home", "down", "enter"},
 			write: func(t *testing.T, f *Fixture) string {
 				subject := "Dark mode, edited again during a fetch"
 				if res := pm.UpdateIssue(ws(), f.IssueID, pm.UpdateIssueOptions{Subject: &subject}); !res.Success {
@@ -432,6 +452,63 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 			},
 		},
 		{
+			name: "config",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.LocConfig("social") },
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if err := gitmsg.SetExtConfigValue(f.Workdir, "social", "zfetched", "fetched value"); err != nil {
+					t.Fatalf("SetExtConfigValue: %v", err)
+				}
+				return "fetched value"
+			},
+		},
+		{
+			name: "settings",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/settings"} },
+			keys: []string{"down", "down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if err := settings.NewManager().Write("fetch.auto.interval", "4321"); err != nil {
+					t.Fatalf("settings write: %v", err)
+				}
+				return "4321"
+			},
+		},
+		{
+			name: "site",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/config/site"} },
+			keys: []string{"down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if _, err := site.SetWorkspaceSiteValue(ws(), "title", "Fetched site title"); err != nil {
+					t.Fatalf("SetWorkspaceSiteValue: %v", err)
+				}
+				return "Fetched site title"
+			},
+			changes: []string{"title"},
+		},
+		{
+			name: "pm config",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/pm/config"} },
+			keys: []string{"down", "down"},
+			write: func(t *testing.T, f *Fixture) string {
+				if err := gitmsg.SetExtConfigValue(f.Workdir, "pm", "framework", "kanban"); err != nil {
+					t.Fatalf("SetExtConfigValue: %v", err)
+				}
+				return "status columns (current)"
+			},
+			changes: []string{"minimal", "kanban"},
+		},
+		{
+			name: "identity with the resolve input open",
+			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/config/identity"} },
+			keys: []string{"r", "a", "b"},
+			write: func(t *testing.T, f *Fixture) string {
+				old := strings.TrimSpace(gitOut(t, f.Workdir, "config", "user.email"))
+				gitOut(t, f.Workdir, "config", "user.email", "fetched@example.com")
+				t.Cleanup(func() { gitOut(t, f.Workdir, "config", "user.email", old) })
+				return "fetched@example.com"
+			},
+		},
+		{
 			name: "inherits with the add form open",
 			seed: func(t *testing.T, f *Fixture) tuicore.Location { return tuicore.Location{Path: "/memo/inherits"} },
 			keys: []string{"n", "t", "y"},
@@ -454,6 +531,12 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 			},
 		},
 	}
+}
+
+// TestViews_dataChangeKeepsTheState makes state in each view, writes new data, sends a fetch result, and finds the new data and the state.
+func TestViews_dataChangeKeepsTheState(t *testing.T) {
+	f := SetupFixture(t)
+	rows := stateRows(f)
 	covered := map[string]bool{}
 	h := New(t, f.Workdir, f.CacheDir)
 	h.SetSize(120, 60)
@@ -497,6 +580,166 @@ func TestViews_dataChangeKeepsTheState(t *testing.T) {
 	}
 }
 
+// TestViews_returnAfterADataChangeEqualsAFirst opens each location with a Refresh, leaves it, writes new data, returns, and compares the frame with a new model at that location.
+func TestViews_returnAfterADataChangeEqualsAFirst(t *testing.T) {
+	fullTierOnly(t)
+	f := SetupFixture(t)
+	ws := func() gitmsg.Workspace { return gitmsg.ReadWorkspace(f.Workdir) }
+	post := func(text string) func(t *testing.T, f *Fixture) string {
+		return func(t *testing.T, f *Fixture) string {
+			if res := social.CreatePost(ws(), text, nil); !res.Success {
+				t.Fatalf("CreatePost: %s", res.Error.Message)
+			}
+			return text
+		}
+	}
+	newMemo := func(tier memo.Tier, text string) func(t *testing.T, f *Fixture) string {
+		return func(t *testing.T, f *Fixture) string {
+			if res := memo.CreateMemo(ws(), text, "", memo.CreateMemoOptions{Tier: tier}); !res.Success {
+				t.Fatalf("CreateMemo: %s", res.Error.Message)
+			}
+			return text
+		}
+	}
+	at := func(loc tuicore.Location) func(t *testing.T, f *Fixture) tuicore.Location {
+		return func(t *testing.T, f *Fixture) tuicore.Location { return loc }
+	}
+	rows := append(stateRows(f),
+		stateRow{name: "repository, a fetch", seed: at(tuicore.LocRepository(fixtureForkURL, "")), write: func(t *testing.T, f *Fixture) string {
+			if err := cache.UpdateRepositoryLastFetch(fixtureForkURL); err != nil {
+				t.Fatalf("UpdateRepositoryLastFetch: %v", err)
+			}
+			return ""
+		}},
+		stateRow{name: "my repository", seed: at(tuicore.LocMyRepo), write: post("A post of the repository return")},
+		stateRow{name: "timeline", seed: at(tuicore.LocTimeline), write: post("A post of the timeline return")},
+		stateRow{name: "notifications", seed: at(tuicore.Location{Path: "/notifications"}), write: func(t *testing.T, f *Fixture) string {
+			if err := notifications.MarkAllAsRead(ws()); err != nil {
+				t.Fatalf("MarkAllAsRead: %v", err)
+			}
+			return ""
+		}},
+		stateRow{name: "search", seed: at(tuicore.LocSearchQuery("return search")), write: post("A post of the return search")},
+		stateRow{name: "list posts", seed: at(tuicore.LocList("reading")), write: func(t *testing.T, f *Fixture) string {
+			if res, _ := social.AddRepositoryToList(ws(), "reading", fixtureForkURL, "main", false); !res.Success {
+				t.Fatalf("AddRepositoryToList: %s", res.Error.Message)
+			}
+			return ""
+		}},
+		stateRow{name: "project memos", seed: at(tuicore.Location{Path: "/memo/project"}), write: newMemo(memo.TierProject, "A project memo of the return")},
+		stateRow{name: "all memos", seed: at(tuicore.Location{Path: "/memo/list"}), write: newMemo(memo.TierProject, "A second project memo of the return")},
+		stateRow{name: "personal memos", seed: at(tuicore.Location{Path: "/memo/personal"}), write: newMemo(memo.TierPersonal, "A personal memo of the return")},
+		stateRow{name: "inherited memos", seed: at(tuicore.Location{Path: "/memo/inherited"}), write: func(t *testing.T, f *Fixture) string { return "" }},
+		stateRow{name: "session memos", seed: at(tuicore.LocMemoSessionItems(fixtureSessionID)), write: newMemo(memo.TierSession, "A session memo of the return")},
+	)
+	covered := map[string]bool{}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			loc := row.seed(t, f)
+			covered[loc.Path] = true
+			h := New(t, f.Workdir, f.CacheDir)
+			h.SetSize(120, 60)
+			h.NavigateTo(loc)
+			h.NavigateTo(tuicore.LocHelp)
+			shows := row.write(t, f)
+			h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+			got := withoutSelection(frameOfTheView(h.Rendered()), row.name)
+			fresh := New(t, f.Workdir, f.CacheDir)
+			fresh.SetSize(120, 60)
+			fresh.NavigateTo(loc)
+			want := withoutSelection(frameOfTheView(fresh.Rendered()), row.name)
+			if shows != "" && len(row.keys) == 0 && !strings.Contains(want, shows) {
+				t.Fatalf("a new model does not show the new data %q, so the row tests nothing:\n%s", shows, want)
+			}
+			if got != want {
+				t.Errorf("the return differs from a new model\nlines that the return adds:\n%s\nlines that the return drops:\n%s",
+					strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+			}
+		})
+	}
+	h := New(t, f.Workdir, f.CacheDir)
+	host := h.model.Host().(*tui.Host)
+	for _, meta := range tuicore.AllViewMetas() {
+		if _, ok := host.ViewAt(meta.Path).(tuicore.ViewRefresher); ok && !covered[meta.Path] && routesWithNoReturnRow[meta.Path] == "" {
+			t.Errorf("route %s has a Refresh and no row and no reason in routesWithNoReturnRow", meta.Path)
+		}
+	}
+}
+
+// selectionMarks are the marks of the selected row; a return keeps the selected item, as a fetch does, so a new first row is not selected.
+var selectionMarks = strings.NewReplacer("▏", " ", "▶", " ", "▸", " ", "▌", " ")
+
+// positionInTitle is the position of the selected row in a title, such as "· 2/4".
+var positionInTitle = regexp.MustCompile(`· \d+/(\d+)`)
+
+// sessionAge is the age of a memo session, which the clock gives.
+var sessionAge = regexp.MustCompile(`· \d+[smhd]\b`)
+
+// withoutSelection removes the selection marks and the position of the selected row, the memory line of the cache view, which is that of the process, and the age of a session.
+func withoutSelection(frame, row string) string {
+	if row == "cache" {
+		frame = strings.Join(withoutLinesOf(strings.Split(frame, "\n"), []string{"Memory"}), "\n")
+	}
+	frame = sessionAge.ReplaceAllString(frame, "· age")
+	return positionInTitle.ReplaceAllString(selectionMarks.Replace(frame), "· $1")
+}
+
+// routesWithNoReturnRow names each route with a Refresh that has no row of the return table, with the reason.
+var routesWithNoReturnRow = map[string]string{
+	"/social/followers":     "the explore view under a second route, which the /social/explore row holds",
+	"/pm/milestone/history": "the history view of the /pm/issue/history row, under another route",
+	"/pm/sprint/history":    "the history view of the /pm/issue/history row, under another route",
+	"/release/history":      "the history view of the /pm/issue/history row, under another route",
+	"/review/pr/history":    "the history view of the /pm/issue/history row, under another route",
+	"/memo/history":         "the history view of the /pm/issue/history row, under another route",
+	"/social/history":       "the history view of the /pm/issue/history row, under another route",
+}
+
+// TestSearch_refreshKeepsTheTypedQuery sends a fetch result to the search after a typed query with no result, and finds the typed query and a search of it.
+func TestSearch_refreshKeepsTheTypedQuery(t *testing.T) {
+	f := getFixture(t)
+	typed := strings.Split("zzzzqqqq", "")
+	clear := slices.Repeat([]string{"backspace"}, len("dark mode support"))
+	for _, tc := range []struct {
+		name string
+		loc  tuicore.Location
+		keys []string
+		held bool
+	}{
+		{"an empty search", tuicore.LocSearch, typed, false},
+		{"a query that differs from the location", tuicore.LocSearchQuery("dark mode support"), append(append([]string{"/"}, clear...), typed...), false},
+		{"a search that loads", tuicore.LocSearchQuery("dark mode support"), append(append([]string{"/"}, clear...), typed...), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New(t, f.Workdir, f.CacheDir)
+			h.NavigateTo(tc.loc)
+			keys := tc.keys
+			if tc.held {
+				keys = keys[:len(keys)-1]
+			}
+			h.SendKeys(keys...)
+			var load tea.Cmd
+			if tc.held {
+				m, cmd := h.model.Update(keyToMsg(tc.keys[len(tc.keys)-1]))
+				h.model, load = toModel(m), cmd
+			}
+			h.SendKeys("enter")
+			h.sendMsg(tuisocial.FetchCompletedMsg{Auto: true})
+			h.processCmds(load, 0)
+			if out := rendered(h); !strings.Contains(out, "> zzzzqqqq") || !strings.Contains(out, "No results") {
+				t.Errorf("the search after a fetch result has no typed query or no search of it:\n%s", out)
+			}
+		})
+	}
+	h := New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocSearchQuery("dark mode support"))
+	h.NavigateTo(tuicore.LocTimeline)
+	h.SendKeys("/")
+	if out := rendered(h); strings.Contains(out, "dark mode support") {
+		t.Errorf("/ after a search of a query does not start an empty search:\n%s", out)
+	}
+}
+
 // TestForms_fetchKeepsTheText types into a form, sends a fetch result, and finds the typed text.
 func TestForms_fetchKeepsTheText(t *testing.T) {
 	f := getFixture(t)
@@ -518,6 +761,23 @@ func TestForms_fetchKeepsTheText(t *testing.T) {
 		if !strings.Contains(rendered(h), tc.typed) {
 			t.Errorf("%s: the fetch result dropped the typed text %q:\n%s", tc.loc.Path, tc.typed, rendered(h))
 		}
+	}
+}
+
+// TestForms_secondOpenIsEmpty types into a form, leaves it, and opens the same form again: a form has no Refresh, so it starts empty.
+func TestForms_secondOpenIsEmpty(t *testing.T) {
+	f := getFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	loc := tuicore.Location{Path: "/pm/new-milestone"}
+	h.NavigateTo(loc)
+	h.SendKeys(strings.Split("Typed milestone", "")...)
+	if !strings.Contains(rendered(h), "Typed milestone") {
+		t.Fatalf("the typed text does not show:\n%s", rendered(h))
+	}
+	h.NavigateTo(tuicore.LocHelp)
+	h.NavigateTo(loc)
+	if out := rendered(h); strings.Contains(out, "Typed milestone") {
+		t.Errorf("the form opened again keeps the typed text:\n%s", out)
 	}
 }
 

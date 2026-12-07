@@ -68,29 +68,12 @@ func (v *SearchView) SetSize(width, height int) {
 	v.results.SetSize(width, height-6)
 }
 
-// Activate initializes the search view.
+// Activate starts the search of the location: its query, else an empty input.
 func (v *SearchView) Activate(state *tuicore.State) tea.Cmd {
-	// Restore cursor position when returning from detail view (by ID)
 	v.restoreID = ""
-	if state.DetailSource != nil && state.DetailSource.Path == "/search" {
-		if id, ok := v.GetItemAt(state.DetailSource.Index); ok {
-			v.restoreID = id
-		}
-	}
-
 	loc := state.Router.Location()
 	query := loc.Param("q")
-
-	// If URL has a query param, use it
 	if query != "" {
-		// If same query and we have results, just restore focus
-		if query == v.query && len(v.results.Items()) > 0 {
-			v.inputMode = false
-			v.input.SetValue(query)
-			v.input.Blur()
-			v.results.SetActive(true)
-			return nil
-		}
 		terms := tuicore.ExtractSearchTerms(query)
 		if len(terms) >= 3 {
 			// Enough search terms - execute search immediately, focus results
@@ -114,15 +97,6 @@ func (v *SearchView) Activate(state *tuicore.State) tea.Cmd {
 		return v.input.Focus()
 	}
 
-	// No URL query - preserve existing state if we have results
-	if v.query != "" && len(v.results.Items()) > 0 {
-		v.inputMode = false
-		v.input.Blur()
-		v.results.SetActive(true)
-		return nil
-	}
-
-	// Fresh search - reset input state
 	v.input.Blur()
 	v.input.Reset()
 	v.input.SetValue("")
@@ -139,6 +113,21 @@ func (v *SearchView) Activate(state *tuicore.State) tea.Cmd {
 		return nil
 	}
 	return v.input.Focus()
+}
+
+// Refresh runs the present query again and keeps the input, the mode and the selected result; a query that runs no search, such as a short one that the user types, stays as it is, and an empty search that gets the focus opens its input, as Activate does.
+func (v *SearchView) Refresh(state *tuicore.State) tea.Cmd {
+	if v.query == "" && state.Focused && !v.inputMode {
+		v.inputMode = true
+		return v.input.Focus()
+	}
+	if v.query == "" || (v.inputMode && len(tuicore.ExtractSearchTerms(v.query)) < 3) {
+		return nil
+	}
+	if id, ok := v.results.SelectedID(); ok {
+		v.restoreID = id
+	}
+	return v.doSearch()
 }
 
 // doSearch executes a fresh search query (offset 0).
@@ -464,4 +453,9 @@ func (v *SearchView) Bindings() []tuicore.Binding {
 		{Key: "up", Label: "to input", Contexts: []tuicore.Context{tuicore.Search}, Handler: noop},
 		{Key: "?", Label: "search help", Contexts: []tuicore.Context{tuicore.Search}, Handler: noop},
 	}
+}
+
+// SetSourceCursor selects the result that the detail shows after left or right.
+func (v *SearchView) SetSourceCursor(index int) {
+	v.results.SetSelected(index)
 }

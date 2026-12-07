@@ -83,6 +83,7 @@ func (v *releaseDetailView) Activate(state *tuicore.State) tea.Cmd {
 
 // Refresh loads the release again and keeps the selected row and the scroll.
 func (v *releaseDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadRelease(state.Router.Location().Param("releaseID"))
 }
 

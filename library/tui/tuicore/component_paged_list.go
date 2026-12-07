@@ -141,8 +141,14 @@ func (l *PagedList) Activate(state *State) tea.Cmd {
 	return l.startLoad("", PageSize, false)
 }
 
-// Refresh loads the loaded rows again and keeps the selected item, the filters, the search and the next page.
-func (l *PagedList) Refresh(_ *State) tea.Cmd {
+// Refresh reads the display setting and reloads the list.
+func (l *PagedList) Refresh(state *State) tea.Cmd {
+	l.showEmail = state.ShowEmailOnCards
+	return l.Reload()
+}
+
+// Reload loads the loaded rows again and keeps the selected item, the filters, the search and the next page.
+func (l *PagedList) Reload() tea.Cmd {
 	if id, ok := l.cardList.SelectedID(); ok {
 		l.restoreID = id
 	}
@@ -395,6 +401,11 @@ func (l *PagedList) GetItemAt(index int) (string, bool) {
 		return items[index].ItemID(), true
 	}
 	return "", false
+}
+
+// SetSourceCursor selects the row that the detail of the list shows after left or right.
+func (l *PagedList) SetSourceCursor(index int) {
+	l.cardList.SetSelected(index)
 }
 
 // GetItemCount returns the count of the rows that the list shows.

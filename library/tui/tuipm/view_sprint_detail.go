@@ -80,7 +80,8 @@ func (v *sprintDetailView) Activate(state *tuicore.State) tea.Cmd {
 }
 
 // Refresh loads the sprint again and keeps the selected row and the scroll.
-func (v *sprintDetailView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *sprintDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadSprint()
 }
 

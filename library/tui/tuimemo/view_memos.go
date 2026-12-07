@@ -81,13 +81,7 @@ func (v *memosView) SetSize(w, h int) {
 	v.cardList.SetSize(w, h-2)
 }
 
-// Activate loads memos when the view becomes active. The current cursor is
-// captured into restoreID so the load handler can put it back after the items
-// are replaced (preserves selection across detail-back navigation, by ID so it
-// survives reordering and newly-fetched memos).
-// For variantSessionItems we additionally detect when the session id has
-// changed since the last visit; in that case the previous cursor belongs to
-// a different session and is discarded so the new session starts at row 0.
+// Activate starts the list of the location at its first row.
 func (v *memosView) Activate(state *tuicore.State) tea.Cmd {
 	v.showEmail = state.ShowEmailOnCards
 	v.cardList.SetCardOptions(tuicore.CardOptions{
@@ -95,26 +89,16 @@ func (v *memosView) Activate(state *tuicore.State) tea.Cmd {
 		ShowStats: false,
 		Separator: true,
 	})
-	preserve := true
-	if v.variant == variantSessionItems {
-		newID := state.Router.Location().Params["sessionID"]
-		if newID != v.sessionID {
-			preserve = false
-			v.cardList.SetSelected(0)
-		}
-		v.sessionID = newID
-	}
+	v.sessionID = state.Router.Location().Param("sessionID")
+	v.cardList.SetItems(nil)
+	v.loaded = false
 	v.restoreID = ""
-	if preserve {
-		if id, ok := v.cardList.SelectedID(); ok {
-			v.restoreID = id
-		}
-	}
 	return v.loadMemos()
 }
 
 // Refresh reloads in place, preserving the focused row by ID.
-func (v *memosView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *memosView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	if id, ok := v.cardList.SelectedID(); ok {
 		v.restoreID = id
 	}

@@ -15,12 +15,11 @@ import (
 
 // timelineView displays the social timeline.
 type timelineView struct {
-	cardlist    *tuicore.CardList
-	workdir     string
-	ws          gitmsg.Workspace // the value of the last load, for nested items
-	showEmail   bool
-	pag         tuicore.Pagination
-	identityGen int // tracks State.IdentityGeneration to detect verified badge staleness
+	cardlist  *tuicore.CardList
+	workdir   string
+	ws        gitmsg.Workspace // the value of the last load, for nested items
+	showEmail bool
+	pag       tuicore.Pagination
 }
 
 // Bindings returns keybindings for the timeline view.
@@ -93,28 +92,8 @@ func (v *timelineView) SetSize(width, height int) {
 	v.cardlist.SetSize(width, height-3) // -3 for footer
 }
 
-// Activate loads timeline posts when the view becomes active.
-func (v *timelineView) Activate(state *tuicore.State) tea.Cmd {
-	// Returning from a detail view: pre-select the focused row by ID so that any
-	// reload below (and ReloadItems) keeps the cursor on it. DetailSource.Index
-	// tracks left/right paging and indexes the still-loaded list.
-	backFromDetail := false
-	if state.DetailSource != nil && state.DetailSource.Path == "/social/timeline" && len(v.cardlist.Items()) > 0 {
-		if id, ok := v.GetItemAt(state.DetailSource.Index); ok {
-			v.cardlist.SelectByID(id)
-			backFromDetail = true
-		}
-	}
-	// Identity changed: reload so verified badges update (ReloadItems keeps cursor)
-	if v.identityGen != state.IdentityGeneration {
-		v.identityGen = state.IdentityGeneration
-		return v.loadPosts()
-	}
-	// Navigating back with data already loaded: cursor set above, skip reload
-	if backFromDetail {
-		return nil
-	}
-	// Instant display: synchronous preload from cache when empty
+// Activate shows the posts of the cache at once and loads the timeline.
+func (v *timelineView) Activate(_ *tuicore.State) tea.Cmd {
 	if len(v.cardlist.Items()) == 0 {
 		v.ws = gitmsg.ReadWorkspace(v.workdir)
 		result := social.GetPosts(v.ws, "timeline", &social.GetPostsOptions{
@@ -346,4 +325,9 @@ func (v *timelineView) GetItemAt(index int) (string, bool) {
 // GetItemCount returns the total number of items.
 func (v *timelineView) GetItemCount() int {
 	return len(v.cardlist.Items())
+}
+
+// SetSourceCursor selects the row that the detail of the timeline shows after left or right.
+func (v *timelineView) SetSourceCursor(index int) {
+	v.cardlist.SetSelected(index)
 }

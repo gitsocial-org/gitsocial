@@ -2,7 +2,6 @@
 package test
 
 import (
-	"slices"
 	"strings"
 	"testing"
 
@@ -190,7 +189,7 @@ func TestViews_secondLocationEqualsAFirst(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			covered[row.a.Path] = true
-			key := row.b.Path + "?" + locationKeyForTest(row.b)
+			key := row.b.Key()
 			want, ok := first[key]
 			if !ok {
 				fresh := New(t, f.Workdir, f.CacheDir)
@@ -228,22 +227,136 @@ func TestViews_secondLocationEqualsAFirst(t *testing.T) {
 	}
 }
 
+// TestViews_backKeepsTheSelection makes state at a location, opens another location, and finds the same frame after a return and after a second navigation to the location.
+func TestViews_backKeepsTheSelection(t *testing.T) {
+	f := SetupFixture(t)
+	ws := func() gitmsg.Workspace { return gitmsg.ReadWorkspace(f.Workdir) }
+	must := func(ok bool, what string) {
+		t.Helper()
+		if !ok {
+			t.Fatalf("seed: %s", what)
+		}
+	}
+	for _, target := range []string{f.IssueID, f.MilestoneID, f.SprintID, f.ReleaseID, f.MemoID, f.PRID, f.PostID} {
+		for _, text := range []string{"First return comment", "Second return comment"} {
+			must(social.CreateComment(ws(), target, text, nil).Success, "comment")
+		}
+	}
+	for _, subject := range []string{"Second issue of the return test", "Third issue of the return test"} {
+		must(pm.CreateIssue(ws(), subject, "", pm.CreateIssueOptions{}).Success, "issue")
+	}
+	for _, text := range []string{"Second post of the return test", "Third post of the return test"} {
+		must(social.CreatePost(ws(), text, nil).Success, "post")
+	}
+	must(memo.CreateMemo(ws(), "Second memo of the return test", "", memo.CreateMemoOptions{Tier: memo.TierSession}).Success, "memo")
+	type returnRow struct {
+		name string
+		loc  tuicore.Location
+		keys []string
+	}
+	rows := []returnRow{
+		{"issue", tuicore.LocPMIssueDetail(f.IssueID), []string{"end", "v"}},
+		{"issue, a search", tuicore.LocPMIssueDetail(f.IssueID), []string{"/", "o", "enter"}},
+		{"milestone", tuicore.LocPMMilestoneDetail(f.MilestoneID), []string{"end", "v"}},
+		{"sprint", tuicore.LocPMSprintDetail(f.SprintID), []string{"end", "v"}},
+		{"release", tuicore.LocReleaseDetail(f.ReleaseID), []string{"end", "v"}},
+		{"memo", tuicore.LocMemoDetail(f.MemoID), []string{"end", "v"}},
+		{"pull request", tuicore.LocReviewPRDetail(f.PRID), []string{"end", "v"}},
+		{"post", tuicore.LocDetail(f.PostID), []string{"end", "v"}},
+		{"post, a search", tuicore.LocDetail(f.PostID), []string{"/", "o", "enter"}},
+		{"timeline", tuicore.LocTimeline, []string{"down", "down"}},
+		{"my repository", tuicore.LocMyRepo, []string{"down", "down"}},
+		{"search", tuicore.LocSearchQuery("return test"), []string{"down"}},
+		{"session memos", tuicore.Location{Path: "/memo/session/items", Params: map[string]string{"sessionID": fixtureSessionID}}, []string{"down"}},
+		{"issues", tuicore.Location{Path: "/pm/issues"}, []string{"down"}},
+		{"analytics", tuicore.LocAnalytics, []string{"j", "j", "j"}},
+		{"config", tuicore.LocConfig("social"), []string{"down"}},
+		{"settings", tuicore.Location{Path: "/settings"}, []string{"down", "down"}},
+		{"site", tuicore.Location{Path: "/config/site"}, []string{"down"}},
+		{"identity, the resolve input", tuicore.Location{Path: "/config/identity"}, []string{"r", "a", "b"}},
+		{"pm config", tuicore.Location{Path: "/pm/config"}, []string{"down", "down"}},
+	}
+	h := New(t, f.Workdir, f.CacheDir)
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			h.NavigateTo(row.loc)
+			before := frameOfTheView(h.Rendered())
+			h.SendKeys(row.keys...)
+			want := frameOfTheView(h.Rendered())
+			if want == before {
+				t.Fatalf("the keys %v changed no line, so the row tests nothing:\n%s", row.keys, before)
+			}
+			h.NavigateTo(tuicore.LocHelp)
+			h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+			if got := frameOfTheView(h.Rendered()); got != want {
+				t.Errorf("after a return the frame differs\nlines that the return adds:\n%s\nlines that the return drops:\n%s",
+					strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+			}
+			h.NavigateTo(tuicore.LocHelp)
+			h.NavigateTo(row.loc)
+			if got := frameOfTheView(h.Rendered()); got != want {
+				t.Errorf("after a second navigation the frame differs\nlines that the navigation adds:\n%s\nlines that the navigation drops:\n%s",
+					strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+			}
+		})
+	}
+}
+
+// TestViews_backAfterRightSelectsTheShownItem opens the first row of a list, moves to the next item in the detail, and finds the list on that item after a return.
+func TestViews_backAfterRightSelectsTheShownItem(t *testing.T) {
+	f := SetupFixture(t)
+	ws := gitmsg.ReadWorkspace(f.Workdir)
+	for _, subject := range []string{"Second issue of the right test", "Third issue of the right test"} {
+		if !pm.CreateIssue(ws, subject, "", pm.CreateIssueOptions{}).Success {
+			t.Fatalf("seed: issue")
+		}
+	}
+	for _, text := range []string{"Second post of the right test", "Third post of the right test"} {
+		if !social.CreatePost(ws, text, nil).Success {
+			t.Fatalf("seed: post")
+		}
+	}
+	for _, loc := range []tuicore.Location{{Path: "/pm/issues"}, tuicore.LocTimeline, tuicore.LocMyRepo, tuicore.LocSearchQuery("right test")} {
+		t.Run(loc.Path, func(t *testing.T) {
+			h := New(t, f.Workdir, f.CacheDir)
+			h.NavigateTo(loc)
+			h.SendKeys("down")
+			want := frameOfTheView(h.Rendered())
+			h.SendKeys("up", "enter", "right")
+			h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+			if got := frameOfTheView(h.Rendered()); got != want {
+				t.Errorf("the return does not select the shown item\nlines that the return adds:\n%s\nlines that the return drops:\n%s",
+					strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+			}
+		})
+	}
+}
+
+// TestViews_openFromAListStartsTheDetail opens an issue from the list, sets the raw mode, returns, and opens it again from the list: the detail starts with no raw mode.
+func TestViews_openFromAListStartsTheDetail(t *testing.T) {
+	f := getFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.Location{Path: "/pm/issues"})
+	h.SendKeys("enter")
+	want := frameOfTheView(h.Rendered())
+	h.SendKeys("v")
+	if frameOfTheView(h.Rendered()) == want {
+		t.Fatalf("the raw key changed no line:\n%s", want)
+	}
+	h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+	h.SendKeys("enter")
+	if got := frameOfTheView(h.Rendered()); got != want {
+		t.Errorf("the detail opened from the list again differs from the first\nlines that it adds:\n%s\nlines that it drops:\n%s",
+			strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+	}
+}
+
 // confirmKey returns the key that opens a confirm in a detail view.
 func confirmKey(name string) string {
 	if name == "pull request" {
 		return "C"
 	}
 	return "X"
-}
-
-// locationKeyForTest gives the parameters of a location in a fixed order.
-func locationKeyForTest(loc tuicore.Location) string {
-	var parts []string
-	for k, v := range loc.Params {
-		parts = append(parts, k+"="+v)
-	}
-	slices.Sort(parts)
-	return strings.Join(parts, "&")
 }
 
 // frameOfTheView returns the title and the body of the content panel of a frame, with no navigation panel.

@@ -3,7 +3,6 @@ package tuiviews
 
 import (
 	"fmt"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -55,8 +54,7 @@ type NotificationsView struct {
 	markAllReadFn   tuicore.MarkAllReadFunc
 	markAllUnreadFn tuicore.MarkAllUnreadFunc
 	resolveFunc     tuicore.ResolveItemFunc
-	restoreID       string    // item ID to reselect after reload ("" = none)
-	loadedFetchTime time.Time // LastFetchTime when data was loaded; reload when it changes
+	restoreID       string // item ID to reselect after reload ("" = none)
 }
 
 // NotificationsViewOption configures the notifications view.
@@ -142,22 +140,8 @@ func (v *NotificationsView) SetSize(width, height int) {
 }
 
 // Activate loads notifications.
-func (v *NotificationsView) Activate(state *tuicore.State) tea.Cmd {
+func (v *NotificationsView) Activate(_ *tuicore.State) tea.Cmd {
 	v.restoreID = ""
-	if state.DetailSource != nil && state.DetailSource.Path == "/notifications" {
-		if id, ok := v.GetItemAt(state.DetailSource.Index); ok {
-			v.restoreID = id
-		}
-	}
-	// Use cached data if we have it and no fetch has occurred since last load.
-	// Data only changes on fetch (new items) or mark read/unread (applied locally).
-	if len(v.meta) > 0 && v.loadedFetchTime.Equal(state.LastFetchTime) {
-		if v.restoreID != "" {
-			v.cardlist.SelectByID(v.restoreID)
-			v.restoreID = ""
-		}
-		return nil
-	}
 	v.loading = true
 	return v.loadNotifications()
 }
@@ -295,7 +279,6 @@ func (v *NotificationsView) handleLoaded(msg NotificationsLoadedMsg, state *tuic
 	v.ws = msg.Result.Workspace
 	v.meta = msg.Result.Meta
 	v.cardlist.SetItems(msg.Result.Items)
-	v.loadedFetchTime = state.LastFetchTime
 	if v.restoreID != "" {
 		v.cardlist.SelectByID(v.restoreID)
 		v.restoreID = ""
@@ -545,4 +528,9 @@ func (v *NotificationsView) GetDisplayItemAt(index int) (tuicore.DisplayItem, bo
 		return items[index], true
 	}
 	return nil, false
+}
+
+// SetSourceCursor selects the row that the detail of a notification shows after left or right.
+func (v *NotificationsView) SetSourceCursor(index int) {
+	v.cardlist.SetSelected(index)
 }

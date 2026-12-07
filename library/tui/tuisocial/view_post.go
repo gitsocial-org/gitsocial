@@ -203,23 +203,21 @@ func (v *postView) Activate(state *tuicore.State) tea.Cmd {
 		v.loadErr = fmt.Errorf("no post ID in location")
 		return nil
 	}
-	// Only reset if navigating to a different post
-	if postID != v.requestedPostID {
-		v.post = social.Post{}
-		v.thread = nil
-		v.loadErr = nil
-		v.loading = true
-		v.selectedIndex = 0
-		v.scrollOffset = 0
-		v.showRaw = false
-		v.exitSearch()
-	}
+	v.post = social.Post{}
+	v.thread = nil
+	v.loadErr = nil
+	v.loading = true
+	v.selectedIndex = 0
+	v.scrollOffset = 0
+	v.showRaw = false
+	v.exitSearch()
 	v.requestedPostID = postID
 	return v.loadThread(postID, false)
 }
 
 // Refresh loads the thread again and keeps the selected post and the scroll.
-func (v *postView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *postView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	if v.requestedPostID == "" {
 		return nil
 	}

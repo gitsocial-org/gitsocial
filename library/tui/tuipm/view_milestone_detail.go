@@ -80,7 +80,8 @@ func (v *milestoneDetailView) Activate(state *tuicore.State) tea.Cmd {
 }
 
 // Refresh loads the milestone again and keeps the selected row and the scroll.
-func (v *milestoneDetailView) Refresh(_ *tuicore.State) tea.Cmd {
+func (v *milestoneDetailView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	return v.loadMilestone()
 }
 

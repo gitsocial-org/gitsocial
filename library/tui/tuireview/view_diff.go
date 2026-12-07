@@ -47,43 +47,52 @@ func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
 	v.diffError = ""
 	v.feedbacks = nil
 	v.showEmail = state.ShowEmailOnCards
-	workdir := v.core.Workdir()
-	prID := state.Router.Location().Param("prID")
-	commit := state.Router.Location().Param("commit")
-	cacheDir := state.CacheDir
+	workdir, cacheDir, loc := v.core.Workdir(), state.CacheDir, state.Router.Location()
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		res := review.GetPR(ws, prID)
+		res := review.GetPR(ws, loc.Param("prID"))
 		if !res.Success {
 			return diffLoadedMsg{}
 		}
-		pr := res.Data
-		diffCtx := review.ResolvePRDiff(ws, cacheDir, &pr, commit)
-		forkFetched := diffCtx.DiffDir != workdir
-		if diffCtx.Base == "" || diffCtx.Head == "" {
-			return diffLoadedMsg{pr: &pr, diffError: diffCtx.Error}
-		}
-		diffs, _ := git.GetDiff(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
-		stats, _ := git.GetDiffStats(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
-		headCommit, _ := git.ReadRef(diffCtx.DiffDir, diffCtx.Head)
-		hash := protocol.RefHash(pr.ID)
-		var feedbacks []review.Feedback
-		fbRes := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: hash})
-		if fbRes.Success {
-			feedbacks = fbRes.Data
-		}
-		return diffLoadedMsg{ws: ws, pr: &pr, headCommit: headCommit, diffs: diffs, stats: stats, feedbacks: feedbacks, forkFetched: forkFetched}
+		return loadPRDiff(ws, cacheDir, res.Data, loc.Param("commit"))
 	}
 }
 
-// Refresh reads the feedback of the pull request again and keeps the diff, the folds and the cursor.
-func (v *diffView) Refresh(_ *tuicore.State) tea.Cmd {
+// loadPRDiff reads the diff of a pull request and its feedback.
+func loadPRDiff(ws gitmsg.Workspace, cacheDir string, pr review.PullRequest, commit string) diffLoadedMsg {
+	diffCtx := review.ResolvePRDiff(ws, cacheDir, &pr, commit)
+	forkFetched := diffCtx.DiffDir != ws.Dir
+	if diffCtx.Base == "" || diffCtx.Head == "" {
+		return diffLoadedMsg{pr: &pr, diffError: diffCtx.Error}
+	}
+	diffs, _ := git.GetDiff(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
+	stats, _ := git.GetDiffStats(diffCtx.DiffDir, diffCtx.Base, diffCtx.Head)
+	headCommit, _ := git.ReadRef(diffCtx.DiffDir, diffCtx.Head)
+	var feedbacks []review.Feedback
+	if fbRes := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}); fbRes.Success {
+		feedbacks = fbRes.Data
+	}
+	return diffLoadedMsg{ws: ws, pr: &pr, headCommit: headCommit, diffs: diffs, stats: stats, feedbacks: feedbacks, forkFetched: forkFetched}
+}
+
+// Refresh reads the diff again when a tip of the pull request changed, and keeps the open files and the cursor of the files that stay; with equal tips it reads only the feedback.
+func (v *diffView) Refresh(state *tuicore.State) tea.Cmd {
+	v.showEmail = state.ShowEmailOnCards
 	if v.pr == nil {
 		return nil
 	}
-	workdir, pr := v.core.Workdir(), *v.pr
+	workdir, cacheDir, pr, commit := v.core.Workdir(), state.CacheDir, *v.pr, state.Router.Location().Param("commit")
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
+		now := review.GetPR(ws, pr.ID)
+		if !now.Success {
+			return diffLoadedMsg{}
+		}
+		if now.Data.HeadTip != pr.HeadTip || now.Data.BaseTip != pr.BaseTip {
+			msg := loadPRDiff(ws, cacheDir, now.Data, commit)
+			msg.reload = true
+			return msg
+		}
 		res := review.GetFeedbackForPR(ws, protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)})
 		if !res.Success {
 			return nil
@@ -107,7 +116,11 @@ func (v *diffView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.feedbacks = m.feedbacks
 		v.diffError = m.diffError
 		v.core.SetLayers([]diff.Layer{newFeedbackLayer(v.feedbacks, m.ws.Email, v.showEmail)})
-		if m.diffError == "" && m.pr != nil {
+		switch {
+		case m.diffError != "" || m.pr == nil:
+		case m.reload:
+			v.core.ReloadDiffs(m.diffs, m.stats)
+		default:
 			v.core.LoadDiffs(m.diffs, m.stats)
 		}
 		if m.forkFetched {
@@ -197,5 +210,6 @@ type diffLoadedMsg struct {
 	stats       git.DiffStats
 	feedbacks   []review.Feedback
 	forkFetched bool
+	reload      bool // a refresh read the diff again, so the open files and the cursor stay
 	diffError   string
 }

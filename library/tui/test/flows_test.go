@@ -421,7 +421,8 @@ func TestFlows(t *testing.T) {
 		if got := ih.CurrentPath(); got != "/social/list" {
 			t.Fatalf("enter on a list: path = %q, want /social/list", got)
 		}
-		ih.SendKey("esc")
+		// The return keeps the cursor on the list that enter opened, so k goes back to the first list.
+		ih.SendKeys("esc", "k", "k", "k", "k", "k")
 		ih.SendKey("D")
 		assertContains(t, rendered(ih), "Delete list 'later'? [y/n]")
 		ih.SendKeys("n", "p")
@@ -828,7 +829,8 @@ func TestFlows(t *testing.T) {
 		if got := ih.CurrentPath(); got != "/social/repository" {
 			t.Fatalf("enter on the searched fork: path = %q, want /social/repository", got)
 		}
-		ih.SendKey("esc")
+		// The return keeps the search, so the user clears it.
+		ih.SendKeys("esc", "/", "esc")
 		ih.SendKeys("end", "x")
 		assertContains(t, rendered(ih), "Remove fork 'zephyr'? [y/n]")
 		ih.SendKey("y")
@@ -1109,9 +1111,10 @@ func TestFlows(t *testing.T) {
 		if !post.Success {
 			t.Fatalf("CreatePost: %s", post.Error.Message)
 		}
-		ih := New(t, iso.Workdir, iso.CacheDir)
 		seen := map[string]bool{}
 		for i := 2; i <= len(refs)+1; i++ {
+			// A new model for each link, because a navigation back to the post keeps its focused link.
+			ih := New(t, iso.Workdir, iso.CacheDir)
 			ih.NavigateTo(tuicore.LocDetail(post.Data.ID))
 			for j := 0; j < i; j++ {
 				ih.SendKey(";")

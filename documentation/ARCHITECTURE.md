@@ -735,7 +735,7 @@ Known limits:
 
 ### Refresh
 
-A fetch, a push, an import, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A `Refresh` reads the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
+A fetch, a push, an import, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A navigation to the location that a view shows already also calls its `Refresh` ([Locations](#locations)). So a `Refresh` reads all that `Activate` reads for the location, and keeps what the user did: it reads the display setting of the email and the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
 
 | View | The selection keeps |
 |---|---|
@@ -743,45 +743,55 @@ A fetch, a push, an import, the retraction of a post and the local sync after a 
 | the post thread | the post by its ID, else the index, clamped |
 | the milestone, sprint, issue, pull request and release lists | the item by its ID with the loaded pages, else the first row |
 | a history | the version by its ID, with its detail open; a gone version gives the list |
-| the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; the diff reads only its feedback again |
+| the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; with equal tips of the pull request the diff reads only its feedback again, and after a new tip it reads the diff again and keeps the open files and the cursor of the files that stay |
 | each other view | the index, clamped |
 
 | Rule | Test |
 |---|---|
 | `RefreshView` calls `Refresh` or nothing, never `Activate` | `TestRefreshView_neverActivates` |
-| The details of an issue, a milestone, a sprint, a release, a memo and a pull request, the post thread, the pull request diff, the analytics, a history in its list and in the detail of a version, the board, the milestone, sprint, issue, pull request and release lists, the forks with the add form open, the branches, the tags, the lists with the create form open, the repositories of a list with the add form open, explore, the lists of a repository, the cache, the inherits and the sessions with their form open show the new data after a fetch and keep their state; the commit diff keeps its state | `TestViews_dataChangeKeepsTheState` |
+| After a data change and a return, each view with a `Refresh` shows what a new model shows at that location, such as the files of a new head in the pull request diff and the last fetch time of a repository; the test excludes the selection mark and the position of the selected row, because a refresh keeps the selected item, the memory line of the cache view and the age of a session | `TestViews_returnAfterADataChangeEqualsAFirst` |
+| The details of an issue, a milestone, a sprint, a release, a memo and a pull request, the post thread, the pull request diff, the analytics, a history in its list and in the detail of a version, the board, the milestone, sprint, issue, pull request and release lists, the forks with the add form open, the branches, the tags, the lists with the create form open, the repositories of a list with the add form open, explore, the lists of a repository, the cache, the inherits and the sessions with their form open, Config, Settings, Site, Identity with its lookup open and the pm config show the new data after a fetch and keep their state; the pull request diff after a new head keeps its open files and its cursor; the commit diff keeps its state | `TestViews_dataChangeKeepsTheState` |
 | A new item above the selected item keeps the selection on the item, and a gone item gives the clamped index | `TestReplaceSections_keepsTheSelectedItem`, `TestViews_dataChangeKeepsTheState` |
 | A reload of a history in the detail of a version shows that version, and the keys act on it | `TestVersionPicker_setItemsKeepsTheDetail` |
 | The cursor on a feedback row stays on that row after a new feedback of the same line | `TestFindRowByAnchor_feedbackRow`, `TestViews_dataChangeKeepsTheState` |
 | A load of the tags after a failed load shows the tags and no error | `TestTagsLoadAfterAFailure` |
 | A form keeps the typed text after a fetch | `TestForms_fetchKeepsTheText` |
+| A form that is opened again at the same location is empty, because a form has no `Refresh` | `TestForms_secondOpenIsEmpty` |
+| The `Refresh` of search runs its present query again and keeps the input, also with no result and during a load, so a typed query stays after a fetch; `/` from another view after the search of a query starts an empty search | `TestSearch_refreshKeepsTheTypedQuery` |
 | After a retraction in the post thread, the next key acts on the row that is then selected | `TestFlows/PostKeysActOnTheSelectedRow` |
 
-These have no `Refresh`, so a data change leaves them as they are until the next navigation:
+The `Refresh` of search runs the query of the view again, the typed one, and keeps the input; a short query that the user types and that starts no search stays as it is. These have no `Refresh`, so a data change leaves them as they are until the next navigation:
 
 | View | Reason |
 |---|---|
 | each form | it holds the text that the user types |
 | the commit diff, the history diff, Changes, the interdiff, the SBOM and the code view | the content of a fixed commit or file |
-| search, search help and help | the result of a query, or static text |
+| search help and help | static text |
 | the error log | it holds the log of the process |
-| Config, Settings, Site, Identity and the pm config | the user edits the values |
 
 Known limits:
 
 - An edit form keeps the fields that it loaded when a fetch brings a newer version of its item.
 - A form reads its choices and its item at the navigation, before the local sync that follows the navigation ends. So an item that another process wrote just before, such as a milestone that the CLI made, is not a choice, and an edit form shows the version of the cache at that time, until the form is opened again.
-- A config that a fetch brings shows in Config, Settings, Site and Identity at the next navigation.
-- A view with no `Refresh`, such as search, stays as it is until the next navigation.
+- A view with no `Refresh` stays as it is after a data change until the next navigation.
+- Each return to the timeline and to the notifications loads them again, one query each.
 - A plain list (the board, the branches, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
 - A load result carries no identity of its item in most views, so a late result of the item that the user left can show in the view of the next item.
 
 ### Locations
 
-A view shows one location: a path and its parameters. `Activate` starts a location, and it keeps no state of the location before: no raw mode, search, confirm, cursor, data or error.
+A view shows one location: a path and its parameters, which `Location.Key` names in one text. `Activate` starts a location, and it keeps no state of the location before: no raw mode, search, confirm, cursor, data or error. The host keeps the key of the location that each view object shows; a view object under two routes, such as explore, has one key. `Host.ActivateView` calls the `Refresh` of a view that shows the location of the navigation already, and `Activate` for each other location and for a view with no `Refresh`. A navigation from a row of a list, which carries the list as its source, starts the detail with `Activate`. Left and right in a detail move the cursor of the list (`SetSourceCursor`), so a return selects the item that the detail showed last.
 
 | Rule | Test |
 |---|---|
 | A view at its next location shows what a new model shows at that location: the details after the raw mode, a search or a confirm, the repository with no last fetch time of the repository before, the repositories of a list that is gone with no repository of the list before, the issue, milestone and sprint lists of another repository with no "show all" and no "mine" filter, and Config with the cursor at the top | `TestViews_secondLocationEqualsAFirst` |
 | A failed load of the analytics shows its error, and a failed load of the lists of a repository shows no list of the repository before | `TestAnalytics_failedLoadOfASecondRepository`, `TestRepoLists_failedLoadOfASecondRepository` |
 | A pull request of a repository that is not local shows no `Behind` row and no version mark of the pull request before | `TestPRDetail_secondPullRequestOfAnotherRepository` |
+| A return to a location, and a second navigation to it from a link, the navigation panel or a key, keep the state of the view as a `Refresh` does: the selected row, the raw mode and the search of a detail, the selected row of the issue list, the timeline, the repository, the search results and the memos of a session, the scroll of the analytics, and the cursor of Config, Settings, Site and the pm config and the open lookup of Identity | `TestViews_backKeepsTheSelection` |
+| After left or right in a detail, the return selects the item that the detail shows, in the issue list, the timeline, the repository and the search | `TestViews_backAfterRightSelectsTheShownItem`, `TestListViews_selectionOfEachAction` |
+| A detail that a row of a list opens again starts from zero | `TestViews_openFromAListStartsTheDetail` |
+| A return to a retracted issue shows `Issue not found`, not the issue before the retraction | `TestFlows/IssueDetailCloseAndRetract` |
+
+Known limits:
+
+- A detail that a link opens again keeps the position of its list from the first navigation, such as `3/10`, and no search highlight of a new source.

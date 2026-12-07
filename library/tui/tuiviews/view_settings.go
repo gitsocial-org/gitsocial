@@ -91,6 +91,12 @@ func (v *SettingsView) Activate(state *tuicore.State) tea.Cmd {
 	return v.loadSettings()
 }
 
+// Refresh reads the settings again and keeps the cursor and an open input.
+func (v *SettingsView) Refresh(state *tuicore.State) tea.Cmd {
+	v.workdir = state.Workdir
+	return v.loadSettings()
+}
+
 // loadSettings loads settings from disk.
 func (v *SettingsView) loadSettings() tea.Cmd {
 	workdir := v.workdir
