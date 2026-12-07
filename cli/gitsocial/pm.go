@@ -233,8 +233,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 			if repoURL != "" {
 				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
-					PrintError(cmd, fetchResult.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
 				if !EnsureGitRepo(cmd) {
@@ -337,8 +336,7 @@ func newPMIssueShowCmd() *cobra.Command {
 			ws := cfg.Workspace
 			result := pm.GetIssue(ws, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			hintSharedRef(cmd, cfg, ws, args[0])
 
@@ -439,8 +437,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 			result := pm.CreateIssue(ws, subject, body, opts)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -556,8 +553,7 @@ func newPMIssueEditCmd() *cobra.Command {
 
 			result := pm.UpdateIssue(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -604,8 +600,7 @@ func newPMIssueCloseCmd() *cobra.Command {
 			result := pm.CloseIssue(cfg.Workspace, issueRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -631,8 +626,7 @@ func newPMIssueAdoptCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			result := pm.AdoptIssue(cfg.Workspace, args[0])
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -660,8 +654,7 @@ func newPMIssueReopenCmd() *cobra.Command {
 			result := pm.ReopenIssue(cfg.Workspace, issueRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -707,8 +700,7 @@ func newPMIssueCommentCmd() *cobra.Command {
 			result := pm.CommentOnItem(cfg.Workspace, issueRef, content)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -738,8 +730,7 @@ func newPMIssueCommentsCmd() *cobra.Command {
 			result := pm.GetItemComments(cfg.Workspace, issueRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -801,8 +792,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 			if repoURL != "" {
 				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
-					PrintError(cmd, fetchResult.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
 				if !EnsureGitRepo(cmd) {
@@ -825,8 +815,7 @@ func newPMMilestoneListCmd() *cobra.Command {
 
 			result := pm.GetMilestones(listRepo, branch, states, "", limit)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -869,8 +858,7 @@ func newPMMilestoneShowCmd() *cobra.Command {
 			ws := cfg.Workspace
 			result := pm.GetMilestone(ws, milestoneRef)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			hintSharedRef(cmd, cfg, ws, milestoneRef)
 
@@ -941,8 +929,7 @@ func newPMMilestoneCreateCmd() *cobra.Command {
 			result := pm.CreateMilestone(cfg.Workspace, title, body, opts)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1012,8 +999,7 @@ func newPMMilestoneEditCmd() *cobra.Command {
 
 			result := pm.UpdateMilestone(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1053,8 +1039,7 @@ func newPMMilestoneCloseCmd() *cobra.Command {
 			result := pm.CloseMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1084,8 +1069,7 @@ func newPMMilestoneReopenCmd() *cobra.Command {
 			result := pm.ReopenMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1115,8 +1099,7 @@ func newPMMilestoneCancelCmd() *cobra.Command {
 			result := pm.CancelMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1146,8 +1129,7 @@ func newPMMilestoneDeleteCmd() *cobra.Command {
 			result := pm.RetractMilestone(cfg.Workspace, milestoneRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1201,8 +1183,7 @@ func newPMSprintListCmd() *cobra.Command {
 			if repoURL != "" {
 				fetchResult := client.FetchRepository(ws, cfg.CacheDir, protocol.Address(repoURL), cmp.Or(branch, pm.PMBranch))
 				if !fetchResult.Success {
-					PrintError(cmd, fetchResult.Error.Text())
-					return exit(ExitError)
+					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
 				if !EnsureGitRepo(cmd) {
@@ -1230,8 +1211,7 @@ func newPMSprintListCmd() *cobra.Command {
 
 			result := pm.GetSprints(listRepo, branch, states, "", limit)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1274,8 +1254,7 @@ func newPMSprintShowCmd() *cobra.Command {
 			ws := cfg.Workspace
 			result := pm.GetSprint(ws, sprintRef)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 			hintSharedRef(cmd, cfg, ws, sprintRef)
 
@@ -1358,8 +1337,7 @@ func newPMSprintCreateCmd() *cobra.Command {
 			result := pm.CreateSprint(cfg.Workspace, title, body, opts)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1433,8 +1411,7 @@ func newPMSprintEditCmd() *cobra.Command {
 
 			result := pm.UpdateSprint(ws, args[0], opts)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1475,8 +1452,7 @@ func newPMSprintStartCmd() *cobra.Command {
 			result := pm.ActivateSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1506,8 +1482,7 @@ func newPMSprintCompleteCmd() *cobra.Command {
 			result := pm.CompleteSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1537,8 +1512,7 @@ func newPMSprintCancelCmd() *cobra.Command {
 			result := pm.CancelSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1568,8 +1542,7 @@ func newPMSprintDeleteCmd() *cobra.Command {
 			result := pm.RetractSprint(cfg.Workspace, sprintRef)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -1819,8 +1792,7 @@ func newPMBoardCmd() *cobra.Command {
 
 			result := pm.GetBoardView(ws)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitError)
+				return failResult(cmd, result.Error)
 			}
 
 			board := result.Data
