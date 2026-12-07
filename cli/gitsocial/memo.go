@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -47,17 +46,12 @@ func init() {
 // newMemoStatusCmd creates the command to show memo extension status.
 func newMemoStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show memo extension status",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show memo extension status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			if err := memo.SyncAllTierReposToCache(ws); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
@@ -133,13 +127,11 @@ func newMemoProjectCmd() *cobra.Command {
 		Short: "Project-tier subcommands",
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "init",
-		Short: "Initialize the project memo branch",
-		Long:  `Initialize the project memo branch. Running it again changes nothing.`,
+		Use:         "init",
+		Annotations: needs(needsRepository),
+		Short:       "Initialize the project memo branch",
+		Long:        `Initialize the project memo branch. Running it again changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			res := memo.InitProject(cfg.Workspace)
 			if !res.Success {
@@ -159,8 +151,9 @@ func newMemoPersonalCmd() *cobra.Command {
 		Short: "Personal-tier subcommands",
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "init",
-		Short: "Initialize the personal bare repository",
+		Use:         "init",
+		Annotations: needs(needsNothing),
+		Short:       "Initialize the personal bare repository",
 		Long: `Initialize the personal bare repo for personal-tier memos. Running it
 again changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -191,8 +184,9 @@ func newMemoSessionCmd() *cobra.Command {
 		Short: "Session-tier subcommands",
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "init [id]",
-		Short: "Create or resume a session",
+		Use:         "init [id]",
+		Annotations: needs(needsNothing),
+		Short:       "Create or resume a session",
 		Long: `Create a session, or resume the one with this id. With no id, the
 session is that of MEMO_SESSION_ID, else the session of the workspace and
 the UTC day. The resolved id is printed.`,
@@ -216,8 +210,9 @@ the UTC day. The resolved id is printed.`,
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:   "list",
-		Short: "List active sessions with ages",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List active sessions with ages",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := sessionWorkspace(cfg)
@@ -243,9 +238,10 @@ the UTC day. The resolved id is printed.`,
 		},
 	})
 	syncCmd := &cobra.Command{
-		Use:   "sync <id>",
-		Short: "Sync a session's memos with its remote",
-		Args:  cobra.ExactArgs(1),
+		Use:         "sync <id>",
+		Annotations: needs(needsNothing),
+		Short:       "Sync a session's memos with its remote",
+		Args:        cobra.ExactArgs(1),
 	}
 	var pushOnly, fetchOnly bool
 	syncCmd.Flags().BoolVar(&pushOnly, "push-only", false, "push only, skip the fetch")
@@ -275,8 +271,9 @@ the UTC day. The resolved id is printed.`,
 	}
 	cmd.AddCommand(syncCmd)
 	gcCmd := &cobra.Command{
-		Use:   "gc [id]",
-		Short: "Delete a session or idle sessions",
+		Use:         "gc [id]",
+		Annotations: needs(needsNothing),
+		Short:       "Delete a session or idle sessions",
 		Long: `Delete the session with this id, or every session idle past
 --older-than.`,
 		Args: cobra.MaximumNArgs(1),
@@ -323,16 +320,14 @@ func newMemoInheritCmd() *cobra.Command {
 		Short: "Manage inherited memo sources",
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "add <url>",
-		Short: "Register a memo source repository",
+		Use:         "add <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Register a memo source repository",
 		Long: `Register a repository this project inherits memos from. The repository
 is followed on all branches through the memo-inherits list. Give the
 address with no #: an address with a # is refused.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			res, removed := memo.AddInherit(cfg.Workspace, args[0])
 			if !res.Success {
@@ -348,12 +343,10 @@ address with no #: an address with a # is refused.`,
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:   "list",
-		Short: "List inherited memo source repos",
+		Use:         "list",
+		Annotations: needs(needsRepository),
+		Short:       "List inherited memo source repos",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			urls := memo.ListInherits(cfg.Workspace)
 			if cfg.JSONOutput {
@@ -370,15 +363,13 @@ address with no #: an address with a # is refused.`,
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:   "remove <url>",
-		Short: "Remove a memo source repository",
+		Use:         "remove <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Remove a memo source repository",
 		Long: `Remove a memo source repository, and its entry in the memo-inherits
 list.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			res := memo.RemoveInherit(cfg.Workspace, args[0])
 			if !res.Success {
@@ -395,8 +386,9 @@ list.`,
 func newMemoCreateCmd() *cobra.Command {
 	var labels, scope, body string
 	cmd := &cobra.Command{
-		Use:   "create <subject>",
-		Short: "Create a memo",
+		Use:         "create <subject>",
+		Annotations: needs(needsNothing),
+		Short:       "Create a memo",
 		Long: `Create a memo on the session tier, or on the tier --scope names. The
 body comes from --body, from stdin with --body -, or from the editor
 when --body is omitted and the command runs interactively. The editor is
@@ -470,12 +462,14 @@ func newMemoEditCmd() *cobra.Command {
 	var subject, body, labels string
 	var setSubject, setBody, setLabels bool
 	cmd := &cobra.Command{
-		Use:   "edit <ref>",
-		Short: "Edit a memo on its source tier",
+		Use:         "edit <ref>",
+		Annotations: needs(needsNothing),
+		Short:       "Edit a memo on its source tier",
 		Long: `Edit a memo on the tier it was created on. The edit is a new version of
 the memo, and the earlier versions stay in history.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			syncProjectTier(cmd)
 			cfg := GetConfig(cmd)
 			opts := memo.EditMemoOptions{}
 			if setSubject {
@@ -510,12 +504,14 @@ the memo, and the earlier versions stay in history.`,
 // newMemoRetractCmd creates the command to retract a memo via the edit chain.
 func newMemoRetractCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "retract <ref>",
-		Short: "Retract a memo",
+		Use:         "retract <ref>",
+		Annotations: needs(needsNothing),
+		Short:       "Retract a memo",
 		Long: `Retract a memo. The retraction is a marker on the edit chain, so the
 memo stays in history, marked as removed.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			syncProjectTier(cmd)
 			cfg := GetConfig(cmd)
 			res := memo.RetractMemo(cfg.Workspace, args[0])
 			if !res.Success {
@@ -531,8 +527,9 @@ memo stays in history, marked as removed.`,
 func newMemoPromoteCmd() *cobra.Command {
 	var to string
 	cmd := &cobra.Command{
-		Use:   "promote <ref> --to <tier>",
-		Short: "Promote a memo to a higher tier",
+		Use:         "promote <ref> --to <tier>",
+		Annotations: needs(needsNothing),
+		Short:       "Promote a memo to a higher tier",
 		Long: `Promote a memo to a higher tier. The memo is copied as a fresh commit on
 the target tier and the source memo stays where it is.`,
 		Args: cobra.ExactArgs(1),
@@ -543,6 +540,7 @@ the target tier and the source memo stays where it is.`,
 				PrintError(cmd, "--to <tier> is required")
 				return exit(1)
 			}
+			syncProjectTier(cmd)
 			res := memo.PromoteMemo(cfg.Workspace, args[0], tier)
 			if !res.Success {
 				return failResult(cmd, res.Error)
@@ -564,17 +562,16 @@ func newMemoListCmd() *cobra.Command {
 	var includeExpired, onlyExpired, includeExternal bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List memos across tiers",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List memos across tiers",
 		Long: `List memos across tiers. Session, personal, project and inherited memos
 show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
+			syncProjectTier(cmd)
 			if err := memo.SyncAllTierReposToCache(ws); err != nil {
 				slog.Debug("memo sync", "error", err)
 			}
@@ -620,10 +617,12 @@ reasons, need --include-external.`,
 // newMemoShowCmd creates the command to show a single memo.
 func newMemoShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <ref>",
-		Short: "Show a single memo",
-		Args:  cobra.ExactArgs(1),
+		Use:         "show <ref>",
+		Annotations: needs(needsNothing),
+		Short:       "Show a single memo",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			syncProjectTier(cmd)
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			res := memo.GetSingleMemo(ws, args[0], memo.ListInherits(ws))
@@ -649,6 +648,13 @@ func newMemoShowCmd() *cobra.Command {
 			}
 			return nil
 		},
+	}
+}
+
+// syncProjectTier syncs the workspace in a repository, where a memo can be of the project tier; outside a repository it does nothing.
+func syncProjectTier(cmd *cobra.Command) {
+	if GetConfig(cmd).Workspace.Repository {
+		_ = requireItems(cmd) // a repository passes the check of requireItems
 	}
 }
 

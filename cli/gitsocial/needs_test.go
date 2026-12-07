@@ -40,3 +40,21 @@ func TestCLI_outsideARepository(t *testing.T) {
 		}
 	}
 }
+
+// TestCLI_memoOutsideARepository: a memo command outside a repository reads no inherit refs and runs no git process there.
+func TestCLI_memoOutsideARepository(t *testing.T) {
+	dir, cacheDir := t.TempDir(), t.TempDir()
+	for _, tc := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"memo", "create", "Outside"}, ExitSuccess},
+		{[]string{"memo", "list"}, ExitSuccess},
+		{[]string{"memo", "show", "ffffffffffff"}, ExitError},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, tc.args...)
+		if code != tc.code || strings.Contains(stderr, "read memo inherits") || strings.Contains(stderr, "not a git repository") {
+			t.Errorf("%v outside a repository: exit %d, want %d and no read of the inherit refs\n%s%s", tc.args, code, tc.code, stdout, stderr)
+		}
+	}
+}

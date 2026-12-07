@@ -46,8 +46,11 @@ func ListInherits(ws gitmsg.Workspace) []protocol.RepoID {
 	return out
 }
 
-// liveInherits returns each live inherit ref with its message; a read error is logged and gives none.
+// liveInherits returns each live inherit ref with its message; a workspace that is no repository has none, and a read error is logged and gives none.
 func liveInherits(ws gitmsg.Workspace) []resolve.StateTip {
+	if !ws.Repository {
+		return nil
+	}
 	tips, err := gitmsg.ReadStateTips(ws.Dir, inheritsRefPrefix)
 	if err != nil {
 		log.Warn("read memo inherits", "error", err)

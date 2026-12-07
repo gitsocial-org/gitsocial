@@ -49,7 +49,7 @@ func TestNotificationText_fields(t *testing.T) {
 	if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: policy, Branch: MemoBranch, Type: "memo"}); err != nil {
 		t.Fatalf("InsertMemoItem() error = %v", err)
 	}
-	policies, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Email: "me@x.com"}, notifications.Filter{})
+	policies, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Repository: true, Email: "me@x.com"}, notifications.Filter{})
 	if err != nil || len(policies) != 1 {
 		t.Fatalf("getInheritedPolicyNotifications() = %d, %v, want 1", len(policies), err)
 	}
@@ -129,7 +129,7 @@ func TestInheritedPolicyNotifications_ownEachCase(t *testing.T) {
 		if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: "3e4000000013", Branch: MemoBranch, Type: "memo"}); err != nil {
 			t.Fatalf("InsertMemoItem() error = %v", err)
 		}
-		if got, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Email: tt.user}, notifications.Filter{}); err != nil || len(got) != tt.want {
+		if got, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Repository: true, Email: tt.user}, notifications.Filter{}); err != nil || len(got) != tt.want {
 			t.Errorf("author %q, user %q: inherited-policy = %d, %v, want %d", tt.author, tt.user, len(got), err, tt.want)
 		}
 	}

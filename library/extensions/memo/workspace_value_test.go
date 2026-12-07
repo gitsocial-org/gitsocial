@@ -103,7 +103,7 @@ func TestMemoNotifications_noEmail(t *testing.T) {
 	if err := InsertMemoItem(MemoItem{RepoURL: inheritedURL, Hash: "fe5000000001", Branch: MemoBranch, Type: "memo"}); err != nil {
 		t.Fatalf("InsertMemoItem: %v", err)
 	}
-	ws := gitmsg.Workspace{Dir: dir}
+	ws := gitmsg.Workspace{Dir: dir, Repository: true}
 	if got, err := (&memoNotificationProvider{}).GetNotifications(ws, notifications.Filter{}); err != nil || len(got) != 0 {
 		t.Errorf("GetNotifications with no email = %+v, %v; want none", got, err)
 	}
