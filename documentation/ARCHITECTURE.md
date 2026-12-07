@@ -740,6 +740,9 @@ A render reads the fields of its view: it starts no git process, makes no cache 
 | A push, a fetch and an import that end with an error refresh the view and show the error, so a field of a load, such as the mark of a head that is not pushed, follows the part of the work that was done | `TestResultWithAnError_refreshesTheView`, `TestPRDetail_pushWithAnErrorRemovesTheUnpushedMark` |
 | The title, the workspace flag and the repository of the branches and the tags are equal before, during and after a refresh | `TestBranchesAndTags_refreshKeepsTheRepository` |
 | The repositories of a list and the lists of the picker hold their own members, so an add or a remove of a row changes only the members that its handler writes | `TestListRepos_membersApartFromThePickerLists` |
+| The reader marks a row of another repository than that of the item as a proposal (`IsProposal` of `gitmsg.GetHistory`, `review.GetPRVersions` and the post history), also when the first version is not in the cache; the label and the diff read the mark, and no render reads the cache for it | `TestGetHistory_proposalWithNoFirstVersion`, `TestVersionLabel_proposalWithNoFirstVersion`, `TestGetPRVersions_proposal`, `TestGetEditHistoryPosts_proposal` |
+| A proposal has the label `proposal` and is never `current` or `latest`; only the versions take a number, in the history, its diff and `gitsocial history`, which prints the reference of a proposal with its repository; the top of the history counts the versions and the proposals, such as `2 versions, 1 proposal` | `TestVersionLabel_proposal`, `TestFormatHistory_proposal`, `TestProposalDisplay` |
+| A row of the pull request history shows the number that `review pr diff --from` and `--to` take, `Proposal #<n>` for a proposal; `review pr show --versions` and the interdiff label a proposal `proposal` | `TestPRHistoryRow_numberOfTheDiffCommand`, `TestGetPRVersions_proposal` |
 
 Known limits:
 
@@ -751,6 +754,7 @@ Known limits:
 - The issue history rebuilds each version at the load, where before it rebuilt only the version that the user opened: a history of 20 versions is 230 queries at the load against 56, and an open of a version is no query against 6.
 - The forks, the repositories of a list, the inherits and the sessions hold no load number, so a result of an older load can replace the rows after an add or a remove.
 - The day count of a sprint and of the analytics is that of the load until the next refresh.
+- The CLI history numbers the versions from 0, the TUI history numbers them from 1, and the pull request history shows the number of each row that `review pr diff` takes, proposals included.
 
 ### Paged lists
 

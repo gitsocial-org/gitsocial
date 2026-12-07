@@ -158,7 +158,7 @@ The author of a pull request for an upstream closes or retracts it in the own cl
       │                                   ●  approve
 ```
 
-`pr update` records `base-tip` and `head-tip` as a new version, and the edits of the pull request are its version history.
+`pr update` records `base-tip` and `head-tip` as a new version, and the edits of the pull request are its version history. An edit of another repository is a proposal: `pr show --versions` labels it `proposal`, and its JSON has `is_proposal`. `pr diff --from` and `--to` take the number of each row of `pr show --versions`, a proposal included.
 
 | Feedback | After a new version |
 |---|---|

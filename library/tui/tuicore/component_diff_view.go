@@ -11,12 +11,13 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // DiffVersion is one version exposed by a history diff source.
 type DiffVersion struct {
 	ID        string // version identity (typically a commit ref)
-	Label     string // "v3", "original", "latest", ...
+	Label     string // "v3", "original", "current", "proposal", ...
 	Content   string // text body to diff
 	Author    string
 	Email     string
@@ -516,6 +517,27 @@ var diffMetadataExclude = map[string]bool{
 	"ext": true, "v": true, "edits": true, "type": true, "retracted": true,
 	"origin-author-name": true, "origin-author-email": true, "origin-platform": true,
 	"origin-time": true, "origin-url": true,
+}
+
+// MessageDiffVersions returns the versions of a message history from the latest to the original as diff versions from the oldest to the latest, each with its label.
+func MessageDiffVersions(versions []gitmsg.MessageVersion) []DiffVersion {
+	proposal := make([]bool, len(versions))
+	for i, ver := range versions {
+		proposal[i] = ver.IsProposal
+	}
+	out := make([]DiffVersion, len(versions))
+	for i, ver := range versions {
+		_, label := VersionLabel(i, proposal, ver.EditOf != "")
+		out[len(versions)-1-i] = DiffVersion{
+			ID:        ver.ID,
+			Label:     label,
+			Content:   DiffContentWithMetadata(ver.Fields, ver.IsRetracted, ver.Content),
+			Author:    ver.AuthorName,
+			Email:     ver.AuthorEmail,
+			Timestamp: ver.Timestamp,
+		}
+	}
+	return out
 }
 
 // DiffContentWithMetadata prepends a readable metadata block (header fields such

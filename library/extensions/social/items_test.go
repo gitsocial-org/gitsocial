@@ -1627,3 +1627,16 @@ func TestPostReaders_pagesOfOneTimestamp(t *testing.T) {
 		}
 	}
 }
+
+// TestGetEditHistoryPosts_proposal checks that the post history keeps the proposal mark of the reader for each row.
+func TestGetEditHistoryPosts_proposal(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	rows := testutil.HistoryWithNoFirstVersion(t)
+	posts, err := GetEditHistoryPosts(gitmsg.Workspace{RepoURL: rows[0].RepoURL}, protocol.CommitKey{RepoURL: rows[0].RepoURL, Hash: rows[0].Hash})
+	if err != nil || len(posts) != 3 {
+		t.Fatalf("GetEditHistoryPosts() = %d posts, %v, want 3", len(posts), err)
+	}
+	if marks := fmt.Sprint(posts[0].IsProposal, posts[1].IsProposal, posts[2].IsProposal); marks != "false false true" {
+		t.Errorf("the proposal marks of the posts from the latest = %s, want false false true", marks)
+	}
+}

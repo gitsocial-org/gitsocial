@@ -63,6 +63,9 @@ func VersionOnItsRow(version gitmsg.MessageVersion) gitmsg.MessageVersion {
 // IsOpenProposal reports whether this version is an open cross-repo proposal.
 func (v MessageVersionItem) IsOpenProposal() bool { return IsOpenProposalTag(v.ProposalTag) }
 
+// IsProposal reports whether the reader marked this version as an edit of another repository.
+func (v MessageVersionItem) IsProposal() bool { return v.Version.IsProposal }
+
 // subject extracts the subject (first line) from the content.
 func (v MessageVersionItem) subject() string {
 	lines := strings.SplitN(v.Version.Content, "\n", 2)
@@ -73,12 +76,12 @@ func (v MessageVersionItem) subject() string {
 }
 
 // RenderListEntry renders a compact list entry for this version.
-func (v MessageVersionItem) RenderListEntry(index, total int, label string, selected bool, width int) string {
+func (v MessageVersionItem) RenderListEntry(number int, label string, selected bool, width int) string {
 	hash := v.Version.CommitHash
 	if len(hash) > 12 {
 		hash = hash[:12]
 	}
-	header := fmt.Sprintf("Version %d (%s) - %s - %s - %s", total-index, label, hash, v.AuthorDisplay(v.ShowEmail), v.Version.Timestamp.Format("2006-01-02 15:04:05"))
+	header := fmt.Sprintf("%s - %s - %s - %s", VersionHeading(number, label), hash, v.AuthorDisplay(v.ShowEmail), v.Version.Timestamp.Format("2006-01-02 15:04:05"))
 	var b strings.Builder
 	if selected {
 		b.WriteString(Highlight.Render("▶ " + header))

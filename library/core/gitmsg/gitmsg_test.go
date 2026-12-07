@@ -906,6 +906,56 @@ func TestFormatHistory_threeVersions(t *testing.T) {
 	}
 }
 
+// TestFormatHistory_proposal checks that a row that the reader marks as a proposal has no number and its full reference, and that latest is the newest version.
+func TestFormatHistory_proposal(t *testing.T) {
+	t.Parallel()
+	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
+	at := func(h int) time.Time { return time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC) }
+	result := FormatHistory([]MessageVersion{
+		{CommitHash: "dddddddddddd", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(4), Content: "P2", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{CommitHash: "cccccccccccc", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(3), Content: "V2", EditOf: "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{CommitHash: "bbbbbbbbbbbb", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(2), Content: "P1", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
+		{CommitHash: "aaaaaaaaaaaa", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(1), Content: "V1"},
+	})
+	for _, want := range []string{
+		"Proposal - " + string(fork) + "#commit:dddddddddddd@gitmsg/pm - ",
+		"Version 1 (latest) - #commit:cccccccccccc@gitmsg/pm - ",
+		"Proposal - " + string(fork) + "#commit:bbbbbbbbbbbb@gitmsg/pm - ",
+		"Version 0 (original) - #commit:aaaaaaaaaaaa@gitmsg/pm - ",
+	} {
+		if !strings.Contains(result, want) {
+			t.Errorf("FormatHistory has no line %q:\n%s", want, result)
+		}
+	}
+	if strings.Contains(result, "Version 2") || strings.Contains(result, "Version 3") {
+		t.Errorf("FormatHistory numbers a proposal:\n%s", result)
+	}
+}
+
+// TestGetHistory_proposalWithNoFirstVersion checks that the reader marks a proposal by the repository of the item when the first version is not in the cache and the oldest row is a proposal.
+func TestGetHistory_proposalWithNoFirstVersion(t *testing.T) {
+	setupTestDB(t)
+	rows := testutil.HistoryWithNoFirstVersion(t)
+	owner, fork := rows[0].RepoURL, rows[1].RepoURL
+	versions, err := GetHistory(protocol.CreateRef(protocol.RefTypeCommit, rows[0].Hash, owner, rows[0].Branch), owner)
+	if err != nil || len(versions) != 3 {
+		t.Fatalf("GetHistory() = %d rows, %v, want the two edits and the proposal", len(versions), err)
+	}
+	if marks := fmt.Sprint(versions[0].IsProposal, versions[1].IsProposal, versions[2].IsProposal); marks != "false false true" {
+		t.Errorf("the proposal marks of the rows from the latest = %s, want false false true", marks)
+	}
+	result := FormatHistory(versions)
+	for _, want := range []string{
+		"Version 1 (latest) - #commit:dddddddddddd@gitmsg/pm - ",
+		"Version 0 (v0) - #commit:cccccccccccc@gitmsg/pm - ",
+		"Proposal - " + string(fork) + "#commit:bbbbbbbbbbbb@gitmsg/pm - ",
+	} {
+		if !strings.Contains(result, want) {
+			t.Errorf("FormatHistory has no line %q:\n%s", want, result)
+		}
+	}
+}
+
 func TestGetHistory_noRef(t *testing.T) {
 	setupTestDB(t)
 

@@ -64,8 +64,11 @@ func (v prVersionItem) Row() cache.RowKey {
 // IsOpenProposal reports whether this version is an open cross-repo proposal.
 func (v prVersionItem) IsOpenProposal() bool { return tuicore.IsOpenProposalTag(v.ProposalTag) }
 
-// RenderListEntry renders a compact table row for this version.
-func (v prVersionItem) RenderListEntry(index, total int, label string, selected bool, width int) string {
+// IsProposal reports whether the reader marked this version as an edit of another repository.
+func (v prVersionItem) IsProposal() bool { return v.Version.IsProposal }
+
+// RenderListEntry renders a compact table row for this version, with the number that review pr diff takes.
+func (v prVersionItem) RenderListEntry(_ int, label string, selected bool, width int) string {
 	baseTip := v.Version.BaseTip
 	if baseTip == "" {
 		baseTip = "—"
@@ -78,8 +81,12 @@ func (v prVersionItem) RenderListEntry(index, total int, label string, selected 
 	if v.Version.State != "" && v.Version.State != review.PRStateOpen {
 		stateStr = "  " + string(v.Version.State)
 	}
-	header := fmt.Sprintf("#%d  %s  %s  %s  %s  %s%s",
-		v.Version.Number, label, baseTip, headTip, v.AuthorDisplay(v.ShowEmail),
+	heading := fmt.Sprintf("#%d  %s", v.Version.Number, label)
+	if v.Version.IsProposal {
+		heading = fmt.Sprintf("Proposal #%d", v.Version.Number)
+	}
+	header := fmt.Sprintf("%s  %s  %s  %s  %s%s",
+		heading, baseTip, headTip, v.AuthorDisplay(v.ShowEmail),
 		v.Version.Timestamp.Format("2006-01-02 15:04"), stateStr)
 	var b strings.Builder
 	if selected {

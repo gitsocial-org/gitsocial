@@ -20,10 +20,10 @@ type memoVersionItem struct {
 // RenderListEntry renders a compact summary line for the picker: header on
 // line 1 (version, label, hash, author, time), body excerpt on line 2, and
 // labels on line 3 (when set).
-func (m memoVersionItem) RenderListEntry(index, total int, label string, selected bool, width int) string {
+func (m memoVersionItem) RenderListEntry(number int, label string, selected bool, width int) string {
 	hash, _ := protocol.NormalizeHash(protocol.ParseRef(m.Version.ID).Value)
-	header := fmt.Sprintf("Version %d (%s) - %s - %s - %s",
-		total-index, label, hash, m.AuthorDisplay(m.ShowEmail), m.Version.Timestamp.Format("2006-01-02 15:04:05"))
+	header := fmt.Sprintf("%s - %s - %s - %s",
+		tuicore.VersionHeading(number, label), hash, m.AuthorDisplay(m.ShowEmail), m.Version.Timestamp.Format("2006-01-02 15:04:05"))
 	var b strings.Builder
 	if selected {
 		b.WriteString(tuicore.Highlight.Render("▶ " + header))

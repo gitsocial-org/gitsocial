@@ -57,14 +57,17 @@ func (p postVersionItem) Row() cache.RowKey {
 // Posts have no cross-repo proposal flow, so this is always false.
 func (p postVersionItem) IsOpenProposal() bool { return false }
 
+// IsProposal reports whether the reader marked this version as an edit of another repository.
+func (p postVersionItem) IsProposal() bool { return p.Post.IsProposal }
+
 // RenderListEntry renders a compact list entry for this version.
-func (p postVersionItem) RenderListEntry(index, total int, label string, selected bool, width int) string {
+func (p postVersionItem) RenderListEntry(number int, label string, selected bool, width int) string {
 	hash, _ := protocol.NormalizeHash(protocol.ParseRef(p.Post.ID).Value)
 	name := p.AuthorDisplay(p.ShowEmail)
 	if p.Post.Display.IsVerified {
 		name += " " + tuicore.SafeIcon("⚿")
 	}
-	header := fmt.Sprintf("Version %d (%s) - %s - %s - %s", total-index, label, hash, name, p.Post.Timestamp.Format("2006-01-02 15:04:05"))
+	header := fmt.Sprintf("%s - %s - %s - %s", tuicore.VersionHeading(number, label), hash, name, p.Post.Timestamp.Format("2006-01-02 15:04:05"))
 	var b strings.Builder
 	if selected {
 		b.WriteString(tuicore.Highlight.Render("▶ " + header))

@@ -35,36 +35,25 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 	if err != nil {
 		return nil, err
 	}
-	out := make([]tuicore.DiffVersion, 0, len(posts))
-	total := len(posts)
+	proposal := make([]bool, len(posts))
+	for i, p := range posts {
+		proposal[i] = p.IsProposal
+	}
+	out := make([]tuicore.DiffVersion, len(posts))
 	for i, p := range posts {
 		fields := map[string]string{}
 		if len(p.Labels) > 0 {
 			fields["labels"] = strings.Join(p.Labels, ", ")
 		}
-		out = append(out, tuicore.DiffVersion{
+		_, label := tuicore.VersionLabel(i, proposal, p.EditOf != "")
+		out[len(posts)-1-i] = tuicore.DiffVersion{
 			ID:        p.ID,
-			Label:     postVersionLabel(i, total, p.EditOf != ""),
+			Label:     label,
 			Content:   tuicore.DiffContentWithMetadata(fields, p.IsRetracted, p.Content),
 			Author:    p.Author.Name,
 			Email:     p.Author.Email,
 			Timestamp: p.Timestamp,
-		})
-	}
-	// social returns DESC (latest first); reverse to ASC so toIdx=last is "latest".
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
+		}
 	}
 	return out, nil
-}
-
-// postVersionLabel mirrors tuicore.VersionLabel using the DESC index it receives.
-func postVersionLabel(descIdx, total int, hasEditOf bool) string {
-	if descIdx == 0 {
-		return "latest"
-	}
-	if descIdx == total-1 && !hasEditOf {
-		return "original"
-	}
-	return fmt.Sprintf("v%d", total-descIdx)
 }

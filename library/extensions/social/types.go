@@ -65,6 +65,7 @@ type Post struct {
 	EditHash         string
 	EditBranch       string
 	IsRetracted      bool
+	IsProposal       bool // in a history, an edit of another repository than that of the item
 	IsEdited         bool
 	HasProposedEdits bool
 	Depth            int

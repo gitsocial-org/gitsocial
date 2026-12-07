@@ -26,7 +26,7 @@ func TestProposalDisplay(t *testing.T) {
 	t.Run("HistoryRow", func(t *testing.T) {
 		// The row tag is "✎ proposal · bob/repo", truncated to the panel width.
 		assertRendersItem(t, h, tuicore.LocPMIssueHistory(f.IssueID),
-			"2 version(s)", "Bob", "✎ proposal")
+			"1 version, 1 proposal", "Bob", "✎ proposal")
 	})
 	t.Run("HistoryFooterOffersAcceptAndDecline", func(t *testing.T) {
 		assertRendersItem(t, h, tuicore.LocPMIssueHistory(f.IssueID), "A:accept", "X:decline")

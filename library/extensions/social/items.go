@@ -40,6 +40,7 @@ type SocialItem struct {
 	Timestamp        time.Time
 	EditOf           string
 	IsRetracted      bool
+	IsProposal       bool // in a history, an edit of another repository than that of the item
 	IsEdited         bool
 	HasProposedEdits bool
 	IsVirtual        bool
@@ -813,6 +814,7 @@ func getEditHistory(ws gitmsg.Workspace, key protocol.CommitKey) ([]SocialItem, 
 			AuthorEmail:     v.AuthorEmail,
 			Timestamp:       v.Timestamp,
 			IsRetracted:     v.IsRetracted,
+			IsProposal:      v.IsProposal,
 			EditOf:          v.EditOf,
 			Labels:          v.Labels,
 			OriginalRepoURL: sql.Null[protocol.RepoID]{V: original.RepoURL, Valid: original.RepoURL != ""},
@@ -1001,6 +1003,7 @@ func SocialItemToPost(item SocialItem) Post {
 		EditHash:          item.EditHash,
 		EditBranch:        item.EditBranch,
 		IsRetracted:       item.IsRetracted,
+		IsProposal:        item.IsProposal,
 		IsEdited:          item.IsEdited,
 		HasProposedEdits:  item.HasProposedEdits,
 		IsVirtual:         item.IsVirtual,

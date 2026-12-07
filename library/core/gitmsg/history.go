@@ -25,6 +25,7 @@ type MessageVersion struct {
 	Content     string
 	EditOf      string
 	IsRetracted bool
+	IsProposal  bool              // an edit of another repository than that of the item
 	Labels      []string          // parsed from the GitMsg `labels` header field
 	Fields      map[string]string // all parsed GitMsg header fields (state, assignees, etc.)
 }
@@ -60,6 +61,7 @@ func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, err
 			if err != nil {
 				return nil, err
 			}
+			v.IsProposal = v.RepoURL != canonical.RepoURL
 			versions = append(versions, v)
 		}
 		original, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ?
@@ -111,29 +113,38 @@ func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, 
 	return v, nil
 }
 
-// FormatHistory formats version history for display.
+// FormatHistory formats version history for display; a proposal has no number and its full reference.
 func FormatHistory(versions []MessageVersion) string {
 	if len(versions) == 0 {
 		return "No versions found."
 	}
-
+	number := -1
+	for _, v := range versions {
+		if !v.IsProposal {
+			number++
+		}
+	}
+	latest := true
 	var parts []string
 	for i, v := range versions {
-		var label string
-		if i == 0 {
-			label = "latest"
-		} else if i == len(versions)-1 && v.EditOf == "" {
-			label = "original"
-		} else {
-			label = fmt.Sprintf("v%d", len(versions)-i-1)
-		}
-
 		commitID := v.CommitHash
 		if len(commitID) > 12 {
 			commitID = commitID[:12]
 		}
-		ref := fmt.Sprintf("#commit:%s@%s", commitID, v.Branch)
-		header := fmt.Sprintf("Version %d (%s) - %s - %s", len(versions)-i-1, label, ref, v.Timestamp.Local().Format("Jan 2, 2006 15:04 MST"))
+		when := v.Timestamp.Local().Format("Jan 2, 2006 15:04 MST")
+		var header string
+		if v.IsProposal {
+			header = fmt.Sprintf("Proposal - %s - %s", protocol.CreateRef(protocol.RefTypeCommit, commitID, v.RepoURL, v.Branch), when)
+		} else {
+			label := fmt.Sprintf("v%d", number)
+			if latest {
+				label = "latest"
+			} else if i == len(versions)-1 && v.EditOf == "" {
+				label = "original"
+			}
+			header = fmt.Sprintf("Version %d (%s) - #commit:%s@%s - %s", number, label, commitID, v.Branch, when)
+			latest, number = false, number-1
+		}
 		if v.IsRetracted {
 			parts = append(parts, header+"\n  [deleted]")
 		} else {
@@ -142,6 +153,5 @@ func FormatHistory(versions []MessageVersion) string {
 			parts = append(parts, header+"\n"+indented)
 		}
 	}
-
 	return strings.Join(parts, "\n\n")
 }

@@ -34,7 +34,8 @@ type PRVersion struct {
 	HeadTip     string            `json:"head_tip,omitempty"`
 	State       PRState           `json:"state"`
 	IsRetracted bool              `json:"is_retracted,omitempty"`
-	Fields      map[string]string `json:"-"` // the version's parsed header, which rebuilds the pull request as it was
+	IsProposal  bool              `json:"is_proposal,omitempty"` // an edit of another repository than that of the pull request
+	Fields      map[string]string `json:"-"`                     // the version's parsed header, which rebuilds the pull request as it was
 }
 
 // GetPRVersions retrieves all versions of a PR ordered by timestamp ascending (oldest first).
@@ -101,6 +102,12 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		return result.Err[[]PRVersion]("NOT_FOUND", "no versions found")
 	}
 
+	latest := 0
+	for i, r := range rows {
+		if r.RepoURL == canonical.RepoURL {
+			latest = i
+		}
+	}
 	versions := make([]PRVersion, 0, len(rows))
 	for i, r := range rows {
 		ts, _ := time.Parse(time.RFC3339, r.Timestamp)
@@ -112,6 +119,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 			AuthorName:  r.AuthorName,
 			AuthorEmail: r.AuthorEmail,
 			Timestamp:   ts,
+			IsProposal:  r.RepoURL != canonical.RepoURL,
 		}
 		if msg := protocol.ParseMessage(r.Message); msg != nil {
 			v.Fields = msg.Header.Fields
@@ -127,18 +135,16 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		} else {
 			v.Subject = body
 		}
-		// Labels: 0=original, last=latest, middle=v1,v2,...
+		// Labels: 0=original, the newest version=latest, a proposal=proposal, each other=v<number>.
 		switch {
+		case v.IsProposal:
+			v.Label = "proposal"
 		case i == 0:
 			v.Label = "original"
-		case i == len(rows)-1:
+		case i == latest:
 			v.Label = "latest"
 		default:
 			v.Label = fmt.Sprintf("v%d", i)
-		}
-		// Single version gets "original" only
-		if len(rows) == 1 {
-			v.Label = "original"
 		}
 		versions = append(versions, v)
 	}

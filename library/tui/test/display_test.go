@@ -94,7 +94,7 @@ func TestDisplay(t *testing.T) {
 		assertFitsTerminal(t, h)
 	})
 	t.Run("MemoHistory", func(t *testing.T) {
-		assertRendersItem(t, h, tuicore.LocMemoHistory(f.EditedMemoID), f.EditedMemoSubj, "2 version(s)")
+		assertRendersItem(t, h, tuicore.LocMemoHistory(f.EditedMemoID), f.EditedMemoSubj, "2 versions")
 		assertFitsTerminal(t, h)
 	})
 	t.Run("MemoInherits", func(t *testing.T) {

@@ -31,33 +31,6 @@ func loadPMHistoryVersionsKey(paramKey string) tuicore.LoadDiffVersionsFunc {
 		if err != nil {
 			return nil, err
 		}
-		out := make([]tuicore.DiffVersion, 0, len(versions))
-		total := len(versions)
-		for i, ver := range versions {
-			out = append(out, tuicore.DiffVersion{
-				ID:        ver.ID,
-				Label:     pmVersionLabel(i, total, ver.EditOf != ""),
-				Content:   tuicore.DiffContentWithMetadata(ver.Fields, ver.IsRetracted, ver.Content),
-				Author:    ver.AuthorName,
-				Email:     ver.AuthorEmail,
-				Timestamp: ver.Timestamp,
-			})
-		}
-		// gitmsg.GetHistory returns DESC; reverse to ASC.
-		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-			out[i], out[j] = out[j], out[i]
-		}
-		return out, nil
+		return tuicore.MessageDiffVersions(versions), nil
 	}
-}
-
-// pmVersionLabel mirrors tuicore.VersionLabel for DESC-ordered version slices.
-func pmVersionLabel(descIdx, total int, hasEditOf bool) string {
-	if descIdx == 0 {
-		return "latest"
-	}
-	if descIdx == total-1 && !hasEditOf {
-		return "original"
-	}
-	return fmt.Sprintf("v%d", total-descIdx)
 }

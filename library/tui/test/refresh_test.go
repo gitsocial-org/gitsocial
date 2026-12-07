@@ -235,7 +235,7 @@ func stateRows(f *Fixture) []stateRow {
 				}
 				return subject
 			},
-			changes: []string{"Version 2"},
+			changes: []string{"Version 2", "Version 1 ("},
 		},
 		{
 			name: "history in the detail of a version",

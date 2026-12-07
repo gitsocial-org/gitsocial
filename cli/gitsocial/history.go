@@ -18,7 +18,8 @@ func newHistoryCmd() *cobra.Command {
 		Use:         "history <ref>",
 		Annotations: needs(needsItems),
 		Short:       "View edit history of a message",
-		Long: `Show the versions of a message from the latest to the original.
+		Long: `Show the versions of a message from the latest to the original. An
+edit of another repository is a proposal, with no number.
 
 <ref> is a hash, a prefix, #commit:<hash> or a reference with a
 repository, read as show reads it.`,

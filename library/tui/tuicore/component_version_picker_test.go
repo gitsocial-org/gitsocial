@@ -12,15 +12,16 @@ import (
 // stubVersion is a version item with an ID and nothing else.
 type stubVersion struct{ id string }
 
-func (s stubVersion) GetID() string                                            { return s.id }
-func (s stubVersion) GetTimestamp() time.Time                                  { return time.Time{} }
-func (s stubVersion) GetEditOf() string                                        { return "" }
-func (s stubVersion) IsRetracted() bool                                        { return false }
-func (s stubVersion) RenderListEntry(_, _ int, _ string, _ bool, _ int) string { return s.id }
-func (s stubVersion) RenderDetail(int) string                                  { return "detail " + s.id }
-func (s stubVersion) AuthorDisplay(bool) string                                { return "" }
-func (s stubVersion) Row() cache.RowKey                                        { return cache.RowKey{} }
-func (s stubVersion) IsOpenProposal() bool                                     { return false }
+func (s stubVersion) GetID() string                                 { return s.id }
+func (s stubVersion) GetTimestamp() time.Time                       { return time.Time{} }
+func (s stubVersion) GetEditOf() string                             { return "" }
+func (s stubVersion) IsRetracted() bool                             { return false }
+func (s stubVersion) RenderListEntry(int, string, bool, int) string { return s.id }
+func (s stubVersion) RenderDetail(int) string                       { return "detail " + s.id }
+func (s stubVersion) AuthorDisplay(bool) string                     { return "" }
+func (s stubVersion) Row() cache.RowKey                             { return cache.RowKey{} }
+func (s stubVersion) IsOpenProposal() bool                          { return false }
+func (s stubVersion) IsProposal() bool                              { return false }
 
 // versions returns a version item for each ID.
 func versions(ids ...string) []VersionItem {

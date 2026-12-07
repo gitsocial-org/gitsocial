@@ -286,3 +286,32 @@ func Pages(load func(cursor string, limit int) ([]string, []string)) (string, st
 	}
 	return strings.Join(all, " "), strings.Join(paged, " ")
 }
+
+// HistoryWithNoFirstVersion stores in the cache an issue of an owner, a proposal of a fork and two later edits of the owner, and deletes the row of the first version, so the oldest row of the history is the proposal; it returns the four rows, the first version first.
+func HistoryWithNoFirstVersion(t *testing.T) []cache.Commit {
+	t.Helper()
+	const owner, fork, edits = "https://example.invalid/owner/repo", "https://example.invalid/fork/repo", "#commit:aaaaaaaaaaaa@gitmsg/pm"
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	rows := []cache.Commit{
+		{Hash: "aaaaaaaaaaaa", RepoURL: owner, Message: "V1\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; v="0.1.0"`},
+		{Hash: "bbbbbbbbbbbb", RepoURL: fork, Message: "P1\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; edits="` + owner + edits + `"; v="0.1.0"`},
+		{Hash: "cccccccccccc", RepoURL: owner, Message: "V2\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; edits="` + edits + `"; v="0.1.0"`},
+		{Hash: "dddddddddddd", RepoURL: owner, Message: "V3\n\n" + `GitMsg: ext="pm"; type="issue"; state="open"; edits="` + edits + `"; v="0.1.0"`},
+	}
+	for i := range rows {
+		rows[i].Branch, rows[i].Timestamp = "gitmsg/pm", at.Add(time.Duration(i)*time.Minute)
+	}
+	if err := cache.InsertCommits(rows); err != nil {
+		t.Fatalf("insert the history: %v", err)
+	}
+	if _, err := cache.ReconcileVersions(); err != nil {
+		t.Fatalf("reconcile the history: %v", err)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`DELETE FROM core_commits WHERE repo_url = ? AND hash = ?`, owner, rows[0].Hash)
+		return err
+	}); err != nil {
+		t.Fatalf("delete the first version: %v", err)
+	}
+	return rows
+}

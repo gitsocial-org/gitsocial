@@ -276,6 +276,8 @@ gitsocial history <ref>       # the edit history of any message
 
 `<ref>` names an item as for `show`: a hash, a prefix, `#commit:<hash>` or a reference with a repository ([Refs and keys](ARCHITECTURE.md#refs-and-keys)).
 
+Each version of the item has a number and the label `latest`, `original` or `v<n>`. An edit of another repository is a proposal: its line starts with `Proposal`, has no number and shows the reference with its repository. With `--json`, `IsProposal` marks a proposal and `RepoURL` names the repository of each row.
+
 ### gitsocial notifications
 
 ```

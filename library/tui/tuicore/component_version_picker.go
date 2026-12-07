@@ -20,7 +20,7 @@ type VersionItem interface {
 	GetTimestamp() time.Time
 	GetEditOf() string
 	IsRetracted() bool
-	RenderListEntry(index, total int, label string, selected bool, width int) string
+	RenderListEntry(number int, label string, selected bool, width int) string
 	RenderDetail(width int) string
 	// AuthorDisplay returns the author's display name for the title bar,
 	// including the email when showEmail is set.
@@ -29,11 +29,14 @@ type VersionItem interface {
 	Row() cache.RowKey
 	// IsOpenProposal reports whether this version is an open cross-repo proposal.
 	IsOpenProposal() bool
+	// IsProposal reports whether the reader marked this row as an edit of another repository than that of the item.
+	IsProposal() bool
 }
 
 // VersionPicker is a reusable component for browsing edit history.
 type VersionPicker struct {
 	items      []VersionItem
+	proposal   []bool // the proposal mark of each item
 	cursor     int
 	viewport   viewport.Model
 	detailMode bool
@@ -76,6 +79,10 @@ func (p *VersionPicker) SetItems(items []VersionItem) {
 		selectedID = sel.GetID()
 	}
 	p.items = items
+	p.proposal = make([]bool, len(items))
+	for i, item := range items {
+		p.proposal[i] = item.IsProposal()
+	}
 	p.loading = false
 	p.cursor = min(p.cursor, max(len(items)-1, 0))
 	i := slices.IndexFunc(items, func(it VersionItem) bool { return it.GetID() == selectedID })
@@ -281,14 +288,13 @@ func (p *VersionPicker) renderList() string {
 	if len(p.items) == 0 {
 		return "No versions found."
 	}
-	total := len(p.items)
 	var content string
 	content += Title.Render("Edit History") + "\n"
-	content += Dim.Render(fmt.Sprintf("%d version(s)", total)) + "\n\n"
+	content += Dim.Render(versionCount(p.proposal)) + "\n\n"
 	for i, item := range p.items {
-		label := VersionLabel(i, total, item.GetEditOf() != "")
+		number, label := VersionLabel(i, p.proposal, item.GetEditOf() != "")
 		selected := i == p.cursor
-		entry := item.RenderListEntry(i, total, label, selected, p.width)
+		entry := item.RenderListEntry(number, label, selected, p.width)
 		entryLines := strings.Split(entry, "\n")
 		if len(entryLines) > 0 {
 			entryLines[0] = MarkZone(ZoneID(p.zonePrefix, i), entryLines[0])
@@ -304,19 +310,62 @@ func (p *VersionPicker) renderDetail() string {
 		return ""
 	}
 	item := p.items[p.cursor]
-	total := len(p.items)
-	label := VersionLabel(p.cursor, total, item.GetEditOf() != "")
-	header := Title.Render(fmt.Sprintf("Version %d of %d (%s)", total-p.cursor, total, label))
-	return header + "\n\n" + item.RenderDetail(p.width)
+	number, label := VersionLabel(p.cursor, p.proposal, item.GetEditOf() != "")
+	heading := VersionHeading(number, label)
+	if number > 0 {
+		newest, _ := VersionLabel(slices.Index(p.proposal, false), p.proposal, true)
+		heading = fmt.Sprintf("Version %d of %d (%s)", number, newest, label)
+	}
+	return Title.Render(heading) + "\n\n" + item.RenderDetail(p.width)
 }
 
-// VersionLabel returns the display label for a version at index.
-func VersionLabel(index, total int, hasEditOf bool) string {
-	if index == 0 {
-		return "current"
+// versionCount returns the count of the versions of a history and of its proposals, such as "2 versions, 1 proposal".
+func versionCount(proposal []bool) string {
+	proposals := 0
+	for _, other := range proposal {
+		if other {
+			proposals++
+		}
 	}
-	if index == total-1 && !hasEditOf {
-		return "original"
+	text := countText(len(proposal)-proposals, "version")
+	if proposals > 0 {
+		text += ", " + countText(proposals, "proposal")
 	}
-	return fmt.Sprintf("v%d", total-index)
+	return text
+}
+
+// countText returns a count with its noun, in the plural for each count but one.
+func countText(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// VersionLabel returns the number and the label of row index of a history from the latest row to the first version: a proposal has no number and the label proposal, and only the versions take a number.
+func VersionLabel(index int, proposal []bool, hasEditOf bool) (int, string) {
+	if proposal[index] {
+		return 0, "proposal"
+	}
+	number := 0
+	for _, other := range proposal[index:] {
+		if !other {
+			number++
+		}
+	}
+	switch {
+	case !slices.Contains(proposal[:index], false):
+		return number, "current"
+	case index == len(proposal)-1 && !hasEditOf:
+		return number, "original"
+	}
+	return number, fmt.Sprintf("v%d", number)
+}
+
+// VersionHeading returns the heading of a row of a history: "Version <number> (<label>)", or "Proposal" for a row with no number.
+func VersionHeading(number int, label string) string {
+	if number == 0 {
+		return "Proposal"
+	}
+	return fmt.Sprintf("Version %d (%s)", number, label)
 }

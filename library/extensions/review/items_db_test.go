@@ -3,6 +3,8 @@ package review
 
 import (
 	"database/sql"
+	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -651,6 +653,43 @@ func TestGetPullRequestsWithForks_scanError(t *testing.T) {
 	res := GetPullRequestsWithForks(gitmsg.Workspace{RepoURL: protocol.RepoID(wsURL), Forks: []protocol.RepoID{protocol.RepoID(forkURL)}}, "", nil, "", 10)
 	if res.Success {
 		t.Error("should fail when view has wrong columns")
+	}
+}
+
+// TestGetPRVersions_proposal checks that the reader marks an edit of another repository as a proposal with the label proposal, that latest is the newest version of the owner, and that each row keeps the number of its place.
+func TestGetPRVersions_proposal(t *testing.T) {
+	setupTestDB(t)
+	const repoURL, forkURL = "https://github.com/test/owner", "https://github.com/test/fork"
+	const prHash = "ac0011223344"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	message := func(subject, edits string) string {
+		return subject + "\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; edits=\"" + edits + "\"; v=\"0.1.0\""
+	}
+	if err := cache.InsertCommits([]cache.Commit{
+		{Hash: prHash, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: "a@test.com", Message: "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; v=\"0.1.0\"", Timestamp: ts},
+		{Hash: "bc0011223344", RepoURL: forkURL, Branch: reviewTestBranch, AuthorName: "F", AuthorEmail: "f@test.com", Message: message("Proposed", repoURL+"#commit:"+prHash+"@"+reviewTestBranch), Timestamp: ts.Add(time.Hour)},
+		{Hash: "cc0011223344", RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "A", AuthorEmail: "a@test.com", Message: message("PR 2", "#commit:"+prHash+"@"+reviewTestBranch), Timestamp: ts.Add(2 * time.Hour)},
+		{Hash: "dc0011223344", RepoURL: forkURL, Branch: reviewTestBranch, AuthorName: "F", AuthorEmail: "f@test.com", Message: message("Proposed again", repoURL+"#commit:"+prHash+"@"+reviewTestBranch), Timestamp: ts.Add(3 * time.Hour)},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if _, err := cache.ReconcileVersions(); err != nil {
+		t.Fatalf("ReconcileVersions() error = %v", err)
+	}
+	if err := InsertReviewItem(ReviewItem{RepoURL: repoURL, Hash: prHash, Branch: reviewTestBranch, Type: "pull-request", State: "open"}); err != nil {
+		t.Fatalf("InsertReviewItem() error = %v", err)
+	}
+	res := GetPRVersions(gitmsg.Workspace{RepoURL: repoURL}, repoURL+"#commit:"+prHash+"@"+reviewTestBranch)
+	if !res.Success {
+		t.Fatalf("GetPRVersions() failed: %s", res.Error.Message)
+	}
+	got := make([]string, 0, len(res.Data))
+	for _, v := range res.Data {
+		data, _ := json.Marshal(v)
+		got = append(got, fmt.Sprintf("%d %s %v", v.Number, v.Label, strings.Contains(string(data), `"is_proposal":true`)))
+	}
+	if want := "0 original false, 1 proposal true, 2 latest false, 3 proposal true"; strings.Join(got, ", ") != want {
+		t.Errorf("GetPRVersions() = %s, want %s", strings.Join(got, ", "), want)
 	}
 }
 
