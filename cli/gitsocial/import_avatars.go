@@ -53,9 +53,7 @@ func newImportAvatarsCmd() *cobra.Command {
 			return fmt.Errorf("remote %q is not an s3 remote: choose one with --remote", remote)
 		default:
 			remoteURL = ""
-			if !cfg.JSONOutput {
-				fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: no s3 remote, so the pictures go to the local store. The next push publishes them")
-			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: no s3 remote, so the pictures go to the local store. The next push publishes them")
 		}
 		if !dryRun && setEmail == "" {
 			if err := ghimport.CheckGH(); err != nil {
@@ -81,13 +79,14 @@ func newImportAvatarsCmd() *cobra.Command {
 			},
 		}
 		progress := func(msg string) {
-			if !cfg.JSONOutput {
-				fmt.Fprintln(cmd.ErrOrStderr(), msg)
-			}
+			fmt.Fprintln(cmd.ErrOrStderr(), msg)
 		}
 		stats, err := importpkg.RunAvatars(ws, opts, progress)
 		if err != nil {
 			return err
+		}
+		if stats.RateLimited && setEmail == "" && !dryRun {
+			defer fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: stopped at the GitHub rate limit, %d remain. Run the command again later\n", stats.Remaining)
 		}
 		if cfg.JSONOutput {
 			return PrintJSON(cmd, stats)
@@ -104,9 +103,6 @@ func newImportAvatarsCmd() *cobra.Command {
 			fmt.Fprintf(out, "done %d, fresh misses %d, noreply %d, lookup %d\n", stats.Done, stats.FreshMisses, stats.NoCall, stats.Lookup)
 		default:
 			fmt.Fprintf(out, "%s %d, missed %d, failed %d, remaining %d\n", verb, stats.Uploaded, stats.Missed, stats.Failed, stats.Remaining)
-			if stats.RateLimited {
-				fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: stopped at the GitHub rate limit, %d remain. Run the command again later\n", stats.Remaining)
-			}
 		}
 		return nil
 	}

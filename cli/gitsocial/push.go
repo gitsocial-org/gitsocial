@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // newPushCmd creates the push command.
@@ -136,7 +137,9 @@ Examples:
 			}
 
 			if err != nil {
-				if !cfg.JSONOutput {
+				if cfg.JSONOutput {
+					fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: "+protocol.TextWithoutUserInformation(err.Error()))
+				} else {
 					PrintError(cmd, err.Error())
 				}
 				return exit(ExitError)

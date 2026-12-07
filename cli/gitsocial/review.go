@@ -193,12 +193,16 @@ func newReviewPRCreateCmd() *cobra.Command {
 			}
 
 			// Warn when local head has unpushed commits — those won't be in the PR.
-			if head != "" && !cfg.JSONOutput {
+			if head != "" {
 				headParsed := protocol.ParseRef(protocol.LocalizeRef(protocol.EnsureBranchRef(head), ws.RepoURL))
 				if headParsed.Repository == "" && headParsed.Value != "" {
 					if unpushed, err := git.GetUnpushedCommits(cfg.WorkDir, headParsed.Value); err == nil && len(unpushed) > 0 {
-						fmt.Fprintf(cmd.OutOrStdout(), "warning: local %s is %d commit(s) ahead of origin — those commits won't be in the PR until you push.\n",
-							headParsed.Value, len(unpushed))
+						warning := fmt.Sprintf("local %s is %d commit(s) ahead of origin — those commits won't be in the PR until you push.", headParsed.Value, len(unpushed))
+						if cfg.JSONOutput {
+							fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: "+warning)
+						} else {
+							fmt.Fprintln(cmd.OutOrStdout(), "warning: "+warning)
+						}
 					}
 				}
 			}
@@ -227,14 +231,13 @@ func newReviewPRCreateCmd() *cobra.Command {
 				return failResult(cmd, result.Error)
 			}
 
+			defer printUpstreamHint(cmd, cfg.WorkDir, result.Data)
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
-			} else {
-				PrintSuccess(cmd, "Pull request created")
-				fmt.Fprintln(cmd.OutOrStdout())
-				printPRDetails(cmd.OutOrStdout(), ws, result.Data, true)
-				printUpstreamHint(cmd, cfg.WorkDir, result.Data)
 			}
+			PrintSuccess(cmd, "Pull request created")
+			fmt.Fprintln(cmd.OutOrStdout())
+			printPRDetails(cmd.OutOrStdout(), ws, result.Data, true)
 			return nil
 		},
 	}
@@ -296,6 +299,9 @@ func newReviewPRListCmd() *cobra.Command {
 				return failResult(cmd, result.Error)
 			}
 
+			if repoURL == "" {
+				defer printElsewhereLine(cmd, review.CountForkPRsForOtherRepositories(ws).Data)
+			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
 			}
@@ -304,9 +310,6 @@ func newReviewPRListCmd() *cobra.Command {
 			}
 			for _, pr := range result.Data {
 				printPRLine(cmd.OutOrStdout(), pr)
-			}
-			if repoURL == "" {
-				printElsewhereLine(cmd, review.CountForkPRsForOtherRepositories(ws).Data)
 			}
 			return nil
 		},
@@ -336,7 +339,7 @@ func newReviewPRShowCmd() *cobra.Command {
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			hintSharedRef(cmd, cfg, ws, args[0])
+			hintSharedRef(cmd, ws, args[0])
 
 			pr := result.Data
 
@@ -502,15 +505,14 @@ branches, which signals that new code is ready for review.`,
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			if cfg.JSONOutput {
-				return PrintJSON(cmd, result.Data)
-			} else {
-				PrintSuccess(cmd, "Pull request updated with current branch tips")
-			}
 			// A read of an adopted copy through its original has the head-tip of the original, so only the same item is compared.
 			if before.Success && before.Data.ID == result.Data.ID && review.HeadTipBehind(ws, result.Data.HeadTip, before.Data.HeadTip) {
-				fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: head-tip moved back from %s to %s\n", before.Data.HeadTip, result.Data.HeadTip)
+				defer fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: head-tip moved back from %s to %s\n", before.Data.HeadTip, result.Data.HeadTip)
 			}
+			if cfg.JSONOutput {
+				return PrintJSON(cmd, result.Data)
+			}
+			PrintSuccess(cmd, "Pull request updated with current branch tips")
 			return nil
 		},
 	}
@@ -555,7 +557,7 @@ with REVIEW_STALE: each reviewer that the error names approves again.`,
 				PrintSuccess(cmd, "Pull request merged")
 			}
 			if pushErr != nil {
-				PrintError(cmd, fmt.Sprintf("push the merged base branch: %s", pushErr))
+				fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: push the merged base branch: %s\n", protocol.TextWithoutUserInformation(pushErr.Error()))
 			}
 			return nil
 		},

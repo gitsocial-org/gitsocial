@@ -72,6 +72,9 @@ func runClone(cmd *cobra.Command, args []string) error {
 	if strings.HasPrefix(remoteURL, "s3://") {
 		ensureUpstreamRemote(repoDir, remoteURL)
 	}
+	if cfg.JSONOutput {
+		return PrintJSON(cmd, map[string]string{"directory": dir})
+	}
 	fmt.Fprintf(cmd.OutOrStdout(), "Cloned into '%s'\n", dir)
 	return nil
 }

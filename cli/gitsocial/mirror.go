@@ -142,6 +142,9 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 		return err
 	}
 
+	if f.dryRun && cfg.JSONOutput {
+		return PrintJSON(cmd, mirrorPlan(forgeURL, wsDir, wsAction, targets, f))
+	}
 	if f.dryRun {
 		printMirrorPlan(cmd.OutOrStdout(), forgeURL, wsDir, wsAction, targets, f)
 		return nil
@@ -227,9 +230,12 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 	if err := syncMirrorBranches(cmd, wsCfg, f.defaultBranchOnly); err != nil {
 		return err
 	}
-	pushErr := runMirrorPush(cmd, wsCfg, targets, f)
+	runErr := runMirrorPush(cmd, wsCfg, targets, f)
+	if runErr == nil && len(importStats.Errors) > 0 {
+		runErr = fmt.Errorf("import reported %d errors: re-run to retry the affected items", len(importStats.Errors))
+	}
 
-	// Step 9: report.
+	// Step 9: report; with --json a failed push or import is the error key of the one document.
 	if wsCfg.JSONOutput {
 		names := make([]string, len(targets))
 		for i, t := range targets {
@@ -242,19 +248,19 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 		if publicURL != "" {
 			summary["publicURL"] = publicURL
 		}
+		if runErr != nil {
+			summary["error"] = protocol.TextWithoutUserInformation(runErr.Error())
+		}
 		if err := PrintJSON(cmd, summary); err != nil {
 			return err
 		}
-	} else {
-		printMirrorReport(cmd.OutOrStdout(), wsDir, publicURL, f.noSite)
+		if runErr != nil {
+			return exit(ExitError)
+		}
+		return nil
 	}
-	if pushErr != nil {
-		return pushErr
-	}
-	if len(importStats.Errors) > 0 {
-		return fmt.Errorf("import reported %d errors: re-run to retry the affected items", len(importStats.Errors))
-	}
-	return nil
+	printMirrorReport(cmd.OutOrStdout(), wsDir, publicURL, f.noSite)
+	return runErr
 }
 
 // classifyMirrorArgs gives the forge argument as typed, its identity and the s3 argument, in either order, and refuses any other, so a mistyped bucket never gets a push of the forge.
@@ -840,6 +846,22 @@ func drainMirrorSitePages(cfg *Config, remote string, progress objstore.Progress
 		}
 	}
 	return false, nil
+}
+
+// mirrorPlan gives the values of the plan of a dry run, for --json.
+func mirrorPlan(forgeURL, wsDir, wsAction string, targets []mirrorTarget, f *mirrorFlags) map[string]any {
+	buckets := make([]map[string]any, len(targets))
+	for i, t := range targets {
+		buckets[i] = map[string]any{"url": t.url, "remote": t.name, "exists": t.exists}
+	}
+	credentials := map[string]bool{}
+	for _, host := range mirrorEndpointHosts(targets) {
+		credentials[host] = objstore.HasCredentials(host)
+	}
+	return map[string]any{
+		"forge": forgeURL, "workspace": wsDir, "workspaceAction": wsAction, "buckets": buckets, "credentials": credentials,
+		"import": !f.noImport, "limit": f.limit, "site": !f.noSite, "url": f.url, "defaultBranchOnly": f.defaultBranchOnly, "noCode": f.noCode,
+	}
 }
 
 // printMirrorPlan renders the --dry-run output: the resolved plan plus the

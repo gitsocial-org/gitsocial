@@ -112,10 +112,10 @@ func runForkCreate(cmd *cobra.Command, args []string, f *forkCreateFlags) error 
 		if err := recordThinRelationship(repoDir, upstreamURL, thin); err != nil {
 			return err
 		}
-	} else if f.full && !cfg.JSONOutput {
+	} else if f.full {
 		// Thinness is moot on a forge: its fork already shares upstream's
 		// objects server-side, so a push only ever transfers new commits.
-		fmt.Fprintf(out, "--full has no effect on %s: a forge fork already shares upstream's objects.\n", protocol.WithoutUserInformation(destURL))
+		noteLines(cmd, fmt.Sprintf("--full has no effect on %s: a forge fork already shares upstream's objects.", protocol.WithoutUserInformation(destURL)))
 	}
 	removed, err := gitmsg.RegisterFork(repoDir, upstreamURL)
 	if err != nil {
@@ -179,17 +179,16 @@ func resolveForkDestination(cmd *cobra.Command, upstreamURL, to string) (string,
 		return destURL, nil
 	}
 	destHost := protocol.DetectHost(destURL)
-	out := cmd.OutOrStdout()
 	switch {
 	case canForkOnForge(destHost) && destHost == upstreamHost:
 		return forkOnForge(cmd, upstreamURL, destURL)
 	case destHost != upstreamHost:
 		// Cross-forge: no shared object pool and no fork API that reaches
 		// across, so say it before the clone rather than mid-upload.
-		fmt.Fprintf(out, "%s and %s are not on the same host: no fork API applies and the first push transfers the full history.\n", protocol.WithoutUserInformation(upstreamURL), protocol.WithoutUserInformation(destURL))
-		fmt.Fprintf(out, "Create %s first if it does not exist yet.\n", protocol.WithoutUserInformation(destURL))
+		noteLines(cmd, fmt.Sprintf("%s and %s are not on the same host: no fork API applies and the first push transfers the full history.", protocol.WithoutUserInformation(upstreamURL), protocol.WithoutUserInformation(destURL)),
+			fmt.Sprintf("Create %s first if it does not exist yet.", protocol.WithoutUserInformation(destURL)))
 	default:
-		fmt.Fprintf(out, "Creating a fork on %s is not automated: create %s there first if it does not exist yet.\n", protocol.ExtractDomain(destURL), protocol.WithoutUserInformation(destURL))
+		noteLines(cmd, fmt.Sprintf("Creating a fork on %s is not automated: create %s there first if it does not exist yet.", protocol.ExtractDomain(destURL), protocol.WithoutUserInformation(destURL)))
 	}
 	return destURL, nil
 }
@@ -355,10 +354,9 @@ func gitlabToken() string {
 // printManualForkInstructions names why the fork API was unavailable, where to
 // create the fork by hand, and how to re-run once it exists.
 func printManualForkInstructions(cmd *cobra.Command, upstreamURL, reason string) {
-	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "Cannot create the fork automatically: %s\n", reason)
-	fmt.Fprintf(out, "  create it here: %s\n", forkWebURL(upstreamURL))
-	fmt.Fprintf(out, "  then re-run:    gitsocial fork create %s --to <fork-url>\n", protocol.WithoutUserInformation(upstreamURL))
+	noteLines(cmd, "Cannot create the fork automatically: "+reason,
+		"  create it here: "+forkWebURL(upstreamURL),
+		"  then re-run:    gitsocial fork create "+protocol.WithoutUserInformation(upstreamURL)+" --to <fork-url>")
 }
 
 // forkWebURL returns the forge's own "create a fork" page for a repo URL.

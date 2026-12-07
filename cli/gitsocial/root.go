@@ -90,7 +90,7 @@ func moveOldWorkspaceIdentity(cmd *cobra.Command, cfg *Config) {
 	if err != nil {
 		log.Warn("move the settings of the workspace", "error", err)
 	}
-	if credentials && !cfg.JSONOutput {
+	if credentials {
 		fmt.Fprintln(cmd.ErrOrStderr(), settingsHistoryLine)
 	}
 	if old == "" {

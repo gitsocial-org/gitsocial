@@ -1,39 +1,20 @@
-// command_tree_test.go - Walks the cobra command tree and asserts every
-// command carries usage metadata, answers --help, and (for the read-only,
-// zero-argument commands) emits parsable JSON under --json.
+// command_tree_test.go - Walks the cobra command tree: the usage metadata, --help, the count of the arguments and one JSON document with --json
 package main
 
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
-)
 
-// jsonSkipPaths lists the zero-argument commands excluded from the --json walk:
-// they block on a terminal, reach the network, or emit a non-JSON document by
-// design. Anything not listed here is walked, so a new command is covered
-// automatically.
-var jsonSkipPaths = map[string]bool{
-	"tui":             true, // takes over the terminal
-	"__git-remote-s3": true, // spawned by git, speaks the helper protocol on stdin
-	"fetch":           true, // network
-	"push":            true, // network
-	"mirror":          true, // network
-	"serve":           true, // owns a port until Ctrl-C
-	"import":          true, // network
-	"import all":      true, // network
-	"import pm":       true, // network
-	"import release":  true, // network
-	"import review":   true, // network
-	"import social":   true, // network
-	"import avatars":  true, // network
-	"personal init":   true, // writes the personal repo
-	"personal sync":   true, // network
-}
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+)
 
 // walkCommands returns every command below root keyed by its full path, with
 // cobra's generated help and completion commands left out.
@@ -52,12 +33,6 @@ func walkCommands(root *cobra.Command) map[string]*cobra.Command {
 	}
 	visit(root, "")
 	return found
-}
-
-// acceptsNoArgs reports whether the command can be invoked with no positional
-// arguments. A nil Args is cobra's "anything goes", which includes none.
-func acceptsNoArgs(cmd *cobra.Command) bool {
-	return cmd.Args == nil || cmd.Args(cmd, nil) == nil
 }
 
 // commandPaths returns the sorted paths of every command in the tree.
@@ -114,37 +89,6 @@ func TestCommandTreeHelp(t *testing.T) {
 	}
 }
 
-func TestCommandTreeJSONOutput(t *testing.T) {
-	fullTierOnly(t)
-	dir := initCLITestRepo(t)
-	cacheDir := t.TempDir()
-	for _, ext := range []string{"social", "pm", "review", "release"} {
-		if _, stderr, code := runInProcess(t, dir, cacheDir, ext, "init"); code != 0 {
-			t.Fatalf("%s init: exit %d\n%s", ext, code, stderr)
-		}
-	}
-
-	tree := walkCommands(buildRootCmd())
-	for _, path := range commandPaths(t) {
-		cmd := tree[path]
-		if jsonSkipPaths[path] || !cmd.Runnable() || !acceptsNoArgs(cmd) {
-			continue
-		}
-		t.Run(path, func(t *testing.T) {
-			stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, strings.Fields(path)...)...)
-			if code < ExitSuccess || code > ExitNotRepo {
-				t.Fatalf("--json exit %d, want a documented exit code\n%s%s", code, stdout, stderr)
-			}
-			if strings.TrimSpace(stdout) == "" {
-				return
-			}
-			if !json.Valid([]byte(stdout)) {
-				t.Errorf("--json output is not JSON (exit %d):\n%s", code, stdout)
-			}
-		})
-	}
-}
-
 // TestCommandTree_eachRunnableCommandHasArgs: each runnable command names the count of its arguments, so a stray word is exit 2 with the usage and not ignored.
 func TestCommandTree_eachRunnableCommandHasArgs(t *testing.T) {
 	var missing []string
@@ -157,4 +101,188 @@ func TestCommandTree_eachRunnableCommandHasArgs(t *testing.T) {
 	if len(missing) > 0 {
 		t.Errorf("%d runnable commands have no Args: %s", len(missing), strings.Join(missing, ", "))
 	}
+}
+
+// jsonGateSkips names the runnable commands that the JSON gate runs only with an unknown flag, with the reason.
+var jsonGateSkips = map[string]string{
+	"tui":                      "takes over the terminal",
+	"serve":                    "owns a port until Ctrl-C",
+	"mirror":                   "reaches a forge and a bucket",
+	"import":                   "reaches a forge",
+	"import all":               "reaches a forge",
+	"import pm":                "reaches a forge",
+	"import release":           "reaches a forge",
+	"import review":            "reaches a forge",
+	"import social":            "reaches a forge",
+	"import avatars":           "reaches a forge",
+	"id resolve":               "reaches the DNS",
+	"remote put":               "reaches a bucket",
+	"release artifacts push":   "reaches a bucket",
+	"release artifacts latest": "reaches a bucket",
+	"pm issue adopt":           "needs an issue of another repository in the cache",
+	"review pr adopt":          "needs a pull request of another repository in the cache",
+	"__git-remote-s3":          "speaks the helper protocol to git",
+	"notify-wait":              "shows a desktop message",
+}
+
+// jsonGateRows gives a run of a command that can succeed in the fixture, in the order that the writes need.
+func jsonGateRows(t *testing.T, dir string, ids map[string]string) [][]string {
+	tmp := t.TempDir()
+	runGit(t, tmp, "init", "-q", "--bare", "other.git")
+	other := filepath.Join(tmp, "other.git")
+	artifact := filepath.Join(tmp, "a.txt")
+	if err := os.WriteFile(artifact, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sbom := filepath.Join(tmp, "sbom.spdx.json")
+	if err := os.WriteFile(sbom, []byte(`{"spdxVersion": "SPDX-2.3", "packages": []}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	origin := strings.TrimSpace(gitOutput(t, dir, "remote", "get-url", "origin"))
+	return [][]string{
+		{"push"}, {"clone", origin, filepath.Join(tmp, "clone")},
+		{"fork", "create", origin, filepath.Join(tmp, "fork"), "--to", filepath.Join(tmp, "fork.git")},
+		{"config", "set", "foo", "bar"}, {"config", "get", "foo"},
+		{"config", "site", "set", "url", "https://example.invalid"}, {"config", "site", "get", "url"},
+		{"fork", "add", other}, {"fork", "remove", other},
+		{"history", ids["issue"]}, {"id", "verify", ids["issue"]}, {"show", ids["issue"]}, {"search", "Flag"},
+		{"related", origin},
+		{"memo", "config", "set", "foo", "bar"}, {"memo", "config", "get", "foo"},
+		{"memo", "create", "M", "--scope", "project", "--body", "z"}, {"memo", "show", ids["memo"]},
+		{"memo", "edit", ids["memo"], "--body", "new"}, {"memo", "inherit", "add", other}, {"memo", "inherit", "remove", other},
+		{"memo", "session", "init", "s1"}, {"memo", "session", "gc", "s1"},
+		{"pm", "config", "set", "framework", "scrum"}, {"pm", "config", "get", "framework"},
+		{"pm", "issue", "create", "I"}, {"pm", "issue", "show", ids["issue"]}, {"pm", "issue", "edit", ids["issue"], "--labels", "x"},
+		{"pm", "issue", "comment", ids["issue"], "hello"}, {"pm", "issue", "comments", ids["issue"]},
+		{"pm", "issue", "close", ids["issue"]}, {"pm", "issue", "reopen", ids["issue"]},
+		{"pm", "milestone", "create", "M"}, {"pm", "milestone", "show", ids["milestone"]}, {"pm", "milestone", "edit", ids["milestone"], "--title", "T"},
+		{"pm", "milestone", "close", ids["milestone"]}, {"pm", "milestone", "reopen", ids["milestone"]}, {"pm", "milestone", "cancel", ids["milestone"]},
+		{"pm", "milestone", "delete", ids["milestone"]},
+		{"pm", "sprint", "create", "S", "--start", "2026-03-01", "--end", "2026-03-14"}, {"pm", "sprint", "show", ids["sprint"]},
+		{"pm", "sprint", "edit", ids["sprint"], "--title", "T"}, {"pm", "sprint", "start", ids["sprint"]}, {"pm", "sprint", "complete", ids["sprint"]},
+		{"pm", "sprint", "cancel", ids["sprint"]}, {"pm", "sprint", "delete", ids["sprint"]},
+		{"release", "create", "R", "--version", "1.0.0"}, {"release", "show", "1.0.0"}, {"release", "edit", "1.0.0", "--body", "new"},
+		{"release", "artifacts", "record", "1.0.0", artifact}, {"release", "artifacts", "list", "1.0.0"}, {"release", "artifacts", "export", "1.0.0"},
+		{"release", "retract", "1.0.0"},
+		{"remote", "add", "other", other, "--default", "--site"}, {"remote", "default", "origin"},
+		{"review", "config", "set", "foo", "bar"}, {"review", "config", "get", "foo"},
+		{"review", "pr", "create", "P", "--base", "main", "--head", "feature-merge"}, {"review", "pr", "show", ids["pr"]},
+		{"review", "pr", "edit", ids["pr"], "--title", "T"}, {"review", "pr", "update", ids["pr"]}, {"review", "pr", "draft", ids["pr"]},
+		{"review", "pr", "ready", ids["pr"]}, {"review", "pr", "diff", ids["pr"]},
+		{"review", "feedback", "approve", ids["pr"]}, {"review", "feedback", "request-changes", ids["pr"], "-m", "change"}, {"review", "feedback", "edit", ids["feedback"], "--message", "x"},
+		{"review", "feedback", "retract", ids["feedback"]}, {"review", "fork", "add", other}, {"review", "fork", "remove", other},
+		{"review", "pr", "stack", ids["stack"]}, {"review", "pr", "sync-stack", ids["stack"]}, {"review", "pr", "rebase-stack", ids["pr"]},
+		{"review", "pr", "merge", ids["pr"]},
+		{"settings", "set", "log.level", "info"}, {"settings", "get", "log.level"},
+		{"social", "config", "set", "foo", "bar"}, {"social", "config", "get", "foo"},
+		{"social", "post", "P"}, {"social", "list", "create", "l2"}, {"social", "list", "add", "l2", other}, {"social", "list", "show", "l2"},
+		{"social", "list", "repo", other}, {"social", "list", "remove", "l2", other}, {"social", "list", "delete", "l2"},
+		{"status"}, {"log"}, {"explore"}, {"fetch"}, {"docs", "keybindings"}, {"fork", "list"}, {"settings", "list"},
+		{"config", "list"}, {"config", "site", "list"}, {"config", "credentials", "list"}, {"config", "credentials", "remove", "creds.example:9000"},
+		{"memo", "list"}, {"memo", "status"}, {"memo", "config", "list"}, {"memo", "inherit", "list"}, {"memo", "session", "list"},
+		{"memo", "project", "init"}, {"memo", "personal", "init"}, {"memo", "promote", ids["personalMemo"], "--to", "project"}, {"memo", "retract", ids["memo2"]},
+		{"memo", "session", "sync", "s2", "--fetch-only"},
+		{"notifications"}, {"notifications", "count"}, {"notifications", "level", origin, "all"},
+		{"notifications", "read", origin + "#commit:" + ids["issue"]}, {"notifications", "unread", origin + "#commit:" + ids["issue"]},
+		{"notifications", "read-all"}, {"notifications", "unread-all"},
+		{"personal", "init"}, {"personal", "status"}, {"personal", "sync", "--push-only"},
+		{"pm", "init"}, {"pm", "board"}, {"pm", "status"}, {"pm", "config", "list"}, {"pm", "issue", "list"}, {"pm", "milestone", "list"}, {"pm", "sprint", "list"},
+		{"release", "init"}, {"release", "list"}, {"release", "status"}, {"release", "config", "set", "foo", "bar"}, {"release", "config", "get", "foo"},
+		{"release", "config", "list"}, {"release", "create", "R2", "--version", "2.0.0", "--sbom", "sbom.spdx.json"}, {"release", "artifacts", "record", "2.0.0", sbom}, {"release", "sbom", "2.0.0"},
+		{"review", "init"}, {"review", "status"}, {"review", "config", "list"}, {"review", "fork", "list"}, {"review", "pr", "list"},
+		{"review", "pr", "sync", ids["pr2"]}, {"review", "pr", "close", ids["pr2"]}, {"review", "pr", "retract", ids["pr2"]},
+		{"review", "feedback", "comment", "inline", "--pr", ids["pr"], "--file", "feature-merge.txt", "--commit", ids["head"], "--new-line", "1"},
+		{"social", "init"}, {"social", "status"}, {"social", "timeline"}, {"social", "list", "ls"}, {"social", "config", "list"},
+		{"social", "fetch"}, {"social", "followers"},
+		{"social", "comment", ids["post"], "c"}, {"social", "edit", ids["post"], "e"}, {"social", "quote", ids["post"], "q"},
+		{"social", "repost", ids["post"]}, {"social", "retract", ids["post"]},
+	}
+}
+
+// jsonDocuments counts the JSON documents of the text, or gives -1 when the text has bytes outside them.
+func jsonDocuments(t *testing.T, text string) int {
+	t.Helper()
+	decoder := json.NewDecoder(strings.NewReader(text))
+	count := 0
+	for {
+		var value any
+		if err := decoder.Decode(&value); err == io.EOF {
+			return count
+		} else if err != nil {
+			return -1
+		}
+		count++
+	}
+}
+
+// TestCommandTree_oneJSONDocument: with --json, each runnable command prints one JSON document on stdout and nothing else: on a success, on a failure, and on an error of cobra.
+func TestCommandTree_oneJSONDocument(t *testing.T) {
+	fullTierOnly(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	setGitIdentity(t)
+	dir, cacheDir, ids := flagFixture(t)
+	runGit(t, dir, "checkout", "-q", "-b", "feature-stack", "feature-merge")
+	runGit(t, dir, "commit", "-q", "--allow-empty", "-m", "stacked")
+	runGit(t, dir, "checkout", "-q", "main")
+	runGit(t, dir, "push", "-q", "origin", "feature-close", "feature-stack")
+	hash := func(args ...string) string { return protocol.RefHash(createdID(t, dir, cacheDir, args...)) }
+	ids["head"] = strings.TrimSpace(gitOutput(t, dir, "rev-parse", "--short=12", "feature-stack"))
+	ids["post"] = hash("social", "post", "Gate post")
+	ids["memo2"] = hash("memo", "create", "Gate memo", "--scope", "project", "--body", "y")
+	ids["pr2"] = hash("review", "pr", "create", "Gate PR", "--base", "main", "--head", "feature-close")
+	ids["stack"] = hash("review", "pr", "create", "Stacked PR", "--base", "feature-merge", "--head", "feature-stack", "--stack")
+	ids["suggestion"] = hash("review", "feedback", "comment", "```suggestion\na change on suggested\n```", "--pr", ids["stack"], "--file", "feature-merge.txt", "--commit", ids["head"], "--new-line", "1", "--suggest")
+	personal := t.TempDir()
+	runGit(t, personal, "init", "-q", "--bare")
+	mustRunCLI(t, dir, cacheDir, "personal", "init", "--remote", personal)
+	ids["personalMemo"] = hash("memo", "create", "Personal memo", "--scope", "personal", "--body", "p")
+	mustRunCLI(t, dir, cacheDir, "memo", "session", "init", "s2")
+	runGit(t, filepath.Join(cacheDir, "memo", "session", "s2"), "remote", "add", "origin", filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gitsocial", "personal"))
+	check := func(args []string, success bool) {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...)
+		if n := jsonDocuments(t, stdout); n != 1 || code < ExitSuccess || code > ExitNotRepo || success && (code != ExitSuccess || jsonError(stdout)) {
+			t.Errorf("--json %v: exit %d, %d JSON documents on stdout, want 1 and nothing else (a success: %v)\nstdout: %s\nstderr: %s", args, code, n, success, stdout, stderr)
+		}
+	}
+	tree := walkCommands(buildRootCmd())
+	covered := map[string]bool{"config credentials set": true}
+	if stdout, stderr, code := runInProcessStdin(t, dir, cacheDir, "KEY\nsecret\n", "--json", "config", "credentials", "set", "creds.example:9000"); code != ExitSuccess || jsonDocuments(t, stdout) != 1 || jsonError(stdout) {
+		t.Errorf("--json config credentials set: exit %d, want 0 and one document\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	for _, args := range jsonGateRows(t, dir, ids) {
+		covered[rowPath(tree, args)] = true
+		check(args, true)
+	}
+	// A suggestion applies to the work tree, so it runs last on the head of its pull request.
+	runGit(t, dir, "checkout", "-q", "-f", "feature-stack")
+	check([]string{"review", "suggestion", "apply", ids["suggestion"]}, true)
+	covered["review suggestion apply"] = true
+	for _, path := range commandPaths(t) {
+		cmd := tree[path]
+		if !cmd.Runnable() {
+			continue
+		}
+		if _, skip := jsonGateSkips[path]; !skip && !covered[path] {
+			t.Errorf("%s: no success row in jsonGateRows and no reason in jsonGateSkips", path)
+		}
+		check(append(strings.Fields(path), "--no-such-flag"), false)
+		if _, skip := jsonGateSkips[path]; skip {
+			continue
+		}
+		var args []string
+		for cmd.Args(cmd, args) != nil && len(args) < 4 {
+			args = append(args, "ffffffffffff")
+		}
+		check(append(strings.Fields(path), args...), false)
+	}
+}
+
+// rowPath gives the longest command path that starts the arguments of a row.
+func rowPath(tree map[string]*cobra.Command, args []string) string {
+	for n := len(args); n > 0; n-- {
+		if path := strings.Join(args[:n], " "); tree[path] != nil {
+			return path
+		}
+	}
+	return ""
 }

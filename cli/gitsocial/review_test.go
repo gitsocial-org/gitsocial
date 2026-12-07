@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -288,7 +289,7 @@ func TestPRCreate_fullFormsUnchanged(t *testing.T) {
 	}
 }
 
-// TestPRCreate_targetLines prints the For line on each create and on pr show of a pull request for another repository, and the upstream hint for a relative base when the clone has an upstream remote, not with --json.
+// TestPRCreate_targetLines prints the For line on each create and on pr show of a pull request for another repository, and the upstream hint for a relative base when the clone has an upstream remote, also with --json on stderr.
 func TestPRCreate_targetLines(t *testing.T) {
 	dir := destructiveRepo(t)
 	cacheDir := t.TempDir()
@@ -304,8 +305,8 @@ func TestPRCreate_targetLines(t *testing.T) {
 		t.Errorf("pr create of a relative base with an upstream remote:\n%s%s\nwant the For line and the hint", stdout, stderr)
 	}
 	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "--json", "review", "pr", "create", "Own work in JSON", "--base", "main", "--head", "feature-merge")
-	if strings.Contains(stderr, hint) || strings.Contains(stdout, "For:") {
-		t.Errorf("pr create --json prints a text line:\n%s%s", stdout, stderr)
+	if !strings.Contains(stderr, hint) || strings.Contains(stdout, "For:") || jsonDocuments(t, stdout) != 1 {
+		t.Errorf("pr create --json:\n%s%s\nwant one document and the hint on stderr", stdout, stderr)
 	}
 	ownID := protocol.RefHash(createdPR(t, dir, cacheDir, "Own work last", "--base", "main", "--head", "feature-merge").ID)
 	stdout, stderr, _ = runInProcess(t, dir, cacheDir, "review", "pr", "create", "For upstream", "--base", "upstream:main", "--head", "feature-merge")
@@ -321,7 +322,7 @@ func TestPRCreate_targetLines(t *testing.T) {
 	}
 }
 
-// TestPRList_notForThisRepository prints one line with the count of the open pull requests of registered forks that are for another repository, not with --json, not for a count of zero, with a count that does not depend on --limit, and with no pull request of the repository of the git remote upstream.
+// TestPRList_notForThisRepository prints one line with the count of the open pull requests of registered forks that are for another repository, also with --json, not for a count of zero, with a count that does not depend on --limit, and with no pull request of the repository of the git remote upstream.
 func TestPRList_notForThisRepository(t *testing.T) {
 	dir := destructiveRepo(t)
 	fork := destructiveRepo(t)
@@ -352,8 +353,8 @@ func TestPRList_notForThisRepository(t *testing.T) {
 		}
 	}
 	stdout, stderr, _ := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "list")
-	if strings.Contains(stderr, line) || strings.Contains(stdout, line) {
-		t.Errorf("pr list --json prints the line:\n%s%s", stdout, stderr)
+	if !strings.Contains(stderr, count) || strings.Contains(stdout, line) || jsonDocuments(t, stdout) != 1 {
+		t.Errorf("pr list --json:\n%s%s\nwant one document and the line on stderr", stdout, stderr)
 	}
 	runGit(t, dir, "remote", "add", "upstream", "https://github.com/test/cli-fork.git")
 	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "list"); strings.Contains(stderr, line) {
@@ -391,7 +392,7 @@ func TestPRList_baseInAnotherRepository(t *testing.T) {
 	}
 }
 
-// TestPRUpdate_headTipMovedBack prints one line on stderr when pr update moves head-tip to an ancestor of the stored one, not with --json and not for a move forward.
+// TestPRUpdate_headTipMovedBack prints one line on stderr when pr update moves head-tip to an ancestor of the stored one, also with --json, and none for a move forward.
 func TestPRUpdate_headTipMovedBack(t *testing.T) {
 	dir := destructiveRepo(t)
 	cacheDir := t.TempDir()
@@ -409,8 +410,8 @@ func TestPRUpdate_headTipMovedBack(t *testing.T) {
 	if _, stderr, code := runInProcess(t, dir, cacheDir, "review", "pr", "update", textID); code != ExitSuccess || !strings.Contains(stderr, want) {
 		t.Errorf("pr update to an ancestor: exit %d\n%s\nwant %q", code, stderr, want)
 	}
-	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "update", jsonID); code != ExitSuccess || strings.Contains(stdout+stderr, line) {
-		t.Errorf("pr update --json to an ancestor: exit %d\n%s%s\nwant no line", code, stdout, stderr)
+	if stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "update", jsonID); code != ExitSuccess || jsonDocuments(t, stdout) != 1 || !strings.Contains(stderr, want) {
+		t.Errorf("pr update --json to an ancestor: exit %d\n%s%s\nwant one document and %q", code, stdout, stderr, want)
 	}
 	runGit(t, dir, "update-ref", "refs/remotes/origin/feature-merge", local)
 	if _, stderr, _ := runInProcess(t, dir, cacheDir, "review", "pr", "update", textID); strings.Contains(stderr, line) {
@@ -504,5 +505,21 @@ func TestMergePR_refusesAnUnreadableReviewConfig(t *testing.T) {
 	}
 	if after := refs(); after != before {
 		t.Errorf("pr merge moved refs:\nbefore %s\nafter  %s", before, after)
+	}
+}
+
+// TestPRMerge_oneJSONDocument: when the push of the merged base fails, merge with --json prints the merged pull request as one JSON document, the push error is one gitsocial: line on stderr in both modes, and the exit code is 0.
+func TestPRMerge_oneJSONDocument(t *testing.T) {
+	dir, cacheDir, ids := flagFixture(t)
+	runGit(t, dir, "remote", "set-url", "--push", "origin", filepath.Join(t.TempDir(), "none.git"))
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "review", "pr", "merge", ids["pr"])
+	var merged review.PullRequest
+	if code != ExitSuccess || jsonDocuments(t, stdout) != 1 || json.Unmarshal([]byte(stdout), &merged) != nil || merged.State != review.PRStateMerged || !strings.HasPrefix(stderr, "gitsocial: push the merged base branch: ") {
+		t.Errorf("--json review pr merge with a failed push: exit %d, want 0, one document of the merged pull request and the push error on stderr\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	other := protocol.RefHash(createdID(t, dir, cacheDir, "review", "pr", "create", "Second PR", "--base", "main", "--head", "feature-close", "--allow-unpublished-head"))
+	stdout, stderr, code = runInProcess(t, dir, cacheDir, "review", "pr", "merge", other, "--strategy", "merge")
+	if code != ExitSuccess || stdout != "✓ Pull request merged\n" || !strings.HasPrefix(stderr, "gitsocial: push the merged base branch: ") {
+		t.Errorf("review pr merge with a failed push: exit %d, want 0, the merge line and the push error on stderr\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 }

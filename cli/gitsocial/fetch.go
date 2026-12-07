@@ -201,11 +201,8 @@ func failedRepositoryFetch(cmd *cobra.Command, stats fetch.Stats) error {
 	return exit(ExitError)
 }
 
-// warnNoAnswer prints one stderr line, none with --json, for each repository whose remote did not answer, so a --repo list shows the last fetch.
+// warnNoAnswer prints one stderr line for each repository whose remote did not answer, so a --repo list shows the last fetch.
 func warnNoAnswer(cmd *cobra.Command, stats fetch.Stats) {
-	if cfg := GetConfig(cmd); cfg != nil && cfg.JSONOutput {
-		return
-	}
 	for _, e := range stats.Errors {
 		fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: %s did not answer: the list is from the last fetch\n", e.Repository)
 	}

@@ -38,7 +38,7 @@ repository, read as show reads it.`,
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}
-			printSharedRef(cmd, cfg, key, others)
+			printSharedRef(cmd, key, others)
 			versions, err := gitmsg.GetHistory(protocol.CreateRef(protocol.RefTypeCommit, key.Hash, key.RepoURL, ""), ws.RepoURL)
 			if err != nil {
 				PrintError(cmd, "read history: "+err.Error())

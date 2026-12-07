@@ -203,7 +203,7 @@ func twoForkWorkspace(t *testing.T) (dir, cacheDir string, hashes map[string]str
 // userRefSecondFork is the second registered fork of twoForkWorkspace.
 const userRefSecondFork = "https://github.com/bbb/fork"
 
-// TestCLI_userRefHint checks that a read of a hash that two forks hold and the workspace does not prints one gitsocial: hint on stderr with the other reference, and none with --json.
+// TestCLI_userRefHint checks that a read of a hash that two forks hold and the workspace does not prints one gitsocial: hint on stderr with the other reference, also with --json.
 func TestCLI_userRefHint(t *testing.T) {
 	dir, cacheDir, hashes := twoForkWorkspace(t)
 	hash := hashes["issue"]
@@ -212,8 +212,8 @@ func TestCLI_userRefHint(t *testing.T) {
 		if stdout, stderr, code := runInProcess(t, dir, cacheDir, args...); code != ExitSuccess || stderr != want {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q, want the hint %q", args, code, stdout, stderr, want)
 		}
-		if _, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...); code != ExitSuccess || stderr != "" {
-			t.Errorf("%v --json: exit %d, stderr %q, want no hint", args, code, stderr)
+		if _, stderr, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...); code != ExitSuccess || stderr != want {
+			t.Errorf("%v --json: exit %d, stderr %q, want the hint %q", args, code, stderr, want)
 		}
 	}
 }
@@ -344,8 +344,8 @@ func TestHistory_userRef(t *testing.T) {
 	}
 	stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", "history", hashes["issue"])
 	var versions []gitmsg.MessageVersion
-	if err := json.Unmarshal([]byte(stdout), &versions); err != nil || code != ExitSuccess || stderr != "" || len(versions) != 1 || versions[0].RepoURL != userRefFork {
-		t.Errorf("history --json of a fork item: exit %d, stdout %q, stderr %q, want the one version of the first fork and no hint", code, stdout, stderr)
+	if err := json.Unmarshal([]byte(stdout), &versions); err != nil || code != ExitSuccess || stderr != hint || len(versions) != 1 || versions[0].RepoURL != userRefFork {
+		t.Errorf("history --json of a fork item: exit %d, stdout %q, stderr %q, want the one version of the first fork and the hint", code, stdout, stderr)
 	}
 }
 

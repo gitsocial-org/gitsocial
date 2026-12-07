@@ -272,7 +272,7 @@ release of any repository in the cache, with or without a leading v.`,
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			hintSharedRef(cmd, cfg, ws, args[0])
+			hintSharedRef(cmd, ws, args[0])
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, result.Data)
@@ -533,15 +533,24 @@ is no plain filename is refused, and no file is written for it.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
+			files := []map[string]string{}
 			count := release.ExportArtifacts(ws, args[0], args[1:], git.DownloadsDir(), func(filename string, res release.Result[string]) {
-				if !res.Success {
+				switch {
+				case cfg.JSONOutput && !res.Success:
+					files = append(files, map[string]string{"filename": filename, "error": protocol.TextWithoutUserInformation(res.Error.Text())})
+				case cfg.JSONOutput:
+					files = append(files, map[string]string{"filename": filename, "path": res.Data})
+				case !res.Success:
 					PrintError(cmd, fmt.Sprintf("%s: %s", filename, res.Error.Text()))
-					return
+				default:
+					fmt.Fprintf(cmd.OutOrStdout(), "Saved %s → %s\n", filename, res.Data)
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "Saved %s → %s\n", filename, res.Data)
 			})
 			if !count.Success {
 				return failResult(cmd, count.Error)
+			}
+			if cfg.JSONOutput {
+				return PrintJSON(cmd, files)
 			}
 			if count.Data == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No artifacts found")

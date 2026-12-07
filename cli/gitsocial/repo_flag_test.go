@@ -77,8 +77,8 @@ func TestCLI_repoListOffline(t *testing.T) {
 			t.Errorf("%v offline: exit %d\nstdout: %s\nstderr: %q, want exit 0, %q and the line %q", l.args, code, out, errOut, l.title, want)
 		}
 		out, errOut, code = runInProcess(t, dir, cacheDir, append([]string{"--json"}, append(l.args, "--repo", address)...)...)
-		if code != 0 || !strings.Contains(out, l.title) || strings.Contains(out+errOut, "did not answer") {
-			t.Errorf("%v --json offline: exit %d\nstdout: %s\nstderr: %q, want exit 0, the list only and no stderr line", l.args, code, out, errOut)
+		if code != 0 || !strings.Contains(out, l.title) || strings.Contains(out, "did not answer") || strings.Count(errOut, want) != 1 {
+			t.Errorf("%v --json offline: exit %d\nstdout: %s\nstderr: %q, want exit 0, the list and the line %q", l.args, code, out, errOut, want)
 		}
 	}
 }

@@ -12,7 +12,7 @@ gitsocial [--json] <command> [subcommand] [args] [flags]
 
 `--help` on a command shows all its flags. Global flags:
 
-- `--json` - JSON output
+- `--json` - JSON output: stdout holds one JSON document, the result of the command or `{"error": "<text>"}`, and a warning or a hint goes to stderr
 - `--workdir, -C <path>` - run in another directory
 - `--cache-dir <path>` - cache directory (default `$GITSOCIAL_CACHE_DIR`, else `~/.cache/gitsocial`); each git process of the command gets it in `GITSOCIAL_CACHE_DIR`, so the remote helper uses the same cache; the memo sessions are in its `memo/session` when `MEMO_SESSION_DIR` is not set
 - `--help`, `--version`
@@ -65,7 +65,7 @@ gitsocial fetch --list reading       # one list
 
 The first fetch in a workspace asks whether to track the default branch only or every upstream branch. `--all-branches`, `--json` or a non-interactive stdin answer without asking. The answer is saved per workspace.
 
-A followed repository whose remote cannot be reached gives the line `  ✗ <identity> (<error>)` on stdout and `Failed: <n> repositories` after the count, and the exit code stays 0. Its items stay in the cache, its last fetch time does not change, and with `--json` the key `Errors` holds its identity and the error. `social fetch` gives the same lines. `fetch <url>` of such a repository prints `error: fetch repository: <error>` on stderr with exit code 1. A `--repo` list of `pm`, `review` or `release` whose remote does not answer prints `gitsocial: <identity> did not answer: the list is from the last fetch` on stderr, none with `--json`, and lists the items of the last fetch with exit code 0.
+A followed repository whose remote cannot be reached gives the line `  ✗ <identity> (<error>)` on stdout and `Failed: <n> repositories` after the count, and the exit code stays 0. Its items stay in the cache, its last fetch time does not change, and with `--json` the key `Errors` holds its identity and the error. `social fetch` gives the same lines. `fetch <url>` of such a repository prints `error: fetch repository: <error>` on stderr with exit code 1. A `--repo` list of `pm`, `review` or `release` whose remote does not answer prints `gitsocial: <identity> did not answer: the list is from the last fetch` on stderr, also with `--json`, and lists the items of the last fetch with exit code 0.
 
 A followed repository or a registered fork that is a workspace of the same cache, a clone that ran a sync with this cache, is not fetched: its items come from that clone as of its last sync, with its unpushed commits. It gives the line `  = <identity> (read from the clone at <directory> as of its last sync)` on stdout, the exit code stays 0, and with `--json` the key `Clones` holds the identity and the common git directory of the clone, and `Forks.Clones` the same for a fork. `fetch <url>` of such a repository prints `= <url> (read from the clone at <directory> as of its last sync)` in place of the `✓` line, and `fetch <url>` of the own origin in the workspace fetches nothing and prints the `=` line with the git directory of the workspace. To get its newer commits, run `gitsocial fetch` in that clone. `social fetch` gives the same lines.
 
@@ -82,6 +82,8 @@ gitsocial push [remote...]
 gitsocial push --dry-run       # print the plan, send nothing
 gitsocial push --site-only     # rebuild the site from the refs in the bucket, send none
 ```
+
+With `--json`, a push to one remote prints its result as an object, and a push to more remotes prints an array. A remote that refuses the push has no result, so a failed push to one remote prints `[]`; its error is one `gitsocial: push failed for <remote>: <error>` line on stderr, with exit code 1.
 
 ### gitsocial serve
 
@@ -118,10 +120,11 @@ gitsocial mirror --dry-run <forge-url> <s3-url>            # the provider checkl
 - The forge URL stays `origin`, and the bucket is a second remote. All upstream branches are mirrored, unless you give `--default-branch-only`.
 - `--url` sets `site.url` and turns the HTML pages on. `-n` sets the maximum number of items for each type on import. `-y` skips all prompts, and missing credentials then cause an error that names the `gitsocial config credentials set` command.
 - Do these steps in the dashboard of the provider: create the bucket, allow public reads and attach a domain.
+- With `--json`, `--dry-run` prints the plan as one document, without the checklist of the provider. A run prints one summary; when the push or the import fails, the summary has the error in `error`, with exit code 1.
 
 ### gitsocial clone
 
-`git clone` with `s3://` support: it normalizes provider URLs and writes the helper alias to the local config of the clone, so plain git works in the clone.
+`git clone` with `s3://` support: it normalizes provider URLs and writes the helper alias to the local config of the clone, so plain git works in the clone. With `--json`, it prints the directory of the clone in `directory`.
 
 ```
 gitsocial clone <url> [directory]
@@ -135,7 +138,7 @@ gitsocial remote default [name...]                        # set the default push
 gitsocial remote put <key> <file> [--remote <name>]       # upload one file to the bucket root, e.g. an installer
 ```
 
-`add` normalizes an s3 URL; the accepted forms are in [S3.md](S3.md#push). Any other URL is added as an ordinary git remote.
+`add` normalizes an s3 URL; the accepted forms are in [S3.md](S3.md#push). Any other URL is added as an ordinary git remote. With `--json`, `add` prints one document, with the default push remotes in `default` for `--default` and `site` for `--site`.
 
 ### gitsocial config
 
@@ -381,6 +384,8 @@ A command that needs a repository or the items is exit code 5 in another directo
 
 An unknown flag, a wrong count of arguments and an unknown command print `Error: <text>` and the usage of the command, with exit code 2. Each other error is one line, `error: <text>` on stderr, or `{"error": "<text>"}` on stdout with `--json`, and no usage. With `--json`, an error of cobra is `{"error": "<text>"}` on stdout, and the usage is on stderr. `--json` with `--help`, `--version`, a command group with no subcommand, or an unknown subcommand of a group prints the help text. A command that takes no argument refuses a word after it with exit code 2.
 
+With `--json`, stdout holds one JSON document. It is `{"error": "<text>"}` only when the command did nothing that stays; else it is the result of the command. An exit code that is not 0 gives its reason: in the `{"error"}` document, in an error key of the result, such as `Errors` of `fetch`, or in a `gitsocial:` line on stderr. When a step fails after other steps are done, each done step is one `gitsocial:` line on stderr before the `{"error"}` document, as in `remote add --default --site`. A warning or a hint that the text output prints is a `gitsocial:` line on stderr also with `--json`; a warning that the text output prints on stderr is the same line in both outputs.
+
 A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
 
 A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuses another value with exit code 2 and `invalid --<flag> "<value>": use <set>`, before the command reads or writes an item. Each state filter takes `all`, and a flag that takes `canceled` also takes `cancelled` and writes or finds `canceled`. An empty value, such as `--state ""`, is the flag not given; only the `--state` of an edit refuses it, because an edit cannot clear a state. A date flag takes `YYYY-MM-DD` and refuses another value with exit code 2 and `invalid --<flag> "<value>": use YYYY-MM-DD`.
@@ -400,8 +405,15 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | Each runnable command names the count of its arguments, so a word after a command that takes none is exit code 2 | `TestCommandTree_eachRunnableCommandHasArgs`, `TestCLI_errorOfCobra` |
 | Each return of a `RunE` or a `PreRunE` is nil or an exit error, through the functions that it calls | `TestLibrary_runEReturnsAnExitError` |
 | An error of the root hook, such as a cache directory that does not open, is exit code 1 with one error line, or the JSON error with `--json` | `TestCLI_rootHookError` |
+| With `--json`, each command prints one JSON document on stdout and nothing else. Each runnable command has a success row, with exit code 0 and no `{"error"}`, or a reason in the list of commands with no success row: `tui`, `serve`, `mirror`, the `import` commands, `id resolve`, `remote put`, `release artifacts push`, `release artifacts latest`, `pm issue adopt`, `review pr adopt` and the hidden commands. Each runnable command also runs with an unknown flag and with filler arguments | `TestCommandTree_oneJSONDocument`, `TestPRMerge_oneJSONDocument` |
+| With `--json`, a failed step gives its reason: a push to a remote that refuses it on stderr, a done step of `remote add` before the error, and the plan of `mirror --dry-run` as one document | `TestPush_failedRemoteReason`, `TestRemoteAdd_doneStepsBeforeTheError`, `TestMirror_dryRunJSON` |
+| With `--json`, a warning of the text output is a `gitsocial:` line on stderr: the unpushed head of `pr create` and `--full` of `fork create` | `TestCLI_warningsWithJSON` |
 
 Known limit: an unknown word after a command group, such as `gitsocial pm bogus`, prints the help of the group with exit code 0.
+
+Known limit: the `error` key of the `mirror --json` summary after a failed push or import is not proved by a run, because a test has no forge and no bucket.
+
+Known limit: `serve --json` prints the line `serving <url>` on stdout as text.
 
 Known limit: an inline filter has no check of its value, so `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
 

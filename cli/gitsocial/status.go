@@ -52,14 +52,13 @@ func newStatusCmd() *cobra.Command {
 			ws := cfg.Workspace
 			status := getStatusData(cfg, ws)
 
+			if status.Thin != nil && status.Thin.storedWithUserInformation {
+				defer fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the bucket of %s publishes its upstream URL with credentials: push a new commit to %s\n", status.Thin.Remote, status.Thin.Remote)
+			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, status)
-			} else {
-				printStatus(cmd.OutOrStdout(), ws, status)
-				if status.Thin != nil && status.Thin.storedWithUserInformation {
-					fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: the bucket of %s publishes its upstream URL with credentials: push a new commit to %s\n", status.Thin.Remote, status.Thin.Remote)
-				}
 			}
+			printStatus(cmd.OutOrStdout(), ws, status)
 			return nil
 		},
 	}

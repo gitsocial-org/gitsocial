@@ -92,6 +92,7 @@ func repoIDExcludedOwners() map[string]string {
 		"cli/gitsocial.forkWebURL":                                    "a web link of the fork page of a forge",
 		"cli/gitsocial.importFlags":                                   "the API URL of a forge",
 		"cli/gitsocial.mirrorFlags":                                   "the typed URLs of a mirror",
+		"cli/gitsocial.mirrorPlan":                                    "the typed forge URL of a mirror for the JSON plan",
 		"cli/gitsocial.mirrorTarget":                                  "the typed URL of a mirror target",
 		"cli/gitsocial.newImportAvatarsCmd":                           "the web links of the items on the forge",
 		"cli/gitsocial.printManualForkInstructions":                   "the typed URL of an upstream for an output",

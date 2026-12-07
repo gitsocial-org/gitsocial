@@ -45,7 +45,7 @@ Examples:
 				return exit(ExitError)
 			}
 			if err == nil {
-				printSharedRef(cmd, cfg, key, others)
+				printSharedRef(cmd, key, others)
 				if hits, err := cache.DetectExtension(key); err == nil && len(hits) > 0 {
 					if shown, err := showByExtension(cmd, cfg, ws, hits[0]); shown || err != nil {
 						return err
@@ -127,9 +127,9 @@ func showSocial(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, key protoc
 	return true, nil
 }
 
-// printSharedRef prints a hint on stderr, not with --json, when other repositories of the group of a reference hold its item.
-func printSharedRef(cmd *cobra.Command, cfg *Config, key protocol.CommitKey, others []protocol.CommitKey) {
-	if cfg.JSONOutput || len(others) == 0 {
+// printSharedRef prints a hint on stderr when other repositories of the group of a reference hold its item.
+func printSharedRef(cmd *cobra.Command, key protocol.CommitKey, others []protocol.CommitKey) {
+	if len(others) == 0 {
 		return
 	}
 	refs := make([]string, len(others))
@@ -141,12 +141,9 @@ func printSharedRef(cmd *cobra.Command, cfg *Config, key protocol.CommitKey, oth
 }
 
 // hintSharedRef prints the hint of printSharedRef for a read command whose reader is in an extension, from a read of the reference over each extension.
-func hintSharedRef(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, ref string) {
-	if cfg.JSONOutput {
-		return
-	}
+func hintSharedRef(cmd *cobra.Command, ws gitmsg.Workspace, ref string) {
 	if key, others, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), ref, false, cache.AnyItemCandidates); err == nil {
-		printSharedRef(cmd, cfg, key, others)
+		printSharedRef(cmd, key, others)
 	}
 }
 

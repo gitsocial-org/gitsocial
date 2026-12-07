@@ -451,7 +451,7 @@ func TestThinBucket_statusReportsTheRelationship(t *testing.T) {
 	}
 }
 
-// TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL: status prints one line on stderr, none with --json, while the bucket publishes its upstream URL with a token, and a gitsocial push of a new code commit removes the token.
+// TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL: status prints one line on stderr, also with --json, while the bucket publishes its upstream URL with a token, and a gitsocial push of a new code commit removes the token.
 func TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL(t *testing.T) {
 	tf := newThinFork(t)
 	thinPushMain(t, tf)
@@ -463,8 +463,8 @@ func TestThinBucket_statusWarnsOfCredentialsInTheUpstreamURL(t *testing.T) {
 	if code != 0 || !strings.Contains(stderr, warning) || strings.Contains(stdout+stderr, "tok") {
 		t.Errorf("status: exit %d\nstdout: %s\nstderr: %s\nwant the line %q and no token", code, stdout, stderr, warning)
 	}
-	if stdout, stderr, _ := runCLI(t, tf.forkDir, t.TempDir(), "--json", "status"); strings.Contains(stderr, warning) || strings.Contains(stdout, "tok") {
-		t.Errorf("status --json\nstdout: %s\nstderr: %s\nwant no line and no token", stdout, stderr)
+	if stdout, stderr, _ := runCLI(t, tf.forkDir, t.TempDir(), "--json", "status"); !strings.Contains(stderr, warning) || strings.Contains(stdout+stderr, "tok") {
+		t.Errorf("status --json\nstdout: %s\nstderr: %s\nwant the line and no token", stdout, stderr)
 	}
 	commitIn(t, tf.forkDir, tf.env, "next.txt", "next work")
 	if stdout, stderr, code := runCLI(t, tf.forkDir, t.TempDir(), "push", "--no-site", "fork"); code != 0 {

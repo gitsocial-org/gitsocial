@@ -145,6 +145,17 @@ func PrintJSON(cmd *cobra.Command, v interface{}) error {
 	return nil
 }
 
+// noteLines prints a note that is no result: on stdout in the text form, and with --json on stderr with the gitsocial: prefix on its first line, so that stdout holds one JSON document.
+func noteLines(cmd *cobra.Command, lines ...string) {
+	out := cmd.OutOrStdout()
+	if cfg := GetConfig(cmd); cfg != nil && cfg.JSONOutput && len(lines) > 0 {
+		out, lines = cmd.ErrOrStderr(), append([]string{"gitsocial: " + lines[0]}, lines[1:]...)
+	}
+	for _, line := range lines {
+		fmt.Fprintln(out, line)
+	}
+}
+
 // PrintError outputs an error message in text or JSON format, each URL in it with no user information.
 func PrintError(cmd *cobra.Command, msg string) {
 	msg = protocol.TextWithoutUserInformation(msg)
@@ -156,9 +167,9 @@ func PrintError(cmd *cobra.Command, msg string) {
 	}
 }
 
-// PrintCredentialsNotStored prints one line on stderr, not with --json, when a writer removed the user information of an address.
+// PrintCredentialsNotStored prints one line on stderr when a writer removed the user information of an address.
 func PrintCredentialsNotStored(cmd *cobra.Command, removed bool) {
-	if cfg := GetConfig(cmd); removed && (cfg == nil || !cfg.JSONOutput) {
+	if removed {
 		fmt.Fprintln(cmd.ErrOrStderr(), protocol.CredentialsNotStored)
 	}
 }

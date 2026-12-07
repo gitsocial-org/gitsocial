@@ -97,7 +97,7 @@ func TestFetch_emptyArgument(t *testing.T) {
 	}
 }
 
-// TestCLI_credentialsNotStoredLine: each writer of a stored address prints one line on stderr when it removed user information, none with --json, and no output holds the token.
+// TestCLI_credentialsNotStoredLine: each writer of a stored address prints one line on stderr when it removed user information, with --json too, and no output holds the token.
 func TestCLI_credentialsNotStoredLine(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()
@@ -110,13 +110,12 @@ func TestCLI_credentialsNotStoredLine(t *testing.T) {
 			{"social", "list", "add", "follow", url, "--branch", "main"},
 			{"memo", "inherit", "add", url},
 		} {
-			want := 1
 			if json != "" {
-				args, want = append(args, json), 0
+				args = append(args, json)
 			}
 			stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
-			if code != 0 || strings.Count(stderr, "credentials in the URL are not stored: use a git credential helper") != want || strings.Contains(stdout+stderr, "tok") {
-				t.Errorf("%v: exit %d, stdout %q, stderr %q, want %d line", args, code, stdout, stderr, want)
+			if code != 0 || strings.Count(stderr, "credentials in the URL are not stored: use a git credential helper") != 1 || strings.Contains(stdout+stderr, "tok") {
+				t.Errorf("%v: exit %d, stdout %q, stderr %q, want 1 line", args, code, stdout, stderr)
 			}
 		}
 	}

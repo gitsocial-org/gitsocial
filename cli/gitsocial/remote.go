@@ -187,20 +187,42 @@ Examples:
 					return exit(ExitError)
 				}
 			}
-			PrintSuccess(cmd, fmt.Sprintf("Added remote %q → %s", name, protocol.WithoutUserInformation(remoteURL)))
+			// With --json the steps give one document at the end, and a failed step prints each done step on stderr before its error.
+			var done []string
+			step := func(message string) {
+				done = append(done, protocol.TextWithoutUserInformation(message))
+				if !cfg.JSONOutput {
+					PrintSuccess(cmd, message)
+				}
+			}
+			printFailure := func(err error) {
+				if cfg.JSONOutput {
+					for _, line := range done {
+						fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: "+line)
+					}
+				}
+				PrintError(cmd, err.Error())
+			}
+			step(fmt.Sprintf("Added remote %q → %s", name, protocol.WithoutUserInformation(remoteURL)))
+			added := map[string]any{"status": "success", "message": done[0]}
 			if makeDefault {
 				if err := git.AppendConfiguredPushRemote(cfg.WorkDir, name); err != nil {
-					PrintError(cmd, err.Error())
+					printFailure(err)
 					return exit(ExitError)
 				}
-				PrintSuccess(cmd, fmt.Sprintf("Default push remote(s): %s", strings.Join(git.ConfiguredPushRemotes(cfg.WorkDir), " ")))
+				added["default"] = git.ConfiguredPushRemotes(cfg.WorkDir)
+				step(fmt.Sprintf("Default push remote(s): %s", strings.Join(git.ConfiguredPushRemotes(cfg.WorkDir), " ")))
 			}
 			if enableSite {
 				if _, err := site.SetWorkspaceSiteValue(cfg.Workspace, "publish", "true"); err != nil {
-					PrintError(cmd, err.Error())
+					printFailure(err)
 					return exit(ExitError)
 				}
-				PrintSuccess(cmd, "Site rebuild enabled (site.publish = true)")
+				added["site"] = true
+				step("Site rebuild enabled (site.publish = true)")
+			}
+			if cfg.JSONOutput {
+				return PrintJSON(cmd, added)
 			}
 			return nil
 		},

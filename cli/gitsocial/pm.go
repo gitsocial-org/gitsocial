@@ -346,7 +346,7 @@ func newPMIssueShowCmd() *cobra.Command {
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			hintSharedRef(cmd, cfg, ws, args[0])
+			hintSharedRef(cmd, ws, args[0])
 
 			issue := result.Data
 
@@ -849,7 +849,7 @@ func newPMMilestoneShowCmd() *cobra.Command {
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			hintSharedRef(cmd, cfg, ws, milestoneRef)
+			hintSharedRef(cmd, ws, milestoneRef)
 
 			milestone := result.Data
 
@@ -1228,7 +1228,7 @@ func newPMSprintShowCmd() *cobra.Command {
 			if !result.Success {
 				return failResult(cmd, result.Error)
 			}
-			hintSharedRef(cmd, cfg, ws, sprintRef)
+			hintSharedRef(cmd, ws, sprintRef)
 
 			sprint := result.Data
 
