@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
 
+	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
@@ -82,6 +84,43 @@ func EnsureGitRepo(cmd *cobra.Command) bool {
 		return false
 	}
 	return true
+}
+
+// The annotation of a runnable command that names what it needs before it runs.
+const (
+	needsKey        = "needs"
+	needsNothing    = "nothing"
+	needsRepository = "repository"
+	needsItems      = "items"
+)
+
+// needs returns the annotations of a command that needs nothing, a repository, or the items of the workspace in the cache.
+func needs(value string) map[string]string {
+	return map[string]string{needsKey: value}
+}
+
+// requireNeed runs the check of the need that a command declares; the root hook calls it before each command.
+func requireNeed(cmd *cobra.Command) error {
+	switch cmd.Annotations[needsKey] {
+	case needsRepository:
+		if !EnsureGitRepo(cmd) {
+			return exit(ExitNotRepo)
+		}
+	case needsItems:
+		return requireItems(cmd)
+	}
+	return nil
+}
+
+// requireItems refuses a directory that is no repository, then syncs the workspace into the cache; a failed sync is a debug line, and the command reads the cache as it is.
+func requireItems(cmd *cobra.Command) error {
+	if !EnsureGitRepo(cmd) {
+		return exit(ExitNotRepo)
+	}
+	if _, err := client.SyncWorkspaceLocal(GetConfig(cmd).Workspace); err != nil {
+		slog.Debug("sync workspace", "error", err)
+	}
+	return nil
 }
 
 // PrintJSON writes the value as indented JSON to the command's stdout.

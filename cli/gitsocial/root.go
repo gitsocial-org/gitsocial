@@ -68,7 +68,7 @@ func newRootCmd() *cobra.Command {
 				return err
 			}
 			moveOldWorkspaceIdentity(cmd, cfg)
-			return nil
+			return requireNeed(cmd)
 		},
 	}
 

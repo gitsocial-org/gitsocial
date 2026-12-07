@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -48,7 +47,8 @@ func runRootThenWarn(cmd *cobra.Command, args []string, feature string) error {
 			return err
 		}
 	}
-	if cfg := GetConfig(cmd); cfg != nil {
+	// Outside a repository only a list with --repo runs, so only it gets the warning.
+	if cfg := GetConfig(cmd); cfg != nil && (cfg.Workspace.Repository || cmd.Flags().Changed("repo")) {
 		warnIfFeatureHidden(cmd.ErrOrStderr(), cfg.Workspace, feature)
 	}
 	return nil
@@ -76,18 +76,12 @@ func init() {
 // newPMStatusCmd creates the command to show PM extension status.
 func newPMStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show PM extension status",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show PM extension status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			pmConfig := pm.GetPMConfig(ws)
 
 			branch := pm.PMBranch
@@ -123,13 +117,10 @@ func newPMInitCmd() *cobra.Command {
 	var framework string
 
 	cmd := &cobra.Command{
-		Use:   "init",
-		Short: "Initialize GitPM in this repository",
+		Use:         "init",
+		Annotations: needs(needsRepository),
+		Short:       "Initialize GitPM in this repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			branch := pm.PMBranch
@@ -211,8 +202,9 @@ func newPMIssueListCmd() *cobra.Command {
 	var branch string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List issues",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List issues",
 		Long: `List issues with optional filtering and sorting.
 
 Filter syntax:
@@ -235,13 +227,8 @@ Sort by created, due or priority, each with :asc or :desc.`,
 				if !fetchResult.Success {
 					return failResult(cmd, fetchResult.Error)
 				}
-			} else {
-				if !EnsureGitRepo(cmd) {
-					return exit(ExitNotRepo)
-				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
+			} else if err := requireItems(cmd); err != nil {
+				return err
 			}
 
 			q := pm.PMQuery{
@@ -324,14 +311,11 @@ func listIssues(ws gitmsg.Workspace, q pm.PMQuery) ([]pm.Issue, error) {
 // newPMIssueShowCmd builds the command that shows one issue.
 func newPMIssueShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <issue-id>",
-		Short: "Show issue details",
-		Args:  cobra.ExactArgs(1),
+		Use:         "show <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "Show issue details",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			result := pm.GetIssue(ws, args[0])
@@ -365,14 +349,11 @@ func newPMIssueCreateCmd() *cobra.Command {
 	var relatedStr string
 
 	cmd := &cobra.Command{
-		Use:   "create <subject>",
-		Short: "Create a new issue",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <subject>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new issue",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			subject := args[0]
@@ -470,20 +451,13 @@ func newPMIssueEditCmd() *cobra.Command {
 	var subject, body, state, assigneesStr, dueDateStr, labelsStr, milestoneRef, sprintRef, parentRef, blocksStr, blockedByStr, relatedStr string
 
 	cmd := &cobra.Command{
-		Use:   "edit <issue-id>",
-		Short: "Edit an issue's metadata",
-		Args:  cobra.ExactArgs(1),
+		Use:         "edit <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "Edit an issue's metadata",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			opts := pm.UpdateIssueOptions{}
 			if cmd.Flags().Changed("subject") {
 				opts.Subject = &subject
@@ -586,14 +560,11 @@ func newPMIssueEditCmd() *cobra.Command {
 // newPMIssueCloseCmd builds the command that closes an issue.
 func newPMIssueCloseCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "close <issue-id>",
-		Short: "Close an issue",
-		Args:  cobra.ExactArgs(1),
+		Use:         "close <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "Close an issue",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
@@ -616,13 +587,11 @@ func newPMIssueCloseCmd() *cobra.Command {
 // newPMIssueAdoptCmd builds the command that adopts a registered fork's issue into this repository.
 func newPMIssueAdoptCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "adopt <issue-id>",
-		Short: "Adopt a registered fork's issue",
-		Args:  cobra.ExactArgs(1),
+		Use:         "adopt <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "Adopt a registered fork's issue",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			result := pm.AdoptIssue(cfg.Workspace, args[0])
 			if !result.Success {
@@ -640,14 +609,11 @@ func newPMIssueAdoptCmd() *cobra.Command {
 // newPMIssueReopenCmd builds the command that reopens an issue.
 func newPMIssueReopenCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "reopen <issue-id>",
-		Short: "Reopen an issue",
-		Args:  cobra.ExactArgs(1),
+		Use:         "reopen <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "Reopen an issue",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
@@ -670,14 +636,11 @@ func newPMIssueReopenCmd() *cobra.Command {
 // newPMIssueCommentCmd builds the command that comments on an issue.
 func newPMIssueCommentCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "comment <issue-id> <message>",
-		Short: "Add a comment to an issue",
-		Args:  cobra.MinimumNArgs(1),
+		Use:         "comment <issue-id> <message>",
+		Annotations: needs(needsItems),
+		Short:       "Add a comment to an issue",
+		Args:        cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
@@ -716,14 +679,11 @@ func newPMIssueCommentCmd() *cobra.Command {
 // newPMIssueCommentsCmd builds the command that lists an issue's comments.
 func newPMIssueCommentsCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "comments <issue-id>",
-		Short: "List comments on an issue",
-		Args:  cobra.ExactArgs(1),
+		Use:         "comments <issue-id>",
+		Annotations: needs(needsItems),
+		Short:       "List comments on an issue",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			issueRef := args[0]
 
@@ -783,8 +743,9 @@ func newPMMilestoneListCmd() *cobra.Command {
 	var branch string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List milestones",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List milestones",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -795,11 +756,8 @@ func newPMMilestoneListCmd() *cobra.Command {
 					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
-				if !EnsureGitRepo(cmd) {
-					return exit(ExitNotRepo)
-				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
+				if err := requireItems(cmd); err != nil {
+					return err
 				}
 				listRepo = ws.RepoURL
 			}
@@ -844,14 +802,11 @@ func newPMMilestoneListCmd() *cobra.Command {
 // newPMMilestoneShowCmd builds the command that shows one milestone.
 func newPMMilestoneShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <milestone-id>",
-		Short: "Show milestone details",
-		Args:  cobra.ExactArgs(1),
+		Use:         "show <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Show milestone details",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
@@ -890,14 +845,11 @@ func newPMMilestoneCreateCmd() *cobra.Command {
 	var allowDuplicate bool
 
 	cmd := &cobra.Command{
-		Use:   "create <title>",
-		Short: "Create a new milestone",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <title>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new milestone",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			title := args[0]
 			body := ""
@@ -955,20 +907,13 @@ func newPMMilestoneEditCmd() *cobra.Command {
 	var title, body, state, dueDateStr, labelsStr string
 
 	cmd := &cobra.Command{
-		Use:   "edit <milestone-id>",
-		Short: "Edit a milestone's metadata",
-		Args:  cobra.ExactArgs(1),
+		Use:         "edit <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Edit a milestone's metadata",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			opts := pm.UpdateMilestoneOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Title = &title
@@ -1025,14 +970,11 @@ func newPMMilestoneEditCmd() *cobra.Command {
 // newPMMilestoneCloseCmd builds the command that closes a milestone.
 func newPMMilestoneCloseCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "close <milestone-id>",
-		Short: "Close a milestone",
-		Args:  cobra.ExactArgs(1),
+		Use:         "close <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Close a milestone",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
@@ -1055,14 +997,11 @@ func newPMMilestoneCloseCmd() *cobra.Command {
 // newPMMilestoneReopenCmd builds the command that reopens a milestone.
 func newPMMilestoneReopenCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "reopen <milestone-id>",
-		Short: "Reopen a milestone",
-		Args:  cobra.ExactArgs(1),
+		Use:         "reopen <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Reopen a milestone",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
@@ -1085,14 +1024,11 @@ func newPMMilestoneReopenCmd() *cobra.Command {
 // newPMMilestoneCancelCmd builds the command that cancels a milestone.
 func newPMMilestoneCancelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "cancel <milestone-id>",
-		Short: "Cancel a milestone",
-		Args:  cobra.ExactArgs(1),
+		Use:         "cancel <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Cancel a milestone",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
@@ -1115,14 +1051,11 @@ func newPMMilestoneCancelCmd() *cobra.Command {
 // newPMMilestoneDeleteCmd builds the command that retracts a milestone.
 func newPMMilestoneDeleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "delete <milestone-id>",
-		Short: "Delete (retract) a milestone",
-		Args:  cobra.ExactArgs(1),
+		Use:         "delete <milestone-id>",
+		Annotations: needs(needsItems),
+		Short:       "Delete (retract) a milestone",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			milestoneRef := args[0]
 
@@ -1174,8 +1107,9 @@ func newPMSprintListCmd() *cobra.Command {
 	var branch string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List sprints",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List sprints",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -1186,11 +1120,8 @@ func newPMSprintListCmd() *cobra.Command {
 					return failResult(cmd, fetchResult.Error)
 				}
 			} else {
-				if !EnsureGitRepo(cmd) {
-					return exit(ExitNotRepo)
-				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
+				if err := requireItems(cmd); err != nil {
+					return err
 				}
 				listRepo = ws.RepoURL
 			}
@@ -1240,14 +1171,11 @@ func newPMSprintListCmd() *cobra.Command {
 // newPMSprintShowCmd builds the command that shows one sprint.
 func newPMSprintShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <sprint-id>",
-		Short: "Show sprint details",
-		Args:  cobra.ExactArgs(1),
+		Use:         "show <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Show sprint details",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
@@ -1286,14 +1214,11 @@ func newPMSprintCreateCmd() *cobra.Command {
 	var labelsStr string
 
 	cmd := &cobra.Command{
-		Use:   "create <title>",
-		Short: "Create a new sprint",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <title>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new sprint",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			title := args[0]
 			body := ""
@@ -1363,20 +1288,13 @@ func newPMSprintEditCmd() *cobra.Command {
 	var title, body, state, startDateStr, endDateStr, labelsStr string
 
 	cmd := &cobra.Command{
-		Use:   "edit <sprint-id>",
-		Short: "Edit a sprint's metadata",
-		Args:  cobra.ExactArgs(1),
+		Use:         "edit <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Edit a sprint's metadata",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			opts := pm.UpdateSprintOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Title = &title
@@ -1438,14 +1356,11 @@ func newPMSprintEditCmd() *cobra.Command {
 // newPMSprintStartCmd builds the command that activates a sprint.
 func newPMSprintStartCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "start <sprint-id>",
-		Short: "Start (activate) a sprint",
-		Args:  cobra.ExactArgs(1),
+		Use:         "start <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Start (activate) a sprint",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
@@ -1468,14 +1383,11 @@ func newPMSprintStartCmd() *cobra.Command {
 // newPMSprintCompleteCmd builds the command that completes a sprint.
 func newPMSprintCompleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "complete <sprint-id>",
-		Short: "Complete a sprint",
-		Args:  cobra.ExactArgs(1),
+		Use:         "complete <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Complete a sprint",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
@@ -1498,14 +1410,11 @@ func newPMSprintCompleteCmd() *cobra.Command {
 // newPMSprintCancelCmd builds the command that cancels a sprint.
 func newPMSprintCancelCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "cancel <sprint-id>",
-		Short: "Cancel a sprint",
-		Args:  cobra.ExactArgs(1),
+		Use:         "cancel <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Cancel a sprint",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
@@ -1528,14 +1437,11 @@ func newPMSprintCancelCmd() *cobra.Command {
 // newPMSprintDeleteCmd builds the command that retracts a sprint.
 func newPMSprintDeleteCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "delete <sprint-id>",
-		Short: "Delete (retract) a sprint",
-		Args:  cobra.ExactArgs(1),
+		Use:         "delete <sprint-id>",
+		Annotations: needs(needsItems),
+		Short:       "Delete (retract) a sprint",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			sprintRef := args[0]
 
@@ -1777,19 +1683,12 @@ func formatIssueRefList(refs []protocol.ResolvedRef) string {
 // newPMBoardCmd builds the command that shows the kanban board.
 func newPMBoardCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "board",
-		Short: "Show kanban board view of issues",
+		Use:         "board",
+		Annotations: needs(needsItems),
+		Short:       "Show kanban board view of issues",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := pm.GetBoardView(ws)
 			if !result.Success {
 				return failResult(cmd, result.Error)
