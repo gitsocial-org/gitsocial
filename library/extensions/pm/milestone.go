@@ -2,6 +2,7 @@
 package pm
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -44,11 +45,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 		}
 	}
 
-	state := opts.State
-	if state == "" {
-		state = StateOpen
-	}
-	content, err := buildMilestoneContent(title, body, state, opts.Due, opts.Labels, "", "", opts.Origin, nil)
+	content, err := MilestoneMessage(title, body, opts)
 	if err != nil {
 		return result.Err[Milestone]("INVALID_ARGUMENT", err.Error())
 	}
@@ -239,6 +236,11 @@ func nonZero(t *time.Time) *time.Time {
 		return nil
 	}
 	return t
+}
+
+// MilestoneMessage returns the message of a new milestone, open when opts gives no state; the forge import writes it too.
+func MilestoneMessage(title, body string, opts CreateMilestoneOptions) (string, error) {
+	return buildMilestoneContent(title, body, cmp.Or(opts.State, StateOpen), opts.Due, opts.Labels, "", "", opts.Origin, nil)
 }
 
 // buildMilestoneContent formats a milestone message from its fields.

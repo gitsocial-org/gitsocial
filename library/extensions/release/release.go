@@ -4,6 +4,7 @@ package release
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -65,25 +66,17 @@ type EditReleaseOptions struct {
 
 // CreateRelease creates a new release on the release branch. It stores the version by resolve.VersionOf, refuses a version that is not of the spec form with INVALID_ARGUMENT, and refuses with DUPLICATE when a live release of the repository has the same tag or version, unless opts.AllowDuplicate is set.
 func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateReleaseOptions) Result[Release] {
-	version, verr := writerVersion(opts.Version)
-	if verr != nil {
-		return result.ErrFrom[Release](verr)
-	}
-	opts.Version = version
-	if aerr := assetFieldsError(&opts.Artifacts, &opts.Checksums, &opts.SBOM, &opts.ArtifactURL); aerr != nil {
-		return result.ErrFrom[Release](aerr)
+	content, err := ReleaseMessage(subject, body, opts)
+	if err != nil {
+		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
 	}
 	if !opts.AllowDuplicate {
-		if derr := duplicateRelease(ws.RepoURL, "", opts.Tag, resolve.VersionOf(opts.Tag, version)); derr != nil {
+		if derr := duplicateRelease(ws.RepoURL, "", opts.Tag, resolve.VersionOf(opts.Tag, opts.Version)); derr != nil {
 			derr.Message += ": pass --allow-duplicate"
 			return result.ErrFrom[Release](derr)
 		}
 	}
 	branch := ReleaseBranch
-	content, err := buildReleaseContent(subject, body, opts, "", nil)
-	if err != nil {
-		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
-	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
 		return result.Err[Release]("COMMIT_FAILED", err.Error())
@@ -381,6 +374,19 @@ func changedDuplicate(existing *ReleaseItem, tag, version string) *result.Error 
 		tag = ""
 	}
 	return duplicateRelease(existing.RepoURL, existing.Hash, tag, after)
+}
+
+// ReleaseMessage returns the message of a new release with the version of writerVersion, or the error of writerVersion or assetFieldsError; the forge import writes it too.
+func ReleaseMessage(subject, body string, opts CreateReleaseOptions) (string, error) {
+	version, verr := writerVersion(opts.Version)
+	if verr != nil {
+		return "", errors.New(verr.Message)
+	}
+	opts.Version = version
+	if aerr := assetFieldsError(&opts.Artifacts, &opts.Checksums, &opts.SBOM, &opts.ArtifactURL); aerr != nil {
+		return "", errors.New(aerr.Message)
+	}
+	return buildReleaseContent(subject, body, opts, "", nil)
 }
 
 // buildReleaseContent formats a release message from its subject, body and options.

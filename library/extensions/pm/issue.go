@@ -49,7 +49,7 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 		}
 	}
 
-	content, err := buildIssueContentWithEdits(subject, body, opts, "", nil)
+	content, err := IssueMessage(subject, body, opts)
 	if err != nil {
 		return result.Err[Issue]("INVALID_ARGUMENT", err.Error())
 	}
@@ -395,6 +395,11 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	}
 
 	return result.Ok(true)
+}
+
+// IssueMessage returns the message of a new issue from options whose references are in the header form; the forge import writes it too.
+func IssueMessage(subject, body string, opts CreateIssueOptions) (string, error) {
+	return buildIssueContentWithEdits(subject, body, opts, "", nil)
 }
 
 // buildIssueContentWithEdits formats an issue message that edits a canonical ref.

@@ -93,8 +93,8 @@ type CreateRepostOptions struct {
 
 // CreateComment creates a comment on an existing post.
 func CreateComment(ws gitmsg.Workspace, targetPostID, content string, opts *CreateCommentOptions) Result[Post] {
-	if strings.TrimSpace(content) == "" {
-		return failure[Post]("EMPTY_CONTENT", "comment content is empty")
+	if err := emptyContentError("comment", content); err != nil {
+		return failure[Post]("EMPTY_CONTENT", err.Error())
 	}
 	var origin *protocol.Origin
 	var labels []string
@@ -116,8 +116,8 @@ func CreateRepost(ws gitmsg.Workspace, targetPostID string, opts *CreateRepostOp
 
 // CreateQuote creates a quote post with commentary on an existing post.
 func CreateQuote(ws gitmsg.Workspace, targetPostID, content string, opts *CreateQuoteOptions) Result[Post] {
-	if strings.TrimSpace(content) == "" {
-		return failure[Post]("EMPTY_CONTENT", "quote content is empty")
+	if err := emptyContentError("quote", content); err != nil {
+		return failure[Post]("EMPTY_CONTENT", err.Error())
 	}
 	var origin *protocol.Origin
 	var labels []string
@@ -200,34 +200,19 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		content = generateRepostContentFromItem(ws, targetItem)
 	}
 
-	if labelStr := joinSocialLabels(labels); labelStr != "" {
-		fields["labels"] = labelStr
-	}
-
 	// The written message carries a local ref bare and a remote ref with its URL.
-	gitFields := make(map[string]string)
-	for k, v := range fields {
-		if k == "original" || k == "reply-to" {
-			gitFields[k] = protocol.LocalizeRef(v, repoURL)
-		} else {
-			gitFields[k] = v
-		}
-	}
-	protocol.ApplyOrigin(gitFields, origin)
 	gitRefs := make([]protocol.Ref, len(refs))
 	for i, r := range refs {
 		gitRefs[i] = r
 		gitRefs[i].Ref = protocol.LocalizeRef(r.Ref, repoURL)
 	}
-
-	header := protocol.Header{
-		Ext:        "social",
-		V:          "0.1.0",
-		Fields:     gitFields,
-		FieldOrder: socialFieldOrder,
+	gitOriginal, gitReplyTo := protocol.LocalizeRef(fields["original"], repoURL), protocol.LocalizeRef(fields["reply-to"], repoURL)
+	var message string
+	if interactionType == PostTypeComment {
+		message, err = CommentMessage(content, gitOriginal, gitReplyTo, gitRefs, CreateCommentOptions{Origin: origin, Labels: labels})
+	} else {
+		message, err = interactionMessage(interactionType, content, gitOriginal, gitReplyTo, gitRefs, origin, labels)
 	}
-
-	message, err := protocol.FormatMessage(content, header, gitRefs)
 	if err != nil {
 		return failure[Post]("INVALID_ARGUMENT", err.Error())
 	}
@@ -273,6 +258,27 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 			IsUnpushed:      isUnpushed,
 		},
 	})
+}
+
+// CommentMessage returns the message of a new comment from its original and reply-to refs and its reference sections, each in the written form; it refuses a text of only spaces. The forge import writes it too.
+func CommentMessage(content, original, replyTo string, refs []protocol.Ref, opts CreateCommentOptions) (string, error) {
+	if err := emptyContentError("comment", content); err != nil {
+		return "", err
+	}
+	return interactionMessage(PostTypeComment, content, original, replyTo, refs, opts.Origin, opts.Labels)
+}
+
+// interactionMessage formats the message of a comment, repost or quote from its refs in the written form.
+func interactionMessage(interactionType PostType, content, original, replyTo string, refs []protocol.Ref, origin *protocol.Origin, labels []string) (string, error) {
+	fields := map[string]string{"type": string(interactionType), "original": original}
+	if replyTo != "" {
+		fields["reply-to"] = replyTo
+	}
+	if labelStr := joinSocialLabels(labels); labelStr != "" {
+		fields["labels"] = labelStr
+	}
+	protocol.ApplyOrigin(fields, origin)
+	return protocol.FormatMessage(content, protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}, refs)
 }
 
 // buildRefFromItem constructs a protocol reference from a social item.
@@ -366,8 +372,8 @@ type EditPostOptions struct {
 
 // EditPost creates a new version of an existing post with updated content.
 func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPostOptions) Result[Post] {
-	if strings.TrimSpace(newContent) == "" {
-		return failure[Post]("EMPTY_CONTENT", "post content is empty")
+	if err := emptyContentError("post", newContent); err != nil {
+		return failure[Post]("EMPTY_CONTENT", err.Error())
 	}
 
 	targetItem, err := resolveItem(ws, targetPostID)

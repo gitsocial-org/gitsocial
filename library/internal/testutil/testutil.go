@@ -315,3 +315,35 @@ func HistoryWithNoFirstVersion(t *testing.T) []cache.Commit {
 	}
 	return rows
 }
+
+// CheckFirstVersion checks that the tip of a branch is the message that a builder gave, with the line end that git commit-tree adds, and returns the stored message.
+func CheckFirstVersion(t *testing.T, dir, branch, built string, buildErr error) string {
+	t.Helper()
+	hash, err := git.ReadRef(dir, branch)
+	if err != nil {
+		t.Fatalf("read %s: %v", branch, err)
+	}
+	c, err := git.GetCommit(dir, hash)
+	if err != nil || c == nil {
+		t.Fatalf("read %s: %v", hash, err)
+	}
+	if buildErr != nil || c.Message != built+"\n" {
+		t.Errorf("written %q, want the message of the builder %q (%v)", c.Message, built, buildErr)
+	}
+	return c.Message
+}
+
+// CheckFields checks that the header fields but type and v are those of want.
+func CheckFields(t *testing.T, got, want map[string]string) {
+	t.Helper()
+	for name, value := range got {
+		if name != "type" && name != "v" && want[name] != value {
+			t.Errorf("field %s = %q, want %q", name, value, want[name])
+		}
+	}
+	for name, value := range want {
+		if got[name] != value {
+			t.Errorf("field %s = %q, want %q", name, got[name], value)
+		}
+	}
+}

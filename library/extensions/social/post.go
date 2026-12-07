@@ -125,8 +125,8 @@ type CreatePostOptions struct {
 
 // CreatePost creates a new post as a git commit in the workspace.
 func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Result[Post] {
-	if strings.TrimSpace(content) == "" {
-		return failure[Post]("EMPTY_CONTENT", "post content is empty")
+	if err := emptyContentError("post", content); err != nil {
+		return failure[Post]("EMPTY_CONTENT", err.Error())
 	}
 
 	branch, err := WriteBranch(ws)
@@ -135,29 +135,13 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 	}
 	repoURL := ws.RepoURL
 
-	var labelStr string
+	var postOpts CreatePostOptions
 	if opts != nil {
-		labelStr = joinSocialLabels(opts.Labels)
+		postOpts = *opts
 	}
-
-	if err := protocol.CheckText(content); err != nil {
+	message, err := PostMessage(content, postOpts)
+	if err != nil {
 		return failure[Post]("INVALID_ARGUMENT", err.Error())
-	}
-	message := content
-	if (opts != nil && opts.Origin != nil) || labelStr != "" {
-		fields := map[string]string{"type": "post"}
-		if opts != nil {
-			protocol.ApplyOrigin(fields, opts.Origin)
-		}
-		if labelStr != "" {
-			fields["labels"] = labelStr
-		}
-		header := protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}
-		formatted, err := protocol.FormatMessage(content, header, nil)
-		if err != nil {
-			return failure[Post]("INVALID_ARGUMENT", err.Error())
-		}
-		message = formatted
 	}
 
 	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
@@ -188,6 +172,34 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 			IsUnpushed:      isUnpushed,
 		},
 	})
+}
+
+// PostMessage returns the message of a new post: the text alone when opts has no origin and no labels, else the text and its header; it refuses a text of only spaces. The forge import writes it too.
+func PostMessage(content string, opts CreatePostOptions) (string, error) {
+	if err := emptyContentError("post", content); err != nil {
+		return "", err
+	}
+	if err := protocol.CheckText(content); err != nil {
+		return "", err
+	}
+	labels := joinSocialLabels(opts.Labels)
+	if opts.Origin == nil && labels == "" {
+		return content, nil
+	}
+	fields := map[string]string{"type": "post"}
+	protocol.ApplyOrigin(fields, opts.Origin)
+	if labels != "" {
+		fields["labels"] = labels
+	}
+	return protocol.FormatMessage(content, protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}, nil)
+}
+
+// emptyContentError returns the error of a text of only spaces, with the kind of the item, else nil.
+func emptyContentError(kind, content string) error {
+	if strings.TrimSpace(content) == "" {
+		return fmt.Errorf("%s content is empty", kind)
+	}
+	return nil
 }
 
 // WriteBranch returns the social branch of the workspace for a write, or the error of a social config that cannot be read, so no write goes to the default branch of a damaged config.

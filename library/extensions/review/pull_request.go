@@ -41,12 +41,8 @@ type CreatePROptions struct {
 
 // CreatePR creates a new pull request on the review branch.
 func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) Result[PullRequest] {
-	// GITREVIEW.md 1.2: a new pull request carries base and head.
-	if opts.Base == "" {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", "field base is empty: give the target branch")
-	}
-	if opts.Head == "" {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", "field head is empty: give the source branch")
+	if err := endsError(opts); err != nil {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
 	}
 	branch := ReviewBranch
 	repoURL := ws.RepoURL
@@ -71,7 +67,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 			fmt.Sprintf("head branch %q is not on origin or in the workspace: push it first", opts.Head))
 	}
 
-	content, err := buildPRContentWithState(subject, body, opts, "", PRStateOpen, nil)
+	content, err := PullRequestMessage(subject, body, opts)
 	if err != nil {
 		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
 	}
@@ -988,6 +984,25 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 		log.Debug("auto-retarget dependent PR", "pr", dep.Subject, "new_base", newBase)
 	}
 	return failures
+}
+
+// endsError returns the error of a new pull request with no base or no head (GITREVIEW.md 1.2).
+func endsError(opts CreatePROptions) error {
+	if opts.Base == "" {
+		return errors.New("field base is empty: give the target branch")
+	}
+	if opts.Head == "" {
+		return errors.New("field head is empty: give the source branch")
+	}
+	return nil
+}
+
+// PullRequestMessage returns the message of a new open pull request from options whose references are in the header form, or the error of endsError; the forge import writes it too.
+func PullRequestMessage(subject, body string, opts CreatePROptions) (string, error) {
+	if err := endsError(opts); err != nil {
+		return "", err
+	}
+	return buildPRContentWithState(subject, body, opts, "", PRStateOpen, nil)
 }
 
 // buildPRContentWithState builds a pull request's commit message with the given state and references.
