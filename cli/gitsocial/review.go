@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"fmt"
 	"io"
-	"log/slog"
 	"strings"
 	"time"
 
@@ -46,19 +45,12 @@ func init() {
 
 func newReviewStatusCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "status",
-		Short: "Show review extension status",
+		Use:         "status",
+		Annotations: needs(needsItems),
+		Short:       "Show review extension status",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			branch := review.ReviewBranch
 			repoURL := ws.RepoURL
 			count, _ := review.CountPullRequests(repoURL, nil)
@@ -89,13 +81,10 @@ func newReviewStatusCmd() *cobra.Command {
 
 func newReviewInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "init",
-		Short: "Initialize GitReview in this repository",
+		Use:         "init",
+		Annotations: needs(needsRepository),
+		Short:       "Initialize GitReview in this repository",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 
 			branch := review.ReviewBranch
@@ -159,14 +148,11 @@ func newReviewPRCreateCmd() *cobra.Command {
 	var draft, stack, allowUnpublished bool
 
 	cmd := &cobra.Command{
-		Use:   "create <subject>",
-		Short: "Create a new pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "create <subject>",
+		Annotations: needs(needsItems),
+		Short:       "Create a new pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			subject := args[0]
 			body := ""
@@ -189,9 +175,6 @@ func newReviewPRCreateCmd() *cobra.Command {
 			// Auto-detect stack relationship from base branch matching
 			ws := cfg.Workspace
 			if stack && dependsOnStr == "" && base != "" {
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
 				workspaceURL := ws.RepoURL
 				normalizedBase := protocol.LocalizeRef(protocol.EnsureBranchRef(base), workspaceURL)
 				matches := review.FindPRByHead(workspaceURL, normalizedBase)
@@ -273,8 +256,9 @@ func newReviewPRListCmd() *cobra.Command {
 	var repoURL, branch string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List pull requests",
+		Use:         "list",
+		Annotations: needs(needsNothing),
+		Short:       "List pull requests",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -283,13 +267,8 @@ func newReviewPRListCmd() *cobra.Command {
 				if !fetchResult.Success {
 					return failResult(cmd, fetchResult.Error)
 				}
-			} else {
-				if !EnsureGitRepo(cmd) {
-					return exit(ExitNotRepo)
-				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
+			} else if err := requireItems(cmd); err != nil {
+				return err
 			}
 
 			var states []string
@@ -336,20 +315,13 @@ func newReviewPRShowCmd() *cobra.Command {
 	var showVersions bool
 
 	cmd := &cobra.Command{
-		Use:   "show <pr-ref>",
-		Short: "Show pull request details",
-		Args:  cobra.ExactArgs(1),
+		Use:         "show <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show pull request details",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.GetPRDetail(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -431,23 +403,16 @@ func newReviewPREditCmd() *cobra.Command {
 	var title, body, base, head, reviewersStr, closesStr, dependsOnStr, labelsStr string
 
 	cmd := &cobra.Command{
-		Use:   "edit <pr-ref>",
-		Short: "Edit a pull request's metadata",
-		Args:  cobra.ExactArgs(1),
+		Use:         "edit <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Edit a pull request's metadata",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			if !expandRemoteBranches(cmd, cfg.Workspace, &base, &head) {
 				return exit(ExitInvalidArgs)
 			}
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			opts := review.UpdatePROptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Subject = &title
@@ -513,20 +478,15 @@ func newReviewPREditCmd() *cobra.Command {
 // newReviewPRUpdateCmd builds the command that updates a PR with current branch tips.
 func newReviewPRUpdateCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "update <pr-ref>",
-		Short: "Update a PR with current branch tips",
+		Use:         "update <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Update a PR with current branch tips",
 		Long: `Update a pull request with the current tips of its head and base
 branches, which signals that new code is ready for review.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			before := review.GetPR(ws, args[0])
 			result := review.UpdatePRTips(ws, args[0])
 			if !result.Success {
@@ -551,8 +511,9 @@ func newReviewPRMergeCmd() *cobra.Command {
 	var strategy string
 
 	cmd := &cobra.Command{
-		Use:   "merge <pr-ref>",
-		Short: "Merge a pull request",
+		Use:         "merge <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Merge a pull request",
 		Long: `Merge the commit of the recorded head-tip of a pull request into its base.
 When the head branch moved after the last pr update, the merge fails with
 HEAD_MOVED: run gitsocial review pr update <pr-ref>, then merge again.
@@ -562,16 +523,8 @@ With require-review on, an approval of an older version of the code fails
 with REVIEW_STALE: each reviewer that the error names approves again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.MergePR(ws, args[0], review.MergeStrategy(strategy))
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -602,20 +555,13 @@ with REVIEW_STALE: each reviewer that the error names approves again.`,
 // newReviewPRCloseCmd builds the command that closes a pull request.
 func newReviewPRCloseCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "close <pr-ref>",
-		Short: "Close a pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "close <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Close a pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.ClosePR(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -634,18 +580,13 @@ func newReviewPRCloseCmd() *cobra.Command {
 // newReviewPRAdoptCmd builds the command that adopts a registered fork's pull request into this repository.
 func newReviewPRAdoptCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "adopt <pr-ref>",
-		Short: "Adopt a registered fork's pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "adopt <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Adopt a registered fork's pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.AdoptPR(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -662,20 +603,13 @@ func newReviewPRAdoptCmd() *cobra.Command {
 // newReviewPRRetractCmd builds the command that retracts a pull request.
 func newReviewPRRetractCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "retract <pr-ref>",
-		Short: "Retract a pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "retract <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Retract a pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.RetractPR(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -696,20 +630,13 @@ func newReviewPRDiffCmd() *cobra.Command {
 	var from, to int
 
 	cmd := &cobra.Command{
-		Use:   "diff <pr-ref>",
-		Short: "Show range-diff between PR versions",
-		Args:  cobra.ExactArgs(1),
+		Use:         "diff <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show range-diff between PR versions",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			// Resolve default from/to if not set
 			if !cmd.Flags().Changed("from") || !cmd.Flags().Changed("to") {
 				vRes := review.GetPRVersions(ws, args[0])
@@ -757,20 +684,13 @@ func newReviewPRSyncCmd() *cobra.Command {
 	var strategy string
 
 	cmd := &cobra.Command{
-		Use:   "sync <pr-ref>",
-		Short: "Sync a PR head with its base branch",
-		Args:  cobra.ExactArgs(1),
+		Use:         "sync <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Sync a PR head with its base branch",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.SyncPRBranch(ws, args[0], strategy)
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -792,18 +712,13 @@ func newReviewPRSyncCmd() *cobra.Command {
 // newReviewPRReadyCmd builds the command that marks a draft PR ready.
 func newReviewPRReadyCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "ready <pr-ref>",
-		Short: "Mark a draft pull request ready",
-		Args:  cobra.ExactArgs(1),
+		Use:         "ready <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Mark a draft pull request ready",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.MarkReady(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -821,18 +736,13 @@ func newReviewPRReadyCmd() *cobra.Command {
 // newReviewPRDraftCmd builds the command that converts an open PR to draft.
 func newReviewPRDraftCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "draft <pr-ref>",
-		Short: "Convert an open pull request to draft",
-		Args:  cobra.ExactArgs(1),
+		Use:         "draft <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Convert an open pull request to draft",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.ConvertToDraft(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -850,18 +760,13 @@ func newReviewPRDraftCmd() *cobra.Command {
 // newReviewPRStackCmd builds the command that shows a PR's stack.
 func newReviewPRStackCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "stack <pr-ref>",
-		Short: "Show the full stack for a pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "stack <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Show the full stack for a pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.GetStack(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -899,18 +804,13 @@ func newReviewPRStackCmd() *cobra.Command {
 // newReviewPRRebaseStackCmd builds the command that rebases the PRs above one.
 func newReviewPRRebaseStackCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "rebase-stack <pr-ref>",
-		Short: "Rebase the PRs above this one",
-		Args:  cobra.ExactArgs(1),
+		Use:         "rebase-stack <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Rebase the PRs above this one",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.RebaseStack(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -931,18 +831,13 @@ func newReviewPRRebaseStackCmd() *cobra.Command {
 // newReviewPRSyncStackCmd builds the command that updates branch tips across a stack.
 func newReviewPRSyncStackCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "sync-stack <pr-ref>",
-		Short: "Update branch tips across the stack",
-		Args:  cobra.ExactArgs(1),
+		Use:         "sync-stack <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Update branch tips across the stack",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			result := review.SyncStackTips(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -979,20 +874,13 @@ func newFeedbackApproveCmd() *cobra.Command {
 	var message string
 
 	cmd := &cobra.Command{
-		Use:   "approve <pr-ref>",
-		Short: "Approve a pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "approve <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Approve a pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			if message == "" {
 				message = "LGTM!"
 			}
@@ -1023,20 +911,13 @@ func newFeedbackRequestChangesCmd() *cobra.Command {
 	var message string
 
 	cmd := &cobra.Command{
-		Use:   "request-changes <pr-ref>",
-		Short: "Request changes on a pull request",
-		Args:  cobra.ExactArgs(1),
+		Use:         "request-changes <pr-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Request changes on a pull request",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			if message == "" {
 				PrintError(cmd, "request-changes needs a message: pass -m <message>")
 				return exit(ExitInvalidArgs)
@@ -1070,20 +951,13 @@ func newFeedbackCommentCmd() *cobra.Command {
 	var suggest bool
 
 	cmd := &cobra.Command{
-		Use:   "comment <message>",
-		Short: "Create an inline feedback comment",
-		Args:  cobra.ExactArgs(1),
+		Use:         "comment <message>",
+		Annotations: needs(needsItems),
+		Short:       "Create an inline feedback comment",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			content := args[0]
 			if content == "-" {
 				var err error
@@ -1141,17 +1015,15 @@ func newFeedbackEditCmd() *cobra.Command {
 	var message, state string
 
 	cmd := &cobra.Command{
-		Use:   "edit <feedback-ref>",
-		Short: "Edit a feedback",
+		Use:         "edit <feedback-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Edit a feedback",
 		Long: `Edit the text or the verdict of a feedback. Give the new text with
 --message, or read it from stdin with --message -. Give the verdict with
 --state approved or --state changes-requested. A flag that you do not give
 keeps its value, and the pull request and the code location stay.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			opts := review.UpdateFeedbackOptions{}
 			if cmd.Flags().Changed("message") {
 				if message == "-" {
@@ -1182,10 +1054,6 @@ keeps its value, and the pull request and the code location stay.`,
 
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.UpdateFeedback(ws, args[0], opts)
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -1208,22 +1076,15 @@ keeps its value, and the pull request and the code location stay.`,
 // newFeedbackRetractCmd builds the command that retracts a feedback.
 func newFeedbackRetractCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "retract <feedback-ref>",
-		Short: "Retract a feedback",
+		Use:         "retract <feedback-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Retract a feedback",
 		Long: `Retract a feedback. The feedback and its verdict are then in no list
 and in no review summary. You can retract only a feedback of this repository.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
-
 			result := review.RetractFeedback(ws, args[0])
 			if !result.Success {
 				return failResult(cmd, result.Error)
@@ -1253,8 +1114,9 @@ func newReviewSuggestionCmd() *cobra.Command {
 // newSuggestionApplyCmd builds the command that applies a suggestion to the working tree.
 func newSuggestionApplyCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "apply <feedback-ref>",
-		Short: "Apply a suggestion to the working tree",
+		Use:         "apply <feedback-ref>",
+		Annotations: needs(needsItems),
+		Short:       "Apply a suggestion to the working tree",
 		Long: `Apply the suggestion of a feedback comment to the working tree. The
 suggested lines replace the lines that the comment covers. Nothing is staged
 or committed.
@@ -1264,14 +1126,8 @@ Examples:
   gitsocial review suggestion apply abc123`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-				slog.Debug("sync workspace", "error", err)
-			}
 			feedback := review.GetFeedback(ws, args[0])
 			if !feedback.Success {
 				return failResult(cmd, feedback.Error)
@@ -1307,13 +1163,11 @@ func newReviewForkCmd() *cobra.Command {
 // newReviewForkAddCmd builds the command that registers a fork.
 func newReviewForkAddCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "add <url>",
-		Short: "Register a fork for PR discovery",
-		Args:  cobra.ExactArgs(1),
+		Use:         "add <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Register a fork for PR discovery",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			removed, err := gitmsg.RegisterFork(cfg.WorkDir, args[0])
 			if err != nil {
@@ -1334,13 +1188,11 @@ func newReviewForkAddCmd() *cobra.Command {
 // newReviewForkRemoveCmd builds the command that removes a registered fork.
 func newReviewForkRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "remove <url>",
-		Short: "Remove a registered fork",
-		Args:  cobra.ExactArgs(1),
+		Use:         "remove <url>",
+		Annotations: needs(needsRepository),
+		Short:       "Remove a registered fork",
+		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			if err := gitmsg.RemoveFork(cfg.WorkDir, args[0]); err != nil {
 				PrintError(cmd, err.Error())
@@ -1359,13 +1211,11 @@ func newReviewForkRemoveCmd() *cobra.Command {
 // newReviewForkListCmd builds the command that lists registered forks.
 func newReviewForkListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List registered forks",
-		Args:  cobra.NoArgs,
+		Use:         "list",
+		Annotations: needs(needsRepository),
+		Short:       "List registered forks",
+		Args:        cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
 			cfg := GetConfig(cmd)
 			forks := cfg.Workspace.Forks
 			if cfg.JSONOutput {

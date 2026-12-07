@@ -31,6 +31,8 @@ func TestCLI_outsideARepository(t *testing.T) {
 		{"pm", "milestone", "show", "ffffffffffff"},
 		{"pm", "sprint", "create", "S", "--start", "2026-01-01", "--end", "2026-01-02"},
 		{"pm", "issue", "create", "I"},
+		{"review", "feedback", "comment", "a comment"},
+		{"review", "pr", "show", "ffffffffffff"},
 	} {
 		stdout, stderr, code := runInProcess(t, t.TempDir(), t.TempDir(), args...)
 		if code != ExitNotRepo || stdout != "" || stderr != "error: not a git repository\n" {
