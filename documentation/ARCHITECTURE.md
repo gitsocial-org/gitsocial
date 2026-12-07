@@ -743,6 +743,7 @@ A render reads the fields of its view: it starts no git process, makes no cache 
 | The reader marks a row of another repository than that of the item as a proposal (`IsProposal` of `gitmsg.GetHistory`, `review.GetPRVersions` and the post history), also when the first version is not in the cache; the label and the diff read the mark, and no render reads the cache for it | `TestGetHistory_proposalWithNoFirstVersion`, `TestVersionLabel_proposalWithNoFirstVersion`, `TestGetPRVersions_proposal`, `TestGetEditHistoryPosts_proposal` |
 | A proposal has the label `proposal` and is never `current` or `latest`; only the versions take a number, in the history, its diff and `gitsocial history`, which prints the reference of a proposal with its repository; the top of the history counts the versions and the proposals, such as `2 versions, 1 proposal` | `TestVersionLabel_proposal`, `TestFormatHistory_proposal`, `TestProposalDisplay` |
 | A row of the pull request history shows the number that `review pr diff --from` and `--to` take, `Proposal #<n>` for a proposal; `review pr show --versions` and the interdiff label a proposal `proposal` | `TestPRHistoryRow_numberOfTheDiffCommand`, `TestGetPRVersions_proposal` |
+| `d` in a history compares the selected row with the nearest older version of the repository of the item, never with a row that the reader marks as a proposal: a proposal with the version that was current at its time, also after a second proposal, and a version after a proposal with the version before it | `TestHistoryDiff_proposalAgainstTheBaseline` |
 
 Known limits:
 
@@ -754,6 +755,7 @@ Known limits:
 - The issue history rebuilds each version at the load, where before it rebuilt only the version that the user opened: a history of 20 versions is 230 queries at the load against 56, and an open of a version is no query against 6.
 - The forks, the repositories of a list, the inherits and the sessions hold no load number, so a result of an older load can replace the rows after an add or a remove.
 - The day count of a sprint and of the analytics is that of the load until the next refresh.
+- `d` on a proposal takes as its base a version of the owner in the same second that the history lists below it, and the accept does not take that version as the baseline.
 - The CLI history numbers the versions from 0, the TUI history numbers them from 1, and the pull request history shows the number of each row that `review pr diff` takes, proposals included.
 
 ### Paged lists
