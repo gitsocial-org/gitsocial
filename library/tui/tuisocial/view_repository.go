@@ -32,6 +32,7 @@ type repositoryView struct {
 	cardlist    *tuicore.CardList
 	workdir     string
 	gitDir      string           // the common git directory of the workspace, where the list rows are
+	inList      bool             // the repository is in a list of the workspace, from the last load
 	ws          gitmsg.Workspace // the value of the last load, for nested items
 	showEmail   bool
 	cacheDir    string
@@ -189,6 +190,7 @@ func (v *repositoryView) Activate(state *tuicore.State) tea.Cmd {
 
 	// Check if unfollowed and has no cached data - auto-fetch
 	isFollowed := cache.IsRepositoryInAnyList(v.id, v.gitDir)
+	v.inList = isFollowed
 	hasRanges := cache.HasFetchRanges(v.id)
 	if !isFollowed && !hasRanges {
 		return v.fetchInitialMonths(state)
@@ -249,6 +251,7 @@ func (v *repositoryView) loadPosts() tea.Cmd {
 		msg := repositoryLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
 		if !isWs {
 			msg.LastFetch, msg.Months, msg.Lists, msg.Followers = readRepositoryState(ws, repoURL)
+			msg.InList = cache.IsRepositoryInAnyList(repoURL, ws.CommonDir)
 		}
 		return msg
 	}
@@ -522,7 +525,7 @@ func (v *repositoryView) handleLoaded(msg repositoryLoadedMsg, state *tuicore.St
 	v.pag.SetTotal(msg.Total)
 	v.ws = msg.Workspace
 	if !msg.Append && !v.isWorkspace {
-		v.lastFetch, v.fetchedMonths, v.allLists, v.followerSet = msg.LastFetch, msg.Months, msg.Lists, msg.Followers
+		v.lastFetch, v.fetchedMonths, v.allLists, v.followerSet, v.inList = msg.LastFetch, msg.Months, msg.Lists, msg.Followers, msg.InList
 	}
 	items := postsToItems(msg.Posts, v.ws.Email, v.showEmail)
 	if msg.Append {
@@ -544,7 +547,7 @@ func (v *repositoryView) Render(state *tuicore.State) string {
 	if v.isFetching {
 		content = tuicore.Dim.Render(v.fetchingLabel)
 	} else if len(v.cardlist.Items()) == 0 {
-		if len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitDir) {
+		if len(v.fetchedMonths) > 0 && !v.inList {
 			content = tuicore.Dim.Render("No posts in " + social.FormatMonthRangeDisplay(v.fetchedMonths))
 		} else {
 			content = tuicore.Dim.Render("No posts")
@@ -636,7 +639,7 @@ func (v *repositoryView) Title() string {
 	if !v.lastFetch.IsZero() {
 		dimParts = append(dimParts, tuicore.FormatTime(v.lastFetch))
 	}
-	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !cache.IsRepositoryInAnyList(v.id, v.gitDir) {
+	if !v.isWorkspace && len(v.fetchedMonths) > 0 && !v.inList {
 		dimParts = append(dimParts, social.FormatMonthRangeDisplay(v.fetchedMonths))
 	}
 	indicator := formatListIndicator(listNames, 2)

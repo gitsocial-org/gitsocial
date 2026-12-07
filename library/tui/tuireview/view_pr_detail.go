@@ -46,6 +46,8 @@ type prDetailView struct {
 	behindCount    int
 	versionReviews []review.VersionAwareReview
 	observation    *review.PRObservation
+	headUnpushed   bool              // the head tip is not on the remote, read by the load
+	fileContents   map[string]string // the file of each feedback at its side, by feedbackFileKey, read by the diff load
 	trailerRefs    []cache.TrailerRef
 	confirm        tuicore.ConfirmDialog
 	choice         tuicore.ChoiceDialog
@@ -191,8 +193,9 @@ func (v *prDetailView) loadPR(prID string) tea.Cmd {
 		// row exists yet, we render no marker and the user picks up the
 		// state on their next `gitsocial fetch`.
 		observation := review.PRObservationFromCache(pr)
+		headUnpushed := observation != nil && observation.HeadExists && observation.HeadTip != "" && observation.HeadTip != pr.HeadTip && review.IsHeadUnpushed(ws, pr)
 		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: pr.Repository, Hash: hash}) // no rows on a read error, as before the links
-		return prDetailLoadedMsg{ws: ws, pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, trailerRefs: trailerRefs}
+		return prDetailLoadedMsg{ws: ws, pr: &pr, reviews: reviews, reviewComments: reviewComments, comments: prComments, stack: stack, observation: observation, headUnpushed: headUnpushed, trailerRefs: trailerRefs}
 	}
 }
 
@@ -223,7 +226,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		}
 		v.comments = msg.comments
 		v.stack = msg.stack
-		v.observation = msg.observation
+		v.observation, v.headUnpushed = msg.observation, msg.headUnpushed
 		v.trailerRefs = msg.trailerRefs
 		v.buildSections()
 		if v.focusID != "" {
@@ -231,7 +234,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			v.focusID = ""
 		}
 		if v.isLocalPR() {
-			return v.loadDiff(msg.pr)
+			return v.loadDiff(msg.pr, msg.reviews)
 		}
 		return nil
 	case prDetailDiffMsg:
@@ -241,7 +244,7 @@ func (v *prDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		v.diffLoaded = true
 		v.diffStats = msg.diffStats
 		v.commits = msg.commits
-		v.diffCtx = msg.diffCtx
+		v.diffCtx, v.fileContents = msg.diffCtx, msg.fileContents
 		v.behindCount = msg.behindCount
 		v.versionReviews = msg.versionReviews
 		v.buildSections()
@@ -511,8 +514,8 @@ func (v *prDetailView) focusToID() {
 	}
 }
 
-// loadDiff kicks off phase 2: resolve diff context, stats, and commits in the background.
-func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
+// loadDiff kicks off phase 2: resolve diff context, stats, commits and the file of each feedback in the background.
+func (v *prDetailView) loadDiff(pr *review.PullRequest, reviews []review.Feedback) tea.Cmd {
 	if pr == nil {
 		return nil
 	}
@@ -564,7 +567,18 @@ func (v *prDetailView) loadDiff(pr *review.PullRequest) tea.Cmd {
 			}
 		}()
 		wg.Wait()
-		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, diffCtx: diffCtx, forkFetched: diffCtx.DiffDir != workdir, behindCount: behindCount, versionReviews: versionReviews}
+		fileContents := map[string]string{}
+		for _, r := range reviews {
+			ref, _ := feedbackSide(r, diffCtx)
+			key := feedbackFileKey(ref, r.File)
+			if _, ok := fileContents[key]; ok || r.IsRetracted || r.File == "" || ref == "" {
+				continue
+			}
+			if content, err := git.GetFileContent(diffCtx.DiffDir, ref, r.File); err == nil {
+				fileContents[key] = content
+			}
+		}
+		return prDetailDiffMsg{prID: prID, diffStats: diffStats, commits: commits, diffCtx: diffCtx, fileContents: fileContents, forkFetched: diffCtx.DiffDir != workdir, behindCount: behindCount, versionReviews: versionReviews}
 	}
 }
 
@@ -999,7 +1013,7 @@ func (v *prDetailView) tipStaleMarker(side, storedTip string) string {
 	if observedTip == "" || observedTip == storedTip {
 		return ""
 	}
-	if side == "head" && review.IsHeadUnpushed(v.ws, *v.pr) {
+	if side == "head" && v.headUnpushed {
 		repoURL, branch := resolve.BranchTarget(v.pr.Head, v.pr.Repository)
 		if repoURL == v.ws.RepoURL {
 			return "  " + tuicore.Warning.Render("⚠ tip not on remote — push "+branch)
@@ -1531,17 +1545,12 @@ func (v *prDetailView) renderSuggestionPreview(r review.Feedback, width int, sel
 	if v.pr == nil {
 		return nil
 	}
-	targetLine := r.NewLine
-	ref := v.diffCtx.Head
-	if targetLine <= 0 {
-		targetLine = r.OldLine
-		ref = v.diffCtx.Base
-	}
+	ref, targetLine := feedbackSide(r, v.diffCtx)
 	if targetLine <= 0 || ref == "" {
 		return nil
 	}
-	content, err := git.GetFileContent(v.diffCtx.DiffDir, ref, r.File)
-	if err != nil {
+	content, ok := v.fileContents[feedbackFileKey(ref, r.File)]
+	if !ok {
 		return nil
 	}
 	fileLines := strings.Split(content, "\n")
@@ -1591,17 +1600,12 @@ func (v *prDetailView) renderCodeContextLines(r review.Feedback, width int, sele
 	if v.pr == nil {
 		return nil
 	}
-	targetLine := r.NewLine
-	ref := v.diffCtx.Head
-	if targetLine <= 0 {
-		targetLine = r.OldLine
-		ref = v.diffCtx.Base
-	}
+	ref, targetLine := feedbackSide(r, v.diffCtx)
 	if targetLine <= 0 || ref == "" {
 		return nil
 	}
-	content, err := git.GetFileContent(v.diffCtx.DiffDir, ref, r.File)
-	if err != nil {
+	content, ok := v.fileContents[feedbackFileKey(ref, r.File)]
+	if !ok {
 		return nil
 	}
 	fileLines := strings.Split(content, "\n")
@@ -1734,6 +1738,7 @@ type prDetailLoadedMsg struct {
 	comments       []social.Post
 	stack          []review.StackEntry
 	observation    *review.PRObservation
+	headUnpushed   bool
 	trailerRefs    []cache.TrailerRef
 }
 
@@ -1742,6 +1747,7 @@ type prDetailDiffMsg struct {
 	diffStats      git.DiffStats
 	commits        []git.Commit
 	diffCtx        review.DiffContext
+	fileContents   map[string]string
 	forkFetched    bool
 	behindCount    int
 	versionReviews []review.VersionAwareReview
@@ -1751,4 +1757,17 @@ type prDetailDiffMsg struct {
 type suggestionAppliedMsg struct {
 	File string
 	Err  error
+}
+
+// feedbackSide returns the ref and the line that a feedback anchors to: the new line at the head, else the old line at the base.
+func feedbackSide(r review.Feedback, diffCtx review.DiffContext) (string, int) {
+	if r.NewLine > 0 {
+		return diffCtx.Head, r.NewLine
+	}
+	return diffCtx.Base, r.OldLine
+}
+
+// feedbackFileKey is the key of the content of a file at a ref.
+func feedbackFileKey(ref, file string) string {
+	return ref + "\x00" + file
 }

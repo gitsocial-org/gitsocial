@@ -3,6 +3,7 @@ package tuisocial
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -97,8 +99,59 @@ func TestBranchesActivate_workspaceByIdentity(t *testing.T) {
 		}
 	}
 	view := newBranchesView()
-	view.Activate(&tuicore.State{Workdir: dir, Router: tuicore.NewRouter(tuicore.LocRepoBranches("https://github.com/user/repo"))})
+	state := &tuicore.State{Workdir: dir, Router: tuicore.NewRouter(tuicore.LocRepoBranches("https://github.com/user/repo"))}
+	view.Update(view.Activate(state)(), state)
 	if !view.isWorkspace || view.name != "My Repository" {
 		t.Errorf("isWorkspace = %v, name = %q, want the workspace", view.isWorkspace, view.name)
+	}
+}
+
+// TestBranchesAndTags_refreshKeepsTheRepository: at a location that names the origin by its identity, the first frame names no other repository, and the title, the workspace flag and the URL are equal before, during and after a refresh.
+func TestBranchesAndTags_refreshKeepsTheRepository(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "me@example.com"}, {"config", "user.name", "Me"}, {"remote", "add", "origin", "https://github.com/user/repo.git"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	branches, tags := newBranchesView(), newTagsView()
+	for _, row := range []struct {
+		name string
+		view interface {
+			tuicore.ViewRefresher
+			Update(tea.Msg, *tuicore.State) tea.Cmd
+			Activate(*tuicore.State) tea.Cmd
+			Title() string
+		}
+		loc     tuicore.Location
+		first   string
+		current func() string
+	}{
+		{"branches", branches, tuicore.LocRepoBranches("https://github.com/user/repo"), "⎇  Branches", func() string {
+			return fmt.Sprintf("%s %v %q", branches.Title(), branches.isWorkspace, branches.url)
+		}},
+		{"tags", tags, tuicore.LocRepoTags("https://github.com/user/repo"), "⌗  Tags", func() string {
+			return fmt.Sprintf("%s %q %q", tags.Title(), tags.url, tags.repoDir)
+		}},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			state := &tuicore.State{Workdir: dir, Router: tuicore.NewRouter(row.loc), Registry: tuicore.NewRegistry(), Width: 120, Height: 40}
+			cmd := row.view.Activate(state)
+			first := row.view.Title()
+			row.view.Update(cmd(), state)
+			before := row.current()
+			if !strings.Contains(before, "My Repository") || (first != row.first && !strings.HasPrefix(before, first+" ")) {
+				t.Errorf("first frame %q, after the load %q; want the workspace after the load and no other repository first", first, before)
+			}
+			cmd = row.view.Refresh(state)
+			if during := row.current(); during != before {
+				t.Errorf("during the refresh %q, want %q", during, before)
+			}
+			row.view.Update(cmd(), state)
+			if after := row.current(); after != before {
+				t.Errorf("after the refresh %q, want %q", after, before)
+			}
+		})
 	}
 }

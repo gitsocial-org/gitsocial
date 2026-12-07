@@ -55,29 +55,44 @@ func (v *sessionsView) SetSize(w, h int) { v.width, v.height = w, h }
 // Activate (re)loads the session list. Cursor is preserved across navigation:
 // the previous cursor is clamped to the new list bounds.
 func (v *sessionsView) Activate(state *tuicore.State) tea.Cmd {
-	v.reload()
+	v.loaded = false
 	v.inputMode = false
 	v.newForm = nil
 	v.newID = ""
-	return nil
+	return v.load()
 }
 
 // Refresh lists the sessions again and keeps the cursor and an open form.
 func (v *sessionsView) Refresh(_ *tuicore.State) tea.Cmd {
-	v.reload()
-	return nil
+	return v.load()
 }
 
-// reload re-lists sessions and clamps the cursor to the new bounds, preserving
-// the previous selection across data reloads (activation, push/fetch, gc).
-func (v *sessionsView) reload() {
-	prev := v.cursor
-	v.ws = gitmsg.ReadWorkspace(v.workdir)
-	res := memo.ListSessions(v.ws)
-	if res.Success {
-		v.sessions = res.Data
+// load returns the command that lists the sessions of the workspace.
+func (v *sessionsView) load() tea.Cmd {
+	workdir := v.workdir
+	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		msg := sessionsLoadedMsg{ws: ws}
+		if res := memo.ListSessions(ws); res.Success {
+			msg.sessions, msg.ok = res.Data, true
+		}
+		return msg
 	}
-	v.cursor = prev
+}
+
+// sessionsLoadedMsg carries the sessions of the workspace; ok is false when the list could not be read.
+type sessionsLoadedMsg struct {
+	ws       gitmsg.Workspace
+	sessions []memo.SessionInfo
+	ok       bool
+}
+
+// setSessions keeps the loaded sessions and the cursor on a row.
+func (v *sessionsView) setSessions(msg sessionsLoadedMsg) {
+	v.ws = msg.ws
+	if msg.ok {
+		v.sessions = msg.sessions
+	}
 	if v.cursor >= len(v.sessions) {
 		v.cursor = len(v.sessions) - 1
 	}
@@ -106,6 +121,10 @@ func (v *sessionsView) Bindings() []tuicore.Binding {
 
 // Update handles input mode, confirm dialog, and key dispatch.
 func (v *sessionsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
+	if m, ok := msg.(sessionsLoadedMsg); ok {
+		v.setSessions(m)
+		return nil
+	}
 	if v.inputMode {
 		return v.updateInput(msg)
 	}
@@ -116,11 +135,9 @@ func (v *sessionsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		} else {
 			state.SetMessage(m.summary, tuicore.MessageTypeSuccess)
 		}
-		v.reload()
-		return nil
+		return v.load()
 	case sessionsReloadMsg:
-		v.reload()
-		return nil
+		return v.load()
 	case tea.KeyPressMsg:
 		if handled, cmd := v.confirm.HandleKey(m.String()); handled {
 			return cmd

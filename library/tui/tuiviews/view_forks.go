@@ -39,6 +39,8 @@ const (
 type ForksView struct {
 	workdir      string
 	forks        []protocol.RepoID
+	meta         map[protocol.RepoID]forkInfo // the cache rows of each fork, from the last load
+	loaded       bool
 	cursor       int
 	scroll       int
 	lastClickIdx int
@@ -92,22 +94,47 @@ func (v *ForksView) Activate(state *tuicore.State) tea.Cmd {
 	v.choice.Reset()
 	v.cursor = 0
 	v.scroll = 0
-	v.forks = gitmsg.ReadWorkspace(v.workdir).Forks
-	v.sortForks()
-	return nil
+	v.forks, v.meta, v.loaded = nil, nil, false
+	return loadForks(v.workdir)
 }
 
 // Refresh reads the forks again and keeps the cursor, the sort, the search and an open form.
 func (v *ForksView) Refresh(_ *tuicore.State) tea.Cmd {
-	v.forks = gitmsg.ReadWorkspace(v.workdir).Forks
-	v.sortForks()
-	v.cursor = min(v.cursor, max(len(v.filteredIndices())-1, 0))
-	return nil
+	return loadForks(v.workdir)
+}
+
+// forkInfo is what the cache holds of a fork: its count of commits as text, the count for the sort and the last fetch.
+type forkInfo struct {
+	commits   string
+	count     int
+	fetchedAt time.Time
+}
+
+// forksLoadedMsg carries the registered forks and their cache rows.
+type forksLoadedMsg struct {
+	forks []protocol.RepoID
+	meta  map[protocol.RepoID]forkInfo
+}
+
+// loadForks reads the registered forks of the workspace and the cache rows of each.
+func loadForks(workdir string) tea.Cmd {
+	return func() tea.Msg {
+		forks := gitmsg.ReadWorkspace(workdir).Forks
+		meta := make(map[protocol.RepoID]forkInfo, len(forks))
+		for _, f := range forks {
+			meta[f] = readForkInfo(f)
+		}
+		return forksLoadedMsg{forks: forks, meta: meta}
+	}
 }
 
 // Update handles messages and returns commands.
 func (v *ForksView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
+	case forksLoadedMsg:
+		v.forks, v.meta, v.loaded = msg.forks, msg.meta, true
+		v.sortForks()
+		v.cursor = min(v.cursor, max(len(v.filteredIndices())-1, 0))
 	case tea.MouseMsg:
 		if v.inputMode || v.confirm.IsActive() || v.searchActive {
 			return nil
@@ -416,11 +443,11 @@ func (v *ForksView) sortForks() {
 		})
 	case forkSortFetched:
 		sort.Slice(v.forks, func(i, j int) bool {
-			return forkFetchTime(v.forks[i]).After(forkFetchTime(v.forks[j]))
+			return v.meta[v.forks[i]].fetchedAt.After(v.meta[v.forks[j]].fetchedAt)
 		})
 	case forkSortCommits:
 		sort.Slice(v.forks, func(i, j int) bool {
-			return forkCommitCount(v.forks[i]) > forkCommitCount(v.forks[j])
+			return v.meta[v.forks[i]].count > v.meta[v.forks[j]].count
 		})
 	}
 }
@@ -467,7 +494,9 @@ func (v *ForksView) Render(state *tuicore.State) string {
 
 	indices := v.filteredIndices()
 
-	if len(v.forks) == 0 {
+	if !v.loaded {
+		lines = append(lines, tuicore.Dim.Render("Loading forks..."))
+	} else if len(v.forks) == 0 {
 		lines = append(lines, tuicore.Dim.Render("No forks registered"))
 	} else if len(indices) == 0 {
 		lines = append(lines, tuicore.Dim.Render("No matches"))
@@ -515,7 +544,7 @@ func (v *ForksView) Render(state *tuicore.State) string {
 		maxFetched := lipgloss.Width(fetchedHeader)
 		for ri, idx := range indices {
 			forkURL := v.forks[idx]
-			c, f := forkMeta(forkURL)
+			c, f := forkMetaText(v.meta[forkURL])
 			rows[ri] = forkRow{
 				url:     strings.TrimPrefix(strings.TrimPrefix(string(forkURL), "https://"), "http://"),
 				commits: c,
@@ -653,49 +682,32 @@ type ForkRemovedMsg struct {
 	Err     error
 }
 
-// forkMeta returns commits count and last fetch time as separate strings.
-func forkMeta(forkURL protocol.RepoID) (commits, fetched string) {
-	meta, err := cache.GetRepositoryFetchMeta(forkURL)
-	if err != nil || !meta.HasCommits {
-		repo, err := cache.GetRepository(forkURL)
-		if err != nil || !repo.LastFetch.Valid {
-			return "-", "-"
-		}
-		if t, err := time.Parse(time.RFC3339, repo.LastFetch.String); err == nil {
-			return "0", tuicore.FormatTime(t)
-		}
-		return "0", "-"
-	}
-	commits = fmt.Sprintf("%d", meta.CommitCount)
+// readForkInfo reads the count of commits and the last fetch of a fork from the cache.
+func readForkInfo(forkURL protocol.RepoID) forkInfo {
+	info := forkInfo{commits: "-"}
 	repo, err := cache.GetRepository(forkURL)
 	if err == nil && repo.LastFetch.Valid {
-		if t, err := time.Parse(time.RFC3339, repo.LastFetch.String); err == nil {
-			return commits, tuicore.FormatTime(t)
+		info.commits = "0"
+		info.fetchedAt, _ = time.Parse(time.RFC3339, repo.LastFetch.String) // a value that does not parse shows no time
+	}
+	if meta, err := cache.GetRepositoryFetchMeta(forkURL); err == nil {
+		info.count = meta.CommitCount
+		if meta.HasCommits {
+			info.commits = fmt.Sprintf("%d", meta.CommitCount)
 		}
 	}
-	return commits, "-"
+	return info
 }
 
-// forkFetchTime returns the last fetch time for sorting (zero time if unknown).
-func forkFetchTime(forkURL protocol.RepoID) time.Time {
-	repo, err := cache.GetRepository(forkURL)
-	if err != nil || !repo.LastFetch.Valid {
-		return time.Time{}
+// forkMetaText returns the count of commits and the time of the last fetch of a fork as text.
+func forkMetaText(info forkInfo) (commits, fetched string) {
+	if info.commits == "" {
+		return "-", "-"
 	}
-	t, err := time.Parse(time.RFC3339, repo.LastFetch.String)
-	if err != nil {
-		return time.Time{}
+	if info.fetchedAt.IsZero() {
+		return info.commits, "-"
 	}
-	return t
-}
-
-// forkCommitCount returns the commit count for sorting (0 if unknown).
-func forkCommitCount(forkURL protocol.RepoID) int {
-	meta, err := cache.GetRepositoryFetchMeta(forkURL)
-	if err != nil {
-		return 0
-	}
-	return meta.CommitCount
+	return info.commits, tuicore.FormatTime(info.fetchedAt)
 }
 
 // handleForkMessages handles fork-related messages at the core level.

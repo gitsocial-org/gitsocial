@@ -424,7 +424,9 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 			issue.Due = &t
 		}
 	}
-	return tuicore.NewItem(id, "pm", item.Type, item.Timestamp, issue)
+	di := tuicore.NewItem(id, "pm", item.Type, item.Timestamp, issue)
+	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	return di
 }
 
 // searchItemToReviewDisplayItem creates a review PR DisplayItem from a search result.
@@ -448,7 +450,9 @@ func searchItemToReviewDisplayItem(item search.Item, id, subject, body string) t
 		HasProposedEdits: item.HasProposedEdits,
 		Origin:           item.Origin,
 	}
-	return tuicore.NewItem(id, "review", item.Type, item.Timestamp, pr)
+	di := tuicore.NewItem(id, "review", item.Type, item.Timestamp, pr)
+	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, searchCardEmail(item))
+	return di
 }
 
 // searchItemToReleaseDisplayItem creates a release DisplayItem from a search result.
@@ -471,7 +475,17 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 		SBOM:             item.SBOM,
 		Origin:           item.Origin,
 	}
-	return tuicore.NewItem(id, "release", "release", item.Timestamp, rel)
+	di := tuicore.NewItem(id, "release", "release", item.Timestamp, rel)
+	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, searchCardEmail(item))
+	return di
+}
+
+// searchCardEmail returns the email of the author that a pull request or release card names: the origin author, else the commit author.
+func searchCardEmail(item search.Item) string {
+	if item.Origin != nil && item.Origin.AuthorEmail != "" {
+		return item.Origin.AuthorEmail
+	}
+	return item.AuthorEmail
 }
 
 // searchItemToMemoDisplayItem creates a memo DisplayItem from a search result so
@@ -494,7 +508,9 @@ func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subj
 		IsStale:    item.IsStale,
 		Origin:     item.Origin,
 	}
-	return tuicore.NewItem(id, "memo", "memo", item.Timestamp, m)
+	di := tuicore.NewItem(id, "memo", "memo", item.Timestamp, m)
+	di.Verified = !strings.HasPrefix(string(item.RepoURL), "local:") && tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	return di
 }
 
 // searchItemToPost converts a search.Item to a social.Post for card rendering.

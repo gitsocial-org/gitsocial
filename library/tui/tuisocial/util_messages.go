@@ -34,6 +34,7 @@ type repositoryLoadedMsg struct {
 	Months    []string
 	Lists     []social.List
 	Followers map[protocol.RepoID]bool
+	InList    bool
 }
 
 // repositoryCountLoadedMsg is sent when the repository total count finishes
@@ -169,9 +170,11 @@ type repoListsLoadedMsg struct {
 
 // branchesLoadedMsg is sent when the branches of a repository are read from the cache
 type branchesLoadedMsg struct {
-	Branches []cache.BranchSummary
-	Default  string // the default branch of the workspace, empty for a remote
-	Err      error
+	URL         protocol.RepoID // the repository of the location, empty for the workspace
+	IsWorkspace bool
+	Branches    []cache.BranchSummary
+	Default     string // the default branch of the workspace, empty for a remote
+	Err         error
 }
 
 // codeLoadedMsg is sent when the code view has read a tree or a file of a branch
@@ -185,6 +188,9 @@ type codeLoadedMsg struct {
 
 // tagsLoadedMsg is sent when the tags of a repository are read from its local clone
 type tagsLoadedMsg struct {
+	URL      protocol.RepoID // the repository of the location, empty for the workspace
+	Name     string
+	RepoDir  string
 	Tags     []tagRow
 	Releases map[string]string // the release hash by tag or version name
 	Err      error

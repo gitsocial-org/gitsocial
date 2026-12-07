@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 )
 
 // ItemType identifies the extension and type of a DisplayItem for navigation routing.
@@ -87,6 +88,7 @@ type Item struct {
 	OriginalExt  string    // For cross-extension refs (e.g., social comment on pm issue)
 	OriginalType string
 	OriginalID   string // ID of the referenced item for cross-extension navigation
+	Verified     bool   // the load found the commit signed by a key bound to its author email
 }
 
 // ItemID returns the item's unique identifier.
@@ -105,7 +107,19 @@ func (i Item) ItemType() ItemType {
 // ToCard converts the item to a Card using the registered renderer.
 func (i Item) ToCard(resolver ItemResolver) Card {
 	renderer := GetItemToCardFunc(ItemType{Extension: i.Ext, Type: i.Type})
-	return renderer(i.Data, resolver)
+	card := renderer(i.Data, resolver)
+	if i.Verified {
+		card.Header.IsVerified = true
+	}
+	return card
+}
+
+// VerifiedCommit reports whether the commit of an item has a signing key that a binding gives to the email; a load calls it, never a render.
+func VerifiedCommit(key protocol.CommitKey, email string) bool {
+	if key.RepoURL == "" || email == "" {
+		return false
+	}
+	return identity.IsVerifiedCommit(key, email)
 }
 
 // Timestamp returns the item's creation time.

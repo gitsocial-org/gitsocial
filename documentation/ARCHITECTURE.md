@@ -706,6 +706,31 @@ The table governs `library/tui/*/`, not `test/` and not the `tuicore/diff/` sub-
 
 A new extension gets a `tui/tui<ext>/` directory with its `view_*.go` files and a `util_register.go` exposing `Register(host)`, called from `app.go`.
 
+### Render
+
+A render reads the fields of its view: it starts no git process, makes no cache query, reads no workspace value and reads no clock other than that of `tuicore.FormatTime` and the import spinner of the footer. The load reads what the render shows, in a command, and sends it in its message; a day count and a relative time count from `ws.Now` of the load. `Activate` and `Refresh` start that command and read nothing on the UI goroutine, so a view shows its loading text until the result comes, and the host drops the result of a location that the view left ([Locations](#locations)). A `Refresh` changes nothing that the view shows before its result: the branches and the tags name their repository in the result, and at a location that names a repository by its address the first frame names no repository until the result comes.
+
+| Rule | Test |
+|---|---|
+| After its load, the first and the second render of each route start no git process and make no cache query: Identity, the forks, the repository, the pull request detail with a feedback on a line of a file, the issue detail with a link, the version of an issue in its history, the memo lists and the cards of the issue, milestone, sprint, release, pull request and memo lists | `TestViews_renderStartsNoGit`, `TestViews_renderOfLinksAndFiles`, `TestPRsCards_renderRunsNoGit` |
+| The branches, the tags, explore, the cache, the forks, the repositories of a list, the inherits and the sessions start no git process and make no cache query in `Activate` and `Refresh`, and show their data after the command | `TestViews_activateReadsInItsCommand` |
+| A late load of the tags and of explore at the location before is dropped | `TestResults_eachViewShowsTheLastLocation` |
+| The days left of a sprint, the due days of a milestone and the days of the analytics count from the time of the load | `TestSprintDetail_daysLeftAtTheTimeOfTheLoad`, `TestAnalytics_daysAtTheTimeOfTheLoad` |
+| A push, a fetch and an import that end with an error refresh the view and show the error, so a field of a load, such as the mark of a head that is not pushed, follows the part of the work that was done | `TestResultWithAnError_refreshesTheView`, `TestPRDetail_pushWithAnErrorRemovesTheUnpushedMark` |
+| The title, the workspace flag and the repository of the branches and the tags are equal before, during and after a refresh | `TestBranchesAndTags_refreshKeepsTheRepository` |
+| The repositories of a list and the lists of the picker hold their own members, so an add or a remove of a row changes only the members that its handler writes | `TestListRepos_membersApartFromThePickerLists` |
+
+Known limits:
+
+- The card of a memo of the search reads the clock for its expiry badge, because the search gives the memo with no load time.
+- The import spinner of the footer reads the clock at each render.
+- `Activate` of the repository view reads the workspace value and makes two cache queries (`cache.IsRepositoryInAnyList`, `cache.HasFetchRanges`) on the UI goroutine, and `Activate` of the code view reads the workspace value there.
+- The key actions of the inherits (the add of `n`) and of the sessions (the input of a new session) read and write on the UI goroutine.
+- A load makes one query of the signature mark for each row, where before only the visible and the selected cards made one: a page of 100 rows of the issue list is 1,310 queries against 1,210 and 11 at the first render before, and a refresh of 200 loaded rows is 1,806 queries against 1,606.
+- The issue history rebuilds each version at the load, where before it rebuilt only the version that the user opened: a history of 20 versions is 230 queries at the load against 56, and an open of a version is no query against 6.
+- The forks, the repositories of a list, the inherits and the sessions hold no load number, so a result of an older load can replace the rows after an add or a remove.
+- The day count of a sprint and of the analytics is that of the load until the next refresh.
+
 ### Paged lists
 
 The milestone, sprint, issue, pull request and release lists are a `tuicore.PagedList` with a spec: the `Load` of the view reads the workspace value and returns a page of ready rows, each with its card, its search texts and its "mine" mark, with the cursor of the next page. The component holds the rows, the filters, the search, the pages and the load number, and one key table gives the keys that it acts on and the rows of the footer. "Mine" is an assignee in the issue list and the author in the milestone, sprint and pull request lists; the release list has no "mine" and no "show all", and its search reads the subject, the version and the tag. Each page of the issue list reads the names of the contributors, and each page of the pull request list reads the review summaries and the heads that are not pushed, with the workspace value of its own load.
@@ -735,7 +760,7 @@ Known limits:
 
 ### Refresh
 
-A fetch, a push, an import, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A navigation to the location that a view shows already also calls its `Refresh` ([Locations](#locations)). So a `Refresh` reads all that `Activate` reads for the location, and keeps what the user did: it reads the display setting of the email and the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
+A fetch, a push and an import, also when they end with an error, the retraction of a post and the local sync after a navigation and at the start call `Host.RefreshView`. It calls the `Refresh` of the current view, or nothing when the view has none; it never calls `Activate`. A navigation to the location that a view shows already also calls its `Refresh` ([Locations](#locations)). So a `Refresh` reads all that `Activate` reads for the location, and keeps what the user did: it reads the display setting of the email and the data again and keeps the cursor, the scroll, the folds, the search, the filters and an open form or prompt; a load that succeeds removes the error of a load before it. A selection keeps its item where the view knows the item:
 
 | View | The selection keeps |
 |---|---|

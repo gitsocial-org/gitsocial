@@ -44,15 +44,20 @@ func (v MessageVersionItem) AuthorDisplay(showEmail bool) string {
 	return name
 }
 
-// Row returns the row of the version that gitmsg.GetHistory read, or the live row of the cache for a version with no branch.
+// Row returns the row of the version, as the load gave it.
 func (v MessageVersionItem) Row() cache.RowKey {
-	key := protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}
-	if v.Version.Branch == "" {
-		if row, ok, err := cache.LiveRow(key); err == nil && ok {
-			return row
-		}
+	return cache.RowKey{CommitKey: protocol.CommitKey{RepoURL: v.Version.RepoURL, Hash: v.Version.CommitHash}, Branch: v.Version.Branch}
+}
+
+// VersionOnItsRow gives a version with no branch the branch of the live row of the cache; a load calls it, never a render.
+func VersionOnItsRow(version gitmsg.MessageVersion) gitmsg.MessageVersion {
+	if version.Branch != "" {
+		return version
 	}
-	return cache.RowKey{CommitKey: key, Branch: v.Version.Branch}
+	if row, ok, err := cache.LiveRow(protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}); err == nil && ok {
+		version.Branch = row.Branch
+	}
+	return version
 }
 
 // IsOpenProposal reports whether this version is an open cross-repo proposal.
@@ -127,7 +132,7 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 	items := make([]VersionItem, len(versions))
 	for i, version := range versions {
 		items[i] = wrap(MessageVersionItem{
-			Version:     version,
+			Version:     VersionOnItsRow(version),
 			ShowEmail:   ctx.ShowEmail,
 			ProposalTag: ProposalTag(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		})

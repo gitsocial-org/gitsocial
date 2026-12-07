@@ -31,6 +31,7 @@ type AnalyticsView struct {
 	workdir     string          // workspace directory of the load
 	showNetwork bool            // true when opened from nav panel (shows cross-repo rankings)
 	network     *cache.NetworkAnalytics
+	now         time.Time // the time of the last load, for the days of the charts
 }
 
 // AnalyticsLoadedMsg is sent when analytics data is loaded.
@@ -38,6 +39,7 @@ type AnalyticsLoadedMsg struct {
 	Data    *cache.AnalyticsData
 	Err     error
 	Network *cache.NetworkAnalytics
+	Now     time.Time
 }
 
 // NewAnalyticsView creates a new analytics view.
@@ -99,7 +101,7 @@ func (v *AnalyticsView) loadAnalytics() tea.Cmd {
 			repoURL = ws.RepoURL
 		}
 		data, err := cache.GetAnalytics(repoURL, ws.Now)
-		msg := AnalyticsLoadedMsg{Data: data, Err: err}
+		msg := AnalyticsLoadedMsg{Data: data, Err: err, Now: ws.Now}
 		if showNetwork {
 			msg.Network = cache.GetNetworkAnalytics(ws.CommonDir, ws.Now)
 		}
@@ -150,7 +152,7 @@ func (v *AnalyticsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			v.err = msg.Err.Error()
 			return nil
 		}
-		v.data = msg.Data
+		v.data, v.now = msg.Data, msg.Now
 		v.network = msg.Network
 		v.err = ""
 	}
@@ -179,16 +181,16 @@ func (v *AnalyticsView) Render(state *tuicore.State) string {
 	b.WriteString("\n\n")
 
 	if d.TotalCommits == 0 && len(d.CommitsPerDay) == 0 {
-		b.WriteString(sparkline(fillDays(nil)))
+		b.WriteString(sparkline(fillDays(nil, v.now)))
 		b.WriteString("\n\n")
 		b.WriteString(tuicore.Dim.Render("0 commits · 0 repos tracked"))
 		b.WriteString("\n\n")
 		b.WriteString(tuicore.Dim.Render("Follow a repository or create a post to see activity here."))
 	} else {
-		values := fillDays(d.CommitsPerDay)
+		values := fillDays(d.CommitsPerDay, v.now)
 		b.WriteString(sparkline(values))
 		b.WriteString("\n")
-		b.WriteString(tuicore.Dim.Render(dayLabels(30)))
+		b.WriteString(tuicore.Dim.Render(dayLabels(30, v.now)))
 		b.WriteString("\n\n")
 		avg := d.TotalCommits / 30
 		busiest := busiestDay(d.DayOfWeek)
@@ -329,7 +331,7 @@ func (v *AnalyticsView) renderSocial(b *strings.Builder, sa *cache.SocialAnalyti
 		{"Comments", sa.TotalComments, sa.PrevComments, sa.CommentsPerDay},
 		{"Reposts", sa.TotalReposts, sa.PrevReposts, sa.RepostsPerDay},
 	} {
-		values := fillDays(item.data)
+		values := fillDays(item.data, v.now)
 		fmt.Fprintf(b, "  %-10s  %4d %s    %s",
 			item.label, item.total, trendColor(trend(item.total, item.prev)),
 			sparkline(values))
@@ -350,8 +352,8 @@ func (v *AnalyticsView) renderPM(b *strings.Builder, pa *cache.PMAnalytics, rs t
 		pa.OpenIssues, pa.ClosedIssues)
 	b.WriteString("\n\n")
 
-	openedValues := fillDays(pa.OpenedPerDay)
-	closedValues := fillDays(pa.ClosedPerDay)
+	openedValues := fillDays(pa.OpenedPerDay, v.now)
+	closedValues := fillDays(pa.ClosedPerDay, v.now)
 	openedTotal := sum(openedValues)
 	closedTotal := sum(closedValues)
 
@@ -377,7 +379,7 @@ func (v *AnalyticsView) renderPM(b *strings.Builder, pa *cache.PMAnalytics, rs t
 			line := fmt.Sprintf("  %-20s  %s  %d%%", name, progressBar(pct, 30), pct)
 			if ms.Due != "" {
 				if due, err := time.Parse("2006-01-02", ms.Due); err == nil {
-					days := int(time.Until(due).Hours() / 24)
+					days := int(due.Sub(v.now).Hours() / 24)
 					line += fmt.Sprintf("  due %s (%d days)", due.Format("Jan 2"), days)
 				}
 			}
@@ -400,7 +402,7 @@ func (v *AnalyticsView) renderRelease(b *strings.Builder, ra *cache.ReleaseAnaly
 		b.WriteString("\n\n")
 	}
 	if len(ra.FreqPerDay) > 0 {
-		values := fillDays(ra.FreqPerDay)
+		values := fillDays(ra.FreqPerDay, v.now)
 		perMonth := ""
 		if ra.PerMonth > 0 {
 			perMonth = fmt.Sprintf(" · ~%.0f/month", ra.PerMonth)
@@ -426,7 +428,7 @@ func (v *AnalyticsView) renderReview(b *strings.Builder, rva *cache.ReviewAnalyt
 	}
 	b.WriteString("\n\n")
 	if len(rva.PRsPerDay) > 0 {
-		values := fillDays(rva.PRsPerDay)
+		values := fillDays(rva.PRsPerDay, v.now)
 		total := sum(values)
 		fmt.Fprintf(b, "  %-8s  %s  %d this month", "PRs", sparkline(values), total)
 		b.WriteString("\n")
@@ -652,14 +654,14 @@ func trendColor(t string) string {
 	return tuicore.Dim.Render(t)
 }
 
-// fillDays fills a 30-element array from sparse DayStat data, aligning to dates.
-func fillDays(stats []cache.DayStat) []int {
+// fillDays fills a 30-element array from sparse DayStat data, aligning to the dates before now.
+func fillDays(stats []cache.DayStat, now time.Time) []int {
 	const days = 30
 	values := make([]int, days)
 	if len(stats) == 0 {
 		return values
 	}
-	now := time.Now().UTC()
+	now = now.UTC()
 	dateMap := make(map[string]int)
 	for _, s := range stats {
 		dateMap[s.Date] = s.Count
@@ -671,9 +673,9 @@ func fillDays(stats []cache.DayStat) []int {
 	return values
 }
 
-// dayLabels returns abbreviated day names aligned under a 30-char sparkline.
-func dayLabels(days int) string {
-	now := time.Now().UTC()
+// dayLabels returns abbreviated day names of the days before now, aligned under a 30-char sparkline.
+func dayLabels(days int, now time.Time) string {
+	now = now.UTC()
 	start := now.AddDate(0, 0, -(days - 1))
 	labels := make([]byte, days)
 	for i := 0; i < days; i++ {

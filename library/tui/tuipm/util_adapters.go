@@ -4,7 +4,6 @@ package tuipm
 import (
 	"fmt"
 
-	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -117,9 +116,6 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		},
 		Stats: stats,
 	}
-	if issue.Repository != "" && issue.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Author.Email)
-	}
 	return card
 }
 
@@ -127,12 +123,14 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[string]string, showEmail bool) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(issues))
 	for i, issue := range issues {
-		items[i] = tuicore.NewItem(issue.ID, "pm", "issue", issue.Timestamp, issueItemData{
+		item := tuicore.NewItem(issue.ID, "pm", "issue", issue.Timestamp, issueItemData{
 			Issue:            issue,
 			ShowEmail:        showEmail,
 			UserEmail:        userEmail,
 			ContributorNames: contributorNames,
 		})
+		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Author.Email)
+		items[i] = item
 	}
 	return items
 }
@@ -231,9 +229,6 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 	if opts.WorkspaceURL != "" && milestone.Repository == opts.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
-	if milestone.Repository != "" && milestone.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: milestone.Repository, Hash: protocol.RefHash(milestone.ID)}, milestone.Author.Email)
-	}
 	return card
 }
 
@@ -249,12 +244,14 @@ type milestoneItemData struct {
 func milestonesToItems(milestones []pm.Milestone, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(milestones))
 	for i, m := range milestones {
-		items[i] = tuicore.NewItem(m.ID, "pm", "milestone", m.Timestamp, milestoneItemData{
+		item := tuicore.NewItem(m.ID, "pm", "milestone", m.Timestamp, milestoneItemData{
 			Milestone:    m,
 			UserEmail:    userEmail,
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
+		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
+		items[i] = item
 	}
 	return items
 }
@@ -354,9 +351,6 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 	if opts.WorkspaceURL != "" && sprint.Repository == opts.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
-	if sprint.Repository != "" && sprint.Author.Email != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: sprint.Repository, Hash: protocol.RefHash(sprint.ID)}, sprint.Author.Email)
-	}
 	return card
 }
 
@@ -372,12 +366,14 @@ type sprintItemData struct {
 func sprintsToItems(sprints []pm.Sprint, userEmail string, showEmail bool, workspaceURL protocol.RepoID) []tuicore.DisplayItem {
 	items := make([]tuicore.DisplayItem, len(sprints))
 	for i, s := range sprints {
-		items[i] = tuicore.NewItem(s.ID, "pm", "sprint", s.Timestamp, sprintItemData{
+		item := tuicore.NewItem(s.ID, "pm", "sprint", s.Timestamp, sprintItemData{
 			Sprint:       s,
 			UserEmail:    userEmail,
 			ShowEmail:    showEmail,
 			WorkspaceURL: workspaceURL,
 		})
+		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: s.Repository, Hash: protocol.RefHash(s.ID)}, s.Author.Email)
+		items[i] = item
 	}
 	return items
 }

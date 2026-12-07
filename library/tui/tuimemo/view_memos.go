@@ -28,6 +28,7 @@ type memosView struct {
 	cardList  *tuicore.CardList
 	variant   memosVariant
 	sessionID string // populated from route params for variantSessionItems
+	repoPath  string // the tier repository of the title, from the last load
 	restoreID string // item ID to reselect after Activate's data load ("" = none)
 }
 
@@ -90,6 +91,7 @@ func (v *memosView) Activate(state *tuicore.State) tea.Cmd {
 		Separator: true,
 	})
 	v.sessionID = state.Router.Location().Param("sessionID")
+	v.repoPath = ""
 	v.cardList.SetItems(nil)
 	v.loaded = false
 	v.restoreID = ""
@@ -114,16 +116,18 @@ func (v *memosView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(m.err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
-		v.ws = m.ws
+		v.ws, v.repoPath = m.ws, m.title
 		items := make([]tuicore.DisplayItem, len(m.memos))
 		for i, mm := range m.memos {
-			items[i] = tuicore.NewItem(mm.ID, "memo", "memo", mm.Timestamp, memoItemData{
+			item := tuicore.NewItem(mm.ID, "memo", "memo", mm.Timestamp, memoItemData{
 				Memo:         mm,
 				ShowEmail:    v.showEmail,
 				UserEmail:    m.ws.Email,
 				WorkspaceURL: m.ws.RepoURL,
 				Today:        m.ws.Today,
 			})
+			item.Verified = m.verified[i]
+			items[i] = item
 		}
 		v.cardList.SetItems(items)
 		if v.restoreID != "" {
@@ -252,14 +256,14 @@ func (v *memosView) Title() string {
 		title = protocol.TypeGlyph("memo", "") + "  Inherited Memos"
 	case variantPersonal:
 		title = protocol.TypeGlyph("memo", "") + "  Personal Memos"
-		if path, err := settings.PersonalRepoPath(); err == nil && path != "" {
-			title += " · " + tildePath(path)
+		if v.repoPath != "" {
+			title += " · " + v.repoPath
 		}
 	case variantSessionItems:
 		if v.sessionID != "" {
 			title = protocol.TypeGlyph("memo", "") + "  Session · " + v.sessionID
-			if path, err := memo.SessionRepoPath(v.sessionID); err == nil && path != "" {
-				title += " · " + tildePath(path)
+			if v.repoPath != "" {
+				title += " · " + v.repoPath
 			}
 		} else {
 			title = protocol.TypeGlyph("memo", "") + "  Session"
@@ -403,9 +407,11 @@ func (v *memosView) defaultCreateTier() string {
 }
 
 type memosLoadedMsg struct {
-	memos []memo.Memo
-	ws    gitmsg.Workspace
-	err   error
+	memos    []memo.Memo
+	verified []bool // the verified mark of each memo, read by the load
+	title    string // the path part of the title, read by the load
+	ws       gitmsg.Workspace
+	err      error
 }
 
 // memoSyncMsg carries the result of an async personal-tier push/fetch.
@@ -418,6 +424,7 @@ type memoSyncMsg struct {
 func (v *memosView) loadMemos() tea.Cmd {
 	workdir := v.workdir
 	variant := v.variant
+	sessionID := v.sessionID
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
 		_, _ = client.SyncWorkspaceLocal(ws)
@@ -432,12 +439,32 @@ func (v *memosView) loadMemos() tea.Cmd {
 			opts.Tier = memo.TierPersonal
 		case variantSessionItems:
 			opts.Tier = memo.TierSession
-			opts.IncludeSessions = v.sessionID
+			opts.IncludeSessions = sessionID
 		}
 		res := memo.ListMemos(ws, opts)
 		if !res.Success {
 			return memosLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
-		return memosLoadedMsg{memos: res.Data, ws: ws}
+		verified := make([]bool, len(res.Data))
+		for i, m := range res.Data {
+			verified[i] = memoVerified(m)
+		}
+		return memosLoadedMsg{memos: res.Data, verified: verified, title: memoRepoPath(variant, sessionID), ws: ws}
 	}
+}
+
+// memoRepoPath returns the tier repository that the title of a variant names, with the home directory as "~".
+func memoRepoPath(variant memosVariant, sessionID string) string {
+	var path string
+	var err error
+	switch {
+	case variant == variantPersonal:
+		path, err = settings.PersonalRepoPath()
+	case variant == variantSessionItems && sessionID != "":
+		path, err = memo.SessionRepoPath(sessionID)
+	}
+	if err != nil || path == "" {
+		return ""
+	}
+	return tildePath(path)
 }

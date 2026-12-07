@@ -70,7 +70,7 @@ func newCodeView() *codeView {
 // Activate resolves the repository directory and the branch the location names, then reads the tree or the file at its path.
 func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
-	v.url, v.name, v.repoDir, v.isWorkspace = localRepo(gitmsg.ReadWorkspace(state.Workdir), state, loc.RepoParam("url"))
+	v.url, v.name, v.repoDir, v.isWorkspace = localRepo(gitmsg.ReadWorkspace(state.Workdir), state.CacheDir, loc.RepoParam("url"))
 	v.branch = loc.Param("branch")
 	v.path = strings.Trim(loc.Param("path"), "/")
 	v.lineStart, _ = strconv.Atoi(loc.Param("line"))
@@ -110,11 +110,11 @@ func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 }
 
 // localRepo resolves a location's url to the workspace of ws or to the local clone of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
-func localRepo(ws gitmsg.Workspace, state *tuicore.State, url protocol.RepoID) (keepURL protocol.RepoID, name, repoDir string, isWorkspace bool) {
+func localRepo(ws gitmsg.Workspace, cacheDir string, url protocol.RepoID) (keepURL protocol.RepoID, name, repoDir string, isWorkspace bool) {
 	if url == "" || url == protocol.IdentityOf(ws.Address) {
 		return "", "My Repository", ws.Dir, true
 	}
-	return url, protocol.GetDisplayName(string(url)), storage.GetStorageDir(state.CacheDir, url), false
+	return url, protocol.GetDisplayName(string(url)), storage.GetStorageDir(cacheDir, url), false
 }
 
 // requireLocalClone fails when a repository has no directory to read.

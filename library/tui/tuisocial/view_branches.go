@@ -52,6 +52,11 @@ func (v *branchesView) Activate(state *tuicore.State) tea.Cmd {
 	v.cursor = 0
 	v.branches = nil
 	v.defaultBranch = ""
+	url := state.Router.Location().RepoParam("url")
+	v.setRepository(url, url == "")
+	if url != "" {
+		v.name = ""
+	}
 	return v.load(state)
 }
 
@@ -60,30 +65,34 @@ func (v *branchesView) Refresh(state *tuicore.State) tea.Cmd {
 	return v.load(state)
 }
 
-// load reads the repository of the location and returns the command that reads its branches.
+// load returns the command that reads the branches of the location; the command tells whether it is the workspace.
 func (v *branchesView) load(state *tuicore.State) tea.Cmd {
 	url := state.Router.Location().RepoParam("url")
-	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.isWorkspace = url == "" || url == protocol.IdentityOf(ws.Address)
-	v.url = url
-	v.name = protocol.GetDisplayName(string(url))
-	repoURL := url
-	if v.isWorkspace {
-		v.url = ""
-		v.name = "My Repository"
-		repoURL = ws.RepoURL
-	}
-	isWorkspace := v.isWorkspace
+	workdir := state.Workdir
 	return func() tea.Msg {
-		branches, err := cache.GetRepositoryBranches(repoURL)
-		msg := branchesLoadedMsg{Branches: branches, Err: err}
-		if !isWorkspace {
+		ws := gitmsg.ReadWorkspace(workdir)
+		msg := branchesLoadedMsg{URL: url, IsWorkspace: url == "" || url == protocol.IdentityOf(ws.Address)}
+		repoURL := url
+		if msg.IsWorkspace {
+			repoURL = ws.RepoURL
+		}
+		var err error
+		msg.Branches, msg.Err = cache.GetRepositoryBranches(repoURL)
+		if !msg.IsWorkspace {
 			return msg
 		}
 		if msg.Default, err = fetch.DefaultBranch(ws); err != nil {
 			log.Debug("read the default branch", "error", err)
 		}
 		return msg
+	}
+}
+
+// setRepository sets the repository that the view names: the workspace, or the repository of the location.
+func (v *branchesView) setRepository(url protocol.RepoID, isWorkspace bool) {
+	v.isWorkspace, v.url, v.name = isWorkspace, url, protocol.GetDisplayName(string(url))
+	if isWorkspace {
+		v.url, v.name = "", "My Repository"
 	}
 }
 
@@ -99,6 +108,7 @@ func (v *branchesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		return v.handleKey(msg)
 	case branchesLoadedMsg:
 		v.loading = false
+		v.setRepository(msg.URL, msg.IsWorkspace)
 		if msg.Err != nil {
 			state.SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 			return nil

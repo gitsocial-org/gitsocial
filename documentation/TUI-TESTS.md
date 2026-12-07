@@ -50,6 +50,7 @@ library/tui/test/
 ├── refresh_test.go       # the state of a view after a fetch result
 ├── location_test.go      # the state of a view at its next location
 ├── result_test.go        # a late result of a location that the view left
+├── render_test.go        # a render and an activation that start no git process and no cache query
 └── testdata/             # fixture-repo.tar.gz, fixture-fork.tar.gz, fixture.json, *.golden
 ```
 
@@ -135,6 +136,7 @@ The cache is filled with `client.SyncWorkspace`, workspace first and fork second
 | `location_test.go` | `TestViews_backKeepsTheSelection/*`, `TestViews_backAfterRightSelectsTheShownItem/*`, `TestViews_openFromAListStartsTheDetail` | a return to a location and a second navigation to it give the frame of the state that the keys made; after `right` in a detail, the return selects the next row; a detail that the list opens again starts from zero |
 | `location_test.go` | `TestViews_secondLocationEqualsAFirst/*` | for each route with a parameter, location A with keys that change the body, then location B of the same view: the title and the body equal those of B as the first location in a new model; the nav panel and the status line are not compared, because they show the history and the messages of the session; each other route is in a list with its reason; on an isolated fixture, 46 s |
 | `result_test.go` | `TestResults_lateResultOfThePostBefore`, `TestResults_lateResultOfTheIssueBefore`, `TestResults_eachViewShowsTheLastLocation/*`, `TestResults_loadOfAViewUnderAForm`, `TestResults_navigationOfAViewThatLeftItsLocation`, `TestResults_navigationOfAResultOfAViewThatIsNotActive/*` | the harness holds the command of a navigation or a key (`hold`) and gives its results later: the load of location A after or before that of B leaves the frame of B; the load of a view under a form reaches that view; a navigation that a key started still acts after the view left its location; a navigation that a view asks for after a result under another view is dropped; on an isolated fixture, 8 s, and the table of each view 18 s in the full tier only |
+| `render_test.go` | `TestViews_renderStartsNoGit/*`, `TestViews_renderOfLinksAndFiles/*`, `TestViews_activateReadsInItsCommand/*`, `TestPRDetail_pushWithAnErrorRemovesTheUnpushedMark` | the git executor seam counts the git processes, and a pool with no idle connection counts each cache query as one closed connection; each route after its load renders two times with no git process and no query, and so do an issue with a link, its version and a feedback on a line of a file; the branches, the tags, explore, the cache, the forks, the repositories of a list, the inherits and the sessions start no read before their command runs, and show their data after it; a push result with an error after the tracking ref of the head moved removes the mark of a head that is not pushed |
 
 ## Notes
 

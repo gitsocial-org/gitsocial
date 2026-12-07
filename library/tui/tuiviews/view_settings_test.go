@@ -161,11 +161,12 @@ func TestSettingsLevelRowCyclesWorkspaceLevel(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"all", "off", "default"} {
-		v.editOrCycleSetting()
+		reload := v.editOrCycleSetting()
 		if v.err != "" {
 			t.Fatalf("set %s: %s", want, v.err)
 		}
-		if got := v.resolveNotificationLevel(); got != want {
+		v.HandleLoaded(reload().(SettingsViewLoadedMsg))
+		if got := v.notificationLevel; got != want {
 			t.Errorf("level after an edit = %q, want %q", got, want)
 		}
 	}

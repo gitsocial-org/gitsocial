@@ -3,6 +3,7 @@ package tuisocial
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -32,6 +33,7 @@ type listReposView struct {
 	addForm           *huh.Form
 	addInput          string
 	addMode           bool
+	loaded            bool
 	confirm           tuicore.ConfirmDialog
 	zonePrefix        string
 }
@@ -68,83 +70,85 @@ func (v *listReposView) SetSize(width, height int) {
 	// List repos uses text rendering, not CardList
 }
 
-// Activate loads list repos when the view becomes active.
+// Activate starts the load of the list of the location.
 func (v *listReposView) Activate(state *tuicore.State) tea.Cmd {
 	v.addMode = false
 	v.addForm = nil
 	v.addInput = ""
 	v.confirm.Reset()
 	v.cursor = 0
-	v.load(state)
-	return nil
+	v.externalListOwner = state.Router.Location().RepoParam("owner")
+	v.list, v.repos, v.loaded = social.List{}, nil, false
+	return v.load(state)
 }
 
 // Refresh reads the list again and keeps the cursor and an open form.
 func (v *listReposView) Refresh(state *tuicore.State) tea.Cmd {
-	v.load(state)
-	v.cursor = min(v.cursor, max(len(v.repos)-1, 0))
-	return nil
+	return v.load(state)
 }
 
-// load reads the repositories of the list of the location, the lists and the followers.
-func (v *listReposView) load(state *tuicore.State) {
-	ws := gitmsg.ReadWorkspace(state.Workdir)
+// listReposLoadedMsg carries the list of the location with its repositories, the lists and the followers.
+type listReposLoadedMsg struct {
+	list      social.List
+	lists     []social.List
+	followers map[protocol.RepoID]bool
+}
+
+// load returns the command that reads the repositories of the list of the location, the lists and the followers.
+func (v *listReposView) load(state *tuicore.State) tea.Cmd {
 	loc := state.Router.Location()
 	listID := loc.Param("listID")
 	owner := loc.RepoParam("owner")
-
-	v.externalListOwner = owner
-	v.list = social.List{}
-	v.repos = nil
-
-	if owner != "" {
-		// External list - get repos from cache
-		lists, _ := cache.GetExternalRepoLists(owner)
-		for _, list := range lists {
-			if list.ListID == listID {
-				v.list = social.List{ID: listID, Name: list.Name}
-				v.repos = make([]string, 0, len(list.Repositories))
-				for _, repo := range list.Repositories {
-					v.repos = append(v.repos, string(repo.RepoURL))
-				}
-				break
-			}
-		}
-	} else {
-		// Workspace list
-		result := social.GetLists(ws)
-		if result.Success {
-			for _, list := range result.Data {
-				if list.ID == listID {
-					v.list = list
-					v.repos = list.Repositories
+	workdir := state.Workdir
+	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		var msg listReposLoadedMsg
+		if owner != "" {
+			// External list - get repos from cache
+			lists, _ := cache.GetExternalRepoLists(owner)
+			for _, list := range lists {
+				if list.ListID == listID {
+					msg.list = social.List{ID: listID, Name: list.Name, Repositories: make([]string, 0, len(list.Repositories))}
+					for _, repo := range list.Repositories {
+						msg.list.Repositories = append(msg.list.Repositories, string(repo.RepoURL))
+					}
 					break
 				}
 			}
 		}
+		// Load all lists for follow status detection, and the workspace list
+		if listsResult := social.GetLists(ws); listsResult.Success {
+			msg.lists = listsResult.Data
+			for _, list := range listsResult.Data {
+				if owner == "" && list.ID == listID {
+					msg.list = list
+					break
+				}
+			}
+		}
+		// Load follower set for mutual follow detection
+		var err error
+		msg.followers, err = social.GetFollowerSet(ws)
+		if err != nil {
+			log.Debug("failed to get follower set", "error", err)
+		}
+		// Sort repos alphabetically by name, in a copy apart from the picker lists
+		repos := slices.Clone(msg.list.Repositories)
+		msg.list.Repositories = repos
+		sort.Slice(repos, func(i, j int) bool {
+			return strings.ToLower(protocol.GetDisplayName(repos[i])) < strings.ToLower(protocol.GetDisplayName(repos[j]))
+		})
+		return msg
 	}
-
-	// Load all lists for follow status detection
-	if listsResult := social.GetLists(ws); listsResult.Success {
-		v.allLists = listsResult.Data
-	}
-
-	// Load follower set for mutual follow detection
-	var err error
-	v.followerSet, err = social.GetFollowerSet(ws)
-	if err != nil {
-		log.Debug("failed to get follower set", "error", err)
-	}
-
-	// Sort repos alphabetically by name
-	sort.Slice(v.repos, func(i, j int) bool {
-		return strings.ToLower(protocol.GetDisplayName(v.repos[i])) < strings.ToLower(protocol.GetDisplayName(v.repos[j]))
-	})
 }
 
 // Update handles messages and returns commands.
 func (v *listReposView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
+	case listReposLoadedMsg:
+		v.list, v.repos, v.allLists, v.followerSet, v.loaded = msg.list, msg.list.Repositories, msg.lists, msg.followers, true
+		v.cursor = min(v.cursor, max(len(v.repos)-1, 0))
+		return nil
 	case tea.MouseMsg:
 		if v.addMode || v.confirm.IsActive() {
 			return nil
@@ -388,7 +392,9 @@ func (v *listReposView) Render(state *tuicore.State) string {
 		}
 		b.WriteString("\n\n")
 	}
-	if len(v.repos) == 0 {
+	if !v.loaded {
+		b.WriteString(tuicore.Dim.Render("Loading repositories..."))
+	} else if len(v.repos) == 0 {
 		b.WriteString(tuicore.Dim.Render("No repositories in this list"))
 	} else {
 		for i, repo := range v.repos {

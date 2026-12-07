@@ -675,7 +675,7 @@ func (m *Model) handleImportCounted(msg importCountedMsg) tea.Cmd {
 	return nil
 }
 
-// handleImportCompleted logs what the import reported and refreshes the views it wrote to.
+// handleImportCompleted logs what the import reported and refreshes the views it wrote to, also after an error.
 func (m *Model) handleImportCompleted(msg importCompletedMsg) tea.Cmd {
 	m.isImporting = false
 	m.host.SetImporting(false)
@@ -684,7 +684,7 @@ func (m *Model) handleImportCompleted(msg importCompletedMsg) tea.Cmd {
 		errMsg := fmt.Sprintf("Import failed: %s", msg.Err)
 		m.host.State().AddLogEntry(tuicore.LogSeverityError, errMsg, "import")
 		m.nav.SetErrorLogCount(m.host.State().ErrorLogCount())
-		return m.host.SetMessageWithTimeout(errMsg, tuicore.MessageTypeError, 10*time.Second)
+		return tea.Batch(m.host.RefreshView(), m.loadInitialUnpushedCount(), m.host.SetMessageWithTimeout(errMsg, tuicore.MessageTypeError, 10*time.Second))
 	}
 	for _, e := range msg.Stats.Errors {
 		label := e.Type

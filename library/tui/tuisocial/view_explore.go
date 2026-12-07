@@ -63,7 +63,6 @@ func (v *exploreView) SetSize(width, height int) {}
 
 // Activate resolves the mode from the route and loads the repository list.
 func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
-	ws := gitmsg.ReadWorkspace(state.Workdir)
 	loc := state.Router.Location()
 	v.targetURL = ""
 	switch {
@@ -79,72 +78,76 @@ func (v *exploreView) Activate(state *tuicore.State) tea.Cmd {
 	v.loaded = false
 	v.rows = nil
 	v.lastClickIdx = -1
-	v.readFollowState(ws)
 	return v.load()
 }
 
 // Refresh reads the follow state and the repositories again and keeps the cursor.
 func (v *exploreView) Refresh(state *tuicore.State) tea.Cmd {
-	v.readFollowState(gitmsg.ReadWorkspace(state.Workdir))
 	return v.load()
 }
 
-// readFollowState reads the lists and the followers that the rows mark.
-func (v *exploreView) readFollowState(ws gitmsg.Workspace) {
+// readFollowState reads the lists and the followers that the rows mark into the message of a load.
+func readFollowState(ws gitmsg.Workspace, msg exploreLoadedMsg) exploreLoadedMsg {
 	if listsResult := social.GetLists(ws); listsResult.Success {
-		v.allLists = listsResult.Data
+		msg.lists = listsResult.Data
 	}
 	if set, err := social.GetFollowerSet(ws); err == nil {
-		v.followerSet = set
+		msg.followers = set
 	} else {
 		log.Debug("explore: follower set", "error", err)
 	}
+	return msg
 }
 
-// load fetches the repository list for the current mode off the UI thread.
+// load reads the follow state and the repository list for the current mode off the UI thread.
 func (v *exploreView) load() tea.Cmd {
 	workdir := v.workdir
 	mode := v.mode
 	target := v.targetURL
 	return func() tea.Msg {
 		ws := gitmsg.ReadWorkspace(workdir)
-		switch mode {
-		case modeRelated:
-			res := social.GetRelatedRepositories(ws, target)
-			if !res.Success {
-				return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
-			}
-			rows := make([]exploreRow, 0, len(res.Data))
-			for _, r := range res.Data {
-				rows = append(rows, exploreRow{
-					url:    r.URL,
-					branch: r.Branch,
-					name:   protocol.GetDisplayName(string(r.URL)),
-					hints:  relationshipHints(r.Relationships),
-				})
-			}
-			return exploreLoadedMsg{rows: rows}
-		case modeFollowers:
-			urls, err := social.GetFollowers(ws)
-			if err != nil {
-				return exploreLoadedMsg{err: err}
-			}
-			rows := make([]exploreRow, 0, len(urls))
-			for _, u := range urls {
-				rows = append(rows, exploreRow{url: u, name: protocol.GetDisplayName(string(u))})
-			}
-			return exploreLoadedMsg{rows: rows}
-		default:
-			res := social.GetRepositories(ws, "all", 0)
-			if !res.Success {
-				return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
-			}
-			rows := make([]exploreRow, 0, len(res.Data))
-			for _, r := range res.Data {
-				rows = append(rows, exploreRow{url: r.URL, branch: r.Branch, name: protocol.GetDisplayName(string(r.URL))})
-			}
-			return exploreLoadedMsg{rows: rows}
+		return readFollowState(ws, exploreRows(ws, mode, target))
+	}
+}
+
+// exploreRows reads the repositories of a mode.
+func exploreRows(ws gitmsg.Workspace, mode exploreMode, target protocol.RepoID) exploreLoadedMsg {
+	switch mode {
+	case modeRelated:
+		res := social.GetRelatedRepositories(ws, target)
+		if !res.Success {
+			return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
 		}
+		rows := make([]exploreRow, 0, len(res.Data))
+		for _, r := range res.Data {
+			rows = append(rows, exploreRow{
+				url:    r.URL,
+				branch: r.Branch,
+				name:   protocol.GetDisplayName(string(r.URL)),
+				hints:  relationshipHints(r.Relationships),
+			})
+		}
+		return exploreLoadedMsg{rows: rows}
+	case modeFollowers:
+		urls, err := social.GetFollowers(ws)
+		if err != nil {
+			return exploreLoadedMsg{err: err}
+		}
+		rows := make([]exploreRow, 0, len(urls))
+		for _, u := range urls {
+			rows = append(rows, exploreRow{url: u, name: protocol.GetDisplayName(string(u))})
+		}
+		return exploreLoadedMsg{rows: rows}
+	default:
+		res := social.GetRepositories(ws, "all", 0)
+		if !res.Success {
+			return exploreLoadedMsg{err: fmt.Errorf("%s", res.Error.Text())}
+		}
+		rows := make([]exploreRow, 0, len(res.Data))
+		for _, r := range res.Data {
+			rows = append(rows, exploreRow{url: r.URL, branch: r.Branch, name: protocol.GetDisplayName(string(r.URL))})
+		}
+		return exploreLoadedMsg{rows: rows}
 	}
 }
 
@@ -161,8 +164,10 @@ func relationshipHints(rel social.RelationshipInfo) string {
 }
 
 type exploreLoadedMsg struct {
-	rows []exploreRow
-	err  error
+	rows      []exploreRow
+	lists     []social.List
+	followers map[protocol.RepoID]bool
+	err       error
 }
 
 // Update handles the async load result, mouse, and key input.
@@ -170,6 +175,12 @@ func (v *exploreView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
 	case exploreLoadedMsg:
 		v.loaded = true
+		if msg.lists != nil {
+			v.allLists = msg.lists
+		}
+		if msg.followers != nil {
+			v.followerSet = msg.followers
+		}
 		if msg.err != nil {
 			state.SetMessage(msg.err.Error(), tuicore.MessageTypeError)
 			return nil

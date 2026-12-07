@@ -23,6 +23,7 @@ type CacheView struct {
 	confirm          string
 	repopulatePrompt bool
 	cacheDir         string
+	workdir          string
 	scroll           int
 	cursor           int
 	cursorLine       int
@@ -93,7 +94,7 @@ func (v *CacheView) Activate(state *tuicore.State) tea.Cmd {
 	v.cacheDir = state.CacheDir
 	v.scroll = 0
 	v.cursor = 0
-	v.workspaceURL = gitmsg.ReadWorkspace(state.Workdir).RepoURL
+	v.workdir = state.Workdir
 	return v.loadCache(state.CacheDir)
 }
 
@@ -102,18 +103,24 @@ func (v *CacheView) Refresh(state *tuicore.State) tea.Cmd {
 	return v.loadCache(state.CacheDir)
 }
 
-// loadCache loads cache statistics from disk.
+// loadCache loads cache statistics from disk and the identity of the workspace that the rows mark.
 func (v *CacheView) loadCache(cacheDir string) tea.Cmd {
+	workdir := v.workdir
 	return func() tea.Msg {
 		stats, err := cache.GetStats(cacheDir)
-		return CacheViewLoadedMsg{Stats: stats, Err: err}
+		msg := CacheViewLoadedMsg{Stats: stats, Err: err}
+		if workdir != "" {
+			msg.WorkspaceURL = gitmsg.ReadWorkspace(workdir).RepoURL
+		}
+		return msg
 	}
 }
 
 // CacheViewLoadedMsg is sent when cache stats are loaded.
 type CacheViewLoadedMsg struct {
-	Stats *cache.CacheStats
-	Err   error
+	Stats        *cache.CacheStats
+	Err          error
+	WorkspaceURL protocol.RepoID
 }
 
 // CacheViewClearedMsg is sent when cache is cleared.
@@ -169,6 +176,7 @@ func (v *CacheView) clampCursor() {
 
 // handleLoaded updates the view with loaded cache stats.
 func (v *CacheView) handleLoaded(msg CacheViewLoadedMsg) tea.Cmd {
+	v.workspaceURL = msg.WorkspaceURL
 	if msg.Err != nil {
 		v.err = msg.Err.Error()
 		return nil

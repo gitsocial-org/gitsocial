@@ -28,7 +28,7 @@ func init() {
 // (`r`) mirroring the `id resolve` CLI verb.
 type IdentityView struct {
 	workdir    string
-	ws         gitmsg.Workspace // the value of the last activation
+	loaded     *identityLoadedMsg // the git config and the binding of the last load
 	input      textinput.Model
 	resolving  bool
 	resolved   *identity.ResolvedIdentity
@@ -47,20 +47,49 @@ func NewIdentityView(workdir string) *IdentityView {
 // SetSize is unused for this view.
 func (v *IdentityView) SetSize(width, height int) {}
 
-// Activate reads the value of the workspace; the render reads the git config of the signing key.
+// Activate starts the load of the signing configuration and its binding.
 func (v *IdentityView) Activate(state *tuicore.State) tea.Cmd {
-	v.ws = gitmsg.ReadWorkspace(v.workdir)
-	return nil
+	v.loaded = nil
+	return loadIdentity(v.workdir)
 }
 
-// Refresh reads the value of the workspace again and keeps an open lookup with its typed text.
+// Refresh loads the signing configuration again and keeps an open lookup with its typed text.
 func (v *IdentityView) Refresh(state *tuicore.State) tea.Cmd {
-	return v.Activate(state)
+	return loadIdentity(v.workdir)
+}
+
+// identityLoadedMsg carries the git config of the signing key, the signer key of the cache and its binding.
+type identityLoadedMsg struct {
+	name, email, signingKey, format, gpgsign, signerKey string
+	binding                                             *identity.Binding
+}
+
+// loadIdentity reads the workspace value, the git config of the signing key and the binding of the signer key.
+func loadIdentity(workdir string) tea.Cmd {
+	return func() tea.Msg {
+		ws := gitmsg.ReadWorkspace(workdir)
+		msg := identityLoadedMsg{name: git.GetUserName(workdir), email: ws.Email, signingKey: git.GetGitConfig(workdir, "user.signingkey"), format: git.GetGitConfig(workdir, "gpg.format")}
+		if msg.format == "" {
+			msg.format = "gpg"
+		}
+		if msg.email == "" || msg.signingKey == "" {
+			return msg
+		}
+		if msg.signerKey = identity.FindUserSignerKey(ws.RepoURL, msg.email); msg.signerKey == "" {
+			msg.gpgsign = git.GetGitConfig(workdir, "commit.gpgsign")
+			return msg
+		}
+		msg.binding = identity.LookupBinding(msg.signerKey, msg.email)
+		return msg
+	}
 }
 
 // Update handles policy toggles and the on-demand email lookup.
 func (v *IdentityView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	switch msg := msg.(type) {
+	case identityLoadedMsg:
+		v.loaded = &msg
+		return nil
 	case identityResolvedMsg:
 		v.resolving = false
 		v.input.Blur()
@@ -93,6 +122,7 @@ func (v *IdentityView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		switch msg.String() {
 		case "d":
 			v.toggleDNSVerification()
+			return loadIdentity(v.workdir)
 		case "r":
 			v.resolving = true
 			v.resolveErr = ""
@@ -157,18 +187,15 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 	rs := tuicore.RowStylesWithWidths(16, 0)
 	verified := lipgloss.NewStyle().Foreground(tuicore.IdentityMe)
 
+	if v.loaded == nil {
+		return wrapper.Render(tuicore.Dim.Render("Loading identity..."), tuicore.RenderFooter(state.Registry, CoreIdentity, nil))
+	}
 	var b strings.Builder
 
 	b.WriteString(tuicore.RenderHeader(rs, "Git Signing Configuration"))
 	b.WriteString("\n")
 
-	name := git.GetUserName(v.workdir)
-	email := v.ws.Email
-	signingKey := git.GetGitConfig(v.workdir, "user.signingkey")
-	signingFormat := git.GetGitConfig(v.workdir, "gpg.format")
-	if signingFormat == "" {
-		signingFormat = "gpg"
-	}
+	name, email, signingKey, signingFormat := v.loaded.name, v.loaded.email, v.loaded.signingKey, v.loaded.format
 
 	if name != "" {
 		b.WriteString(tuicore.RenderRow(rs, "Name", name, "", false))
@@ -200,17 +227,15 @@ func (v *IdentityView) Render(state *tuicore.State) string {
 		b.WriteString(tuicore.Dim.Render("configure name, email, and signing key to enable verification"))
 		b.WriteString("\n")
 	} else {
-		signerKey := identity.FindUserSignerKey(v.ws.RepoURL, email)
-		if signerKey == "" {
-			gpgsign := git.GetGitConfig(v.workdir, "commit.gpgsign")
-			if gpgsign != "true" {
+		if v.loaded.signerKey == "" {
+			if v.loaded.gpgsign != "true" {
 				b.WriteString(tuicore.RenderRow(rs, "Status", tuicore.Dim.Render("commits are not auto-signed (set commit.gpgsign=true)"), "", false))
 			} else {
 				b.WriteString(tuicore.RenderRow(rs, "Status", tuicore.Dim.Render("no signed commits cached (run gitsocial fetch)"), "", false))
 			}
 			b.WriteString("\n")
 		} else {
-			binding := identity.LookupBinding(signerKey, email)
+			binding := v.loaded.binding
 			statusText, ok := identityStatusText(binding)
 			if ok {
 				b.WriteString(tuicore.RenderRow(rs, "Status", verified.Render(tuicore.SafeIcon("⚿")+" "+statusText), "", false))

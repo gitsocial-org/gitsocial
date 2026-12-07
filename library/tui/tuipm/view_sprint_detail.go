@@ -30,6 +30,7 @@ type sprintDetailView struct {
 	userEmail    string
 	showEmail    bool
 	workspaceURL protocol.RepoID
+	now          time.Time // the time of the last load
 	focusID      string
 	showRaw      bool
 	confirm      tuicore.ConfirmDialog
@@ -130,7 +131,7 @@ func (v *sprintDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	case sprintDetailLoadedMsg:
 		v.loaded = true
 		if msg.Err == nil {
-			v.userEmail, v.workspaceURL = msg.Workspace.Email, msg.Workspace.RepoURL
+			v.userEmail, v.workspaceURL, v.now = msg.Workspace.Email, msg.Workspace.RepoURL, msg.Workspace.Now
 			v.sprint = &msg.Sprint
 			v.issues = msg.Issues
 			for i := range msg.Comments {
@@ -249,7 +250,7 @@ func (v *sprintDetailView) buildSections() {
 	sections = append(sections, tuicore.Section{
 		Items: []tuicore.SectionItem{{
 			Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-				lines := renderSprintCard(sp, width, selected, searchQuery, anchors, sprintCardOptions{showRaw: v.showRaw, showEmail: v.showEmail})
+				lines := renderSprintCard(sp, width, selected, searchQuery, anchors, sprintCardOptions{showRaw: v.showRaw, showEmail: v.showEmail, now: v.now})
 				if sp.HasProposedEdits {
 					banner := "✎  Proposed edits from another repo (press h to review)"
 					if sp.Repository != v.workspaceURL {
@@ -415,6 +416,7 @@ type sprintCardOptions struct {
 	version       bool      // render as a historical version (banner + version rules)
 	versionAuthor string    // version banner author display
 	versionTime   time.Time // version banner timestamp
+	now           time.Time // the time of the load, for the days left
 }
 
 // renderSprintCard renders the sprint hero card shared by the detail view and
@@ -452,7 +454,7 @@ func renderSprintCard(sp *pm.Sprint, width int, selected bool, searchQuery strin
 		progressBar := tuicore.RenderProgressBar(closed, total, 16)
 		lines = append(lines, selectionBar+styles.Label.Render("Progress")+styles.Value.Render(progressBar))
 		if sp.State == pm.SprintStateActive {
-			daysLeft := int(time.Until(sp.End).Hours() / 24)
+			daysLeft := int(sp.End.Sub(opts.now).Hours() / 24)
 			if daysLeft < 0 {
 				daysLeft = 0
 			}

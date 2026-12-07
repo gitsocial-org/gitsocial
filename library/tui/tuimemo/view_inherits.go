@@ -53,24 +53,34 @@ func (v *inheritsView) SetSize(w, h int) { v.width, v.height = w, h }
 // Activate (re)loads the URL list. Cursor is preserved across navigation
 // (clamped to new bounds when the list shrinks).
 func (v *inheritsView) Activate(state *tuicore.State) tea.Cmd {
-	v.reload()
+	v.loaded = false
 	v.inputMode = false
 	v.addForm = nil
 	v.addURL = ""
-	return nil
+	return v.load()
 }
 
 // Refresh lists the sources again and keeps the cursor and an open form.
 func (v *inheritsView) Refresh(_ *tuicore.State) tea.Cmd {
-	v.reload()
-	return nil
+	return v.load()
 }
 
-// reload re-lists the inherited sources and clamps the cursor to the new bounds.
-func (v *inheritsView) reload() {
-	prev := v.cursor
-	v.urls = memo.ListInherits(gitmsg.ReadWorkspace(v.workdir))
-	v.cursor = prev
+// load returns the command that lists the inherited sources of the workspace.
+func (v *inheritsView) load() tea.Cmd {
+	workdir := v.workdir
+	return func() tea.Msg {
+		return inheritsLoadedMsg{urls: memo.ListInherits(gitmsg.ReadWorkspace(workdir))}
+	}
+}
+
+// inheritsLoadedMsg carries the inherited sources of the workspace.
+type inheritsLoadedMsg struct {
+	urls []protocol.RepoID
+}
+
+// setURLs keeps the loaded sources and the cursor on a row.
+func (v *inheritsView) setURLs(urls []protocol.RepoID) {
+	v.urls = urls
 	if v.cursor >= len(v.urls) {
 		v.cursor = len(v.urls) - 1
 	}
@@ -96,6 +106,10 @@ func (v *inheritsView) Bindings() []tuicore.Binding {
 
 // Update handles input mode, confirm dialog, and key dispatch.
 func (v *inheritsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
+	if m, ok := msg.(inheritsLoadedMsg); ok {
+		v.setURLs(m.urls)
+		return nil
+	}
 	if v.inputMode {
 		return v.updateInput(msg)
 	}
@@ -108,8 +122,7 @@ func (v *inheritsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		return nil
 	case inheritsRemovedMsg:
 		state.SetMessage(string("Removed "+m.url), tuicore.MessageTypeSuccess)
-		v.reload()
-		return nil
+		return v.load()
 	case tea.KeyPressMsg:
 		if handled, cmd := v.confirm.HandleKey(m.String()); handled {
 			return cmd

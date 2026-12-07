@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -205,20 +204,22 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 		loc := tuicore.LocFacet("label", l)
 		card.Stats = append(card.Stats, tuicore.CardStat{Text: l, Link: &loc})
 	}
-	relEmail := rel.Author.Email
-	if rel.Origin != nil && rel.Origin.AuthorEmail != "" {
-		relEmail = rel.Origin.AuthorEmail
-	}
+	relEmail := releaseEmail(rel)
 	if opts.UserEmail != "" && resolve.SamePerson(relEmail, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && rel.Repository == opts.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
-	if rel.Repository != "" && relEmail != "" {
-		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}, relEmail)
-	}
 	return card
+}
+
+// releaseEmail returns the email of the author that a release card names: the origin author, else the commit author.
+func releaseEmail(rel release.Release) string {
+	if rel.Origin != nil && rel.Origin.AuthorEmail != "" {
+		return rel.Origin.AuthorEmail
+	}
+	return rel.Author.Email
 }
 
 // Register registers all release views with the host.

@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -232,11 +231,12 @@ func memoToCard(d memoItemData) tuicore.Card {
 	if d.WorkspaceURL != "" && m.Repository == d.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
-	if m.Repository != "" && m.Author.Email != "" && !strings.HasPrefix(string(m.Repository), "local:") {
-		hash := protocol.ParseRef(m.ID).Value
-		card.Header.IsVerified = identity.IsVerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: hash}, m.Author.Email)
-	}
 	return card
+}
+
+// memoVerified reports whether a memo commit is verified; a memo of a local tier repository has no binding.
+func memoVerified(m memo.Memo) bool {
+	return !strings.HasPrefix(string(m.Repository), "local:") && tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: m.Repository, Hash: protocol.RefHash(m.ID)}, m.Author.Email)
 }
 
 // handleMemoMessages dispatches memo extension messages (form submit results).

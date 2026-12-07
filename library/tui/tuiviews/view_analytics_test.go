@@ -62,3 +62,23 @@ func TestAnalytics_failedLoadOfASecondRepository(t *testing.T) {
 		t.Errorf("render of B after a failed load = %q, want its error", got)
 	}
 }
+
+// TestAnalytics_daysAtTheTimeOfTheLoad renders the analytics of a fixed load time: the due days of a milestone and the last day of the sparkline count from that time.
+func TestAnalytics_daysAtTheTimeOfTheLoad(t *testing.T) {
+	now := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	view := NewAnalyticsView()
+	state := &tuicore.State{Width: 120, Height: 60, Registry: tuicore.NewRegistry(), Router: tuicore.NewRouter(tuicore.LocAnalyticsRepo("https://github.com/user/first"))}
+	view.Activate(state)
+	view.Update(AnalyticsLoadedMsg{Now: now, Data: &cache.AnalyticsData{
+		TotalCommits:  3,
+		CommitsPerDay: []cache.DayStat{{Date: "2025-10-21", Count: 3}},
+		PM:            &cache.PMAnalytics{Milestones: []cache.MilestoneStat{{Name: "Fixed milestone", Total: 1, Due: "2025-10-31"}}},
+	}}, state)
+	got := ansiEscape.ReplaceAllString(view.Render(state), "")
+	if !strings.Contains(got, "due Oct 31 (9 days)") {
+		t.Errorf("the milestone that is due 9 days and 12 hours after the load:\n%s", got)
+	}
+	if !strings.Contains(got, "▁▁▁█") {
+		t.Errorf("the sparkline of the commits of the day of the load ends with no full block:\n%s", got)
+	}
+}

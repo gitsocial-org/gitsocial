@@ -343,7 +343,7 @@ func handleNotificationsAllMarkedUnread(msg tuiviews.NotificationsAllMarkedUnrea
 	return true, ctx.Host().Update(msg)
 }
 
-// handleFetchCompleted reports the fetch outcome, adjusts the auto-fetch back-off and refreshes the view.
+// handleFetchCompleted reports the fetch outcome, adjusts the auto-fetch back-off and refreshes the view, also after an error.
 func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	ctx.SetFetching(false)
 	if msg.Err != nil {
@@ -351,7 +351,7 @@ func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, 
 		ctx.Host().SetMessage(errMsg, tuicore.MessageTypeError)
 		ctx.Host().State().AddLogEntry(tuicore.LogSeverityError, errMsg, "fetch")
 		ctx.Nav().SetErrorLogCount(ctx.Host().State().ErrorLogCount())
-		return true, nil
+		return true, ctx.Host().RefreshView()
 	}
 	ctx.Host().SetFetchStatus(time.Now(), msg.Stats.Items)
 	if msg.Auto {
@@ -414,7 +414,7 @@ func formatFetchSummary(breakdown map[string]int) string {
 	return "Fetched " + strings.Join(parts, ", ")
 }
 
-// handlePushCompleted reports the push outcome and refreshes the view and unpushed count.
+// handlePushCompleted reports the push outcome and refreshes the view and unpushed count, also after an error.
 func handlePushCompleted(msg PushCompletedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	ctx.SetPushing(false)
 	if msg.Err != nil {
@@ -422,7 +422,7 @@ func handlePushCompleted(msg PushCompletedMsg, ctx tuicore.AppContext) (bool, te
 		ctx.Host().SetMessage(errMsg, tuicore.MessageTypeError)
 		ctx.Host().State().AddLogEntry(tuicore.LogSeverityError, errMsg, "push")
 		ctx.Nav().SetErrorLogCount(ctx.Host().State().ErrorLogCount())
-		return true, nil
+		return true, tea.Batch(ctx.Host().RefreshView(), ctx.LoadUnpushedCount())
 	}
 	text, tone := formatPushCompletion(msg)
 	msgCmd := ctx.Host().SetMessageWithTimeout(text, tone, 5*time.Second)

@@ -34,6 +34,7 @@ type issueDetailView struct {
 	children         []pm.Issue
 	comments         []social.Post
 	trailerRefs      []cache.TrailerRef
+	linked           map[protocol.CommitKey]pm.PMItem // the item of each link, from the last load
 	loaded           bool
 	userEmail        string
 	showEmail        bool
@@ -141,7 +142,7 @@ func (v *issueDetailView) loadIssue() tea.Cmd {
 		}
 		contributorNames := buildContributorNameMap(ws.RepoURL)
 		trailerRefs, _ := cache.GetTrailerRefsTo(protocol.CommitKey{RepoURL: iref.Repository, Hash: iref.Value}) // no rows on a read error, as before the links
-		return issueDetailLoadedMsg{Workspace: ws, Issue: &issue, Comments: comments, Milestone: milestone, Sprint: sprint, Parent: parent, Children: children, ContributorNames: contributorNames, TrailerRefs: trailerRefs}
+		return issueDetailLoadedMsg{Workspace: ws, Issue: &issue, Comments: comments, Milestone: milestone, Sprint: sprint, Parent: parent, Children: children, ContributorNames: contributorNames, TrailerRefs: trailerRefs, Linked: linkedItems(&issue)}
 	}
 }
 
@@ -156,6 +157,7 @@ type issueDetailLoadedMsg struct {
 	Comments         []social.Post
 	ContributorNames map[string]string
 	TrailerRefs      []cache.TrailerRef
+	Linked           map[protocol.CommitKey]pm.PMItem
 	Err              error
 }
 
@@ -208,7 +210,7 @@ func (v *issueDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			}
 			v.comments = msg.Comments
 			v.contributorNames = msg.ContributorNames
-			v.trailerRefs = msg.TrailerRefs
+			v.trailerRefs, v.linked = msg.TrailerRefs, msg.Linked
 			v.buildSections()
 			if v.focusID != "" {
 				for i, c := range v.comments {
@@ -341,10 +343,11 @@ func (v *issueDetailView) buildSections() {
 	parent := v.parent
 	contributorNames := v.contributorNames
 	trailerRefs := v.trailerRefs
+	linked := v.linked
 	sections = append(sections, tuicore.Section{
 		Items: []tuicore.SectionItem{{
 			Render: func(width int, selected bool, searchQuery string, anchors *tuicore.AnchorCollector) []string {
-				lines := renderIssueCard(issue, milestone, sprint, parent, contributorNames, width, selected, searchQuery, anchors, issueCardOptions{showRaw: v.showRaw, showEmail: v.showEmail, trailerRefs: trailerRefs})
+				lines := renderIssueCard(issue, milestone, sprint, parent, contributorNames, width, selected, searchQuery, anchors, issueCardOptions{showRaw: v.showRaw, showEmail: v.showEmail, trailerRefs: trailerRefs, linked: linked})
 				if issue.HasProposedEdits {
 					banner := "✎  Proposed edits from another repo (press h to review)"
 					if issue.Repository != v.workspaceURL {
@@ -604,10 +607,11 @@ func (v *issueDetailView) Render(state *tuicore.State) string {
 type issueCardOptions struct {
 	showRaw       bool
 	showEmail     bool
-	trailerRefs   []cache.TrailerRef // the commits that cite the issue; none in version mode
-	version       bool               // render as a historical version (banner + version rules)
-	versionAuthor string             // version banner author display
-	versionTime   time.Time          // version banner timestamp
+	trailerRefs   []cache.TrailerRef               // the commits that cite the issue; none in version mode
+	linked        map[protocol.CommitKey]pm.PMItem // the item of each link, read by the load
+	version       bool                             // render as a historical version (banner + version rules)
+	versionAuthor string                           // version banner author display
+	versionTime   time.Time                        // version banner timestamp
 }
 
 // renderIssueCard renders the issue hero card shared by the detail view and the
@@ -679,9 +683,9 @@ func renderIssueCard(issue *pm.Issue, milestone *pm.Milestone, sprint *pm.Sprint
 		sprintDisplay := anchors.MarkLink(sprintStr, commitURL, tuicore.LocPMSprintDetail(sprint.ID))
 		lines = append(lines, selectionBar+styles.Label.Render("Sprint")+sprintDisplay)
 	}
-	lines = append(lines, renderLinkRows("Blocks", issue.Blocks, selectionBar, styles, anchors)...)
-	lines = append(lines, renderLinkRows("Blocked by", issue.BlockedBy, selectionBar, styles, anchors)...)
-	lines = append(lines, renderLinkRows("Related", issue.Related, selectionBar, styles, anchors)...)
+	lines = append(lines, renderLinkRows("Blocks", issue.Blocks, opts.linked, selectionBar, styles, anchors)...)
+	lines = append(lines, renderLinkRows("Blocked by", issue.BlockedBy, opts.linked, selectionBar, styles, anchors)...)
+	lines = append(lines, renderLinkRows("Related", issue.Related, opts.linked, selectionBar, styles, anchors)...)
 	for i, l := range issue.Labels {
 		label := issueLabelToString(l)
 		rowLabel := "Labels"
@@ -726,8 +730,22 @@ func renderChildRow(issue pm.Issue, selected bool, searchQuery string) []string 
 	return []string{selectionBar + style.Render(icon) + " " + subject + ref}
 }
 
+// linkedItems reads the item that each link of an issue names, for the subject and the state of its row.
+func linkedItems(issue *pm.Issue) map[protocol.CommitKey]pm.PMItem {
+	linked := map[protocol.CommitKey]pm.PMItem{}
+	for _, refs := range [][]protocol.ResolvedRef{issue.Blocks, issue.BlockedBy, issue.Related} {
+		for _, ref := range refs {
+			key := protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}
+			if item, err := pm.GetPMItem(key); err == nil {
+				linked[key] = *item
+			}
+		}
+	}
+	return linked
+}
+
 // renderLinkRows renders metadata rows for issue links (blocks, blocked-by, related).
-func renderLinkRows(label string, refs []protocol.ResolvedRef, selectionBar string, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) []string {
+func renderLinkRows(label string, refs []protocol.ResolvedRef, linked map[protocol.CommitKey]pm.PMItem, selectionBar string, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) []string {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -739,8 +757,7 @@ func renderLinkRows(label string, refs []protocol.ResolvedRef, selectionBar stri
 		}
 		refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 		display := protocol.FormatShortRef(refID, "")
-		// Try to load the issue subject for a friendlier display
-		if item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); err == nil {
+		if item, ok := linked[protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}]; ok {
 			subject, _ := protocol.SplitSubjectBody(protocol.ExtractCleanContent(item.Content))
 			if subject != "" {
 				stateIndicator := ""

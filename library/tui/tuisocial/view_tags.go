@@ -60,6 +60,10 @@ func newTagsView() *tagsView {
 func (v *tagsView) Activate(state *tuicore.State) tea.Cmd {
 	v.loading, v.err, v.tags, v.cursor, v.lastClickIdx = true, nil, nil, 0, -1
 	v.selectName = state.Router.Location().Param("tag")
+	v.url, v.name, v.repoDir = state.Router.Location().RepoParam("url"), "", ""
+	if v.url == "" {
+		v.name = "My Repository"
+	}
 	return v.load(state)
 }
 
@@ -71,23 +75,25 @@ func (v *tagsView) Refresh(state *tuicore.State) tea.Cmd {
 	return v.load(state)
 }
 
-// load reads the repository of the location and returns the command that reads its tags.
+// load returns the command that reads the tags of the location and names its repository.
 func (v *tagsView) load(state *tuicore.State) tea.Cmd {
-	var isWorkspace bool
-	loc := state.Router.Location()
-	ws := gitmsg.ReadWorkspace(state.Workdir)
-	v.url, v.name, v.repoDir, isWorkspace = localRepo(ws, state, loc.RepoParam("url"))
-	repoDir, repoURL := v.repoDir, v.url
-	if isWorkspace {
-		repoURL = ws.RepoURL
-	}
+	url := state.Router.Location().RepoParam("url")
+	workdir, cacheDir := state.Workdir, state.CacheDir
 	return func() tea.Msg {
-		if err := requireLocalClone(repoDir); err != nil {
-			return tagsLoadedMsg{Err: err}
+		ws := gitmsg.ReadWorkspace(workdir)
+		keepURL, name, repoDir, isWorkspace := localRepo(ws, cacheDir, url)
+		msg := tagsLoadedMsg{URL: keepURL, Name: name, RepoDir: repoDir}
+		repoURL := keepURL
+		if isWorkspace {
+			repoURL = ws.RepoURL
+		}
+		if msg.Err = requireLocalClone(repoDir); msg.Err != nil {
+			return msg
 		}
 		tags, err := git.ListTags(repoDir)
 		if err != nil {
-			return tagsLoadedMsg{Err: err}
+			msg.Err = err
+			return msg
 		}
 		rows := make([]tagRow, len(tags))
 		for i, t := range tags {
@@ -100,11 +106,11 @@ func (v *tagsView) load(state *tuicore.State) tea.Cmd {
 				rows[i].Count = n
 			}
 		}
-		releases, err := release.ReleaseTags(repoURL)
-		if err != nil {
+		if msg.Releases, err = release.ReleaseTags(repoURL); err != nil {
 			log.Debug("read the release tags", "error", err)
 		}
-		return tagsLoadedMsg{Tags: rows, Releases: releases}
+		msg.Tags = rows
+		return msg
 	}
 }
 
@@ -120,6 +126,7 @@ func (v *tagsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 		return v.handleKey(msg)
 	case tagsLoadedMsg:
 		v.loading = false
+		v.url, v.name, v.repoDir = msg.URL, msg.Name, msg.RepoDir
 		if msg.Err != nil {
 			v.err = msg.Err
 			state.SetMessage(msg.Err.Error(), tuicore.MessageTypeError)

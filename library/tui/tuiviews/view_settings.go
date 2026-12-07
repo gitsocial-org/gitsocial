@@ -19,16 +19,18 @@ import (
 
 // SettingsView displays and edits user settings.
 type SettingsView struct {
-	data         *settings.Settings
-	rows         []settingsRow
-	cursor       int
-	lastClickIdx int
-	editMode     bool
-	input        textinput.Model
-	err          string
-	zonePrefix   string
-	workdir      string
-	ws           gitmsg.Workspace // the value of the last load
+	data              *settings.Settings
+	rows              []settingsRow
+	cursor            int
+	lastClickIdx      int
+	editMode          bool
+	input             textinput.Model
+	err               string
+	zonePrefix        string
+	workdir           string
+	ws                gitmsg.Workspace // the value of the last load
+	workspaceMode     string           // the fetch mode of the origin, from the last load
+	notificationLevel string           // the notification level of the origin, from the last load
 
 	// Callback to apply display settings
 	onDisplayChange   func(showEmail bool)
@@ -111,16 +113,18 @@ func (v *SettingsView) loadSettings() tea.Cmd {
 			return SettingsViewLoadedMsg{Err: err}
 		}
 		keys := settings.ListAll(s)
-		return SettingsViewLoadedMsg{Workspace: ws, Settings: s, Keys: keys}
+		return SettingsViewLoadedMsg{Workspace: ws, Settings: s, Keys: keys, WorkspaceMode: workspaceModeText(ws), NotificationLevel: notificationLevelText(ws)}
 	}
 }
 
 // SettingsViewLoadedMsg is sent when settings are loaded.
 type SettingsViewLoadedMsg struct {
-	Workspace gitmsg.Workspace
-	Settings  *settings.Settings
-	Keys      []settings.KeyValue
-	Err       error
+	Workspace         gitmsg.Workspace
+	Settings          *settings.Settings
+	Keys              []settings.KeyValue
+	WorkspaceMode     string
+	NotificationLevel string
+	Err               error
 }
 
 // HandleLoaded handles the loaded message.
@@ -130,6 +134,7 @@ func (v *SettingsView) HandleLoaded(msg SettingsViewLoadedMsg) {
 		return
 	}
 	v.ws = msg.Workspace
+	v.workspaceMode, v.notificationLevel = msg.WorkspaceMode, msg.NotificationLevel
 	v.data = msg.Settings
 	v.rows = buildSettingsRows(msg.Keys)
 	if v.cursor >= len(v.rows) {
@@ -474,9 +479,9 @@ func (v *SettingsView) notifyExtensionChange() {
 	}
 }
 
-// resolveWorkspaceMode returns the workspace mode of the origin of the last load.
-func (v *SettingsView) resolveWorkspaceMode() string {
-	originURL := protocol.IdentityOf(v.ws.Address)
+// workspaceModeText returns the fetch mode of the origin of a workspace, for the load.
+func workspaceModeText(ws gitmsg.Workspace) string {
+	originURL := protocol.IdentityOf(ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}
@@ -487,9 +492,9 @@ func (v *SettingsView) resolveWorkspaceMode() string {
 	return mode
 }
 
-// resolveNotificationLevel returns the notification level of the origin of the last load.
-func (v *SettingsView) resolveNotificationLevel() string {
-	originURL := protocol.IdentityOf(v.ws.Address)
+// notificationLevelText returns the notification level of the origin of a workspace, for the load.
+func notificationLevelText(ws gitmsg.Workspace) string {
+	originURL := protocol.IdentityOf(ws.Address)
 	if originURL == "" {
 		return "(no origin)"
 	}
@@ -535,9 +540,9 @@ func (v *SettingsView) Render(state *tuicore.State) string {
 		value := row.value
 		switch row.key {
 		case "fetch.workspace_mode":
-			value = v.resolveWorkspaceMode()
+			value = v.workspaceMode
 		case "notifications.level":
-			value = v.resolveNotificationLevel()
+			value = v.notificationLevel
 		}
 		if value == "" {
 			value = "(not set)"

@@ -42,7 +42,7 @@ func TestMemosLoad_cardsOfTheValue(t *testing.T) {
 	ws := gitmsg.Workspace{RepoURL: "local:/work/repo", Email: "me@example.com", Today: "2099-06-01"}
 	m := memo.Memo{ID: "#commit:abc123456789@gitmsg/memo", Repository: ws.RepoURL, Branch: "gitmsg/memo", Author: resolve.Author{Name: "Me", Email: ws.Email}, Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC), Subject: "note", Labels: []string{"expires/2099-01-01"}}
 	view := newMemosView(t.TempDir())
-	view.Update(memosLoadedMsg{memos: []memo.Memo{m}, ws: ws}, &tuicore.State{})
+	view.Update(memosLoadedMsg{memos: []memo.Memo{m}, verified: []bool{false}, ws: ws}, &tuicore.State{})
 	items := view.cardList.Items()
 	if len(items) != 1 {
 		t.Fatalf("items = %d, want 1", len(items))

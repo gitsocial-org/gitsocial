@@ -92,7 +92,7 @@ func loadMemoHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, err
 	}
 	items := make([]tuicore.VersionItem, len(versions))
 	for i, ver := range versions {
-		items[i] = memoVersionItem{MessageVersionItem: tuicore.MessageVersionItem{Version: ver, ShowEmail: ctx.ShowEmail}}
+		items[i] = memoVersionItem{MessageVersionItem: tuicore.MessageVersionItem{Version: tuicore.VersionOnItsRow(ver), ShowEmail: ctx.ShowEmail}}
 	}
 	return items, nil
 }

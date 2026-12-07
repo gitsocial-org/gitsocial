@@ -92,6 +92,8 @@ func TestResults_eachViewShowsTheLastLocation(t *testing.T) {
 		{"analytics", tuicore.LocAnalytics, tuicore.LocAnalyticsRepo(fixtureForkURL)},
 		{"repository", tuicore.LocRepository(fixtureForkURL, ""), tuicore.LocMyRepo},
 		{"branches", tuicore.LocRepoBranches(""), tuicore.LocRepoBranches(fixtureForkURL)},
+		{"tags", tuicore.LocRepoTags(fixtureForkURL), tuicore.LocRepoTags("")},
+		{"explore", tuicore.LocExploreRelated(fixtureForkURL), tuicore.Location{Path: "/social/explore"}},
 		{"session memos", tuicore.LocMemoSessionItems(fixtureSessionID), tuicore.LocMemoSessionItems("no-such-session")},
 		{"search", tuicore.LocSearchQuery("dark mode support"), tuicore.LocSearchQuery("result table second")},
 	}

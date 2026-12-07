@@ -28,7 +28,7 @@ func newInheritsFixture(t *testing.T, urls ...string) (*inheritsView, *tuicore.S
 	}
 	view := newInheritsView(dir)
 	state := &tuicore.State{Workdir: dir}
-	view.Activate(state)
+	view.Update(view.Activate(state)(), state)
 	if len(view.urls) != len(urls) {
 		t.Fatalf("Activate() listed %d sources, want %d", len(view.urls), len(urls))
 	}
@@ -79,7 +79,7 @@ func TestInheritsRemovedMsgReloads(t *testing.T) {
 	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), string(removed)); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", removed, res.Error.Message)
 	}
-	view.Update(inheritsRemovedMsg{url: removed}, state)
+	view.Update(view.Update(inheritsRemovedMsg{url: removed}, state)(), state)
 	if len(view.urls) != 2 {
 		t.Fatalf("urls = %v, want 2 entries after the remove", view.urls)
 	}
@@ -102,7 +102,7 @@ func TestInheritsRemovedMsgClampsCursor(t *testing.T) {
 	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), string(last)); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", last, res.Error.Message)
 	}
-	view.Update(inheritsRemovedMsg{url: last}, state)
+	view.Update(view.Update(inheritsRemovedMsg{url: last}, state)(), state)
 	if len(view.urls) != 1 || view.cursor != 0 {
 		t.Fatalf("urls = %v, cursor = %d, want 1 entry with cursor 0", view.urls, view.cursor)
 	}
@@ -110,7 +110,7 @@ func TestInheritsRemovedMsgClampsCursor(t *testing.T) {
 	if res := memo.RemoveInherit(gitmsg.ReadWorkspace(view.workdir), string(only)); !res.Success {
 		t.Fatalf("RemoveInherit(%s) error = %s", only, res.Error.Message)
 	}
-	view.Update(inheritsRemovedMsg{url: only}, state)
+	view.Update(view.Update(inheritsRemovedMsg{url: only}, state)(), state)
 	if len(view.urls) != 0 {
 		t.Fatalf("urls = %v, want none left", view.urls)
 	}
