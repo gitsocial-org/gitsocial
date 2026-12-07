@@ -272,6 +272,7 @@ func TestCLI_cancelledSpelling(t *testing.T) {
 	} {
 		got, stderr, code := runInProcess(t, dir, cacheDir, append(slices.Clone(args), britishCanceled)...)
 		want := mustRunCLI(t, dir, cacheDir, append(slices.Clone(args), "canceled")...)
+		got, want = searchTime.ReplaceAllString(got, ""), searchTime.ReplaceAllString(want, "")
 		if code != ExitSuccess || got != want || !strings.Contains(want, "Flag") {
 			t.Errorf("%v %s: exit %d, stdout\n%s%s\nwant the stdout of canceled\n%s", args, britishCanceled, code, got, stderr, want)
 		}
