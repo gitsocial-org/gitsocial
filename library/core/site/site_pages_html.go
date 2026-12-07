@@ -1417,7 +1417,7 @@ func buildSiteReply(r, root *sitePageItem, link func(ref string) string, avatars
 	return s
 }
 
-// siteQuotedText reads the quoted lines of a GitMsg-Ref, each without its quote marker, up to the first line that is not quoted. Mirrors parseRefs in gs-core.js.
+// siteQuotedText reads the quoted lines of a GitMsg-Ref, each without its quote marker, up to the first line that is not quoted; the app reads each quoted line (GSR.unquoteContent).
 func siteQuotedText(metadata string) string {
 	var lines []string
 	for _, line := range strings.Split(metadata, "\n") {

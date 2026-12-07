@@ -424,6 +424,8 @@ console.log("=== parity invariant: a reference section only after the header (pr
   eq(after.quote && after.quote.author + "|" + after.quote.quoted, "Uma|the quoted post", "a section after the header: the parent quote");
   eq(after.adopted && after.adopted.name, "Uma", "a section after the header: the adopted author");
   eq(after.commit.content, "A reply", "a section after the header: the content");
+  const incomplete = read("A reply\n\n" + header + "\n" + section.replace(" author=\"Uma\";", ""));
+  eq([incomplete.commit.refs.length, incomplete.quote, incomplete.adopted].join("|"), "0||", "a section with no author: no reference, no parent quote and no adopted author");
 }
 
 console.log("\n" + pass + " passed, " + fail + " failed");

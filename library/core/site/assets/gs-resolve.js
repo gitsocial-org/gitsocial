@@ -1,4 +1,4 @@
-// gs-resolve.js - the read rules as pure functions on the GSR namespace, with the names of the functions of core/resolve
+// gs-resolve.js - the read rules and the message parser as pure functions on the GSR namespace, with the names of the functions of core/resolve and core/protocol
 
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : this;
@@ -701,11 +701,19 @@
 
   // GO_SPACE is the class of the space characters of Go's unicode.IsSpace; JavaScript's \s differs at U+0085 and U+FEFF.
   const GO_SPACE = "[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
-  const GO_TRIM_RE = new RegExp("^" + GO_SPACE + "+|" + GO_SPACE + "+$", "g");
   const GO_SPLIT_RE = new RegExp(GO_SPACE + "+");
 
-  // goTrim drops the outer space characters of a text as Go's strings.TrimSpace does.
-  function goTrim(s) { return String(s == null ? "" : s).replace(GO_TRIM_RE, ""); }
+  // GO_SPACES are the code points of GO_SPACE.
+  const GO_SPACES = new Set([9, 10, 11, 12, 13, 32, 0x85, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000]);
+
+  // goTrim drops the outer space characters of a text as Go's strings.TrimSpace does, in a time linear in the length.
+  function goTrim(s) {
+    const t = String(s == null ? "" : s);
+    let start = 0, end = t.length;
+    while (start < end && GO_SPACES.has(t.charCodeAt(start))) start++;
+    while (end > start && GO_SPACES.has(t.charCodeAt(end - 1))) end--;
+    return t.slice(start, end);
+  }
 
   // itemType returns the type of an item of an extension: its type field, else the default type of the extension.
   function itemType(ext, type) { return type || defaultType(ext); }
@@ -884,11 +892,104 @@
     return q;
   }
 
+  // isKeyStart tells if a code unit is in [a-zA-Z_], the first character of a key of the field pattern of protocol.ParseHeader.
+  function isKeyStart(c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95; }
+
+  // isKeyChar tells if a code unit is in [a-zA-Z0-9_:-], a later character of a key.
+  function isKeyChar(c) { return isKeyStart(c) || (c >= 48 && c <= 58) || c === 45; }
+
+  // fieldPairs returns each key="value" of a trailer line as the Go pattern ([a-zA-Z_][a-zA-Z0-9_:-]*)="([^"]*)" finds them, in a time linear in the length.
+  function fieldPairs(line) {
+    const out = [];
+    let i = 0;
+    while (i < line.length) {
+      if (!isKeyStart(line.charCodeAt(i))) { i++; continue; }
+      let j = i + 1;
+      while (j < line.length && isKeyChar(line.charCodeAt(j))) j++;
+      if (!line.startsWith("=\"", j)) { i = j; continue; }
+      const close = line.indexOf("\"", j + 2);
+      if (close < 0) break;
+      out.push([line.slice(i, j), line.slice(j + 2, close)]);
+      i = close + 1;
+    }
+    return out;
+  }
+
+  // trailerFields splits the fields of a trailer line into the required keys and the other fields as a map; of two equal keys the last wins, and a key named __proto__ is a field.
+  function trailerFields(line, required) {
+    const named = {}, rest = [];
+    for (const [key, value] of fieldPairs(line)) {
+      if (required.includes(key)) named[key] = value;
+      else rest.push([key, value]);
+    }
+    return { named, fields: Object.fromEntries(rest) };
+  }
+
+  // parseHeader reads a GitMsg header line as protocol.ParseHeader does; null with no ext or no v.
+  function parseHeader(line) {
+    if (!line.startsWith("GitMsg: ")) return null;
+    const { named, fields } = trailerFields(line.slice(8), ["ext", "v"]);
+    return named.ext && named.v ? { Ext: named.ext, V: named.v, Fields: fields } : null;
+  }
+
+  // parseRefSection reads a GitMsg-Ref line and its continuation lines as protocol.ParseRefSection does; null when ext, ref, v, author, email or time is empty.
+  function parseRefSection(lines) {
+    const { named: n, fields } = trailerFields(lines[0].slice(12), ["ext", "ref", "v", "author", "email", "time"]);
+    if (!n.ext || !n.ref || !n.v || !n.author || !n.email || !n.time) return null;
+    const metadata = lines.length > 1 ? goTrim(lines.slice(1).map((l) => (l.startsWith(" ") ? l.slice(1) : l)).join("\n")) : "";
+    return { Ext: n.ext, Ref: n.ref, V: n.v, Author: n.author, Email: n.email, Time: n.time, Fields: fields, Metadata: metadata };
+  }
+
+  // headerStart returns the index of the header line of a message: 0 when the message starts with "GitMsg: ", else after the first newline that "GitMsg: " follows; -1 for none.
+  function headerStart(message) {
+    if (message.startsWith("GitMsg: ")) return 0;
+    const i = message.indexOf("\nGitMsg: ");
+    return i < 0 ? -1 : i + 1;
+  }
+
+  // messageHeader returns the header of a message as parseMessage reads it, and reads no section; null when the first header line is no header.
+  function messageHeader(message) {
+    const s = String(message == null ? "" : message);
+    const at = headerStart(s);
+    if (at < 0) return null;
+    const end = s.indexOf("\n", at);
+    return parseHeader(end < 0 ? s.slice(at) : s.slice(at, end));
+  }
+
+  // parseMessage reads a message as protocol.ParseMessage does: the content before the header with no outer space, the header, and each complete GitMsg-Ref section after it with its continuation lines; null when the first header line is no header.
+  function parseMessage(message) {
+    const s = String(message == null ? "" : message);
+    const header = messageHeader(s);
+    if (!header) return null;
+    const at = headerStart(s);
+    const lines = s.slice(at).split("\n");
+    const sections = [];
+    for (const line of lines.slice(1)) {
+      if (line.startsWith("GitMsg-Ref: ")) sections.push([line]);
+      else if (line.startsWith(" ") && sections.length) sections[sections.length - 1].push(line);
+    }
+    return { Content: at > 0 ? goTrim(s.slice(0, at)) : "", Header: header, References: sections.map(parseRefSection).filter(Boolean) };
+  }
+
+  // extractCleanContent returns the text of a message before its first header line, with no carriage return and no outer space, as protocol.ExtractCleanContent does.
+  function extractCleanContent(message) {
+    const s = String(message == null ? "" : message);
+    const at = headerStart(s);
+    return goTrim((at < 0 ? s : s.slice(0, at)).replace(/\r/g, ""));
+  }
+
+  // unquoteContent returns the quoted text of the metadata of a section as protocol.UnquoteContent does: each line that starts with >, without the > and one space after it; each other line is left out.
+  function unquoteContent(metadata) {
+    if (!metadata) return "";
+    return metadata.split("\n").filter((l) => l.startsWith(">")).map((l) => (l.startsWith("> ") ? l.slice(2) : l.slice(1))).join("\n");
+  }
+
   const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
-    compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch };
+    compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch,
+    parseMessage, messageHeader, extractCleanContent, unquoteContent };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

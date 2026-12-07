@@ -879,51 +879,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     };
   }
 
-  // cleanContent strips the gitmsg trailer block, leaving user text.
+  // cleanContent returns the user text of a message through GSR.extractCleanContent.
   function cleanContent(message) {
-    let idx = -1;
-    if (message.startsWith("GitMsg: ")) idx = 0;
-    else { const i = message.indexOf("\nGitMsg: "); if (i !== -1) idx = i; }
-    const content = idx === -1 ? message : message.slice(0, idx);
-    return content.replace(/\r/g, "").trim();
+    return GSR.extractCleanContent(message);
   }
 
-  // parseGitmsg extracts the GitMsg trailer into a flat key to value map, or null when the commit carries no header.
+  // parseGitmsg returns the header of a message through GSR.messageHeader as one flat map with ext and v, or null when the message has no valid header.
   function parseGitmsg(message) {
-    let idx = -1;
-    if (message.startsWith("GitMsg: ")) idx = 0;
-    else { const i = message.indexOf("\nGitMsg: "); if (i !== -1) idx = i + 1; }
-    if (idx === -1) return null;
-    const line = message.slice(idx).split("\n")[0];
-    const header = {};
-    const re = /([a-zA-Z_][a-zA-Z0-9_:-]*)="([^"]*)"/g;
-    let m;
-    while ((m = re.exec(line)) !== null) header[m[1]] = m[2];
-    if (!header.ext || !header.v) return null;
-    return header;
+    const h = GSR.messageHeader(message);
+    return h && Object.fromEntries([["ext", h.Ext], ...Object.entries(h.Fields), ["v", h.V]]);
   }
 
-  // parseRefs extracts the GitMsg-Ref sections after a valid GitMsg header, as protocol.ParseMessage does, with their quoted origin content, the only view a reader has of a cross-repo original.
+  // parseRefs returns the GitMsg-Ref sections of a message with no carriage return through GSR.parseMessage, each as one flat map of its fields with its quoted text as quoted, the only view a reader has of a cross-repo original.
   function parseRefs(message) {
-    const lines = (message || "").replace(/\r/g, "").split("\n");
-    const header = lines.findIndex((line) => line.startsWith("GitMsg: "));
-    if (header === -1 || !parseGitmsg(lines[header])) return [];
-    const refs = [];
-    const re = /([a-zA-Z_][a-zA-Z0-9_:-]*)="([^"]*)"/g;
-    for (let i = header + 1; i < lines.length; i++) {
-      if (!lines[i].startsWith("GitMsg-Ref:")) continue;
-      const fields = {};
-      re.lastIndex = 0;
-      let m;
-      while ((m = re.exec(lines[i])) !== null) fields[m[1]] = m[2];
-      const quoted = [];
-      let j = i + 1;
-      while (j < lines.length && /^ *>/.test(lines[j])) { quoted.push(lines[j].replace(/^ *> ?/, "")); j++; }
-      fields.quoted = quoted.join("\n");
-      refs.push(fields);
-      i = j - 1;
-    }
-    return refs;
+    const msg = GSR.parseMessage(String(message || "").replace(/\r/g, ""));
+    return msg ? msg.References.map((r) => Object.fromEntries([["ext", r.Ext], ["author", r.Author], ["email", r.Email], ["time", r.Time], ...Object.entries(r.Fields), ["ref", r.Ref], ["v", r.V], ["quoted", GSR.unquoteContent(r.Metadata)]])) : [];
   }
 
   // refRepoUrl returns the repo-url prefix of a "[url]#type:value" ref, or "" for a workspace-relative one.

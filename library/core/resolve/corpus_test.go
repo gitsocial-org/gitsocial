@@ -446,7 +446,46 @@ func corpusAdapters() map[string]func(json.RawMessage) (any, error) {
 	maps.Copy(adapters, corpusCoreAdapters())
 	maps.Copy(adapters, corpusReviewAdapters())
 	maps.Copy(adapters, corpusReleaseAdapters())
+	maps.Copy(adapters, corpusProtocolAdapters())
 	return adapters
+}
+
+// corpusRef is a reference section as ParseMessage gives it, with no FieldOrder.
+func corpusRef(r protocol.Ref) map[string]any {
+	return map[string]any{"Ext": r.Ext, "Ref": r.Ref, "V": r.V, "Author": r.Author, "Email": r.Email, "Time": r.Time, "Fields": r.Fields, "Metadata": r.Metadata}
+}
+
+// corpusProtocolAdapters maps the fn of a case of the message parser to the call of its core/protocol function on the input.
+func corpusProtocolAdapters() map[string]func(json.RawMessage) (any, error) {
+	type input struct {
+		Message  string `json:"message"`
+		Metadata string `json:"metadata"`
+	}
+	return map[string]func(json.RawMessage) (any, error){
+		"ParseMessage": func(raw json.RawMessage) (any, error) {
+			var in input
+			err := json.Unmarshal(raw, &in)
+			msg := protocol.ParseMessage(in.Message)
+			if msg == nil {
+				return nil, err
+			}
+			refs := make([]map[string]any, len(msg.References))
+			for i, r := range msg.References {
+				refs[i] = corpusRef(r)
+			}
+			return map[string]any{"Content": msg.Content, "Header": map[string]any{"Ext": msg.Header.Ext, "V": msg.Header.V, "Fields": msg.Header.Fields}, "References": refs}, err
+		},
+		"ExtractCleanContent": func(raw json.RawMessage) (any, error) {
+			var in input
+			err := json.Unmarshal(raw, &in)
+			return protocol.ExtractCleanContent(in.Message), err
+		},
+		"UnquoteContent": func(raw json.RawMessage) (any, error) {
+			var in input
+			err := json.Unmarshal(raw, &in)
+			return protocol.UnquoteContent(in.Metadata), err
+		},
+	}
 }
 
 // corpusReleaseAdapters maps the fn of a case of release, memo, state and search to the call of its Go function on the input.
@@ -855,7 +894,7 @@ func packageFiles(t *testing.T, mode parser.Mode) []*ast.File {
 	return files
 }
 
-// TestCorpus_coversEachFunction: each exported function and variable of the package has an adapter and a corpus case.
+// TestCorpus_coversEachFunction: each exported function and variable of the package, and each function of core/protocol with a twin in gs-resolve.js, has an adapter and a corpus case.
 func TestCorpus_coversEachFunction(t *testing.T) {
 	var exported []string
 	for _, f := range packageFiles(t, 0) {
@@ -882,6 +921,7 @@ func TestCorpus_coversEachFunction(t *testing.T) {
 	if len(exported) == 0 {
 		t.Fatal("no exported names in the package")
 	}
+	exported = append(exported, "ParseMessage", "ExtractCleanContent", "UnquoteContent")
 	adapters := corpusAdapters()
 	var cased []string
 	for _, path := range corpusFiles(t) {

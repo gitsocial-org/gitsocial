@@ -1,0 +1,13 @@
+[
+  {"name":"a message with no header","fn":"ExtractCleanContent","in":{"message":"Line one\nLine two\n"},"want":"Line one\nLine two"},
+  {"name":"CRLF with no header","fn":"ExtractCleanContent","in":{"message":"Line one\r\nLine two\r\n"},"want":"Line one\nLine two"},
+  {"name":"CRLF with a header: no carriage return","fn":"ExtractCleanContent","in":{"message":"Line one\r\nLine two\r\n\r\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"\r\nGitMsg-Ref: ext=\"social\"; author=\"Ada\"; email=\"ada@example.com\"; time=\"2025-01-06T10:00:00Z\"; ref=\"#commit:aaaaaaaaaaaa\"; v=\"0.1.0\"\r\n > q"},"want":"Line one\nLine two"},
+  {"name":"a carriage return in a line","fn":"ExtractCleanContent","in":{"message":"A\rB\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\""},"want":"AB"},
+  {"name":"a header at the start","fn":"ExtractCleanContent","in":{"message":"GitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; author=\"Ada\"; email=\"ada@example.com\"; time=\"2025-01-06T10:00:00Z\"; ref=\"#commit:aaaaaaaaaaaa\"; v=\"0.1.0\""},"want":""},
+  {"name":"a header line in the body","fn":"ExtractCleanContent","in":{"message":"Intro\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"\nMore body text\n\nTail"},"want":"Intro"},
+  {"name":"the cut is at the first header line also when it is no header","fn":"ExtractCleanContent","in":{"message":"Body\n\nGitMsg: nothing here\nGitMsg: ext=\"pm\"; v=\"0.2.0\""},"want":"Body"},
+  {"name":"no space after the key is text","fn":"ExtractCleanContent","in":{"message":"Body\n\nGitMsg:ext=\"social\"; v=\"0.1.0\""},"want":"Body\n\nGitMsg:ext=\"social\"; v=\"0.1.0\""},
+  {"name":"the outer spaces","fn":"ExtractCleanContent","in":{"message":"  \n Body  \n\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\""},"want":"Body"},
+  {"name":"the outer Unicode spaces of Go","fn":"ExtractCleanContent","in":{"message":" Body\u2028﻿\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\""},"want":"Body\u2028﻿"},
+  {"name":"an empty message","fn":"ExtractCleanContent","in":{"message":""},"want":""}
+]

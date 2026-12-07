@@ -1,0 +1,13 @@
+[
+  {"name":"empty metadata","fn":"UnquoteContent","in":{"metadata":""},"want":""},
+  {"name":"two quote lines","fn":"UnquoteContent","in":{"metadata":"> one\n> two"},"want":"one\ntwo"},
+  {"name":"no space after the quote mark","fn":"UnquoteContent","in":{"metadata":">tight\n>  two spaces"},"want":"tight\n two spaces"},
+  {"name":"a quote mark alone is an empty line","fn":"UnquoteContent","in":{"metadata":"> one\n>\n> three"},"want":"one\n\nthree"},
+  {"name":"a line with no quote mark is left out","fn":"UnquoteContent","in":{"metadata":"> one\nplain\n> two"},"want":"one\ntwo"},
+  {"name":"a blank line is left out","fn":"UnquoteContent","in":{"metadata":"> one\n\n> two"},"want":"one\ntwo"},
+  {"name":"a space before the quote mark is no quote line","fn":"UnquoteContent","in":{"metadata":" > deep\n> flat"},"want":"flat"},
+  {"name":"a carriage return stays","fn":"UnquoteContent","in":{"metadata":"> one\r\n> two"},"want":"one\r\ntwo"},
+  {"name":"a quote mark in the text","fn":"UnquoteContent","in":{"metadata":"> > nested\n> a > b"},"want":"> nested\na > b"},
+  {"name":"no quote line","fn":"UnquoteContent","in":{"metadata":"plain text"},"want":""},
+  {"name":"a last empty quote line","fn":"UnquoteContent","in":{"metadata":"> q\n>"},"want":"q\n"}
+]
