@@ -172,10 +172,8 @@ func TestApply_unsupportedType(t *testing.T) {
 		t.Fatalf("CreateFeedback: %s", feedback.Error.Message)
 	}
 
-	revised := "This branch reads better now"
-	if res := review.UpdateFeedback(gitmsg.ReadWorkspace(alice), feedback.Data.ID, review.UpdateFeedbackOptions{Content: &revised}); !res.Success {
-		t.Fatalf("UpdateFeedback: %s", res.Error.Message)
-	}
+	// The writer refuses a feedback of another repository, so the proposal is one of another implementation.
+	rawProposal(t, alice, "review", feedback.Data.ID, "This branch reads better now", map[string]string{"type": "feedback", "pull-request": pr.Data.ID, "review-state": "changes-requested"})
 
 	out := applyProposal(gitmsg.ReadWorkspace(bob), crossRepoProposal(t, feedback.Data.ID))
 	if out.Success || out.Error.Code != "UNSUPPORTED_TYPE" {

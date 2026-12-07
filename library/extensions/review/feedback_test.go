@@ -225,9 +225,10 @@ func TestFeedbackCommitFailedPaths(t *testing.T) {
 		if !created.Success {
 			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
 		}
+		ws := gitmsg.ReadWorkspace(dir)
 		os.RemoveAll(filepath.Join(dir, ".git", "objects"))
 		newContent := "Updated"
-		res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{Content: &newContent})
+		res := UpdateFeedback(ws, created.Data.ID, UpdateFeedbackOptions{Content: &newContent})
 		if res.Success {
 			t.Error("should fail with corrupted git repo")
 		}

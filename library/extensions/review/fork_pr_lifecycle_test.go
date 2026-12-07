@@ -220,6 +220,36 @@ func TestRetractFeedback_authorOnly(t *testing.T) {
 	}
 }
 
+// TestUpdateFeedback_authorOnly checks that UpdateFeedback refuses a feedback of a registered fork with NOT_AUTHOR and writes no commit, and edits the own feedback.
+func TestUpdateFeedback_authorOnly(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix the bug", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature"})
+	if !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	bobs := CreateFeedback(gitmsg.ReadWorkspace(bob), "Looks right", CreateFeedbackOptions{PullRequest: created.Data.ID, ReviewState: ReviewStateApproved})
+	own := CreateFeedback(gitmsg.ReadWorkspace(alice), "Needs a test", CreateFeedbackOptions{PullRequest: created.Data.ID, ReviewState: ReviewStateChangesRequested})
+	if !bobs.Success || !own.Success {
+		t.Fatalf("CreateFeedback: %+v %+v", bobs.Error, own.Error)
+	}
+	text := "New text"
+	tip, _ := git.ReadRef(alice, ReviewBranch)
+	res := UpdateFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID, UpdateFeedbackOptions{Content: &text})
+	if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot edit: only the author can edit their feedback" {
+		t.Errorf("UpdateFeedback of a fork feedback = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	}
+	if now, _ := git.ReadRef(alice, ReviewBranch); now != tip {
+		t.Errorf("a refused edit wrote a commit on %s", ReviewBranch)
+	}
+	if res := UpdateFeedback(gitmsg.ReadWorkspace(alice), own.Data.ID, UpdateFeedbackOptions{Content: &text}); !res.Success || strings.TrimSpace(res.Data.Content) != text {
+		t.Errorf("UpdateFeedback of the own feedback = %+v, want the new text", res)
+	}
+}
+
 // TestForkPRMerge_relativeHead merges a fork PR written in the relative form of the fork-discovery flow, its head naming the fork.
 func TestForkPRMerge_relativeHead(t *testing.T) {
 	setupTestDB(t)

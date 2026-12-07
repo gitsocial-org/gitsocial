@@ -102,12 +102,15 @@ type UpdateFeedbackOptions struct {
 	ReviewState *ReviewState
 }
 
-// UpdateFeedback edits an existing feedback item using core versioning.
+// UpdateFeedback edits a feedback of the workspace repository using core versioning; a feedback of another repository is NOT_AUTHOR, because a copy would count its verdict under the email of the owner.
 func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
 	repoURL := ws.RepoURL
 	existing, err := feedbackItem(ws, feedbackRef)
 	if err != nil {
 		return result.Err[Feedback]("NOT_FOUND", err.Error())
+	}
+	if existing.RepoURL != repoURL {
+		return result.Err[Feedback]("NOT_AUTHOR", "cannot edit: only the author can edit their feedback")
 	}
 	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
 		return result.Err[Feedback]("NOT_FOUND", err.Error())

@@ -398,6 +398,44 @@ func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
 	}
 }
 
+// TestFeedbackEdit_feedbackOfAFork checks that feedback edit of a feedback of a registered fork fails with the author error, writes no commit and keeps the text, and that a feedback of the workspace is edited.
+func TestFeedbackEdit_feedbackOfAFork(t *testing.T) {
+	dir, cacheDir, hashes := userRefWorkspace(t)
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	const feedback = "fb12cd34ef56"
+	message := "Fork feedback\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"#commit:" + hashes["pr"] + "\"; review-state=\"approved\"; v=\"0.1.0\""
+	if err := cache.InsertCommits([]cache.Commit{{Hash: feedback, RepoURL: userRefFork, Branch: "gitmsg/review", AuthorName: "Fork", AuthorEmail: "fork@example.com", Message: message, Timestamp: time.Now()}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if err := review.InsertReviewItem(review.ReviewItem{RepoURL: userRefFork, Hash: feedback, Branch: "gitmsg/review", Type: "feedback", PullRequestRepoURL: userRefFork, PullRequestHash: hashes["pr"], ReviewStateField: "approved"}); err != nil {
+		t.Fatalf("insert the fork feedback: %v", err)
+	}
+	cache.Reset()
+	ref := userRefFork + "#commit:" + feedback + "@gitmsg/review"
+	tip := gitOutput(t, dir, "rev-parse", "gitmsg/review")
+	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "feedback", "edit", ref, "-m", "New text")
+	if code != ExitError || !strings.Contains(stderr, "cannot edit: only the author can edit their feedback") {
+		t.Errorf("feedback edit of a fork feedback: exit %d, want %d and the author error\n%s%s", code, ExitError, stdout, stderr)
+	}
+	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
+		t.Errorf("a refused feedback edit wrote a commit on gitmsg/review")
+	}
+	cache.Reset()
+	if err := cache.Open(cacheDir); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	if fb := review.GetFeedback(gitmsg.Workspace{}, ref); !fb.Success || strings.TrimSpace(fb.Data.Content) != "Fork feedback" {
+		t.Errorf("the fork feedback after a refused edit = %+v, want Fork feedback", fb)
+	}
+	cache.Reset()
+	own := createdID(t, dir, cacheDir, "review", "feedback", "approve", hashes["pr"], "-m", "LGTM")
+	if out := mustRunCLI(t, dir, cacheDir, "review", "feedback", "edit", own, "-m", "Own new text"); !strings.Contains(out, "Feedback edited") || !strings.Contains(out, "Own new text") {
+		t.Errorf("feedback edit of a feedback of the workspace = %q, want the new text", out)
+	}
+}
+
 // TestRetract_itemOfAnotherRepositoryOrAuthor checks the exit code and the text of each retract command: an item of a registered fork fails with the author error and writes no commit, and an item of the workspace by another author is retracted.
 func TestRetract_itemOfAnotherRepositoryOrAuthor(t *testing.T) {
 	dir, cacheDir, hashes := userRefWorkspace(t)
