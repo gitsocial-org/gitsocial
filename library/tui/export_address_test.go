@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -75,5 +76,49 @@ func TestExportArtifact_followedAtItsAddress(t *testing.T) {
 	}
 	if got, err := os.ReadFile(msg.path); err != nil || string(got) != string(payload) {
 		t.Errorf("exported artifact = %q, %v, want %q", got, err, payload)
+	}
+}
+
+// TestExportArtifact_cloneOfTheCache: an artifact of a repository that is a workspace of the cache is read from its clone, with no store.
+func TestExportArtifact_cloneOfTheCache(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	t.Setenv("HOME", t.TempDir())
+	clone, origin := t.TempDir(), t.TempDir()
+	if err := git.Init(clone, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	for _, step := range []struct {
+		dir  string
+		args []string
+	}{{origin, []string{"init", "--bare", "-q"}}, {clone, []string{"remote", "add", "origin", origin}}, {clone, []string{"config", "user.email", "t@t.com"}}, {clone, []string{"config", "user.name", "T"}}} {
+		if _, err := git.ExecGit(step.dir, step.args); err != nil {
+			t.Fatalf("git %v: %v", step.args, err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(file, []byte("release notes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cloneWs := gitmsg.ReadWorkspace(clone)
+	if res := release.AddArtifacts(cloneWs, "1.0.0", []string{file}); !res.Success {
+		t.Fatalf("AddArtifacts: %s", res.Error.Message)
+	}
+	if _, err := fetch.SyncWorkspaceLocal(cloneWs, nil); err != nil {
+		t.Fatal(err)
+	}
+	workdir := t.TempDir()
+	if err := git.Init(workdir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	m := Model{workdir: workdir, cacheDir: t.TempDir()}
+	msg, ok := m.exportArtifact(tuicore.ExportArtifactMsg{RepoURL: cloneWs.RepoURL, Version: "1.0.0", Filename: "notes.txt"})().(exportArtifactDoneMsg)
+	if !ok || msg.err != nil {
+		t.Fatalf("exportArtifact() = %+v, want the artifact of the clone", msg)
+	}
+	if got, err := os.ReadFile(msg.path); err != nil || string(got) != "release notes" {
+		t.Errorf("exported artifact = %q, %v", got, err)
+	}
+	if _, err := os.Stat(storage.GetStorageDir(m.cacheDir, cloneWs.RepoURL)); !os.IsNotExist(err) {
+		t.Errorf("a store of the clone exists: %v", err)
 	}
 }

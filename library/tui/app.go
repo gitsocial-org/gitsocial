@@ -29,7 +29,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications/click"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
-	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -1487,8 +1486,8 @@ func (m Model) exportArtifact(msg tuicore.ExportArtifactMsg) tea.Cmd {
 		repoURL := cmp.Or(msg.RepoURL, ws.RepoURL)
 		address := ws.Address
 		if repoURL != ws.RepoURL {
-			repoDir = storage.GetStorageDir(cacheDir, repoURL)
-			address = protocol.Address(git.RemoteURL(repoDir, "upstream"))
+			repoDir = fetch.StoreDir(ws, cacheDir, repoURL)
+			address = protocol.Address(cmp.Or(git.RemoteURL(repoDir, "upstream"), git.RemoteURL(repoDir, "origin")))
 		}
 		destDir := git.DownloadsDir()
 		destPath := filepath.Join(destDir, msg.Filename)

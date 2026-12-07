@@ -109,9 +109,13 @@ func RepositoryAddress(ws gitmsg.Workspace, identity protocol.RepoID) protocol.A
 	return protocol.AddressOfIdentity(identity)
 }
 
-// CacheExternalRepoLists fetches and caches lists defined by an external repository, from its address and keyed by the identity of the address.
+// CacheExternalRepoLists fetches and caches lists defined by an external repository, from its address and keyed by the identity of the address; a repository that is a workspace of the cache is read from its clone.
 func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) {
 	repoURL := protocol.IdentityOf(address)
+	if cloneDir := fetch.WorkspaceClone(ws, repoURL); cloneDir != "" {
+		storeExternalRepoLists(cloneDir, repoURL, ws.Now)
+		return
+	}
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, nil)
 	if err != nil {
 		return

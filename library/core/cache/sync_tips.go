@@ -19,6 +19,14 @@ func GetSyncTip(key string) (string, error) {
 	return tips[0], nil
 }
 
+// DeleteSyncTip deletes the sync tip of the given key; a key with no tip is not an error.
+func DeleteSyncTip(key string) error {
+	return ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec("DELETE FROM core_sync_tips WHERE key = ?", key)
+		return err
+	})
+}
+
 // SetSyncTip persists a sync tip for the given key.
 func SetSyncTip(key, tip string) error {
 	return ExecLocked(func(db *sql.DB) error {

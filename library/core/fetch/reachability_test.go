@@ -25,7 +25,7 @@ import (
 // fetchOnBranch fetches a followed repository on one branch, or on each branch with "*".
 func fetchOnBranch(t *testing.T, cacheDir string, repo protocol.RepoID, src, branch string) {
 	t.Helper()
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(src), true, branch, true, "", "", nil, nil); err != nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(src), true, branch, true, "", "", nil, nil); err != nil {
 		t.Fatalf("fetchRepository(%s) error = %v", branch, err)
 	}
 }

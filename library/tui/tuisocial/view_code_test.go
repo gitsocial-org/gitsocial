@@ -10,7 +10,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/storage"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -140,5 +144,38 @@ func TestFitCodeLine(t *testing.T) {
 	}
 	if got := fitCodeLine("abcdefghij", 5); got != "abcd…" {
 		t.Errorf("cut = %q", got)
+	}
+}
+
+// TestLocalRepo_cloneOfTheCache: the code view reads a repository that is a workspace of the cache from its clone, and another repository from its store.
+func TestLocalRepo_cloneOfTheCache(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, "")
+	clone, origin := t.TempDir(), t.TempDir()
+	if err := git.Init(clone, "main"); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		dir  string
+		args []string
+	}{{origin, []string{"init", "--bare", "-q"}}, {clone, []string{"remote", "add", "origin", origin}}, {clone, []string{"-c", "user.name=T", "-c", "user.email=t@t.com", "commit", "-q", "--allow-empty", "-m", "base"}}} {
+		if _, err := git.ExecGit(step.dir, step.args); err != nil {
+			t.Fatalf("git %v: %v", step.args, err)
+		}
+	}
+	cloneWs := gitmsg.ReadWorkspace(clone)
+	if _, err := fetch.SyncWorkspaceLocal(cloneWs, nil); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := t.TempDir()
+	follower := gitmsg.ReadWorkspace(t.TempDir())
+	if _, _, dir, isWorkspace := localRepo(follower, cacheDir, cloneWs.RepoURL); dir != cloneWs.CommonDir || isWorkspace {
+		t.Errorf("localRepo(clone) = %q, %v, want the clone %q", dir, isWorkspace, cloneWs.CommonDir)
+	}
+	const other = "https://example.com/team/other"
+	if _, _, dir, _ := localRepo(follower, cacheDir, other); dir != storage.GetStorageDir(cacheDir, other) {
+		t.Errorf("localRepo(other) = %q, want its store", dir)
 	}
 }

@@ -82,13 +82,16 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 		go func(url protocol.RepoID) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			count, fetchErr := fetchFork(forkDir, url, processors, heads[url])
+			count, cloneDir, fetchErr := fetchFork(ws, forkDir, url, processors, heads[url])
 			mu.Lock()
-			if fetchErr != nil {
+			switch {
+			case fetchErr != nil:
 				log.Debug("fork fetch failed", "fork", url, "error", fetchErr)
 				stats.Errors = append(stats.Errors, Error{Repository: url, Error: fetchErr.Error()})
 				missingObject = missingObject || storage.IsMissingObjectError(fetchErr)
-			} else {
+			case cloneDir != "":
+				stats.Clones = addClone(stats.Clones, url, cloneDir)
+			default:
 				stats.Items += count
 			}
 			mu.Unlock()
@@ -104,9 +107,9 @@ func ForkAddress(addresses map[protocol.RepoID]protocol.Address, identity protoc
 	return address, address != ""
 }
 
-// fetchFork fetches all gitmsg data and the named code branches of a fork in one fetch, from its remote in the shared bare repo.
+// fetchFork fetches all gitmsg data and the named code branches of a fork in one fetch, from its remote in the shared bare repo, and gives the clone directory with no row written when a workspace of the cache writes the rows of the fork.
 // The remote name hashes the identity, so it is stable across spellings; the caller sets the remote URL to the address.
-func fetchFork(forkDir string, forkURL protocol.RepoID, processors []CommitProcessor, branches []string) (int, error) {
+func fetchFork(ws gitmsg.Workspace, forkDir string, forkURL protocol.RepoID, processors []CommitProcessor, branches []string) (int, string, error) {
 	hash := URLHash(forkURL)
 	remoteName := "remote-" + hash
 	refspec := "+refs/heads/gitmsg/*:" + ForkDataRefPrefix + hash + "/gitmsg/*"
@@ -118,19 +121,24 @@ func fetchFork(forkDir string, forkURL protocol.RepoID, processors []CommitProce
 	if _, err := git.ExecGit(forkDir, append(args, forkCodeRefspecs(hash, branches)...)); err != nil {
 		// A head branch gone from the fork fails the command, so the data is fetched alone.
 		if len(branches) == 0 {
-			return 0, fmt.Errorf("fetch fork: %w", err)
+			return 0, "", fmt.Errorf("fetch fork: %w", err)
 		}
 		log.Debug("fork head fetch failed", "fork", forkURL, "branches", branches, "error", err)
 		if _, err := git.ExecGit(forkDir, args); err != nil {
-			return 0, fmt.Errorf("fetch fork: %w", err)
+			return 0, "", fmt.Errorf("fetch fork: %w", err)
 		}
 	}
 	syncForkDeclines(forkDir, hash)
+	if cloneDir := WorkspaceClone(ws, forkURL); cloneDir != "" {
+		log.Info("read a fork from its clone in this cache", "fork", forkURL, "clone", cloneDir)
+		return 0, cloneDir, nil
+	}
+	defer openWorkspaceGate(forkURL)
 	// List all fetched gitmsg branches for this fork
 	prefix := ForkDataRefPrefix + hash + "/gitmsg/"
 	refList, err := git.ExecGit(forkDir, []string{"for-each-ref", "--format=%(refname)", prefix})
 	if err != nil {
-		return 0, fmt.Errorf("list fork refs: %w", err)
+		return 0, "", fmt.Errorf("list fork refs: %w", err)
 	}
 	totalCount := 0
 	for _, ref := range strings.Fields(refList.Stdout) {
@@ -140,7 +148,7 @@ func fetchFork(forkDir string, forkURL protocol.RepoID, processors []CommitProce
 			// A ref whose objects are gone means the shared repo needs rebuilding,
 			// which only the caller can do — every other read failure is per-ref.
 			if storage.IsMissingObjectError(err) {
-				return 0, fmt.Errorf("read fork commits: %w", err)
+				return 0, "", fmt.Errorf("read fork commits: %w", err)
 			}
 			log.Debug("get fork commits failed", "fork", forkURL, "ref", ref, "error", err)
 			continue
@@ -169,7 +177,7 @@ func fetchFork(forkDir string, forkURL protocol.RepoID, processors []CommitProce
 	if err := cache.UpdateRepositoryLastFetch(forkURL); err != nil {
 		log.Debug("update last fetch failed", "url", forkURL, "error", err)
 	}
-	return totalCount, nil
+	return totalCount, "", nil
 }
 
 // FetchForkBranches fetches the named code branches of a registered fork into refs/fork/<urlHash>/<branch>, in one fetch.

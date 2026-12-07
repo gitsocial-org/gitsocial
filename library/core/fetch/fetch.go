@@ -23,6 +23,7 @@ type Stats struct {
 	Repositories int
 	Items        int
 	Errors       []Error
+	Clones       map[protocol.RepoID]string // the clone directory of each repository whose rows a workspace of the cache writes
 }
 
 // Error records a per-repository fetch failure.
@@ -155,19 +156,22 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 			defer func() { <-sem }()
 
 			// Every repo here comes from a list, so it takes the followed path.
-			count, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
+			count, cloneDir, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
 
 			mu.Lock()
 			// A failed network fetch still read the store, so its items count beside its error.
 			stats.Items += count
-			if err != nil {
+			switch {
+			case err != nil:
 				log.Warn("fetch failed", "repo", r.URL, "error", err)
 				stats.Errors = append(stats.Errors, repositoryError(r.URL, err))
-			} else {
+			case cloneDir != "":
+				stats.Clones = addClone(stats.Clones, r.URL, cloneDir)
+			default:
 				log.Debug("fetched repo", "repo", r.URL, "items", count)
 				stats.Repositories++
 			}
-			processed := stats.Repositories + len(stats.Errors)
+			processed := stats.Repositories + len(stats.Errors) + len(stats.Clones)
 			mu.Unlock()
 
 			if opts.OnProgress != nil {
@@ -192,6 +196,23 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	return ws, result.Ok(stats)
 }
 
+// addClone records the clone directory of a repository in a map of clones, and makes the map when it is nil.
+func addClone(clones map[protocol.RepoID]string, repoURL protocol.RepoID, cloneDir string) map[protocol.RepoID]string {
+	if clones == nil {
+		clones = map[protocol.RepoID]string{}
+	}
+	clones[repoURL] = cloneDir
+	return clones
+}
+
+// StoreDir returns the directory that holds the objects of an identity: its clone when a workspace of the cache writes its rows, else its store.
+func StoreDir(ws gitmsg.Workspace, cacheDir string, identity protocol.RepoID) string {
+	if cloneDir := WorkspaceClone(ws, identity); cloneDir != "" {
+		return cloneDir
+	}
+	return storage.GetStorageDir(cacheDir, identity)
+}
+
 // repositoryError gives the error of one repository as one line with no user information of an address.
 func repositoryError(repoURL protocol.RepoID, err error) Error {
 	return Error{Repository: repoURL, Error: result.OneLine(protocol.TextWithoutUserInformation(err.Error()))}
@@ -204,12 +225,15 @@ func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Addr
 	}
 
 	repoURL := protocol.IdentityOf(address)
-	count, err := fetchRepository(ws, cacheDir, repoURL, address, false, branch, true, "", "", processors, hooks)
+	count, cloneDir, err := fetchRepository(ws, cacheDir, repoURL, address, false, branch, true, "", "", processors, hooks)
 	if errors.Is(err, errNoAnswer) {
 		return result.Ok(Stats{Items: count, Errors: []Error{repositoryError(repoURL, err)}})
 	}
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
+	}
+	if cloneDir != "" {
+		return result.Ok(Stats{Clones: addClone(nil, repoURL, cloneDir)})
 	}
 
 	return result.Ok(Stats{
@@ -224,9 +248,13 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 		branch = "main"
 	}
 
-	count, err := fetchRepository(ws, cacheDir, protocol.IdentityOf(address), address, false, branch, false, since, before, processors, hooks)
+	repoURL := protocol.IdentityOf(address)
+	count, cloneDir, err := fetchRepository(ws, cacheDir, repoURL, address, false, branch, false, since, before, processors, hooks)
 	if err != nil {
 		return result.ErrWithDetails[Stats]("FETCH_ERROR", "fetch repository", err)
+	}
+	if cloneDir != "" {
+		return result.Ok(Stats{Clones: addClone(nil, repoURL, cloneDir)})
 	}
 
 	return result.Ok(Stats{
@@ -235,14 +263,21 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 	})
 }
 
-// fetchRepository clones or updates a repository and processes its commits, and returns the count with the error of a failed network fetch, after it read the store; setRemote is true when the caller owns the address.
-func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, error) {
+// fetchRepository clones or updates a repository and processes its commits, and returns the count with the error of a failed network fetch, after it read the store; setRemote is true when the caller owns the address. A repository whose rows a workspace of the cache writes is not fetched: it gives the clone directory, and the hooks read the clone.
+func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, string, error) {
+	if cloneDir := WorkspaceClone(ws, repoURL); cloneDir != "" {
+		log.Info("read a repository from its clone in this cache", "repo", repoURL, "clone", cloneDir)
+		runHooks(ws, hooks, cloneDir, repoURL, branch)
+		return 0, cloneDir, nil
+	}
+	// The gate empties after the last write, so a clone that syncs during this fetch compares each row that it marked.
+	defer openWorkspaceGate(repoURL)
 	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, &storage.EnsureOptions{
 		IsPersistent: isFollowed,
 		SetRemote:    setRemote,
 	})
 	if err != nil {
-		return 0, fmt.Errorf("ensure repository: %w", err)
+		return 0, "", fmt.Errorf("ensure repository: %w", err)
 	}
 	if err := storage.FitFilter(storageDir, address); err != nil {
 		log.Debug("fit partial clone filter", "url", repoURL, "error", err)
@@ -258,7 +293,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 
 	meta, err := cache.GetRepositoryFetchMeta(repoURL)
 	if err != nil {
-		return 0, fmt.Errorf("get fetch meta: %w", err)
+		return 0, "", fmt.Errorf("get fetch meta: %w", err)
 	}
 
 	// storage.FetchRepository pulls all gitmsg/* refs regardless of `branch`,
@@ -269,7 +304,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	if isFollowed {
 		shallow, shallowErr := storage.IsShallow(storageDir)
 		if shallowErr != nil {
-			return 0, fmt.Errorf("read shallow state: %w", shallowErr)
+			return 0, "", fmt.Errorf("read shallow state: %w", shallowErr)
 		}
 		var since *time.Time
 		switch {
@@ -283,7 +318,7 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 				}
 			}
 			if shallow, err = storage.IsShallow(storageDir); err != nil {
-				return 0, fmt.Errorf("read shallow state: %w", err)
+				return 0, "", fmt.Errorf("read shallow state: %w", err)
 			}
 		case !meta.HasCommits:
 			// A plain fetch keeps a complete store complete, so the stale mark reads the full history.
@@ -301,16 +336,16 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	} else {
 		fetchOpts := &storage.FetchOptions{Since: defaultSince}
 		if err := storage.FetchRepository(storageDir, branch, fetchOpts); err != nil {
-			return 0, fmt.Errorf("fetch window: %w", err)
+			return 0, "", fmt.Errorf("fetch window: %w", err)
 		}
 		count, err = fetch30DayWindow(ws, storageDir, repoURL, branch, defaultSince, defaultBefore, processors)
 	}
 	// A store that cannot be read is a hard error, also after a network failure.
 	if err != nil && fetchErr != nil {
-		return 0, fmt.Errorf("%s: %w", fetchErr, err)
+		return 0, "", fmt.Errorf("%s: %w", fetchErr, err)
 	}
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 
 	// A failed network fetch keeps the last fetch time, so the time says when the remote last answered.
@@ -321,7 +356,14 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 	}
 	runHooks(ws, hooks, storageDir, repoURL, branch)
 
-	return count, fetchErr
+	return count, "", fetchErr
+}
+
+// openWorkspaceGate deletes the gate of the workspace sync of an identity, so the next sync of a clone compares each row; an identity with no gate costs one statement.
+func openWorkspaceGate(repoURL protocol.RepoID) {
+	if err := cache.DeleteSyncTip(workspaceTipKey(repoURL)); err != nil {
+		log.Debug("empty the gate of the workspace sync", "repo", repoURL, "error", err)
+	}
 }
 
 // sinceWithOverlap returns the newest cached commit time less a minute, the overlap that keeps a same-second commit in; the repeats cost an insert-ignore.

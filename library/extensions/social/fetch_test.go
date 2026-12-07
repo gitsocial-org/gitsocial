@@ -313,3 +313,76 @@ func TestCacheExternalRepoLists_keysByIdentity(t *testing.T) {
 		t.Errorf("external lists of %s = %+v, %v, want the one list", identity, lists, err)
 	}
 }
+
+// cloneWithOrigin makes a workspace with a bare origin that holds its branches, and returns the workspace and the origin.
+func cloneWithOrigin(t *testing.T) (string, string) {
+	t.Helper()
+	dir := cloneFixture(t)
+	origin := t.TempDir()
+	for _, step := range []struct {
+		dir  string
+		args []string
+	}{{origin, []string{"init", "--bare", "-q"}}, {dir, []string{"remote", "add", "origin", origin}}, {dir, []string{"push", "-q", "origin", "--all"}}, {dir, []string{"fetch", "-q", "origin"}}} {
+		if _, err := git.ExecGit(step.dir, step.args); err != nil {
+			t.Fatalf("git %v: %v", step.args, err)
+		}
+	}
+	return dir, origin
+}
+
+// followList makes a list in a workspace with one member on main, and does not push it.
+func followList(t *testing.T, dir, listID, member string) {
+	t.Helper()
+	ws := gitmsg.ReadWorkspace(dir)
+	if res := CreateList(ws, listID, listID); !res.Success {
+		t.Fatal(res.Error.Message)
+	}
+	if res, _ := AddRepositoryToList(ws, listID, member, "main", false); !res.Success {
+		t.Fatal(res.Error.Message)
+	}
+}
+
+// TestFetch_followerThatIsAWorkspace: a list member that is a workspace of the cache and lists the workspace in a list that it did not push is a follower after the fetch.
+func TestFetch_followerThatIsAWorkspace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	setupTestDB(t)
+	other, otherOrigin := cloneWithOrigin(t)
+	own, _ := cloneWithOrigin(t)
+	ownWs := gitmsg.ReadWorkspace(own)
+	followList(t, other, "follow", string(ownWs.RepoURL))
+	if err := syncWorkspace(other); err != nil {
+		t.Fatal(err)
+	}
+	followList(t, own, "reading", otherOrigin)
+	if _, res := Fetch(gitmsg.ReadWorkspace(own), t.TempDir(), nil); !res.Success || len(res.Data.Errors) != 0 || len(res.Data.Clones) != 1 {
+		t.Fatalf("Fetch() = %+v, want the clone of the member", res)
+	}
+	followers, err := GetFollowers(gitmsg.ReadWorkspace(own))
+	if want := gitmsg.ReadWorkspace(other).RepoURL; err != nil || !slices.Contains(followers, want) {
+		t.Errorf("followers = %v, %v, want %s", followers, err, want)
+	}
+}
+
+// TestCacheExternalRepoLists_cloneMakesNoStore: the lists of a repository that is a workspace of the cache are read from its clone, and no store is made.
+func TestCacheExternalRepoLists_cloneMakesNoStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	setupTestDB(t)
+	other, otherOrigin := cloneWithOrigin(t)
+	followList(t, other, "local-list", "https://example.com/team/member")
+	if err := syncWorkspace(other); err != nil {
+		t.Fatal(err)
+	}
+	identity := gitmsg.ReadWorkspace(other).RepoURL
+	cacheDir := t.TempDir()
+	CacheExternalRepoLists(gitmsg.ReadWorkspace(cloneFixture(t)), cacheDir, protocol.Address(otherOrigin), "main")
+	if _, err := os.Stat(storage.GetStorageDir(cacheDir, identity)); !os.IsNotExist(err) {
+		t.Errorf("a store of the clone exists: %v", err)
+	}
+	if lists, err := cache.GetExternalRepoLists(identity); err != nil || len(lists) != 1 || lists[0].ListID != "local-list" {
+		t.Errorf("external lists of %s = %+v, %v, want the list of the clone", identity, lists, err)
+	}
+}

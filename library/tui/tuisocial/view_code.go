@@ -16,7 +16,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/storage"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -109,12 +108,12 @@ func (v *codeView) Activate(state *tuicore.State) tea.Cmd {
 	}
 }
 
-// localRepo resolves a location's url to the workspace of ws or to the local clone of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
+// localRepo resolves a location's url to the workspace of ws, to the clone of a workspace of the cache or to the store of a followed repository: the url to keep, the display name, the git directory and whether it is the workspace.
 func localRepo(ws gitmsg.Workspace, cacheDir string, url protocol.RepoID) (keepURL protocol.RepoID, name, repoDir string, isWorkspace bool) {
 	if url == "" || url == protocol.IdentityOf(ws.Address) {
 		return "", "My Repository", ws.Dir, true
 	}
-	return url, protocol.GetDisplayName(string(url)), storage.GetStorageDir(cacheDir, url), false
+	return url, protocol.GetDisplayName(string(url)), fetch.StoreDir(ws, cacheDir, url), false
 }
 
 // requireLocalClone fails when a repository has no directory to read.

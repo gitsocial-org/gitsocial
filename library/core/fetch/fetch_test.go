@@ -3,6 +3,7 @@ package fetch
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -562,7 +563,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		repoDir, _ := initTestRepo(t, 1)
 		bareDir := pushToBare(t, repoDir, false)
 		cacheDir := t.TempDir()
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, "", "", nil, nil)
+		_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error from GetRepositoryFetchMeta")
 		}
@@ -581,7 +582,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true, no prior commits → full history → processCommits → InsertCommits fails
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err == nil {
 			t.Error("expected error propagated from processCommits")
 		}
@@ -641,7 +642,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (uses nil fetch options, avoids --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed despite cache log errors: %v", err)
 		}
@@ -715,7 +716,7 @@ func TestCacheErrorPaths(t *testing.T) {
 		})
 		cacheDir := t.TempDir()
 		// isFollowed=true → full history path (nil fetch options, no --shallow-since issues)
-		_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+		_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 		if err != nil {
 			t.Errorf("fetchRepository should succeed: %v", err)
 		}
@@ -1131,7 +1132,7 @@ func TestFetchRepository_followedNoCommits(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// isFollowed=true, no commits in cache → takes full history path
-	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	count, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1155,7 +1156,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	// First fetch: full history (populates cache, meta.HasCommits becomes true)
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
@@ -1168,7 +1169,7 @@ func TestFetchRepository_followedIncremental(t *testing.T) {
 	git.ExecGit(repoDir, []string{"push", "origin", "main"})
 
 	// Second fetch: exercises incremental path (meta.HasCommits is true).
-	_, err = fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, _, err = fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("second fetch error = %v", err)
 	}
@@ -1190,7 +1191,7 @@ func TestFetchRepository_ensureError(t *testing.T) {
 		t.Skip("skipping integration test")
 	}
 	t.Parallel()
-	_, err := fetchRepository(gitmsg.Workspace{}, "/dev/null/impossible", "https://invalid.example.com/repo", "https://invalid.example.com/repo", false, "main", false, "", "", nil, nil)
+	_, _, err := fetchRepository(gitmsg.Workspace{}, "/dev/null/impossible", "https://invalid.example.com/repo", "https://invalid.example.com/repo", false, "main", false, "", "", nil, nil)
 	if err == nil {
 		t.Error("expected error for invalid cache dir")
 	}
@@ -1203,7 +1204,7 @@ func TestFetchRepository_followedFullFetchError(t *testing.T) {
 	t.Parallel()
 	cacheDir := t.TempDir()
 	// EnsureRepository succeeds (creates bare repo), but storage.FetchRepository fails (bad upstream)
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", true, "", "", nil, nil)
+	_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", true, "", "", nil, nil)
 	if err == nil {
 		t.Error("expected error for nonexistent remote")
 	}
@@ -1216,7 +1217,7 @@ func TestFetchRepository_notFollowedFetchError(t *testing.T) {
 	t.Parallel()
 	cacheDir := t.TempDir()
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", false, since, "", nil, nil)
+	_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, "/nonexistent/repo.git", "/nonexistent/repo.git", false, "main", false, since, "", nil, nil)
 	if err == nil {
 		t.Error("expected error for nonexistent remote")
 	}
@@ -1244,7 +1245,7 @@ func TestFetchRepository_withHooksAndProcessors(t *testing.T) {
 
 	cacheDir := t.TempDir()
 	since := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
-	_, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
+	_, _, err := fetchRepository(gitmsg.Workspace{RepoURL: "https://workspace.com"}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", false, since, "", []CommitProcessor{proc}, []PostFetchHook{hook})
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1568,14 +1569,14 @@ func TestFetchRepository_followedIncrementalFetchFail(t *testing.T) {
 	bareDir := pushToBare(t, repoDir, true)
 	cacheDir := t.TempDir()
 	// First fetch: full history
-	_, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	_, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("first fetch error = %v", err)
 	}
 	// Delete remote to make storage.FetchRepository fail on second call
 	os.RemoveAll(bareDir)
 	// Second fetch: incremental path, storage.FetchRepository fails, the store is read and the fetch is an error
-	count, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
+	count, _, err := fetchRepository(gitmsg.Workspace{}, cacheDir, protocol.RepoID(bareDir), protocol.Address(bareDir), false, "main", true, "", "", nil, nil)
 	if err == nil || count != 0 {
 		t.Fatalf("second fetch = %d, %v, want 0 and an error", count, err)
 	}
@@ -1610,7 +1611,7 @@ func liveAndStale(t *testing.T, repo string) (live, stale int) {
 // fetchFollowed fetches a repository with the parameters that FetchAll gives a list member.
 func fetchFollowed(t *testing.T, cacheDir, src string) {
 	t.Helper()
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil); err != nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil); err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
 }
@@ -1681,7 +1682,7 @@ func TestFetchRepository_unreachableRemoteIsAnError(t *testing.T) {
 	if err := os.RemoveAll(src); err != nil {
 		t.Fatalf("remove the remote: %v", err)
 	}
-	count, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
+	count, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
 	if err == nil {
 		t.Error("a fetch that reached no remote gave no error")
 	}
@@ -1730,7 +1731,7 @@ func TestFetchRepository_storesNoStateRefCommit(t *testing.T) {
 	writeStateCommit(t, src, "refs/gitmsg/social/lists/friends/_meta", `{"version":"0.1.0","name":"friends"}`, "")
 	writeStateCommit(t, src, "refs/gitmsg/social/lists/friends/items/0123456789ab", "", "")
 	cacheDir := t.TempDir()
-	count, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
+	count, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
@@ -1802,7 +1803,7 @@ func TestFetchRepository_windowOfARepositoryThatIsNotFollowed(t *testing.T) {
 	t.Parallel()
 	src := monthlySource(t)
 	cacheDir := t.TempDir()
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), false, "gitmsg/social", false, "2026-04-01", "", nil, nil); err != nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), false, "gitmsg/social", false, "2026-04-01", "", nil, nil); err != nil {
 		t.Fatalf("window fetch: %v", err)
 	}
 	if live, stale := liveAndStale(t, src); live != 2 || stale != 0 {
@@ -1948,7 +1949,7 @@ func TestFetchRepository_failedFetchKeepsTheLastFetchTime(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(storage.GetStorageDir(cacheDir, protocol.RepoID(src)), "objects")); err != nil {
 		t.Fatalf("break the store: %v", err)
 	}
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil); err == nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "gitmsg/social", true, "", "", nil, nil); err == nil {
 		t.Fatal("the fetch of a broken store did not fail")
 	}
 	repo, err := cache.GetRepository(protocol.RepoID(src))
@@ -1986,7 +1987,7 @@ func tracedFetch(t *testing.T, cacheDir string, repo protocol.RepoID, address st
 	t.Helper()
 	traceDir := t.TempDir()
 	t.Setenv("GIT_TRACE2_EVENT", traceDir)
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(address), true, "gitmsg/social", true, "", "", nil, nil); err != nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(address), true, "gitmsg/social", true, "", "", nil, nil); err != nil {
 		t.Fatalf("fetchRepository() error = %v", err)
 	}
 	entries, err := os.ReadDir(traceDir)
@@ -2043,7 +2044,7 @@ func TestFetchRepository_shallowStoreOverDumbHTTP(t *testing.T) {
 	if err := os.RemoveAll(bare); err != nil {
 		t.Fatalf("remove the remote: %v", err)
 	}
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(url), true, "gitmsg/social", true, "", "", nil, nil); err == nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, repo, protocol.Address(url), true, "gitmsg/social", true, "", "", nil, nil); err == nil {
 		t.Error("a fetch that reached no remote reported success")
 	}
 }
@@ -2078,7 +2079,7 @@ func TestFetchRepository_followAfterAWindowWithNoRow(t *testing.T) {
 	src := bulkSource(t, 150)
 	cacheDir := t.TempDir()
 	// No commit is in the window, so the window fetch falls back to the last 100 commits and writes no row.
-	if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), false, "gitmsg/social", false, "2026-06-01", "", nil, nil); err != nil {
+	if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), false, "gitmsg/social", false, "2026-06-01", "", nil, nil); err != nil {
 		t.Fatalf("window fetch: %v", err)
 	}
 	if live, _ := liveAndStale(t, src); live != 0 || !storeIsShallow(t, cacheDir, src) {
@@ -2196,7 +2197,7 @@ func TestFetchAllBranches_codeBranchFromTheContentBranch(t *testing.T) {
 				cacheDir := t.TempDir()
 				fetch := func() {
 					t.Helper()
-					if _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "*", true, "", "", nil, nil); err != nil {
+					if _, _, err := fetchRepository(gitmsg.Workspace{Now: time.Now()}, cacheDir, protocol.RepoID(src), protocol.Address(src), true, "*", true, "", "", nil, nil); err != nil {
 						t.Fatalf("fetchRepository() error = %v", err)
 					}
 				}
@@ -2229,5 +2230,222 @@ func TestFetchAllBranches_codeBranchFromTheContentBranch(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// checkCloneKept fails the test when a fetch changed the rows of a repository that is a workspace of the cache: the unpushed commit goes stale, the row loses * or the clone directory, or a store exists.
+func checkCloneKept(t *testing.T, cacheDir string, repo protocol.RepoID, dir, unpushed string) {
+	t.Helper()
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the fetch marked the unpushed commit of the clone stale")
+	}
+	if row, err := cache.GetRepository(repo); err != nil || row.Branch != "*" || row.StoragePath != dir {
+		t.Errorf("repository row = %+v, %v, want the clone %s on *", row, err, dir)
+	}
+	if _, err := os.Stat(storage.GetStorageDir(cacheDir, repo)); !os.IsNotExist(err) {
+		t.Errorf("a store of the clone exists: %v", err)
+	}
+}
+
+// TestFetchAll_memberThatIsAWorkspace: a list member whose identity is a workspace of the same cache keeps the rows of its clone, and the next sync of the clone keeps them.
+func TestFetchAll_memberThatIsAWorkspace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	cacheDir := t.TempDir()
+	_, res := FetchAll(gitmsg.ReadWorkspace(initWorkspace(t)), cacheDir, nil, []RepoInfo{{URL: repo, Address: protocol.Address(bare), Branch: "*"}}, nil, nil)
+	if !res.Success || len(res.Data.Errors) != 0 || res.Data.Repositories != 0 || res.Data.Clones[repo] != gitmsg.ReadWorkspace(dir).CommonDir {
+		t.Fatalf("FetchAll() = %+v, want the clone of %s", res, repo)
+	}
+	checkCloneKept(t, cacheDir, repo, dir, unpushed)
+	syncLocal(t, dir)
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the next sync of the clone marked the unpushed commit stale")
+	}
+}
+
+// TestFetchAll_memberSyncedFromALinkedWorktree: a member whose clone synced last from a linked worktree is read from the main tree after the worktree is removed.
+func TestFetchAll_memberSyncedFromALinkedWorktree(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	linked := filepath.Join(t.TempDir(), "wt")
+	mustGit(t, dir, "worktree", "add", "-q", "-b", "side", linked)
+	syncLocal(t, linked)
+	mustGit(t, dir, "worktree", "remove", linked)
+	cacheDir := t.TempDir()
+	if _, res := FetchAll(gitmsg.ReadWorkspace(initWorkspace(t)), cacheDir, nil, []RepoInfo{{URL: repo, Address: protocol.Address(bare), Branch: "*"}}, nil, nil); !res.Success || len(res.Data.Errors) != 0 {
+		t.Fatalf("FetchAll() = %+v", res)
+	}
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the fetch marked the unpushed commit of the clone stale")
+	}
+	if _, err := os.Stat(storage.GetStorageDir(cacheDir, repo)); !os.IsNotExist(err) {
+		t.Errorf("a store of the clone exists: %v", err)
+	}
+}
+
+// TestFetchRepository_identityThatIsAWorkspace: the fetch of one repository that is a workspace of the cache keeps the rows of its clone and makes no store.
+func TestFetchRepository_identityThatIsAWorkspace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	cacheDir := t.TempDir()
+	res := FetchRepository(gitmsg.ReadWorkspace(initWorkspace(t)), cacheDir, protocol.Address(bare), "main", nil, nil)
+	if !res.Success || len(res.Data.Errors) != 0 || res.Data.Repositories != 0 || res.Data.Clones[repo] != gitmsg.ReadWorkspace(dir).CommonDir {
+		t.Fatalf("FetchRepository() = %+v, want the clone of %s", res, repo)
+	}
+	checkCloneKept(t, cacheDir, repo, dir, unpushed)
+}
+
+// TestFetchRepository_theWorkspaceItself: the fetch of the origin of the workspace marks no row of the workspace stale.
+func TestFetchRepository_theWorkspaceItself(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	cacheDir := t.TempDir()
+	if res := FetchRepository(gitmsg.ReadWorkspace(dir), cacheDir, protocol.Address(bare), "", nil, nil); !res.Success || len(res.Data.Errors) != 0 {
+		t.Fatalf("FetchRepository() = %+v", res)
+	}
+	checkCloneKept(t, cacheDir, repo, dir, unpushed)
+}
+
+// TestFetchRepositoryRange_identityThatIsAWorkspace: the window fetch of a repository that is a workspace of the cache keeps the rows of its clone and writes no range.
+func TestFetchRepositoryRange_identityThatIsAWorkspace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	cacheDir := t.TempDir()
+	follower := gitmsg.ReadWorkspace(initWorkspace(t))
+	if res := FetchRepositoryRange(follower, cacheDir, protocol.Address(bare), "main", follower.Today, "", nil, nil); !res.Success || res.Data.Items != 0 || res.Data.Clones[repo] == "" {
+		t.Errorf("FetchRepositoryRange() = %+v, want Ok with no item", res)
+	}
+	checkCloneKept(t, cacheDir, repo, dir, unpushed)
+	if cache.HasFetchRanges(repo) {
+		t.Error("the window fetch of a clone wrote a range")
+	}
+}
+
+// TestFetchAll_hooksOnAWorkspaceMember: on a member that is a workspace of the cache, each hook runs with the value of the command and the clone directory.
+func TestFetchAll_hooksOnAWorkspaceMember(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, _ := syncedClone(t)
+	follower := gitmsg.ReadWorkspace(initWorkspace(t))
+	var calls []string
+	hook := func(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, _ string) {
+		calls = append(calls, string(ws.RepoURL)+" "+storageDir+" "+string(repoURL))
+	}
+	FetchAll(follower, t.TempDir(), nil, []RepoInfo{{URL: repo, Address: protocol.Address(bare), Branch: "*"}}, nil, []PostFetchHook{hook})
+	want := string(follower.RepoURL) + " " + gitmsg.ReadWorkspace(dir).CommonDir + " " + string(repo)
+	if len(calls) != 1 || calls[0] != want {
+		t.Errorf("hook calls = %q, want %q", calls, want)
+	}
+}
+
+// TestFetchAll_otherMemberBesideAWorkspace: a member beside one that is a workspace of the cache is fetched as before.
+func TestFetchAll_otherMemberBesideAWorkspace(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	_, bare, repo, unpushed := syncedClone(t)
+	src := monthlySource(t)
+	repos := []RepoInfo{
+		{URL: repo, Address: protocol.Address(bare), Branch: "*"},
+		{URL: protocol.RepoID(src), Address: protocol.Address(src), Branch: "gitmsg/social"},
+	}
+	_, res := FetchAll(gitmsg.ReadWorkspace(initWorkspace(t)), t.TempDir(), nil, repos, nil, nil)
+	if !res.Success || len(res.Data.Errors) != 0 || res.Data.Repositories != 1 {
+		t.Fatalf("FetchAll() = %+v", res)
+	}
+	if live, stale := liveAndStale(t, src); live != 5 || stale != 0 {
+		t.Errorf("the other member has live = %d stale = %d, want 5 and 0", live, stale)
+	}
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the fetch marked the unpushed commit of the clone stale")
+	}
+}
+
+// TestFetchAll_memberWhoseCloneIsGone: a stored clone directory that holds no clone of the identity ends the skip: the member is fetched from its address, the fact and the gate are empty after the fetch, and the next sync of a clone makes its rows live.
+func TestFetchAll_memberWhoseCloneIsGone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, bare, repo, unpushed := syncedClone(t)
+	if err := cache.SetSyncTip("workspace-dir:"+string(repo), t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	cacheDir := t.TempDir()
+	_, res := FetchAll(gitmsg.ReadWorkspace(initWorkspace(t)), cacheDir, nil, []RepoInfo{{URL: repo, Address: protocol.Address(bare), Branch: "*"}}, nil, nil)
+	if !res.Success || len(res.Data.Errors) != 0 || res.Data.Repositories != 1 {
+		t.Fatalf("FetchAll() = %+v", res)
+	}
+	if row, err := cache.GetRepository(repo); err != nil || row.StoragePath != storage.GetStorageDir(cacheDir, repo) {
+		t.Errorf("repository row = %+v, %v, want the store", row, err)
+	}
+	if !isStale(t, string(repo), unpushed) {
+		t.Error("a commit that the origin does not hold is live after the fetch of the origin")
+	}
+	for _, key := range []string{"workspace-dir:", "workspace:"} {
+		if tip, _ := cache.GetSyncTip(key + string(repo)); tip != "" {
+			t.Errorf("the tip %s after the fetch = %q, want empty", key, tip)
+		}
+	}
+	syncLocal(t, dir)
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the next sync of the clone did not make its rows live")
+	}
+}
+
+// syncDuringGit runs the sync of a clone one time, at the first git command in the cache directory whose first argument is name, and returns the function that restores the executor.
+func syncDuringGit(t *testing.T, cacheDir, name, cloneDir string) func() {
+	t.Helper()
+	var once sync.Once
+	return git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if strings.HasPrefix(workdir, cacheDir) && len(args) > 0 && args[0] == name {
+			once.Do(func() { syncLocal(t, cloneDir) })
+		}
+		return git.DefaultExec(ctx, workdir, args)
+	})
+}
+
+// TestFetchAll_firstSyncOfTheCloneDuringTheFetch: a clone that syncs for the first time during the fetch of its origin as a member has its rows live after its next sync, because the fetch empties the gate after its last write.
+func TestFetchAll_firstSyncOfTheCloneDuringTheFetch(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := initWorkspace(t)
+	bare := pushToBare(t, dir, false)
+	mustGit(t, dir, "fetch", "-q", "origin")
+	unpushed := datedCommit(t, dir, "unpushed", time.Now().Add(-time.Minute))
+	repo := gitmsg.ReadWorkspace(dir).RepoURL
+	cacheDir := t.TempDir()
+	restore := syncDuringGit(t, cacheDir, "fetch", dir)
+	_, res := FetchAll(gitmsg.ReadWorkspace(initWorkspace(t)), cacheDir, nil, []RepoInfo{{URL: repo, Address: protocol.Address(bare), Branch: "*"}}, nil, nil)
+	restore()
+	if !res.Success || len(res.Data.Errors) != 0 {
+		t.Fatalf("FetchAll() = %+v", res)
+	}
+	if gate, _ := cache.GetSyncTip(workspaceTipKey(repo)); gate != "" {
+		t.Errorf("the gate after the fetch = %q, want empty", gate)
+	}
+	syncLocal(t, dir)
+	if isStale(t, string(repo), unpushed) {
+		t.Error("the next sync of the clone did not make its rows live")
 	}
 }
