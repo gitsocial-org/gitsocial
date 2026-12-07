@@ -27,6 +27,20 @@ gitsocial [--json] <command> [subcommand] [args] [flags]
 
 Each extension has `init`, `status` and `config`, and `memo` has one `init` for each tier. Content is on `gitmsg/<extension>`, and only `social init` takes `-b` to name another branch.
 
+Each command needs a repository, the items of the workspace, or nothing. Outside a repository, a command that needs a repository or the items stops with exit code 5; only an unknown flag or a wrong count of arguments is an error before it. Before a command that needs the items reads them, it syncs the commits of the workspace into the cache, so a reference finds an item of a new clone with a new cache. A command that reads or writes the items of the workspace in the cache needs the items. When the sync fails, the command reads the cache as it is. These commands need nothing and run in each directory: `clone`, `fork create`, `id resolve`, `mirror`, `settings`, `personal`, `config credentials`, `docs`, the memo commands other than `status`, `project init` and `inherit`, and `list` of `pm issue`, `pm milestone`, `pm sprint`, `review pr` and `release`, which read another repository with `--repo`. `memo create --scope project` needs a repository, and the other lists need one when they have no `--repo`. In a repository, the memo commands that read a memo sync the workspace, for a memo of the project tier.
+
+| Rule | Test |
+|---|---|
+| Each runnable command needs nothing, a repository or the items, and only the listed commands need nothing | `TestCommandTree_eachCommandDeclaresItsNeed` |
+| Outside a repository, a command that needs a repository or the items is exit code 5 with one error line, and no warning, log line or usage | `TestCommandTree_needsARepository`, `TestCLI_outsideARepository` |
+| In a clone that plain git made, with a new cache, a reader and a writer of a reference of each extension, `show`, and each list with no `--repo` find the items with no command before them | `TestCLI_referenceAfterAPlainFetch` |
+| In a clone that plain git made, with a new cache, `memo show`, `edit`, `retract` and `promote` find a memo of the project tier | `TestCLI_memoOfAPlainClone` |
+| In a clone that plain git made, with a new cache, `status`, `social status`, `notifications` and `notifications count` show the items of the workspace | `TestCLI_workspaceReadersOfAPlainClone` |
+| `search`, `explore` and `social timeline` with a list sync the workspace one time | `TestCLI_oneSyncForAList` |
+| A memo command outside a repository reads no inherit refs | `TestCLI_memoOutsideARepository` |
+
+Known limit: a command that needs the items and did not sync before costs one workspace sync more, about 18 ms on a repository of 30,000 commits and 301 branches with a warm cache, and the first command on a new cache pays the full sync.
+
 ## Core Commands
 
 ### gitsocial status
@@ -353,6 +367,8 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 | 1 | General error |
 | 2 | Invalid arguments |
 | 5 | Not a git repository |
+
+A command that needs a repository is exit code 5 in another directory, also when a required flag is missing or the value of a flag is not valid.
 
 A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
 

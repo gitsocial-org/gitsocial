@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/search"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
@@ -45,8 +44,9 @@ func newSearchCmd() *cobra.Command {
 	var tier string
 
 	cmd := &cobra.Command{
-		Use:   "search [query]",
-		Short: "Search across all extensions",
+		Use:         "search [query]",
+		Annotations: needs(needsItems),
+		Short:       "Search across all extensions",
 		Long: `Search posts, issues, pull requests, releases and memos.
 
 A filter is a flag or an inline prefix, and the flag wins.
@@ -103,10 +103,6 @@ Examples:
   gitsocial search --type pr --group-by author --top 5`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !EnsureGitRepo(cmd) {
-				return exit(ExitNotRepo)
-			}
-
 			var afterTime, beforeTime *time.Time
 			if after != "" {
 				t, err := time.Parse("2006-01-02", after)
@@ -165,9 +161,6 @@ Examples:
 					PrintError(cmd, "--tier is not valid with --repo")
 					return exit(ExitInvalidArgs)
 				}
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
 				if err := memo.SyncAllTierReposToCache(ws); err != nil {
 					slog.Debug("memo sync", "error", err)
 				}
@@ -179,10 +172,6 @@ Examples:
 				list = ""
 			}
 			if list != "" {
-				// The lists of a new cache are there after the sync of the workspace.
-				if _, err := client.SyncWorkspaceLocal(ws); err != nil {
-					slog.Debug("sync workspace", "error", err)
-				}
 				if list, err = listOfText(ws, list); err != nil {
 					PrintError(cmd, err.Error())
 					return exit(ExitError)

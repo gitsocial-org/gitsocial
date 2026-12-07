@@ -164,6 +164,7 @@ Internal helpers                      return error
 - An intentionally ignored error carries a comment.
 - One `*cobra.Command` per file under `cli/gitsocial/`, registered in `init()`.
 - A CLI command returns its exit code as an error through `RunE`, and `main` exits once.
+- A runnable CLI command declares what it needs with `Annotations: needs(...)`: nothing, a repository, or the items of the workspace; the root hook checks it, and for the items it syncs the workspace.
 - A TUI view implements the `View` interface (`Update`, `Render`), with examples in `library/tui/tuicore/`.
 
 ### The workspace value
