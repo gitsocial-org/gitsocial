@@ -31,7 +31,7 @@ func promoteRank(t Tier) int {
 // reflects where each version lives.
 func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] {
 	if target != TierPersonal && target != TierProject {
-		return result.Err[Memo]("INVALID_ARGS", "promote target must be personal or project")
+		return result.Err[Memo]("INVALID_ARGUMENT", "promote target must be personal or project")
 	}
 	inheritedURLs := ListInherits(ws)
 	existing, err := memoItemByRef(ws, memoRef, inheritedURLs, true)
@@ -41,10 +41,10 @@ func PromoteMemo(ws gitmsg.Workspace, memoRef string, target Tier) Result[Memo] 
 	sourceTier := TierForRepoURL(ws, existing.RepoURL, inheritedURLs)
 	srcRank := promoteRank(sourceTier)
 	if srcRank < 0 {
-		return result.Err[Memo]("INVALID_ARGS", string(sourceTier)+"-tier memos cannot be promoted")
+		return result.Err[Memo]("READONLY_TIER", string(sourceTier)+"-tier memos cannot be promoted")
 	}
 	if srcRank >= promoteRank(target) {
-		return result.Err[Memo]("INVALID_ARGS", "promotion must move to a more durable tier")
+		return result.Err[Memo]("INVALID_ARGUMENT", "promotion must move to a more durable tier")
 	}
 	memo := MemoItemToMemo(ws, *existing, inheritedURLs)
 	content, cerr := buildMemoContent(memo.Subject, memo.Body, CreateMemoOptions{

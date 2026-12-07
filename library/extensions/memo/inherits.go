@@ -81,7 +81,7 @@ func AddInherit(ws gitmsg.Workspace, typed string) (Result[bool], bool) {
 	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
 	normalized := protocol.IdentityOf(address)
 	if normalized == "" {
-		return result.Err[bool]("INVALID_ARGS", "invalid URL: "+string(address)), false
+		return result.Err[bool]("INVALID_ARGUMENT", "invalid URL: "+string(address)), false
 	}
 	refs := inheritRefsFor(ws, normalized)
 	var withCredentials []resolve.StateTip

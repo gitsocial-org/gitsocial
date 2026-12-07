@@ -52,8 +52,8 @@ func TestPushSession_errors(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 
-	if res := PushSession(""); res.Success || res.Error.Code != "INVALID_ARGS" {
-		t.Errorf("PushSession(\"\") = %+v, want INVALID_ARGS", res.Error)
+	if res := PushSession(""); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("PushSession(\"\") = %+v, want INVALID_ARGUMENT", res.Error)
 	}
 	if res := PushSession("no-such-session"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("PushSession(missing) = %+v, want NOT_FOUND", res.Error)
@@ -70,8 +70,8 @@ func TestFetchSession_errors(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
 
-	if res := FetchSession(""); res.Success || res.Error.Code != "INVALID_ARGS" {
-		t.Errorf("FetchSession(\"\") = %+v, want INVALID_ARGS", res.Error)
+	if res := FetchSession(""); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("FetchSession(\"\") = %+v, want INVALID_ARGUMENT", res.Error)
 	}
 	if res := FetchSession("no-such-session"); res.Success || res.Error.Code != "NOT_FOUND" {
 		t.Errorf("FetchSession(missing) = %+v, want NOT_FOUND", res.Error)

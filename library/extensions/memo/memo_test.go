@@ -229,8 +229,8 @@ func TestCreateMemo_emptySubject(t *testing.T) {
 	if res.Success {
 		t.Fatal("expected failure for empty subject")
 	}
-	if res.Error.Code != "INVALID_ARGS" {
-		t.Errorf("code = %q, want INVALID_ARGS", res.Error.Code)
+	if res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("code = %q, want INVALID_ARGUMENT", res.Error.Code)
 	}
 }
 

@@ -36,7 +36,7 @@ type EditMemoOptions struct {
 // CreateMemo creates a new memo on the requested tier (default: session).
 func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOptions) Result[Memo] {
 	if strings.TrimSpace(subject) == "" {
-		return result.Err[Memo]("INVALID_ARGS", "memo subject cannot be empty")
+		return result.Err[Memo]("INVALID_ARGUMENT", "memo subject cannot be empty")
 	}
 	if err := validateLabels(opts.Labels); err != nil {
 		return result.Err[Memo]("INVALID_LABELS", err.Error())

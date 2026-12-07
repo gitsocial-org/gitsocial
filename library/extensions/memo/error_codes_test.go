@@ -96,6 +96,28 @@ func TestEditMemo_readonlyTier(t *testing.T) {
 	}
 }
 
+// TestPromoteMemo_codeOfEachRefusal asserts READONLY_TIER on a memo of another repository and INVALID_ARGUMENT on a target tier that is not more durable.
+func TestPromoteMemo_codeOfEachRefusal(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	dir := initTestRepo(t)
+	other := initTestRepo(t)
+	if _, err := git.ExecGit(other, []string{"remote", "set-url", "origin", "https://example.com/other-repo.git"}); err != nil {
+		t.Fatalf("set-url: %v", err)
+	}
+	theirs := CreateMemo(gitmsg.ReadWorkspace(other), "Their memo", "body", CreateMemoOptions{Tier: TierProject})
+	mine := CreateMemo(gitmsg.ReadWorkspace(dir), "My memo", "body", CreateMemoOptions{Tier: TierProject})
+	if !theirs.Success || !mine.Success {
+		t.Fatalf("CreateMemo() = %+v, %+v", theirs.Error, mine.Error)
+	}
+	if res := PromoteMemo(gitmsg.ReadWorkspace(dir), theirs.Data.ID, TierProject); res.Success || res.Error.Code != "READONLY_TIER" {
+		t.Errorf("PromoteMemo() of an external memo = %+v, want READONLY_TIER", res.Error)
+	}
+	if res := PromoteMemo(gitmsg.ReadWorkspace(dir), mine.Data.ID, TierPersonal); res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("PromoteMemo() of a project memo to personal = %+v, want INVALID_ARGUMENT", res.Error)
+	}
+}
+
 // TestCreateMemo_tierInitFailed asserts TIER_INIT_FAILED when the tier repo cannot be created.
 func TestCreateMemo_tierInitFailed(t *testing.T) {
 	setupTestDB(t)

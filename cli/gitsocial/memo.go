@@ -143,8 +143,7 @@ func newMemoProjectCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			res := memo.InitProject(cfg.Workspace)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintSuccess(cmd, "project tier initialized")
 			return nil
@@ -167,8 +166,7 @@ again changes nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			res := memo.InitPersonal()
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintSuccess(cmd, "personal tier initialized at "+res.Data)
 			return nil
@@ -207,8 +205,7 @@ the UTC day. The resolved id is printed.`,
 			cfg := GetConfig(cmd)
 			res := memo.InitSession(sessionWorkspace(cfg), id)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg != nil && cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]string{"session_id": res.Data})
@@ -226,8 +223,7 @@ the UTC day. The resolved id is printed.`,
 			ws := sessionWorkspace(cfg)
 			res := memo.ListSessions(ws)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg != nil && cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)
@@ -259,14 +255,12 @@ the UTC day. The resolved id is printed.`,
 		doPush := !fetchOnly
 		if doFetch {
 			if res := memo.FetchSession(args[0]); !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 		}
 		if doPush {
 			if res := memo.PushSession(args[0]); !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 		}
 		switch {
@@ -298,8 +292,7 @@ the UTC day. The resolved id is printed.`,
 			}
 			res := memo.GCSessionsOlderThan(sessionWorkspace(GetConfig(cmd)), d)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			cfg := GetConfig(cmd)
 			if cfg != nil && cfg.JSONOutput {
@@ -314,8 +307,7 @@ the UTC day. The resolved id is printed.`,
 		}
 		res := memo.GCSession(args[0])
 		if !res.Success {
-			PrintError(cmd, res.Error.Text())
-			return exit(1)
+			return failResult(cmd, res.Error)
 		}
 		PrintSuccess(cmd, "deleted session "+args[0])
 		return nil
@@ -344,8 +336,7 @@ address with no #: an address with a # is refused.`,
 			cfg := GetConfig(cmd)
 			res, removed := memo.AddInherit(cfg.Workspace, args[0])
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintCredentialsNotStored(cmd, removed)
 			if res.Data {
@@ -391,8 +382,7 @@ list.`,
 			cfg := GetConfig(cmd)
 			res := memo.RemoveInherit(cfg.Workspace, args[0])
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintSuccess(cmd, "removed inherit: "+protocol.WithoutUserInformation(args[0]))
 			return nil
@@ -431,8 +421,7 @@ $GITSOCIAL_EDITOR, then $EDITOR, $VISUAL, vi.`,
 				Labels: text.SplitCSV(labels),
 			})
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)
@@ -501,8 +490,7 @@ the memo, and the earlier versions stay in history.`,
 			}
 			res := memo.EditMemo(cfg.Workspace, args[0], opts)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintSuccess(cmd, "memo edited")
 			return nil
@@ -531,8 +519,7 @@ memo stays in history, marked as removed.`,
 			cfg := GetConfig(cmd)
 			res := memo.RetractMemo(cfg.Workspace, args[0])
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			PrintSuccess(cmd, "memo retracted")
 			return nil
@@ -558,8 +545,7 @@ the target tier and the source memo stays where it is.`,
 			}
 			res := memo.PromoteMemo(cfg.Workspace, args[0], tier)
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)
@@ -602,8 +588,7 @@ reasons, need --include-external.`,
 				Limit:           limit,
 			})
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)
@@ -643,8 +628,7 @@ func newMemoShowCmd() *cobra.Command {
 			ws := cfg.Workspace
 			res := memo.GetSingleMemo(ws, args[0], memo.ListInherits(ws))
 			if !res.Success {
-				PrintError(cmd, res.Error.Text())
-				return exit(1)
+				return failResult(cmd, res.Error)
 			}
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, res.Data)
