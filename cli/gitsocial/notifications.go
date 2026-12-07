@@ -30,10 +30,10 @@ quotes on your posts, mentions, edits to your items, follows, and PR, issue,
 and release activity from other users.
 
 By default shows unread notifications only. Use --all to see all notifications.
-Use --type to filter by notification type (comma-separated).
-
-Valid types: mention, comment, repost, quote, follow, fork-pr, feedback,
-approved, changes-requested, issue-assigned, new-release, edit, activity`,
+Use --type to filter by notification type (comma-separated). The types
+come from the extensions, for example: mention, comment, repost, quote,
+follow, fork-pr, feedback, approved, changes-requested, issue-assigned,
+new-release, edit, activity. A type that no extension gives lists nothing.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			filter := notifications.Filter{

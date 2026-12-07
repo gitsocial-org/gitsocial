@@ -395,6 +395,9 @@ when --body is omitted and the command runs interactively. The editor is
 $GITSOCIAL_EDITOR, then $EDITOR, $VISUAL, vi.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := enumFlag(cmd, "scope", strings.TrimSpace(scope), string(memo.TierSession), string(memo.TierPersonal), string(memo.TierProject)); err != nil {
+				return err
+			}
 			cfg := GetConfig(cmd)
 			tier := memo.Tier(strings.TrimSpace(scope))
 			if tier == "" {
@@ -534,6 +537,9 @@ func newMemoPromoteCmd() *cobra.Command {
 the target tier and the source memo stays where it is.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := enumFlag(cmd, "to", strings.TrimSpace(to), string(memo.TierPersonal), string(memo.TierProject)); err != nil {
+				return err
+			}
 			cfg := GetConfig(cmd)
 			tier := memo.Tier(strings.TrimSpace(to))
 			if tier == "" {
@@ -552,7 +558,7 @@ the target tier and the source memo stays where it is.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&to, "to", "", "target tier: project | personal | session")
+	cmd.Flags().StringVar(&to, "to", "", "target tier: personal or project")
 	return cmd
 }
 
@@ -569,6 +575,9 @@ func newMemoListCmd() *cobra.Command {
 show by default; external memos, from repositories followed for other
 reasons, need --include-external.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := enumFlag(cmd, "tier", tier, memoTiers()...); err != nil {
+				return err
+			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			syncProjectTier(cmd)
@@ -656,6 +665,11 @@ func syncProjectTier(cmd *cobra.Command) {
 	if GetConfig(cmd).Workspace.Repository {
 		_ = requireItems(cmd) // a repository passes the check of requireItems
 	}
+}
+
+// memoTiers gives the tiers of a memo.
+func memoTiers() []string {
+	return []string{string(memo.TierSession), string(memo.TierPersonal), string(memo.TierProject), string(memo.TierInherited), string(memo.TierExternal)}
 }
 
 // shortHash returns the first 12 hex chars of the commit hash in a protocol ref.

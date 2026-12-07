@@ -37,6 +37,7 @@ gitsocial review pr stack <ref> | rebase-stack <ref> | sync-stack <ref>
 - `<remote>:<branch>` names a branch of a git remote of the clone. `--base upstream:main` writes the identity of the URL of the remote `upstream`, and `origin:main` writes `#branch:main`. The identity has no user information for a `scheme://` URL other than `ssh://`, so a token does not get into a commit; an `ssh://` URL and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`. A name that is not a git remote, an empty remote or branch, and a branch with a `:` or a space are errors.
 - `pr create` prints `For: <repository>`, the repository that the pull request is for. `pr show` prints it when that is not the repository of the pull request.
 - `--stack` sets `depends-on` to the pull request whose head is the base of this one; `--depends-on` sets it explicitly.
+- `pr list -s` takes `open`, the default, `merged`, `closed` or `all`, or a comma-separated list of them. Another value, and another `--strategy` of `pr merge` or `pr sync`, is exit code 2 and writes nothing.
 
 ## Feedback
 

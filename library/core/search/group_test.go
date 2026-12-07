@@ -191,21 +191,20 @@ func keysAndCounts(groups []Group) []string {
 	return out
 }
 
-// TestIsValidGroupBy pins the accepted --group-by fields to the set CLI.md
-// documents, in both directions.
-func TestIsValidGroupBy(t *testing.T) {
+// TestGroupByFields pins the --group-by fields to the set and the order that CLI.md documents.
+func TestGroupByFields(t *testing.T) {
 	documented := []string{"state", "author", "type", "extension", "repo", "label", "assignee", "reviewer", "milestone", "base"}
-	for _, field := range documented {
-		if !IsValidGroupBy(field) {
-			t.Errorf("IsValidGroupBy(%q) = false, CLI.md documents it as valid", field)
-		}
+	if got := GroupByFields(); !reflect.DeepEqual(got, documented) {
+		t.Errorf("GroupByFields() = %q, CLI.md documents %q", got, documented)
 	}
-	if len(validGroupByFields) != len(documented) {
-		t.Errorf("validGroupByFields has %d entries, CLI.md documents %d", len(validGroupByFields), len(documented))
-	}
-	for _, field := range []string{"", "State", "STATE", "sprint", "tag", "draft", "labels", "assignees"} {
-		if IsValidGroupBy(field) {
-			t.Errorf("IsValidGroupBy(%q) = true, want false", field)
+}
+
+// TestTypeNames: each type name other than the four social types maps to an extension filter.
+func TestTypeNames(t *testing.T) {
+	for _, name := range TypeNames() {
+		social := name == "post" || name == "comment" || name == "repost" || name == "quote"
+		if got := extFilterFromType(name); (got == nil) != social {
+			t.Errorf("extFilterFromType(%q) = %v, social type %v", name, got, social)
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -260,6 +261,15 @@ func newReviewPRListCmd() *cobra.Command {
 		Annotations: needs(needsNothing),
 		Short:       "List pull requests",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			states := text.SplitCSV(state)
+			for _, s := range states {
+				if _, err := enumFlag(cmd, "state", s, string(review.PRStateOpen), string(review.PRStateMerged), string(review.PRStateClosed), "all"); err != nil {
+					return err
+				}
+			}
+			if slices.Contains(states, "all") {
+				states = nil
+			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
@@ -272,10 +282,6 @@ func newReviewPRListCmd() *cobra.Command {
 				return err
 			}
 
-			var states []string
-			if state != "" {
-				states = text.SplitCSV(state)
-			}
 			var result review.Result[[]review.PullRequest]
 			if repoURL == "" {
 				workspaceBranch := review.ReviewBranch
@@ -303,7 +309,7 @@ func newReviewPRListCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&state, "state", "s", "open", "Filter by state: open, merged, closed")
+	cmd.Flags().StringVarP(&state, "state", "s", "open", "Filter by state: open, merged, closed, all")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 50, "Maximum number of results")
 	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Repository URL")
 	cmd.Flags().StringVarP(&branch, "branch", "b", "", "Branch name")
@@ -524,6 +530,9 @@ With require-review on, an approval of an older version of the code fails
 with REVIEW_STALE: each reviewer that the error names approves again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := enumFlag(cmd, "strategy", strategy, string(review.MergeStrategyFF), string(review.MergeStrategySquash), string(review.MergeStrategyRebase), string(review.MergeStrategyMerge)); err != nil {
+				return err
+			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			result := review.MergePR(ws, args[0], review.MergeStrategy(strategy))
@@ -690,6 +699,9 @@ func newReviewPRSyncCmd() *cobra.Command {
 		Short:       "Sync a PR head with its base branch",
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := enumFlag(cmd, "strategy", strategy, string(review.MergeStrategyRebase), string(review.MergeStrategyMerge)); err != nil {
+				return err
+			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			result := review.SyncPRBranch(ws, args[0], strategy)
@@ -1025,6 +1037,9 @@ func newFeedbackEditCmd() *cobra.Command {
 keeps its value, and the pull request and the code location stay.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if _, err := editStateFlag(cmd, state, string(review.ReviewStateApproved), string(review.ReviewStateChangesRequested)); err != nil {
+				return err
+			}
 			opts := review.UpdateFeedbackOptions{}
 			if cmd.Flags().Changed("message") {
 				if message == "-" {
@@ -1042,10 +1057,6 @@ keeps its value, and the pull request and the code location stay.`,
 			}
 			if cmd.Flags().Changed("state") {
 				verdict := review.ReviewState(state)
-				if verdict != review.ReviewStateApproved && verdict != review.ReviewStateChangesRequested {
-					PrintError(cmd, "invalid --state "+state+": use approved or changes-requested")
-					return exit(ExitInvalidArgs)
-				}
 				opts.ReviewState = &verdict
 			}
 			if opts.Content == nil && opts.ReviewState == nil {

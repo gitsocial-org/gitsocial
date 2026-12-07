@@ -15,6 +15,8 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/search"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 )
 
 // newSearchCmd creates the command for searching posts with filters.
@@ -68,10 +70,11 @@ Inline filters:
 Any other prefix is text: state:open searches for state:open.
 
 Types: post, comment, repost, quote, pr, issue, milestone, sprint,
-release, memo.
+release, feedback, memo; also pull-request, pullrequest and review.
 
 Type filters:
-  --state       open, closed, merged, canceled
+  --state       open, closed, merged, canceled, planned, active,
+                completed, all
   --labels      comma-separated, any match
   --assignee    implies --type issue
   --milestone   implies --type issue
@@ -102,33 +105,42 @@ Examples:
   gitsocial search --type issue --labels bug --assignee dev@example.com
   gitsocial search --type pr --group-by author --top 5`,
 		Args: cobra.MaximumNArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			states := []string{string(pm.StateOpen), string(pm.StateClosed), string(review.PRStateMerged), string(pm.StateCancelled), string(pm.SprintStatePlanned), string(pm.SprintStateActive), string(pm.SprintStateCompleted), "all"}
+			if _, err := enumFlag(cmd, "type", strings.ToLower(typeFilter), search.TypeNames()...); err != nil {
+				return err
+			}
+			if _, err := enumFlag(cmd, "sort", sortBy, "score", "date"); err != nil {
+				return err
+			}
+			if _, err := enumFlag(cmd, "group-by", groupByField, search.GroupByFields()...); err != nil {
+				return err
+			}
+			var err error
+			if state, err = enumFlag(cmd, "state", state, states...); err != nil {
+				return err
+			}
+			_, err = enumFlag(cmd, "tier", tier, memoTiers()...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var afterTime, beforeTime *time.Time
 			if after != "" {
-				t, err := time.Parse("2006-01-02", after)
+				t, err := dateFlag(cmd, "after", after)
 				if err != nil {
-					PrintError(cmd, "invalid --after date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				afterTime = &t
 			}
 			if before != "" {
-				t, err := time.Parse("2006-01-02", before)
+				t, err := dateFlag(cmd, "before", before)
 				if err != nil {
-					PrintError(cmd, "invalid --before date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				beforeTime = &t
 			}
-
-			if sortBy != "" && sortBy != "score" && sortBy != "date" {
-				PrintError(cmd, "invalid --sort option: use score or date")
-				return exit(ExitInvalidArgs)
-			}
-
-			if groupByField != "" && !search.IsValidGroupBy(groupByField) {
-				PrintError(cmd, "invalid --group-by field: run gitsocial search --help")
-				return exit(ExitInvalidArgs)
+			if state == "all" {
+				state = ""
 			}
 
 			cfg := GetConfig(cmd)
@@ -225,8 +237,8 @@ Examples:
 	cmd.Flags().StringVar(&after, "after", "", "Items after this date, YYYY-MM-DD")
 	cmd.Flags().StringVar(&before, "before", "", "Items before this date, YYYY-MM-DD")
 	cmd.Flags().StringVarP(&scope, "scope", "s", "", "Search scope: timeline, list:<name>, repository:<url>")
-	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort by score or date")
-	cmd.Flags().StringVar(&state, "state", "", "Filter by state: open, closed, merged, canceled")
+	cmd.Flags().StringVar(&sortBy, "sort", "", "Sort: score or date")
+	cmd.Flags().StringVar(&state, "state", "", "Filter by state, see Type filters")
 	cmd.Flags().StringVar(&labels, "labels", "", "Filter by comma-separated labels, any match")
 	cmd.Flags().StringVar(&assignee, "assignee", "", "Filter by assignee email or a part of it")
 	cmd.Flags().StringVar(&reviewer, "reviewer", "", "Filter by reviewer email or a part of it")
@@ -236,7 +248,7 @@ Examples:
 	cmd.Flags().BoolVar(&prerelease, "prerelease", false, "Filter pre-releases only")
 	cmd.Flags().StringVar(&tag, "tag", "", "Filter by release tag")
 	cmd.Flags().StringVar(&base, "base", "", "Filter by PR base branch")
-	cmd.Flags().StringVar(&groupByField, "group-by", "", "Group results by one field")
+	cmd.Flags().StringVar(&groupByField, "group-by", "", "Group results by one field, see Group by")
 	cmd.Flags().IntVar(&top, "top", 0, "Max items per group")
 	cmd.Flags().BoolVar(&countOnly, "count-only", false, "Show only group counts, no items")
 	cmd.Flags().StringVar(&tier, "tier", "", "Memo tier: session, personal, project, inherited, external")

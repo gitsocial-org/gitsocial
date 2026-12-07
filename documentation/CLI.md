@@ -225,6 +225,8 @@ Activity log of this repository, or of the timeline with `--scope timeline`. `--
 gitsocial log [--type post,comment] [--after <date>] [--author <email>] [--limit <n>]
 ```
 
+`--type` takes a comma-separated list of post, comment, repost, quote, list-create, list-delete, config and metadata. Another type is exit code 2.
+
 ### gitsocial search
 
 Search across every extension, with per-type filters and grouping.
@@ -236,10 +238,11 @@ gitsocial search --type issue --labels bug --assignee dev@example.com
 gitsocial search --type pr --group-by state --count-only
 ```
 
-- `--type` takes post, comment, repost, quote, pr, issue, milestone, sprint, release or memo. An inline prefix in the query sets the same filters; the flag has priority.
+- `--type` takes post, comment, repost, quote, pr, issue, milestone, sprint, release, feedback or memo, in each case, and also pull-request, pullrequest and review. Another value is exit code 2. An inline prefix in the query sets the same filters; the flag has priority.
 - `--scope` takes `timeline`, the default, `list:<name>`, with the name or the ID of a list, or `repository:<url>`. Another value is exit code 2, and a list that the workspace does not have is exit code 1 with `list '<name>' not found`. `--sort` takes `score`, the default, or `date`.
 - The timeline is the workspace, its registered forks and the members of its lists. A repository and a list replace it, and together they are an intersection: `--scope list:team --repo <url>` finds the items of `<url>` when `<url>` is a member of `team`. Of two filters of one kind, the first of `--tier`, `--repo`, `--scope` and the inline prefix wins, so `search "hello list:team" --scope list:other` searches `other`.
 - `my` and `workspace` name this repository in `--repo`, `repository:` and `repo:`, so a repository whose address normalizes to `my` or `workspace` cannot be named by that text. A `--repo` or a `--scope repository:` that names no repository is exit code 2, and an inline `repo:` or `list:` that names no repository or list gives no result.
+- `--state` takes open, closed, merged, canceled, planned, active, completed or all.
 - `--group-by` takes state, author, type, extension, repo, label, assignee, reviewer, milestone or base. `--top` sets the maximum number of items for each group, and `--count-only` prints only the counts.
 - `--assignee`, `--milestone` and `--sprint` imply `--type issue`. `--reviewer`, `--draft` and `--base` imply `--type pr`. `--prerelease` and `--tag` imply `--type release`.
 - `--tier` needs `--type memo` and takes session, personal, project, inherited or external. Its repositories replace the scope, and it does not go with `--repo`.
@@ -374,14 +377,24 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 | 2 | Invalid arguments |
 | 5 | Not a git repository |
 
-A command that needs a repository is exit code 5 in another directory, also when a required flag is missing or the value of a flag is not valid.
+A command that needs a repository or the items is exit code 5 in another directory, also when a required flag is missing or the value of a flag is not valid. A command that needs nothing, such as a list or a memo command, checks the values of its flags first, so a value that is not valid is exit code 2 also outside a repository.
 
 A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
+
+A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuses another value with exit code 2 and `invalid --<flag> "<value>": use <set>`, before the command reads or writes an item. Each state filter takes `all`, and a flag that takes `canceled` also takes `cancelled` and writes or finds `canceled`. An empty value, such as `--state ""`, is the flag not given; only the `--state` of an edit refuses it, because an edit cannot clear a state. A date flag takes `YYYY-MM-DD` and refuses another value with exit code 2 and `invalid --<flag> "<value>": use YYYY-MM-DD`.
 
 | Rule | Test |
 |---|---|
 | A library `INVALID_ARGUMENT` is exit code 2 with its text in `social`, `pm`, `review`, `memo` and `release`, and a library `NOT_FOUND` is exit code 1 | `TestCLI_exitCodeOfARefusal` |
 | The library gives a refused argument the code `INVALID_ARGUMENT`, not `INVALID_ARGS` | `TestLibrary_oneCodeForAnArgument` |
+| A value outside the set of a flag is exit code 2 with one error line that names the flag and the set, or the JSON error with `--json`, writes nothing, and the help of the flag names the same set | `TestCLI_enumFlagValues` |
+| Each value of the set of a flag, and `all` of each state filter, passes | `TestCLI_enumFlagGoodValues` |
+| Each string flag whose help names a set has a row in the test of the set | `TestCLI_enumFlagRowsCoverEachSetFlag` |
+| An empty value of a flag is the flag not given, and an empty `--state` of an edit is exit code 2 | `TestCLI_enumFlagEmptyValue`, `TestCLI_enumFlagValues` |
+| `cancelled` is `canceled` in each flag that takes `canceled`: an edit writes `canceled`, and a filter finds what `canceled` finds | `TestCLI_cancelledSpelling` |
+| A date flag takes `YYYY-MM-DD`, and another value is exit code 2 with one error line and writes nothing | `TestCLI_dateFlagValues` |
+
+Known limit: an inline filter has no check of its value, so `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
 
 ## Environment Variables
 

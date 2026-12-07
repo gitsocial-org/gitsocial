@@ -47,6 +47,12 @@ func runRootThenWarn(cmd *cobra.Command, args []string, feature string) error {
 			return err
 		}
 	}
+	// The flag check of the command runs before the warning, so a refused value prints only its error; cobra runs the check again, with no output.
+	if cmd.PreRunE != nil {
+		if err := cmd.PreRunE(cmd, args); err != nil {
+			return err
+		}
+	}
 	// Outside a repository only a list with --repo runs, so only it gets the warning.
 	if cfg := GetConfig(cmd); cfg != nil && (cfg.Workspace.Repository || cmd.Flags().Changed("repo")) {
 		warnIfFeatureHidden(cmd.ErrOrStderr(), cfg.Workspace, feature)
@@ -123,15 +129,12 @@ func newPMInitCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 
+			if _, err := enumFlag(cmd, "framework", framework, pm.ListFrameworks()...); err != nil {
+				return err
+			}
 			branch := pm.PMBranch
 			if framework == "" {
 				framework = "minimal"
-			}
-
-			// Validate framework
-			if pm.GetFramework(framework) == nil {
-				PrintError(cmd, fmt.Sprintf("unknown framework %q: use %s", framework, strings.Join(pm.ListFrameworks(), ", ")))
-				return exit(ExitInvalidArgs)
 			}
 
 			if !configReadable(cmd, cfg.WorkDir, "pm") {
@@ -167,6 +170,16 @@ func newPMInitCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&framework, "framework", "f", "minimal", "Framework to use: minimal, kanban, scrum")
 
 	return cmd
+}
+
+// pmStates gives the states of an issue and of a milestone.
+func pmStates() []string {
+	return []string{string(pm.StateOpen), string(pm.StateClosed), string(pm.StateCancelled)}
+}
+
+// sprintStates gives the states of a sprint.
+func sprintStates() []string {
+	return []string{string(pm.SprintStatePlanned), string(pm.SprintStateActive), string(pm.SprintStateCompleted), string(pm.SprintStateCancelled)}
 }
 
 // newPMIssueCmd creates the parent command for issue management.
@@ -218,8 +231,22 @@ Filter syntax:
   due:week                due within 7 days
   "search text"           text search
 
-Sort by created, due or priority, each with :asc or :desc.`,
+Sort by created, due, priority or updated, each with :asc or :desc;
+updated sorts as created.`,
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			if state, err = enumFlag(cmd, "state", state, append(pmStates(), "all")...); err != nil {
+				return err
+			}
+			sortField, sortOrder, _ := strings.Cut(sort, ":")
+			if _, err := enumFlag(cmd, "sort", sortField, "created", "due", "priority", "updated"); err != nil {
+				return err
+			}
+			_, err = enumFlag(cmd, "sort", sortOrder, "asc", "desc")
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			sortField, sortOrder, _ := strings.Cut(sort, ":")
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
 			if repoURL != "" {
@@ -252,14 +279,7 @@ Sort by created, due or priority, each with :asc or :desc.`,
 				q.Labels = strings.Split(labels, ",")
 			}
 
-			// Apply sort
-			if sort != "" {
-				parts := strings.Split(sort, ":")
-				q.SortField = parts[0]
-				if len(parts) > 1 {
-					q.SortOrder = parts[1]
-				}
-			}
+			q.SortField, q.SortOrder = sortField, sortOrder
 
 			issues, err := listIssues(ws, q)
 			if err != nil {
@@ -282,11 +302,11 @@ Sort by created, due or priority, each with :asc or :desc.`,
 		},
 	}
 
-	cmd.Flags().StringVarP(&state, "state", "s", "", "Filter by state: open, closed, all")
+	cmd.Flags().StringVarP(&state, "state", "s", "", "Filter by state: open, closed, canceled, all")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of issues")
 	cmd.Flags().StringVarP(&labels, "labels", "l", "", "Filter by comma-separated labels")
 	cmd.Flags().StringVarP(&filter, "filter", "f", "", "Filter query, such as state:open priority:high")
-	cmd.Flags().StringVar(&sort, "sort", "", "Sort by created, due or priority, with :asc or :desc")
+	cmd.Flags().StringVar(&sort, "sort", "", "Sort: created, due, priority or updated; add :asc or :desc")
 	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Repository URL, default the workspace and its forks")
 	cmd.Flags().StringVarP(&branch, "branch", "b", "", "Branch name, default the configured PM branch")
 
@@ -386,10 +406,9 @@ func newPMIssueCreateCmd() *cobra.Command {
 			}
 
 			if dueDateStr != "" {
-				t, err := time.Parse("2006-01-02", dueDateStr)
+				t, err := dateFlag(cmd, "due", dueDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --due date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.Due = &t
 			}
@@ -456,6 +475,11 @@ func newPMIssueEditCmd() *cobra.Command {
 		Annotations: needs(needsItems),
 		Short:       "Edit an issue's metadata",
 		Args:        cobra.ExactArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			state, err = editStateFlag(cmd, state, pmStates()...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -479,10 +503,9 @@ func newPMIssueEditCmd() *cobra.Command {
 					PrintError(cmd, "--due cannot be cleared: pass a YYYY-MM-DD date")
 					return exit(ExitInvalidArgs)
 				}
-				t, err := time.Parse("2006-01-02", dueDateStr)
+				t, err := dateFlag(cmd, "due", dueDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --due date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.Due = &t
 			}
@@ -747,6 +770,11 @@ func newPMMilestoneListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List milestones",
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			state, err = enumFlag(cmd, "state", state, append(pmStates(), "all")...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -872,10 +900,9 @@ func newPMMilestoneCreateCmd() *cobra.Command {
 			opts := pm.CreateMilestoneOptions{AllowDuplicate: allowDuplicate, Labels: text.SplitCSV(labelsStr)}
 
 			if dueDateStr != "" {
-				t, err := time.Parse("2006-01-02", dueDateStr)
+				t, err := dateFlag(cmd, "due", dueDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --due date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.Due = &t
 			}
@@ -913,6 +940,11 @@ func newPMMilestoneEditCmd() *cobra.Command {
 		Annotations: needs(needsItems),
 		Short:       "Edit a milestone's metadata",
 		Args:        cobra.ExactArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			state, err = editStateFlag(cmd, state, pmStates()...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -932,10 +964,9 @@ func newPMMilestoneEditCmd() *cobra.Command {
 					PrintError(cmd, "--due cannot be cleared: pass a YYYY-MM-DD date")
 					return exit(ExitInvalidArgs)
 				}
-				t, err := time.Parse("2006-01-02", dueDateStr)
+				t, err := dateFlag(cmd, "due", dueDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --due date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.Due = &t
 			}
@@ -1112,6 +1143,11 @@ func newPMSprintListCmd() *cobra.Command {
 		Use:         "list",
 		Annotations: needs(needsNothing),
 		Short:       "List sprints",
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			state, err = enumFlag(cmd, "state", state, append(sprintStates(), "all")...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -1163,7 +1199,7 @@ func newPMSprintListCmd() *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&state, "state", "s", "", "Filter by state: planned, active, completed, all")
+	cmd.Flags().StringVarP(&state, "state", "s", "", "Filter by state: planned, active, completed, canceled, all")
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of sprints")
 	cmd.Flags().StringVarP(&repoURL, "repo", "r", "", "Repository URL, default the current workspace")
 	cmd.Flags().StringVarP(&branch, "branch", "b", "", "Branch name, default the configured PM branch")
@@ -1244,16 +1280,13 @@ func newPMSprintCreateCmd() *cobra.Command {
 				return exit(ExitInvalidArgs)
 			}
 
-			start, err := time.Parse("2006-01-02", startDateStr)
+			start, err := dateFlag(cmd, "start", startDateStr)
 			if err != nil {
-				PrintError(cmd, "invalid --start date: use YYYY-MM-DD")
-				return exit(ExitInvalidArgs)
+				return err
 			}
-
-			end, err := time.Parse("2006-01-02", endDateStr)
+			end, err := dateFlag(cmd, "end", endDateStr)
 			if err != nil {
-				PrintError(cmd, "invalid --end date: use YYYY-MM-DD")
-				return exit(ExitInvalidArgs)
+				return err
 			}
 
 			opts := pm.CreateSprintOptions{
@@ -1295,6 +1328,11 @@ func newPMSprintEditCmd() *cobra.Command {
 		Annotations: needs(needsItems),
 		Short:       "Edit a sprint's metadata",
 		Args:        cobra.ExactArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			state, err = editStateFlag(cmd, state, sprintStates()...)
+			return err
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
@@ -1310,18 +1348,16 @@ func newPMSprintEditCmd() *cobra.Command {
 				opts.State = &s
 			}
 			if cmd.Flags().Changed("start") {
-				t, err := time.Parse("2006-01-02", startDateStr)
+				t, err := dateFlag(cmd, "start", startDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --start date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.Start = &t
 			}
 			if cmd.Flags().Changed("end") {
-				t, err := time.Parse("2006-01-02", endDateStr)
+				t, err := dateFlag(cmd, "end", endDateStr)
 				if err != nil {
-					PrintError(cmd, "invalid --end date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				opts.End = &t
 			}

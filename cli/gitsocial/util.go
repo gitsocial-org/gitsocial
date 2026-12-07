@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -272,6 +273,45 @@ func ExitCode(code string) int {
 func failResult(cmd *cobra.Command, e *result.Error) error {
 	PrintError(cmd, e.Text())
 	return exit(ExitCode(e.Code))
+}
+
+// enumFlag gives the value of a flag in the form of its set: an empty value is the flag not given, and the British spelling of canceled is canceled; another value outside the set is exit 2 with a text that names the set.
+func enumFlag(cmd *cobra.Command, name, value string, allowed ...string) (string, error) {
+	if value == "cancelled" && slices.Contains(allowed, "canceled") { //nolint:misspell // the British spelling that a state flag takes
+		value = "canceled"
+	}
+	if !cmd.Flags().Changed(name) || value == "" || slices.Contains(allowed, value) {
+		return value, nil
+	}
+	return value, refuseFlag(cmd, name, value, allowed...)
+}
+
+// refuseFlag prints that the value of a flag is outside its set, with the set, and returns exit 2.
+func refuseFlag(cmd *cobra.Command, name, value string, allowed ...string) error {
+	set := allowed[len(allowed)-1]
+	if len(allowed) > 1 {
+		set = strings.Join(allowed[:len(allowed)-1], ", ") + " or " + set
+	}
+	PrintError(cmd, fmt.Sprintf("invalid --%s %q: use %s", name, value, set))
+	return exit(ExitInvalidArgs)
+}
+
+// editStateFlag gives the value of the --state flag of an edit in the form of its set; an explicit empty value is refused, because an edit has no state to clear.
+func editStateFlag(cmd *cobra.Command, value string, allowed ...string) (string, error) {
+	if cmd.Flags().Changed("state") && value == "" {
+		return value, refuseFlag(cmd, "state", value, allowed...)
+	}
+	return enumFlag(cmd, "state", value, allowed...)
+}
+
+// dateFlag reads the value of a date flag in the form YYYY-MM-DD; another value is exit 2.
+func dateFlag(cmd *cobra.Command, name, value string) (time.Time, error) {
+	t, err := time.Parse(time.DateOnly, value)
+	if err != nil {
+		PrintError(cmd, fmt.Sprintf("invalid --%s %q: use YYYY-MM-DD", name, value))
+		return time.Time{}, exit(ExitInvalidArgs)
+	}
+	return t, nil
 }
 
 // readStdin reads all of the input as lines with no final newline and no carriage return at a line end.

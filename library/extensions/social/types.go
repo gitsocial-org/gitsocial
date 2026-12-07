@@ -136,6 +136,11 @@ const (
 	logTypeMetadata   LogEntryType = "metadata"
 )
 
+// LogEntryTypes gives the type of each entry of a log, in the order of the help.
+func LogEntryTypes() []string {
+	return []string{string(logTypePost), string(logTypeComment), string(logTypeRepost), string(logTypeQuote), string(logTypeListCreate), string(logTypeListDelete), string(logTypeConfig), string(logTypeMetadata)}
+}
+
 type LogEntry struct {
 	Hash       string
 	Timestamp  time.Time

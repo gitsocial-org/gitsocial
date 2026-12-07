@@ -44,7 +44,7 @@ type importFlags struct {
 func addImportFlags(cmd *cobra.Command, f *importFlags, hasSocial bool, defaultLimit int) {
 	limitHelp := "Max items per type, 0 for all"
 	cmd.Flags().IntVarP(&f.limit, "limit", "n", defaultLimit, limitHelp)
-	cmd.Flags().StringVar(&f.since, "since", "", "Only import items created after this date")
+	cmd.Flags().StringVar(&f.since, "since", "", "Only import items created after this date, YYYY-MM-DD")
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "Print what would be imported without creating commits")
 	cmd.Flags().BoolVar(&f.update, "update", false, "Sync changes from platform for already-imported items")
 	cmd.Flags().BoolVarP(&f.yes, "yes", "y", false, "Skip confirmation and first-run prompts")
@@ -125,29 +125,6 @@ func newImportSubCmd(name, short string, extensions []string, defaultLimit int) 
 	return cmd
 }
 
-// validateImportFlags rejects invalid enum flag values up front, before any
-// repo or network work: a typo must not fall back to a default.
-func validateImportFlags(f *importFlags) error {
-	oneOf := func(v string, allowed ...string) bool {
-		for _, a := range allowed {
-			if v == a {
-				return true
-			}
-		}
-		return false
-	}
-	if !oneOf(f.labels, "auto", "raw", "skip") {
-		return fmt.Errorf("invalid --labels %q: use auto, raw or skip", f.labels)
-	}
-	if f.state != "" && !oneOf(f.state, "open", "closed", "merged", "all") {
-		return fmt.Errorf("invalid --state %q: use open, closed, merged or all", f.state)
-	}
-	if f.host != "" && !oneOf(f.host, "github", "gitlab", "gitea", "bitbucket") {
-		return fmt.Errorf("invalid --host %q: use github, gitlab, gitea or bitbucket", f.host)
-	}
-	return nil
-}
-
 // importSource gives the address that git fetches from and the URL of the source: the argument, else the origin of the workspace.
 func importSource(ws gitmsg.Workspace, args []string) (protocol.Address, string, error) {
 	if len(args) == 0 && ws.Address == "" {
@@ -168,8 +145,22 @@ func importSource(ws gitmsg.Workspace, args []string) (protocol.Address, string,
 
 // runImport is the shared import logic for both the parent command and subcommands.
 func runImport(cmd *cobra.Command, args []string, label string, extensions []string, f *importFlags) error {
-	if err := validateImportFlags(f); err != nil {
+	if _, err := enumFlag(cmd, "labels", f.labels, "auto", "raw", "skip"); err != nil {
 		return err
+	}
+	if _, err := enumFlag(cmd, "state", f.state, "open", "closed", "merged", "all"); err != nil {
+		return err
+	}
+	if _, err := enumFlag(cmd, "host", f.host, "github", "gitlab", "gitea", "bitbucket"); err != nil {
+		return err
+	}
+	var since *time.Time
+	if f.since != "" {
+		t, err := dateFlag(cmd, "since", f.since)
+		if err != nil {
+			return err
+		}
+		since = &t
 	}
 	cfg := GetConfig(cmd)
 	ws := cfg.Workspace
@@ -217,13 +208,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		SkipBots: f.skipBots,
 		Token:    f.token,
 		State:    f.state,
-	}
-	if f.since != "" {
-		t, err := parseDate(f.since)
-		if err != nil {
-			return fmt.Errorf("invalid --since date: %w", err)
-		}
-		fetchOpts.Since = &t
+		Since:    since,
 	}
 	hasSocial := false
 	for _, e := range extensions {
@@ -660,9 +645,4 @@ func createAdapter(host protocol.HostingService, repoURL, owner, repo, apiURL, t
 	default:
 		return nil, fmt.Errorf("unsupported platform: pass --host")
 	}
-}
-
-// parseDate parses a date in YYYY-MM-DD form.
-func parseDate(s string) (time.Time, error) {
-	return time.Parse("2006-01-02", s)
 }

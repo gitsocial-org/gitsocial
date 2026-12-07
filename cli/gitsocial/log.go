@@ -37,8 +37,8 @@ Scopes:
 A list or another repository is refused: use gitsocial search.
 Another scope is exit code 2.
 
-Types: post, comment, repost, quote, list-create, list-delete,
-repository-follow, repository-unfollow, config, metadata.
+Types: post, comment, repost, quote, list-create, list-delete, config,
+metadata.
 
 Examples:
   gitsocial log --scope timeline
@@ -49,24 +49,25 @@ Examples:
 			var types []social.LogEntryType
 			if typeFilter != "" {
 				for _, t := range strings.Split(typeFilter, ",") {
+					if _, err := enumFlag(cmd, "type", strings.TrimSpace(t), social.LogEntryTypes()...); err != nil {
+						return err
+					}
 					types = append(types, social.LogEntryType(strings.TrimSpace(t)))
 				}
 			}
 
 			var afterTime, beforeTime *time.Time
 			if after != "" {
-				t, err := time.Parse("2006-01-02", after)
+				t, err := dateFlag(cmd, "after", after)
 				if err != nil {
-					PrintError(cmd, "invalid --after date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				afterTime = &t
 			}
 			if before != "" {
-				t, err := time.Parse("2006-01-02", before)
+				t, err := dateFlag(cmd, "before", before)
 				if err != nil {
-					PrintError(cmd, "invalid --before date: use YYYY-MM-DD")
-					return exit(ExitInvalidArgs)
+					return err
 				}
 				beforeTime = &t
 			}
@@ -102,7 +103,7 @@ Examples:
 
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of entries")
 	cmd.Flags().StringVarP(&scope, "scope", "s", "", "Scope: timeline or repository:my")
-	cmd.Flags().StringVarP(&typeFilter, "type", "t", "", "Filter by comma-separated types")
+	cmd.Flags().StringVarP(&typeFilter, "type", "t", "", "Filter by comma-separated types, see Types")
 	cmd.Flags().StringVar(&after, "after", "", "Show entries after this date, YYYY-MM-DD")
 	cmd.Flags().StringVar(&before, "before", "", "Show entries before this date, YYYY-MM-DD")
 	cmd.Flags().StringVarP(&author, "author", "a", "", "Filter by author email")

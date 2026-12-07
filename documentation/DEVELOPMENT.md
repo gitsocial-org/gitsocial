@@ -165,6 +165,7 @@ Internal helpers                      return error
 - One `*cobra.Command` per file under `cli/gitsocial/`, registered in `init()`.
 - A CLI command returns its exit code as an error through `RunE`, and `main` exits once.
 - A runnable CLI command declares what it needs with `Annotations: needs(...)`: nothing, a repository, or the items of the workspace; the root hook checks it, and for the items it syncs the workspace.
+- A CLI flag with a set of values checks its value with `enumFlag`, and a date flag reads its value with `dateFlag`, before the command does its work.
 - A TUI view implements the `View` interface (`Update`, `Render`), with examples in `library/tui/tuicore/`.
 
 ### The workspace value
@@ -265,7 +266,7 @@ The rules of each area are in one part of ARCHITECTURE.md or in the document of 
 | A pull request, a feedback, the review summary, a merge | [Pull requests and feedback](ARCHITECTURE.md#pull-requests-and-feedback), with its known limits, and [REVIEW.md](REVIEW.md) |
 | A release, an artifact, an LFS object, a memo, a tag, the search grammar | [Releases, memos, tags and search](ARCHITECTURE.md#releases-memos-tags-and-search), with its known limits, [RELEASE.md](RELEASE.md) and [MEMO.md](MEMO.md), each with its known limits |
 | The import from a forge | [Import](ARCHITECTURE.md#import), with its known limits |
-| A notification | [NOTIFICATIONS.md](NOTIFICATIONS.md), with its known limit |
+| A notification | [NOTIFICATIONS.md](NOTIFICATIONS.md), with its known limits |
 | A TUI view, a form, the refresh after a data change | [TUI](ARCHITECTURE.md#tui) with [Refresh](ARCHITECTURE.md#refresh) and its known limits, [TUI-KEYS.md](TUI-KEYS.md) and [TUI-TESTS.md](TUI-TESTS.md) |
 | A CLI command or its help | [CLI.md](CLI.md) and the document of its extension |
 | The static site and its app | [STATIC-SITE.md](STATIC-SITE.md), with its [Invariants](STATIC-SITE.md#invariants) |

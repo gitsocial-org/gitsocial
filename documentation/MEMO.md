@@ -33,11 +33,11 @@ GitSocial creates a session at its first memo. When two machines write memos bet
 gitsocial memo create "Cache writes use ExecLocked" --labels kind/policy,priority/high,topic/cache [--body ...] [--scope session|personal|project]
 gitsocial memo edit <ref> [--subject ...] [--body ...] [--labels ...]
 gitsocial memo retract <ref>
-gitsocial memo promote <ref> --to project|personal|session
+gitsocial memo promote <ref> --to project|personal
 gitsocial memo list | show <ref>
 ```
 
-- The default tier is the session.
+- The default tier is the session. Another `--scope`, `--to` or `--tier` is exit code 2 and writes nothing.
 - `edit` and `retract` write to the repository of the memo: a session memo is changed in its own session, from any session, and no new session is created.
 - `promote` writes a copy of the memo to the tier that `--to` names, as a new commit with no reference to the source. The source stays until you retract it or `gc` deletes its session.
 - Project memos travel with `gitsocial push` and `gitsocial fetch`.

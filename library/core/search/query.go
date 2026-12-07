@@ -48,6 +48,11 @@ type searchQuery struct {
 	Sprint     string // pm sprint name (subquery through core_commits)
 }
 
+// TypeNames gives the values of a type filter: the social types, then each name that extFilterFromType maps.
+func TypeNames() []string {
+	return []string{"post", "comment", "repost", "quote", "pr", "pull-request", "pullrequest", "issue", "milestone", "sprint", "release", "feedback", "review", "memo"}
+}
+
 // extFilterFromType maps user-facing type names to extension table filters.
 func extFilterFromType(typ string) *ExtFilter {
 	switch strings.ToLower(typ) {

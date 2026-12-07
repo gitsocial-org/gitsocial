@@ -9,28 +9,14 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
-// validGroupByFields lists fields that can be used with --group-by.
-var validGroupByFields = map[string]bool{
-	"state":     true,
-	"author":    true,
-	"type":      true,
-	"extension": true,
-	"repo":      true,
-	"label":     true,
-	"assignee":  true,
-	"reviewer":  true,
-	"milestone": true,
-	"base":      true,
+// GroupByFields gives the fields that --group-by takes, in the order of the help.
+func GroupByFields() []string {
+	return []string{"state", "author", "type", "extension", "repo", "label", "assignee", "reviewer", "milestone", "base"}
 }
 
 // isPersonField reports whether the values of a group-by field are emails, grouped by the key of the person.
 func isPersonField(field string) bool {
 	return field == "author" || field == "assignee" || field == "reviewer"
-}
-
-// IsValidGroupBy checks if a field name is valid for grouping.
-func IsValidGroupBy(field string) bool {
-	return validGroupByFields[field]
 }
 
 // groupBy groups scored items by the specified field and builds the Groups slice on Result; a group of a person is one for each key of the person and shows its first email as it is written.

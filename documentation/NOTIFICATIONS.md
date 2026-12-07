@@ -286,6 +286,8 @@ One commit gives one notification. A commit that is in the workspace and in a fo
 
 `--type` filters before this rule, so `--type mention` also finds a comment that mentions you.
 
+Known limit: the types of `--type` are those of the providers that the extensions register, so the command does not check a type. A type that no provider gives is an empty list with exit code 0.
+
 | Rule | Test |
 |---|---|
 | One commit gives one notification and one count, also with a limit and a type filter | `TestGather_oneEventPerKey` |
