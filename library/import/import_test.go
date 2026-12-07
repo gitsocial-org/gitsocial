@@ -86,12 +86,14 @@ func TestBuildStateChangeOrigin_AllEmpty(t *testing.T) {
 }
 
 func TestToPMLabels(t *testing.T) {
-	input := []string{"kind/bug", "area/networking", "unscoped"}
+	input := []string{"kind/bug", "area/networking", "unscoped", "/lead", "a/b/c"}
 	got := toPMLabels(input)
 	want := []pm.Label{
 		{Scope: "kind", Value: "bug"},
 		{Scope: "area", Value: "networking"},
 		{Value: "unscoped"},
+		{Value: "/lead"},
+		{Scope: "a", Value: "b/c"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("toPMLabels len = %d, want %d", len(got), len(want))

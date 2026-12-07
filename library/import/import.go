@@ -354,7 +354,7 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  pm  milestone: %s\n", m.Title)
 		}
 		origin := buildOrigin(m.AuthorName, m.AuthorEmail, m.CreatedAt, platform, opts.RepoURL, platformPath(platform, "milestone", fmt.Sprintf("%d", m.Number)))
-		msg, err := buildMilestoneMessage(m.Title, m.Body, m.DueDate, origin)
+		msg, err := pm.MilestoneMessage(m.Title, m.Body, pm.CreateMilestoneOptions{Due: m.DueDate, Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: m.ExternalID, Type: "milestone", Message: err.Error()})
 			continue
@@ -386,8 +386,8 @@ func executePM(opts Options, plan *PMPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  pm  issue #%d: %s\n", issue.Number, issue.Title)
 		}
 		origin := buildOrigin(issue.AuthorName, issue.AuthorEmail, issue.CreatedAt, platform, opts.RepoURL, platformPath(platform, "issue", issue.ExternalID))
-		labels := strings.Join(MapLabels(issue.Labels, opts.LabelMode), ",")
-		msg, err := buildIssueMessage(issue.Title, issue.Body, issue.Assignees, milestoneRef(issue.MilestoneID, platform, mapping), labels, origin)
+		msg, err := pm.IssueMessage(issue.Title, issue.Body, pm.CreateIssueOptions{Assignees: issue.Assignees, Milestone: milestoneRef(issue.MilestoneID, platform, mapping),
+			Labels: toPMLabels(MapLabels(issue.Labels, opts.LabelMode)), Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue", Message: err.Error()})
 			continue
@@ -527,7 +527,8 @@ func executeRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats
 		}
 		r = plainAssets(r)
 		origin := buildOrigin(r.AuthorName, r.AuthorEmail, r.CreatedAt, platform, opts.RepoURL, platformPath(platform, "release", r.Tag))
-		msg, err := buildReleaseMessage(r, origin)
+		msg, err := releasepkg.ReleaseMessage(r.Name, r.Body, releasepkg.CreateReleaseOptions{Tag: r.Tag, Version: r.Version, Prerelease: r.Prerelease, Artifacts: r.Artifacts,
+			ArtifactURL: r.ArtifactURL, Checksums: r.Checksums, SignedBy: r.SignedBy, SBOM: r.SBOM, Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: r.ExternalID, Type: "release", Message: err.Error()})
 			continue
@@ -609,7 +610,8 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 			headTip = localBranchTip(opts.Workspace, pr.HeadBranch)
 		}
 		origin := buildOrigin(pr.AuthorName, pr.AuthorEmail, pr.CreatedAt, platform, opts.RepoURL, platformPath(platform, "pr", pr.ExternalID))
-		msg, err := buildPRMessage(pr.Title, pr.Body, pr.IsDraft, prBase(pr), baseTip, prHead(pr), headTip, pr.Reviewers, MapLabels(pr.Labels, opts.LabelMode), origin)
+		msg, err := review.PullRequestMessage(pr.Title, pr.Body, review.CreatePROptions{Base: prBase(pr), BaseTip: baseTip, Head: prHead(pr), HeadTip: headTip,
+			Draft: pr.IsDraft, Reviewers: pr.Reviewers, Labels: MapLabels(pr.Labels, opts.LabelMode), Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: pr.ExternalID, Type: "pr", Message: err.Error()})
 			continue
@@ -638,13 +640,19 @@ func executeReview(opts Options, plan *ReviewPlan, mapping *MappingFile) (Stats,
 	return stats, ws
 }
 
-// prBase returns the base reference of an imported pull request.
+// prBase returns the base reference of an imported pull request, "" when the forge gives no base branch.
 func prBase(pr ImportPR) string {
+	if pr.BaseBranch == "" {
+		return ""
+	}
 	return "#branch:" + pr.BaseBranch
 }
 
-// prHead returns the head reference of an imported pull request, with the URL of its fork when it has one.
+// prHead returns the head reference of an imported pull request, with the URL of its fork when it has one, "" when the forge gives no head branch.
 func prHead(pr ImportPR) string {
+	if pr.HeadBranch == "" {
+		return ""
+	}
 	return pr.HeadRepo + "#branch:" + pr.HeadBranch
 }
 
@@ -786,7 +794,7 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 			fmt.Printf("  social  post: %s\n", text.Fit(post.Content, 60))
 		}
 		origin := buildOrigin(post.AuthorName, post.AuthorEmail, post.CreatedAt, platform, opts.RepoURL, platformPath(platform, "post", post.ExternalID))
-		msg, err := buildPostMessage(post.Content, origin)
+		msg, err := social.PostMessage(post.Content, social.CreatePostOptions{Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: post.ExternalID, Type: "post", Message: err.Error()})
 			continue
@@ -923,7 +931,7 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 			commentPath = platformPath(platform, "post", comment.PostID) + "#discussioncomment-" + comment.ExternalID
 		}
 		origin := buildOrigin(comment.AuthorName, comment.AuthorEmail, comment.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg, err := buildCommentMessage(comment.Content, originalRef, replyToRef, refs, origin)
+		msg, err := social.CommentMessage(comment.Content, originalRef, replyToRef, refs, social.CreateCommentOptions{Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: comment.ExternalID, Type: "comment", Message: err.Error()})
 			continue
@@ -947,6 +955,14 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 		stats.Comments++
 	}
 	return stats
+}
+
+// joinTitleBody joins a subject line and body into commit message content.
+func joinTitleBody(title, body string) string {
+	if body == "" {
+		return title
+	}
+	return title + "\n\n" + body
 }
 
 // refSource is what a GitMsg-Ref snapshot of an imported parent needs: the
@@ -1109,7 +1125,7 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 		}
 		commentPath := platformPath(platform, parentKeyType, c.PostID) + platformCommentFragment(platform, c.ExternalID)
 		origin := buildOrigin(c.AuthorName, c.AuthorEmail, c.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg, err := buildCommentMessage(c.Content, originalRef, "", refs, origin)
+		msg, err := social.CommentMessage(c.Content, originalRef, "", refs, social.CreateCommentOptions{Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: c.ExternalID, Type: commentKeyType, Message: err.Error()})
 			continue
@@ -1286,13 +1302,12 @@ func issueOrderTopDown(issues []ImportIssue) []ImportIssue {
 	return ordered
 }
 
-// toPMLabels parses scope/value label strings into PM labels.
+// toPMLabels parses scope/value label strings into PM labels, a label with no text before its first slash as a value, so the header gives each label back.
 func toPMLabels(labels []string) []pm.Label {
 	out := make([]pm.Label, 0, len(labels))
 	for _, l := range labels {
-		parts := strings.SplitN(l, "/", 2)
-		if len(parts) == 2 {
-			out = append(out, pm.Label{Scope: parts[0], Value: parts[1]})
+		if scope, value, ok := strings.Cut(l, "/"); ok && scope != "" {
+			out = append(out, pm.Label{Scope: scope, Value: value})
 		} else {
 			out = append(out, pm.Label{Value: l})
 		}
