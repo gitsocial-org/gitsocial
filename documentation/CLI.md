@@ -408,6 +408,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | With `--json`, each command prints one JSON document on stdout and nothing else. Each runnable command has a success row, with exit code 0 and no `{"error"}`, or a reason in the list of commands with no success row: `tui`, `serve`, `mirror`, the `import` commands, `id resolve`, `remote put`, `release artifacts push`, `release artifacts latest`, `pm issue adopt`, `review pr adopt` and the hidden commands. Each runnable command also runs with an unknown flag and with filler arguments | `TestCommandTree_oneJSONDocument`, `TestPRMerge_oneJSONDocument` |
 | With `--json`, a failed step gives its reason: a push to a remote that refuses it on stderr, a done step of `remote add` before the error, and the plan of `mirror --dry-run` as one document | `TestPush_failedRemoteReason`, `TestRemoteAdd_doneStepsBeforeTheError`, `TestMirror_dryRunJSON` |
 | With `--json`, a warning of the text output is a `gitsocial:` line on stderr: the unpushed head of `pr create` and `--full` of `fork create` | `TestCLI_warningsWithJSON` |
+| Each row of `pr list` and each feedback line of `pr show` and `feedback edit` starts with the reference of its item ([REVIEW.md](REVIEW.md#pull-requests)) | `TestPRList_printsTheReference` |
 
 Known limit: an unknown word after a command group, such as `gitsocial pm bogus`, prints the help of the group with exit code 0.
 

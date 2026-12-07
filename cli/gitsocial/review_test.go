@@ -523,3 +523,20 @@ func TestPRMerge_oneJSONDocument(t *testing.T) {
 		t.Errorf("review pr merge with a failed push: exit %d, want 0, the merge line and the push error on stderr\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 }
+
+// TestPRList_printsTheReference: a row of review pr list and a feedback line of pr show and feedback edit print the reference of the item, as the pm lists do.
+func TestPRList_printsTheReference(t *testing.T) {
+	dir, cacheDir, ids := flagFixture(t)
+	for _, row := range []struct {
+		args []string
+		ref  string
+	}{
+		{[]string{"review", "pr", "list"}, "#commit:" + ids["pr"] + "@gitmsg/review Flag PR"},
+		{[]string{"review", "pr", "show", ids["pr"]}, "#commit:" + ids["feedback"] + "@gitmsg/review CLI Test"},
+		{[]string{"review", "feedback", "edit", ids["feedback"], "-m", "Edited"}, "#commit:" + ids["feedback"] + "@gitmsg/review CLI Test"},
+	} {
+		if stdout := mustRunCLI(t, dir, cacheDir, row.args...); !strings.Contains(stdout, row.ref) {
+			t.Errorf("%v = %q, want a line with %q", row.args, stdout, row.ref)
+		}
+	}
+}

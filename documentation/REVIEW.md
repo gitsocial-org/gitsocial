@@ -38,6 +38,7 @@ gitsocial review pr stack <ref> | rebase-stack <ref> | sync-stack <ref>
 - `pr create` prints `For: <repository>`, the repository that the pull request is for. `pr show` prints it when that is not the repository of the pull request.
 - `--stack` sets `depends-on` to the pull request whose head is the base of this one; `--depends-on` sets it explicitly.
 - `pr list -s` takes `open`, the default, `merged`, `closed` or `all`, or a comma-separated list of them. Another value, and another `--strategy` of `pr merge` or `pr sync`, is exit code 2 and writes nothing.
+- Each row of `pr list` starts with the reference of the pull request, and each feedback line of `pr show` and `feedback edit` with the reference of the feedback, as the rows of `pm issue list` do. Give the reference to `pr show`, `pr merge` or `feedback edit`.
 
 ## Feedback
 

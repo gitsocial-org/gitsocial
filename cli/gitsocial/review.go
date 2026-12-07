@@ -1253,6 +1253,7 @@ func newReviewForkListCmd() *cobra.Command {
 
 // --- helpers ---
 
+// printPRLine prints one pull request as a list row, with its reference.
 func printPRLine(out io.Writer, pr review.PullRequest) {
 	icon := "⑂"
 	stateStr := string(pr.State)
@@ -1262,7 +1263,7 @@ func printPRLine(out io.Writer, pr review.PullRequest) {
 	dateStr := pr.Timestamp.Format("2006-01-02")
 	baseShort := review.BranchLabel(pr.Base, pr.Repository)
 	headShort := review.BranchLabel(pr.Head, pr.Repository)
-	fmt.Fprintf(out, "%s %s  %s ← %s  [%s]  %s\n", icon, pr.Subject, baseShort, headShort, stateStr, dateStr)
+	fmt.Fprintf(out, "%s %s %s  %s ← %s  [%s]  %s\n", icon, pr.ID, pr.Subject, baseShort, headShort, stateStr, dateStr)
 }
 
 // expandRemoteBranches rewrites each <remote>:<branch> value to its branch reference, and prints the error of the first that names no git remote.
@@ -1451,7 +1452,7 @@ func printVersionAwareReview(out io.Writer, r review.VersionAwareReview) {
 	fmt.Fprintf(out, "  %s%-25s %s%s\n", icon, r.ReviewerEmail, status, stale)
 }
 
-// printFeedbackLine prints one feedback item as a list row.
+// printFeedbackLine prints one feedback item as a list row, with its reference.
 func printFeedbackLine(out io.Writer, r review.Feedback) {
 	icon := "  "
 	switch r.ReviewState {
@@ -1472,5 +1473,5 @@ func printFeedbackLine(out io.Writer, r review.Feedback) {
 	}
 
 	dateStr := r.Timestamp.Format("2006-01-02 15:04")
-	fmt.Fprintf(out, "%s%s%s  %s  %s\n", icon, r.Author.Name, location, dateStr, text.Fit(strings.ReplaceAll(r.Content, "\n", " "), 60))
+	fmt.Fprintf(out, "%s%s %s%s  %s  %s\n", icon, r.ID, r.Author.Name, location, dateStr, text.Fit(strings.ReplaceAll(r.Content, "\n", " "), 60))
 }
