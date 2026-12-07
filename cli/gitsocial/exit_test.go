@@ -125,7 +125,7 @@ func TestCLI_runErrorHasNoUsage(t *testing.T) {
 	}
 }
 
-// TestCLI_errorOfCobra: an unknown flag, a wrong count of arguments, an unknown command and a word after a command that takes none are exit 2 with the error and the usage; --help is exit 0.
+// TestCLI_errorOfCobra: an unknown flag, a wrong count of arguments, an unknown command and a word after a command that takes none are exit 2 with the error and the usage, and with --json the JSON error on stdout and the usage on stderr; --help is exit 0.
 func TestCLI_errorOfCobra(t *testing.T) {
 	dir := initCLITestRepo(t)
 	for _, row := range []struct {
@@ -144,6 +144,39 @@ func TestCLI_errorOfCobra(t *testing.T) {
 		stdout, stderr, code := runInProcess(t, dir, t.TempDir(), row.args...)
 		if code != row.code || !strings.Contains(stdout+stderr, row.line) || !strings.Contains(stdout+stderr, "Usage:") {
 			t.Errorf("%v: exit %d, want %d with %q and the usage\n%s%s", row.args, code, row.code, row.line, stdout, stderr)
+		}
+		if row.code == ExitSuccess {
+			continue
+		}
+		stdout, stderr, code = runInProcess(t, dir, t.TempDir(), append([]string{"--json"}, row.args...)...)
+		var got map[string]string
+		if code != row.code || !jsonError(stdout) || json.Unmarshal([]byte(stdout), &got) != nil || !strings.Contains(got["error"], row.line) || !strings.Contains(stderr, "Usage:") || strings.Contains(stderr, row.line) {
+			t.Errorf("--json %v: exit %d, want %d with the JSON error %q on stdout and the usage on stderr\n%s%s", row.args, code, row.code, row.line, stdout, stderr)
+		}
+	}
+}
+
+// TestJSONArgument: the text of the arguments before a "--" sets --json, the last value wins, and a value that is no bool is the text form.
+func TestJSONArgument(t *testing.T) {
+	for _, row := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"status", "--json"}, true},
+		{[]string{"--json=true", "status"}, true},
+		{[]string{"--json", "--json=false", "status"}, false},
+		{[]string{"--json=bogus", "status"}, false},
+		{[]string{"social", "post", "--", "--json"}, false},
+		{[]string{"status"}, false},
+		{[]string{"review", "feedback", "approve", "x", "-m", "--json", "--nope"}, false},
+		{[]string{"review", "feedback", "approve", "x", "--message", "--json", "--nope"}, false},
+		{[]string{"--cache-dir", "--json", "status", "--nope"}, false},
+		{[]string{"review", "feedback", "approve", "x", "-m", "ok", "--json", "--nope"}, true},
+		{[]string{"social", "list", "--json", "--nope"}, true},
+	} {
+		cmd, _, _ := buildRootCmd().Find(row.args)
+		if got := jsonArgument(cmd, row.args); got != row.want {
+			t.Errorf("jsonArgument(%q) = %v, want %v", row.args, got, row.want)
 		}
 	}
 }

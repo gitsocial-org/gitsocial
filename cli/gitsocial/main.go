@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,9 +11,11 @@ import (
 	"runtime/debug"
 	"runtime/pprof"
 	"runtime/trace"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui"
@@ -105,17 +108,62 @@ func main() {
 	cmd, err := buildRootCmd().ExecuteC()
 	stop()
 
-	printUnprintedError(os.Stderr, cmd, err)
+	printUnprintedError(os.Stdout, os.Stderr, os.Args[1:], cmd, err)
 	os.Exit(exitCode(err))
 }
 
-// printUnprintedError prints an error of cobra itself, such as an unknown flag, with the usage, each URL in it with no user information; a command prints its own errors.
-func printUnprintedError(w io.Writer, cmd *cobra.Command, err error) {
+// printUnprintedError prints an error of cobra itself, such as an unknown flag, with the usage on errOut, and with --json in the arguments the error as JSON on out; a command prints its own errors.
+func printUnprintedError(out, errOut io.Writer, args []string, cmd *cobra.Command, err error) {
 	var coded exitError
-	if err != nil && !errors.As(err, &coded) {
-		fmt.Fprintln(w, cmd.ErrPrefix(), protocol.TextWithoutUserInformation(err.Error()))
-		fmt.Fprintln(w, cmd.UsageString())
+	if err == nil || errors.As(err, &coded) {
+		return
 	}
+	text := protocol.TextWithoutUserInformation(err.Error())
+	if jsonArgument(cmd, args) {
+		data, _ := json.MarshalIndent(map[string]string{"error": text}, "", "  ") // a string map always marshals
+		fmt.Fprintln(out, string(data))
+	} else {
+		fmt.Fprintln(errOut, cmd.ErrPrefix(), text)
+	}
+	fmt.Fprintln(errOut, cmd.UsageString())
+}
+
+// jsonArgument reports whether the arguments before a "--" set --json, read from the text because the parse of the flags failed; the value of a flag of cmd is skipped.
+func jsonArgument(cmd *cobra.Command, args []string) bool {
+	on, skip := false, false
+	for _, arg := range args {
+		if skip {
+			skip = false
+			continue
+		}
+		if arg == "--" {
+			break
+		}
+		skip = takesValue(cmd, arg)
+		if arg == "--json" {
+			on = true
+		} else if value, ok := strings.CutPrefix(arg, "--json="); ok {
+			parsed, err := strconv.ParseBool(value)
+			on = err == nil && parsed
+		}
+	}
+	return on
+}
+
+// takesValue reports whether arg is a flag of cmd, with no "=", whose value is the next argument.
+func takesValue(cmd *cobra.Command, arg string) bool {
+	for _, flags := range []*pflag.FlagSet{cmd.Flags(), cmd.InheritedFlags()} {
+		var flag *pflag.Flag
+		if name, ok := strings.CutPrefix(arg, "--"); ok {
+			flag = flags.Lookup(name)
+		} else if len(arg) == 2 && arg[0] == '-' {
+			flag = flags.ShorthandLookup(arg[1:])
+		}
+		if flag != nil {
+			return flag.NoOptDefVal == ""
+		}
+	}
+	return false
 }
 
 // buildRootCmd assembles the full command tree: root, core commands, and every

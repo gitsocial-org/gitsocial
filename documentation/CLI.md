@@ -379,7 +379,7 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 
 A command that needs a repository or the items is exit code 5 in another directory, also when a required flag is missing or the value of a flag is not valid. A command that needs nothing, such as a list or a memo command, checks the values of its flags first, so a value that is not valid is exit code 2 also outside a repository.
 
-An unknown flag, a wrong count of arguments and an unknown command print `Error: <text>` and the usage of the command, with exit code 2. Each other error is one line, `error: <text>` on stderr, or `{"error": "<text>"}` on stdout with `--json`, and no usage. An error of cobra has no JSON form: with `--json` it prints the text and the usage on stderr and nothing on stdout. A command that takes no argument refuses a word after it with exit code 2.
+An unknown flag, a wrong count of arguments and an unknown command print `Error: <text>` and the usage of the command, with exit code 2. Each other error is one line, `error: <text>` on stderr, or `{"error": "<text>"}` on stdout with `--json`, and no usage. With `--json`, an error of cobra is `{"error": "<text>"}` on stdout, and the usage is on stderr. `--json` with `--help`, `--version`, a command group with no subcommand, or an unknown subcommand of a group prints the help text. A command that takes no argument refuses a word after it with exit code 2.
 
 A library error with the code `INVALID_ARGUMENT`, such as a quote in a label or an empty subject, is exit code 2 in each extension. Each other library error is exit code 1.
 
@@ -396,7 +396,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | `cancelled` is `canceled` in each flag that takes `canceled`: an edit writes `canceled`, and a filter finds what `canceled` finds | `TestCLI_cancelledSpelling` |
 | A date flag takes `YYYY-MM-DD`, and another value is exit code 2 with one error line and writes nothing | `TestCLI_dateFlagValues` |
 | An error of `clone`, `fork create`, `import`, `import avatars`, `mirror` and the remote helper is exit code 1 with one error line and no usage, or the JSON error with `--json` | `TestCLI_runErrorHasNoUsage` |
-| An unknown flag, a wrong count of arguments and an unknown command are exit code 2 with the usage, and `--help` is exit code 0 | `TestCLI_errorOfCobra`, `TestCLI_inProcessFailure_exitCodes` |
+| An unknown flag, a wrong count of arguments and an unknown command are exit code 2 with the usage, and with `--json` the JSON error on stdout; `--help` is exit code 0 | `TestCLI_errorOfCobra`, `TestJSONArgument`, `TestCLI_inProcessFailure_exitCodes` |
 | Each runnable command names the count of its arguments, so a word after a command that takes none is exit code 2 | `TestCommandTree_eachRunnableCommandHasArgs`, `TestCLI_errorOfCobra` |
 | Each return of a `RunE` or a `PreRunE` is nil or an exit error, through the functions that it calls | `TestLibrary_runEReturnsAnExitError` |
 | An error of the root hook, such as a cache directory that does not open, is exit code 1 with one error line, or the JSON error with `--json` | `TestCLI_rootHookError` |

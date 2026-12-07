@@ -121,9 +121,10 @@ func runInProcessStdin(t *testing.T, dir, cacheDir, stdin string, args ...string
 	root.SetOut(&outBuf)
 	root.SetErr(&errBuf)
 	root.SetIn(strings.NewReader(stdin))
-	root.SetArgs(append([]string{"-C", dir, "--cache-dir", cacheDir}, args...))
+	args = append([]string{"-C", dir, "--cache-dir", cacheDir}, args...)
+	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
-	printUnprintedError(&errBuf, cmd, err)
+	printUnprintedError(&outBuf, &errBuf, args, cmd, err)
 
 	return outBuf.String(), errBuf.String(), exitCode(err)
 }
