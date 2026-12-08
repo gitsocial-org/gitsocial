@@ -121,7 +121,7 @@ func TestRebuild_avatarsFromStore(t *testing.T) {
 	writeAvatarStoreFile(t, store, listed, img)
 	writeAvatarStoreFile(t, store, stored, img)
 	before := len(puts())
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, store); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, store); err != nil {
 		t.Fatal(err)
 	}
 	got := avatarPuts(puts()[before:])
@@ -147,7 +147,7 @@ func TestRebuild_avatarsCurrentNoWrite(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "store")
 	writeAvatarStoreFile(t, store, key, avatarTestPNG(t))
 	before := len(puts())
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, store); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, store); err != nil {
 		t.Fatal(err)
 	}
 	if got := avatarPuts(puts()[before:]); len(got) != 0 {
@@ -210,7 +210,7 @@ func TestRebuild_avatarsMoveMarker(t *testing.T) {
 	rebuild := func() bool {
 		t.Helper()
 		phases = nil
-		if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, progress, store); err != nil {
+		if _, err := testSitePass(client, objstore.SiteOverride{}, progress, store); err != nil {
 			t.Fatal(err)
 		}
 		return slices.Contains(phases, "site up to date")

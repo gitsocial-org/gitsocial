@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -183,7 +184,7 @@ func TestSitePages_GuardsAndDisable(t *testing.T) {
 	// artifacts only and stamp the marker with pages "off". index.html is the
 	// embedded shell (uploadSiteFiles always ships it), never the generated front
 	// page.
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite: %v", err)
 	}
 	if !keyExists(client, "index.html") || generatedFront() {
@@ -201,7 +202,7 @@ func TestSitePages_GuardsAndDisable(t *testing.T) {
 	// publish on, pages off: site artifacts yes, page layer no. index.html stays
 	// the shell.
 	seedPagesConfig(t, client, map[string]any{"publish": "true", "title": "Pages Test"})
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite publish-only: %v", err)
 	}
 	if !keyExists(client, siteCustomizationKey) {
@@ -214,7 +215,7 @@ func TestSitePages_GuardsAndDisable(t *testing.T) {
 	// Both guards + url: the page layer appears and index.html BECOMES the
 	// generated front page (the entry flip), overwriting the embedded shell.
 	seedPagesConfig(t, client, pagesTestSite())
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite pages-on: %v", err)
 	}
 	if !generatedFront() {
@@ -251,7 +252,7 @@ func TestSitePages_GuardsAndDisable(t *testing.T) {
 	// back — index.html is never deleted, it is dual-owned), and the marker
 	// returns to "off".
 	seedPagesConfig(t, client, map[string]any{"publish": "true", "pages": "false", "url": "https://example.com/", "title": "Pages Test"})
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite disable: %v", err)
 	}
 	gone := append([]string{sitePagesSitemapKey, sitePagesRobotsKey, sitePagesFeedKey, "posts/index.html", "issues/index.html", "posts/feed.xml", "issues/feed.xml", sitePagesManifestKey}, itemKeys...)
@@ -283,7 +284,7 @@ func TestSitePages_IndexHTMLReclaim(t *testing.T) {
 	}
 	// A full rebuildSite: uploadSiteFiles ships the shell at index.html, then
 	// rebuildSitePages overwrites it with the generated front page (the flip).
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite: %v", err)
 	}
 	isFront := func() bool {
@@ -309,7 +310,7 @@ func TestSitePages_IndexHTMLReclaim(t *testing.T) {
 	if err := client.Put("refs/tags/v0.1", []byte(socialTip+"\n")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite reclaim: %v", err)
 	}
 	if !isFront() {
@@ -804,7 +805,7 @@ func TestSitePages_OldMarkerDoesNotMaskPagesBootstrap(t *testing.T) {
 	if err := client.Put("HEAD", []byte("ref: refs/heads/main\n")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite: %v", err)
 	}
 	// Simulate an older binary's pass: pages wiped, marker stamped WITHOUT a
@@ -823,7 +824,7 @@ func TestSitePages_OldMarkerDoesNotMaskPagesBootstrap(t *testing.T) {
 	if up, _ := siteMaintenanceUpToDate(client, "", mustSiteVersion(t), objstore.SiteOverride{}); up {
 		t.Fatal("a pages-unaware marker must not report up-to-date")
 	}
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("recovery rebuildSite: %v", err)
 	}
 	if !keyExists(client, sitePagesManifestKey) {
@@ -1399,7 +1400,7 @@ func TestPostPushMaintenance_PublishGuard(t *testing.T) {
 	// no artifacts) even though refs moved.
 	client, _ := testClient(t)
 	shas := seedSocialMessages(t, client, "", []pageMsgSpec{{msg: "helper post"}})
-	PostPushMaintenance(guardOutcome(t, client, shas[0]), nil)
+	PostPushMaintenance(gitmsg.Workspace{}, guardOutcome(t, client, shas[0]), "", nil)
 	for _, key := range []string{siteVersionKey, "index.html", siteItemsManifestKey("social")} {
 		if keyExists(client, key) {
 			t.Errorf("guard off: the hook must not write %s", key)
@@ -1411,7 +1412,7 @@ func TestPostPushMaintenance_PublishGuard(t *testing.T) {
 	client2, _ := testClient(t)
 	shas2 := seedSocialMessages(t, client2, "", []pageMsgSpec{{msg: "helper post"}})
 	seedPagesConfig(t, client2, map[string]any{"publish": "true"})
-	PostPushMaintenance(guardOutcome(t, client2, shas2[0]), nil)
+	PostPushMaintenance(gitmsg.Workspace{}, guardOutcome(t, client2, shas2[0]), "", nil)
 	for _, key := range []string{siteVersionKey, "index.html", siteItemsManifestKey("social")} {
 		if !keyExists(client2, key) {
 			t.Errorf("guard on: the hook must write %s", key)
@@ -1466,7 +1467,7 @@ func TestSitePages_ForeignRootKeysSurvive(t *testing.T) {
 
 	// Full push with the page layer on: shell upload, items index, pages regen.
 	seedPagesConfig(t, client, pagesTestSite())
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite pages-on: %v", err)
 	}
 	if !keyExists(client, sitePagesManifestKey) {
@@ -1477,7 +1478,7 @@ func TestSitePages_ForeignRootKeysSurvive(t *testing.T) {
 
 	// Pages-disable cleanup cycle: the sweep deletes every page-layer key.
 	seedPagesConfig(t, client, map[string]any{"publish": "true", "pages": "false", "url": "https://example.com/", "title": "Pages Test"})
-	if _, err := rebuildSite(client, "", nil, objstore.SiteOverride{}, nil, ""); err != nil {
+	if _, err := testSitePass(client, objstore.SiteOverride{}, nil, ""); err != nil {
 		t.Fatalf("rebuildSite disable: %v", err)
 	}
 	if keyExists(client, sitePagesManifestKey) {

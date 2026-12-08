@@ -841,24 +841,40 @@ func putGapArtifacts(client *objstore.Client, prefix, ext, newTip string, gap []
 	return putItemsManifest(client, prefix, ext, newTip, itemsPlan, total, complete)
 }
 
-// rebuildSiteItems drives every data branch in refs, plus the code index, through the same state machine as a helper push.
-func rebuildSiteItems(client *objstore.Client, prefix string, refs map[string]string, defaultBranch string, src *objstore.LocalCommitSource, progress objstore.Progress) error {
+// updateSiteItems brings the index of each data branch to its ref in the bucket, deletes the index of a data branch that the bucket lost, then brings the code index to the default branch of the bucket HEAD, which it returns.
+func updateSiteItems(client *objstore.Client, prefix string, refs map[string]string, src *objstore.LocalCommitSource, progress objstore.Progress) (string, error) {
 	for _, ext := range siteItemsExts {
 		tip, ok := refs["refs/heads/gitmsg/"+ext]
 		if !ok {
+			if err := deleteLostSiteItems(client, prefix, ext); err != nil {
+				return "", fmt.Errorf("delete items index %s: %w", ext, err)
+			}
 			continue
 		}
 		sp := &siteProgress{progress: progress, ext: ext, src: src}
 		if err := updateSiteItemsIndex(client, prefix, ext, tip, sp); err != nil {
-			return fmt.Errorf("build items index %s: %w", ext, err)
+			return "", fmt.Errorf("build items index %s: %w", ext, err)
 		}
 	}
-	tips := codeBranchTips(refs, defaultBranch)
-	sp := &siteProgress{progress: progress, ext: siteCodeExt, src: src}
-	if err := updateSiteCodeIndex(client, prefix, tips, defaultBranch, sp); err != nil {
-		return fmt.Errorf("build code index: %w", err)
+	// A guessed default branch moves the corpus tip, so a HEAD that cannot be read stops the pass before the code index.
+	defaultBranch, err := readSiteDefaultBranch(client, prefix)
+	if err != nil {
+		return "", fmt.Errorf("code index: %w", err)
 	}
-	return nil
+	sp := &siteProgress{progress: progress, ext: siteCodeExt, src: src}
+	if err := updateSiteCodeIndex(client, prefix, codeBranchTips(refs, defaultBranch), defaultBranch, sp); err != nil {
+		return "", fmt.Errorf("build code index: %w", err)
+	}
+	return defaultBranch, nil
+}
+
+// deleteLostSiteItems deletes the index of a data branch that is not in the bucket, one read when it has no index.
+func deleteLostSiteItems(client *objstore.Client, prefix, ext string) error {
+	manifest, err := readItemsManifest(client, prefix, ext)
+	if err != nil || manifest == nil {
+		return err
+	}
+	return deleteSiteArtifacts(client, prefix, ext)
 }
 
 // siteItemsBootstrapPending reports whether any items index still needs work a full site pass runs; a read error counts as pending.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
@@ -225,7 +226,7 @@ func uploadSiteFiles(client *objstore.Client, prefix string) error {
 // pages a pre-versioning binary generated reference the root names until the
 // budgeted regeneration finishes, so the first transition keeps them as grace.
 // It runs on every shell upload from the durable prev marker, so a failed or
-// interrupted sweep retries on the next pass instead of leaving orphans.
+// interrupted sweep retries at the next shell version or push --site-only.
 func sweepShellRevisions(client *objstore.Client, prefix string, names []string, keepCurrent string) {
 	prev, err := client.Get(prefix + siteShellPrevKey)
 	if err != nil && !errors.Is(err, objstore.ErrNotFound) {
@@ -287,20 +288,20 @@ func siteEnabled(client *objstore.Client, prefix string) (enabled bool, markerVe
 	}
 }
 
-// ensureSiteShell uploads the embedded site files when the bucket's version marker differs from this binary's; uploaded=true lets a caller reclaim index.html.
-func ensureSiteShell(client *objstore.Client, prefix string) (uploaded bool, err error) {
+// ensureSiteShell uploads the embedded site files when the bucket's version marker differs from this binary's.
+func ensureSiteShell(client *objstore.Client, prefix string) error {
 	version, err := siteVersion()
 	if err != nil {
-		return false, err
+		return err
 	}
 	current, err := client.Get(prefix + siteVersionKey)
 	if err == nil && strings.TrimSpace(string(current)) == version {
-		return false, nil
+		return nil
 	}
 	if err != nil && !errors.Is(err, objstore.ErrNotFound) {
-		return false, fmt.Errorf("read site version: %w", err)
+		return fmt.Errorf("read site version: %w", err)
 	}
-	return true, uploadSiteFiles(client, prefix)
+	return uploadSiteFiles(client, prefix)
 }
 
 // readSiteDefaultBranch returns the repo's default branch name from the bucket's HEAD symref; empty when HEAD is absent or not a symref, and an error when the read fails.
@@ -335,13 +336,24 @@ func writeSiteHead(client *objstore.Client, prefix string, refs map[string]strin
 	return nil
 }
 
-// WriteSiteStats publishes the small stats blob the browser reads in one fetch, refreshed on `gitsocial push --site-only`.
-func WriteSiteStats(remoteURL string, env objstore.HelperEnv, stats map[string]any) error {
-	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
-	if err != nil {
-		return err
+// writeSiteStats publishes the commit times of the default branch of the bucket from the local object database, which the analytics page reads in one fetch; no default branch in the bucket writes nothing.
+func writeSiteStats(client *objstore.Client, prefix string, refs map[string]string, branch string, src *objstore.LocalCommitSource) error {
+	tip := refs["refs/heads/"+branch]
+	if branch == "" || tip == "" || src == nil {
+		return nil
 	}
-	data, err := json.Marshal(stats)
+	out, err := siteGitCommand(src, "log", "--format=%ct", tip).Output()
+	if err != nil {
+		return fmt.Errorf("read the commit times of %s: %w", branch, err)
+	}
+	fields := strings.Fields(string(out))
+	times := make([]int, 0, len(fields))
+	for _, f := range fields {
+		if n, err := strconv.Atoi(f); err == nil {
+			times = append(times, n)
+		}
+	}
+	data, err := json.Marshal(map[string]any{"branch": branch, "commits": len(times), "commitTimes": times})
 	if err != nil {
 		return fmt.Errorf("marshal site stats: %w", err)
 	}
@@ -356,8 +368,8 @@ func WriteSiteStats(remoteURL string, env objstore.HelperEnv, stats map[string]a
 	return nil
 }
 
-// Rebuild syncs the avatar store, uploads the shell, seeds the refs manifest, runs the item-artifact state machine over every data branch and maintains the fork pull request area. It sends no refs, and the site.publish of the config that the bucket holds, with the override, is the only enabler.
-func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource) (published, complete bool, area *ForkPullArea, err error) {
+// Rebuild runs the site pass of the site step of a push, which sends no refs, over the refs of the bucket; the site.publish of the config that the bucket holds, with the override, is the only enabler; repairShell uploads the shell at the same version.
+func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cacheDir string, ov objstore.SiteOverride, progress objstore.Progress, forks ForkPullSource, repairShell bool) (published, complete bool, area *ForkPullArea, err error) {
 	client, prefix, err := objstore.ClientForRemote(remoteURL, env)
 	if err != nil {
 		return false, false, nil, err
@@ -368,95 +380,23 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 	}
 	src := objstore.NewLocalCommitSource(env.GitDir, ws.Dir)
 	defer src.Close()
-	// The pass reads the config that the bucket holds, as the hook does; the listing writes nothing, so a bucket with no publish stays clean.
+	// The listing writes nothing, so a bucket with no publish stays clean.
 	refs, err := objstore.ReadRemoteRefs(client, prefix)
 	if err != nil {
 		return false, false, nil, fmt.Errorf("read the refs of the bucket: %w", err)
 	}
-	eff, _, err := readSiteCustomization(client, prefix, refs, ov, src)
+	in, err := readPassInputs(client, prefix, refs, ov, src)
 	if err != nil {
 		return false, false, nil, err
 	}
-	if eff.Publish != "true" {
-		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
-			progress.Call("bucket has a site; set `gitsocial config site set publish true` to keep maintaining it", 1, 1)
-		}
-		return false, false, nil, nil
-	}
 	// A site key that is set and not pushed has no effect, so the step names the push that sends it.
-	if local, readErr := git.ReadRef(ws.Dir, "refs/gitmsg/core/config"); readErr == nil && local != "" && !strings.HasPrefix(refs["refs/gitmsg/core/config"], local) {
+	if local, readErr := git.ReadRef(ws.Dir, "refs/gitmsg/core/config"); in.cfg.Publish == "true" && readErr == nil && local != "" && !strings.HasPrefix(refs["refs/gitmsg/core/config"], local) {
 		progress.Call("the site config of the workspace is not in the bucket: run gitsocial push", 0, 0)
 	}
-	// HEAD goes before the marker check, so the skip digest and the code index of this pass read the default branch of the workspace.
 	if branch, branchErr := git.GetDefaultBranch(ws.Dir); branchErr == nil {
-		if err := writeSiteHead(client, prefix, refs, branch); err != nil {
-			progress.Call("site HEAD: "+err.Error(), 0, 0)
-		}
+		in.head = branch
 	}
-	if complete, err = rebuildSite(client, prefix, src, ov, progress, workspaceAvatarStore(ws, cacheDir)); err != nil {
-		return true, complete, nil, err
-	}
-	// The area follows the fork heads, which no bucket ref names, so the skip marker does not gate it.
-	note := func(msg string) { progress.Call(msg, 0, 0) }
-	return true, complete, maintainSiteForks(client, prefix, refs, eff, forks, note), nil
-}
-
-// rebuildSite is Rebuild over a resolved client, prefix and avatar store; complete is false when a bootstrap still owes work a later pass must finish.
-func rebuildSite(client *objstore.Client, prefix string, src *objstore.LocalCommitSource, ov objstore.SiteOverride, progress objstore.Progress, avatarStore string) (complete bool, err error) {
-	// A new manifest moves the skip digest, so the sync runs before the marker check.
-	if err := syncAvatarStore(client, prefix, avatarStore, progress); err != nil {
-		return false, fmt.Errorf("avatar store: %w", err)
-	}
-	// Skip the pass when nothing a site artifact derives from has moved since the last one at this shell version.
-	shellVersion, err := siteVersion()
-	if err != nil {
-		return false, err
-	}
-	upToDate, skipDigest := siteMaintenanceUpToDate(client, prefix, shellVersion, ov)
-	if upToDate {
-		progress.Call("site up to date", 1, 1)
-		return true, nil
-	}
-	if err := uploadSiteFiles(client, prefix); err != nil {
-		return false, err
-	}
-	// The manifest is the site's listing of the bucket, and publishing it heals one an interrupted push left behind.
-	refs, err := objstore.RebuildRefManifest(client, prefix, progress)
-	if err != nil {
-		return false, fmt.Errorf("site manifest: %w", err)
-	}
-	// Keep the dumb-HTTP surface in step, so a site-only push also heals a stale listing.
-	objstore.LogDumbTransportInfo(client, prefix, src, refs, false)
-	if err := writeSitePMConfig(client, prefix, refs, src); err != nil {
-		return false, err
-	}
-	if err := writeSiteCustomization(client, prefix, refs, ov, src); err != nil {
-		return false, err
-	}
-	if err := writeSiteTags(client, prefix, refs, src); err != nil {
-		return false, err
-	}
-	// A failed read of HEAD gives no default branch here, as before; only the hook skips the code index for it.
-	defaultBranch, _ := readSiteDefaultBranch(client, prefix)
-	if err := rebuildSiteItems(client, prefix, refs, defaultBranch, src, progress); err != nil {
-		return false, err
-	}
-	// The page layer projects the item artifacts, and only a complete index: pages from a partial one would claim a wrong prefix.
-	itemsPending := siteItemsBootstrapPending(client, prefix, refs)
-	pagesPending, pagesState := itemsPending, ""
-	if !itemsPending {
-		var err error
-		if pagesPending, pagesState, err = rebuildSitePages(client, prefix, refs, defaultBranch, src, progress, ov); err != nil {
-			return false, err
-		}
-	} else if cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src); err == nil {
-		if _, on := sitePagesEffective(cfg, ok); on {
-			progress.Call("site pages: deferred (items index bootstrap in progress; push again or run `gitsocial push --site-only`)", 1, 1)
-		}
-	}
-	// Stamp the marker only after a pass that finished; a bootstrap still in progress has work no ref move signals.
-	if !itemsPending && !pagesPending {
-		writeSitePushState(client, prefix, shellVersion, skipDigest, pagesState)
-	}
-	return !itemsPending && !pagesPending, nil
+	in.avatarStore = workspaceAvatarStore(ws, cacheDir)
+	in.progress, in.note, in.forks, in.repairShell = progress, progress, forks, repairShell
+	return sitePass(in)
 }

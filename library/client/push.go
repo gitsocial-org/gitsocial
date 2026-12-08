@@ -6,13 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -284,7 +282,7 @@ func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress 
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return nil, fmt.Errorf("remote %q is %s, not an s3 remote", remote, protocol.WithoutUserInformation(remoteURL))
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), true)
 	if err != nil {
 		return nil, fmt.Errorf("rebuild site at %s: %w", remoteURL, err)
 	}
@@ -313,7 +311,7 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	if opts.DryRun {
 		return SiteOutcome{Skipped: "dry-run"}
 	}
-	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir))
+	published, complete, area, err := PublishSite(ws, remoteURL, opts.CacheDir, objstore.ReadSiteOverride(ws.Dir, remote), progress, forkPullSource(ws, opts.CacheDir), false)
 	if errors.Is(err, objstore.ErrThinBucket) {
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).
@@ -328,28 +326,12 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 	return SiteOutcome{Published: true, Complete: complete, ForkPulls: area}
 }
 
-// PublishSite uploads the browser static site to an s3 bucket, with the bucket
-// HEAD that site.Rebuild writes, and then the push-time stats. override carries the target remote's per-remote
-// deployment overrides (url/publish/pages) so the site stamps this bucket's own
-// values. cacheDir locates the avatar store, "" skips it. Shared by `gitsocial push` (via Push) and the explicit
-// `gitsocial push --site-only` so their site wiring can't drift.
+// PublishSite runs the site pass of the site step over the refs of the bucket, with the bucket HEAD that site.Rebuild writes and the per-remote override of the target remote. cacheDir locates the avatar store, "" skips it. Shared by `gitsocial push` (via Push) and the explicit
+// `gitsocial push --site-only` so their site wiring can't drift; repairShell is the shell repair of --site-only.
 // published is false (no error) when the site.publish of the config that the
-// bucket holds is not enabled, the only enabler for the static site. The stats are
-// best-effort: a failure there does not fail the rebuild.
-func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource) (published, complete bool, area *site.ForkPullArea, err error) {
-	published, complete, area, err = site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks)
-	if err != nil || !published {
-		return published, complete, area, err
-	}
-	// Publish push-time stats (the default branch's commit count + times) the browser can't cheaply derive. Best-effort: never fails the push.
-	branch, times, err := defaultBranchStats(ws)
-	if err != nil {
-		log.Debug("site stats skipped", "error", err)
-		return true, complete, area, nil
-	}
-	stats := map[string]any{"branch": branch, "commits": len(times), "commitTimes": times}
-	_ = site.WriteSiteStats(remoteURL, objstore.HelperEnvFromOS(), stats)
-	return true, complete, area, nil
+// bucket holds is not enabled, the only enabler for the static site.
+func PublishSite(ws gitmsg.Workspace, remoteURL, cacheDir string, override objstore.SiteOverride, progress objstore.Progress, forks site.ForkPullSource, repairShell bool) (published, complete bool, area *site.ForkPullArea, err error) {
+	return site.Rebuild(ws, remoteURL, objstore.HelperEnvFromOS(), cacheDir, override, progress, forks, repairShell)
 }
 
 // forkPullSource returns the open fork pull requests of the workspace for the site, nil without a cache directory.
@@ -358,32 +340,4 @@ func forkPullSource(ws gitmsg.Workspace, cacheDir string) site.ForkPullSource {
 		return nil
 	}
 	return func() ([]site.ForkPull, error) { return review.OpenForkPulls(ws, cacheDir) }
-}
-
-// defaultBranchStats returns the default branch and every regular commit's
-// author time (unix seconds) on it — the served default branch in the bucket.
-// The browser buckets these into the analytics activity chart with the same
-// period logic it uses for items, and the count is len().
-func defaultBranchStats(ws gitmsg.Workspace) (string, []int, error) {
-	// The default branch, never the checked-out one: a push from a feature
-	// branch must not repoint the bucket HEAD at a branch the bucket may lack.
-	branch, err := git.GetDefaultBranch(ws.Dir)
-	if err != nil {
-		return "", nil, err
-	}
-	if branch == "" {
-		return "", nil, errors.New("no default branch resolved")
-	}
-	lr, err := git.ExecGit(ws.Dir, []string{"log", "--format=%ct", "refs/heads/" + branch})
-	if err != nil {
-		return "", nil, err
-	}
-	fields := strings.Fields(lr.Stdout)
-	times := make([]int, 0, len(fields))
-	for _, f := range fields {
-		if n, e := strconv.Atoi(f); e == nil {
-			times = append(times, n)
-		}
-	}
-	return branch, times, nil
 }

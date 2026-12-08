@@ -157,11 +157,6 @@ func siteFilesMoved(prior, next *siteFilesState) bool {
 	return false
 }
 
-// sitePagesHasFiles reports whether the page set carries file pages, which puts the Files entry in every sidebar.
-func sitePagesHasFiles(m *sitePagesManifest) bool {
-	return m != nil && m.Files != nil && len(m.Files.Files) > 0
-}
-
 // siteFileTitleSet returns the titles the published file pages hold, so item-page titles can avoid them.
 func siteFileTitleSet(state *siteFilesState) map[string]bool {
 	taken := map[string]bool{}

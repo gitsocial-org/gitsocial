@@ -1,18 +1,20 @@
 // site_maintenance_test.go - the post-push hook's marker discipline: a pass whose
-// transport half lost the ref manifest must not stamp the skip marker.
+// transport half lost the ref manifest writes it, then stamps the skip marker.
 
 package site
 
 import (
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
-// TestPostPushMaintenance_FailedManifestWithholdsMarker: a pass told the ref
-// manifest was lost leaves the skip marker alone, so the next pass runs in full.
-func TestPostPushMaintenance_FailedManifestWithholdsMarker(t *testing.T) {
-	client, _ := testClient(t)
+// TestPostPushMaintenance_FailedManifestIsWrittenByThePass: a pass told the ref
+// manifest was lost writes the manifest from a listing, as the site step does,
+// so the marker that it stamps covers a current manifest.
+func TestPostPushMaintenance_FailedManifestIsWrittenByThePass(t *testing.T) {
+	client, bucket := testClient(t)
 	seedSiteBucket(t, client)
 	refs, err := objstore.ReadRemoteRefs(client, "")
 	if err != nil {
@@ -24,16 +26,11 @@ func TestPostPushMaintenance_FailedManifestWithholdsMarker(t *testing.T) {
 		Updates:  map[string]string{"refs/heads/gitmsg/social": refs["refs/heads/gitmsg/social"]},
 		Override: objstore.SiteOverride{Publish: "true"},
 	}
-
-	PostPushMaintenance(out, nil)
-	if _, ok := readSitePushState(client, ""); ok {
-		t.Fatal("a pass whose manifest write failed must not stamp the skip marker")
+	PostPushMaintenance(gitmsg.Workspace{}, out, "", nil)
+	if bucket.PutCount(bucketRefsKey) == 0 {
+		t.Error("a pass whose manifest write failed did not write the manifest")
 	}
-
-	// The retry, against the same refs, with the manifest written this time.
-	out.ManifestOK = true
-	PostPushMaintenance(out, nil)
 	if _, ok := readSitePushState(client, ""); !ok {
-		t.Error("a complete pass must stamp the marker it withheld over the failure")
+		t.Error("a complete pass that wrote the manifest stamped no marker")
 	}
 }

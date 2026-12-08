@@ -134,7 +134,7 @@ func TestBootstrap_ResumesAcrossPushesToRoot(t *testing.T) {
 			for _, k := range before {
 				puts[k] = bucket.PutCount(siteItemsDir("social") + k)
 			}
-			if err := rebuildSiteItems(client, "", map[string]string{"refs/heads/gitmsg/social": tip}, "", nil, nil); err != nil {
+			if _, err := updateSiteItems(client, "", map[string]string{"refs/heads/gitmsg/social": tip}, nil, nil); err != nil {
 				t.Fatalf("rebuild after complete: %v", err)
 			}
 			after := shardKeySet(t, client)

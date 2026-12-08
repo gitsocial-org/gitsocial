@@ -48,15 +48,25 @@ a command to run by hand.`,
 				if !git.PushSiteEnabled(workdir) {
 					return
 				}
-				site.PostPushMaintenance(out, func() ([]site.ForkPull, error) { return openForkPulls(workdir, cfg.CacheDir) })
+				ws := hookWorkspace(workdir)
+				site.PostPushMaintenance(ws, out, cfg.CacheDir, func() ([]site.ForkPull, error) { return openForkPulls(ws, cfg.CacheDir) })
 			}
 			return failError(cmd, objstore.RunHelper(name, url, objstore.HelperEnvFromOS(), cmd.InOrStdin(), cmd.OutOrStdout(), hook))
 		},
 	}
 }
 
+// hookWorkspace reads the workspace of the pushed repository without the GIT_DIR that git exports to the helper, which would point each git command of the read at the pushed repository from another directory.
+func hookWorkspace(workdir string) gitmsg.Workspace {
+	if gitDir, ok := os.LookupEnv("GIT_DIR"); ok {
+		os.Unsetenv("GIT_DIR")
+		defer os.Setenv("GIT_DIR", gitDir)
+	}
+	return gitmsg.ReadWorkspace(workdir)
+}
+
 // openForkPulls opens the cache and reads the fork pull requests without the GIT_DIR git exports to the helper, which would point every git command of the review extension at the pushed repository.
-func openForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
+func openForkPulls(ws gitmsg.Workspace, cacheDir string) ([]site.ForkPull, error) {
 	if err := cache.Open(cacheDir); err != nil {
 		return nil, fmt.Errorf("open cache: %w", err)
 	}
@@ -64,5 +74,5 @@ func openForkPulls(workdir, cacheDir string) ([]site.ForkPull, error) {
 		os.Unsetenv("GIT_DIR")
 		defer os.Setenv("GIT_DIR", gitDir)
 	}
-	return review.OpenForkPulls(gitmsg.ReadWorkspace(workdir), cacheDir)
+	return review.OpenForkPulls(ws, cacheDir)
 }

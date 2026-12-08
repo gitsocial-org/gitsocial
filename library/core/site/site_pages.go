@@ -208,40 +208,6 @@ func sitePageSiteHashWith(site sitePageSite, shellDir string) string {
 	return hex.EncodeToString(h[:])[:12]
 }
 
-// sitePagesState reports the push-state marker's pages component, and whether the layer still has work only a site pass runs; a read error counts as pending.
-func sitePagesState(client *objstore.Client, prefix string, refs map[string]string, ov objstore.SiteOverride, src *objstore.LocalCommitSource) (state string, pending bool) {
-	cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src)
-	if err != nil {
-		return "", true
-	}
-	url, on := sitePagesEffective(cfg, ok)
-	if !on {
-		_, exists, err := objectSize(client, prefix+sitePagesManifestKey)
-		if err != nil || exists {
-			return "", true
-		}
-		return sitePagesStateOff, false
-	}
-	manifest, err := readSitePagesManifest(client, prefix)
-	if err != nil || manifest == nil || manifest.Cursor != nil || sitePagesCommitsPending(manifest) || sitePagesFilesPending(manifest) {
-		return "", true
-	}
-	// The file layer's flag comes from the recorded set, since this helper has no default branch to walk a tree from.
-	site, err := sitePageSiteWithAvatars(client, prefix, cfg, url)
-	if err != nil {
-		return "", true
-	}
-	site.Files = sitePagesHasFiles(manifest)
-	if manifest.SiteHash != sitePageSiteHash(site) {
-		return "", true
-	}
-	_, tips, err := readSitePagesManifests(client, prefix, refs)
-	if err != nil || !sitePagesTipsCurrent(manifest, tips) {
-		return "", true
-	}
-	return sitePagesStateOn, false
-}
-
 // rebuildSitePages maintains the page layer after the item artifacts, deleting the page set when the guards are off; pending leaves the marker unstamped.
 func rebuildSitePages(client *objstore.Client, prefix string, refs map[string]string, defaultBranch string, src *objstore.LocalCommitSource, progress objstore.Progress, ov objstore.SiteOverride) (pending bool, state string, err error) {
 	cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src)

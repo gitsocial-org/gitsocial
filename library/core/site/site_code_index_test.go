@@ -9,8 +9,6 @@ package site
 
 import (
 	"fmt"
-	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -21,6 +19,14 @@ import (
 // default branch (the same shape codeBranchTips takes).
 func codeTipsOf(refs map[string]string, defaultBranch string) []codeTip {
 	return codeBranchTips(refs, defaultBranch)
+}
+
+// mustUpdateItems runs the items step of a pass over the refs, with the default branch of the bucket HEAD.
+func mustUpdateItems(t *testing.T, client *objstore.Client, refs map[string]string) {
+	t.Helper()
+	if _, err := updateSiteItems(client, "", refs, nil, nil); err != nil {
+		t.Fatalf("updateSiteItems: %v", err)
+	}
 }
 
 // mustUpdateCode runs updateSiteCodeIndex over the current code tips (default
@@ -574,7 +580,7 @@ func seedFeatureBucket(t *testing.T) (*objstore.Client, map[string]string) {
 func TestSiteCodeIndex_defaultBranchOfTheBucket(t *testing.T) {
 	withTestShardCount(func() {
 		client, refs := seedFeatureBucket(t)
-		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
+		mustUpdateItems(t, client, refs)
 		if got := codeBranchCounts(t, client); got["main"] != 3 || got["feature"] != 2 {
 			t.Errorf("code index by branch after a push from feature = %v, want main 3 and feature 2", got)
 		}
@@ -592,7 +598,7 @@ func TestSiteCodeIndex_rebuildsAfterADefaultBranchChange(t *testing.T) {
 		if err := client.Put("HEAD", []byte("ref: refs/heads/feature\n")); err != nil {
 			t.Fatal(err)
 		}
-		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "main"}, nil)
+		mustUpdateItems(t, client, refs)
 		if got := codeBranchCounts(t, client); got["feature"] != 5 {
 			t.Errorf("code index by branch after the default branch moved = %v, want feature 5", got)
 		}
@@ -600,7 +606,7 @@ func TestSiteCodeIndex_rebuildsAfterADefaultBranchChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "main"}, nil)
+		mustUpdateItems(t, client, refs)
 		if after, err := client.Get(siteItemsManifestKey(siteCodeExt)); err != nil || string(after) != string(before) {
 			t.Errorf("a second pass with the same default branch wrote the code index again: %v", err)
 		}
@@ -628,7 +634,7 @@ func seedCodeBucket(t *testing.T, n, mainAt, featureAt int, head string) (*objst
 func passesUntilComplete(t *testing.T, client *objstore.Client, refs map[string]string) {
 	t.Helper()
 	for pass := 0; pass < 10; pass++ {
-		updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
+		mustUpdateItems(t, client, refs)
 		if m, err := readItemsManifest(client, "", siteCodeExt); err == nil && m != nil && m.Complete {
 			return
 		}
@@ -685,7 +691,7 @@ func TestSiteCodeIndex_defaultBranchChangeEqualsEmptyBuild(t *testing.T) {
 		withTestShardCount(func() {
 			withTestWalkBudget(6, func() {
 				client, refs := seedCodeBucket(t, 14, 14, 14, "main")
-				updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs}, nil)
+				mustUpdateItems(t, client, refs)
 				if c, _ := readItemsCursor(client, "", siteCodeExt); c == nil {
 					t.Fatal("the first pass left no cursor")
 				}
@@ -707,7 +713,7 @@ func TestSiteCodeIndex_defaultBranchChangeEqualsEmptyBuild(t *testing.T) {
 	})
 }
 
-// TestSiteCodeIndex_unreadableHeadSkipsThePass: a hook pass that cannot read the bucket HEAD leaves the code index as it is and says why, and the next pass builds it with the default branch of the bucket.
+// TestSiteCodeIndex_unreadableHeadSkipsThePass: a pass that cannot read the bucket HEAD leaves the code index as it is and fails with the reason, so no skip marker follows it, and the next pass builds it with the default branch of the bucket.
 func TestSiteCodeIndex_unreadableHeadSkipsThePass(t *testing.T) {
 	withTestShardCount(func() {
 		client, bucket := testClient(t)
@@ -717,28 +723,14 @@ func TestSiteCodeIndex_unreadableHeadSkipsThePass(t *testing.T) {
 			t.Fatal(err)
 		}
 		bucket.FlakyGetStatus("HEAD", 1, 403)
-		stderr := os.Stderr
-		r, w, err := os.Pipe()
-		if err != nil {
-			t.Fatal(err)
+		_, err := updateSiteItems(client, "", refs, nil, nil)
+		if m, readErr := readItemsManifest(client, "", siteCodeExt); readErr != nil || m != nil {
+			t.Errorf("a pass with no readable HEAD wrote the code index (manifest %v, %v)", m != nil, readErr)
 		}
-		os.Stderr = w
-		codeRead := updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil)
-		os.Stderr = stderr
-		w.Close()
-		out, _ := io.ReadAll(r)
-		if m, err := readItemsManifest(client, "", siteCodeExt); err != nil || m != nil {
-			t.Errorf("a pass with no readable HEAD wrote the code index (manifest %v, %v)", m != nil, err)
+		if err == nil || !strings.Contains(err.Error(), "code index: read the bucket HEAD") {
+			t.Errorf("the pass with no readable HEAD = %v, want the reason of the skipped code index", err)
 		}
-		if codeRead {
-			t.Error("a pass with no readable HEAD reports the code index as read, so the hook would stamp the skip marker")
-		}
-		if !strings.Contains(string(out), "code index: read the bucket HEAD") {
-			t.Errorf("stderr = %q, want the reason of the skipped code index", out)
-		}
-		if !updatePushedSiteItems(objstore.PushOutcome{Client: client, Refs: refs, DefaultBranch: "feature"}, nil) {
-			t.Error("the next pass reports the code index as not read")
-		}
+		mustUpdateItems(t, client, refs)
 		if got := codeBranchCounts(t, client); got["main"] != 3 || got["feature"] != 2 {
 			t.Errorf("code index by branch after the next pass = %v, want main 3 and feature 2", got)
 		}

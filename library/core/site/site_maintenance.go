@@ -1,4 +1,4 @@
-// site_maintenance.go - the site's share of the post-push pass, run as the remote helper's hook
+// site_maintenance.go - the one site pass, and its entry in the hook of the remote helper
 
 package site
 
@@ -6,12 +6,118 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 )
 
-// PostPushMaintenance maintains the site after a push: the shell, the config and tags artifacts, the item indexes, the fork pull request area, the front page and the skip marker.
-func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
+// passInputs is what one site pass reads: the bucket, its refs, the config of the bucket with the override, and what only its entry knows.
+type passInputs struct {
+	client      *objstore.Client
+	prefix      string
+	refs        map[string]string
+	cfg         SiteCustomization
+	cfgOK       bool
+	ov          objstore.SiteOverride
+	src         *objstore.LocalCommitSource
+	head        string // the branch that the pass writes as the bucket HEAD, "" for no write
+	avatarStore string
+	progress    objstore.Progress
+	note        objstore.Progress // the lines of the pass for the user, in the form of its entry
+	forks       ForkPullSource
+	repairShell bool // push --site-only runs all the steps of the pass and uploads each shell file and sweeps, also at the same shell version
+}
+
+// readPassInputs reads the config of a pass from the config ref of the bucket with the override, the one read of it that each entry makes.
+func readPassInputs(client *objstore.Client, prefix string, refs map[string]string, ov objstore.SiteOverride, src *objstore.LocalCommitSource) (passInputs, error) {
+	cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src)
+	if err != nil {
+		return passInputs{}, err
+	}
+	return passInputs{client: client, prefix: prefix, refs: refs, cfg: cfg, cfgOK: ok, ov: ov, src: src}, nil
+}
+
+// sitePass runs the one sequence of a site pass: guard, HEAD, avatars, marker check, shell, artifacts, items, stats, pages, marker, fork area; complete is false while a bootstrap has work left.
+func sitePass(in passInputs) (published, complete bool, area *ForkPullArea, err error) {
+	client, prefix, refs := in.client, in.prefix, in.refs
+	// The publish of the bucket config is the only enabler, so a plain s3:// remote stays clean.
+	if in.cfg.Publish != "true" {
+		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
+			in.note.Call("bucket has a site; set `gitsocial config site set publish true` to keep maintaining it", 1, 1)
+		}
+		return false, false, nil, nil
+	}
+	// The area follows the fork heads, which no bucket ref names, so the skip marker does not gate it.
+	forkArea := func() *ForkPullArea {
+		return maintainSiteForks(client, prefix, refs, in.cfg, in.forks, func(msg string) { in.note.Call(msg, 0, 0) })
+	}
+	// HEAD goes before the marker check, so the skip digest and the code index of this pass read the default branch.
+	if err := writeSiteHead(client, prefix, refs, in.head); err != nil {
+		in.note.Call("site HEAD: "+err.Error(), 0, 0)
+	}
+	// A new avatar manifest moves the skip digest, so the sync runs before the marker check.
+	if err := syncAvatarStore(client, prefix, in.avatarStore, in.progress); err != nil {
+		return true, false, nil, fmt.Errorf("avatar store: %w", err)
+	}
+	shellVersion, err := siteVersion()
+	if err != nil {
+		return true, false, nil, err
+	}
+	upToDate, digest := siteMaintenanceUpToDate(client, prefix, shellVersion, in.ov)
+	if upToDate && !in.repairShell {
+		in.note.Call("site up to date", 1, 1)
+		return true, true, forkArea(), nil
+	}
+	// The marker covers a listing made before its check, so the pass builds from a listing made after it; the listing documents follow it.
+	if refs, err = objstore.RebuildRefManifest(client, prefix, in.progress); err != nil {
+		return true, false, nil, fmt.Errorf("site manifest: %w", err)
+	}
+	objstore.LogDumbTransportInfo(client, prefix, in.src, refs, false)
+	// Shell first, so no reader sees data artifacts without an entry page, and the page layer writes the front page over its index.html.
+	if in.repairShell {
+		if err := uploadSiteFiles(client, prefix); err != nil {
+			return true, false, nil, err
+		}
+	} else if err := ensureSiteShell(client, prefix); err != nil {
+		return true, false, nil, err
+	}
+	if err := writeSitePMConfig(client, prefix, refs, in.src); err != nil {
+		return true, false, nil, err
+	}
+	if err := writeSiteCustomization(client, prefix, refs, in.ov, in.src); err != nil {
+		return true, false, nil, err
+	}
+	if err := writeSiteTags(client, prefix, refs, in.src); err != nil {
+		return true, false, nil, err
+	}
+	defaultBranch, err := updateSiteItems(client, prefix, refs, in.src, in.progress)
+	if err != nil {
+		return true, false, nil, err
+	}
+	// The stats are best effort: the analytics page keeps the stats of the pass before.
+	if err := writeSiteStats(client, prefix, refs, defaultBranch, in.src); err != nil {
+		log.Debug("site stats skipped", "error", err)
+	}
+	// The page layer projects the item artifacts, and only a complete index: pages from a partial one would claim a wrong prefix.
+	itemsPending := siteItemsBootstrapPending(client, prefix, refs)
+	pagesPending, pagesState := itemsPending, ""
+	if !itemsPending {
+		if pagesPending, pagesState, err = rebuildSitePages(client, prefix, refs, defaultBranch, in.src, in.progress, in.ov); err != nil {
+			return true, false, nil, err
+		}
+	} else if _, on := sitePagesEffective(in.cfg, in.cfgOK); on {
+		in.note.Call("site pages: deferred (items index bootstrap in progress; push again or run `gitsocial push --site-only`)", 1, 1)
+	}
+	// The marker is written only after a pass with no failed step and no work left, so a skip never hides a step.
+	complete = !itemsPending && !pagesPending
+	if complete {
+		writeSitePushState(client, prefix, shellVersion, digest, pagesState)
+	}
+	return true, complete, forkArea(), nil
+}
+
+// PostPushMaintenance runs the site pass of a push in the hook of the remote helper, on the refs that the helper reports, and logs its failures, since the refs are sent.
+func PostPushMaintenance(ws gitmsg.Workspace, out objstore.PushOutcome, cacheDir string, forks ForkPullSource) {
 	client, prefix := out.Client, out.Prefix
 	// A thin bucket publishes no site, since the site reads a history it does not carry.
 	if out.Thin {
@@ -20,131 +126,19 @@ func PostPushMaintenance(out objstore.PushOutcome, forks ForkPullSource) {
 		}
 		return
 	}
-	// One local commit source serves the pass; the helper runs as a git child, so the pushed objects are already here.
+	// The helper runs as a git child, so the pushed objects are already in the local object database.
 	src := objstore.NewLocalCommitSource(out.GitDir, "")
 	defer src.Close()
-	// The pushed site.publish guard is the only enabler, so a plain s3:// remote stays clean.
 	out.Progress.Call("maintenance: site artifacts", 0, 0)
-	// The site step of a gitsocial push names the cause in its end line, so the hook only logs it.
-	cfg, _, err := readSiteCustomization(client, prefix, out.Refs, out.Override, src)
+	in, err := readPassInputs(client, prefix, out.Refs, out.Override, src)
 	if err != nil {
 		log.Warn("read site config", "error", err)
 		return
 	}
-	if cfg.Publish != "true" {
-		if enabled, _, probeErr := siteEnabled(client, prefix); probeErr == nil && enabled {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: bucket has a site; set `gitsocial config site set publish true` to keep maintaining it\n")
-		}
-		return
+	in.avatarStore = workspaceAvatarStore(ws, cacheDir)
+	in.progress, in.forks = out.Progress, forks
+	in.note = func(msg string, _, _ int) { fmt.Fprintf(os.Stderr, "gitsocial s3: %s\n", msg) }
+	if _, _, _, err := sitePass(in); err != nil {
+		fmt.Fprintf(os.Stderr, "gitsocial s3: site: %v\n", err)
 	}
-	// The refs-derived artifacts depend only on the refs listing and HEAD, so the marker can skip them. The items append below is not gated on it.
-	shellVersion, verErr := siteVersion()
-	upToDate, digest := false, ""
-	if verErr == nil {
-		upToDate, digest = siteMaintenanceUpToDate(client, prefix, shellVersion, out.Override)
-	}
-	shellUploaded := false
-	if !upToDate {
-		// Shell first, so no reader sees data artifacts without an entry page.
-		var err error
-		if shellUploaded, err = ensureSiteShell(client, prefix); err != nil {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: site refresh: %v\n", err)
-		}
-		if err := writeSitePMConfig(client, prefix, out.Refs, src); err != nil {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: site pm config: %v\n", err)
-		}
-		if err := writeSiteCustomization(client, prefix, out.Refs, out.Override, src); err != nil {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: site customization: %v\n", err)
-		}
-		if err := writeSiteTags(client, prefix, out.Refs, src); err != nil {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: site tags: %v\n", err)
-		}
-	}
-	codeRead := updatePushedSiteItems(out, src)
-	out.Progress.Call("maintenance: fork pull requests", 0, 0)
-	maintainSiteForks(client, prefix, out.Refs, cfg, forks, func(msg string) { fmt.Fprintf(os.Stderr, "gitsocial s3: %s\n", msg) })
-	// A shell upload overwrites the dual-owned index.html, so reclaim the front page in the one case the marker below would still be stamped.
-	reclaimOK := true
-	if shellUploaded {
-		reclaimOK = reclaimSitePagesFront(client, prefix, out.Refs, out.Override, src)
-	}
-	// Stamp the marker only when this pass left nothing a later site pass must still do; a withheld marker costs one extra pass, a wrong one costs a skip.
-	if !upToDate && reclaimOK && codeRead && out.ManifestOK {
-		pagesState, pagesPending := sitePagesState(client, prefix, out.Refs, out.Override, src)
-		if !siteItemsBootstrapPending(client, prefix, out.Refs) && !pagesPending {
-			writeSitePushState(client, prefix, shellVersion, digest, pagesState)
-		}
-	}
-}
-
-// updatePushedSiteItems brings the artifacts of each data branch to its bucket ref, so the deferred transfers of one gitsocial push are covered, plus the code index; false means the code index waits for an unreadable bucket HEAD.
-func updatePushedSiteItems(out objstore.PushOutcome, src *objstore.LocalCommitSource) bool {
-	client, prefix := out.Client, out.Prefix
-	for _, ext := range siteItemsExts {
-		dst := "refs/heads/gitmsg/" + ext
-		tip, present := out.Refs[dst]
-		sha, updated := out.Updates[dst]
-		var err error
-		switch {
-		case present:
-			err = updateSiteItemsIndex(client, prefix, ext, tip, &siteProgress{progress: out.Progress, ext: ext, src: src})
-		case updated && sha == "":
-			err = deleteSiteArtifacts(client, prefix, ext)
-		default:
-			continue
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "gitsocial s3: items index %s: %v\n", ext, err)
-		}
-	}
-	// The default branch is the HEAD of the bucket, as in a rebuild; the checkout of the pusher has no effect on the code index.
-	defaultBranch, err := readSiteDefaultBranch(client, prefix)
-	if err != nil {
-		// A guessed default branch moves the corpus tip, so the index waits for the next pass.
-		fmt.Fprintf(os.Stderr, "gitsocial s3: code index: %v; the next pass updates it\n", err)
-		return false
-	}
-	sp := &siteProgress{progress: out.Progress, ext: siteCodeExt, src: src}
-	if err := updateSiteCodeIndex(client, prefix, codeBranchTips(out.Refs, defaultBranch), defaultBranch, sp); err != nil {
-		fmt.Fprintf(os.Stderr, "gitsocial s3: code index: %v\n", err)
-	}
-	return true
-}
-
-// reclaimSitePagesFront re-writes index.html after a shell upload clobbered it, but only when the page set is complete and current; ok=false only on a failed reclaim.
-func reclaimSitePagesFront(client *objstore.Client, prefix string, refs map[string]string, ov objstore.SiteOverride, src *objstore.LocalCommitSource) (ok bool) {
-	cfg, cfgOK, err := readSiteCustomization(client, prefix, refs, ov, src)
-	if err != nil {
-		return false // can't tell if a reclaim was needed: withhold the marker
-	}
-	url, on := sitePagesEffective(cfg, cfgOK)
-	if !on {
-		return true // layer off: index.html is legitimately the shell
-	}
-	site, err := sitePageSiteWithAvatars(client, prefix, cfg, url)
-	if err != nil {
-		return false
-	}
-	manifest, err := readSitePagesManifest(client, prefix)
-	if err != nil {
-		return false
-	}
-	if manifest == nil || manifest.Cursor != nil || manifest.SiteHash != sitePageSiteHash(site) {
-		return true // page set pending/stale: a site rebuild redoes it and reclaims
-	}
-	_, tips, err := readSitePagesManifests(client, prefix, refs)
-	if err != nil {
-		return false
-	}
-	if !sitePagesTipsCurrent(manifest, tips) {
-		return true // tips moved: pending, a site rebuild redoes it and reclaims
-	}
-	// A failed read of HEAD gives the front page no default branch, as before.
-	defaultBranch, _ := readSiteDefaultBranch(client, prefix)
-	home := readSiteFrontHome(src, site, refs, defaultBranch, siteFileDocsFromState(manifest.Files))
-	if err := writeSiteFrontPage(client, prefix, site, home); err != nil {
-		fmt.Fprintf(os.Stderr, "gitsocial s3: reclaim front page: %v\n", err)
-		return false
-	}
-	return true
 }

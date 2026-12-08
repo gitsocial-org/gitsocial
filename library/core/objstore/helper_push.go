@@ -217,16 +217,15 @@ func (h *remoteHelper) postPushMaintenance(branchPushed string, updates map[stri
 	h.maintainPacks(refs)
 	// The site half of the pass is the hook's; the transport knows nothing about what it writes.
 	h.runPostPushHook(PushOutcome{
-		Client:        h.client,
-		Prefix:        h.prefix,
-		GitDir:        h.gitDir,
-		Refs:          refs,
-		Updates:       updates,
-		DefaultBranch: strings.TrimPrefix(localHead, "refs/heads/"),
-		Override:      h.override,
-		Thin:          thin,
-		ManifestOK:    manifestOK,
-		Progress:      h.progress,
+		Client:     h.client,
+		Prefix:     h.prefix,
+		GitDir:     h.gitDir,
+		Refs:       refs,
+		Updates:    updates,
+		Override:   h.override,
+		Thin:       thin,
+		ManifestOK: manifestOK,
+		Progress:   h.progress,
 	})
 }
 
