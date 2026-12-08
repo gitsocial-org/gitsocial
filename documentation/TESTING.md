@@ -133,6 +133,10 @@ node library/core/site/sitetest/unit_resolve.js    # the JavaScript runner
 | `unit_render_detail.js` (release part), `unit_state_tombstones.js` | 5 | an analytics page whose `latest` chip does not name the latest release, a tag chip, a releases tab or a memos tab that does not read the type through `laneType`, or a lists page, a list page or a fork section that shows a tombstone or a list with no `_meta` ref |
 | `TestBuildSitePageThreads_retractedTakesNoInverseLinks`, `TestBuildSiteListHeadPage_openCountsSprints`, `TestIssueFields_assignees` | 4 | a retracted page item that takes an inverse link, an overdue chip of a closed item, a pm list head that does not count planned and active sprints as open, or an issue whose fields for the lane rules have no assignees |
 
+A source gate reads the tokens of the non-test Go files of the packages that it names, so it refuses the deleted form at each of its former places, and not each possible second rule; the equality tests hold the result. A fold with no token rule of at most 5 exceptions has a test at each caller that fails when that caller is reverted. No list names each gap.
+
+`cache.InsertList` writes one list for a test; no command calls it, and each command writes the lists with `cache.ReplaceLists`.
+
 ## Guarded tests
 
 A guarded test calls `fullTierOnly` and runs only under `GITSOCIAL_TEST_FULL=1`.
