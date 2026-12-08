@@ -53,9 +53,8 @@ func (p postVersionItem) Row() cache.RowKey {
 	return cache.RowKey{CommitKey: key, Branch: p.Post.Branch}
 }
 
-// IsOpenProposal reports whether this version is an open cross-repo proposal.
-// Posts have no cross-repo proposal flow, so this is always false.
-func (p postVersionItem) IsOpenProposal() bool { return false }
+// ProposalState returns "": a post has no proposal flow.
+func (p postVersionItem) ProposalState() string { return "" }
 
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (p postVersionItem) IsProposal() bool { return p.Post.IsProposal }

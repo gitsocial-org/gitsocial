@@ -77,16 +77,16 @@ func TestVersionStores_refKey(t *testing.T) {
 		setupTestDB(t)
 		insert(t, own, canonical, "main", "Original")
 		ProcessVersionFromHeader(protocol.ParseMessage(msg(`edits="#commit:`+canonical+`@main"; accepts="`+fork+`#commit:`+proposal+`@feature+x"`)), RowKey{CommitKey: protocol.CommitKey{RepoURL: own, Hash: "e0ffee000002"}, Branch: "main"})
-		if accepted, err := HasAcceptance(protocol.CommitKey{RepoURL: fork, Hash: proposal}); err != nil || !accepted {
-			t.Errorf("HasAcceptance() = %v, %v, want the acceptance of the proposal", accepted, err)
+		if got := ProposalState(protocol.CommitKey{RepoURL: fork, Hash: proposal}); got != ProposalAccepted {
+			t.Errorf("ProposalState() = %q, want the acceptance of the proposal", got)
 		}
 	})
 	t.Run("ProcessVersionFromHeader reads a relative accepts reference in the repository of the edit", func(t *testing.T) {
 		setupTestDB(t)
 		insert(t, own, canonical, "main", "Original")
 		ProcessVersionFromHeader(protocol.ParseMessage(msg(`edits="#commit:`+canonical+`@main"; accepts="#commit:`+proposal+`@main"`)), RowKey{CommitKey: protocol.CommitKey{RepoURL: own, Hash: "e0ffee000003"}, Branch: "main"})
-		if accepted, err := HasAcceptance(protocol.CommitKey{RepoURL: own, Hash: proposal}); err != nil || !accepted {
-			t.Errorf("HasAcceptance() = %v, %v, want the acceptance under the repository of the edit", accepted, err)
+		if got := ProposalState(protocol.CommitKey{RepoURL: own, Hash: proposal}); got != ProposalAccepted {
+			t.Errorf("ProposalState() = %q, want the acceptance under the repository of the edit", got)
 		}
 	})
 }

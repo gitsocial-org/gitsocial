@@ -54,36 +54,25 @@ func ownsCanonical(ref string, workspaceURL protocol.RepoID) bool {
 	return repo == "" || repo == workspaceURL
 }
 
-// ProposalTag returns a history-row tag: a not-yet-accepted cross-repo edit on an
-// owned canonical is an acceptable proposal; an already-accepted one is dimmed.
-// Empty when the version isn't an actionable proposal (own version, or not owned).
-func ProposalTag(owned bool, workspaceURL protocol.RepoID, edit protocol.CommitKey) string {
-	if !owned {
+// ProposalState returns the cache.ProposalState of a version that is an edit of another repository on an item that the workspace owns, "" for each other version.
+func ProposalState(owned bool, workspaceURL protocol.RepoID, edit protocol.CommitKey) string {
+	if !owned || edit.RepoURL == "" || edit.RepoURL == workspaceURL {
 		return ""
 	}
-	repo := edit.RepoURL
-	if repo == "" || repo == workspaceURL {
-		return ""
-	}
-	if accepted, _ := cache.HasAcceptance(protocol.CommitKey{RepoURL: repo, Hash: edit.Hash}); accepted {
-		return "✓ accepted · " + shortRepo(string(edit.RepoURL))
-	}
-	return "✎ proposal · " + shortRepo(string(edit.RepoURL))
+	return cache.ProposalState(edit)
 }
 
-// IsOpenProposalTag reports whether a tag marks an unaccepted (acceptable) proposal.
-func IsOpenProposalTag(tag string) bool { return strings.HasPrefix(tag, "✎") }
-
-// RenderProposalTag styles a proposal tag for a history row (empty input → "").
-func RenderProposalTag(tag string) string {
-	if tag == "" {
-		return ""
+// RenderProposalTag styles the history-row tag of the proposal state of a version of repo, "" for no state.
+func RenderProposalTag(state string, repo protocol.RepoID) string {
+	switch state {
+	case cache.ProposalPending:
+		return "  " + Warning.Render("✎ proposal · "+shortRepo(string(repo)))
+	case cache.ProposalAccepted:
+		return "  " + Dim.Render("✓ accepted · "+shortRepo(string(repo)))
+	case cache.ProposalDeclined:
+		return "  " + Dim.Render("✗ declined · "+shortRepo(string(repo)))
 	}
-	style := Warning
-	if strings.HasPrefix(tag, "✓") {
-		style = Dim
-	}
-	return "  " + style.Render(tag)
+	return ""
 }
 
 // shortRepo renders a repo URL as owner/repo for compact display.

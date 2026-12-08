@@ -15,7 +15,7 @@ import (
 // an already-accepted proposal returns ALREADY_ACCEPTED without re-mirroring.
 func Accept(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	edit, _ := proposalKey(proposalRef)
-	if accepted, derr := cache.HasAcceptance(edit); derr == nil && accepted {
+	if cache.ProposalState(edit) == cache.ProposalAccepted {
 		return result.Err[Outcome]("ALREADY_ACCEPTED", "this proposal has already been accepted")
 	}
 	out := applyProposal(ws, proposalRef)

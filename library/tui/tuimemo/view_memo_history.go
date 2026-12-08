@@ -12,7 +12,7 @@ import (
 
 // memoVersionItem reuses the generic VersionItem plumbing of MessageVersionItem
 // with memo-specific list and detail layouts. Memos have no cross-repo proposal
-// flow, so the embedded ProposalTag stays empty.
+// flow, so the embedded Proposal stays empty.
 type memoVersionItem struct {
 	tuicore.MessageVersionItem
 }

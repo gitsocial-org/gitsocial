@@ -18,9 +18,9 @@ import (
 
 // prVersionItem wraps review.PRVersion to implement tuicore.VersionItem.
 type prVersionItem struct {
-	Version     review.PRVersion
-	ShowEmail   bool
-	ProposalTag string
+	Version   review.PRVersion
+	ShowEmail bool
+	Proposal  string // the ProposalState of the version
 }
 
 // GetID returns the version's commit ref, matching the IDs the history-diff
@@ -61,8 +61,8 @@ func (v prVersionItem) Row() cache.RowKey {
 	return cache.RowKey{CommitKey: key, Branch: v.Version.Branch}
 }
 
-// IsOpenProposal reports whether this version is an open cross-repo proposal.
-func (v prVersionItem) IsOpenProposal() bool { return tuicore.IsOpenProposalTag(v.ProposalTag) }
+// ProposalState returns the proposal state that the load read.
+func (v prVersionItem) ProposalState() string { return v.Proposal }
 
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (v prVersionItem) IsProposal() bool { return v.Version.IsProposal }
@@ -94,7 +94,7 @@ func (v prVersionItem) RenderListEntry(_ int, label string, selected bool, width
 	} else {
 		b.WriteString("  " + header)
 	}
-	b.WriteString(tuicore.RenderProposalTag(v.ProposalTag))
+	b.WriteString(tuicore.RenderProposalTag(v.Proposal, v.Version.RepoURL))
 	b.WriteString("\n")
 	if v.Version.IsRetracted {
 		b.WriteString(tuicore.Dim.Render("    [deleted]"))
@@ -142,9 +142,9 @@ func loadPRHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error
 	items := make([]tuicore.VersionItem, len(res.Data))
 	for i, version := range res.Data {
 		items[len(res.Data)-1-i] = prVersionItem{
-			Version:     version,
-			ShowEmail:   ctx.ShowEmail,
-			ProposalTag: tuicore.ProposalTag(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
+			Version:   version,
+			ShowEmail: ctx.ShowEmail,
+			Proposal:  tuicore.ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		}
 	}
 	return items, nil

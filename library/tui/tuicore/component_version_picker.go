@@ -28,8 +28,8 @@ type VersionItem interface {
 	AuthorDisplay(showEmail bool) string
 	// Ref returns the version's repo URL, commit hash, and branch.
 	Row() cache.RowKey
-	// IsOpenProposal reports whether this version is an open cross-repo proposal.
-	IsOpenProposal() bool
+	// ProposalState returns the cache.ProposalState of a proposal on an owned item, "" for each other version.
+	ProposalState() string
 	// IsProposal reports whether the reader marked this row as an edit of another repository than that of the item.
 	IsProposal() bool
 }

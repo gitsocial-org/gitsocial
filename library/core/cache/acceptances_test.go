@@ -1,44 +1,37 @@
-// acceptances_test.go - Tests for the acceptance predicate
+// acceptances_test.go - Tests of the state of a proposal and of the has_proposed column
 package cache
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// TestHasAcceptance asserts the predicate is false until RecordAcceptance, and only for the edit recorded.
-func TestHasAcceptance(t *testing.T) {
+// TestProposalState_acceptHasPriority: an edit is pending with no marker, declined after RecordDecline, accepted after RecordAcceptance also when it was declined, and a marker of one edit leaves another edit pending.
+func TestProposalState_acceptHasPriority(t *testing.T) {
 	setupTestDB(t)
-	const repoURL, hash = "https://github.com/test/repo", "abc123def456"
-
-	has, err := HasAcceptance(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
-	if err != nil {
-		t.Fatalf("HasAcceptance() error = %v", err)
+	key := protocol.CommitKey{RepoURL: "https://example.com/test/repo", Hash: "abc123def456"}
+	other := protocol.CommitKey{RepoURL: key.RepoURL, Hash: "999999999999"}
+	steps := []struct {
+		record func(protocol.CommitKey) error
+		want   string
+	}{{nil, ProposalPending}, {RecordDecline, ProposalDeclined}, {RecordAcceptance, ProposalAccepted}}
+	for _, step := range steps {
+		if step.record != nil {
+			if err := step.record(key); err != nil {
+				t.Fatalf("record: %v", err)
+			}
+		}
+		if got := ProposalState(key); got != step.want {
+			t.Errorf("ProposalState = %q, want %q", got, step.want)
+		}
 	}
-	if has {
-		t.Error("HasAcceptance() = true for an edit that was never accepted")
-	}
-
-	if err := RecordAcceptance(protocol.CommitKey{RepoURL: repoURL, Hash: hash}); err != nil {
-		t.Fatalf("RecordAcceptance() error = %v", err)
-	}
-	has, err = HasAcceptance(protocol.CommitKey{RepoURL: repoURL, Hash: hash})
-	if err != nil {
-		t.Fatalf("HasAcceptance() error = %v", err)
-	}
-	if !has {
-		t.Error("HasAcceptance() = false after RecordAcceptance")
-	}
-
-	other, err := HasAcceptance(protocol.CommitKey{RepoURL: repoURL, Hash: "999999999999"})
-	if err != nil {
-		t.Fatalf("HasAcceptance() error = %v", err)
-	}
-	if other {
-		t.Error("HasAcceptance() = true for another edit in the same repository")
+	if got := ProposalState(other); got != ProposalPending {
+		t.Errorf("ProposalState of another edit = %q, want pending", got)
 	}
 }
 
@@ -82,5 +75,53 @@ func TestRecordEditMarker_existingRowStays(t *testing.T) {
 		if found, err := hasEditMarker(table, key); err != nil || !found {
 			t.Errorf("hasEditMarker(%s) = %v, %v, want the row under old to match", table, found, err)
 		}
+	}
+}
+
+// TestHasProposedColumn_equalsProposalState: for each state of the edits of an item, the has_proposed column on core_commits is true when ProposalState gives pending, and only then, for an edit of another repository.
+func TestHasProposedColumn_equalsProposalState(t *testing.T) {
+	const own, fork = "https://example.com/team/repo", "https://example.com/fork/repo"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name  string
+		marks []string // the marks of each proposal: "", "decline", "accept" or "decline accept"
+		want  bool
+	}{{"no row", nil, false}, {"a proposal", []string{""}, true}, {"declined", []string{"decline"}, false}, {"accepted", []string{"accept"}, false},
+		{"declined then accepted", []string{"decline accept"}, false}, {"two proposals with one accepted", []string{"accept", ""}, true}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			setupTestDB(t)
+			const item = "cc0000000001"
+			commits := []Commit{{Hash: item, RepoURL: own, Branch: "main", Message: "Item", Timestamp: at}}
+			edits := make([]protocol.CommitKey, len(c.marks))
+			for i := range c.marks {
+				edits[i] = protocol.CommitKey{RepoURL: fork, Hash: fmt.Sprintf("ee000000000%d", i)}
+				commits = append(commits, Commit{Hash: edits[i].Hash, RepoURL: fork, Branch: "main", Message: "Proposal", Timestamp: at.Add(time.Duration(i+1) * time.Second)})
+			}
+			if err := InsertCommits(commits); err != nil {
+				t.Fatalf("InsertCommits: %v", err)
+			}
+			pending := false
+			for i, edit := range edits {
+				if err := InsertVersion(RowKey{CommitKey: edit, Branch: "main"}, protocol.ResolvedRef{RepoURL: own, Hash: item, Branch: "main"}, false); err != nil {
+					t.Fatalf("InsertVersion: %v", err)
+				}
+				for _, mark := range strings.Fields(c.marks[i]) {
+					record := map[string]func(protocol.CommitKey) error{"decline": RecordDecline, "accept": RecordAcceptance}[mark]
+					if err := record(edit); err != nil {
+						t.Fatalf("%s: %v", mark, err)
+					}
+				}
+				pending = pending || ProposalState(edit) == ProposalPending
+			}
+			column, err := QueryLocked(func(db *sql.DB) (bool, error) {
+				var has bool
+				err := db.QueryRow(`SELECT `+HasProposedColumn("c")+` FROM core_commits c WHERE c.repo_url = ? AND c.hash = ?`, own, item).Scan(&has)
+				return has, err
+			})
+			if err != nil || column != pending || pending != c.want {
+				t.Errorf("has_proposed = %v, %v, pending of ProposalState = %v, want both %v", column, err, pending, c.want)
+			}
+		})
 	}
 }

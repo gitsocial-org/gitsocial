@@ -20,11 +20,7 @@ const ResolvedCommonColumns = `v.repo_url, v.hash, v.branch,
 // extension's resolved-view SELECT. Expects the view aliased as v.
 const ResolvedFlagColumns = `v.edits, v.is_virtual, v.is_retracted, v.has_edits`
 
-// HasProposedColumn returns the expression (aliased has_proposed) computing
-// whether an item has a pending cross-repo edit proposal: an edit from another
-// repo with neither an acceptance nor a decline recorded. Single source of
-// truth for the proposed-edit marker semantics. itemAlias is the table alias
-// carrying repo_url/hash; the canonical and each marker match by repository and hash.
+// HasProposedColumn returns the SQL column has_proposed of the rows of itemAlias: an edit of another repository that ProposalState reads as pending; TestHasProposedColumn_equalsProposalState holds the two readers equal.
 func HasProposedColumn(itemAlias string) string {
 	return `EXISTS(SELECT 1 FROM core_commits_version cve
               WHERE cve.canonical_repo_url = ` + itemAlias + `.repo_url AND cve.canonical_hash = ` + itemAlias + `.hash

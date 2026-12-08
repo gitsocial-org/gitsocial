@@ -14,9 +14,22 @@ func RecordAcceptance(edit protocol.CommitKey) error {
 	return recordEditMarker("core_edit_acceptances", edit)
 }
 
-// HasAcceptance reports whether the proposing edit has already been accepted.
-func HasAcceptance(edit protocol.CommitKey) (bool, error) {
-	return hasEditMarker("core_edit_acceptances", edit)
+// The states of a cross-repo proposal that ProposalState gives.
+const (
+	ProposalPending  = "pending"
+	ProposalAccepted = "accepted"
+	ProposalDeclined = "declined"
+)
+
+// ProposalState returns the state of a proposing edit: accepted has priority over declined (GITMSG.md 1.5), and a marker that cannot be read is none.
+func ProposalState(edit protocol.CommitKey) string {
+	if accepted, err := hasEditMarker("core_edit_acceptances", edit); err == nil && accepted {
+		return ProposalAccepted
+	}
+	if declined, err := hasEditMarker("core_edit_declines", edit); err == nil && declined {
+		return ProposalDeclined
+	}
+	return ProposalPending
 }
 
 // recordEditMarker adds one row for an edit to a marker table, under the branch of the live row of the edit, when no row of its repository and hash exists.

@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -178,15 +179,21 @@ func (v *HistoryView) runProposal(action ProposalActionFn, declined bool, verb s
 	}
 }
 
-// acceptInclude force-shows accept/decline in the footer only when the picker
-// holds an open cross-repo proposal this workspace owns.
-func (v *HistoryView) acceptInclude() map[string]bool {
+// proposalKeys returns the footer keys of the proposals: A for a pending or declined proposal of an owned item, and X only for a pending one.
+func (v *HistoryView) proposalKeys() (exclude, include map[string]bool) {
+	include = map[string]bool{}
 	for _, it := range v.picker.Items() {
-		if it.IsOpenProposal() {
-			return map[string]bool{"A": true, "X": true}
+		switch it.ProposalState() {
+		case cache.ProposalPending:
+			include["A"], include["X"] = true, true
+		case cache.ProposalDeclined:
+			include["A"] = true
 		}
 	}
-	return nil
+	if !include["X"] {
+		exclude = map[string]bool{"X": true}
+	}
+	return exclude, include
 }
 
 // Render renders the history view to a string.
@@ -195,7 +202,8 @@ func (v *HistoryView) Render(state *State) string {
 	content := v.picker.Render()
 	var footer string
 	if v.cfg.Detail != nil {
-		footer = RenderFooterInclude(state.Registry, v.cfg.Context, nil, v.acceptInclude())
+		exclude, include := v.proposalKeys()
+		footer = RenderFooterInclude(state.Registry, v.cfg.Context, exclude, include)
 	} else {
 		footer = RenderFooter(state.Registry, v.cfg.Context, nil)
 	}

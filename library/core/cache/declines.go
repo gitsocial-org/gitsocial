@@ -10,8 +10,3 @@ import "github.com/gitsocial-org/gitsocial/library/core/protocol"
 func RecordDecline(edit protocol.CommitKey) error {
 	return recordEditMarker("core_edit_declines", edit)
 }
-
-// HasDecline reports whether the proposing edit has already been declined.
-func HasDecline(edit protocol.CommitKey) (bool, error) {
-	return hasEditMarker("core_edit_declines", edit)
-}

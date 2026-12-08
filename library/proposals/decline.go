@@ -28,10 +28,10 @@ func Decline(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 	if ver.CanonicalRepoURL != ws.RepoURL {
 		return result.Err[Outcome]("NOT_OWNER", "you do not own this item's canonical")
 	}
-	if accepted, derr := cache.HasAcceptance(edit); derr == nil && accepted {
+	switch cache.ProposalState(edit) {
+	case cache.ProposalAccepted:
 		return result.Err[Outcome]("ALREADY_ACCEPTED", "this proposal has already been accepted")
-	}
-	if declined, derr := cache.HasDecline(edit); derr == nil && declined {
+	case cache.ProposalDeclined:
 		return result.Err[Outcome]("ALREADY_DECLINED", "this proposal has already been declined")
 	}
 	pubRef := protocol.CreateRef(protocol.RefTypeCommit, edit.Hash, edit.RepoURL, ver.EditBranch)

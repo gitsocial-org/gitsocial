@@ -32,8 +32,8 @@ func TestSyncForkDeclines_refOfAnOlderBinary(t *testing.T) {
 		t.Fatalf("write ref: %v", err)
 	}
 	syncForkDeclines(dir, hash)
-	if declined, err := cache.HasDecline(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}); err != nil || !declined {
-		t.Errorf("HasDecline() = %v, %v; want the decline of the older ref", declined, err)
+	if got := cache.ProposalState(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}); got != cache.ProposalDeclined {
+		t.Errorf("ProposalState() = %q, want the decline of the older ref", got)
 	}
 }
 
@@ -64,11 +64,7 @@ func TestSyncForkDeclines(t *testing.T) {
 
 	syncForkDeclines(dir, hash)
 
-	declined, err := cache.HasDecline(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"})
-	if err != nil {
-		t.Fatalf("HasDecline: %v", err)
-	}
-	if !declined {
+	if cache.ProposalState(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}) != cache.ProposalDeclined {
 		t.Error("expected the fork's published decline to be recorded locally")
 	}
 }
@@ -91,7 +87,7 @@ func TestSyncForkDeclines_refKey(t *testing.T) {
 		t.Fatalf("write ref: %v", err)
 	}
 	syncForkDeclines(dir, hash)
-	if declined, err := cache.HasDecline(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}); err != nil || !declined {
-		t.Errorf("HasDecline() = %v, %v, want the decline of the proposal", declined, err)
+	if got := cache.ProposalState(protocol.CommitKey{RepoURL: "https://github.com/bob/repo", Hash: "abc123def456"}); got != cache.ProposalDeclined {
+		t.Errorf("ProposalState() = %q, want the decline of the proposal", got)
 	}
 }

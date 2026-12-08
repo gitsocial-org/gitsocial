@@ -31,6 +31,17 @@ func TestProposalDisplay(t *testing.T) {
 	t.Run("HistoryFooterOffersAcceptAndDecline", func(t *testing.T) {
 		assertRendersItem(t, h, tuicore.LocPMIssueHistory(f.IssueID), "A:accept", "X:decline")
 	})
+	t.Run("AcceptedHistoryRow", func(t *testing.T) {
+		g := SetupFixture(t)
+		ha := New(t, g.Workdir, g.CacheDir)
+		ha.NavigateTo(tuicore.LocPMIssueHistory(g.IssueID))
+		ha.SendKey("A")
+		ha = New(t, g.Workdir, g.CacheDir)
+		ha.NavigateTo(tuicore.LocPMIssueHistory(g.IssueID))
+		if out := rendered(ha); !strings.Contains(out, "✓ accepted") || strings.Contains(out, "A:accept") || strings.Contains(out, "X:decline") {
+			t.Errorf("history after the accept: want the accepted tag and no A or X, got:\n%s", out)
+		}
+	})
 }
 
 // TestProposalAccept drives the accept key on the history picker and verifies
@@ -88,5 +99,21 @@ func TestProposalDecline(t *testing.T) {
 	}
 	if got.Data.HasProposedEdits {
 		t.Error("post-decline: the proposed-edit marker should clear")
+	}
+	// The declined row has its tag, and the footer offers accept and no second decline.
+	h = New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocPMIssueHistory(f.IssueID))
+	out = rendered(h)
+	if !strings.Contains(out, "✗ declined") || strings.Contains(out, "✎ proposal") || !strings.Contains(out, "A:accept") || strings.Contains(out, "X:decline") {
+		t.Errorf("history after the decline: want the declined tag, A and no X, got:\n%s", out)
+	}
+	h.SendKey("A")
+	if got := pm.GetIssue(gitmsg.Workspace{}, f.IssueID); got.Data.State != pm.StateClosed {
+		t.Errorf("accept of a declined proposal: state = %q, want closed", got.Data.State)
+	}
+	h = New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocPMIssueHistory(f.IssueID))
+	if out := rendered(h); !strings.Contains(out, "✓ accepted") || strings.Contains(out, "✗ declined") {
+		t.Errorf("history after the accept of a declined proposal: want the accepted tag, got:\n%s", out)
 	}
 }

@@ -20,7 +20,7 @@ func (s stubVersion) RenderListEntry(int, string, bool, int) string { return s.i
 func (s stubVersion) RenderDetail(int) string                       { return "detail " + s.id }
 func (s stubVersion) AuthorDisplay(bool) string                     { return "" }
 func (s stubVersion) Row() cache.RowKey                             { return cache.RowKey{} }
-func (s stubVersion) IsOpenProposal() bool                          { return false }
+func (s stubVersion) ProposalState() string                         { return "" }
 func (s stubVersion) IsProposal() bool                              { return false }
 
 // versions returns a version item for each ID.

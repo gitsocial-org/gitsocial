@@ -15,9 +15,9 @@ import (
 // the VersionItem plumbing and the generic list entry. The extension version
 // items embed it, adding a RenderDetail that reconstructs their real hero card.
 type MessageVersionItem struct {
-	Version     gitmsg.MessageVersion
-	ShowEmail   bool
-	ProposalTag string
+	Version   gitmsg.MessageVersion
+	ShowEmail bool
+	Proposal  string // the ProposalState of the version
 }
 
 // GetID returns the version's unique identifier.
@@ -60,8 +60,8 @@ func VersionOnItsRow(version gitmsg.MessageVersion) gitmsg.MessageVersion {
 	return version
 }
 
-// IsOpenProposal reports whether this version is an open cross-repo proposal.
-func (v MessageVersionItem) IsOpenProposal() bool { return IsOpenProposalTag(v.ProposalTag) }
+// ProposalState returns the proposal state that the load read.
+func (v MessageVersionItem) ProposalState() string { return v.Proposal }
 
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (v MessageVersionItem) IsProposal() bool { return v.Version.IsProposal }
@@ -88,7 +88,7 @@ func (v MessageVersionItem) RenderListEntry(number int, label string, selected b
 	} else {
 		b.WriteString("  " + header)
 	}
-	b.WriteString(RenderProposalTag(v.ProposalTag))
+	b.WriteString(RenderProposalTag(v.Proposal, v.Version.RepoURL))
 	b.WriteString("\n")
 	if v.Version.IsRetracted {
 		b.WriteString(Dim.Render("    [deleted]"))
@@ -135,9 +135,9 @@ func LoadMessageHistory(ctx HistoryLoadContext, extBranch string, wrap func(Mess
 	items := make([]VersionItem, len(versions))
 	for i, version := range versions {
 		items[i] = wrap(MessageVersionItem{
-			Version:     VersionOnItsRow(version),
-			ShowEmail:   ctx.ShowEmail,
-			ProposalTag: ProposalTag(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
+			Version:   VersionOnItsRow(version),
+			ShowEmail: ctx.ShowEmail,
+			Proposal:  ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
 		})
 	}
 	return items, nil
