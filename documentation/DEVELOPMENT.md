@@ -82,6 +82,7 @@ A change is done when each of these lines is true; a review checks them in order
 - The guide says what the reader types or sees, the reference table carries the values, and a spec change goes into `specs/` first.
 - A change that needs a [design note](#design-notes) has its note, its one review and its triage recorded, and the note is deleted at merge.
 - Each ratcheted number (a prose count, a lint ceiling, an import edge, a coverage floor) has moved toward its target or has not changed.
+- A consolidation is done when the old function is deleted and a source gate refuses a second one; a step that adds the new function without the delete does not merge alone.
 
 ### Working in a session
 
