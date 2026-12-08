@@ -64,7 +64,7 @@ In the TUI, the Repository view reads all branches of a repository unless a bran
 
 ## Followers
 
-A repository follows the workspace when one of its lists contains the workspace URL. GitSocial finds followers during a fetch. A followed repository that is a workspace of the same cache is read from its clone, so its lists count also before a push, and `fetch` prints its `=` line ([CLI.md](CLI.md#gitsocial-fetch)).
+A repository follows the workspace when one of its lists contains the workspace URL. GitSocial finds followers during a fetch, and a repository that removes the workspace from its lists is no follower after the next fetch. A followed repository that is a workspace of the same cache is read from its clone, so its lists count also before a push, and `fetch` prints its `=` line ([CLI.md](CLI.md#gitsocial-fetch)).
 
 ```
 gitsocial social followers [--json]

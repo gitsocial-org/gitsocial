@@ -398,6 +398,31 @@ func fetchOwn(t *testing.T, dir, cacheDir string) {
 	}
 }
 
+// TestFollowers_unfollowRemovesTheRow: a repository that removes the workspace from its list is no follower after the next fetch.
+func TestFollowers_unfollowRemovesTheRow(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	setupTestDB(t)
+	own, _ := cloneWithOrigin(t)
+	src, id := listingSource(t)
+	member := string(gitmsg.ReadWorkspace(own).RepoURL) + "#branch:main"
+	writeSourceList(t, src, "follow", member)
+	followList(t, own, "reading", src)
+	cacheDir := t.TempDir()
+	fetchOwn(t, own, cacheDir)
+	if followers, err := GetFollowers(gitmsg.ReadWorkspace(own)); err != nil || !slices.Contains(followers, id) {
+		t.Fatalf("followers after the follow = %v, %v, want %s", followers, err, id)
+	}
+	if err := gitmsg.RemoveListMember(src, socialExtension, "follow", member); err != nil {
+		t.Fatal(err)
+	}
+	fetchOwn(t, own, cacheDir)
+	if followers, err := GetFollowers(gitmsg.ReadWorkspace(own)); err != nil || slices.Contains(followers, id) {
+		t.Errorf("followers after the remove = %v, %v, want no %s", followers, err, id)
+	}
+}
+
 // TestExternalLists_deletedListLeavesTheCache: a list that a followed repository deletes leaves its cached lists at the next fetch.
 func TestExternalLists_deletedListLeavesTheCache(t *testing.T) {
 	if testing.Short() {

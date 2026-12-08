@@ -188,23 +188,23 @@ func syncListsToCache(ws gitmsg.Workspace, lists []List) bool {
 	return true
 }
 
-// checkIfRepoFollowsWorkspace detects if a remote repo has the workspace in its lists.
+// checkIfRepoFollowsWorkspace records a remote repo as a follower when one of its lists has the workspace, and removes the record when none has it; a list that cannot be read keeps the record.
 func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir string, repoURL protocol.RepoID, _ string) {
 	if ws.RepoURL == "" {
 		return
 	}
-
 	lists, err := gitmsg.EnumerateLists(storageDir, socialExtension)
-	if err != nil || len(lists) == 0 {
+	if err != nil {
 		return
 	}
-
 	for _, listName := range lists {
 		data, err := gitmsg.ReadList(storageDir, socialExtension, listName)
-		if err != nil || data == nil {
+		if err != nil {
+			return
+		}
+		if data == nil {
 			continue
 		}
-
 		for _, repoRef := range data.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
 			if id.Repository == ws.RepoURL {
@@ -218,6 +218,9 @@ func checkIfRepoFollowsWorkspace(ws gitmsg.Workspace, storageDir string, repoURL
 				return
 			}
 		}
+	}
+	if err := deleteFollower(ws, repoURL); err != nil {
+		log.Debug("delete follower failed", "repo", repoURL, "workspace", ws.RepoURL, "error", err)
 	}
 }
 

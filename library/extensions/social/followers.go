@@ -23,6 +23,14 @@ func insertFollower(ws gitmsg.Workspace, listCommit protocol.CommitKey, listID s
 	})
 }
 
+// deleteFollower removes the record of a repository that follows the workspace.
+func deleteFollower(ws gitmsg.Workspace, repoURL protocol.RepoID) error {
+	return cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`DELETE FROM social_followers WHERE repo_url = ? AND workspace_url = ?`, repoURL, ws.RepoURL)
+		return err
+	})
+}
+
 // GetFollowers returns the repository URLs that follow the workspace, newest first.
 func GetFollowers(ws gitmsg.Workspace) ([]protocol.RepoID, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]protocol.RepoID, error) {
