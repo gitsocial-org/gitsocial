@@ -519,18 +519,13 @@ var diffMetadataExclude = map[string]bool{
 	"origin-time": true, "origin-url": true,
 }
 
-// MessageDiffVersions returns the versions of a message history from the latest to the original as diff versions from the oldest to the latest, each with its label.
+// MessageDiffVersions returns the versions of a message history from the latest to the original as diff versions from the oldest to the latest, each with the label of gitmsg.GetHistory.
 func MessageDiffVersions(versions []gitmsg.MessageVersion) []DiffVersion {
-	proposal := make([]bool, len(versions))
-	for i, ver := range versions {
-		proposal[i] = ver.IsProposal
-	}
 	out := make([]DiffVersion, len(versions))
 	for i, ver := range versions {
-		_, label := VersionLabel(i, proposal, ver.EditOf != "")
 		out[len(versions)-1-i] = DiffVersion{
 			ID:        ver.ID,
-			Label:     label,
+			Label:     ver.Label,
 			Content:   DiffContentWithMetadata(ver.Fields, ver.IsRetracted, ver.Content),
 			Author:    ver.AuthorName,
 			Email:     ver.AuthorEmail,

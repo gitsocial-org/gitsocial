@@ -45,7 +45,7 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 		if len(p.Labels) > 0 {
 			fields["labels"] = strings.Join(p.Labels, ", ")
 		}
-		_, label := tuicore.VersionLabel(i, proposal, p.EditOf != "")
+		_, label := gitmsg.VersionLabel(i, proposal, p.EditOf != "")
 		out[len(posts)-1-i] = tuicore.DiffVersion{
 			ID:        p.ID,
 			Label:     label,

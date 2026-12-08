@@ -286,7 +286,7 @@ gitsocial history <ref>       # the edit history of any message
 
 `<ref>` names an item as for `show`: a hash, a prefix, `#commit:<hash>` or a reference with a repository ([Refs and keys](ARCHITECTURE.md#refs-and-keys)).
 
-Each version of the item has a number and the label `latest`, `original` or `v<n>`. An edit of another repository is a proposal: its line starts with `Proposal`, has no number and shows the reference with its repository. With `--json`, `IsProposal` marks a proposal and `RepoURL` names the repository of each row.
+Each version of the item has the number and the label of the TUI history: the first version is 1, and the label is `current`, `original` or `v<n>`. An edit of another repository is a proposal: its line starts with `Proposal`, has no number and shows the reference with its repository. With `--json`, `Number` and `Label` give the number and the label of each row, a proposal has no `Number` and the label `proposal`, `IsProposal` marks a proposal and `RepoURL` names the repository of each row. `review pr show --versions` keeps its own numbers, a proposal included, because `review pr diff --from` and `--to` select a row by that number ([REVIEW.md](REVIEW.md#versions)). For a pull request, `history` prints that command on stderr, with no line for `--json`.
 
 ### gitsocial notifications
 

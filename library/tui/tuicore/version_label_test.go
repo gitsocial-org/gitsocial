@@ -43,8 +43,11 @@ func TestVersionLabel_proposal(t *testing.T) {
 		t.Errorf("the detail of the newest version = %q, want Version 2 of 2 (current)", detail)
 	}
 	history := make([]gitmsg.MessageVersion, 0, len(p.Items()))
-	for _, item := range p.Items() {
-		history = append(history, item.(messageVersion).Version)
+	marks := []bool{true, false, true, false}
+	for i, item := range p.Items() {
+		version := item.(messageVersion).Version
+		version.Number, version.Label = gitmsg.VersionLabel(i, marks, version.EditOf != "")
+		history = append(history, version)
 	}
 	versions := MessageDiffVersions(history)
 	labels := make([]string, 0, len(versions))

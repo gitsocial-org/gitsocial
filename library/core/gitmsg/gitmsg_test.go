@@ -906,7 +906,7 @@ func TestFormatHistory_threeVersions(t *testing.T) {
 	}
 }
 
-// TestFormatHistory_proposal checks that a row that the reader marks as a proposal has no number and its full reference, and that latest is the newest version.
+// TestFormatHistory_proposal checks that a row that the reader marks as a proposal has no number and its full reference, and that current is the newest version, with the numbers from 1.
 func TestFormatHistory_proposal(t *testing.T) {
 	t.Parallel()
 	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
@@ -919,15 +919,15 @@ func TestFormatHistory_proposal(t *testing.T) {
 	})
 	for _, want := range []string{
 		"Proposal - " + string(fork) + "#commit:dddddddddddd@gitmsg/pm - ",
-		"Version 1 (latest) - #commit:cccccccccccc@gitmsg/pm - ",
+		"Version 2 (current) - #commit:cccccccccccc@gitmsg/pm - ",
 		"Proposal - " + string(fork) + "#commit:bbbbbbbbbbbb@gitmsg/pm - ",
-		"Version 0 (original) - #commit:aaaaaaaaaaaa@gitmsg/pm - ",
+		"Version 1 (original) - #commit:aaaaaaaaaaaa@gitmsg/pm - ",
 	} {
 		if !strings.Contains(result, want) {
 			t.Errorf("FormatHistory has no line %q:\n%s", want, result)
 		}
 	}
-	if strings.Contains(result, "Version 2") || strings.Contains(result, "Version 3") {
+	if strings.Contains(result, "Version 3") || strings.Contains(result, "Version 4") {
 		t.Errorf("FormatHistory numbers a proposal:\n%s", result)
 	}
 }
@@ -946,8 +946,8 @@ func TestGetHistory_proposalWithNoFirstVersion(t *testing.T) {
 	}
 	result := FormatHistory(versions)
 	for _, want := range []string{
-		"Version 1 (latest) - #commit:dddddddddddd@gitmsg/pm - ",
-		"Version 0 (v0) - #commit:cccccccccccc@gitmsg/pm - ",
+		"Version 2 (current) - #commit:dddddddddddd@gitmsg/pm - ",
+		"Version 1 (v1) - #commit:cccccccccccc@gitmsg/pm - ",
 		"Proposal - " + string(fork) + "#commit:bbbbbbbbbbbb@gitmsg/pm - ",
 	} {
 		if !strings.Contains(result, want) {

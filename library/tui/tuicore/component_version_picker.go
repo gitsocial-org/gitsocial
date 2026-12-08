@@ -12,6 +12,7 @@ import (
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 )
 
 // VersionItem is implemented by extension-specific version types.
@@ -292,7 +293,7 @@ func (p *VersionPicker) renderList() string {
 	content += Title.Render("Edit History") + "\n"
 	content += Dim.Render(versionCount(p.proposal)) + "\n\n"
 	for i, item := range p.items {
-		number, label := VersionLabel(i, p.proposal, item.GetEditOf() != "")
+		number, label := gitmsg.VersionLabel(i, p.proposal, item.GetEditOf() != "")
 		selected := i == p.cursor
 		entry := item.RenderListEntry(number, label, selected, p.width)
 		entryLines := strings.Split(entry, "\n")
@@ -310,10 +311,10 @@ func (p *VersionPicker) renderDetail() string {
 		return ""
 	}
 	item := p.items[p.cursor]
-	number, label := VersionLabel(p.cursor, p.proposal, item.GetEditOf() != "")
+	number, label := gitmsg.VersionLabel(p.cursor, p.proposal, item.GetEditOf() != "")
 	heading := VersionHeading(number, label)
 	if number > 0 {
-		newest, _ := VersionLabel(slices.Index(p.proposal, false), p.proposal, true)
+		newest, _ := gitmsg.VersionLabel(slices.Index(p.proposal, false), p.proposal, true)
 		heading = fmt.Sprintf("Version %d of %d (%s)", number, newest, label)
 	}
 	return Title.Render(heading) + "\n\n" + item.RenderDetail(p.width)
@@ -340,26 +341,6 @@ func countText(n int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", n, noun)
-}
-
-// VersionLabel returns the number and the label of row index of a history from the latest row to the first version: a proposal has no number and the label proposal, and only the versions take a number.
-func VersionLabel(index int, proposal []bool, hasEditOf bool) (int, string) {
-	if proposal[index] {
-		return 0, "proposal"
-	}
-	number := 0
-	for _, other := range proposal[index:] {
-		if !other {
-			number++
-		}
-	}
-	switch {
-	case !slices.Contains(proposal[:index], false):
-		return number, "current"
-	case index == len(proposal)-1 && !hasEditOf:
-		return number, "original"
-	}
-	return number, fmt.Sprintf("v%d", number)
 }
 
 // VersionHeading returns the heading of a row of a history: "Version <number> (<label>)", or "Proposal" for a row with no number.
