@@ -2,6 +2,7 @@
 package social
 
 import (
+	"cmp"
 	"database/sql"
 	"slices"
 	"strings"
@@ -163,19 +164,9 @@ func createVirtualSocialItem(ref protocol.Ref, parentRepoURL protocol.RepoID, pa
 		return nil
 	}
 
-	parsed := protocol.ParseRef(ref.Ref)
-	if parsed.Type != protocol.RefTypeCommit {
+	key, ok := resolve.RefKey(ref.Ref, parentRepoURL)
+	if !ok {
 		return nil
-	}
-
-	branch := parsed.Branch
-	if branch == "" {
-		branch = parentBranch
-	}
-
-	repoURL := parsed.Repository
-	if repoURL == "" {
-		repoURL = parentRepoURL
 	}
 
 	timestamp, err := time.Parse(time.RFC3339, ref.Time)
@@ -184,9 +175,9 @@ func createVirtualSocialItem(ref protocol.Ref, parentRepoURL protocol.RepoID, pa
 	}
 
 	return &SocialItem{
-		RepoURL:     repoURL,
-		Hash:        parsed.Value,
-		Branch:      branch,
+		RepoURL:     key.RepoURL,
+		Hash:        key.Hash,
+		Branch:      cmp.Or(key.Branch, parentBranch),
 		Type:        postType,
 		Content:     content,
 		AuthorName:  ref.Author,

@@ -739,15 +739,10 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	}
 	pr.Origin = item.Origin
 	pr.Adopts = item.Adopts
-	if item.Adopts != "" {
-		for _, ref := range item.References {
-			if ref.Ext == "review" && ref.Ref == item.Adopts {
-				pr.OriginalAuthor = &resolve.Author{Name: ref.Author, Email: ref.Email}
-				if t, err := time.Parse(time.RFC3339, ref.Time); err == nil {
-					pr.OriginalTime = t
-				}
-				break
-			}
+	if ref, ok := resolve.Adopted(map[string]string{"adopts": item.Adopts}, item.References); ok {
+		pr.OriginalAuthor = &resolve.Author{Name: ref.Author, Email: ref.Email}
+		if unix, ok := resolve.ParseTime(ref.Time); ok {
+			pr.OriginalTime = time.Unix(unix, 0).UTC()
 		}
 	}
 	return pr

@@ -2,10 +2,12 @@
 package notifications
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -215,22 +217,5 @@ func commitGlyph(message, branch string) string {
 		}
 		return ""
 	}
-	itemType := msg.Header.Fields["type"]
-	if itemType == "" {
-		itemType = defaultItemType(msg.Header.Ext)
-	}
-	return protocol.TypeGlyph(itemType, msg.Header.Fields["state"])
-}
-
-// defaultItemType returns the item type of a header of an extension that names none.
-func defaultItemType(ext string) string {
-	switch ext {
-	case "pm":
-		return "issue"
-	case "review":
-		return "pull-request"
-	case "release", "memo":
-		return ext
-	}
-	return "post"
+	return protocol.TypeGlyph(cmp.Or(resolve.ItemType(msg.Header.Ext, msg.Header.Fields["type"]), "post"), msg.Header.Fields["state"])
 }

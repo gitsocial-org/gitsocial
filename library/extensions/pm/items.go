@@ -741,20 +741,12 @@ func parseAssignees(assigneesStr string) []string {
 
 // MessageToPMItem builds the PMItem of a row from its parsed PM message: each reference field through storedRef.
 func MessageToPMItem(msg *protocol.Message, row cache.RowKey) PMItem {
-	itemType := msg.Header.Fields["type"]
-	if itemType == "" {
-		itemType = string(ItemTypeIssue)
-	}
-	state := msg.Header.Fields["state"]
-	if state == "" {
-		state = string(StateOpen)
-	}
 	item := PMItem{
 		RepoURL:   row.RepoURL,
 		Hash:      row.Hash,
 		Branch:    row.Branch,
-		Type:      itemType,
-		State:     state,
+		Type:      resolve.ItemType("pm", msg.Header.Fields["type"]),
+		State:     resolve.ItemState(msg.Header.Fields["state"]),
 		Assignees: msg.Header.Fields["assignees"],
 		Due:       msg.Header.Fields["due"],
 		StartDate: msg.Header.Fields["start"],

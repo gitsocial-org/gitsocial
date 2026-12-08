@@ -110,14 +110,15 @@ func adoptedRefSection(existing *PMItem, subject, body, adopts string) protocol.
 	}
 }
 
-// adoptedAuthor reads the adopted original's author and time from the copy's GitMsg-Ref trailer.
+// adoptedAuthor reads the adopted original's author and time from the section that resolve.Adopted finds.
 func adoptedAuthor(adopts string, refs []protocol.Ref) (*resolve.Author, time.Time) {
-	for _, ref := range refs {
-		if ref.Ref != adopts {
-			continue
-		}
-		t, _ := time.Parse(time.RFC3339, ref.Time)
-		return &resolve.Author{Name: ref.Author, Email: ref.Email}, t
+	ref, ok := resolve.Adopted(map[string]string{"adopts": adopts}, refs)
+	if !ok {
+		return nil, time.Time{}
 	}
-	return nil, time.Time{}
+	var t time.Time
+	if unix, ok := resolve.ParseTime(ref.Time); ok {
+		t = time.Unix(unix, 0).UTC()
+	}
+	return &resolve.Author{Name: ref.Author, Email: ref.Email}, t
 }
