@@ -182,7 +182,7 @@ func PostMessage(content string, opts CreatePostOptions) (string, error) {
 	if err := protocol.CheckText(content); err != nil {
 		return "", err
 	}
-	labels := joinSocialLabels(opts.Labels)
+	labels := JoinLabels(opts.Labels)
 	if opts.Origin == nil && labels == "" {
 		return content, nil
 	}

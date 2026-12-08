@@ -165,10 +165,12 @@ func TestLocalRepoURL_roundTrip(t *testing.T) {
 	}
 }
 
+// TestJoinLabels_dedupAndSort: the memo writer joins labels with social.JoinLabels, sorted, with no repeat and no empty entry.
 func TestJoinLabels_dedupAndSort(t *testing.T) {
-	got := joinLabels([]string{"b", "a", "a", "  c  ", ""})
-	if got != "a,b,c" {
-		t.Errorf("joinLabels = %q, want a,b,c", got)
+	for in, want := range map[string]string{"": "", " ": "", "b|a|a|  c  |": "a,b,c", "x,y| x,y": "x,y", "B|a": "B,a"} {
+		if got := social.JoinLabels(strings.Split(in, "|")); got != want {
+			t.Errorf("social.JoinLabels(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

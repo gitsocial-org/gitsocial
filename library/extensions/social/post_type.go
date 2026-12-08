@@ -11,8 +11,8 @@ import (
 // socialFieldOrder declares the spec-defined field ordering for social headers (GITSOCIAL.md 1.2).
 var socialFieldOrder = []string{"reply-to", "original", "labels"}
 
-// joinSocialLabels joins labels into a sorted, deduplicated, comma-separated string.
-func joinSocialLabels(labels []string) string {
+// JoinLabels joins labels into a sorted, deduplicated, comma-separated string.
+func JoinLabels(labels []string) string {
 	cleaned := make([]string, 0, len(labels))
 	seen := make(map[string]bool, len(labels))
 	for _, l := range labels {

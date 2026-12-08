@@ -3,7 +3,6 @@ package memo
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // memoFieldOrder declares the spec-defined header field order: labels.
@@ -219,7 +219,7 @@ func buildMemoContent(subject, body string, opts CreateMemoOptions, editsRef str
 	if editsRef != "" {
 		fields["edits"] = editsRef
 	}
-	if labelStr := joinLabels(opts.Labels); labelStr != "" {
+	if labelStr := social.JoinLabels(opts.Labels); labelStr != "" {
 		fields["labels"] = labelStr
 	}
 	protocol.ApplyOrigin(fields, opts.Origin)
@@ -256,26 +256,10 @@ func validateLabels(labels []string) error {
 
 // labelsEqual returns true when two label slices contain the same set of
 // labels after trimming and ignoring duplicates and order. Memo.Labels is
-// already normalized (sorted, deduped, trimmed via joinLabels); the user-
+// already normalized (sorted, deduped, trimmed via social.JoinLabels); the user-
 // supplied slice in opts.Labels might not be, so we normalize both sides.
 func labelsEqual(a, b []string) bool {
-	return joinLabels(a) == joinLabels(b)
-}
-
-// joinLabels produces a deterministic comma-separated label string.
-func joinLabels(labels []string) string {
-	cleaned := make([]string, 0, len(labels))
-	seen := make(map[string]bool, len(labels))
-	for _, l := range labels {
-		l = strings.TrimSpace(l)
-		if l == "" || seen[l] {
-			continue
-		}
-		seen[l] = true
-		cleaned = append(cleaned, l)
-	}
-	sort.Strings(cleaned)
-	return strings.Join(cleaned, ",")
+	return social.JoinLabels(a) == social.JoinLabels(b)
 }
 
 // cacheMemoFromCommit reads a freshly-written commit and inserts it into cache, with its mentions for the project tier.

@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 // DeriveHierarchy resolves the parent and root header refs for a child issue
@@ -23,7 +24,6 @@ import (
 // (clears hierarchy). selfRef, when non-empty, is the issue being edited; the
 // parent must not be it nor appear anywhere in its ancestry (cycle prevention).
 func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, root string, err error) {
-	defaultRepoURL := ws.RepoURL
 	if strings.TrimSpace(parentRef) == "" {
 		return "", "", nil
 	}
@@ -42,9 +42,9 @@ func DeriveHierarchy(ws gitmsg.Workspace, parentRef, selfRef string) (parent, ro
 			}
 		}
 	}
-	parentRefStr := localizedCommitRef(protocol.ResolvedRef{RepoURL: parentItem.RepoURL, Hash: parentItem.Hash, Branch: parentItem.Branch}, defaultRepoURL)
+	parentRefStr := social.LocalItemRef(ws, protocol.ResolvedRef{RepoURL: parentItem.RepoURL, Hash: parentItem.Hash, Branch: parentItem.Branch})
 	if parentItem.RootHash != "" {
-		rootRefStr := localizedCommitRef(protocol.ResolvedRef{RepoURL: parentItem.RootRepoURL, Hash: parentItem.RootHash, Branch: parentItem.RootBranch}, defaultRepoURL)
+		rootRefStr := social.LocalItemRef(ws, protocol.ResolvedRef{RepoURL: parentItem.RootRepoURL, Hash: parentItem.RootHash, Branch: parentItem.RootBranch})
 		return parentRefStr, rootRefStr, nil
 	}
 	// Parent is top-level: the child is a direct child carrying only root.
@@ -63,14 +63,6 @@ func resolveHierarchy(ws gitmsg.Workspace, opts *CreateIssueOptions, selfRef str
 	}
 	opts.Parent, opts.Root = parent, root
 	return nil
-}
-
-// localizedCommitRef builds the "#commit:" text of a stored reference, with no repository when it is the workspace, so a header stays workspace-relative.
-func localizedCommitRef(ref protocol.ResolvedRef, defaultRepoURL protocol.RepoID) string {
-	if ref.RepoURL == defaultRepoURL {
-		ref.RepoURL = ""
-	}
-	return protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 }
 
 // itemKey returns the commit key of a PM item row.

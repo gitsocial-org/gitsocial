@@ -273,7 +273,7 @@ func interactionMessage(interactionType PostType, content, original, replyTo str
 	if replyTo != "" {
 		fields["reply-to"] = replyTo
 	}
-	if labelStr := joinSocialLabels(labels); labelStr != "" {
+	if labelStr := JoinLabels(labels); labelStr != "" {
 		fields["labels"] = labelStr
 	}
 	protocol.ApplyOrigin(fields, origin)
@@ -340,16 +340,16 @@ func generateRepostContentFromItem(ws gitmsg.Workspace, item *SocialItem) string
 
 // addThreadFields carries an item's original and reply-to onto the edit or retraction that replaces it.
 func addThreadFields(ws gitmsg.Workspace, fields map[string]string, item *SocialItem) {
-	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
+	if ref := LocalItemRef(ws, protocol.ResolvedRef{RepoURL: item.OriginalRepoURL.V, Hash: item.OriginalHash, Branch: item.OriginalBranch}); ref != "" {
 		fields["original"] = ref
 	}
-	if ref := localItemRef(ws, protocol.ResolvedRef{RepoURL: item.ReplyToRepoURL, Hash: item.ReplyToHash, Branch: item.ReplyToBranch}); ref != "" {
+	if ref := LocalItemRef(ws, protocol.ResolvedRef{RepoURL: item.ReplyToRepoURL, Hash: item.ReplyToHash, Branch: item.ReplyToBranch}); ref != "" {
 		fields["reply-to"] = ref
 	}
 }
 
-// localItemRef builds the text of a stored reference of an item, with no repository when it is the workspace; a reference with no repository or no hash gives "".
-func localItemRef(ws gitmsg.Workspace, ref protocol.ResolvedRef) string {
+// LocalItemRef builds the text of a stored reference of an item, with no repository when it is the workspace; a reference with no repository or no hash gives "".
+func LocalItemRef(ws gitmsg.Workspace, ref protocol.ResolvedRef) string {
 	if ref.RepoURL == "" || ref.Hash == "" {
 		return ""
 	}
@@ -429,7 +429,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 	if opts != nil && opts.Labels != nil {
 		labels = *opts.Labels
 	}
-	if labelStr := joinSocialLabels(labels); labelStr != "" {
+	if labelStr := JoinLabels(labels); labelStr != "" {
 		fields["labels"] = labelStr
 	}
 	var editTime time.Time

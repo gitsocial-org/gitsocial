@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 type CreateIssueOptions struct {
@@ -189,7 +190,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		if ref == nil || !protocol.ValidateHash(ref.Hash) {
 			return ""
 		}
-		return localizedCommitRef(*ref, repoURL)
+		return social.LocalItemRef(ws, *ref)
 	}
 	createOpts.Milestone, createOpts.Sprint = carried(issue.Milestone), carried(issue.Sprint)
 	createOpts.Parent, createOpts.Root = carried(issue.Parent), carried(issue.Root)
