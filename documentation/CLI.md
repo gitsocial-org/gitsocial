@@ -83,7 +83,7 @@ gitsocial push --dry-run       # print the plan, send nothing
 gitsocial push --site-only     # rebuild the site from the refs in the bucket, send none
 ```
 
-With `--json`, a push to one remote prints its result as an object, and a push to more remotes prints an array. A remote that refuses the push has no result, so a failed push to one remote prints `[]`; its error is one `gitsocial: push failed for <remote>: <error>` line on stderr, with exit code 1.
+With `--json`, a push to one remote prints its result as an object, and a push to more remotes prints an array. A remote that refuses the push has no result, so a failed push to one remote prints `[]`; an s3 remote is the exception, because its site step runs after the failure, and its result has `push` null and the `site` of that step; its error is one `gitsocial: push failed for <remote>: <error>` line on stderr, with exit code 1.
 
 ### gitsocial serve
 

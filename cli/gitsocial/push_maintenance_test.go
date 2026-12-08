@@ -181,3 +181,67 @@ func TestPush_deletedDataBranchLosesItsItems(t *testing.T) {
 		t.Error("after the delete of gitmsg/pm the bucket still has its items manifest")
 	}
 }
+
+// TestPush_oneForkPassForOnePush: one gitsocial push lists the fork area one time, in its site step, so the helper runs no site pass and opens no cache, which it opens only for the fork area; a plain git push still runs the pass in the helper.
+func TestPush_oneForkPassForOnePush(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	fixture := &s3Fixture{bucket: "fork-bucket", objects: map[string][]byte{}}
+	var listings atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("list-type") == "2" && r.URL.Query().Get("prefix") == "repo/.gitsocial/forks/" {
+			listings.Add(1)
+		}
+		fixture.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	env := s3HelperEnv(t, server.URL, os.Environ())
+	gitIn(t, dir, env, "remote", "add", "bucket", s3FixtureRemote(server.URL, "fork-bucket/repo"))
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "forkPullRequests", "true")
+	mustRunCLI(t, dir, cacheDir, "social", "post", "a post")
+	out := pushToBucket(t, dir, env, "bucket")
+	if got := listings.Load(); got != 1 {
+		t.Errorf("one gitsocial push listed the fork area %d times, want 1\n%s", got, out)
+	}
+	mustRunCLI(t, dir, cacheDir, "social", "post", "another post")
+	listings.Store(0)
+	gitIn(t, dir, env, "push", "-q", "bucket", "gitmsg/social")
+	if got := listings.Load(); got != 1 {
+		t.Errorf("a plain git push listed the fork area %d times, want 1", got)
+	}
+}
+
+// TestPush_failedLaterTransferRunsTheSiteStep: a push whose code transfer lands and whose tag transfer is refused runs the site step over the new code, prints its site line before the error and exits with the error.
+func TestPush_failedLaterTransferRunsTheSiteStep(t *testing.T) {
+	dir, cacheDir, fixture, env := newPushBucket(t)
+	mustRunCLI(t, dir, cacheDir, "config", "site", "set", "publish", "true")
+	gitIn(t, dir, env, "tag", "v1")
+	pushToBucket(t, dir, env, "bucket")
+	if err := os.WriteFile(dir+"/a.txt", []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, env, "add", "a.txt")
+	gitIn(t, dir, env, "commit", "-q", "-m", "second")
+	gitIn(t, dir, env, "tag", "-f", "v1")
+	marker, _ := fixture.object("repo/.gitsocial/site/push-state")
+	code, _ := fixture.object("repo/.gitsocial/site/items/code/manifest.json")
+	push := exec.Command(cliBinary(t), "-C", dir, "--cache-dir", cacheDir, "push", "bucket")
+	push.Env = env
+	out, err := push.CombinedOutput()
+	if err == nil {
+		t.Fatalf("precondition: the push of a changed tag succeeded:\n%s", out)
+	}
+	if strings.TrimSpace(gitIn(t, dir, env, "rev-parse", "main")) != bucketRef(t, dir, env, "refs/heads/main") {
+		t.Fatalf("precondition: the code transfer did not land:\n%s", out)
+	}
+	if now, _ := fixture.object("repo/.gitsocial/site/items/code/manifest.json"); string(now) == string(code) {
+		t.Errorf("the failed push left the code index of the old main:\n%s", out)
+	}
+	if now, _ := fixture.object("repo/.gitsocial/site/push-state"); string(now) == string(marker) {
+		t.Errorf("the failed push left the skip marker of the old refs:\n%s", out)
+	}
+	site, failed := strings.Index(string(out), "Site: published"), strings.Index(string(out), "error: push failed for bucket")
+	if site < 0 || failed < site {
+		t.Errorf("the output has no site line before the error:\n%s", out)
+	}
+}

@@ -189,6 +189,10 @@ func siteLine(s client.SiteOutcome) string {
 // printPushResult renders the push, LFS and site result for humans, with the LFS objects not sent on errOut.
 func printPushResult(out, errOut io.Writer, result *client.Result, dryRun bool) {
 	p := result.Push
+	if p == nil {
+		printSiteLine(out, result.Site)
+		return
+	}
 	if result.LFSUnsent > 0 {
 		fmt.Fprintf(errOut, "gitsocial: %d LFS objects not sent to %s: %s\n", result.LFSUnsent, p.Remote, result.LFSError)
 	}
@@ -225,18 +229,21 @@ func printPushResult(out, errOut io.Writer, result *client.Result, dryRun bool) 
 		fmt.Fprintf(out, "  Tags: %d\n", p.Tags)
 	}
 	printLFSLine(out, result.LFSOutcome)
-
-	switch {
-	case result.Site.Published:
-		fmt.Fprintln(out, siteLine(result.Site))
-	case result.Site.Err != nil:
-		fmt.Fprintf(out, "Site: failed: %v\n", result.Site.Err)
-	case result.Site.Skipped != "":
-		fmt.Fprintf(out, "Site: skipped (%s)\n", result.Site.Skipped)
-	}
-
+	printSiteLine(out, result.Site)
 	if !dryRun {
 		fmt.Fprintln(out, "Done.")
+	}
+}
+
+// printSiteLine writes the site line of a push, nothing for a step that did not run.
+func printSiteLine(out io.Writer, s client.SiteOutcome) {
+	switch {
+	case s.Published:
+		fmt.Fprintln(out, siteLine(s))
+	case s.Err != nil:
+		fmt.Fprintf(out, "Site: failed: %v\n", s.Err)
+	case s.Skipped != "":
+		fmt.Fprintf(out, "Site: skipped (%s)\n", s.Skipped)
 	}
 }
 

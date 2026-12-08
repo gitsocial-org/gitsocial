@@ -1229,7 +1229,7 @@ func TestS3Helper_realBucket(t *testing.T) {
 	t.Logf("provider round trip OK: remote=%s region=%s", remote, region)
 }
 
-// TestS3Helper_childUsesTheCacheOfItsParent: the remote helper of a push with no site step opens no cache, a plain git push with GITSOCIAL_CACHE_DIR opens that cache for the fork pull request area, and a gitsocial push with --cache-dir gives its cache to the helper; none of them makes the default cache directory.
+// TestS3Helper_childUsesTheCacheOfItsParent: the remote helper of a push with no site step opens no cache, a plain git push with GITSOCIAL_CACHE_DIR opens that cache for the fork pull request area, and a gitsocial push with --cache-dir runs its site pass in the parent; none of them makes the default cache directory.
 func TestS3Helper_childUsesTheCacheOfItsParent(t *testing.T) {
 	fullTierOnly(t)
 	home := t.TempDir()
@@ -1268,7 +1268,7 @@ func TestS3Helper_childUsesTheCacheOfItsParent(t *testing.T) {
 	noDefault("a plain push with GITSOCIAL_CACHE_DIR")
 	gitIn(t, src, env, "remote", "set-url", "origin", remote)
 	commitIn(t, src, env, "a.txt", "third")
-	// A changed state ref makes the last transfer of the push run the site step in the helper.
+	// A changed state ref makes the push run a site pass with the fork area.
 	if _, stderr, code := runCLI(t, src, t.TempDir(), "config", "site", "set", "title", "Cache"); code != 0 {
 		t.Fatalf("gitsocial config site set title: exit %d: %s", code, stderr)
 	}

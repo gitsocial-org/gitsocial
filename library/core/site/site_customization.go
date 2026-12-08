@@ -17,8 +17,8 @@ import (
 // siteCustomizationKey is the site customization the static site reads.
 const siteCustomizationKey = ".gitsocial/site/site-config.json"
 
-// errSiteConfigNotJSON marks a config commit of the bucket that is no JSON object.
-var errSiteConfigNotJSON = errors.New("holds no JSON object")
+// ErrSiteConfigNotJSON marks a config commit of the bucket that is no JSON object.
+var ErrSiteConfigNotJSON = errors.New("holds no JSON object")
 
 // siteConfigMaxTitle bounds a customization title.
 const siteConfigMaxTitle = 200
@@ -257,7 +257,7 @@ func readSiteBaseCustomization(client *objstore.Client, prefix string, refs map[
 	}
 	var cfg map[string]interface{}
 	if json.Unmarshal([]byte(strings.TrimSpace(c.item.Message)), &cfg) != nil || cfg == nil {
-		return SiteCustomization{}, false, fmt.Errorf("refs/gitmsg/core/config of the bucket %w at %s: repair the config, then push it", errSiteConfigNotJSON, sha[:12])
+		return SiteCustomization{}, false, fmt.Errorf("refs/gitmsg/core/config of the bucket %w at %s: repair the config, then push it", ErrSiteConfigNotJSON, sha[:12])
 	}
 	site, ok := cfg["site"].(map[string]interface{})
 	if !ok {
@@ -270,7 +270,7 @@ func readSiteBaseCustomization(client *objstore.Client, prefix string, refs map[
 // writeSiteCustomization publishes the validated site customization and the avatar manifest digest after every push; an absent or malformed config deletes the artifact instead.
 func writeSiteCustomization(client *objstore.Client, prefix string, refs map[string]string, ov objstore.SiteOverride, src *objstore.LocalCommitSource) error {
 	cfg, ok, err := readSiteCustomization(client, prefix, refs, ov, src)
-	if err != nil && !errors.Is(err, errSiteConfigNotJSON) {
+	if err != nil && !errors.Is(err, ErrSiteConfigNotJSON) {
 		return err
 	}
 	if !ok {

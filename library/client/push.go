@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -108,8 +109,8 @@ func resolveCodeBranches(ws gitmsg.Workspace, noCode bool, remote string) map[st
 // browser site. onBranch reports coarse per-branch push progress (nil = none);
 // siteProgress reports site-upload progress (nil = none). The data push and the
 // site step share one operation from the caller's view, but their failure modes
-// differ: a data-push error is returned as err (nothing published); a site error
-// after a good data push lands in Result.Site.Err (the push still succeeded).
+// differ: a data-push error is returned as err, with the Result of the site step
+// for an s3 remote; a site error lands in Result.Site.Err.
 func Push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.PushBranchProgress, siteProgress objstore.Progress) (*Result, error) {
 	return push(ws, remote, opts, onBranch, siteProgress, artifactLFSScan(ws))
 }
@@ -143,8 +144,14 @@ func push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.Push
 	// against the tracking refs the last push wrote.
 	codeBranches := resolveCodeBranches(ws, opts.NoCode, remote)
 
-	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, opts.NoSite, onBranch)
+	// The site step below is the one site pass of the push, so no git push of it runs the site hook of the helper.
+	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, true, onBranch)
 	if err != nil {
+		// An earlier transfer can have sent refs and no transfer runs the site hook, so a failed push to s3 runs the site step; the marker skips it when no ref moved.
+		if remoteURL := git.RemoteURL(ws.Dir, remote); strings.HasPrefix(remoteURL, "s3://") {
+			res.Site = rebuildSite(ws, remote, remoteURL, opts, siteProgress)
+			return res, err
+		}
 		return nil, err
 	}
 	res.Push = pushResult
@@ -246,11 +253,12 @@ func PushAll(ws gitmsg.Workspace, remotes []string, opts Options, onRemote func(
 			branchProgress = func(branch string, done, total int) { onBranch(remote, branch, done, total) }
 		}
 		result, err := push(ws, remote, opts, branchProgress, siteProgress, scan)
+		if result != nil {
+			results = append(results, *result)
+		}
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s: %v", remote, err))
-			continue
 		}
-		results = append(results, *result)
 	}
 	if len(failures) > 0 {
 		return results, fmt.Errorf("push failed for %s", strings.Join(failures, "; "))
@@ -316,6 +324,9 @@ func rebuildSite(ws gitmsg.Workspace, remote, remoteURL string, opts Options, pr
 		// A thin fork bucket has no site by design; that is a skip, not a failure
 		// (an explicit `--site-only` still errors, see rebuildSiteOnly).
 		return SiteOutcome{Skipped: "thin fork bucket"}
+	}
+	if errors.Is(err, site.ErrSiteConfigNotJSON) {
+		log.Warn("read site config", "error", err)
 	}
 	if err != nil {
 		return SiteOutcome{Err: err, Error: err.Error()}
