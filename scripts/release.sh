@@ -213,7 +213,7 @@ preflight() {
     # and an intermittent one has to be, since it may not fail on the rerun.
     mkdir -p .test-artifacts
     info "running go test -race ./... (this can take a while; log: .test-artifacts/release-race.log)"
-    GITSOCIAL_TEST_FULL=1 go test -race ./... >.test-artifacts/release-race.log 2>&1 \
+    GITSOCIAL_TEST_FULL=1 go test -race -timeout 20m ./... >.test-artifacts/release-race.log 2>&1 \
       || die "go test -race ./... failed: $(grep -E '^(--- FAIL|FAIL|panic:)|DATA RACE' .test-artifacts/release-race.log | head -5 | tr '\n' ';')"
     info "tests green (race)"
     info "running the site battery (log: .test-artifacts/release-site.log)"

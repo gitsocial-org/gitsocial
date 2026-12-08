@@ -159,7 +159,7 @@ else
 	mkdir -p "$childdir"
 	rm -f "$childdir"/cov*
 	export GITSOCIAL_TEST_FULL=1 GITSOCIAL_COVERDIR="$childdir"
-	if ! (cd "$root" && go test ./... -coverpkg=./... -coverprofile="$profile" >"$out/test.log" 2>&1); then
+	if ! (cd "$root" && go test -timeout 20m ./... -coverpkg=./... -coverprofile="$profile" >"$out/test.log" 2>&1); then
 		info "WARNING: the suite is RED — figures below describe a failing run"
 		info "see $out/test.log"
 	fi

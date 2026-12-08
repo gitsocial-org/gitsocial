@@ -183,7 +183,7 @@ scripts/site-coverage.sh --list gs-render.js               # the uncovered funct
 GS_JSCOV=.test-artifacts/jscov scripts/site-coverage.sh    # re-report the last run
 ```
 
-Before a release, `scripts/release.sh` runs `GITSOCIAL_TEST_FULL=1 go test -race ./...`, the browser suite and `govulncheck ./...`, each into its own log. The scan is the only release check that needs the network, and both tiers run offline. The browser suite needs node and its style suite needs Chrome; the harness and the fixtures are in [STATIC-SITE.md](STATIC-SITE.md#testing). `scripts/test.sh` pipes `go test -json` through `scripts/testfmt` and defaults to `./...`.
+Before a release, `scripts/release.sh` runs `GITSOCIAL_TEST_FULL=1 go test -race ./...`, the browser suite and `govulncheck ./...`, each into its own log. The scan is the only release check that needs the network, and both tiers run offline. The browser suite needs node and its style suite needs Chrome; the harness and the fixtures are in [STATIC-SITE.md](STATIC-SITE.md#testing). `scripts/test.sh` pipes `go test -json` through `scripts/testfmt` and defaults to `./...`. `scripts/test.sh` and a bare `scripts/coverage.sh` give `go test` a limit of 20 minutes for each package, and a `-timeout` that the caller gives to `scripts/test.sh` wins.
 
 ## Platforms
 

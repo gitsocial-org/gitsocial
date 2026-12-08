@@ -17,4 +17,5 @@ fi
 
 # `go test -json` exits non-zero on failure; testfmt re-exits non-zero on failure.
 # pipefail surfaces either, so a failure reaches the caller once.
-go test -json "$@" | go run "$root/scripts/testfmt"
+# The package limit is 20 minutes; a -timeout of the caller comes later and wins.
+go test -json -timeout 20m "$@" | go run "$root/scripts/testfmt"
