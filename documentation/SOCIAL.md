@@ -2,7 +2,7 @@
 
 Posts, comments, reposts and quotes are commits ([GITSOCIAL.md](../specs/GITSOCIAL.md)), written to the `gitmsg/social` branch unless `init` names another. The timeline is the union of the lists a workspace follows.
 
-[Initialize](#initialize) · [Post](#post) · [Blog](#blog) · [Lists and timeline](#lists-and-timeline) · [Followers](#followers) · [Reference](#reference)
+[Initialize](#initialize) · [Post](#post) · [Blog](#blog) · [Lists and timeline](#lists-and-timeline) · [Followers](#followers) · [Reference](#reference) · [Rules](#rules)
 
 ## Initialize
 
@@ -104,3 +104,25 @@ An action is derived from commits that exist already: an edit that changes a sta
 - A merge that closes issues shows one entry that names them. The `closed` entry of an item is hidden when a merge with the same display email, compared by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), names the item in `closes`, and the close is 0 to 60 seconds after the merge.
 - Only the timeline shows an action entry, for all lists or for one list (`-l`). Issue, pull request and repository lists show items only, and a review shows there with its full text.
 - The site derives an action only when the first version of the item is in the part of the history that the browser has loaded. Before that, it shows no entry for the edit.
+
+## Rules
+
+These are the rules of the code of this area; each row names its test. [ARCHITECTURE.md](ARCHITECTURE.md) has the rules that all areas share.
+
+The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL. Two SQL statements count: one for the targets of a write, one for all targets after a fetch and a removal (`RecountAllInteractions`); `TestCacheEqualsResolve_social` holds the result of each to `resolve.InteractionCounts`, the count of a write with a list of the cases that it gives wrong until the next full count.
+
+| Rule | Test |
+|---|---|
+| The members of a thread are the social items of type `comment` whose `original` names its root; a repost and a quote are root items that are counted, and a message of another extension is neither | `TestCorpus/threads.json`, `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
+| A reference names its target by a hash of 12 or more lowercase hex characters, cut to 12; the text after `@` is not read, also in the `reply-to` chain of the counts and of the thread reader | `TestCorpus/ref_target.json`, `TestCorpus/threads.json`, `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social` |
+| A reply whose parent is absent, a member of another thread or in a `reply-to` cycle with it, has the root as its parent; a retracted parent stays its parent, and the readers of the cache, which leave a retracted row out, show the reply under the root | `TestCorpus/threads.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestSortThreadTree_absentParent`, `TestSortThreadTree_cycle`, `TestGetComments_retractedParentKeepsReply`, `TestBuildSitePageThreads_threadsAndCounts` |
+| The reply chain of the thread view of a comment is the root, then each parent of `resolve.Threads`, a retracted one included, and above the root the chain of the root; an absent parent, a member of another thread and a `reply-to` cycle give the root | `TestCacheEqualsResolve_social`, `TestGetParentChain_absentParent`, `TestGetParentChain_cycle`, `TestGetParentChain_memberOfAnotherThread`, `TestGetParentChain_anotherBranchText` |
+| The thread reader of the TUI post view lists the root and its comments, and no repost, quote or other item with `original` | `TestCacheEqualsResolve_social`, `TestFlows/PostThreadKeys` |
+| After the retraction of a comment of its thread, the TUI post view loads the thread again, so the comment is not shown and the next `X` acts on the row that is then selected | `TestFlows/PostKeysActOnTheSelectedRow` |
+| A page shows the thread of a feedback on the page of its pull request, one level under the feedback, and the reply chip of the pull request counts each live feedback and the comments of its thread | `TestBuildSitePageThreads_feedbackThread` |
+| A new comment writes the page of its root again, a new repost or quote also the page of the item it names, and a new edit the page of its item | `TestAffectedSitePageRoots_commentRepostEdit` |
+| A retracted item counts for nothing; a live comment counts for its original and for each item up its `reply-to` chain, a retracted one included | `TestCorpus/interaction_counts.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
+| The thread reader takes the commit key of its reference from `resolve.RefKey`: the thread and the post of one reference name one item, also with a hint that `protocol.ParseRef` refuses, such as `@feature+x`, the thread of the hash of an edit is that of its item, the thread of a retracted root lists its comments, and a bare hash is `INVALID_REF` | `TestGetThread_hintThatParseRefRefuses`, `TestGetThread_hashOfAnEditGivesItsItem`, `TestGetThread_retractedRootKeepsItsComments` |
+| `GetPost` of a reference that names no post gives `NOT_FOUND` with `post not found: <ref>`; a failed read of the cache gives `CACHE_ERROR` | `TestGetPost_referenceOfNoItem` |
+| Each reader of the posts, `GetTimelinePosts`, `GetRepositoryPosts`, `GetListPosts`, `GetPost` and `GetThread`, marks a post whose signer key has a verified binding of its author | `TestPostReaders_markTheVerifiedAuthor` |
+| On the site, a reply follows the reply it answers, and siblings are oldest first, then by hash, at a depth of at most `resolve.ThreadMaxDepth` | `TestCorpus/order_thread.json`, `TestCorpus/thread_max_depth.json`, `unit_resolve.js`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |

@@ -1,6 +1,6 @@
 # GitSocial Development
 
-This file holds the rules of the work on GitSocial: the branch flow, the gates, the code rules and the directory structure; [ARCHITECTURE.md](ARCHITECTURE.md) holds the packages, the cache, the TUI and the rule tables of each area.
+This file holds the rules of the work on GitSocial: the branch flow, the gates, the code rules and the directory structure; [ARCHITECTURE.md](ARCHITECTURE.md) holds the packages, the cache, the TUI and the rule tables of each area with no document of its own.
 
 [Development](#development) · [Code Rules](#code-rules) · [Directory Structure](#directory-structure) · [Rules by area](#rules-by-area)
 
@@ -89,7 +89,7 @@ A change is done when each of these lines is true; a review checks them in order
 One set of rules for every session.
 
 - Read the files a change touches in full before a note, a review or a fix. Do not work from search hits.
-- Before a change, read the part of [ARCHITECTURE.md](ARCHITECTURE.md) that [Rules by area](#rules-by-area) names for its area, in full.
+- Before a change, read the part that [Rules by area](#rules-by-area) names for its area, in full.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
 - A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
@@ -263,10 +263,10 @@ The rules of each area are in one part of ARCHITECTURE.md or in the document of 
 | The fetch of a followed repository or a fork | [Fetch rules](ARCHITECTURE.md#fetch-rules), with its known limits |
 | The workspace sync, the home branch, the author time of an edit, the order and the pages of a list, the source of a search | [Workspace home branch](ARCHITECTURE.md#workspace-home-branch), with its known limits |
 | The tables and the imports of an extension, an extension config, a site key, the field values of a writer | [Extension rules](ARCHITECTURE.md#extension-rules) to the end of [Config and field values](ARCHITECTURE.md#config-and-field-values), with their known limits |
-| A thread, a comment, the counts of an item | [Threads and counts](ARCHITECTURE.md#threads-and-counts) |
-| An issue, a milestone, a sprint, a board, a pm link | [PM items](ARCHITECTURE.md#pm-items), with its known limits, and [PM.md](PM.md) |
-| A pull request, a feedback, the review summary, a merge | [Pull requests and feedback](ARCHITECTURE.md#pull-requests-and-feedback), with its known limits, and [REVIEW.md](REVIEW.md) |
-| A release, an artifact, an LFS object, a memo, a tag, the search grammar | [Releases, memos, tags and search](ARCHITECTURE.md#releases-memos-tags-and-search), with its known limits, [RELEASE.md](RELEASE.md) and [MEMO.md](MEMO.md), each with its known limits |
+| A thread, a comment, the counts of an item | [Rules of SOCIAL.md](SOCIAL.md#rules) |
+| An issue, a milestone, a sprint, a board, a pm link | [PM.md](PM.md), with its Rules and their known limits |
+| A pull request, a feedback, the review summary, a merge | [REVIEW.md](REVIEW.md), with its Rules and their known limits |
+| A release, an artifact, an LFS object, a memo, a tag, the search grammar | [Tags and search](ARCHITECTURE.md#tags-and-search), with its known limits, [RELEASE.md](RELEASE.md) and [MEMO.md](MEMO.md), each with its Rules and its known limits |
 | The import from a forge | [Import](ARCHITECTURE.md#import), with its known limits |
 | A notification | [NOTIFICATIONS.md](NOTIFICATIONS.md), with its known limits |
 | A TUI view, a form, the refresh after a data change | [TUI](ARCHITECTURE.md#tui) with [Refresh](ARCHITECTURE.md#refresh) and its known limits, [TUI-KEYS.md](TUI-KEYS.md) and [TUI-TESTS.md](TUI-TESTS.md) |
