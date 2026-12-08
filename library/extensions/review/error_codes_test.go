@@ -562,6 +562,44 @@ func TestCreatePR_needsBaseAndHead(t *testing.T) {
 	}
 }
 
+// TestPRWriters_refuseALineBreakInABranch refuses a base or a head that names no branch after the writer makes it a reference (a line break, a tab, a space, a "#", an empty "#branch:") in a create and an edit with INVALID_ARGUMENT that names the field, base first when both are wrong, and writes nothing.
+func TestPRWriters_refuseALineBreakInABranch(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
+	if !pr.Success {
+		t.Fatalf("CreatePR() = %+v", pr.Error)
+	}
+	branch := ReviewBranch
+	tip, _ := git.ReadRef(dir, branch)
+	for _, bad := range []string{"main\nx", "ma\tin", "ma in", "https://example.com/o/r#branch:ma\nin", "issue#12", "#branch:", "https://example.com/o/r#branch:issue#12"} {
+		for _, field := range []string{"base", "head"} {
+			opts := CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true}
+			update := UpdatePROptions{}
+			if field == "base" {
+				opts.Base, update.Base = bad, &bad
+			} else {
+				opts.Head, update.Head = bad, &bad
+			}
+			if r := CreatePR(gitmsg.ReadWorkspace(dir), "Bad branch", "", opts); r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+field) {
+				t.Errorf("CreatePR with %s %q = %+v, want INVALID_ARGUMENT that names %s", field, bad, r, field)
+			}
+			if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, update); r.Success || r.Error.Code != "INVALID_ARGUMENT" || !strings.Contains(r.Error.Message, "field "+field) {
+				t.Errorf("UpdatePR with %s %q = %+v, want INVALID_ARGUMENT that names %s", field, bad, r, field)
+			}
+		}
+	}
+	badBase, badHead := "issue#12", "ma in"
+	for range 5 {
+		if r := UpdatePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, UpdatePROptions{Base: &badBase, Head: &badHead}); r.Success || !strings.Contains(r.Error.Message, "field base") {
+			t.Fatalf("UpdatePR with a wrong base and head = %+v, want the error of base", r)
+		}
+	}
+	if after, _ := git.ReadRef(dir, branch); after != tip {
+		t.Errorf("a refused writer moved %s from %s to %s", branch, tip, after)
+	}
+}
+
 // errCode returns the code of a result error, "" for none.
 func errCode(e *result.Error) string {
 	if e == nil {

@@ -212,6 +212,10 @@ type UpdatePROptions struct {
 // UpdatePR edits an existing pull request using core versioning.
 func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
 	repoURL := ws.RepoURL
+	// A given base or head is checked before the adoption of a fork pull request, which writes a copy.
+	if err := givenBranchError(opts); err != nil {
+		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+	}
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
@@ -986,13 +990,37 @@ func retargetDependents(ws gitmsg.Workspace, merged PullRequest) []*result.Error
 	return failures
 }
 
-// endsError returns the error of a new pull request with no base or no head (GITREVIEW.md 1.2).
+// endsError returns the error of a new pull request with no base or no head (GITREVIEW.md 1.2), or with a branch that no reference holds.
 func endsError(opts CreatePROptions) error {
 	if opts.Base == "" {
 		return errors.New("field base is empty: give the target branch")
 	}
 	if opts.Head == "" {
 		return errors.New("field head is empty: give the source branch")
+	}
+	if err := branchFieldError("base", opts.Base); err != nil {
+		return err
+	}
+	return branchFieldError("head", opts.Head)
+}
+
+// givenBranchError returns the error of the base, then of the head, that an edit gives.
+func givenBranchError(opts UpdatePROptions) error {
+	if opts.Base != nil {
+		if err := branchFieldError("base", *opts.Base); err != nil {
+			return err
+		}
+	}
+	if opts.Head != nil {
+		return branchFieldError("head", *opts.Head)
+	}
+	return nil
+}
+
+// branchFieldError returns an error that names the field when a base or head value, as the branch reference that the writer stores, names no branch.
+func branchFieldError(name, value string) error {
+	if protocol.ParseRef(protocol.EnsureBranchRef(value)).Value == "" {
+		return fmt.Errorf("field %s names no branch: remove each space, tab, line break or #", name)
 	}
 	return nil
 }
