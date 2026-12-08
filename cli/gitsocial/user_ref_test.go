@@ -377,7 +377,7 @@ func TestUserRef_noUserInformationInTheMessage(t *testing.T) {
 	}
 }
 
-// TestFeedbackRetract_feedbackOfAFork checks that feedback retract of a feedback of a registered fork fails with the author error and writes no commit.
+// TestFeedbackRetract_feedbackOfAFork checks that feedback retract of a feedback of a registered fork fails with the error of another repository and writes no commit.
 func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
 	dir, cacheDir, hashes := userRefWorkspace(t)
 	if err := cache.Open(cacheDir); err != nil {
@@ -394,15 +394,15 @@ func TestFeedbackRetract_feedbackOfAFork(t *testing.T) {
 	cache.Reset()
 	tip := gitOutput(t, dir, "rev-parse", "gitmsg/review")
 	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "feedback", "retract", feedback)
-	if code != ExitError || !strings.Contains(stderr, "only the author can retract their feedback") {
-		t.Errorf("feedback retract of a fork feedback: exit %d, want %d and the author error\n%s%s", code, ExitError, stdout, stderr)
+	if code != ExitError || !strings.Contains(stderr, "cannot retract a feedback owned by another repository") {
+		t.Errorf("feedback retract of a fork feedback: exit %d, want %d and the error of another repository\n%s%s", code, ExitError, stdout, stderr)
 	}
 	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
 		t.Errorf("a refused feedback retract wrote a commit on gitmsg/review")
 	}
 }
 
-// TestFeedbackEdit_feedbackOfAFork checks that feedback edit of a feedback of a registered fork fails with the author error, writes no commit and keeps the text, and that a feedback of the workspace is edited.
+// TestFeedbackEdit_feedbackOfAFork checks that feedback edit of a feedback of a registered fork fails with the error of another repository, writes no commit and keeps the text, and that a feedback of the workspace is edited.
 func TestFeedbackEdit_feedbackOfAFork(t *testing.T) {
 	dir, cacheDir, hashes := userRefWorkspace(t)
 	if err := cache.Open(cacheDir); err != nil {
@@ -420,8 +420,8 @@ func TestFeedbackEdit_feedbackOfAFork(t *testing.T) {
 	ref := userRefFork + "#commit:" + feedback + "@gitmsg/review"
 	tip := gitOutput(t, dir, "rev-parse", "gitmsg/review")
 	stdout, stderr, code := runInProcess(t, dir, cacheDir, "review", "feedback", "edit", ref, "-m", "New text")
-	if code != ExitError || !strings.Contains(stderr, "cannot edit: only the author can edit their feedback") {
-		t.Errorf("feedback edit of a fork feedback: exit %d, want %d and the author error\n%s%s", code, ExitError, stdout, stderr)
+	if code != ExitError || !strings.Contains(stderr, "cannot edit a feedback owned by another repository") {
+		t.Errorf("feedback edit of a fork feedback: exit %d, want %d and the error of another repository\n%s%s", code, ExitError, stdout, stderr)
 	}
 	if now := gitOutput(t, dir, "rev-parse", "gitmsg/review"); now != tip {
 		t.Errorf("a refused feedback edit wrote a commit on gitmsg/review")
@@ -440,7 +440,7 @@ func TestFeedbackEdit_feedbackOfAFork(t *testing.T) {
 	}
 }
 
-// TestRetract_itemOfAnotherRepositoryOrAuthor checks the exit code and the text of each retract command: an item of a registered fork fails with the author error and writes no commit, and an item of the workspace by another author is retracted.
+// TestRetract_itemOfAnotherRepositoryOrAuthor checks the exit code and the text of each retract command: an item of a registered fork fails with the error of another repository and writes no commit, and an item of the workspace by another author is retracted.
 func TestRetract_itemOfAnotherRepositoryOrAuthor(t *testing.T) {
 	dir, cacheDir, hashes := userRefWorkspace(t)
 	cases := []struct {
@@ -451,12 +451,15 @@ func TestRetract_itemOfAnotherRepositoryOrAuthor(t *testing.T) {
 		{"sprint", "gitmsg/pm", []string{"pm", "sprint", "delete"}},
 		{"release", "gitmsg/release", []string{"release", "retract"}},
 	}
-	for _, tc := range cases {
+	for _, tc := range append(cases, struct {
+		kind, branch string
+		args         []string
+	}{"pr", "gitmsg/review", []string{"review", "pr", "retract"}}) {
 		ref := userRefFork + "#commit:" + hashes[tc.kind] + "@" + tc.branch
 		tip := gitOutput(t, dir, "rev-parse", tc.branch)
 		stdout, stderr, code := runInProcess(t, dir, cacheDir, append(tc.args, ref)...)
-		if code != ExitError || !strings.Contains(stderr, "cannot retract: only the author can retract their "+tc.kind) {
-			t.Errorf("%s of a fork %s: exit %d, want %d and the author error\n%s%s", strings.Join(tc.args, " "), tc.kind, code, ExitError, stdout, stderr)
+		if code != ExitError || !strings.Contains(stderr, "cannot retract a ") || !strings.Contains(stderr, " owned by another repository") || strings.Contains(stderr, "author") {
+			t.Errorf("%s of a fork %s: exit %d, want %d and the error of another repository\n%s%s", strings.Join(tc.args, " "), tc.kind, code, ExitError, stdout, stderr)
 		}
 		if now := gitOutput(t, dir, "rev-parse", tc.branch); now != tip {
 			t.Errorf("a refused retraction of a %s wrote a commit on %s", tc.kind, tc.branch)

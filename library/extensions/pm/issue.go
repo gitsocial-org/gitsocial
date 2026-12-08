@@ -363,7 +363,7 @@ func ReopenIssue(ws gitmsg.Workspace, issueRef string) Result[Issue] {
 	return UpdateIssue(ws, issueRef, UpdateIssueOptions{State: &open})
 }
 
-// RetractIssue marks an issue of the workspace repository as retracted, and refuses an issue of another repository with NOT_AUTHOR.
+// RetractIssue marks an issue of the workspace repository as retracted, and refuses an issue of another repository with INVALID_TARGET.
 func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
@@ -371,7 +371,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("issue", issueRef, err))
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their issue")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract an issue owned by another repository")
 	}
 
 	branch := PMBranch

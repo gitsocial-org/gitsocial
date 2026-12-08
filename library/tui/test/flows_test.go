@@ -647,7 +647,7 @@ func TestFlows(t *testing.T) {
 		assertContains(t, out, "closed")
 		assertRendersItem(t, ih, tuicore.LocPMIssueDetail(adopt.Data.ID), "Fork crash on start")
 		ih.SendKeys("X", "y")
-		if out := rendered(ih); strings.Contains(out, "only the author can retract their issue") || strings.Contains(out, "Retract this issue") {
+		if out := rendered(ih); strings.Contains(out, "cannot retract an issue owned by another repository") || strings.Contains(out, "Retract this issue") {
 			t.Error("X on an adopted fork original starts a retraction")
 		}
 		assertContains(t, rendered(ih), "Fork crash on start")

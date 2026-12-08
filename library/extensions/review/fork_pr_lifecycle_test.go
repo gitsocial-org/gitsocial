@@ -177,18 +177,18 @@ func TestForkPRReadiness_authorOnly(t *testing.T) {
 		t.Fatalf("CreatePR: %s", created.Error.Message)
 	}
 
-	if res := MarkReady(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("MarkReady on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
+	if res := MarkReady(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot mark a pull request owned by another repository as ready" {
+		t.Errorf("MarkReady on fork PR: want INVALID_TARGET, got success=%v error=%+v", res.Success, res.Error)
 	}
-	if res := ConvertToDraft(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("ConvertToDraft on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
+	if res := ConvertToDraft(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot convert a pull request owned by another repository to a draft" {
+		t.Errorf("ConvertToDraft on fork PR: want INVALID_TARGET, got success=%v error=%+v", res.Success, res.Error)
 	}
-	if res := RetractPR(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("RetractPR on fork PR: want NOT_AUTHOR, got success=%v code=%q", res.Success, res.Error.Code)
+	if res := RetractPR(gitmsg.ReadWorkspace(alice), created.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot retract a pull request owned by another repository" {
+		t.Errorf("RetractPR on fork PR: want INVALID_TARGET, got success=%v error=%+v", res.Success, res.Error)
 	}
 }
 
-// TestRetractFeedback_authorOnly refuses a retraction of a feedback of a registered fork with NOT_AUTHOR and no commit, and retracts the own feedback.
+// TestRetractFeedback_authorOnly refuses a retraction of a feedback of a registered fork with INVALID_TARGET and no commit, and retracts the own feedback.
 func TestRetractFeedback_authorOnly(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
@@ -205,8 +205,8 @@ func TestRetractFeedback_authorOnly(t *testing.T) {
 		t.Fatalf("CreateFeedback: %+v %+v", bobs.Error, own.Error)
 	}
 	tip, _ := git.ReadRef(alice, ReviewBranch)
-	if res := RetractFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("RetractFeedback of a fork feedback = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	if res := RetractFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID); res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot retract a feedback owned by another repository" {
+		t.Errorf("RetractFeedback of a fork feedback = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
 	}
 	if now, _ := git.ReadRef(alice, ReviewBranch); now != tip {
 		t.Errorf("a refused retraction wrote a commit on %s", ReviewBranch)
@@ -220,7 +220,7 @@ func TestRetractFeedback_authorOnly(t *testing.T) {
 	}
 }
 
-// TestUpdateFeedback_authorOnly checks that UpdateFeedback refuses a feedback of a registered fork with NOT_AUTHOR and writes no commit, and edits the own feedback.
+// TestUpdateFeedback_authorOnly checks that UpdateFeedback refuses a feedback of a registered fork with INVALID_TARGET and writes no commit, and edits the own feedback.
 func TestUpdateFeedback_authorOnly(t *testing.T) {
 	setupTestDB(t)
 	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
@@ -239,8 +239,8 @@ func TestUpdateFeedback_authorOnly(t *testing.T) {
 	text := "New text"
 	tip, _ := git.ReadRef(alice, ReviewBranch)
 	res := UpdateFeedback(gitmsg.ReadWorkspace(alice), bobs.Data.ID, UpdateFeedbackOptions{Content: &text})
-	if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot edit: only the author can edit their feedback" {
-		t.Errorf("UpdateFeedback of a fork feedback = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	if res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot edit a feedback owned by another repository" {
+		t.Errorf("UpdateFeedback of a fork feedback = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
 	}
 	if now, _ := git.ReadRef(alice, ReviewBranch); now != tip {
 		t.Errorf("a refused edit wrote a commit on %s", ReviewBranch)
@@ -385,7 +385,7 @@ func TestSyncPRBranch_forkHeadRefused(t *testing.T) {
 
 	res := SyncPRBranch(gitmsg.ReadWorkspace(alice), created.Data.ID, "rebase")
 	if res.Success || res.Error.Code != "INVALID_TARGET" {
-		t.Fatalf("SyncPRBranch on a fork head: want INVALID_TARGET, got success=%v code=%q", res.Success, res.Error.Code)
+		t.Fatalf("SyncPRBranch on a fork head: want INVALID_TARGET, got success=%v error=%+v", res.Success, res.Error)
 	}
 	after, err := git.ReadRef(alice, "feature")
 	if err != nil {
@@ -420,7 +420,7 @@ func TestRebaseStack_forkDependentRefused(t *testing.T) {
 
 	res := RebaseStack(gitmsg.ReadWorkspace(alice), root.Data.ID)
 	if res.Success || res.Error.Code != "REBASE_FAILED" {
-		t.Fatalf("RebaseStack over a fork dependent: want REBASE_FAILED, got success=%v code=%q", res.Success, res.Error.Code)
+		t.Fatalf("RebaseStack over a fork dependent: want REBASE_FAILED, got success=%v error=%+v", res.Success, res.Error)
 	}
 	if !strings.Contains(res.Error.Message, "Add routes") {
 		t.Errorf("the error should name the dependent, got %q", res.Error.Message)

@@ -102,7 +102,7 @@ type UpdateFeedbackOptions struct {
 	ReviewState *ReviewState
 }
 
-// UpdateFeedback edits a feedback of the workspace repository using core versioning; a feedback of another repository is NOT_AUTHOR, because a copy would count its verdict under the email of the owner.
+// UpdateFeedback edits a feedback of the workspace repository using core versioning; a feedback of another repository is INVALID_TARGET, because a copy would count its verdict under the email of the owner.
 func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedbackOptions) Result[Feedback] {
 	repoURL := ws.RepoURL
 	existing, err := feedbackItem(ws, feedbackRef)
@@ -110,7 +110,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 		return result.Err[Feedback]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[Feedback]("NOT_AUTHOR", "cannot edit: only the author can edit their feedback")
+		return result.Err[Feedback]("INVALID_TARGET", "cannot edit a feedback owned by another repository")
 	}
 	if err := cache.CheckOnBranch(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash}); err != nil {
 		return result.Err[Feedback]("NOT_FOUND", err.Error())
@@ -177,7 +177,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their feedback")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract a feedback owned by another repository")
 	}
 
 	branch := ReviewBranch

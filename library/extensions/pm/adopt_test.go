@@ -129,7 +129,7 @@ func TestUpdateIssue_NonForkStaysProposal(t *testing.T) {
 	}
 }
 
-// TestRetractIssue_adoptedForkOriginalIsRefused asserts that a retraction of a fork original after its adoption is refused with NOT_AUTHOR, writes no commit and leaves the copy.
+// TestRetractIssue_adoptedForkOriginalIsRefused asserts that a retraction of a fork original after its adoption is refused with INVALID_TARGET, writes no commit and leaves the copy.
 func TestRetractIssue_adoptedForkOriginalIsRefused(t *testing.T) {
 	workdir := initWorkspace(t)
 	original := forkWithIssue(t, workdir)
@@ -139,8 +139,8 @@ func TestRetractIssue_adoptedForkOriginalIsRefused(t *testing.T) {
 		t.Fatalf("UpdateIssue: %s", copied.Error.Message)
 	}
 	tip, _ := git.ReadRef(workdir, PMBranch)
-	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("RetractIssue of the fork original = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	if res := RetractIssue(gitmsg.ReadWorkspace(workdir), original.ID); res.Success || res.Error.Code != "INVALID_TARGET" {
+		t.Errorf("RetractIssue of the fork original = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
 	}
 	if now, _ := git.ReadRef(workdir, PMBranch); now != tip {
 		t.Errorf("a refused retraction wrote a commit on %s", PMBranch)

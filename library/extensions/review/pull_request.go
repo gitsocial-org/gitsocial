@@ -712,7 +712,7 @@ func MarkReady(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[PullRequest]("NOT_AUTHOR", "cannot mark ready: a pull request's draft state is the author's to set")
+		return result.Err[PullRequest]("INVALID_TARGET", "cannot mark a pull request owned by another repository as ready")
 	}
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
@@ -733,7 +733,7 @@ func ConvertToDraft(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 		return result.Err[PullRequest]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[PullRequest]("NOT_AUTHOR", "cannot convert to draft: a pull request's draft state is the author's to set")
+		return result.Err[PullRequest]("INVALID_TARGET", "cannot convert a pull request owned by another repository to a draft")
 	}
 	pr := ReviewItemToPullRequest(*existing)
 	if pr.State != PRStateOpen {
@@ -868,7 +868,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", err.Error())
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their pull request")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract a pull request owned by another repository")
 	}
 
 	branch := ReviewBranch

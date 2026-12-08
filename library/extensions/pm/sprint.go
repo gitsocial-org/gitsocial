@@ -171,7 +171,7 @@ func CancelSprint(ws gitmsg.Workspace, sprintRef string) Result[Sprint] {
 	return UpdateSprint(ws, sprintRef, UpdateSprintOptions{State: &canceled})
 }
 
-// RetractSprint marks a sprint of the workspace repository as retracted, and refuses a sprint of another repository with NOT_AUTHOR.
+// RetractSprint marks a sprint of the workspace repository as retracted, and refuses a sprint of another repository with INVALID_TARGET.
 func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, sprintRef, string(ItemTypeSprint), true)
@@ -179,7 +179,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("sprint", sprintRef, err))
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their sprint")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract a sprint owned by another repository")
 	}
 
 	branch := PMBranch

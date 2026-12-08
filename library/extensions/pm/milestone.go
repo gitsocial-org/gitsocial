@@ -184,7 +184,7 @@ func CancelMilestone(ws gitmsg.Workspace, milestoneRef string) Result[Milestone]
 	return UpdateMilestone(ws, milestoneRef, UpdateMilestoneOptions{State: &canceled})
 }
 
-// RetractMilestone marks a milestone of the workspace repository as retracted, and refuses a milestone of another repository with NOT_AUTHOR.
+// RetractMilestone marks a milestone of the workspace repository as retracted, and refuses a milestone of another repository with INVALID_TARGET.
 func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, milestoneRef, string(ItemTypeMilestone), true)
@@ -192,7 +192,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 		return result.Err[bool]("NOT_FOUND", notFoundMessage("milestone", milestoneRef, err))
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their milestone")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract a milestone owned by another repository")
 	}
 
 	branch := PMBranch

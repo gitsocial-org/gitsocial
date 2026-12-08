@@ -1025,7 +1025,7 @@ func TestEditRelease_itemThatLeftItsBranch(t *testing.T) {
 	}
 }
 
-// TestRetract_refusesAnItemOfAnotherRepository checks that RetractRelease refuses a release of another repository with NOT_AUTHOR and writes no commit.
+// TestRetract_refusesAnItemOfAnotherRepository checks that RetractRelease refuses a release of another repository with INVALID_TARGET and writes no commit.
 func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
 	setupTestDB(t)
 	dir := initTestRepo(t)
@@ -1037,8 +1037,8 @@ func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
 	processReleaseCommit(gc, protocol.ParseMessage(gc.Message), followed, ReleaseBranch)
 	tip := releaseTip(t, dir)
 	res := RetractRelease(gitmsg.ReadWorkspace(dir), protocol.CreateRef(protocol.RefTypeCommit, gc.Hash, followed, ReleaseBranch))
-	if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot retract: only the author can retract their release" {
-		t.Errorf("RetractRelease of a release of another repository = success %v, error %+v, want NOT_AUTHOR", res.Success, res.Error)
+	if res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot retract a release owned by another repository" {
+		t.Errorf("RetractRelease of a release of another repository = success %v, error %+v, want INVALID_TARGET", res.Success, res.Error)
 	}
 	if now := releaseTip(t, dir); now != tip {
 		t.Errorf("a refused retraction wrote a commit on %s", ReleaseBranch)

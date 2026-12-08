@@ -151,8 +151,8 @@ func TestAdoptPR_Refusals(t *testing.T) {
 	if err := gitmsg.AddFork(alice, string(pr.Repository)); err != nil {
 		t.Fatalf("AddFork: %v", err)
 	}
-	if res := MarkReady(gitmsg.ReadWorkspace(alice), pr.ID); res.Success || res.Error.Code != "NOT_AUTHOR" {
-		t.Errorf("marking a fork's pull request ready = %+v, want NOT_AUTHOR", res.Error)
+	if res := MarkReady(gitmsg.ReadWorkspace(alice), pr.ID); res.Success || res.Error.Code != "INVALID_TARGET" {
+		t.Errorf("marking a fork's pull request ready = %+v, want INVALID_TARGET", res.Error)
 	}
 	own := CreatePR(gitmsg.ReadWorkspace(alice), "Own change", "", CreatePROptions{Base: "main", Head: "main"})
 	if !own.Success {

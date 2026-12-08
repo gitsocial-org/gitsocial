@@ -400,7 +400,7 @@ func TestWriters_refuseAnItemThatLeftItsBranch(t *testing.T) {
 	}
 }
 
-// TestRetract_refusesAnItemOfAnotherRepository checks that the issue, milestone and sprint retract writers refuse an item of another repository with NOT_AUTHOR and write no commit.
+// TestRetract_refusesAnItemOfAnotherRepository checks that the issue, milestone and sprint retract writers refuse an item of another repository with INVALID_TARGET and a text that names the repository, and write no commit.
 func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
 	workdir := initWorkspace(t)
 	other := gitmsg.ReadWorkspace(otherAuthorRepo(t, "Other", "other@test.com"))
@@ -415,14 +415,14 @@ func TestRetract_refusesAnItemOfAnotherRepository(t *testing.T) {
 		kind    string
 		retract func() Result[bool]
 	}{
-		{"issue", func() Result[bool] { return RetractIssue(ws, issue.Data.ID) }},
-		{"milestone", func() Result[bool] { return RetractMilestone(ws, milestone.Data.ID) }},
-		{"sprint", func() Result[bool] { return RetractSprint(ws, sprint.Data.ID) }},
+		{"an issue", func() Result[bool] { return RetractIssue(ws, issue.Data.ID) }},
+		{"a milestone", func() Result[bool] { return RetractMilestone(ws, milestone.Data.ID) }},
+		{"a sprint", func() Result[bool] { return RetractSprint(ws, sprint.Data.ID) }},
 	} {
 		tip, _ := git.ReadRef(workdir, PMBranch)
 		res := tc.retract()
-		if res.Success || res.Error.Code != "NOT_AUTHOR" || res.Error.Message != "cannot retract: only the author can retract their "+tc.kind {
-			t.Errorf("retract of the %s of another repository = success %v, error %+v, want NOT_AUTHOR", tc.kind, res.Success, res.Error)
+		if res.Success || res.Error.Code != "INVALID_TARGET" || res.Error.Message != "cannot retract "+tc.kind+" owned by another repository" {
+			t.Errorf("retract of the %s of another repository = success %v, error %+v, want INVALID_TARGET", tc.kind, res.Success, res.Error)
 		}
 		if now, _ := git.ReadRef(workdir, PMBranch); now != tip {
 			t.Errorf("a refused retraction of the %s wrote a commit on %s", tc.kind, PMBranch)

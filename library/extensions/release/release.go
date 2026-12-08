@@ -203,7 +203,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	return result.Ok(ReleaseItemToRelease(*item))
 }
 
-// RetractRelease marks the release that a text names (findRelease in the workspace repository) as retracted, and refuses a release of another repository with NOT_AUTHOR.
+// RetractRelease marks the release that a text names (findRelease in the workspace repository) as retracted, and refuses a release of another repository with INVALID_TARGET.
 func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 	repoURL := ws.RepoURL
 	existing, ferr := findRelease(ws, releaseRef, repoURL, true)
@@ -211,7 +211,7 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 		return result.ErrFrom[bool](ferr)
 	}
 	if existing.RepoURL != repoURL {
-		return result.Err[bool]("NOT_AUTHOR", "cannot retract: only the author can retract their release")
+		return result.Err[bool]("INVALID_TARGET", "cannot retract a release owned by another repository")
 	}
 
 	branch := ReleaseBranch

@@ -37,7 +37,7 @@ gitsocial release edit <ref> --body "Updated notes" [--artifacts ...] [--prerele
 gitsocial release retract <ref>
 ```
 
-An edit that changes the tag or the version refuses the tag or the version of another live release of the repository. `retract` and the `X` key of the TUI retract only a release of this repository, also one of another author: for a release of another repository, `retract` fails with `cannot retract: only the author can retract their release`, exit code 1, and writes nothing, and the detail view does not offer `X`.
+An edit that changes the tag or the version refuses the tag or the version of another live release of the repository. `retract` and the `X` key of the TUI retract only a release of this repository, also one of another author: for a release of another repository, `retract` fails with `cannot retract a release owned by another repository`, exit code 1, and writes nothing, and the detail view does not offer `X`.
 
 `<ref>` is a reference to a release, or the tag or the version of a release of this repository, with or without a leading `v`: `v1.0.0` and `1.0.0` name the same release. The command finds the release by its tag first, then by its version. When the text names two or more live releases, `edit`, `retract`, `artifacts record` and `artifacts push` write nothing and list the reference of each: run the command again with one of them. `release show` takes the same forms, takes the newest release of such a text, and also reads the releases of followed repositories.
 
