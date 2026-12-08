@@ -74,6 +74,27 @@ func TestSocialFetch_forkErrors(t *testing.T) {
 	checkForkErrorsJSON(t, dir, cacheDir, absentID, "social", "fetch")
 }
 
+// TestFetch_forkErrorIsOneLine: the git error of a fork, which has more than one line, is one stderr line and one line of the JSON.
+func TestFetch_forkErrorIsOneLine(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir, absentID := forkFetchWorkspace(t)
+	_, errOut, code := runInProcess(t, dir, cacheDir, "fetch")
+	_, line, _ := strings.Cut(errOut, "error: fork "+absentID+": ")
+	if code != 0 || strings.Count(line, "\n") != 1 || !strings.HasSuffix(line, "\n") || !strings.Contains(line, "Could not read from remote repository") {
+		t.Errorf("fetch exit = %d, stderr = %q, want 0 and one line with each line of the git error", code, errOut)
+	}
+	jsonOut, _, _ := runInProcess(t, dir, cacheDir, "--json", "fetch")
+	var got struct {
+		Forks struct{ Errors []struct{ Error string } }
+	}
+	decodeCLIJSON(t, jsonOut, &got)
+	if len(got.Forks.Errors) != 1 || strings.Contains(got.Forks.Errors[0].Error, "\n") || !strings.Contains(got.Forks.Errors[0].Error, "Could not read from remote repository") {
+		t.Errorf("--json Forks.Errors = %+v, want one error of one line", got.Forks.Errors)
+	}
+}
+
 // checkForkErrorsJSON runs a fetch command with --json and checks the key Forks with the one error of the fork absentID, and no stderr line.
 func checkForkErrorsJSON(t *testing.T, dir, cacheDir, absentID string, args ...string) {
 	t.Helper()

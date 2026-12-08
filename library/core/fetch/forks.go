@@ -34,7 +34,7 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string, processors []CommitProcess
 	wsURL := ws.RepoURL
 	forkDir, err := storage.EnsureForkRepository(cacheDir, wsURL)
 	if err != nil {
-		return Stats{Repositories: len(forks), Errors: []Error{{Repository: wsURL, Error: err.Error()}}}
+		return Stats{Repositories: len(forks), Errors: []Error{repositoryError(wsURL, err)}}
 	}
 	stats, missingObject := fetchForksInto(ws, forkDir, forks, addresses, processors, heads)
 	if !missingObject {
@@ -68,7 +68,7 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 	for _, forkURL := range forks {
 		if err := git.EnsureRemote(forkDir, "remote-"+URLHash(forkURL), addresses[forkURL]); err != nil {
 			log.Debug("fork remote failed", "fork", forkURL, "error", err)
-			stats.Errors = append(stats.Errors, Error{Repository: forkURL, Error: fmt.Errorf("fork remote: %w", err).Error()})
+			stats.Errors = append(stats.Errors, repositoryError(forkURL, fmt.Errorf("fork remote: %w", err)))
 			continue
 		}
 		ready = append(ready, forkURL)
@@ -87,7 +87,7 @@ func fetchForksInto(ws gitmsg.Workspace, forkDir string, forks []protocol.RepoID
 			switch {
 			case fetchErr != nil:
 				log.Debug("fork fetch failed", "fork", url, "error", fetchErr)
-				stats.Errors = append(stats.Errors, Error{Repository: url, Error: fetchErr.Error()})
+				stats.Errors = append(stats.Errors, repositoryError(url, fetchErr))
 				missingObject = missingObject || storage.IsMissingObjectError(fetchErr)
 			case cloneDir != "":
 				stats.Clones = addClone(stats.Clones, url, cloneDir)
