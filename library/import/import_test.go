@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 )
 
 func TestBuildOrigin(t *testing.T) {
@@ -302,7 +303,7 @@ func TestExecuteItemComments_DryRun(t *testing.T) {
 		{ExternalID: "902", PostID: "2", Content: "comment on issue in plan"},
 		{ExternalID: "903", PostID: "3", Content: "comment on unknown issue"},
 	}
-	parentContent := map[string]refSource{"2": {content: "Issue two\n\nBody"}}
+	parentContent := map[string]social.SocialItem{"2": {Content: "Issue two\n\nBody"}}
 	stats := executeItemComments(Options{DryRun: true}, comments, mapping, "issue", "issue-comment", "pm", "issue", parentContent)
 	if stats.Comments != 2 {
 		t.Errorf("Comments = %d, want 2", stats.Comments)

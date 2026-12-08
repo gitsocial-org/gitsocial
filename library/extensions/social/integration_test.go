@@ -1169,7 +1169,7 @@ func TestRepostAndQuote(t *testing.T) {
 
 // --- Pure helpers tested via integration convenience ---
 
-func TestBuildRefFromItem(t *testing.T) {
+func TestRefSection(t *testing.T) {
 	item := &SocialItem{
 		RepoURL:     "https://github.com/a/b",
 		Hash:        "abc123def456",
@@ -1181,7 +1181,7 @@ func TestBuildRefFromItem(t *testing.T) {
 		HeaderExt:   "social",
 		HeaderType:  "post",
 	}
-	ref := buildRefFromItem(item)
+	ref := RefSections(item)[0]
 	if ref.Ext != "social" {
 		t.Errorf("Ext = %q, want social", ref.Ext)
 	}
@@ -1193,13 +1193,13 @@ func TestBuildRefFromItem(t *testing.T) {
 	}
 }
 
-func TestBuildRefFromItem_defaults(t *testing.T) {
+func TestRefSection_defaults(t *testing.T) {
 	item := &SocialItem{
 		RepoURL: "https://github.com/a/b",
 		Hash:    "abc123",
 		Branch:  "main",
 	}
-	ref := buildRefFromItem(item)
+	ref := RefSections(item)[0]
 	if ref.Ext != "social" {
 		t.Errorf("Ext = %q, want social (default)", ref.Ext)
 	}
@@ -1208,14 +1208,14 @@ func TestBuildRefFromItem_defaults(t *testing.T) {
 	}
 }
 
-func TestBuildRefFromItem_withState(t *testing.T) {
+func TestRefSection_withState(t *testing.T) {
 	item := &SocialItem{
 		RepoURL:     "https://github.com/a/b",
 		Hash:        "abc123",
 		Branch:      "main",
 		HeaderState: "closed",
 	}
-	ref := buildRefFromItem(item)
+	ref := RefSections(item)[0]
 	if ref.Fields["state"] != "closed" {
 		t.Errorf("Fields[state] = %q, want closed", ref.Fields["state"])
 	}

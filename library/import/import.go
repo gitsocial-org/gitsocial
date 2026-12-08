@@ -820,13 +820,10 @@ func executeSocial(opts Options, plan *SocialPlan, mapping *MappingFile) Stats {
 	}
 	// Phase 4: commit comments in waves, so a reply is written after the parent comment it names
 	// Build a lookup from post ExternalID to (hash, content) for ref sections
-	postLookup := map[string]refSource{}
+	postLookup := map[string]social.SocialItem{}
 	for i, entry := range postEntries {
 		if i < len(postMessages) {
-			postLookup[entry.item.ExternalID] = refSource{
-				content: entry.item.Content, authorName: entry.item.AuthorName,
-				authorEmail: entry.item.AuthorEmail, createdAt: entry.item.CreatedAt,
-			}
+			postLookup[entry.item.ExternalID] = forgeItem(entry.item.Content, entry.item.AuthorName, entry.item.AuthorEmail, entry.item.CreatedAt)
 		}
 	}
 	commentLookup := commentContentByID(plan.Comments)
@@ -879,7 +876,7 @@ func flattenOrphanReplies(comments []ImportComment) []ImportComment {
 }
 
 // commitDiscussionComments writes one wave of discussion comments, a reply carrying reply-to for its parent comment.
-func commitDiscussionComments(opts Options, comments []ImportComment, mapping *MappingFile, postLookup, commentLookup map[string]refSource) Stats {
+func commitDiscussionComments(opts Options, comments []ImportComment, mapping *MappingFile, postLookup, commentLookup map[string]social.SocialItem) Stats {
 	stats := Stats{}
 	platform := mapping.Source
 	branch := gitmsg.GetExtBranch(opts.Workspace.Dir, "social")
@@ -916,22 +913,24 @@ func commitDiscussionComments(opts Options, comments []ImportComment, mapping *M
 		originalRef := protocol.CreateRef(protocol.RefTypeCommit, postHash, "", branch)
 		// GITSOCIAL.md 1.3: a reply names its parent comment, then the thread's first post.
 		replyToRef := ""
-		var refs []protocol.Ref
+		var parents []*social.SocialItem
 		if parentHash != "" {
 			replyToRef = protocol.CreateRef(protocol.RefTypeCommit, parentHash, "", branch)
 			if src, ok := commentLookup[comment.ParentID]; ok {
-				refs = append(refs, buildImportRef("social", "comment", replyToRef, src, authorName, authorEmail, now))
+				src.Hash, src.Branch = parentHash, branch
+				parents = append(parents, parentItem(src, "social", "comment", authorName, authorEmail, now))
 			}
 		}
 		if src, ok := postLookup[comment.PostID]; ok {
-			refs = append(refs, buildImportRef("social", "post", originalRef, src, authorName, authorEmail, now))
+			src.Hash, src.Branch = postHash, branch
+			parents = append(parents, parentItem(src, "social", "post", authorName, authorEmail, now))
 		}
 		commentPath := ""
 		if comment.PostID != "" {
 			commentPath = platformPath(platform, "post", comment.PostID) + "#discussioncomment-" + comment.ExternalID
 		}
 		origin := buildOrigin(comment.AuthorName, comment.AuthorEmail, comment.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg, err := social.CommentMessage(comment.Content, originalRef, replyToRef, refs, social.CreateCommentOptions{Origin: origin})
+		msg, err := social.CommentMessage(comment.Content, originalRef, replyToRef, social.RefSections(parents...), social.CreateCommentOptions{Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: comment.ExternalID, Type: "comment", Message: err.Error()})
 			continue
@@ -965,77 +964,47 @@ func joinTitleBody(title, body string) string {
 	return title + "\n\n" + body
 }
 
-// refSource is what a GitMsg-Ref snapshot of an imported parent needs: the
-// content it quotes, plus the identity and time of whoever wrote that parent
-// UPSTREAM. The importer's own identity signs the commit (GITMSG §1.9 keeps the
-// real author in origin-* fields), but a reference section describes the item it
-// points AT — recording the importer there attributes someone else's issue or
-// pull request to whoever ran the import, in a trailer whose whole purpose
-// (GITMSG §1.4) is reconstruction without fetching the referenced commit.
-type refSource struct {
-	content     string
-	authorName  string
-	authorEmail string
-	createdAt   time.Time
+// forgeItem returns the parts of a forge item that the reference section of its comment quotes.
+func forgeItem(content, authorName, authorEmail string, createdAt time.Time) social.SocialItem {
+	return social.SocialItem{Content: content, AuthorName: authorName, AuthorEmail: authorEmail, Timestamp: createdAt}
 }
 
-// refIdentity returns the author, email and time a ref snapshot should carry,
-// falling back to the importer's identity and the import time only when the
-// source carries none — a reference trailer MUST have all three (GITMSG §1.4).
-func refIdentity(src refSource, fallbackName, fallbackEmail string, fallbackTime time.Time) (string, string, string) {
-	name, email, when := src.authorName, src.authorEmail, src.createdAt
-	if name == "" && email == "" {
-		name, email = fallbackName, fallbackEmail
+// parentItem returns an imported parent as the item of its reference section, with the identity of its forge author and the importer and the run time as fallback.
+func parentItem(item social.SocialItem, ext, itemType, fallbackName, fallbackEmail string, fallbackTime time.Time) *social.SocialItem {
+	item.HeaderExt, item.HeaderType = ext, itemType
+	if item.AuthorName == "" && item.AuthorEmail == "" {
+		item.AuthorName, item.AuthorEmail = fallbackName, fallbackEmail
 	}
-	if when.IsZero() {
-		when = fallbackTime
+	if item.Timestamp.IsZero() {
+		item.Timestamp = fallbackTime
 	}
-	return name, email, when.UTC().Format(time.RFC3339)
+	item.Timestamp = item.Timestamp.UTC()
+	return &item
 }
 
-// issueContentByID maps issue external IDs to their full content for ref quoting.
-func issueContentByID(issues []ImportIssue) map[string]refSource {
-	m := make(map[string]refSource, len(issues))
+// issueContentByID maps issue external IDs to their content for the reference section.
+func issueContentByID(issues []ImportIssue) map[string]social.SocialItem {
+	m := make(map[string]social.SocialItem, len(issues))
 	for _, issue := range issues {
-		m[issue.ExternalID] = refSource{
-			content: joinTitleBody(issue.Title, issue.Body), authorName: issue.AuthorName,
-			authorEmail: issue.AuthorEmail, createdAt: issue.CreatedAt,
-		}
+		m[issue.ExternalID] = forgeItem(joinTitleBody(issue.Title, issue.Body), issue.AuthorName, issue.AuthorEmail, issue.CreatedAt)
 	}
 	return m
 }
 
-// commentContentByID maps comment external IDs to their content for ref quoting.
-func commentContentByID(comments []ImportComment) map[string]refSource {
-	m := make(map[string]refSource, len(comments))
+// commentContentByID maps comment external IDs to their content for the reference section.
+func commentContentByID(comments []ImportComment) map[string]social.SocialItem {
+	m := make(map[string]social.SocialItem, len(comments))
 	for _, c := range comments {
-		m[c.ExternalID] = refSource{
-			content: c.Content, authorName: c.AuthorName,
-			authorEmail: c.AuthorEmail, createdAt: c.CreatedAt,
-		}
+		m[c.ExternalID] = forgeItem(c.Content, c.AuthorName, c.AuthorEmail, c.CreatedAt)
 	}
 	return m
 }
 
-// buildImportRef builds the GitMsg-Ref snapshot of an imported parent item.
-func buildImportRef(ext, itemType, ref string, src refSource, fallbackName, fallbackEmail string, fallbackTime time.Time) protocol.Ref {
-	refAuthor, refEmail, refTime := refIdentity(src, fallbackName, fallbackEmail, fallbackTime)
-	return protocol.Ref{
-		Ext: ext, Author: refAuthor, Email: refEmail,
-		Time: refTime, Ref: ref, V: "0.1.0",
-		Fields:   map[string]string{"type": itemType},
-		Metadata: protocol.QuoteContent(src.content),
-	}
-}
-
-// prContentByID maps PR external IDs to their full content for ref quoting.
-func prContentByID(prs []ImportPR) map[string]refSource {
-	m := make(map[string]refSource, len(prs))
+// prContentByID maps PR external IDs to their content for the reference section.
+func prContentByID(prs []ImportPR) map[string]social.SocialItem {
+	m := make(map[string]social.SocialItem, len(prs))
 	for _, pr := range prs {
-		m[pr.ExternalID] = refSource{
-			content: joinTitleBody(pr.Title, pr.Body), authorName: pr.AuthorName,
-			authorEmail: pr.AuthorEmail, createdAt: pr.CreatedAt,
-		}
+		m[pr.ExternalID] = forgeItem(joinTitleBody(pr.Title, pr.Body), pr.AuthorName, pr.AuthorEmail, pr.CreatedAt)
 	}
 	return m
 }
@@ -1065,7 +1034,7 @@ func sortByItemAndTime(comments []ImportComment) []ImportComment {
 // social branch, each referencing its parent extension item (issue or PR) by
 // canonical hash. Mirrors executeSocial's comment phase; parentContent maps
 // parent external IDs in the current plan to their content for ref quoting.
-func executeItemComments(opts Options, comments []ImportComment, mapping *MappingFile, parentKeyType, commentKeyType, parentExt, parentType string, parentContent map[string]refSource) Stats {
+func executeItemComments(opts Options, comments []ImportComment, mapping *MappingFile, parentKeyType, commentKeyType, parentExt, parentType string, parentContent map[string]social.SocialItem) Stats {
 	stats := Stats{}
 	if len(comments) == 0 {
 		return stats
@@ -1118,14 +1087,14 @@ func executeItemComments(opts Options, comments []ImportComment, mapping *Mappin
 			fmt.Printf("  %s  comment: %s\n", parentExt, text.Fit(c.Content, 60))
 		}
 		originalRef := protocol.CreateRef(protocol.RefTypeCommit, parentHash, "", parentBranch)
-		// Build GitMsg-Ref section for the parent item
-		var refs []protocol.Ref
+		var parents []*social.SocialItem
 		if src, ok := parentContent[c.PostID]; ok {
-			refs = append(refs, buildImportRef(parentExt, parentType, originalRef, src, authorName, authorEmail, now))
+			src.Hash, src.Branch = parentHash, parentBranch
+			parents = append(parents, parentItem(src, parentExt, parentType, authorName, authorEmail, now))
 		}
 		commentPath := platformPath(platform, parentKeyType, c.PostID) + platformCommentFragment(platform, c.ExternalID)
 		origin := buildOrigin(c.AuthorName, c.AuthorEmail, c.CreatedAt, platform, opts.RepoURL, commentPath)
-		msg, err := social.CommentMessage(c.Content, originalRef, "", refs, social.CreateCommentOptions{Origin: origin})
+		msg, err := social.CommentMessage(c.Content, originalRef, "", social.RefSections(parents...), social.CreateCommentOptions{Origin: origin})
 		if err != nil {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: c.ExternalID, Type: commentKeyType, Message: err.Error()})
 			continue

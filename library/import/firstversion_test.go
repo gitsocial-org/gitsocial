@@ -91,3 +91,35 @@ func TestImport_skipsAnItemThatAnOlderBuildWrote(t *testing.T) {
 		}
 	}
 }
+
+// TestImport_skipsACommentThatAnOlderBuildWrote: an import over a post and a comment with the reference section of the import before social.RefSection, with no mapping, maps them from their commits and writes no commit.
+func TestImport_skipsACommentThatAnOlderBuildWrote(t *testing.T) {
+	opts := newRunOptions(t)
+	post := "Hello\n\nGitMsg: ext=\"social\"; type=\"post\"; origin-author-email=\"a@example.com\"; origin-author-name=\"A\"; origin-platform=\"github\"; origin-time=\"2024-06-15T12:00:00Z\"; origin-url=\"https://github.com/acme/widgets/discussions/10\"; v=\"0.1.0\""
+	hashes, err := git.FastImportCommits(opts.Workspace.Dir, "gitmsg/social", []string{post}, []time.Time{fakeCreatedAt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "#commit:" + hashes[0] + "@gitmsg/social"
+	comment := "Nice\n\nGitMsg: ext=\"social\"; type=\"comment\"; origin-author-email=\"b@example.com\"; origin-author-name=\"B\"; origin-platform=\"github\"; origin-time=\"2024-06-15T12:00:00Z\"; origin-url=\"https://github.com/acme/widgets/discussions/10#discussioncomment-900\"; original=\"" + ref + "\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"A\"; email=\"a@example.com\"; time=\"2024-06-15T12:00:00Z\"; ref=\"" + ref + "\"; v=\"0.1.0\"\n > Hello"
+	if _, err := git.FastImportCommits(opts.Workspace.Dir, "gitmsg/social", []string{comment}, []time.Time{fakeCreatedAt}); err != nil {
+		t.Fatal(err)
+	}
+	a := emptyPlans()
+	a.socPlan.Posts = []ImportPost{{ExternalID: "10", Content: "Hello", AuthorName: "A", AuthorEmail: "a@example.com", CreatedAt: fakeCreatedAt}}
+	a.socPlan.Comments = []ImportComment{{ExternalID: "900", PostID: "10", Content: "Nice", AuthorName: "B", AuthorEmail: "b@example.com", CreatedAt: fakeCreatedAt}}
+	for _, update := range []bool{false, true} {
+		run := opts
+		run.Update = update
+		stats, _, err := Run(a, run)
+		if err != nil {
+			t.Fatalf("Run() error = %v", err)
+		}
+		if stats.Total() != 0 || len(stats.Errors) != 0 {
+			t.Errorf("update %v: stats = %+v, want no commit", update, stats)
+		}
+		if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/social")); n != 2 {
+			t.Errorf("update %v: the social branch has %d commits, want the two of the older build", update, n)
+		}
+	}
+}

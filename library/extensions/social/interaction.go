@@ -189,11 +189,10 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		}
 		fields["reply-to"] = protocol.CreateRef(protocol.RefTypeCommit, targetItem.Hash, targetItem.RepoURL, getRefBranch(targetItem))
 		fields["original"] = protocol.CreateRef(protocol.RefTypeCommit, originalItem.Hash, originalItem.RepoURL, getRefBranch(originalItem))
-		refs = append(refs, buildRefFromItem(targetItem))
-		refs = append(refs, buildRefFromItem(originalItem))
+		refs = append(refs, RefSections(targetItem, originalItem)...)
 	} else {
 		fields["original"] = protocol.CreateRef(protocol.RefTypeCommit, targetItem.Hash, targetItem.RepoURL, getRefBranch(targetItem))
-		refs = append(refs, buildRefFromItem(targetItem))
+		refs = append(refs, RefSections(targetItem)...)
 	}
 
 	if interactionType == PostTypeRepost && content == "" {
@@ -281,8 +280,17 @@ func interactionMessage(interactionType PostType, content, original, replyTo str
 	return protocol.FormatMessage(content, protocol.Header{Ext: "social", V: "0.1.0", Fields: fields, FieldOrder: socialFieldOrder}, refs)
 }
 
-// buildRefFromItem constructs a protocol reference from a social item.
-func buildRefFromItem(item *SocialItem) protocol.Ref {
+// RefSections returns the reference sections of items, which each writer of a comment, a quote or a repost and the import give.
+func RefSections(items ...*SocialItem) []protocol.Ref {
+	refs := make([]protocol.Ref, len(items))
+	for i, item := range items {
+		refs[i] = refSection(item)
+	}
+	return refs
+}
+
+// refSection returns the reference section of one item.
+func refSection(item *SocialItem) protocol.Ref {
 	itemID := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	ext := item.HeaderExt
 	if ext == "" {
