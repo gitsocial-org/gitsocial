@@ -60,8 +60,10 @@ Fetches followed repositories, registered forks and identity bindings, then repo
 ```
 gitsocial fetch                      # everything
 gitsocial fetch <url>                # one repository
-gitsocial fetch --list reading       # one list
+gitsocial fetch --list reading       # one list, by its name or its ID
 ```
+
+`--list` of `fetch` and `social fetch` reads the list as `explore` and `social timeline` do: a list that the workspace does not have is exit code 1 with `list '<text>' not found`, or the JSON error with `--json`, and nothing is fetched.
 
 The first fetch in a workspace asks whether to track the default branch only or every upstream branch. `--all-branches`, `--json` or a non-interactive stdin answer without asking. The answer is saved per workspace.
 
@@ -400,6 +402,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | An empty value of a flag is the flag not given, and an empty `--state` of an edit is exit code 2 | `TestCLI_enumFlagEmptyValue`, `TestCLI_enumFlagValues` |
 | `cancelled` is `canceled` in each flag that takes `canceled`: an edit writes `canceled`, and a filter finds what `canceled` finds | `TestCLI_cancelledSpelling` |
 | A date flag takes `YYYY-MM-DD`, and another value is exit code 2 with one error line and writes nothing | `TestCLI_dateFlagValues` |
+| `fetch --list` and `social fetch --list` read the list by `listOfText`, as `explore` and `social timeline` do: by its ID or its name, and a list that the workspace does not have is exit code 1 with `list '<text>' not found`, or the JSON error with `--json`, and fetches nothing | `TestFetch_unknownList`, `TestListOfText_unknownList` |
 | An error of `clone`, `fork create`, `import`, `import avatars`, `mirror` and the remote helper is exit code 1 with one error line and no usage, or the JSON error with `--json` | `TestCLI_runErrorHasNoUsage` |
 | An unknown flag, a wrong count of arguments and an unknown command are exit code 2 with the usage, and with `--json` the JSON error on stdout; `--help` is exit code 0 | `TestCLI_errorOfCobra`, `TestJSONArgument`, `TestCLI_inProcessFailure_exitCodes` |
 | Each runnable command names the count of its arguments, so a word after a command that takes none is exit code 2 | `TestCommandTree_eachRunnableCommandHasArgs`, `TestCLI_errorOfCobra` |

@@ -30,7 +30,7 @@ func newFetchCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:         "fetch [url]",
-		Annotations: needs(needsRepository),
+		Annotations: needs(needsItems),
 		Short:       "Fetch updates from all extensions",
 		Long: `Fetch updates from all extensions.
 
@@ -75,6 +75,14 @@ For extension-specific options, use the extension's fetch command directly:
 				return nil
 			}
 
+			if listID != "" {
+				id, err := listOfText(cfg.Workspace, listID)
+				if err != nil {
+					PrintError(cmd, err.Error())
+					return exit(ExitError)
+				}
+				listID = id
+			}
 			if !cfg.JSONOutput {
 				if listID != "" {
 					fmt.Fprintf(cmd.OutOrStdout(), "Fetching repositories from list '%s'...\n", listID)
@@ -120,7 +128,7 @@ For extension-specific options, use the extension's fetch command directly:
 		},
 	}
 
-	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only repos from this list")
+	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only the members of a list, by its name or its ID")
 	cmd.Flags().IntVarP(&parallel, "parallel", "p", 4, "Number of concurrent fetches")
 	cmd.Flags().BoolVar(&allBranches, "all-branches", false, "Track all upstream branches on the first fetch")
 

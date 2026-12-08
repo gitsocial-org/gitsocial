@@ -223,3 +223,39 @@ func TestFetch_memberThatIsAWorkspaceLine(t *testing.T) {
 		t.Errorf("--json exit = %d, output = %s, want the clone of %s in Clones and Forks.Clones", code, jsonOut, id)
 	}
 }
+
+// TestFetch_unknownList: fetch --list and social fetch --list read the list by its ID or its name as explore and social timeline do, and a list that the workspace does not have is exit code 1 with list '<text>' not found, or the JSON error with --json.
+func TestFetch_unknownList(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real git")
+	}
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	src := filepath.Join(t.TempDir(), "followed")
+	runGit(t, filepath.Dir(src), "init", "-b", "gitmsg/social", src)
+	runGit(t, src, "-c", "user.email=followed@example.com", "-c", "user.name=Followed", "commit", "--allow-empty", "-m", "hello\n\nGitMsg: ext=\"social\"; type=\"post\"; v=\"0.1.0\"")
+	mustRunCLI(t, dir, cacheDir, "social", "init")
+	mustRunCLI(t, dir, cacheDir, "social", "list", "create", "follow", "--name", "Readers")
+	mustRunCLI(t, dir, cacheDir, "social", "list", "add", "follow", src, "--branch", "gitmsg/social")
+	for _, args := range [][]string{{"fetch", "--list", "follow"}, {"fetch", "--list", "Readers"}, {"social", "fetch", "--list", "Readers"}} {
+		if out, errOut, code := runInProcess(t, dir, cacheDir, args...); code != ExitSuccess || !strings.Contains(out, "from 1 repositories") {
+			t.Errorf("%v: exit %d\n%s%s\nwant exit 0 and the member of the list", args, code, out, errOut)
+		}
+	}
+	for _, args := range [][]string{{"fetch", "--list", "Readers"}, {"social", "fetch", "--list", "Readers"}} {
+		if out, errOut, code := runInProcess(t, dir, t.TempDir(), args...); code != ExitSuccess || !strings.Contains(out, "from 1 repositories") {
+			t.Errorf("%v with a new cache: exit %d\n%s%s\nwant exit 0 and the member of the list", args, code, out, errOut)
+		}
+	}
+	for _, args := range [][]string{{"fetch", "--list", "nope"}, {"social", "fetch", "--list", "nope"}} {
+		out, errOut, code := runInProcess(t, dir, cacheDir, args...)
+		if code != ExitError || !strings.Contains(errOut, "list 'nope' not found") || strings.Contains(out, "Fetched") {
+			t.Errorf("%v: exit %d\n%s%s\nwant exit %d and list 'nope' not found", args, code, out, errOut, ExitError)
+		}
+		jsonOut, _, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, args...)...)
+		var got map[string]any
+		decodeCLIJSON(t, jsonOut, &got)
+		if code != ExitError || got["error"] != "list 'nope' not found" {
+			t.Errorf("--json %v: exit %d, output %s, want exit %d and the JSON error", args, code, jsonOut, ExitError)
+		}
+	}
+}

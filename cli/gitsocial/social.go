@@ -789,7 +789,7 @@ func newSocialFetchCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:         "fetch [url]",
-		Annotations: needs(needsRepository),
+		Annotations: needs(needsItems),
 		Short:       "Fetch social updates",
 		Long: `Fetch social updates from subscribed repositories and populate the cache.
 
@@ -826,6 +826,14 @@ Examples:
 				return nil
 			}
 
+			if listID != "" {
+				id, err := listOfText(cfg.Workspace, listID)
+				if err != nil {
+					PrintError(cmd, err.Error())
+					return exit(ExitError)
+				}
+				listID = id
+			}
 			opts := client.FetchOptions{
 				ListID:   listID,
 				Parallel: parallel,
@@ -870,7 +878,7 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only repos from this list")
+	cmd.Flags().StringVarP(&listID, "list", "l", "", "Fetch only the members of a list, by its name or its ID")
 	cmd.Flags().IntVarP(&parallel, "parallel", "p", 4, "Number of concurrent fetches")
 
 	return cmd
