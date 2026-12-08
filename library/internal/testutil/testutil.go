@@ -316,6 +316,20 @@ func HistoryWithNoFirstVersion(t *testing.T) []cache.Commit {
 	return rows
 }
 
+// TipMessage returns the message of the tip of a branch of a repository, as git stores it.
+func TipMessage(t *testing.T, dir, branch string) string {
+	t.Helper()
+	hash, err := git.ReadRef(dir, branch)
+	if err != nil {
+		t.Fatalf("read %s: %v", branch, err)
+	}
+	c, err := git.GetCommit(dir, hash)
+	if err != nil || c == nil {
+		t.Fatalf("read %s: %v", hash, err)
+	}
+	return c.Message
+}
+
 // CheckFirstVersion checks that the tip of a branch is the message that a builder gave, with the line end that git commit-tree adds, and returns the stored message.
 func CheckFirstVersion(t *testing.T, dir, branch, built string, buildErr error) string {
 	t.Helper()

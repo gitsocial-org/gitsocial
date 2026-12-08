@@ -188,7 +188,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content, err := buildRetractContent(canonicalRef)
+	content, err := protocol.RetractionMessage("pm", canonicalRef, nil, nil)
 	if err != nil {
 		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
 	}

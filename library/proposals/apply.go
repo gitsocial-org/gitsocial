@@ -88,7 +88,7 @@ func applyProposal(ws gitmsg.Workspace, proposalRef string) Result[Outcome] {
 		V:        "0.1.0",
 		Author:   proposalCommit.AuthorName,
 		Email:    proposalCommit.AuthorEmail,
-		Time:     proposalCommit.Timestamp.UTC().Format(time.RFC3339),
+		Time:     protocol.RefTime(proposalCommit.Timestamp),
 		Fields:   snapshotFields,
 		Metadata: protocol.QuoteContent(pMsg.Content),
 	}

@@ -126,7 +126,7 @@ func notificationID(n notifications.Notification) string {
 	if n.Hash == "follow" {
 		return string(n.RepoURL + "#follow")
 	}
-	return string(n.RepoURL) + "#commit:" + n.Hash
+	return protocol.CreateRef(protocol.RefTypeCommit, n.Hash, n.RepoURL, "")
 }
 
 // newNotificationsReadCmd creates the command to mark a notification as read.

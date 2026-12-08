@@ -186,7 +186,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content, err := buildRetractContent(canonicalRef)
+	content, err := protocol.RetractionMessage("review", canonicalRef, nil, nil)
 	if err != nil {
 		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
 	}
@@ -330,7 +330,7 @@ func buildFeedbackContent(ws gitmsg.Workspace, content string, opts CreateFeedba
 					V:        "0.1.0",
 					Author:   item.AuthorName,
 					Email:    item.AuthorEmail,
-					Time:     item.Timestamp.Format("2006-01-02T15:04:05Z"),
+					Time:     protocol.RefTime(item.Timestamp),
 					Fields:   map[string]string{"type": string(ItemTypePullRequest)},
 					Metadata: protocol.QuoteContent(subjectOf(item.Content)),
 				})

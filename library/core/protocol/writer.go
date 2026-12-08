@@ -3,8 +3,10 @@ package protocol
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
+	"time"
 )
 
 // OriginFields are the header fields that carry the origin of an imported message.
@@ -175,6 +177,19 @@ func FormatMessage(content string, header Header, references []Ref) (string, err
 	}
 
 	return strings.Join(parts, "\n"), nil
+}
+
+// RefTime returns the time field of a reference section: the instant in UTC, as RFC 3339.
+func RefTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
+
+// RetractionMessage returns the message with no text that retracts the item that editsRef names, with the other header fields and their order.
+func RetractionMessage(ext, editsRef string, fields map[string]string, fieldOrder []string) (string, error) {
+	all := map[string]string{}
+	maps.Copy(all, fields)
+	all["edits"], all["retracted"] = editsRef, "true"
+	return FormatMessage("", Header{Ext: ext, V: "0.1.0", Fields: all, FieldOrder: fieldOrder}, nil)
 }
 
 // checkFieldValues returns an error that names the first field, by name, whose value has a quote or a line break.

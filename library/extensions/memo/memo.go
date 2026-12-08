@@ -171,15 +171,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	header := protocol.Header{
-		Ext: "memo",
-		V:   "0.1.0",
-		Fields: map[string]string{
-			"edits":     canonicalRef,
-			"retracted": "true",
-		},
-	}
-	content, err := protocol.FormatMessage("", header, nil)
+	content, err := protocol.RetractionMessage("memo", canonicalRef, nil, nil)
 	if err != nil {
 		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
 	}

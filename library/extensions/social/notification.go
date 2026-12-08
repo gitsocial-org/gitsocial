@@ -147,7 +147,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 		post := SocialItemToPost(row.item)
 		targetID := ""
 		if row.item.OriginalRepoURL.Valid && row.item.OriginalHash != "" {
-			targetID = string(row.item.OriginalRepoURL.V) + "#commit:" + row.item.OriginalHash
+			targetID = protocol.CreateRef(protocol.RefTypeCommit, row.item.OriginalHash, row.item.OriginalRepoURL.V, "")
 		}
 		notifications = append(notifications, Notification{
 			ID:              post.ID,

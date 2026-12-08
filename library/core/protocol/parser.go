@@ -125,18 +125,20 @@ func ParseRefSection(refSection string) *Ref {
 	}
 }
 
+// HeaderLineStart returns the index of the first line of a message that starts with "GitMsg: ", the header line, or -1 when it has none.
+func HeaderLineStart(message string) int {
+	if strings.HasPrefix(message, "GitMsg: ") {
+		return 0
+	}
+	if idx := strings.Index(message, "\nGitMsg: "); idx != -1 {
+		return idx + 1
+	}
+	return -1
+}
+
 // ParseMessage parses a complete GitMsg message with header and refs.
 func ParseMessage(message string) *Message {
-	// Find the GitMsg trailer (preceded by newline or at start of message)
-	headerIdx := -1
-	if strings.HasPrefix(message, "GitMsg: ") {
-		headerIdx = 0
-	} else {
-		idx := strings.Index(message, "\nGitMsg: ")
-		if idx != -1 {
-			headerIdx = idx + 1
-		}
-	}
+	headerIdx := HeaderLineStart(message)
 	if headerIdx == -1 {
 		return nil
 	}
@@ -192,17 +194,8 @@ func ParseMessage(message string) *Message {
 
 // ExtractCleanContent extracts user content without protocol metadata.
 func ExtractCleanContent(message string) string {
-	headerIdx := -1
-	if strings.HasPrefix(message, "GitMsg: ") {
-		headerIdx = 0
-	} else {
-		idx := strings.Index(message, "\nGitMsg: ")
-		if idx != -1 {
-			headerIdx = idx
-		}
-	}
 	content := message
-	if headerIdx != -1 {
+	if headerIdx := HeaderLineStart(message); headerIdx != -1 {
 		content = message[:headerIdx]
 	}
 	content = strings.ReplaceAll(content, "\r", "")

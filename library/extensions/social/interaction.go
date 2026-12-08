@@ -311,7 +311,7 @@ func refSection(item *SocialItem) protocol.Ref {
 		Ext:      ext,
 		Author:   item.AuthorName,
 		Email:    item.AuthorEmail,
-		Time:     item.Timestamp.Format(time.RFC3339),
+		Time:     protocol.RefTime(item.Timestamp),
 		Ref:      itemID,
 		V:        "0.1.0",
 		Fields:   fields,
@@ -525,21 +525,9 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 
 	editsRef := protocol.LocalizeRef(canonicalID, repoURL)
 
-	fields := map[string]string{
-		"edits":     editsRef,
-		"retracted": "true",
-	}
+	fields := map[string]string{}
 	addThreadFields(ws, fields, targetItem)
-
-	header := protocol.Header{
-		Ext:        "social",
-		V:          "0.1.0",
-		Fields:     fields,
-		FieldOrder: socialFieldOrder,
-	}
-
-	// A retraction carries no content.
-	message, err := protocol.FormatMessage("", header, nil)
+	message, err := protocol.RetractionMessage("social", editsRef, fields, socialFieldOrder)
 	if err != nil {
 		return failure[bool]("INVALID_ARGUMENT", err.Error())
 	}

@@ -2,13 +2,16 @@
 package review
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // TestCreateFeedback_pullRequestOfAUserRef reads the pull request of a feedback as a reference from a user: a short prefix gives a verdict that the summary counts, and a hash of no item, of an issue or of a feedback is refused with no commit.
@@ -60,5 +63,28 @@ func TestCreateFeedback_quotesTheSubjectOfThePullRequest(t *testing.T) {
 	msg := protocol.ParseMessage(commit.Message)
 	if msg == nil || len(msg.References) != 1 || protocol.UnquoteContent(msg.References[0].Metadata) != "Add feature" {
 		t.Errorf("the reference section of %q, want the subject of the pull request", strings.TrimSpace(commit.Message))
+	}
+}
+
+// TestCreateFeedback_sectionTimeInUTC: the reference section of a feedback gives the instant of the time of its pull request in UTC, also when the cache row has an offset.
+func TestCreateFeedback_sectionTimeInUTC(t *testing.T) {
+	setupTestDB(t)
+	dir := initTestRepo(t)
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature", AllowUnpublishedHead: true})
+	if !pr.Success {
+		t.Fatalf("CreatePR: %s", pr.Error.Message)
+	}
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`UPDATE core_commits SET timestamp = '2025-03-01T12:00:00+02:00' WHERE hash = ?`, protocol.ParseRef(pr.Data.ID).Value)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r := CreateFeedback(gitmsg.ReadWorkspace(dir), "LGTM", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved}); !r.Success {
+		t.Fatalf("CreateFeedback: %s", r.Error.Message)
+	}
+	msg := protocol.ParseMessage(testutil.TipMessage(t, dir, ReviewBranch))
+	if msg == nil || len(msg.References) != 1 || msg.References[0].Time != "2025-03-01T10:00:00Z" {
+		t.Errorf("the reference section of the feedback = %+v, want the time 2025-03-01T10:00:00Z", msg)
 	}
 }

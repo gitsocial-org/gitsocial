@@ -102,7 +102,7 @@ func adoptedRefSection(existing *PMItem, subject, body, adopts string) protocol.
 		Ext:      "pm",
 		Author:   existing.AuthorName,
 		Email:    existing.AuthorEmail,
-		Time:     existing.Timestamp.Format(time.RFC3339),
+		Time:     protocol.RefTime(existing.Timestamp),
 		Ref:      adopts,
 		V:        "0.1.0",
 		Fields:   map[string]string{"type": string(ItemTypeIssue)},

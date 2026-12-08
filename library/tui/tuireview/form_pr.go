@@ -595,7 +595,7 @@ func buildBranchOptions(branches []string, forkBranches map[protocol.RepoID][]st
 	}
 	for forkURL, fbs := range forkBranches {
 		for _, b := range fbs {
-			ref := string(forkURL) + "#branch:" + b
+			ref := protocol.CreateRef(protocol.RefTypeBranch, b, forkURL, "")
 			opts = append(opts, tuicore.TagOption{Label: ref, Value: ref})
 		}
 	}

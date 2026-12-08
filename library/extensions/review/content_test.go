@@ -97,23 +97,6 @@ func TestBuildPRContentWithState_withRefs(t *testing.T) {
 	}
 }
 
-func TestBuildRetractContent_review(t *testing.T) {
-	content := testutil.Must(buildRetractContent("#commit:abc123@gitmsg/review"))
-	msg := protocol.ParseMessage(content)
-	if msg == nil {
-		t.Fatal("ParseMessage returned nil")
-	}
-	if msg.Header.Fields["edits"] != "#commit:abc123@gitmsg/review" {
-		t.Errorf("edits = %q", msg.Header.Fields["edits"])
-	}
-	if msg.Header.Fields["retracted"] != "true" {
-		t.Error("should contain retracted=true")
-	}
-	if msg.Header.Ext != "review" {
-		t.Errorf("ext = %q, want review", msg.Header.Ext)
-	}
-}
-
 func TestBuildFeedbackContent_minimal(t *testing.T) {
 	opts := CreateFeedbackOptions{
 		PullRequest: "#commit:pr123@gitmsg/review",

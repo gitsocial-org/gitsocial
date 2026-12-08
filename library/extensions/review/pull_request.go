@@ -440,7 +440,7 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 		Ext:      "review",
 		Author:   pr.Author.Name,
 		Email:    pr.Author.Email,
-		Time:     pr.Timestamp.Format(time.RFC3339),
+		Time:     protocol.RefTime(pr.Timestamp),
 		Ref:      forkRef,
 		V:        "0.1.0",
 		Fields:   map[string]string{"type": string(ItemTypePullRequest)},
@@ -877,7 +877,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
 	)
-	content, err := buildRetractContent(canonicalRef)
+	content, err := protocol.RetractionMessage("review", canonicalRef, nil, nil)
 	if err != nil {
 		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
 	}
@@ -1091,19 +1091,6 @@ func buildPRContentWithState(subject, body string, opts CreatePROptions, editsRe
 		FieldOrder: prFieldOrder,
 	}
 	return protocol.FormatMessage(content, header, refs)
-}
-
-// buildRetractContent builds the commit message that retracts a pull request.
-func buildRetractContent(editsRef string) (string, error) {
-	header := protocol.Header{
-		Ext: "review",
-		V:   "0.1.0",
-		Fields: map[string]string{
-			"edits":     editsRef,
-			"retracted": "true",
-		},
-	}
-	return protocol.FormatMessage("", header, nil)
 }
 
 // cacheReviewFromCommit inserts a freshly written commit, its mentions and the review item it carries.

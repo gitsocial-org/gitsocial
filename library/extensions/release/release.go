@@ -221,15 +221,7 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 		repoURL,
 	)
 
-	header := protocol.Header{
-		Ext: "release",
-		V:   "0.1.0",
-		Fields: map[string]string{
-			"edits":     canonicalRef,
-			"retracted": "true",
-		},
-	}
-	content, err := protocol.FormatMessage("", header, nil)
+	content, err := protocol.RetractionMessage("release", canonicalRef, nil, nil)
 	if err != nil {
 		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
 	}

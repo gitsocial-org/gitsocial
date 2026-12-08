@@ -460,15 +460,14 @@ func parseBucketCommit(sha string, body []byte) (bucketCommit, error) {
 	return c, nil
 }
 
-// extractHeaderLine returns the message's `GitMsg: ...` trailer line verbatim,
-// or "" when the commit carries none.
+// extractHeaderLine returns the header line of a message as written (protocol.HeaderLineStart), or "" when the commit carries none.
 func extractHeaderLine(message string) string {
-	for _, line := range strings.Split(message, "\n") {
-		if strings.HasPrefix(line, "GitMsg: ") {
-			return line
-		}
+	start := protocol.HeaderLineStart(message)
+	if start == -1 {
+		return ""
 	}
-	return ""
+	line, _, _ := strings.Cut(message[start:], "\n")
+	return line
 }
 
 // parseAuthorIdent splits a "Name <email> <unix-ts> <tz>" ident line.

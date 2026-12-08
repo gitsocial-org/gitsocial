@@ -182,7 +182,7 @@ func TestGetWorkspaceIssues_staleOrRetractedWorkspaceRow(t *testing.T) {
 			processPM(t, repo, hash, i, openIssue)
 		}
 	}
-	processPM(t, workspace, "c00000000000", 5, testutil.Must(buildRetractContent("#commit:"+retracted+"@gitmsg/pm")))
+	processPM(t, workspace, "c00000000000", 5, testutil.Must(protocol.RetractionMessage("pm", "#commit:"+retracted+"@gitmsg/pm", nil, nil)))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}}
 	issues, err := GetWorkspaceIssues(ws, PMQuery{States: []string{"open"}, Limit: 20})

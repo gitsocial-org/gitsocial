@@ -150,16 +150,3 @@ func TestBuildSprintContent_withBodyAndEdits(t *testing.T) {
 		t.Error("should contain edits ref")
 	}
 }
-
-func TestBuildRetractContent(t *testing.T) {
-	got := testutil.Must(buildRetractContent("#commit:abc123@gitmsg/pm"))
-	if !strings.Contains(got, `edits="#commit:abc123@gitmsg/pm"`) {
-		t.Error("should contain edits ref")
-	}
-	if !strings.Contains(got, `retracted="true"`) {
-		t.Error("should contain retracted=true")
-	}
-	if !strings.Contains(got, `ext="pm"`) {
-		t.Error("should contain ext=pm")
-	}
-}

@@ -442,7 +442,7 @@ func TestForkIssueNotifications_staleOrRetractedWorkspaceRow(t *testing.T) {
 			processPM(t, repo, hash, i, issue)
 		}
 	}
-	processPM(t, workspace, "c20000000000", 5, testutil.Must(buildRetractContent("#commit:"+retracted+"@gitmsg/pm")))
+	processPM(t, workspace, "c20000000000", 5, testutil.Must(protocol.RetractionMessage("pm", "#commit:"+retracted+"@gitmsg/pm", nil, nil)))
 	markStale(t, workspace, stale, PMBranch)
 	ws := gitmsg.Workspace{RepoURL: workspace, Forks: []protocol.RepoID{fork}, Email: "me@x.com"}
 	got, err := (&pmNotificationProvider{}).GetNotifications(ws, notifications.Filter{})

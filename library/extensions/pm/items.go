@@ -1011,19 +1011,6 @@ func buildOrderClause(sortField, sortOrder string) string {
 	return col + " " + order
 }
 
-// buildRetractContent creates a retraction commit message using protocol functions.
-func buildRetractContent(editsRef string) (string, error) {
-	header := protocol.Header{
-		Ext: "pm",
-		V:   "0.1.0",
-		Fields: map[string]string{
-			"edits":     editsRef,
-			"retracted": "true",
-		},
-	}
-	return protocol.FormatMessage("", header, nil)
-}
-
 // StoredRef returns the stored text of a reference field that names the commit that a given reference names, each read by resolve.RefKey in the repository of the workspace, where an edit writes the stored texts.
 func StoredRef(given string, stored []string, repo protocol.RepoID) (string, bool) {
 	key, ok := resolve.RefKey(strings.TrimSpace(given), repo)

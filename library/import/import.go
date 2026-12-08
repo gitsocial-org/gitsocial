@@ -491,7 +491,7 @@ func milestoneRef(id, platform string, mapping *MappingFile) string {
 		return ""
 	}
 	if hash := mapping.GetHash(MappingKey(platform, "milestone", id)); len(hash) >= 12 {
-		return "#commit:" + hash[:12]
+		return protocol.CreateRef(protocol.RefTypeCommit, hash, "", "")
 	}
 	return ""
 }
@@ -645,7 +645,7 @@ func prBase(pr ImportPR) string {
 	if pr.BaseBranch == "" {
 		return ""
 	}
-	return "#branch:" + pr.BaseBranch
+	return protocol.CreateRef(protocol.RefTypeBranch, pr.BaseBranch, "", "")
 }
 
 // prHead returns the head reference of an imported pull request, with the URL of its fork when it has one, "" when the forge gives no head branch.
@@ -653,7 +653,7 @@ func prHead(pr ImportPR) string {
 	if pr.HeadBranch == "" {
 		return ""
 	}
-	return pr.HeadRepo + "#branch:" + pr.HeadBranch
+	return pr.HeadRepo + protocol.CreateRef(protocol.RefTypeBranch, pr.HeadBranch, "", "")
 }
 
 // mergeRecord returns the merge-base and the merge-head of a merged pull request from its merge commit, which it fetches when the clone lacks it, else the stored short id and baseTip; each is "" when it cannot be read.
@@ -1223,7 +1223,7 @@ func buildStateChangeOrigin(authorName, authorEmail string, timestamp time.Time,
 // resolveIssueRef converts one external issue ID to a commit ref via the mapping file, or "" when it is not mapped.
 func resolveIssueRef(id, platform string, mapping *MappingFile) string {
 	if hash := mapping.GetHash(MappingKey(platform, "issue", id)); len(hash) >= 12 {
-		return "#commit:" + hash[:12]
+		return protocol.CreateRef(protocol.RefTypeCommit, hash, "", "")
 	}
 	return ""
 }
