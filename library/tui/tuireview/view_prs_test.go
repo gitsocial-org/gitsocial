@@ -558,3 +558,40 @@ func TestPRList_cardsOfTheLoad(t *testing.T) {
 		t.Errorf("no card has the chip of the approval:\n%s", body)
 	}
 }
+
+// TestPRsLoad_gitProcessesDoNotGrowWithTheRows: a load of the list starts as many git processes for 8 pull requests of the workspace whose head moved as for 2.
+func TestPRsLoad_gitProcessesDoNotGrowWithTheRows(t *testing.T) {
+	counts := map[int]int32{}
+	for _, n := range []int{2, 8} {
+		workdir := newPRWorkspace(t)
+		for i := range n {
+			hash := fmt.Sprintf("e%011d", i)
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: prListURL, Branch: review.ReviewBranch, AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "Moved " + hash, Timestamp: time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC)}}); err != nil {
+				t.Fatalf("InsertCommits: %v", err)
+			}
+			if err := review.InsertReviewItem(review.ReviewItem{RepoURL: prListURL, Hash: hash, Branch: review.ReviewBranch, Type: "pull-request", State: "open", Base: "#branch:main", Head: fmt.Sprintf("#branch:topic-%d", i), HeadTip: "aaaaaaaaaaaa"}); err != nil {
+				t.Fatalf("InsertReviewItem: %v", err)
+			}
+			if err := cache.ExecLocked(func(db *sql.DB) error {
+				_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, ?, 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, prListURL, fmt.Sprintf("topic-%d", i))
+				return err
+			}); err != nil {
+				t.Fatalf("insert observation: %v", err)
+			}
+		}
+		var calls atomic.Int32
+		restore := git.SetExecutor(func(ctx context.Context, dir string, args []string) (*git.ExecResult, error) {
+			calls.Add(1)
+			return git.DefaultExec(ctx, dir, args)
+		})
+		page := loadPRs(workdir, tuicore.PagedQuery{Limit: tuicore.PageSize})
+		restore()
+		if page.Err != nil || len(page.Rows) != n {
+			t.Fatalf("load of %d pull requests: %d rows, %v", n, len(page.Rows), page.Err)
+		}
+		counts[n] = calls.Load()
+	}
+	if counts[8] != counts[2] {
+		t.Errorf("git processes of a load = %d for 2 pull requests and %d for 8, want no growth with the rows", counts[2], counts[8])
+	}
+}

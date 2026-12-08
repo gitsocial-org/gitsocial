@@ -427,27 +427,53 @@ func GetCommit(workdir, hash string) (*Commit, error) {
 
 // GetUnpushedCommits returns hashes of commits not yet pushed to the push remote.
 func GetUnpushedCommits(workdir, branch string) (map[string]struct{}, error) {
-	originRef := PushRemote(workdir) + "/" + branch
-	_, err := ExecGit(workdir, []string{"rev-parse", "--verify", "--quiet", originRef})
+	hashes, _, err := UnpushedOfBranches(workdir, []string{branch})
 	if err != nil {
-		slog.Debug("no remote tracking branch", "branch", branch)
+		slog.Debug("unpushed of a branch", "error", err, "branch", branch)
 		return map[string]struct{}{}, nil
-	}
-
-	result, err := ExecGit(workdir, []string{"rev-list", "--abbrev-commit", "--abbrev=12", originRef + ".." + branch})
-	if err != nil {
-		slog.Debug("rev-list unpushed", "error", err, "branch", branch)
-		return map[string]struct{}{}, nil
-	}
-
-	hashes := make(map[string]struct{})
-	for _, h := range strings.Split(result.Stdout, "\n") {
-		h = strings.TrimSpace(h)
-		if h != "" {
-			hashes[h] = struct{}{}
-		}
 	}
 	return hashes, nil
+}
+
+// UnpushedOfBranches returns the 12-character commits that the branches reach and their tracking refs on the push remote do not, with each branch that has both, in two git processes after those of PushRemote for each count of branches.
+func UnpushedOfBranches(workdir string, branches []string) (map[string]struct{}, map[string]bool, error) {
+	hashes, read := map[string]struct{}{}, map[string]bool{}
+	if len(branches) == 0 {
+		return hashes, read, nil
+	}
+	remote := PushRemote(workdir)
+	args := []string{"for-each-ref", "--format=%(refname)"}
+	for _, branch := range branches {
+		args = append(args, "refs/heads/"+branch, "refs/remotes/"+remote+"/"+branch)
+	}
+	result, err := ExecGit(workdir, args)
+	if err != nil {
+		return hashes, read, err
+	}
+	refs := map[string]bool{}
+	for _, ref := range splitNonEmpty(result.Stdout) {
+		refs[ref] = true
+	}
+	include, exclude := []string{"rev-list", "--abbrev-commit", "--abbrev=12"}, []string{"--not"}
+	for _, branch := range branches {
+		local, tracking := "refs/heads/"+branch, "refs/remotes/"+remote+"/"+branch
+		if read[branch] || !refs[local] || !refs[tracking] {
+			continue
+		}
+		read[branch] = true
+		include, exclude = append(include, local), append(exclude, tracking)
+	}
+	if len(read) == 0 {
+		return hashes, read, nil
+	}
+	result, err = ExecGit(workdir, append(include, exclude...))
+	if err != nil {
+		return hashes, read, err
+	}
+	for _, h := range splitNonEmpty(result.Stdout) {
+		hashes[h] = struct{}{}
+	}
+	return hashes, read, nil
 }
 
 // UnpushedOnBranch returns hashes of commits reachable from the local branch

@@ -243,32 +243,47 @@ func LocalKnownBranches(repoURL protocol.RepoID) []string {
 	return branches
 }
 
-// IsHeadUnpushed reports whether the pull request's head tip is missing from its remote.
+// IsHeadUnpushed reports whether the pull request's head tip is missing from its remote, by the rule of UnpushedHeads.
 func IsHeadUnpushed(ws gitmsg.Workspace, pr PullRequest) bool {
-	if pr.State != PRStateOpen || pr.HeadTip == "" {
-		return false
-	}
-	repoURL, branch := resolve.BranchTarget(pr.Head, pr.Repository)
-	if branch == "" {
-		return false
-	}
-	wsURL := ws.RepoURL
-	obs, err := getBranchObservation(repoURL, branch)
-	if err != nil || obs == nil || !obs.Exists {
-		return false
-	}
-	if obs.Tip == "" || obs.Tip == pr.HeadTip {
-		return false
-	}
-	if repoURL == wsURL {
-		unpushed, err := git.GetUnpushedCommits(ws.Dir, branch)
-		if err != nil {
-			return false
+	return UnpushedHeads(ws, []PullRequest{pr})[pr.ID]
+}
+
+// UnpushedHeads gives the ID of each open pull request whose observed head tip differs from its head tip and is not on its remote: each head of another repository, and a head of the workspace whose tip only its local branch has, read for all the heads in one batch of git.
+func UnpushedHeads(ws gitmsg.Workspace, prs []PullRequest) map[string]bool {
+	out := map[string]bool{}
+	var local []PullRequest
+	var branches []string
+	for _, pr := range prs {
+		if pr.State != PRStateOpen || pr.HeadTip == "" {
+			continue
 		}
-		_, ahead := unpushed[pr.HeadTip]
-		return ahead
+		repoURL, branch := resolve.BranchTarget(pr.Head, pr.Repository)
+		if branch == "" {
+			continue
+		}
+		obs, err := getBranchObservation(repoURL, branch)
+		if err != nil || obs == nil || !obs.Exists || obs.Tip == "" || obs.Tip == pr.HeadTip {
+			continue
+		}
+		if repoURL != ws.RepoURL {
+			out[pr.ID] = true
+			continue
+		}
+		local, branches = append(local, pr), append(branches, branch)
 	}
-	return true
+	if len(local) == 0 {
+		return out
+	}
+	unpushed, read, err := git.UnpushedOfBranches(ws.Dir, branches)
+	if err != nil {
+		return out
+	}
+	for i, pr := range local {
+		if _, ahead := unpushed[pr.HeadTip]; ahead && read[branches[i]] {
+			out[pr.ID] = true
+		}
+	}
+	return out
 }
 
 // UnpushedHeadBranches counts the unpushed commits on each workspace head an open pull request names.

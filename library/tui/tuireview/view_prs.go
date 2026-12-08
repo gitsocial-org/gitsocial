@@ -48,17 +48,6 @@ func prStates(showAll bool) []string {
 	return []string{"open"}
 }
 
-// unpushedHeads gives the ID of each pull request whose head is not pushed, so that a card render runs no git.
-func unpushedHeads(ws gitmsg.Workspace, prs []review.PullRequest) map[string]bool {
-	out := map[string]bool{}
-	for _, pr := range prs {
-		if review.IsHeadUnpushed(ws, pr) {
-			out[pr.ID] = true
-		}
-	}
-	return out
-}
-
 // loadPRs reads a page of the pull requests of the workspace and its forks, with their review summaries and unpushed heads.
 func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	ws := gitmsg.ReadWorkspace(workdir)
@@ -78,7 +67,7 @@ func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 			prs[i].ReviewSummary = s
 		}
 	}
-	unpushed := unpushedHeads(ws, prs)
+	unpushed := review.UnpushedHeads(ws, prs)
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(prs)), HasMore: hasMore}
 	for i, pr := range prs {
 		item := tuicore.NewItem(pr.ID, "review", "pull-request", pr.Timestamp, prItemData{PR: pr, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL, HeadUnpushed: unpushed[pr.ID]})

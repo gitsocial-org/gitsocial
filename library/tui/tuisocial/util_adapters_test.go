@@ -267,6 +267,50 @@ func TestPostCards_renderRunsNoGit(t *testing.T) {
 	}
 }
 
+// TestMarkUnpushedHeads_gitProcessesDoNotGrowWithThePosts: a load marks 8 pull request posts of the workspace whose head moved with as many git processes as 2.
+func TestMarkUnpushedHeads_gitProcessesDoNotGrowWithThePosts(t *testing.T) {
+	const repo = "https://forge.example/team/app"
+	counts := map[int]int32{}
+	for _, n := range []int{2, 8} {
+		testutil.OpenTempCache(t, "")
+		dir := t.TempDir()
+		for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"remote", "add", "origin", repo + ".git"}} {
+			if _, err := git.ExecGit(dir, args); err != nil {
+				t.Fatalf("git %v: %v", args, err)
+			}
+		}
+		posts := make([]social.Post, 0, n)
+		for i := range n {
+			hash := fmt.Sprintf("e%011d", i)
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repo, Branch: review.ReviewBranch, AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: "Moved " + hash, Timestamp: time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC)}}); err != nil {
+				t.Fatalf("InsertCommits: %v", err)
+			}
+			if err := review.InsertReviewItem(review.ReviewItem{RepoURL: repo, Hash: hash, Branch: review.ReviewBranch, Type: "pull-request", State: "open", Base: "#branch:main", Head: fmt.Sprintf("#branch:topic-%d", i), HeadTip: "aaaaaaaaaaaa"}); err != nil {
+				t.Fatalf("InsertReviewItem: %v", err)
+			}
+			if err := cache.ExecLocked(func(db *sql.DB) error {
+				_, err := db.Exec(`INSERT INTO review_branch_observations (repo_url, branch, tip, branch_exists, observed_at) VALUES (?, ?, 'bbbbbbbbbbbb', 1, '2025-10-21T12:00:00Z')`, repo, fmt.Sprintf("topic-%d", i))
+				return err
+			}); err != nil {
+				t.Fatalf("insert observation: %v", err)
+			}
+			posts = append(posts, social.Post{ID: protocol.CreateRef(protocol.RefTypeCommit, hash, repo, review.ReviewBranch), Repository: repo, Branch: review.ReviewBranch, Type: social.PostTypePost, HeaderExt: "review", HeaderType: "pull-request"})
+		}
+		ws := gitmsg.ReadWorkspace(dir)
+		var calls atomic.Int32
+		restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+			calls.Add(1)
+			return git.DefaultExec(ctx, workdir, args)
+		})
+		MarkUnpushedHeads(ws, posts)
+		restore()
+		counts[n] = calls.Load()
+	}
+	if counts[8] != counts[2] {
+		t.Errorf("git processes of a load = %d for 2 posts and %d for 8, want no growth with the posts", counts[2], counts[8])
+	}
+}
+
 // seedFollowedPullRequest stores an open pull request of a followed repository whose head moved, with the list row under root, and returns its ID.
 func seedFollowedPullRequest(t *testing.T, root string) string {
 	t.Helper()

@@ -34,13 +34,21 @@ type PostToCardOptions struct {
 // unpushedHeadBadge is the badge of a pull request post whose head is not pushed.
 const unpushedHeadBadge = "⚠ unpushed head"
 
-// MarkUnpushedHeads gives each pull request post of a load whose head is not pushed its badge, so that a card render runs no git.
+// MarkUnpushedHeads gives each pull request post of a load whose head is not pushed its badge, read by one review.UnpushedHeads, so that a card render runs no git.
 func MarkUnpushedHeads(ws gitmsg.Workspace, posts []social.Post) {
+	var prs []review.PullRequest
+	var rows []int
 	for i, post := range posts {
 		if post.HeaderExt != "review" || post.HeaderType != "pull-request" {
 			continue
 		}
-		if prRes := review.GetPR(ws, post.ID); prRes.Success && review.IsHeadUnpushed(ws, prRes.Data) {
+		if prRes := review.GetPR(ws, post.ID); prRes.Success {
+			prs, rows = append(prs, prRes.Data), append(rows, i)
+		}
+	}
+	unpushed := review.UnpushedHeads(ws, prs)
+	for j, i := range rows {
+		if unpushed[prs[j].ID] {
 			posts[i].Display.Badge = unpushedHeadBadge
 		}
 	}
