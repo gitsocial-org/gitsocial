@@ -349,9 +349,9 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,
-			       COALESCE(ec.origin_author_name, ec.author_name),
-			       COALESCE(ec.origin_author_email, ec.author_email),
-			       COALESCE(ec.origin_time, ec.timestamp),
+			       ec.effective_author_name,
+			       ec.effective_author_email,
+			       ec.effective_timestamp,
 			       ri.state,
 			       pr.resolved_message,
 			       pr.repo_url, pr.hash, pr.branch,
@@ -366,7 +366,7 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 			  AND ec.action IN ('merged', 'closed')
 			  AND pr.type = 'pull-request'
 			  AND LOWER(pr.author_email) = ?
-			  AND LOWER(COALESCE(ec.origin_author_email, ec.author_email)) != ?
+			  AND LOWER(ec.effective_author_email) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{userEmail, userEmail}

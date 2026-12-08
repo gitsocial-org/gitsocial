@@ -177,8 +177,8 @@ func applyEditToCanonical(tx sqlExecutor, canonical protocol.CommitKey) error {
 
 	var resolvedAuthorName, resolvedAuthorEmail, canonicalAuthorName, canonicalAuthorEmail, canonicalMessage string
 	if err := tx.QueryRow(`
-		SELECT COALESCE(c.origin_author_name, c.author_name),
-		       COALESCE(c.origin_author_email, c.author_email), c.author_name, c.author_email, c.message
+		SELECT c.effective_author_name,
+		       c.effective_author_email, c.author_name, c.author_email, c.message
 		FROM core_commits c
 		WHERE c.repo_url = ? AND c.hash = ?
 		ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,

@@ -52,7 +52,7 @@ func UpsertVirtualCommit(db *sql.DB, vc VirtualCommit) (bool, error) {
 		vc.AuthorName,
 		vc.AuthorEmail,
 		vc.Message,
-		vc.Timestamp.Format(time.RFC3339),
+		vc.Timestamp.UTC().Format(time.RFC3339),
 		vc.RepoURL,
 		vc.Hash,
 	)

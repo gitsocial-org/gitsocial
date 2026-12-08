@@ -124,27 +124,6 @@ func TestAddRepositoryToList(t *testing.T) {
 	}
 }
 
-func TestRemoveRepositoryFromList(t *testing.T) {
-	setupTestDB(t)
-
-	InsertList(CachedList{
-		ID: "list1", Name: "List", Version: "0.1.0", GitDir: "/ws",
-		CreatedAt: time.Now(), UpdatedAt: time.Now(),
-		Repositories: []ListRepository{
-			{ListID: "list1", RepoURL: "https://github.com/user/repo", Branch: "main", AddedAt: time.Now()},
-		},
-	})
-
-	if err := RemoveRepositoryFromList("/ws", "list1", "https://github.com/user/repo"); err != nil {
-		t.Fatalf("RemoveRepositoryFromList() error = %v", err)
-	}
-
-	lists, _ := GetLists("/ws")
-	if len(lists[0].Repositories) != 0 {
-		t.Errorf("len(Repositories) = %d, want 0 after removal", len(lists[0].Repositories))
-	}
-}
-
 func TestInsertList_execError(t *testing.T) {
 	setupTestDB(t)
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_lists"); return err })
@@ -221,15 +200,6 @@ func TestAddRepositoryToList_execError(t *testing.T) {
 	}
 }
 
-func TestRemoveRepositoryFromList_execError(t *testing.T) {
-	setupTestDB(t)
-	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_list_repositories"); return err })
-	err := RemoveRepositoryFromList("/ws", "list1", "url")
-	if err == nil {
-		t.Error("RemoveRepositoryFromList() should fail when table is dropped")
-	}
-}
-
 func TestGetListIDs_queryError(t *testing.T) {
 	setupTestDB(t)
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE core_lists"); return err })
@@ -273,14 +243,6 @@ func TestAddRepositoryToList_notOpen(t *testing.T) {
 	err := AddRepositoryToList("/ws", "list1", "url", "main")
 	if err != ErrNotOpen {
 		t.Errorf("AddRepositoryToList() error = %v, want ErrNotOpen", err)
-	}
-}
-
-func TestRemoveRepositoryFromList_notOpen(t *testing.T) {
-	Reset()
-	err := RemoveRepositoryFromList("/ws", "list1", "url")
-	if err != ErrNotOpen {
-		t.Errorf("RemoveRepositoryFromList() error = %v, want ErrNotOpen", err)
 	}
 }
 
@@ -377,7 +339,7 @@ func skipDir(err error) error {
 	return filepath.SkipDir
 }
 
-// TestListWriters_onlyTheirKey: two git directories with one list ID and one member keep their rows when the other inserts its list, adds a member or removes one.
+// TestListWriters_onlyTheirKey: two git directories with one list ID and one member keep their rows when the other inserts its list or adds a member.
 func TestListWriters_onlyTheirKey(t *testing.T) {
 	setupTestDB(t)
 	const a, b, r1, r2 = "/a/.git", "/b/.git", "https://example.test/o/r1", "https://example.test/o/r2"
@@ -410,14 +372,8 @@ func TestListWriters_onlyTheirKey(t *testing.T) {
 	if got, updated := members(b); got != r1 || !updated.Equal(at) {
 		t.Errorf("list of %s after an add in %s = %q at %v, want %q at %v", b, a, got, updated, r1, at)
 	}
-	if err := RemoveRepositoryFromList(a, "team", r1); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := members(b); got != r1 {
-		t.Errorf("members of %s after a remove in %s = %q, want %q", b, a, got, r1)
-	}
-	if got, _ := members(a); got != r2 {
-		t.Errorf("members of %s after its add and remove = %q, want %q", a, got, r2)
+	if got, _ := members(a); got != r1+" "+r2 {
+		t.Errorf("members of %s after its add = %q, want %q", a, got, r1+" "+r2)
 	}
 }
 

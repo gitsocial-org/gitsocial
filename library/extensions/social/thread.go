@@ -17,7 +17,7 @@ var commentsQuery = baseDirectSelect + `
 		  AND c.is_edit_commit = 0
 		  AND c.is_retracted = 0
 		  AND (c.stale_since IS NULL OR c.is_virtual = 1)
-		ORDER BY COALESCE(c.origin_time, c.timestamp) DESC`
+		ORDER BY c.effective_timestamp DESC`
 
 // GetComments reads the live comments on an item, on any branch of its reference, sorted into the reply tree under rootRef.
 func GetComments(item protocol.CommitKey, rootRef string) ([]Post, error) {

@@ -72,55 +72,9 @@ var baseSelectFromView = cache.ResolvedSelect("pm_items_resolved", `v.type, v.st
        v.root_repo_url, v.root_hash, v.root_branch,
        v.labels`)
 
-// InsertPMItem inserts or updates a PM item in the cache database.
-// Wrapped in a single transaction with the pm_assignees rebuild so search
-// can never observe a stale linking-table state.
+// InsertPMItem inserts or updates a PM item and its pm_assignees rows in one transaction.
 func InsertPMItem(item PMItem) error {
-	return cache.ExecLocked(func(db *sql.DB) error {
-		tx, err := db.Begin()
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.Exec(`
-			INSERT INTO pm_items
-			(repo_url, hash, branch, type, state, assignees, due, start_date, end_date, milestone_repo_url, milestone_hash, milestone_branch, sprint_repo_url, sprint_hash, sprint_branch, parent_repo_url, parent_hash, parent_branch, root_repo_url, root_hash, root_branch)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(repo_url, hash, branch) DO UPDATE SET
-				type = excluded.type,
-				state = excluded.state,
-				assignees = excluded.assignees,
-				due = excluded.due,
-				start_date = excluded.start_date,
-				end_date = excluded.end_date,
-				milestone_repo_url = excluded.milestone_repo_url,
-				milestone_hash = excluded.milestone_hash,
-				milestone_branch = excluded.milestone_branch,
-				sprint_repo_url = excluded.sprint_repo_url,
-				sprint_hash = excluded.sprint_hash,
-				sprint_branch = excluded.sprint_branch,
-				parent_repo_url = excluded.parent_repo_url,
-				parent_hash = excluded.parent_hash,
-				parent_branch = excluded.parent_branch,
-				root_repo_url = excluded.root_repo_url,
-				root_hash = excluded.root_hash,
-				root_branch = excluded.root_branch`,
-			item.RepoURL, item.Hash, item.Branch,
-			item.Type, item.State, cache.ToNullString(item.Assignees),
-			cache.ToNullString(item.Due), cache.ToNullString(item.StartDate), cache.ToNullString(item.EndDate),
-			cache.ToNullString(string(item.MilestoneRepoURL)), cache.ToNullString(item.MilestoneHash), cache.ToNullString(item.MilestoneBranch),
-			cache.ToNullString(string(item.SprintRepoURL)), cache.ToNullString(item.SprintHash), cache.ToNullString(item.SprintBranch),
-			cache.ToNullString(string(item.ParentRepoURL)), cache.ToNullString(item.ParentHash), cache.ToNullString(item.ParentBranch),
-			cache.ToNullString(string(item.RootRepoURL)), cache.ToNullString(item.RootHash), cache.ToNullString(item.RootBranch),
-		); err != nil {
-			return err
-		}
-		if err := cache.RebuildCSVLinkingTable(tx, "pm_assignees", "email",
-			rowKeyOf(item), item.Assignees); err != nil {
-			return err
-		}
-		return tx.Commit()
-	})
+	return InsertPMItems([]PMItem{item})
 }
 
 // InsertPMItems batch-inserts multiple PM items in a single transaction.

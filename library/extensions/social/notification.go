@@ -21,7 +21,7 @@ const userThreadsCTE = `
 		FROM social_items s
 		JOIN core_commits c ON s.repo_url = c.repo_url AND s.hash = c.hash AND s.branch = c.branch
 		WHERE s.type IN ('comment', 'repost', 'quote')
-		  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) = ?
+		  AND LOWER(c.effective_author_email) = ?
 		  AND s.original_repo_url IS NOT NULL
 		  AND (s.original_repo_url = ?
 		       OR s.original_repo_url IN (` + cache.WorkspaceListRepositories + `))
@@ -37,7 +37,7 @@ const followedReposCondition = `
 const notifiableItems = `
 	s.type IN ('comment', 'repost', 'quote')
 	  AND s.repo_url != ?
-	  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) != ?
+	  AND LOWER(c.effective_author_email) != ?
 	  AND NOT c.is_edit_commit AND NOT c.is_retracted AND (c.stale_since IS NULL OR c.is_virtual = 1)
 	  AND (
 	    s.original_repo_url = ?
@@ -64,9 +64,9 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 			       s.original_repo_url, s.original_hash, s.original_branch,
 			       s.reply_to_repo_url, s.reply_to_hash, s.reply_to_branch,
 			       COALESCE(c.resolved_message, c.message), c.message,
-			       COALESCE(c.origin_author_name, c.author_name),
-			       COALESCE(c.origin_author_email, c.author_email),
-			       COALESCE(c.origin_time, c.timestamp),
+			       c.effective_author_name,
+			       c.effective_author_email,
+			       c.effective_timestamp,
 			       c.is_virtual,
 			       COALESCE(i.comments, 0), COALESCE(i.reposts, 0), COALESCE(i.quotes, 0),
 			       CASE WHEN r.repo_url IS NOT NULL THEN 1 ELSE 0 END as is_read,
@@ -84,7 +84,7 @@ func getNotifications(ws gitmsg.Workspace, filter notificationFilter) ([]Notific
 			query += " AND r.repo_url IS NULL"
 		}
 
-		query += " ORDER BY COALESCE(c.origin_time, c.timestamp) DESC"
+		query += " ORDER BY c.effective_timestamp DESC"
 
 		if filter.Limit > 0 {
 			query += " LIMIT ?"

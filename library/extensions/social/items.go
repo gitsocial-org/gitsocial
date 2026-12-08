@@ -93,11 +93,11 @@ var baseSelectFromView = `
 // baseDirectSelect joins core_commits directly, binding workspace_url before the WHERE params.
 var baseDirectSelect = `
 	SELECT c.repo_url, c.hash, c.branch,
-	       COALESCE(c.origin_author_name, c.author_name),
-	       COALESCE(c.origin_author_email, c.author_email),
+	       c.effective_author_name,
+	       c.effective_author_email,
 	       COALESCE(c.resolved_message, c.message),
 	       c.message,
-	       COALESCE(c.origin_time, c.timestamp),
+	       c.effective_timestamp,
 	       COALESCE(s.type, 'post'),
 	       s.original_repo_url, s.original_hash, s.original_branch,
 	       s.reply_to_repo_url, s.reply_to_hash, s.reply_to_branch,
@@ -764,7 +764,7 @@ func threadQuery(matchCount int) string {
 		WHERE (c.repo_url, c.hash, c.branch) IN (SELECT repo_url, hash, branch FROM matches)
 		   AND c.is_edit_commit = 0
 		   AND c.is_retracted = 0
-		ORDER BY COALESCE(c.origin_time, c.timestamp)`
+		ORDER BY c.effective_timestamp`
 }
 
 // getThread returns the replies to a root post from its repository, and from the workspace and each of its forks when the root is one of them.

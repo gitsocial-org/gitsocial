@@ -67,10 +67,10 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT s.repo_url, s.hash, s.branch,
-			       COALESCE(c.origin_author_name, c.author_name),
-			       COALESCE(c.origin_author_email, c.author_email),
+			       c.effective_author_name,
+			       c.effective_author_email,
 			       COALESCE(c.resolved_message, c.message),
-			       COALESCE(c.origin_time, c.timestamp),
+			       c.effective_timestamp,
 			       s.original_repo_url, s.original_hash, s.original_branch,
 			       CASE WHEN r.repo_url IS NOT NULL THEN 1 ELSE 0 END,
 			       COALESCE(mc.resolved_message, mc.message)
@@ -89,8 +89,8 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 			 AND s.branch = c.branch
 			` + cache.ReadStateJoin("r", "s.repo_url", "s.hash") + `
 			WHERE s.type = 'comment'
-			  AND LOWER(COALESCE(mc.origin_author_email, mc.author_email)) = ?
-			  AND LOWER(COALESCE(c.origin_author_email, c.author_email)) != ?
+			  AND LOWER(mc.effective_author_email) = ?
+			  AND LOWER(c.effective_author_email) != ?
 			  AND NOT c.is_edit_commit AND NOT c.is_retracted AND c.stale_since IS NULL`
 		args := []interface{}{userEmail, userEmail}
 		if filter.UnreadOnly {

@@ -621,6 +621,25 @@ func TestUpsertVirtualCommit_skipsWhenRowExists(t *testing.T) {
 	}
 }
 
+// TestUpsertVirtualCommit_timeInUTC: a virtual row from a section time with an offset stores the instant in UTC, as a fetched row does, so the text compare of the timestamp column orders it.
+func TestUpsertVirtualCommit_timeInUTC(t *testing.T) {
+	setupTestDB(t)
+	at := time.Date(2025, 3, 1, 12, 0, 0, 0, time.FixedZone("", 2*3600))
+	if err := ExecLocked(func(db *sql.DB) error {
+		_, err := UpsertVirtualCommit(db, VirtualCommit{RepoURL: "https://example.test/o/r", Hash: "ddd444444444", Branch: "main", Message: "snapshot", Timestamp: at})
+		return err
+	}); err != nil {
+		t.Fatalf("UpsertVirtualCommit() error = %v", err)
+	}
+	ts, err := QueryLocked(func(db *sql.DB) (string, error) {
+		var ts string
+		return ts, db.QueryRow("SELECT timestamp FROM core_commits WHERE hash = 'ddd444444444'").Scan(&ts)
+	})
+	if err != nil || ts != "2025-03-01T10:00:00Z" {
+		t.Errorf("timestamp of the virtual row = %q, %v, want 2025-03-01T10:00:00Z", ts, err)
+	}
+}
+
 // TestDetectExtension_liveFirst pins invariant 12: the live, fetched row of a hash is the first hit, by full hash or by prefix.
 func TestDetectExtension_liveFirst(t *testing.T) {
 	schemaMu.Lock()

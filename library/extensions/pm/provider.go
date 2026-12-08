@@ -252,9 +252,9 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,
-			       COALESCE(ec.origin_author_name, ec.author_name),
-			       COALESCE(ec.origin_author_email, ec.author_email),
-			       COALESCE(ec.origin_time, ec.timestamp),
+			       ec.effective_author_name,
+			       ec.effective_author_email,
+			       ec.effective_timestamp,
 			       pi.state,
 			       pr.resolved_message, pr.assignees,
 			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
@@ -268,7 +268,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
 			  AND pr.type = 'issue'
 			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND LOWER(COALESCE(ec.origin_author_email, ec.author_email)) != ?
+			  AND LOWER(ec.effective_author_email) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{cache.EscapeLike(userEmail), userEmail}

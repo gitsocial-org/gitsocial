@@ -208,23 +208,6 @@ func AddRepositoryToList(gitDir, listID string, repoURL protocol.RepoID, branch 
 	return err
 }
 
-// RemoveRepositoryFromList removes a repository from a list of a common git directory.
-func RemoveRepositoryFromList(gitDir, listID string, repoURL protocol.RepoID) error {
-	db := dbPtr.Load()
-	if db == nil {
-		return ErrNotOpen
-	}
-	_, err := db.Exec("DELETE FROM core_list_repositories WHERE git_dir = ? AND list_id = ? AND repo_url = ?",
-		gitDir, listID, repoURL)
-	if err != nil {
-		return err
-	}
-
-	_, err = db.Exec("UPDATE core_lists SET updated_at = ? WHERE git_dir = ? AND id = ?",
-		time.Now().Format(time.RFC3339), gitDir, listID)
-	return err
-}
-
 // GetListIDs returns the list IDs of a common git directory.
 func GetListIDs(gitDir string) ([]string, error) {
 	db := dbPtr.Load()
