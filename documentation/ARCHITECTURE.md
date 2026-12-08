@@ -113,10 +113,16 @@ Each open pool holds `cache.lock` shared for its life, and a reseed holds it exc
 | The `list:` filter of the search finds a list by its name among the lists of the workspace only | `TestListReaders_listNameOfTwoKeys` |
 | `social timeline --list`, `explore --list` and `search --scope list:` take the ID of a list, else its exact name, else its name with no case, the first list by ID for two such names (`cache.ListIDOf`, also for the `list:` filter of the search); each of the three reads the list after the sync of the workspace, so a new cache finds it; a list that the workspace does not have is exit code 1 with `list '<text>' not found` | `TestListOfText_unknownList`, `TestListOfText_newCache`, `TestListIDOf_exactNameFirst` |
 | Each sync of the lists replaces the set of its git directory in one transaction, so after `social list delete` or `social list remove` and the next `fetch` or workspace sync, also a sync that reads no new commit, no reader shows the old members; the delete and the remove change only the refs, and the add also adds the member to the cache at once | `TestLists_deletedListLeavesTheCache` |
+| The delete of a repository in the cache view deletes each row that was read from it, its meta rows included, and keeps each member row of the lists of a workspace and of the lists of another repository, so the repository stays followed and the next fetch reads it again | `TestDeleteRepository_keepsTheLists` |
 | Each workspace sync stores the lists of the refs when a list ref moved since the last store of its git directory (`social.SyncWorkspaceLists`, with its tip in `core_sync_tips`), also when it reads no new commit; with no move it runs one git process. A list made after a sync, and a list of a second clone that shares the cache, are found by name at the next command that syncs | `TestSyncWorkspaceLocal_listsCostOneProcess`, `TestCLI_listNameAfterASync`, `TestCLI_listOfASecondClone` |
 | The schema version is 12; a change of it is a change of this test | `TestSchemaVersion_number` |
 | A linked worktree reads the lists that a sync of its main tree wrote, with no sync of its own: the posts of a list, the search by a list, the timeline and the notifications | `TestLists_linkedWorktreeSharesTheLists` |
 | Each spelling of a bare repository (an absolute path, a relative path, a trailing slash, the current directory) reads and writes the lists of one key | `TestLists_bareRepositoryEachSpelling` |
+
+Known limits of the cache:
+
+- The delete of a repository in the cache view also deletes rows that another repository gave about it, and no command writes them again until their source writes them: a link of an issue of the workspace to an issue of the deleted repository, an edit row whose canonical item is in it, a follower row of it as a workspace, and the read state of its notifications.
+- Between the delete of a list member in the cache view and the next fetch, the TUI repository view of that member shows no post.
 
 ### Schema
 

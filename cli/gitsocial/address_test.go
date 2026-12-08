@@ -348,6 +348,11 @@ func TestWorkspaceSync_identityRuleChange(t *testing.T) {
 		t.Fatalf("notifications count before = %s, want one", out)
 	}
 	mustRunCLI(t, dir, cacheDir, "notifications", "read-all")
+	mustRunCLI(t, dir, cacheDir, "social", "list", "create", "reading")
+	mustRunCLI(t, dir, cacheDir, "social", "timeline")
+	if err := cache.AddRepositoryToList(gitmsg.ReadWorkspace(dir).CommonDir, "reading", identity, "main"); err != nil {
+		t.Fatal(err)
+	}
 	makeOldCache(t, identity, oldIdentity)
 	runGit(t, dir, "remote", "set-url", "origin", oldIdentity+".git")
 	timeline := mustRunCLI(t, dir, cacheDir, "--json", "social", "timeline")

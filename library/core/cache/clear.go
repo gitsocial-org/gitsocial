@@ -35,14 +35,14 @@ var repoRowDeletes = []string{
 	"DELETE FROM core_commits WHERE repo_url = ?",
 }
 
-// repoRecordDeletes removes the repository itself: its record, its fetch ranges, its list memberships, its follower rows, its sync gate and its clone fact.
+// repoRecordDeletes removes the repository itself: its record, its meta rows, its fetch ranges, its follower rows, its lists, its sync gate and its clone fact; a member row of a list stays.
 var repoRecordDeletes = []string{
 	"DELETE FROM core_sync_tips WHERE key = 'workspace:' || ? OR key = 'workspace-dir:' || ?",
 	"DELETE FROM social_followers WHERE repo_url = ? OR workspace_url = ?",
 	"DELETE FROM social_repo_list_repositories WHERE owner_repo_url = ?",
 	"DELETE FROM social_repo_lists WHERE repo_url = ?",
 	"DELETE FROM core_fetch_ranges WHERE repo_url = ?",
-	"DELETE FROM core_list_repositories WHERE repo_url = ?",
+	"DELETE FROM core_repository_meta WHERE repo_url = ?",
 	"DELETE FROM core_repositories WHERE url = ?",
 }
 
@@ -124,7 +124,8 @@ func DeleteOldIdentity(oldIdentity, identity protocol.RepoID) error {
 				deletes = append(deletes, q)
 			}
 		}
-		deletes = append(deletes, "DELETE FROM core_repository_meta WHERE repo_url = ?")
+		// A member row with the old identity holds its user information, and the next list sync writes the member again.
+		deletes = append(deletes, "DELETE FROM core_list_repositories WHERE repo_url = ?")
 		if err := deleteRepoRows(tx, oldIdentity, deletes); err != nil {
 			return err
 		}
