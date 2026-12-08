@@ -271,7 +271,7 @@ func TestCLI_referenceFlagsInTwoForks(t *testing.T) {
 	}
 }
 
-// TestCLI_issueEditKeepsStoredHints checks that an edit of an issue carries each stored reference with its hint, also a hint that protocol.ParseRef refuses, and carries no value that is no commit reference.
+// TestCLI_issueEditKeepsStoredHints checks that an edit of an issue carries each stored reference with its hint, with no hint for a stored hint out of the grammar of the spec, which protocol.ParseRef does not read, and carries no value that is no commit reference.
 func TestCLI_issueEditKeepsStoredHints(t *testing.T) {
 	dir, cacheDir := destructiveRepo(t), t.TempDir()
 	mustRunCLI(t, dir, cacheDir, "pm", "init")
@@ -284,28 +284,32 @@ func TestCLI_issueEditKeepsStoredHints(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	fields := `milestone="#commit:` + milestone + `@feature+x"; parent="#commit:` + parent + `@feature+x"; root="#commit:` + parent + `@feature+x"; blocks="#commit:` + parent + `@feature+x"`
-	message := "An issue with odd hints\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; " + fields + "; v=\"0.1.0\"\n"
+	fieldsOf := func(hint string) string {
+		return `milestone="#commit:` + milestone + hint + `"; parent="#commit:` + parent + hint + `"; root="#commit:` + parent + hint + `"; blocks="#commit:` + parent + hint + `"`
+	}
+	var out []byte
+	var err error
+	for stored, want := range map[string]string{"@feature/x": "@feature/x", "@feature+x": ""} {
+		message := "An issue with odd hints\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; " + fieldsOf(stored) + "; v=\"0.1.0\"\n"
+		cmd := exec.Command("git", "-C", dir, "commit-tree", gitOut("rev-parse", "gitmsg/pm^{tree}"), "-p", "gitmsg/pm")
+		cmd.Stdin = strings.NewReader(message)
+		if out, err = cmd.Output(); err != nil {
+			t.Fatalf("commit-tree: %v", err)
+		}
+		raw := strings.TrimSpace(string(out))
+		gitOut("update-ref", "refs/heads/gitmsg/pm", raw)
+		mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", raw[:12], "--labels", "kind/x")
+		if edit := gitOut("log", "-1", "--format=%B", "gitmsg/pm"); !strings.Contains(edit, fieldsOf(want)) {
+			t.Errorf("stored %s: the edit is %q, want the fields %q", stored, edit, fieldsOf(want))
+		}
+	}
 	cmd := exec.Command("git", "-C", dir, "commit-tree", gitOut("rev-parse", "gitmsg/pm^{tree}"), "-p", "gitmsg/pm")
-	cmd.Stdin = strings.NewReader(message)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("commit-tree: %v", err)
-	}
-	raw := strings.TrimSpace(string(out))
-	gitOut("update-ref", "refs/heads/gitmsg/pm", raw)
-	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", raw[:12], "--labels", "kind/x")
-	edit := gitOut("log", "-1", "--format=%B", "gitmsg/pm")
-	if !strings.Contains(edit, fields) {
-		t.Errorf("the edit is %q, want the fields %q", edit, fields)
-	}
 	odd := "An issue with values that are no reference\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; sprint=\"#branch:main\"; blocks=\"garbage\"; related=\"#tag:v1\"; v=\"0.1.0\"\n"
-	cmd = exec.Command("git", "-C", dir, "commit-tree", gitOut("rev-parse", "gitmsg/pm^{tree}"), "-p", "gitmsg/pm")
 	cmd.Stdin = strings.NewReader(odd)
 	if out, err = cmd.Output(); err != nil {
 		t.Fatalf("commit-tree: %v", err)
 	}
-	raw = strings.TrimSpace(string(out))
+	raw := strings.TrimSpace(string(out))
 	gitOut("update-ref", "refs/heads/gitmsg/pm", raw)
 	mustRunCLI(t, dir, cacheDir, "pm", "issue", "edit", raw[:12], "--labels", "kind/y")
 	if edit := gitOut("log", "-1", "--format=%B", "gitmsg/pm"); strings.Contains(edit, "sprint=") || strings.Contains(edit, "blocks=") || strings.Contains(edit, "related=") {

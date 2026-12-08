@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
@@ -597,6 +598,60 @@ func TestWriters_refuseAQuoteInAValue(t *testing.T) {
 	}
 	if after, _ := git.ReadRef(workdir, branch); after != tip {
 		t.Errorf("a refused writer moved the branch from %s to %s", tip, after)
+	}
+}
+
+// TestSocialWriters_referenceOfABranchOutOfTheGrammar: on a branch whose name is not in the grammar of a hint, each social writer works by the ID that CreatePost gives, writes edits, original and reply-to that ParseRef reads with the hash of the target, and the resolved view shows the edit and hides the retracted post.
+func TestSocialWriters_referenceOfABranchOutOfTheGrammar(t *testing.T) {
+	for _, branch := range []string{"gitmsg/a+b", `gitmsg/a"b`} {
+		workdir := initWorkspace(t)
+		if err := gitmsg.SetExtConfigValue(workdir, "social", "branch", branch); err != nil {
+			t.Fatal(err)
+		}
+		ws := gitmsg.ReadWorkspace(workdir)
+		create := func(name string, res Result[Post]) string {
+			if !res.Success {
+				t.Fatalf("%s on %s failed: %+v", name, branch, res.Error)
+			}
+			return res.Data.ID
+		}
+		post := create("CreatePost", CreatePost(ws, "A post", nil))
+		comment := create("CreateComment", CreateComment(ws, post, "A comment", nil))
+		create("CreateComment nested", CreateComment(ws, comment, "A reply", nil))
+		create("CreateQuote", CreateQuote(ws, post, "Hi", nil))
+		create("CreateRepost", CreateRepost(ws, post, nil))
+		create("EditPost of a comment", EditPost(ws, comment, "Edited comment", nil))
+		create("EditPost", EditPost(ws, post, "Edited", nil))
+		gone := create("CreatePost", CreatePost(ws, "To retract", nil))
+		if res := RetractPost(ws, gone); !res.Success {
+			t.Fatalf("RetractPost on %s failed: %+v", branch, res.Error)
+		}
+		targets := map[string]bool{}
+		for _, id := range []string{post, comment, gone} {
+			key, _ := resolve.RefKey(id, ws.RepoURL)
+			targets[key.Hash] = true
+		}
+		commits, err := git.GetCommits(workdir, &git.GetCommitsOptions{Branch: branch})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range commits {
+			msg := protocol.ParseMessage(c.Message)
+			if msg == nil {
+				continue
+			}
+			for _, field := range []string{"edits", "original", "reply-to"} {
+				if value, ok := msg.Header.Fields[field]; ok && !targets[protocol.ParseRef(value).Value] {
+					t.Errorf("on %s %s=%q, want a reference that ParseRef reads with the hash of its target", branch, field, value)
+				}
+			}
+		}
+		if got := GetPost(ws, post); !got.Success || got.Data.Content != "Edited" {
+			t.Errorf("GetPost of the edited post on %s = %+v, want the edit", branch, got)
+		}
+		if got := GetPost(ws, gone); got.Success {
+			t.Errorf("GetPost of the retracted post on %s = %+v, want no post", branch, got.Data)
+		}
 	}
 }
 

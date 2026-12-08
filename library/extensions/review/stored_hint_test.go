@@ -12,33 +12,35 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// TestUpdateFeedback_keepsTheStoredHint checks that an edit of a feedback carries its pull-request reference with the stored hint, also a hint that protocol.ParseRef refuses.
+// TestUpdateFeedback_keepsTheStoredHint checks that an edit of a feedback carries its pull-request reference with the stored hint, and with no hint for a stored hint out of the grammar of the spec, which protocol.ParseRef does not read.
 func TestUpdateFeedback_keepsTheStoredHint(t *testing.T) {
-	dir := initTestRepo(t)
-	pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
-	if !pr.Success {
-		t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
-	}
-	created := CreateFeedback(gitmsg.ReadWorkspace(dir), "A remark", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
-	if !created.Success {
-		t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
-	}
-	if err := cache.ExecLocked(func(db *sql.DB) error {
-		_, err := db.Exec(`UPDATE review_items SET pull_request_branch = 'feature+x' WHERE hash = ?`, protocol.RefHash(created.Data.ID))
-		return err
-	}); err != nil {
-		t.Fatalf("set the hint: %v", err)
-	}
-	content := "An edited remark"
-	if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{Content: &content}); !res.Success {
-		t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
-	}
-	res, err := git.ExecGit(dir, []string{"log", "-1", "--format=%B", "gitmsg/review"})
-	if err != nil {
-		t.Fatalf("git log: %v", err)
-	}
-	if want := `pull-request="#commit:` + protocol.RefHash(pr.Data.ID) + `@feature+x"`; !strings.Contains(res.Stdout, want) {
-		t.Errorf("the edit is %q, want %s", res.Stdout, want)
+	for hint, want := range map[string]string{"feature/x": "@feature/x\"", "feature+x": "\""} {
+		dir := initTestRepo(t)
+		pr := CreatePR(gitmsg.ReadWorkspace(dir), "A pull request", "", CreatePROptions{Base: "main", Head: "feature"})
+		if !pr.Success {
+			t.Fatalf("CreatePR() failed: %s", pr.Error.Message)
+		}
+		created := CreateFeedback(gitmsg.ReadWorkspace(dir), "A remark", CreateFeedbackOptions{PullRequest: pr.Data.ID, ReviewState: ReviewStateApproved})
+		if !created.Success {
+			t.Fatalf("CreateFeedback() failed: %s", created.Error.Message)
+		}
+		if err := cache.ExecLocked(func(db *sql.DB) error {
+			_, err := db.Exec(`UPDATE review_items SET pull_request_branch = ? WHERE hash = ?`, hint, protocol.RefHash(created.Data.ID))
+			return err
+		}); err != nil {
+			t.Fatalf("set the hint: %v", err)
+		}
+		content := "An edited remark"
+		if res := UpdateFeedback(gitmsg.ReadWorkspace(dir), created.Data.ID, UpdateFeedbackOptions{Content: &content}); !res.Success {
+			t.Fatalf("UpdateFeedback() failed: %s", res.Error.Message)
+		}
+		res, err := git.ExecGit(dir, []string{"log", "-1", "--format=%B", "gitmsg/review"})
+		if err != nil {
+			t.Fatalf("git log: %v", err)
+		}
+		if want := `pull-request="#commit:` + protocol.RefHash(pr.Data.ID) + want; !strings.Contains(res.Stdout, want) {
+			t.Errorf("hint %s: the edit is %q, want %s", hint, res.Stdout, want)
+		}
 	}
 }
 

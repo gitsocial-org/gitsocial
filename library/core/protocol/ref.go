@@ -14,6 +14,7 @@ var (
 	reTagRef     = regexp.MustCompile(`#tag:([^#\s]+)$`)
 	reFileRef    = regexp.MustCompile(`#file:([^@\s]+)@([a-zA-Z0-9/_.-]+)(?::(?:L(\d+)(?:-(\d+))?|([a-zA-Z0-9/_.-]+)))?$`)
 	reListRef    = regexp.MustCompile(`#list:([^#\s]+)$`)
+	reBranchHint = regexp.MustCompile(`^[a-zA-Z0-9/_.-]+$`)
 )
 
 type RefType string
@@ -56,8 +57,8 @@ func CreateRef(refType RefType, value string, repository RepoID, branch string) 
 		ref = "#" + string(refType) + ":" + normalizedValue
 	}
 
-	// Add branch suffix for commit refs (branch/tag refs don't need it)
-	if refType == RefTypeCommit && branch != "" {
+	// A commit ref takes the branch hint only in the grammar of the spec, so ParseRef reads each ref that a writer writes.
+	if refType == RefTypeCommit && reBranchHint.MatchString(branch) {
 		ref = ref + "@" + branch
 	}
 

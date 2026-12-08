@@ -38,6 +38,13 @@ func TestCreateRef(t *testing.T) {
 			want:       "https://github.com/user/repo#commit:abc123456789@feature/auth",
 		},
 		{
+			name:    "commit with a branch out of the grammar of a hint has no hint",
+			refType: RefTypeCommit,
+			value:   "abc123456789",
+			branch:  "gitmsg/a+b",
+			want:    "#commit:abc123456789",
+		},
+		{
 			name:       "commit hash truncated to 12",
 			refType:    RefTypeCommit,
 			value:      "abc123456789extra",
