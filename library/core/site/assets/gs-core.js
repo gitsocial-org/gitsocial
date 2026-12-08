@@ -1670,23 +1670,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       // Keyed by the peeled commit, so an annotated tag decorates the commit it points at.
       const tags = {};
       for (const [sha, names] of tagMap) tags[sha] = names.slice();
-      const merged = [];
-      const seen = new Set();
-      for (const e of (idx ? idx.items : [])) {
-        const h = parseGitmsg(String(e.header || ""));
-        if (!h || h.ext !== "review" || laneType({ header: h }, "review") !== "pull-request" || h.state !== "merged") continue;
-        const name = GSR.branchTarget(h.head, "").branch;
-        if (!name || name.startsWith("gitmsg/")) continue;
-        // A merged state rides on an edit, so the canonical PR sha comes from that edit's edits field.
-        const canonShort = GSR.refTarget(h.edits || "", "");
-        const canon = canonShort ? idx.items.find((x) => String(x.sha || "").startsWith(canonShort)) : e;
-        for (const short of [h["merge-head"], h["head-tip"]]) {
-          if (!short || !/^[0-9a-f]{6,40}$/.test(short) || seen.has(short + " " + name)) continue;
-          seen.add(short + " " + name);
-          merged.push({ short, name, prSha: canon ? canon.sha : "" });
-        }
-      }
-      return { tips, tags, defaultBranch, merged };
+      return { tips, tags, defaultBranch, merged: mergedHeads(idx ? idx.items : []) };
     })();
     ctx.walks[key] = load;
     return load;
@@ -2895,7 +2879,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // headSubject titles a card or detail head: a release leads with its tag, every other type with its first line. Mirrors siteHeadSubject in site_pages_html.go.
   function headSubject(header, ext, subject) {
     const h = header || {};
-    if ((h.type || ext) !== "release") return subjectText(subject) || "(untitled)";
+    if (laneType({ header: h }, ext) !== "release") return subjectText(subject) || "(untitled)";
     if (h.tag) return h.tag;
     return GSR.versionLabel(GSR.versionOf("", h.version)) || subjectText(subject) || "(release)";
   }
@@ -2923,7 +2907,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function headChips(header, ext, head, retracted) {
     const h = header || {};
     if (retracted || h.retracted === "true") return [{ class: "chip-retracted", label: "retracted" }];
-    const type = h.type || extDefaultType(ext) || ext;
+    const type = facetType({ header: h }, ext);
     if (type === "release") {
       const chips = h.prerelease === "true" ? [{ class: "pre state", label: "prerelease" }] : [];
       const version = releaseVersionChip(h.version, head);
@@ -3069,7 +3053,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function itemChips(header, ext, opts) {
     const h = header || {};
     const o = opts || {};
-    const type = h.type || extDefaultType(ext) || ext;
+    const type = facetType({ header: h }, ext);
     const chips = [];
     if (type === "sprint" && (h.start || h.end)) chips.push({ kind: "date", label: (h.start || "?") + " → " + (h.end || "?") });
     if (o.issues) chips.push({ kind: "count", icon: "☐", label: o.issues + (o.issues === 1 ? " issue" : " issues") });
@@ -3108,18 +3092,53 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return chips;
   }
 
-  // indexEntry finds an item's subject and type in the loaded items index of its extension, null when the index is not loaded or holds no entry; the newest version's subject wins, and the first version gives the type, else the newest version that names one.
+  // mergedHeads lists the merge head and the head tip of each pull request of a review items index whose latest version of windowItems is merged, each on its head branch with the hash of the pull request, "" when its original is not in the window.
+  function mergedHeads(idxItems) {
+    const merged = [];
+    const seen = new Set();
+    for (const it of windowItems(idxItems)) {
+      const f = it.fields;
+      if (it.retracted || GSR.itemType("review", f.type) !== "pull-request" || f.state !== "merged") continue;
+      const name = GSR.branchTarget(f.head, "").branch;
+      if (!name || name.startsWith("gitmsg/")) continue;
+      const first = idxItems[it.versions[0]];
+      const prSha = String(first.sha || "").startsWith(it.key) ? first.sha : "";
+      for (const short of [f["merge-head"], f["head-tip"]]) {
+        if (!short || !/^[0-9a-f]{6,40}$/.test(short) || seen.has(short + " " + name)) continue;
+        seen.add(short + " " + name);
+        merged.push({ short, name, prSha });
+      }
+    }
+    return merged;
+  }
+
+  // windowItems returns the items of GSR.items over the entries of a loaded items index, each with its key; the edits of an original that is not in the window are one item whose oldest edit stands in for the original, so a window that holds only an edit still names its item.
+  function windowItems(idxItems) {
+    const entries = idxItems.map((e) => resolveEntry({ hash: String(e.sha || ""), authorTime: e.ts || 0 }, parseGitmsg(String(e.header || ""))));
+    const out = GSR.items(entries, "").map((it) => Object.assign({ key: entries[it.versions[0]].hash.slice(0, 12) }, it));
+    const known = new Set(out.map((it) => it.key));
+    const orphans = new Map();
+    entries.forEach((e, i) => {
+      const target = e.fields && e.fields.edits ? GSR.refTarget(e.fields.edits, "") : "";
+      if (target && !known.has(target)) orphans.set(target, (orphans.get(target) || []).concat(i));
+    });
+    for (const [key, edits] of orphans) {
+      const order = edits.slice().sort((a, b) => (GSR.laterVersion(entries[a].time, entries[a].hash, entries[b].time, entries[b].hash) ? 1 : -1));
+      const stand = order.map((i, n) => (n ? entries[i] : Object.assign({}, entries[i], { hash: key, fields: Object.assign({}, entries[i].fields, { edits: "" }) })));
+      for (const it of GSR.items(stand, "")) out.push(Object.assign({}, it, { key, versions: it.versions.map((v) => order[v]) }));
+    }
+    return out;
+  }
+
+  // indexEntry finds an item's subject and type in the loaded items index of its extension, null when the index is not loaded or holds no entry: the subject of the latest version of windowItems, "" for a retracted item, and the type of its resolved fields.
   function indexEntry(ctx, ext, hash) {
     const idx = ctx && ctx.itemsIndex && ctx.itemsIndex[ext];
     if (!idx || !Array.isArray(idx.items) || !hash) return null;
     if (!idx.subjects || idx.subjects.size !== idx.items.length) {
       const map = new Map();
-      for (const e of idx.items) {
-        const h = parseGitmsg(String(e.header || "")) || {};
-        const key = h.edits ? GSR.refTarget(h.edits, "") : String(e.sha || "").slice(0, 12);
-        if (!key) continue;
-        if (!map.has(key)) map.set(key, { subject: h.retracted === "true" ? "" : subjectText(e.subject || ""), type: h.type || "" });
-        else if ((!h.edits && h.type) || !map.get(key).type) map.get(key).type = h.type || "";
+      for (const it of windowItems(idx.items)) {
+        const latest = idx.items[it.versions[it.versions.length - 1]];
+        map.set(it.key, { subject: it.retracted ? "" : subjectText(latest.subject || ""), type: it.fields.type || "" });
       }
       idx.subjects = { size: idx.items.length, map };
     }
@@ -3189,7 +3208,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // actionEntry builds the timeline entry of one version of an item that has an action; a review targets its pull request, which pullRequestOf gives from feedbackPullRequests of its lane.
   function actionEntry(pullRequestOf, it, v, ext, branch) {
     const own = Object.assign({}, v.commit.gitmsg || {});
-    const review = ((it.header || {}).type || "") === "feedback";
+    const review = laneType(it, "review") === "feedback";
     const target = review ? (pullRequestOf(it) || it) : it;
     return {
       commit: v.commit, header: own, content: v.content, rawMessage: v.commit.rawMessage, edited: false, editorName: "",
@@ -3608,7 +3627,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const counts = { branches: branches.length, tags: tags.length };
     if (doc && doc.commits) counts.commits = Math.max(0, doc.commits.total | 0);
     for (const [key, n] of Object.entries((doc && doc.items) || {})) counts[key] = Math.max(0, n | 0);
-    if (counts.prs !== undefined) counts.prs += forks.filter((it) => ((it.header && it.header.state) || "open") === "open").length;
+    if (counts.prs !== undefined) counts.prs += forks.filter((it) => GSR.itemState(it.header && it.header.state) === "open").length;
     return counts;
   }
 
@@ -3707,7 +3726,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function groupPM(items) {
     const milestones = [], sprints = [], issues = [];
     for (const it of items) {
-      const t = (it.header && it.header.type) || GSR.defaultType("pm");
+      const t = laneType(it, "pm");
       if (t === "milestone") milestones.push(it);
       else if (t === "sprint") sprints.push(it);
       else issues.push(it);
@@ -3931,7 +3950,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const laneKeys = new Set(set.entries.map((e) => e.hash.slice(0, 12)));
     review.forEach((it, i) => {
       const h = it.header || {};
-      if ((h.type || "") !== "feedback") return;
+      if (laneType(it, "review") !== "feedback") return;
       const ref = GSR.pullRequestRef(h["pull-request"]);
       const cut = ref.indexOf("#");
       const named = cut > 0 ? GSR.refTarget(ref, ref.slice(0, cut)) : "";
@@ -4004,8 +4023,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // laneType returns the type of an item of an extension lane by GSR.itemType: its header type, else the default type of the extension.
   function laneType(item, ext) { return GSR.itemType(ext, item.header && item.header.type); }
 
-  // facetType returns an item's Type-facet token (header type or the ext default).
-  function facetType(item, ext) { return (item.header && item.header.type) || extDefaultType(ext) || ext; }
+  // facetType returns an item's Type-facet token: the type of laneType, else the default of the code lane, else the extension.
+  function facetType(item, ext) { return laneType(item, ext) || extDefaultType(ext) || ext; }
 
   // BODY_ONLY_TYPES render whole, with no first line promoted to a heading: the replies, and the generated content of a repost.
   const BODY_ONLY_TYPES = { comment: 1, feedback: 1, repost: 1, quote: 1 };
@@ -4032,7 +4051,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // typeGlyph returns an item's leading type glyph, or "" when the type is unknown; an issue, a milestone and a sprint vary by state.
   function typeGlyph(item, ext) {
     const h = item.header || {};
-    const t = h.type || extDefaultType(h.ext || ext) || "";
+    const t = facetType(item, h.ext || ext);
     const state = GSR.isCanceled(h.state) ? "canceled" : h.state;
     if (t === "issue") return state === "canceled" ? "☒" : (state === "closed" || state === "completed") ? "☑" : "☐";
     const byState = STATE_GLYPH[t];
@@ -4101,7 +4120,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const blob = authorBlob(item);
       return typed.some((a) => blob.indexOf(a) !== -1);
     }
-    return itemFacetValues(item, ext, field).some((v) => chip.has(v) || typed.indexOf(String(v).toLowerCase()) !== -1);
+    // A typed state matches each spelling of the canceled state (GSR.isCanceled).
+    const key = (v) => (field === "state" && GSR.isCanceled(v) ? "canceled" : String(v).toLowerCase());
+    return itemFacetValues(item, ext, field).some((v) => chip.has(v) || typed.some((t) => key(t) === key(v)));
   }
 
   // facetSelected marks a chip active when its value is in the clicked set or is picked out by a typed token.
@@ -4619,7 +4640,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const prs = (perExt.review || []).filter((i) => laneType(i, "review") === "pull-request");
     const prState = { open: 0, merged: 0, closed: 0 };
     for (const p of prs) {
-      const s = (p.header && p.header.state) || "open";
+      const s = GSR.itemState(p.header && p.header.state);
       if (s === "merged") prState.merged++;
       else if (s === "closed") prState.closed++;
       else prState.open++;
@@ -4879,7 +4900,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const core = { loadNotifyItems,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, mergedHeads, resolveItems, newestFirst, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,

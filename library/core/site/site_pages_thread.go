@@ -64,32 +64,23 @@ func pageHeaderField(m *sitePageMsg, key string) string {
 	return m.Header.Fields[key]
 }
 
-// pageMsgType returns a message's item type: the header type, else the extension's default.
+// pageMsgType returns a message's item type through resolve.ItemType: the header type, else the extension's default.
 func pageMsgType(m *sitePageMsg) string {
-	if t := pageHeaderField(m, "type"); t != "" {
-		return t
-	}
-	return resolve.DefaultType(m.Ext)
+	return resolve.ItemType(m.Ext, pageHeaderField(m, "type"))
 }
 
-// pageReplyRootRef returns the reference naming the thread root a message replies to, or "" for a top-level item.
-func pageReplyRootRef(m *sitePageMsg) string {
+// pageIsReply reports whether a message is no root: a social comment that names what it answers, and each review feedback, which is on the page of the pull request of resolve.Feedback or on none.
+func pageIsReply(m *sitePageMsg) bool {
 	if m.Header == nil {
-		return ""
+		return false
 	}
 	switch {
-	case m.Header.Ext == "social" && m.Header.Fields["type"] == "comment":
-		if ref := m.Header.Fields["original"]; ref != "" {
-			return ref
-		}
-		return m.Header.Fields["reply-to"]
-	case m.Header.Ext == "review" && m.Header.Fields["type"] == "feedback":
-		if ref := m.Header.Fields["pull-request"]; ref != "" {
-			return ref
-		}
-		return m.Header.Fields["original"]
+	case m.Header.Ext == "social" && pageMsgType(m) == "comment":
+		return pageHeaderField(m, "original") != "" || pageHeaderField(m, "reply-to") != ""
+	case m.Header.Ext == "review" && pageMsgType(m) == "feedback":
+		return true
 	}
-	return ""
+	return false
 }
 
 // pageEntry returns the resolve entry of a page message: its sha, git author, author time, extension, header fields and adopted original.
@@ -187,8 +178,7 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 	roots := map[string][]*sitePageItem{}
 	var hosted []*sitePageItem
 	for i, it := range items {
-		ref := pageReplyRootRef(it.Msg)
-		if ref == "" {
+		if !pageIsReply(it.Msg) {
 			// A release or memo message of another type is no item of its list (resolve.ItemType).
 			if ext := it.Msg.Ext; (ext == "release" || ext == "memo") && pageItemType(it) != ext {
 				continue

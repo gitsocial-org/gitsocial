@@ -681,15 +681,12 @@ func sitePageGlyph(itemType, state string) (glyph, class string) {
 	return glyph, "tg-" + class
 }
 
-// sitePageGlyphTitle returns a glyph's title attribute: the item type, plus its state on a state-bearing type.
+// sitePageGlyphTitle returns a glyph's title attribute: the item type, plus its state of resolve.ItemState on a state-bearing type.
 func sitePageGlyphTitle(itemType, state string) string {
 	if itemType != "issue" && itemType != "pull-request" && itemType != "milestone" && itemType != "sprint" {
 		return itemType
 	}
-	if state == "" {
-		state = "open"
-	}
-	return itemType + " · " + state
+	return itemType + " · " + resolve.ItemState(state)
 }
 
 // sitePageStateClass maps a workflow state to its chip color class; a cancel state matches by prefix, since the misspell linter rewrites the doubled-l spelling.

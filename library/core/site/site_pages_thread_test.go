@@ -304,3 +304,11 @@ func TestBuildSiteReleaseAssets_assetURL(t *testing.T) {
 		}
 	}
 }
+
+// TestBuildSitePageThreads_feedbackWithNoTargetIsNoRoot asserts a feedback that names no pull request is on no page and in no list, as resolve.Feedback reads it.
+func TestBuildSitePageThreads_feedbackWithNoTargetIsNoRoot(t *testing.T) {
+	roots := buildSitePageThreads(map[string][]sitePageMsg{"review": {threadMsg("review", "c10000000001", 100, `type="feedback"; review-state="approved"`)}})
+	if len(roots["review"]) != 0 {
+		t.Errorf("roots = %d, want no root for a feedback with no target", len(roots["review"]))
+	}
+}

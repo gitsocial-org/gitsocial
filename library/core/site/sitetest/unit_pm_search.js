@@ -222,5 +222,32 @@ console.log("=== B3 header enrichment + interaction counts ===");
 eq(GS.countsFor(new Map([[H("1"), { comments: 3 }]]), H("1")), { comments: 3 }, "countsFor returns the item's counts");
 eq(GS.countsFor(new Map(), H("1")), null, "countsFor null when absent");
 
+console.log("=== a state, a type and a subject through GSR ===");
+const spelled = { pm: [mk(H("5"), 1, { type: "issue", state: "canceled" }, "One spelling"), mk(H("6"), 2, { type: "issue", state: "cancelled" }, "Other spelling")] };
+eq(GS.searchItems("state:canceled", spelled).total, 2, "state:canceled finds both spellings of the canceled state (GSR.isCanceled)");
+const versions = { itemsIndex: { pm: { items: [
+  { sha: H("7") + "0".repeat(28), ts: 1, subject: "First title", header: 'GitMsg: ext="pm"; type="issue"; v="0.1.0"' },
+  { sha: H("8") + "0".repeat(28), ts: 3, subject: "Latest title", header: 'GitMsg: ext="pm"; edits="#commit:' + H("7") + '@gitmsg/pm"; v="0.1.0"' },
+  { sha: H("9") + "0".repeat(28), ts: 2, subject: "Middle title", header: 'GitMsg: ext="pm"; edits="#commit:' + H("7") + '@gitmsg/pm"; v="0.1.0"' },
+] } } };
+eq([GS.indexSubject(versions, "pm", H("7")), GS.indexType(versions, "pm", H("7"))], ["Latest title", "issue"], "an index subject is that of the latest version of GSR.items, the type that of the first");
+const orphan = { itemsIndex: { pm: { items: [
+  { sha: H("a") + "0".repeat(28), ts: 3, subject: "Renamed title", header: 'GitMsg: ext="pm"; type="issue"; state="closed"; edits="#commit:' + H("7") + '@gitmsg/pm"; v="0.1.0"' },
+] } } };
+eq([GS.indexSubject(orphan, "pm", H("7")), GS.indexType(orphan, "pm", H("7"))], ["Renamed title", "issue"], "an edit whose first version is not in the window gives its subject and its type");
+orphan.itemsIndex.pm.items.push({ sha: H("b") + "0".repeat(28), ts: 4, subject: "Latest rename", header: 'GitMsg: ext="pm"; edits="#commit:' + H("7") + '@gitmsg/pm"; v="0.1.0"' });
+eq([GS.indexSubject(orphan, "pm", H("7")), GS.indexType(orphan, "pm", H("7"))], ["Latest rename", "issue"], "of two edits with no first version, the latest gives the subject and the oldest in the window the type");
+
+console.log("=== the merged heads of the graph through the versions of GSR.items ===");
+const PR = H("c"), rv = (short, ts, fields) => ({ sha: short + "0".repeat(28), ts, subject: "PR", header: "GitMsg: " + Object.entries(Object.assign({ ext: "review" }, fields, { v: "0.1.0" })).map(([k, v]) => k + '="' + v + '"').join("; ") });
+const prOpen = rv(PR, 1, { type: "pull-request", state: "open", head: "#branch:feature", base: "#branch:main" });
+const prMerged = rv(H("d"), 2, { type: "pull-request", state: "merged", head: "#branch:feature", base: "#branch:main", "merge-head": "abcdef012345", edits: "#commit:" + PR + "@gitmsg/review" });
+const prGone = rv(H("e"), 3, { type: "pull-request", retracted: "true", edits: "#commit:" + PR + "@gitmsg/review" });
+eq(GS.mergedHeads([prOpen, prMerged]).map((m) => m.short + " " + m.name + " " + m.prSha.slice(0, 12)), ["abcdef012345 feature " + PR], "a merged pull request lists its merge head on its head branch");
+eq(GS.mergedHeads([prOpen, prMerged, prGone]).length, 0, "a merged pull request that a later edit retracts lists no merged head");
+eq(GS.mergedHeads([prMerged]).map((m) => m.short + " " + m.name + " " + m.prSha), ["abcdef012345 feature "], "a merged edit whose original is not in the window lists its head, with no hash of the pull request");
+const prReopened = rv(H("f"), 4, { type: "pull-request", state: "open", edits: "#commit:" + PR + "@gitmsg/review" });
+eq(GS.mergedHeads([prOpen, prMerged, prReopened]).length, 0, "a pull request whose latest version is not merged lists no merged head");
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

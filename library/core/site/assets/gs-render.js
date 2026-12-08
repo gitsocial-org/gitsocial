@@ -843,7 +843,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // socialCard renders a post, comment, quote or repost card.
   function socialCard(item, counts) {
     const [subject, body] = subjectBody(item.content);
-    const type = (item.header && item.header.type) || "post";
+    const type = laneType(item, "social");
     const quote = type === "comment" || type === "quote" || type === "repost"
       ? replyQuoteBlock(item, type !== "repost") : null;
     // A comment, repost and quote render whole (BODY_ONLY_TYPES): their first line
@@ -1220,7 +1220,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       meta.append(...slots.pills.map(chipEl));
       // The chip row of the card sits under the meta line; its fields are not rows.
       const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
-      const own = (v.header && v.header.type) === "feedback" ? feedbackChips(v.header, false, kind.pr, item.fork && item.fork.repo) : [];
+      const own = laneType(v, "review") === "feedback" ? feedbackChips(v.header, false, kind.pr, item.fork && item.fork.repo) : [];
       const next = detailMeta(authorAvatar(v.author === "unknown" ? "" : v.author, email), meta, chipRow(own.concat(cardChips(v.header, ext, "", item.fork && item.fork.repo)), null, slots.identity));
       metaSlot.replaceWith(next);
       metaSlot = next;
@@ -2897,7 +2897,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // detailTab names an item's nav tab: a milestone or sprint has its own list, every other item its branch's tab.
   function detailTab(cv, item) {
-    const type = (item.header && item.header.type) || "";
+    const type = laneType(item, cv.ext);
     return cv.ext === "pm" && (type === "milestone" || type === "sprint") ? type + "s" : cv.tab;
   }
 
@@ -2925,7 +2925,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (onTab) onTab(tab);
     const skip = cv.ext === "release" ? RELEASE_DETAIL_SKIP : [];
     // A feedback's file row links through the branches of its pull request.
-    const pr = (item.header.type || "") === "feedback" ? feedbackPullRequest(items, item) : null;
+    const pr = laneType(item, cv.ext) === "feedback" ? feedbackPullRequest(items, item) : null;
     const nodes = detailView(item, { tab, branch, pr: pr ? pr.header : null }, skip, ctx);
     const root = nodes[0];
     root.__subject = headSubject(item.header, cv.ext, itemSubject(item));
@@ -3177,8 +3177,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // pmDetailExtras builds the member, relationship and sub-issue sections for a pm item detail.
   async function pmDetailExtras(ctx, item, items) {
-    const type = (item.header && item.header.type) || GSR.defaultType("pm");
-    const issues = items.filter((i) => ((i.header && i.header.type) || GSR.defaultType("pm")) === "issue");
+    const type = laneType(item, "pm");
+    const issues = items.filter((i) => laneType(i, "pm") === "issue");
     const out = [];
     if (type === "milestone") {
       const g = groupPM(items);
@@ -3355,7 +3355,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // boardView loads the full pm set and the board config and renders the board.
   async function boardView(ctx) {
-    const issuesOf = (items) => items.filter((i) => ((i.header && i.header.type) || GSR.defaultType("pm")) === "issue");
+    const issuesOf = (items) => items.filter((i) => laneType(i, "pm") === "issue");
     const [all, config] = await Promise.all([loadExtItemsAll(ctx, "pm"), loadSiteConfig(ctx)]);
     return [boardBody(issuesOf(all), config)];
   }
