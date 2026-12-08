@@ -1127,3 +1127,39 @@ func TestHistoryArgs_unshallowOnlyForAShallowStore(t *testing.T) {
 		t.Errorf("historyArgs() of a shallow store = %v, want [--unshallow]", got)
 	}
 }
+
+// TestFetchRepository_stateRefErrorIsAnError: a fetch whose branches arrive and whose refs under refs/gitmsg/ fail gives the error.
+func TestFetchRepository_stateRefErrorIsAnError(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	bare := pushToBare(t, initSourceRepo(t))
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(bare), protocol.Address(bare), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	restore := git.SetExecutor(failOnArg("+refs/gitmsg/*:refs/gitmsg/*"))
+	defer restore()
+	if err := FetchRepository(storageDir, "main", nil); err == nil || !strings.Contains(err.Error(), "refs/gitmsg") {
+		t.Errorf("FetchRepository() error = %v, want the error of the refs under refs/gitmsg/", err)
+	}
+}
+
+// TestFetchRepository_noStateRefsIsNoError: a remote with no ref under refs/gitmsg/ gives no error.
+func TestFetchRepository_noStateRefsIsNoError(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	t.Parallel()
+	bare := pushToBare(t, initSourceRepo(t))
+	if out, err := git.ExecGit(bare, []string{"for-each-ref", "refs/gitmsg/"}); err != nil || out.Stdout != "" {
+		t.Fatalf("refs under refs/gitmsg/ of the remote = %q, %v, want none", out.Stdout, err)
+	}
+	storageDir, err := EnsureRepository(t.TempDir(), protocol.RepoID(bare), protocol.Address(bare), "main", nil)
+	if err != nil {
+		t.Fatalf("EnsureRepository() error = %v", err)
+	}
+	if err := FetchRepository(storageDir, "main", nil); err != nil {
+		t.Errorf("FetchRepository() error = %v, want none", err)
+	}
+}

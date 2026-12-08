@@ -153,8 +153,12 @@ func stateRows(f *Fixture) []stateRow {
 	}
 	externalList := func(t *testing.T, id string) string {
 		name := "Picks " + id
-		if err := cache.InsertExternalRepoList(cache.ExternalRepoList{RepoURL: "https://example.com/dave/repo", ListID: id, Name: name}); err != nil {
-			t.Fatalf("InsertExternalRepoList: %v", err)
+		lists, err := cache.GetExternalRepoLists("https://example.com/dave/repo")
+		if err != nil {
+			t.Fatalf("GetExternalRepoLists: %v", err)
+		}
+		if err := cache.ReplaceExternalRepoLists("https://example.com/dave/repo", append(lists, cache.ExternalRepoList{ListID: id, Name: name})); err != nil {
+			t.Fatalf("ReplaceExternalRepoLists: %v", err)
 		}
 		return name
 	}

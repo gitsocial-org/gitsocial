@@ -2,6 +2,7 @@
 package cache
 
 import (
+	"database/sql"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -17,53 +18,37 @@ type ExternalRepoList struct {
 	Repositories []ListRepository
 }
 
-// InsertExternalRepoList stores a list from an external repository.
-func InsertExternalRepoList(list ExternalRepoList) error {
-	db := dbPtr.Load()
-	if db == nil {
-		return ErrNotOpen
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	_, err = tx.Exec(`
-		INSERT OR REPLACE INTO social_repo_lists (repo_url, list_id, name, version, commit_hash, cached_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		list.RepoURL,
-		list.ListID,
-		list.Name,
-		list.Version,
-		list.CommitHash,
-		list.CachedAt.Format(time.RFC3339),
-	)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.Exec("DELETE FROM social_repo_list_repositories WHERE owner_repo_url = ? AND list_id = ?",
-		list.RepoURL, list.ListID)
-	if err != nil {
-		return err
-	}
-
-	for _, repo := range list.Repositories {
-		_, err = tx.Exec(`
-			INSERT OR REPLACE INTO social_repo_list_repositories (owner_repo_url, list_id, repo_url, branch)
-			VALUES (?, ?, ?, ?)`,
-			list.RepoURL,
-			list.ListID,
-			repo.RepoURL,
-			repo.Branch,
-		)
+// ReplaceExternalRepoLists stores the lists as all the lists of an owner repository, in one transaction, so a list that the owner deleted leaves the cache.
+func ReplaceExternalRepoLists(owner protocol.RepoID, lists []ExternalRepoList) error {
+	return ExecLocked(func(db *sql.DB) error {
+		tx, err := db.Begin()
 		if err != nil {
 			return err
 		}
-	}
-
-	return tx.Commit()
+		defer func() { _ = tx.Rollback() }()
+		for _, q := range []string{"DELETE FROM social_repo_list_repositories WHERE owner_repo_url = ?", "DELETE FROM social_repo_lists WHERE repo_url = ?"} {
+			if _, err := tx.Exec(q, owner); err != nil {
+				return err
+			}
+		}
+		for _, list := range lists {
+			if _, err := tx.Exec(`
+				INSERT OR REPLACE INTO social_repo_lists (repo_url, list_id, name, version, commit_hash, cached_at)
+				VALUES (?, ?, ?, ?, ?, ?)`,
+				owner, list.ListID, list.Name, list.Version, list.CommitHash, list.CachedAt.Format(time.RFC3339)); err != nil {
+				return err
+			}
+			for _, repo := range list.Repositories {
+				if _, err := tx.Exec(`
+					INSERT OR REPLACE INTO social_repo_list_repositories (owner_repo_url, list_id, repo_url, branch)
+					VALUES (?, ?, ?, ?)`,
+					owner, list.ListID, repo.RepoURL, repo.Branch); err != nil {
+					return err
+				}
+			}
+		}
+		return tx.Commit()
+	})
 }
 
 // GetExternalRepoLists returns all lists defined by a repository.
@@ -147,25 +132,4 @@ func GetExternalRepoLists(repoURL protocol.RepoID) ([]ExternalRepoList, error) {
 	}
 
 	return lists, repoRows.Err()
-}
-
-// GetExternalRepoListCount returns the number of lists from a repository.
-func GetExternalRepoListCount(repoURL protocol.RepoID) (int, error) {
-	db := dbPtr.Load()
-	if db == nil {
-		return 0, ErrNotOpen
-	}
-	var count int
-	err := db.QueryRow(`SELECT COUNT(*) FROM social_repo_lists WHERE repo_url = ?`, repoURL).Scan(&count)
-	return count, err
-}
-
-// DeleteExternalRepoLists removes all cached lists from a repository.
-func DeleteExternalRepoLists(repoURL protocol.RepoID) error {
-	db := dbPtr.Load()
-	if db == nil {
-		return ErrNotOpen
-	}
-	_, err := db.Exec("DELETE FROM social_repo_lists WHERE repo_url = ?", repoURL)
-	return err
 }

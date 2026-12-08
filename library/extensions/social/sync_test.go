@@ -207,8 +207,8 @@ func TestSchema_noNullFlags(t *testing.T) {
 	if err := cache.InsertList(cache.CachedList{ID: "reading", Name: "Reading", Repositories: member}); err != nil {
 		t.Fatalf("InsertList() error = %v", err)
 	}
-	if err := cache.InsertExternalRepoList(cache.ExternalRepoList{RepoURL: socialSyncTestRepoURL, ListID: "reading", Name: "Reading", Repositories: member}); err != nil {
-		t.Fatalf("InsertExternalRepoList() error = %v", err)
+	if err := cache.ReplaceExternalRepoLists(socialSyncTestRepoURL, []cache.ExternalRepoList{{RepoURL: socialSyncTestRepoURL, ListID: "reading", Name: "Reading", Repositories: member}}); err != nil {
+		t.Fatalf("ReplaceExternalRepoLists() error = %v", err)
 	}
 	columns := []struct{ table, column string }{
 		{"core_list_repositories", "branch"},

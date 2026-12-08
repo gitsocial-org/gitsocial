@@ -263,7 +263,7 @@ func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol
 	})
 }
 
-// fetchRepository clones or updates a repository and processes its commits, and returns the count with the error of a failed network fetch, after it read the store; setRemote is true when the caller owns the address. A repository whose rows a workspace of the cache writes is not fetched: it gives the clone directory, and the hooks read the clone.
+// fetchRepository clones or updates a repository and processes its commits, and returns the count with the error of a failed network fetch, after it read the store; setRemote is true when the caller owns the address. A repository whose rows a workspace of the cache writes is not fetched: it gives the clone directory, and the hooks read the clone; after a failed network fetch no hook runs.
 func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, address protocol.Address, setRemote bool, branch string, isFollowed bool, defaultSince, defaultBefore string, processors []CommitProcessor, hooks []PostFetchHook) (int, string, error) {
 	if cloneDir := WorkspaceClone(ws, repoURL); cloneDir != "" {
 		log.Info("read a repository from its clone in this cache", "repo", repoURL, "clone", cloneDir)
@@ -354,8 +354,10 @@ func fetchRepository(ws gitmsg.Workspace, cacheDir string, repoURL protocol.Repo
 			log.Debug("update last fetch failed", "url", repoURL, "error", err)
 		}
 	}
-	runHooks(ws, hooks, storageDir, repoURL, branch)
-
+	// A hook reads the lists of the store as all its lists, so a store that a failed fetch left partial is not given to it.
+	if fetchErr == nil {
+		runHooks(ws, hooks, storageDir, repoURL, branch)
+	}
 	return count, "", fetchErr
 }
 

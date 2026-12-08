@@ -6,10 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -265,8 +267,8 @@ func insertListThreadCommit(t *testing.T, key protocol.CommitKey, email string, 
 	}
 }
 
-// TestCacheExternalRepoLists_stampsTheTimeOfTheValue: a list of a repository that is not followed is stored with the time of the value.
-func TestCacheExternalRepoLists_stampsTheTimeOfTheValue(t *testing.T) {
+// TestExternalLists_stampsTheTimeOfTheValue: a list of a fetched repository is stored with the time of the value.
+func TestExternalLists_stampsTheTimeOfTheValue(t *testing.T) {
 	setupTestDB(t)
 	const repoURL = "https://github.com/extstamp/repo"
 	cacheDir := t.TempDir()
@@ -283,34 +285,10 @@ func TestCacheExternalRepoLists_stampsTheTimeOfTheValue(t *testing.T) {
 		t.Fatalf("WriteList: %v", err)
 	}
 	ws := gitmsg.Workspace{Now: time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)}
-	CacheExternalRepoLists(ws, cacheDir, repoURL, "")
+	cacheExternalRepoLists(ws, storageDir, repoURL, "")
 	lists, err := cache.GetExternalRepoLists(repoURL)
 	if err != nil || len(lists) != 1 || !lists[0].CachedAt.Equal(ws.Now) {
 		t.Errorf("external lists = %+v, %v, want one list with the time %v", lists, err, ws.Now)
-	}
-}
-
-// TestCacheExternalRepoLists_keysByIdentity: the lists of an address with a .git suffix are read from the storage of its identity and cached under the identity.
-func TestCacheExternalRepoLists_keysByIdentity(t *testing.T) {
-	setupTestDB(t)
-	const address = "https://github.com/extkey/repo.git"
-	identity := protocol.NormalizeURL(address)
-	cacheDir := t.TempDir()
-	storageDir := storage.GetStorageDir(cacheDir, identity)
-	if err := os.MkdirAll(storageDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "--bare", "-q"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}} {
-		if _, err := git.ExecGit(storageDir, args); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := gitmsg.WriteList(storageDir, socialExtension, "key-list", gitmsg.ListData{ID: "key-list", Name: "Key", Version: "0.1.0", Repositories: []string{"https://github.com/extkey/member#branch:main"}}); err != nil {
-		t.Fatalf("WriteList: %v", err)
-	}
-	CacheExternalRepoLists(gitmsg.Workspace{}, cacheDir, address, "")
-	if lists, err := cache.GetExternalRepoLists(identity); err != nil || len(lists) != 1 {
-		t.Errorf("external lists of %s = %+v, %v, want the one list", identity, lists, err)
 	}
 }
 
@@ -365,8 +343,8 @@ func TestFetch_followerThatIsAWorkspace(t *testing.T) {
 	}
 }
 
-// TestCacheExternalRepoLists_cloneMakesNoStore: the lists of a repository that is a workspace of the cache are read from its clone, and no store is made.
-func TestCacheExternalRepoLists_cloneMakesNoStore(t *testing.T) {
+// TestWindowFetch_listsOfTheCloneMakeNoStore: the window fetch of the TUI reads the lists of a repository that is a workspace of the cache from its clone, and makes no store.
+func TestWindowFetch_listsOfTheCloneMakeNoStore(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
 	}
@@ -378,11 +356,158 @@ func TestCacheExternalRepoLists_cloneMakesNoStore(t *testing.T) {
 	}
 	identity := gitmsg.ReadWorkspace(other).RepoURL
 	cacheDir := t.TempDir()
-	CacheExternalRepoLists(gitmsg.ReadWorkspace(cloneFixture(t)), cacheDir, protocol.Address(otherOrigin), "main")
+	if res := fetch.FetchRepositoryRange(gitmsg.ReadWorkspace(cloneFixture(t)), cacheDir, protocol.Address(otherOrigin), "main", "2020-01-01", "", Processors(), Hooks()); !res.Success {
+		t.Fatalf("FetchRepositoryRange() = %+v", res)
+	}
 	if _, err := os.Stat(storage.GetStorageDir(cacheDir, identity)); !os.IsNotExist(err) {
 		t.Errorf("a store of the clone exists: %v", err)
 	}
 	if lists, err := cache.GetExternalRepoLists(identity); err != nil || len(lists) != 1 || lists[0].ListID != "local-list" {
 		t.Errorf("external lists of %s = %+v, %v, want the list of the clone", identity, lists, err)
+	}
+}
+
+// listingSource makes a repository with one commit on main, with no list, and gives its directory and its identity.
+func listingSource(t *testing.T) (string, protocol.RepoID) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.name", "Source"}, {"config", "user.email", "source@example.com"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	return dir, protocol.NormalizeURL(dir)
+}
+
+// writeSourceList writes a list with one member in a repository.
+func writeSourceList(t *testing.T, dir, listID, member string) {
+	t.Helper()
+	if err := gitmsg.WriteList(dir, socialExtension, listID, gitmsg.ListData{ID: listID, Name: listID, Version: "0.1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := gitmsg.AddListMember(dir, socialExtension, listID, member); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fetchOwn fetches the members of the lists of a workspace and fails the test on an error.
+func fetchOwn(t *testing.T, dir, cacheDir string) {
+	t.Helper()
+	if _, res := Fetch(gitmsg.ReadWorkspace(dir), cacheDir, nil); !res.Success || len(res.Data.Errors) != 0 {
+		t.Fatalf("Fetch() = %+v, want no error", res)
+	}
+}
+
+// TestExternalLists_deletedListLeavesTheCache: a list that a followed repository deletes leaves its cached lists at the next fetch.
+func TestExternalLists_deletedListLeavesTheCache(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	setupTestDB(t)
+	own, _ := cloneWithOrigin(t)
+	src, id := listingSource(t)
+	writeSourceList(t, src, "one", "https://example.com/team/first#branch:main")
+	writeSourceList(t, src, "two", "https://example.com/team/second#branch:main")
+	followList(t, own, "reading", src)
+	cacheDir := t.TempDir()
+	fetchOwn(t, own, cacheDir)
+	if lists, err := cache.GetExternalRepoLists(id); err != nil || len(lists) != 2 {
+		t.Fatalf("lists of %s after the first fetch = %+v, %v, want two", id, lists, err)
+	}
+	if err := gitmsg.DeleteList(src, socialExtension, "two"); err != nil {
+		t.Fatal(err)
+	}
+	fetchOwn(t, own, cacheDir)
+	if lists, err := cache.GetExternalRepoLists(id); err != nil || len(lists) != 1 || lists[0].ListID != "one" || len(lists[0].Repositories) != 1 {
+		t.Errorf("lists of %s after the delete = %+v, %v, want the list one with its member", id, lists, err)
+	}
+}
+
+// followedListingSource fetches a source that lists the workspace in its list follow, then deletes its store and moves its remote away, so the next fetch gets no answer from an empty store.
+func followedListingSource(t *testing.T) (string, protocol.Address, protocol.RepoID, string) {
+	t.Helper()
+	setupTestDB(t)
+	own, _ := cloneWithOrigin(t)
+	src, id := listingSource(t)
+	writeSourceList(t, src, "follow", string(gitmsg.ReadWorkspace(own).RepoURL)+"#branch:main")
+	followList(t, own, "reading", src)
+	cacheDir := t.TempDir()
+	fetchOwn(t, own, cacheDir)
+	if err := os.RemoveAll(storage.GetStorageDir(cacheDir, id)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(src, src+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	return own, protocol.Address(src), id, cacheDir
+}
+
+// checkListRowsStay fails the test when the follower row or the cached list of the source is gone.
+func checkListRowsStay(t *testing.T, own string, id protocol.RepoID) {
+	t.Helper()
+	if followers, err := GetFollowers(gitmsg.ReadWorkspace(own)); err != nil || !slices.Contains(followers, id) {
+		t.Errorf("followers = %v, %v, want %s", followers, err, id)
+	}
+	if lists, err := cache.GetExternalRepoLists(id); err != nil || len(lists) != 1 || lists[0].ListID != "follow" {
+		t.Errorf("lists of %s = %+v, %v, want the list follow", id, lists, err)
+	}
+}
+
+// TestListRows_failedFetchKeepsThem: a fetch that gets no answer and has an empty store keeps the follower row and the cached lists of the source.
+func TestListRows_failedFetchKeepsThem(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	own, _, id, cacheDir := followedListingSource(t)
+	if _, res := Fetch(gitmsg.ReadWorkspace(own), cacheDir, nil); len(res.Data.Errors) != 1 {
+		t.Fatalf("Fetch() = %+v, want the error of the source", res)
+	}
+	checkListRowsStay(t, own, id)
+}
+
+// TestListRows_windowFetchWithNoRemoteKeepsThem: the fetch of the TUI repository view of a source with no store and no remote keeps its follower row and its cached lists.
+func TestListRows_windowFetchWithNoRemoteKeepsThem(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	own, address, id, cacheDir := followedListingSource(t)
+	ws := gitmsg.ReadWorkspace(own)
+	if res := fetch.FetchRepositoryRange(ws, cacheDir, address, "main", "2020-01-01", "", Processors(), Hooks()); res.Success {
+		t.Fatalf("FetchRepositoryRange() = %+v, want an error", res)
+	}
+	checkListRowsStay(t, own, id)
+}
+
+// TestListHooks_unreadableListKeepsTheRows: the hooks after a fetch keep the follower row and the cached lists when a list of the store cannot be read.
+func TestListHooks_unreadableListKeepsTheRows(t *testing.T) {
+	setupTestDB(t)
+	storageDir := t.TempDir()
+	for _, args := range [][]string{{"init", "--bare", "-q"}, {"config", "user.name", "T"}, {"config", "user.email", "t@example.com"}} {
+		if _, err := git.ExecGit(storageDir, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws := gitmsg.Workspace{RepoURL: "https://example.com/team/own", Now: time.Now()}
+	const repoURL = "https://example.com/team/source"
+	writeSourceList(t, storageDir, "follow", string(ws.RepoURL)+"#branch:main")
+	for _, hook := range Hooks() {
+		hook(ws, storageDir, repoURL, "main")
+	}
+	out, err := git.ExecGit(storageDir, []string{"for-each-ref", "--format=%(objectname)", "refs/gitmsg/social/lists/follow/items/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tip := strings.TrimSpace(out.Stdout)
+	if err := os.Remove(filepath.Join(storageDir, "objects", tip[:2], tip[2:])); err != nil {
+		t.Fatalf("remove the tip object: %v", err)
+	}
+	for _, hook := range Hooks() {
+		hook(ws, storageDir, repoURL, "main")
+	}
+	if followers, err := GetFollowers(ws); err != nil || !slices.Contains(followers, repoURL) {
+		t.Errorf("followers = %v, %v, want %s", followers, err, repoURL)
+	}
+	if lists, err := cache.GetExternalRepoLists(repoURL); err != nil || len(lists) != 1 {
+		t.Errorf("lists = %+v, %v, want the list follow", lists, err)
 	}
 }

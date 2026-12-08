@@ -198,7 +198,7 @@ func historyArgs(storageDir string, opts *FetchOptions) []string {
 	return []string{"--unshallow"}
 }
 
-// FetchRepository fetches the gitmsg/* branches and refs, plus the named branch, or every branch when branch is "*".
+// FetchRepository fetches the gitmsg/* branches and refs, plus the named branch, or every branch when branch is "*"; it gives the error of the branches, else that of the refs under refs/gitmsg/.
 func FetchRepository(storageDir string, branch string, opts *FetchOptions) error {
 	branchRefspec := "+refs/heads/gitmsg/*:refs/heads/gitmsg/*"
 	history := historyArgs(storageDir, opts)
@@ -215,13 +215,13 @@ func FetchRepository(storageDir string, branch string, opts *FetchOptions) error
 		}
 	}
 
-	// Fetch gitmsg refs (extension configs, lists)
+	// A store whose state refs did not arrive is no complete copy of the lists and configs, so their error is the error of the fetch.
 	if _, fetchErr := git.ExecGit(storageDir, []string{
 		"fetch", "upstream",
 		"+refs/gitmsg/*:refs/gitmsg/*",
 		"--no-tags",
-	}); fetchErr != nil {
-		slog.Debug("fetch gitmsg refs", "error", fetchErr, "dir", storageDir)
+	}); fetchErr != nil && err == nil {
+		err = fmt.Errorf("fetch state refs: %w", fetchErr)
 	}
 
 	if branch == "*" {

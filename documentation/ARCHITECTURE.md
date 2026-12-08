@@ -353,7 +353,8 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | Each fetch of such a repository checks the stored directory against the identity with three git processes, and an identity with no clone starts none; a directory that is gone, is empty, holds another repository or is not the common git directory ends the skip: the check empties the fact, the repository is fetched from its address, and the next sync of a clone makes its rows live | `TestWorkspaceClone_costOfTheCheck`, `TestWorkspaceClone_directoryOfAnotherIdentity`, `TestFetchAll_memberWhoseCloneIsGone` |
 | Each fetch that writes the rows or the stale marks of an identity (the member fetch, `fetch <url>`, the window fetch and the fork pass) deletes the gate of the workspace sync of that identity after its last write, each time, so a clone that syncs for the first time during the fetch makes its rows live at its next sync; an identity with no gate costs one statement | `TestFetchAll_firstSyncOfTheCloneDuringTheFetch`, `TestFetchForks_firstSyncOfTheCloneDuringTheFetch` |
 | A sync with a closed gate and an empty or absent clone fact compares each row one time and then stores the fact, so a row that an older fetch of the origin marked stale is live again, also when the quick pass of the TUI runs first and the continue pass after it; a fact of another directory keeps the gate closed | `TestWorkspaceSync_firstFactOpensTheGate` |
-| The code view and the export of an artifact of the TUI read such a repository from its clone, and `social.CacheExternalRepoLists` reads its lists from the clone and makes no store | `TestLocalRepo_cloneOfTheCache`, `TestExportArtifact_cloneOfTheCache`, `TestCacheExternalRepoLists_cloneMakesNoStore` |
+| The code view and the export of an artifact of the TUI read such a repository from its clone, and the window fetch of the TUI reads its lists from the clone and makes no store | `TestLocalRepo_cloneOfTheCache`, `TestExportArtifact_cloneOfTheCache`, `TestWindowFetch_listsOfTheCloneMakeNoStore` |
+| Each fetch of a repository replaces the cached lists of that repository with the live lists of its store, in one transaction, so a list that it deleted leaves the lists of the repository in the TUI and in `social list repo <url>`; a fetch with an error, also one whose refs under `refs/gitmsg/` do not arrive, and a list that cannot be read keep the cached lists | `TestExternalLists_deletedListLeavesTheCache`, `TestListRows_failedFetchKeepsThem`, `TestListRows_windowFetchWithNoRemoteKeepsThem`, `TestListHooks_unreadableListKeepsTheRows`, `TestFetchRepository_stateRefErrorIsAnError`, `TestFetchRepository_noStateRefsIsNoError` |
 | The delete of a repository deletes its gate and its clone fact, and the delete of an old identity of the workspace deletes its clone fact, also when the cache holds only that fact | `TestDeleteRepository_deletesTheTips`, `TestDeleteOldIdentity_onlyTheCloneFact` |
 
 Known limits:
@@ -440,7 +441,7 @@ A different repository, a mirror or the upstream of a fork, is not workspace con
   | `text` | `memo`, `pm`, `release`, `review`, `social` |
   | `settings` | `memo`, `social` |
   | `site` | `release`, `review` (the fork pull request seam) |
-  | `storage` | `review`, `social` |
+  | `storage` | `review` |
   | `objstore` | `release` |
   | `identity` | `social` |
   | `pm` | `review` |

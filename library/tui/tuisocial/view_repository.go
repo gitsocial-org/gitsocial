@@ -321,8 +321,6 @@ func (v *repositoryView) fetchInitialMonths(state *tuicore.State) tea.Cmd {
 				fetchedMonths = append(fetchedMonths, social.YearMonthFromRange(m))
 			}
 		}
-		// Also fetch the repo's lists for exploration
-		social.CacheExternalRepoLists(ws, cacheDir, address, branch)
 		return repositoryFetchedMsg{Posts: totalPosts, Months: fetchedMonths}
 	}
 }

@@ -110,9 +110,7 @@ func TestViews_secondLocationEqualsAFirst(t *testing.T) {
 	must(memo.CreateMemo(ws(), "Second memo of the session", "", memo.CreateMemoOptions{Tier: memo.TierSession}).Success, "session memo")
 	gitOut(t, f.Workdir, "tag", "v0.9.0", "main")
 	gitOut(t, f.Workdir, "tag", "v0.9.1", "main")
-	for _, id := range []string{"a", "b"} {
-		must(cache.InsertExternalRepoList(cache.ExternalRepoList{RepoURL: "https://example.com/dave/repo", ListID: id, Name: "Picks " + id}) == nil, "external list")
-	}
+	must(cache.ReplaceExternalRepoLists("https://example.com/dave/repo", []cache.ExternalRepoList{{ListID: "a", Name: "Picks a"}, {ListID: "b", Name: "Picks b"}}) == nil, "external list")
 	must(cache.UpdateRepositoryLastFetch(fixtureForkURL) == nil, "last fetch")
 	commitA := commitTwoFiles(t, f.Workdir)
 	commitB := strings.TrimSpace(gitOut(t, f.Workdir, "rev-parse", commitA+"~1"))

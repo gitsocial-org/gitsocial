@@ -485,8 +485,8 @@ func TestFlows(t *testing.T) {
 		ih.SendKeys("enter", "enter")
 		assertContains(t, rendered(ih), "quill")
 		ext := cache.ExternalRepoList{RepoURL: iso.ForkURL, ListID: "picks", Name: "Picks", Repositories: []cache.ListRepository{{RepoURL: "https://github.com/carol/zephyr", Branch: "main"}}}
-		if err := cache.InsertExternalRepoList(ext); err != nil {
-			t.Fatalf("InsertExternalRepoList: %v", err)
+		if err := cache.ReplaceExternalRepoLists(ext.RepoURL, []cache.ExternalRepoList{ext}); err != nil {
+			t.Fatalf("ReplaceExternalRepoLists: %v", err)
 		}
 		assertRendersItem(t, ih, tuicore.LocExternalListRepos(iso.ForkURL, "picks"), "☷  Picks · repo", "github.com/carol/zephyr")
 		ih.SendKeys("a", "x")
@@ -508,8 +508,8 @@ func TestFlows(t *testing.T) {
 			t.Fatalf("AddRepositoryToList: %s", res.Error.Message)
 		}
 		ext := cache.ExternalRepoList{RepoURL: iso.ForkURL, ListID: "picks", Name: "Picks of bob", Repositories: []cache.ListRepository{{RepoURL: "https://github.com/carol/zephyr", Branch: "main"}}}
-		if err := cache.InsertExternalRepoList(ext); err != nil {
-			t.Fatalf("InsertExternalRepoList: %v", err)
+		if err := cache.ReplaceExternalRepoLists(ext.RepoURL, []cache.ExternalRepoList{ext}); err != nil {
+			t.Fatalf("ReplaceExternalRepoLists: %v", err)
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
 		assertRendersItem(t, ih, tuicore.LocList("picks"), iso.PRSubject)

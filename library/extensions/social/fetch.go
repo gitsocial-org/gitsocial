@@ -13,7 +13,6 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
-	"github.com/gitsocial-org/gitsocial/library/core/storage"
 )
 
 // FetchOptions controls social fetch behavior.
@@ -107,20 +106,6 @@ func RepositoryAddress(ws gitmsg.Workspace, identity protocol.RepoID) protocol.A
 		}
 	}
 	return protocol.AddressOfIdentity(identity)
-}
-
-// CacheExternalRepoLists fetches and caches lists defined by an external repository, from its address and keyed by the identity of the address; a repository that is a workspace of the cache is read from its clone.
-func CacheExternalRepoLists(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) {
-	repoURL := protocol.IdentityOf(address)
-	if cloneDir := fetch.WorkspaceClone(ws, repoURL); cloneDir != "" {
-		storeExternalRepoLists(cloneDir, repoURL, ws.Now)
-		return
-	}
-	storageDir, err := storage.EnsureRepository(cacheDir, repoURL, address, branch, nil)
-	if err != nil {
-		return
-	}
-	storeExternalRepoLists(storageDir, repoURL, ws.Now)
 }
 
 // Processors returns the commit processors for the social extension.
@@ -241,42 +226,31 @@ func cacheExternalRepoLists(ws gitmsg.Workspace, storageDir string, repoURL prot
 	storeExternalRepoLists(storageDir, repoURL, ws.Now)
 }
 
-// storeExternalRepoLists stores lists defined by the repository in storageDir in the cache, with cachedAt as their time.
+// storeExternalRepoLists stores the lists defined by the repository in storageDir as all its lists in the cache, with cachedAt as their time; a list that cannot be read keeps the cached lists.
 func storeExternalRepoLists(storageDir string, repoURL protocol.RepoID, cachedAt time.Time) {
 	lists, err := gitmsg.EnumerateLists(storageDir, socialExtension)
-	if err != nil || len(lists) == 0 {
+	if err != nil {
 		return
 	}
-
+	cached := make([]cache.ExternalRepoList, 0, len(lists))
 	for _, listName := range lists {
 		data, err := gitmsg.ReadList(storageDir, socialExtension, listName)
-		if err != nil || data == nil {
+		if err != nil {
+			log.Debug("read external repo list failed", "repo", repoURL, "list", listName, "error", err)
+			return
+		}
+		if data == nil {
 			continue
 		}
-
-		ref := "refs/gitmsg/" + socialExtension + "/lists/" + listName
-		commitHash, _ := git.ReadRef(storageDir, ref)
-
+		commitHash, _ := git.ReadRef(storageDir, "refs/gitmsg/"+socialExtension+"/lists/"+listName)
 		repos := make([]cache.ListRepository, 0, len(data.Repositories))
 		for _, repoRef := range data.Repositories {
 			id := protocol.ParseRepositoryID(repoRef)
-			repos = append(repos, cache.ListRepository{
-				ListID:  data.ID,
-				RepoURL: id.Repository,
-				Branch:  id.Branch,
-			})
+			repos = append(repos, cache.ListRepository{ListID: data.ID, RepoURL: id.Repository, Branch: id.Branch})
 		}
-
-		if err := cache.InsertExternalRepoList(cache.ExternalRepoList{
-			RepoURL:      repoURL,
-			ListID:       data.ID,
-			Name:         data.Name,
-			Version:      data.Version,
-			CommitHash:   commitHash,
-			CachedAt:     cachedAt,
-			Repositories: repos,
-		}); err != nil {
-			log.Debug("cache external repo list failed", "repo", repoURL, "list", data.ID, "error", err)
-		}
+		cached = append(cached, cache.ExternalRepoList{ListID: data.ID, Name: data.Name, Version: data.Version, CommitHash: commitHash, CachedAt: cachedAt, Repositories: repos})
+	}
+	if err := cache.ReplaceExternalRepoLists(repoURL, cached); err != nil {
+		log.Debug("cache external repo lists failed", "repo", repoURL, "error", err)
 	}
 }

@@ -60,10 +60,10 @@ func setupTestDBWithSocialSchema(t *testing.T) {
 	})
 }
 
-func TestInsertExternalRepoList(t *testing.T) {
+func TestReplaceExternalRepoLists(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
 
-	err := InsertExternalRepoList(ExternalRepoList{
+	err := ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL:    "https://github.com/user/repo",
 		ListID:     "list-1",
 		Name:       "following",
@@ -73,24 +73,24 @@ func TestInsertExternalRepoList(t *testing.T) {
 		Repositories: []ListRepository{
 			{ListID: "list-1", RepoURL: "https://github.com/other/repo", Branch: "main"},
 		},
-	})
+	}})
 	if err != nil {
-		t.Fatalf("InsertExternalRepoList() error = %v", err)
+		t.Fatalf("ReplaceExternalRepoLists() error = %v", err)
 	}
 }
 
-func TestInsertExternalRepoList_execError(t *testing.T) {
+func TestReplaceExternalRepoLists_execError(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
 	ExecLocked(func(db *sql.DB) error { _, err := db.Exec("DROP TABLE social_repo_lists"); return err })
-	err := InsertExternalRepoList(ExternalRepoList{
+	err := ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: time.Now().UTC(),
-	})
+	}})
 	if err == nil {
-		t.Error("InsertExternalRepoList() should fail when table is dropped")
+		t.Error("ReplaceExternalRepoLists() should fail when table is dropped")
 	}
 }
 
-func TestInsertExternalRepoList_repoInsertError(t *testing.T) {
+func TestReplaceExternalRepoLists_repoInsertError(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
 	// Replace with a table that has owner_repo_url and list_id (so DELETE succeeds)
 	// but missing repo_url/branch (so INSERT fails)
@@ -99,28 +99,28 @@ func TestInsertExternalRepoList_repoInsertError(t *testing.T) {
 		_, err := db.Exec("CREATE TABLE social_repo_list_repositories (owner_repo_url TEXT, list_id TEXT)")
 		return err
 	})
-	err := InsertExternalRepoList(ExternalRepoList{
+	err := ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: time.Now().UTC(),
 		Repositories: []ListRepository{{ListID: "list-1", RepoURL: "url", Branch: "main"}},
-	})
+	}})
 	if err == nil {
-		t.Error("InsertExternalRepoList() should fail when repo table has wrong schema")
+		t.Error("ReplaceExternalRepoLists() should fail when repo table has wrong schema")
 	}
 }
 
-func TestInsertExternalRepoList_deleteError(t *testing.T) {
+func TestReplaceExternalRepoLists_deleteError(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
-	// Drop only social_repo_list_repositories so first INSERT succeeds but DELETE fails
+	// Drop social_repo_list_repositories so its delete fails
 	ExecLocked(func(db *sql.DB) error {
 		_, err := db.Exec("DROP TABLE social_repo_list_repositories")
 		return err
 	})
-	err := InsertExternalRepoList(ExternalRepoList{
+	err := ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: time.Now().UTC(),
 		Repositories: []ListRepository{{ListID: "list-1", RepoURL: "url", Branch: "main"}},
-	})
+	}})
 	if err == nil {
-		t.Error("InsertExternalRepoList() should fail when repo table is dropped")
+		t.Error("ReplaceExternalRepoLists() should fail when repo table is dropped")
 	}
 }
 
@@ -136,10 +136,10 @@ func TestGetExternalRepoLists_queryError(t *testing.T) {
 func TestGetExternalRepoLists_repoQueryError(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
 	// Insert data first
-	InsertExternalRepoList(ExternalRepoList{
+	ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: time.Now().UTC(),
 		Repositories: []ListRepository{{ListID: "list-1", RepoURL: "url", Branch: "main"}},
-	})
+	}})
 	// Drop social_repo_list_repositories so second query fails
 	ExecLocked(func(db *sql.DB) error {
 		_, err := db.Exec("DROP TABLE social_repo_list_repositories")
@@ -151,16 +151,16 @@ func TestGetExternalRepoLists_repoQueryError(t *testing.T) {
 	}
 }
 
-func TestInsertExternalRepoList_notOpen(t *testing.T) {
+func TestReplaceExternalRepoLists_notOpen(t *testing.T) {
 	Reset()
-	err := InsertExternalRepoList(ExternalRepoList{
+	err := ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL:  "https://github.com/user/repo",
 		ListID:   "list-1",
 		Name:     "following",
 		CachedAt: time.Now().UTC(),
-	})
+	}})
 	if err != ErrNotOpen {
-		t.Errorf("InsertExternalRepoList() error = %v, want ErrNotOpen", err)
+		t.Errorf("ReplaceExternalRepoLists() error = %v, want ErrNotOpen", err)
 	}
 }
 
@@ -168,7 +168,7 @@ func TestGetExternalRepoLists(t *testing.T) {
 	setupTestDBWithSocialSchema(t)
 
 	now := time.Now().UTC().Truncate(time.Second)
-	InsertExternalRepoList(ExternalRepoList{
+	ReplaceExternalRepoLists("https://github.com/user/repo", []ExternalRepoList{{
 		RepoURL:    "https://github.com/user/repo",
 		ListID:     "list-1",
 		Name:       "following",
@@ -179,7 +179,7 @@ func TestGetExternalRepoLists(t *testing.T) {
 			{ListID: "list-1", RepoURL: "https://github.com/other/repo1", Branch: "main"},
 			{ListID: "list-1", RepoURL: "https://github.com/other/repo2", Branch: "dev"},
 		},
-	})
+	}})
 
 	lists, err := GetExternalRepoLists("https://github.com/user/repo")
 	if err != nil {
@@ -216,59 +216,5 @@ func TestGetExternalRepoLists_notOpen(t *testing.T) {
 	_, err := GetExternalRepoLists("https://github.com/user/repo")
 	if err != ErrNotOpen {
 		t.Errorf("GetExternalRepoLists() error = %v, want ErrNotOpen", err)
-	}
-}
-
-func TestGetExternalRepoListCount(t *testing.T) {
-	setupTestDBWithSocialSchema(t)
-
-	now := time.Now().UTC()
-	InsertExternalRepoList(ExternalRepoList{
-		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: now,
-	})
-	InsertExternalRepoList(ExternalRepoList{
-		RepoURL: "https://github.com/user/repo", ListID: "list-2", Name: "b", CachedAt: now,
-	})
-
-	count, err := GetExternalRepoListCount("https://github.com/user/repo")
-	if err != nil {
-		t.Fatalf("GetExternalRepoListCount() error = %v", err)
-	}
-	if count != 2 {
-		t.Errorf("count = %d, want 2", count)
-	}
-}
-
-func TestGetExternalRepoListCount_notOpen(t *testing.T) {
-	Reset()
-	_, err := GetExternalRepoListCount("https://github.com/user/repo")
-	if err != ErrNotOpen {
-		t.Errorf("GetExternalRepoListCount() error = %v, want ErrNotOpen", err)
-	}
-}
-
-func TestDeleteExternalRepoLists(t *testing.T) {
-	setupTestDBWithSocialSchema(t)
-
-	now := time.Now().UTC()
-	InsertExternalRepoList(ExternalRepoList{
-		RepoURL: "https://github.com/user/repo", ListID: "list-1", Name: "a", CachedAt: now,
-	})
-
-	if err := DeleteExternalRepoLists("https://github.com/user/repo"); err != nil {
-		t.Fatalf("DeleteExternalRepoLists() error = %v", err)
-	}
-
-	count, _ := GetExternalRepoListCount("https://github.com/user/repo")
-	if count != 0 {
-		t.Errorf("count after delete = %d, want 0", count)
-	}
-}
-
-func TestDeleteExternalRepoLists_notOpen(t *testing.T) {
-	Reset()
-	err := DeleteExternalRepoLists("https://github.com/user/repo")
-	if err != ErrNotOpen {
-		t.Errorf("DeleteExternalRepoLists() error = %v, want ErrNotOpen", err)
 	}
 }
