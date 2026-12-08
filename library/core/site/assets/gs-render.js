@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, anyRefHash, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hashEq, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refHash, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, parseBranchField, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -818,9 +818,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!q) return null;
     const box = el("div", { class: "reply-quote" + (dimmed ? " dimmed" : "") }, []);
     const who = el("div", { class: "reply-quote-head meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, ""), authorEl(q.author || "unknown", q.email)].filter(Boolean));
-    if (q.time) who.append(" · ", timeEl(Math.floor(Date.parse(q.time) / 1000) || 0));
-    const h = refHash(q.ref);
-    const sameRepo = h && !refRepoUrl(q.ref);
+    const at = GSR.parseTime(q.time);
+    if (at !== null) who.append(" · ", timeEl(at));
+    const h = GSR.refTarget(q.ref, "");
+    const sameRepo = !!h;
     if (sameRepo) who.append(" · ", el("a", { class: "hash", href: commitRef(h, refBranch(q.ref)) }, [h.slice(0, 12)]));
     box.append(who);
     box.append(clampNode(el("div", { class: "body reply-quote-body" }, [q.quoted])));
@@ -2801,7 +2802,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // quotedHead renders the head line of a quote box: the avatar and the glyph of the quoted item, its author and its time.
   function quotedHead(q) {
     const who = el("div", { class: "meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, ""), authorEl(q.author || "unknown", q.email)].filter(Boolean));
-    if (q.time) who.append(" · " + q.time);
+    const at = GSR.parseTime(q.time);
+    if (at !== null) who.append(" · ", timeEl(at));
     return who;
   }
 
@@ -2856,7 +2858,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const q = quotedRefFor(item.commit, ref);
     if (!q || !q.quoted) return null;
     const box = el("div", { class: "embedded" }, [quotedHead(q)]);
-    const h = refHash(ref);
+    const h = GSR.refTarget(ref, "");
     const from = el("div", { class: "embedded-from meta" }, ["in reply to "]);
     from.append(h ? el("a", { href: commitRef(h, refBranch(ref)) }, [ref]) : ref);
     box.append(from);
@@ -4835,7 +4837,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (item._ext === "pm" && listed("assignees")) return "issue-assigned";
     if (item._ext === "review" && listed("reviewers")) return "review-requested";
     if (facetType(item, item._ext) === "comment") {
-      const original = byShort.get(anyRefHash(h.original || ""));
+      const original = byShort.get(GSR.refTarget(h.original || "", ""));
       if (original && GSR.samePerson(effectiveAuthorEmail(original.commit, original.header), email)) return "comment";
     }
     return "";
@@ -4845,7 +4847,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function pickNotifyItems(fresh, all, email) {
     const want = String(email || "").trim();
     const byShort = new Map(all.map((it) => [it.commit.short, it]));
-    const pick = (item, type) => ({ item, type, original: byShort.get(anyRefHash((item.header || {}).original || "")) });
+    const pick = (item, type) => ({ item, type, original: byShort.get(GSR.refTarget((item.header || {}).original || "", "")) });
     if (!want) return fresh.map((item) => pick(item, ""));
     const out = [];
     for (const item of fresh) {

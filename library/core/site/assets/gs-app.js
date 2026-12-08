@@ -228,7 +228,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         loadInteractionCounts(ctx).then((c) => { counts = c; if (redraw) redraw(); }).catch(() => {});
       } else if (r.type === "commit") {
         // A branchless route resolves by hash through the item indexes and the fork area first, so an item opens as an item and a code commit as its page.
-        const found = r.branch ? null : (await findRefItem(ctx, "#commit:" + r.hash, "")) || (await findForkPull(ctx, r.hash) ? { branch: "gitmsg/review" } : null);
+        const found = r.branch ? null : (await findRefItem(ctx, r.hash, "")) || (await findForkPull(ctx, r.hash) ? { branch: "gitmsg/review" } : null);
         const branch = found ? found.branch : r.branch;
         const view = COMMIT_VIEW[branch] ? await itemDetail(ctx, r.hash, branch, adopted ? () => {} : setView, (tab) => { if (myGen === routeGen) highlightNav(tab); }) : await commitDetail(ctx, r.hash, r.branch);
         subject = (view[0] && view[0].__subject) || "";

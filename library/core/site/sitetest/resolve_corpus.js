@@ -68,6 +68,10 @@ function adapters(GSR) {
       const ref = GSR.adopted(commit.gitmsg, commit.refs);
       return ref && { author: ref.author, email: ref.email, time: ref.time };
     },
+    RefSection: (i) => {
+      const ref = GSR.refSection(i.value, commitOf(i.commit).refs, i.repo || "");
+      return ref && { author: ref.author, ref: ref.ref };
+    },
     Editor: (i) => GSR.editor(entryOf(i.first), entryOf(i.latest)),
     DefaultType: (i) => GSR.defaultType(i.ext),
     Labels: (i) => GSR.labels(i.value),

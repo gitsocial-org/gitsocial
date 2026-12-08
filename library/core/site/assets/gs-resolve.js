@@ -291,11 +291,14 @@
     return e.time || 0;
   }
 
-  // adopted returns the GitMsg-Ref that the adopts field of a message names, the original of an adopted copy; a reference with no ext, v, author, email or time is no reference (GITMSG.md 1.3), and null when none is named.
-  function adopted(fields, refs) {
-    const adopts = (fields || {}).adopts;
-    if (!adopts) return null;
-    return (refs || []).find((r) => r.ref === adopts && r.ext && r.v && r.author && r.email && r.time) || null;
+  // adopted returns the GitMsg-Ref that the adopts field of a message names by refSection, the original of an adopted copy; null when none is named.
+  function adopted(fields, refs) { return refSection((fields || {}).adopts, refs, ""); }
+
+  // refSection returns the first GitMsg-Ref of a message of messageRepo that a field value names: the same commit key of refKey, else the same text for a value that refKey reads as no commit; null for an empty value and when none is named. A section with no ext, v, author, email or time is no section of parseMessage (GITMSG.md 1.3).
+  function refSection(value, refs, messageRepo) {
+    const key = refKey(value, messageRepo);
+    const names = (r) => { const other = refKey(r.ref, messageRepo); return key ? !!other && other.repo === key.repo && other.hash === key.hash : !!value && r.ref === value; };
+    return (refs || []).find(names) || null;
   }
 
   // editor returns the display author of the latest version when the key of its email (personKey) differs from that of the first version; null when they are the same.
@@ -984,7 +987,7 @@
     return metadata.split("\n").filter((l) => l.startsWith(">")).map((l) => (l.startsWith("> ") ? l.slice(2) : l.slice(1))).join("\n");
   }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, refSection, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

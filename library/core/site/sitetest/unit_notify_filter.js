@@ -32,6 +32,10 @@ eq(GS.pickNotifyItems([emile], all, "\u00c9mile@example.com").length, 0, "a non-
 eq(picked(ME).some((p) => p.startsWith("a00000000008")), false, "the reader's own item drops");
 eq(picked(""), fresh.map((it) => it.commit.short + " "), "without an email every new item passes");
 
+const elsewhere = item("a0000000000a", "social", "alice@example.com", { type: "comment", original: "https://forge.example/other/repo#commit:a00000000001@gitmsg/social" }, "Elsewhere");
+const branch = item("a0000000000b", "social", "alice@example.com", { type: "comment", original: "#branch:a00000000001" }, "On a branch");
+eq(GS.pickNotifyItems([elsewhere, branch], all, ME).length, 0, "a comment on another repository or on a branch with a hex name answers no post of the reader (GSR.refTarget)");
+
 const three = GS.notifyMessages(GS.pickNotifyItems(fresh.slice(0, 3), all, ME), "owner/repo");
 eq(three.map((m) => [m.title, m.body, m.route]), [
   ["• Alice mentioned you", "Hello @ME@Example.com, look\nowner/repo", "#commit:a00000000002"],

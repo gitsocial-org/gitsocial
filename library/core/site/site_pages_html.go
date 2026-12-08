@@ -609,7 +609,7 @@ func sitePageLineBits(lines []string, link func(ref string) string) [][]sitePage
 // sitePageRefHref resolves a body ref to its href: a commit ref to a root item in titles opens its page, any other ref the route of the app (TestSitePages_refHrefTargets).
 func sitePageRefHref(site sitePageSite, titles map[string]string) func(ref string) string {
 	return func(ref string) string {
-		if hash := pageLocalCommitHash(ref); strings.HasPrefix(ref, "#commit:") && len(hash) == 12 && titles[hash] != "" {
+		if hash := resolve.RefTarget(ref, ""); hash != "" && titles[hash] != "" {
 			return "../i/" + hash + ".html"
 		}
 		return sitePageAppURL(site, ref[1:])
@@ -960,24 +960,6 @@ func siteBranchPart(field string) sitePageBit {
 	return sitePageTextBit(label)
 }
 
-// sitePageAnyRefHashRe and sitePageCommitHashRe pull the hash out of a ref of any type and out of a commit ref. Mirror anyRefHash and refHash in gs-core.js.
-var (
-	sitePageAnyRefHashRe = regexp.MustCompile(`[#:]([0-9a-f]{7,40})(?:@|$)`)
-	sitePageCommitHashRe = regexp.MustCompile(`commit:([0-9a-f]{7,40})`)
-)
-
-// sitePageAnyRefHash returns the 12-character hash a relation field names, "" when it names none.
-func sitePageAnyRefHash(ref string) string {
-	m := sitePageAnyRefHashRe.FindStringSubmatch(ref)
-	if m == nil {
-		m = sitePageCommitHashRe.FindStringSubmatch(ref)
-	}
-	if m == nil {
-		return ""
-	}
-	return m[1][:min(len(m[1]), 12)]
-}
-
 // sitePageBotLoginRe and sitePageBotDomainRe match an automation in either half of the origin author email. Mirror BOT_LOGINS and BOT_DOMAINS in gs-core.js.
 var (
 	sitePageBotLoginRe  = regexp.MustCompile(`(?i)^(app/.+|.+\[bot\]|dependabot|dependabot-preview|vercel|netlify|claassistant|cla-bot|github-actions|codecov|codecov-commenter|renovate|renovate-bot|sonarcloud|sonarqubecloud|greptileai|coderabbitai|copilot|copilot-pull-request-reviewer|semantic-release-bot|allcontributors|imgbot|snyk-bot|mergify)$`)
@@ -1025,11 +1007,11 @@ var siteItemRefs = []struct {
 // siteRefChipCap is the chips a card shows per capped relation before its "+n" chip. Mirrors REF_CHIP_CAP in gs-core.js.
 const siteRefChipCap = 3
 
-// siteRefGlyph names the glyph of a ref's target type, else of the type its branch holds, an issue for a pm ref. Mirrors refGlyph in gs-core.js.
+// siteRefGlyph names the glyph of a ref's target type, else of the type that the branch of the hint of resolve.RefKey holds, an issue for a pm ref and for a ref that RefKey does not read. Mirrors refGlyph in gs-core.js.
 func siteRefGlyph(ref, typ string) string {
 	ext := "pm"
-	if _, branch, ok := strings.Cut(ref, "@"); ok && strings.HasPrefix(branch, "gitmsg/") {
-		ext = strings.TrimPrefix(branch, "gitmsg/")
+	if key, ok := resolve.RefKey(ref, ""); ok && strings.HasPrefix(key.Branch, "gitmsg/") {
+		ext = strings.TrimPrefix(key.Branch, "gitmsg/")
 	}
 	typ = cmp.Or(typ, resolve.DefaultType(ext))
 	return sitePageTypeGlyph(typ)
@@ -1060,8 +1042,8 @@ func siteRelationChips(word, icon, val string, capped bool, subjects, types map[
 		} else if strings.HasPrefix(repo, "https://") {
 			chip.Href, chip.Rel = r.Text, "noopener"
 		}
-		if m := sitePageCommitHashRe.FindStringSubmatch(r.Text); m != nil {
-			hash := m[1][:min(len(m[1]), 12)]
+		if key, ok := resolve.RefKey(r.Text, ""); ok {
+			hash := key.Hash
 			chip.Label = hash
 			if subject := subjects[hash]; repo == "" && subject != "" {
 				chip.Label = subject
@@ -1247,7 +1229,7 @@ func sitePageRefLink(ref string, types map[string]string) sitePageBit {
 	}
 	repo, _, _ := strings.Cut(ref, "#")
 	if repo == "" {
-		if href := siteRootPageHref(pageLocalCommitHash(ref), types); href != "" && strings.HasPrefix(ref, "#commit:") {
+		if href := siteRootPageHref(resolve.RefTarget(ref, ""), types); href != "" {
 			return sitePageBit{Text: ref, Href: href}
 		}
 		return sitePageBit{Text: ref, Href: "../index.html" + ref}
@@ -1417,20 +1399,7 @@ func buildSiteReply(r, root *sitePageItem, link func(ref string) string, avatars
 	return s
 }
 
-// siteQuotedText reads the quoted lines of a GitMsg-Ref, each without its quote marker, up to the first line that is not quoted; the app reads each quoted line (GSR.unquoteContent).
-func siteQuotedText(metadata string) string {
-	var lines []string
-	for _, line := range strings.Split(metadata, "\n") {
-		rest, ok := strings.CutPrefix(strings.TrimLeft(line, " "), ">")
-		if !ok {
-			break
-		}
-		lines = append(lines, strings.TrimPrefix(rest, " "))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// buildSiteQuote builds the quote box of a reply, a quote or a repost from the GitMsg-Ref its message carries for what it answers, reply-to before original, its hash linking the page of a root in types; nil when the message quotes nothing. Mirrors replyQuoteBlock in gs-render.js.
+// buildSiteQuote builds the quote box of a reply, a quote or a repost from the GitMsg-Ref of resolve.RefSection for what it answers, reply-to before original, its text by protocol.UnquoteContent and its time by resolve.ParseTime, its hash linking the page of a root in types; nil when the message quotes nothing. Mirrors replyQuoteBlock in gs-render.js.
 func buildSiteQuote(it *sitePageItem, link func(ref string) string, types, avatars map[string]string) *sitePageReply {
 	t := pageItemType(it)
 	if t != "comment" && t != "quote" && t != "repost" {
@@ -1445,26 +1414,25 @@ func buildSiteQuote(it *sitePageItem, link func(ref string) string, types, avata
 		if val == "" {
 			continue
 		}
-		for _, ref := range msg.References {
-			quoted := siteQuotedText(ref.Metadata)
-			if quoted == "" || (ref.Ref != val && (sitePageAnyRefHash(ref.Ref) == "" || sitePageAnyRefHash(ref.Ref) != sitePageAnyRefHash(val))) {
-				continue
-			}
-			author := &sitePageMsg{Author: ref.Author, Email: ref.Email}
-			glyph, glyphClass := sitePageGlyph(ref.Fields["type"], "")
-			q := &sitePageReply{Variant: "reply-quote dimmed", Avatar: sitePageAvatar(ref.Author, ref.Email, avatars), Glyph: glyph, GlyphClass: glyphClass, GlyphTitle: ref.Fields["type"], Meta: []sitePageBit{sitePageAuthorLink(author)}, Paras: sitePageParas(quoted, link)}
-			if t == "repost" {
-				q.Variant = "reply-quote"
-			}
-			if at, err := time.Parse(time.RFC3339, ref.Time); err == nil {
-				q.Meta = append(q.Meta, sitePageTimeBit(at.Unix()))
-			}
-			if hash := pageLocalCommitHash(ref.Ref); hash != "" {
-				_, branch, _ := strings.Cut(ref.Ref, "@")
-				q.Meta = append(q.Meta, sitePageHashBit(hash, cmp.Or(siteRootPageHref(hash, types), "../index.html#commit:"+hash+"@"+branch)))
-			}
-			return q
+		ref, ok := resolve.RefSection(val, msg.References, "")
+		quoted := protocol.UnquoteContent(ref.Metadata)
+		if !ok || quoted == "" {
+			continue
 		}
+		author := &sitePageMsg{Author: ref.Author, Email: ref.Email}
+		glyph, glyphClass := sitePageGlyph(ref.Fields["type"], "")
+		q := &sitePageReply{Variant: "reply-quote dimmed", Avatar: sitePageAvatar(ref.Author, ref.Email, avatars), Glyph: glyph, GlyphClass: glyphClass, GlyphTitle: ref.Fields["type"], Meta: []sitePageBit{sitePageAuthorLink(author)}, Paras: sitePageParas(quoted, link)}
+		if t == "repost" {
+			q.Variant = "reply-quote"
+		}
+		if at, ok := resolve.ParseTime(ref.Time); ok {
+			q.Meta = append(q.Meta, sitePageTimeBit(at))
+		}
+		// A key with no repository is a relative reference, a commit of this repository.
+		if key, ok := resolve.RefKey(ref.Ref, ""); ok && key.RepoURL == "" {
+			q.Meta = append(q.Meta, sitePageHashBit(key.Hash, cmp.Or(siteRootPageHref(key.Hash, types), "../index.html#commit:"+key.Hash+"@"+key.Branch)))
+		}
+		return q
 	}
 	return nil
 }

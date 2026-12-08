@@ -6,10 +6,8 @@
 package site
 
 import (
-	"regexp"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -92,25 +90,6 @@ func pageReplyRootRef(m *sitePageMsg) string {
 		return m.Header.Fields["original"]
 	}
 	return ""
-}
-
-// pageRefHashRe extracts the hex hash from a relation ref of any type, since a relation field can carry a non-commit ref type.
-var pageRefHashRe = regexp.MustCompile(`[#:]([0-9a-f]{7,40})(?:@|$)`)
-
-// pageLocalCommitHash resolves a reference to a same-repo 12-hex commit hash, or "" when it names another repository.
-func pageLocalCommitHash(ref string) string {
-	if !strings.HasPrefix(ref, "#") {
-		return ""
-	}
-	m := pageRefHashRe.FindStringSubmatch(ref)
-	if m == nil {
-		return ""
-	}
-	hash := m[1]
-	if len(hash) > 12 {
-		hash = hash[:12]
-	}
-	return hash
 }
 
 // pageEntry returns the resolve entry of a page message: its sha, git author, author time, extension, header fields and adopted original.
@@ -229,7 +208,7 @@ func buildSitePageThreads(msgs map[string][]sitePageMsg) map[string][]*sitePageI
 		}
 		if pr := prs[i]; pr >= 0 {
 			root := items[pr]
-			if parentHash := pageLocalCommitHash(pageHeaderField(it.Msg, "reply-to")); parentHash != "" {
+			if parentHash := resolve.RefTarget(pageHeaderField(it.Msg, "reply-to"), ""); parentHash != "" {
 				if parent := byShort[parentHash]; parent != nil && parent != root {
 					it.parent = parent
 				}

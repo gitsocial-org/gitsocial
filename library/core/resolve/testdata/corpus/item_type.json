@@ -7,5 +7,7 @@
   {"name":"a pm message with no type is an issue","fn":"ItemType","in":{"ext":"pm","type":""},"want":"issue"},
   {"name":"a review message with no type is a pull request","fn":"ItemType","in":{"ext":"review","type":""},"want":"pull-request"},
   {"name":"an unknown extension with no type has none","fn":"ItemType","in":{"ext":"code","type":""},"want":""},
-  {"name":"an unknown extension keeps its type","fn":"ItemType","in":{"ext":"code","type":"x"},"want":"x"}
+  {"name":"an unknown extension keeps its type","fn":"ItemType","in":{"ext":"code","type":"x"},"want":"x"},
+  {"name":"an extension named __proto__ with no type has none","fn":"ItemType","in":{"ext":"__proto__","type":""},"want":""},
+  {"name":"a type named __proto__ is kept","fn":"ItemType","in":{"ext":"pm","type":"__proto__"},"want":"__proto__"}
 ]

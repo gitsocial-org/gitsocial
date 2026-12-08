@@ -2181,3 +2181,31 @@ func TestSiteHeadSubject_versionWithV(t *testing.T) {
 		}
 	}
 }
+
+// TestSiteItemChips_refKey asserts a reference chip names its target by resolve.RefKey: a hash of 7 to 11 characters names none and shows the reference as written.
+func TestSiteItemChips_refKey(t *testing.T) {
+	it := pagesTestRoot("pm", "a", "Linking", map[string]string{"type": "issue", "refs": "#commit:abc1234@gitmsg/pm", "related": "#commit:bbbbbbbbbbbb@gitmsg/pm"})
+	chips := siteItemChips(it, map[string]string{"abc1234": "Short", "bbbbbbbbbbbb": "Target"}, nil, "", 0)
+	got := make([]string, 0, len(chips))
+	for _, c := range chips {
+		got = append(got, chipLabelText(c)+" "+c.Href)
+	}
+	if want := "refs ☐ #commit:abc1234@gitmsg/pm ../index.html#commit:abc1234@gitmsg/pm,related ☐ Target ../index.html#commit:bbbbbbbbbbbb@gitmsg/pm"; strings.Join(got, ",") != want {
+		t.Errorf("chips = %q, want %q", got, want)
+	}
+}
+
+// TestBuildSiteQuote_refSection asserts the quote box reads the section of resolve.RefSection and its text by protocol.UnquoteContent: a section of another repository with the same hash gives no box, and each quote line shows.
+func TestBuildSiteQuote_refSection(t *testing.T) {
+	ref := "#commit:" + strings.Repeat("b", 12) + "@gitmsg/social"
+	quote := func(section, lines string) *sitePageReply {
+		message := "A reply\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"" + ref + "\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"Bob\"; email=\"bob@example.com\"; time=\"2025-01-20T10:00:00Z\"; ref=\"" + section + "\"; v=\"0.1.0\"\n" + lines
+		return buildSiteQuote(pagesTestRoot("social", "a", message, map[string]string{"type": "comment", "original": ref}), func(r string) string { return r }, nil, nil)
+	}
+	if q := quote("https://forge.example/other/repo#commit:"+strings.Repeat("b", 12)+"@gitmsg/social", " > Other text"); q != nil {
+		t.Errorf("a section of another repository gives a quote box: %+v", q.Paras)
+	}
+	if q := quote(ref, " > first\n plain\n > second"); q == nil || !strings.Contains(fmt.Sprint(q.Paras), "second") {
+		t.Errorf("the quote box does not show each quote line: %+v", q)
+	}
+}

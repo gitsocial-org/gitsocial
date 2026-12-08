@@ -224,16 +224,9 @@ func subjectOf(message string) string {
 	return siteSubjectText(contentFirstLine(message))
 }
 
-// contentFirstLine returns the first line of a message's content, the GitMsg trailer block stripped; it mirrors gs-render.js subjectBody over cleanContent.
+// contentFirstLine returns the first line of the content of a message, siteCleanContent with no outer space; it mirrors gs-render.js subjectBody over cleanContent.
 func contentFirstLine(message string) string {
-	content := message
-	if strings.HasPrefix(message, "GitMsg: ") {
-		content = ""
-	} else if i := strings.Index(message, "\nGitMsg: "); i != -1 {
-		content = message[:i]
-	}
-	content = strings.TrimSpace(siteStripLinkRefDefs(strings.ReplaceAll(content, "\r", "")))
-	line, _, _ := strings.Cut(content, "\n")
+	line, _, _ := strings.Cut(strings.TrimSpace(siteCleanContent(message)), "\n")
 	return strings.TrimSpace(line)
 }
 

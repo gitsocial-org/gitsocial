@@ -659,6 +659,8 @@
   "rowText": [
     { "name": "a plain line", "message": "Great point from upstream, quoting for the thread.\n\nGitMsg: ext=\"social\"; type=\"quote\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "Great point from upstream, quoting for the thread." },
     { "name": "a quoted first line keeps its marker", "message": "> quoted\n\nMy take on it\n\nGitMsg: ext=\"social\"; type=\"quote\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "> quoted" },
+    { "name": "a link reference definition after a tab is no first line", "message": "\t[a]: http://x\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "" },
+    { "name": "a link reference definition after four spaces is no first line", "message": "    [a]: http://x\nTitle\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "Title" },
     { "name": "a link stays as written", "message": "See [the notes](https://example.com/x) now\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "See [the notes](https://example.com/x) now" },
     { "name": "inline html stays as written", "message": "<b>html</b> ships\n\nGitMsg: ext=\"review\"; type=\"feedback\"; pull-request=\"#commit:aaaaaaaaaaaa@gitmsg/review\"; v=\"0.1.0\"", "expect": "<b>html</b> ships" },
     { "name": "the first line after a leading blank line", "message": "\n\n# Ada: Thread root\n\nreposted with a note\n\nGitMsg: ext=\"social\"; type=\"repost\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "# Ada: Thread root" }
@@ -697,6 +699,15 @@
         { "kind": "facet", "class": "", "glyph": "✎", "text": "bob", "href": "#/search/reviewer%3Abob%40example.com" },
         { "kind": "facet", "class": "", "glyph": "✎", "text": "carol", "href": "#/search/reviewer%3Acarol%40example.com" },
         { "kind": "facet", "class": "chip-label", "text": "kind/bug", "href": "#/search/label%3Akind%2Fbug" }
+      ]
+    },
+    {
+      "name": "the glyph of a reference reads its branch from the hint of RefKey, not from the first @ of the address",
+      "ext": "social",
+      "header": { "type": "comment", "original": "git@forge.example:team/app#commit:abcdef012345@gitmsg/review" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "reference", "class": "", "glyph": "△", "text": "abcdef012345", "href": "" }
       ]
     },
     {

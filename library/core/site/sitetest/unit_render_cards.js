@@ -291,6 +291,14 @@ ok(!findClass(repost, "reply-quote")[0]._cls.has("dimmed"), "a repost shows the 
 ok(/^Ada reposted · /.test(textOf(findClass(repost, "meta")[0])), "a repost's author line reads Name reposted", textOf(findClass(repost, "meta")[0]));
 eq(parts(repost), ["avatar", "type-glyph", "meta", "card-chips", "reply-quote"], "a repost names its original in a chip and shows it in the quote box in place of its own text");
 
+console.log("=== a reference names its target by GSR.refKey, its section by GSR.refSection and its time by GSR.parseTime ===");
+eq(GS.itemChips({ type: "issue", refs: "#commit:abc1234@gitmsg/pm" }, "pm", { subject: () => "Short" }).map((c) => c.label + " " + c.href), ["#commit:abc1234@gitmsg/pm #commit:abc1234@gitmsg/pm"], "a hash of 7 characters names no target and shows the reference as written");
+const ownRef = "#commit:" + H("1") + "@gitmsg/social", otherRef = "https://forge.example/other/repo#commit:" + H("1") + "@gitmsg/social";
+const sectionOf = (ref, time) => [{ ref, quoted: "the quoted text", author: "Bob", email: "bob@example.com", time, type: "post" }];
+eq(GS.parentQuote(item("h", { type: "comment", original: ownRef }, "", sectionOf(otherRef, "2026-01-02T03:04:05Z"))), null, "a section of another repository with the same hash quotes nothing");
+const spaceTime = GS.timelineCard(Object.assign(item("i", { type: "comment", original: ownRef }, "Reply", sectionOf(ownRef, "2025-01-20 10:00:00")), { _ext: "social" }));
+eq(findClass(findClass(spaceTime, "reply-quote")[0], "reltime").length, 0, "a quote time that GSR.parseTime refuses shows no time");
+
 console.log("=== an avatar is the author's initials in one of twelve hues ===");
 const avatar = (name, email) => GS.authorAvatar(name, email);
 const hueOf = (name, email) => Array.from(avatar(name, email)._cls).filter((c) => c !== "avatar");

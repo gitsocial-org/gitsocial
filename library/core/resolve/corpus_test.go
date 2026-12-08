@@ -688,6 +688,20 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			}
 			return nil, err
 		},
+		"RefSection": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Value  string        `json:"value"`
+				Repo   string        `json:"repo"`
+				Commit corpusMessage `json:"commit"`
+			}
+			err := json.Unmarshal(raw, &in)
+			if msg := protocol.ParseMessage(in.Commit.Message); msg != nil {
+				if ref, ok := RefSection(in.Value, msg.References, protocol.RepoID(in.Repo)); ok {
+					return map[string]string{"author": ref.Author, "ref": ref.Ref}, err
+				}
+			}
+			return nil, err
+		},
 		"Editor": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				First  corpusMessage `json:"first"`

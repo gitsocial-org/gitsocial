@@ -34,5 +34,9 @@
   {"name":"a URL with nothing after its user information names none","fn":"RefKey","in":{"ref":"https://user:tok@#commit:abcdef012345","repo":"https://example.com/team/repo"},"want":null},
   {"name":"the last @ before the first / ends the user information","fn":"RefKey","in":{"ref":"https://a@b:tok@example.com/team/fork#commit:abcdef012345","repo":"https://example.com/team/repo"},"want":{"hash":"abcdef012345","hint":"","repo":"https://example.com/team/fork"}},
   {"name":"a relative reference of a message of a local: repository with .git names that repository","fn":"RefKey","in":{"ref":"#commit:abcdef012345","repo":"local:/p/x.git"},"want":{"hash":"abcdef012345","hint":"","repo":"local:/p/x.git"}},
-  {"name":"a local: repository part with .git names that directory as it is","fn":"RefKey","in":{"ref":"local:/p/x.git#commit:abcdef012345@gitmsg/pm","repo":"https://example.com/team/repo"},"want":{"hash":"abcdef012345","hint":"gitmsg/pm","repo":"local:/p/x.git"}}
+  {"name":"a local: repository part with .git names that directory as it is","fn":"RefKey","in":{"ref":"local:/p/x.git#commit:abcdef012345@gitmsg/pm","repo":"https://example.com/team/repo"},"want":{"hash":"abcdef012345","hint":"gitmsg/pm","repo":"local:/p/x.git"}},
+  {"name":"a hash of 6 characters names none","fn":"RefKey","in":{"ref":"#commit:abcdef","repo":"https://example.com/team/repo"},"want":null},
+  {"name":"a hash of 7 characters names none","fn":"RefKey","in":{"ref":"#commit:abcdef0","repo":"https://example.com/team/repo"},"want":null},
+  {"name":"a hash of 13 characters names its first 12","fn":"RefKey","in":{"ref":"#commit:abcdef0123456@main","repo":"https://example.com/team/repo"},"want":{"hash":"abcdef012345","hint":"main","repo":"https://example.com/team/repo"}},
+  {"name":"a branch reference with a hex name names none","fn":"RefKey","in":{"ref":"#branch:abcdef012345","repo":"https://example.com/team/repo"},"want":null}
 ]

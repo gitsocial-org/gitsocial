@@ -974,18 +974,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return walkedCommits(state).slice(0, cap);
   }
 
-  // refHash pulls the 12-hex commit hash out of a gitmsg ref value.
-  function refHash(ref) {
-    const m = /commit:([0-9a-f]{7,40})/.exec(ref || "");
-    return m ? m[1].slice(0, 12) : null;
-  }
-
-  // anyRefHash pulls the hash out of a ref of any type, which a relation field may carry.
-  function anyRefHash(ref) {
-    const m = /[#:]([0-9a-f]{7,40})(?:@|$)/.exec(ref || "");
-    return m ? m[1].slice(0, 12) : refHash(ref);
-  }
-
   // parseBranchField splits a PR base or head field into its repo url and branch name.
   function parseBranchField(field) {
     const s = field || "";
@@ -1701,7 +1689,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         const name = parseBranchField(h.head).name;
         if (!name || name.startsWith("gitmsg/")) continue;
         // A merged state rides on an edit, so the canonical PR sha comes from that edit's edits field.
-        const canonShort = refHash(h.edits || "");
+        const canonShort = GSR.refTarget(h.edits || "", "");
         const canon = canonShort ? idx.items.find((x) => String(x.sha || "").startsWith(canonShort)) : e;
         for (const short of [h["merge-head"], h["head-tip"]]) {
           if (!short || !/^[0-9a-f]{6,40}$/.test(short) || seen.has(short + " " + name)) continue;
@@ -3046,7 +3034,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // REF_CHIP_CAP is the chips a card shows per capped relation before its "+n" chip.
   const REF_CHIP_CAP = 3;
 
-  // refExt names the extension a ref's branch is of, pm when it names no gitmsg branch.
+  // refExt names the extension of the branch of refBranch, pm when it names no gitmsg branch.
   function refExt(ref) {
     const branch = refBranch(ref);
     return branch.startsWith("gitmsg/") ? branch.slice(7) : "pm";
@@ -3066,7 +3054,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     if (!refs.every((r) => HEADER_REF_RE.test(r))) return [{ kind: "reference", word, icon, label: String(val) }];
     const shown = more && capped ? refs.slice(0, REF_CHIP_CAP) : refs;
     const chips = shown.map((ref) => {
-      const repo = refRepoUrl(ref), hash = refHash(ref);
+      const repo = refRepoUrl(ref), key = GSR.refKey(ref, ""), hash = key ? key.hash : "";
       const chip = { kind: "reference", word, icon: icon || refGlyph(ref, !repo && hash && type ? type(refExt(ref), hash) : ""), label: ref, title: ref };
       if (!repo) chip.href = ref;
       else if (/^https:\/\//.test(repo)) Object.assign(chip, { href: ref, rel: "noopener" });
@@ -3163,9 +3151,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     for (const it of items) { const s = GSR.itemState(it.header && it.header.state); byState[s] = (byState[s] || 0) + 1; }
     return { total: items.length, byState };
   }
-
-  // hashEq compares two commit hashes by prefix, tolerating either being the longer.
-  function hashEq(a, b) { return !!a && !!b && (a === b || a.startsWith(b) || b.startsWith(a)); }
 
   // threadTime returns a comment's chronological sort key, origin time over git author time.
   function threadTime(item) { return item.effectiveTime || (item.commit && item.commit.authorTime) || 0; }
@@ -3643,7 +3628,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // HOME_ROWS is how many root entries the home section shows before its chevron, mirroring the page layer's sitePagesHomeRows.
   const HOME_ROWS = 2;
 
-  // embeddedRefs returns the cross-repo context an item embeds for its own original and reply-to references.
+  // embeddedRefs returns the cross-repo context an item embeds for its own original and reply-to references, each with its section of GSR.refSection.
   function embeddedRefs(commit, header) {
     const out = [];
     const refs = (commit && commit.refs) || [];
@@ -3652,22 +3637,20 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if (!val) continue;
       const url = refRepoUrl(val);
       if (!url) continue;
-      const want = refHash(val);
-      const match = refs.find((r) => r.ref === val || (want && hashEq(refHash(r.ref), want)));
+      const match = GSR.refSection(val, refs, "");
       out.push({ key, url, ref: val, author: (match && match.author) || "", email: (match && match.email) || "", time: (match && match.time) || "", type: (match && match.type) || "", quoted: (match && match.quoted) || "" });
     }
     return out;
   }
 
-  // parentQuote returns the excerpt a reply carries of the thing it answers, from its own GitMsg-Ref trailer (GITMSG 1.3).
+  // parentQuote returns the excerpt a reply carries of the thing it answers, from its own GitMsg-Ref trailer of GSR.refSection (GITMSG 1.3).
   function parentQuote(item) {
     const h = (item && item.header) || {};
     const refs = (item && item.commit && item.commit.refs) || [];
     for (const key of ["reply-to", "original"]) {
       const val = h[key];
       if (!val) continue;
-      const want = refHash(val);
-      const match = refs.find((r) => r.ref === val || (want && hashEq(refHash(r.ref), want)));
+      const match = GSR.refSection(val, refs, "");
       if (match && match.quoted) {
         return { key, ref: val, quoted: match.quoted, author: match.author || "", email: match.email || "", time: match.time || "", type: match.type || "" };
       }
@@ -3678,11 +3661,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // ANCESTOR_CAP bounds the same-repo parent chain a commit permalink resolves and renders.
   const ANCESTOR_CAP = 5;
 
-  // refBranch pulls the branch out of a gitmsg commit ref value, or "" when it carries none.
+  // refBranch gives the hint of the GSR.refKey of a commit reference, the branch after its hash, or "" when it carries none or names no commit.
   function refBranch(ref) {
-    const s = ref || "";
-    const at = s.indexOf("@");
-    return at < 0 ? "" : s.slice(at + 1);
+    const key = GSR.refKey(ref, "");
+    return key ? key.hint : "";
   }
 
   // parentRef returns the same-repo ref an item names as its parent, reply-to over original (GITSOCIAL 1.3); null for a cross-repo ref.
@@ -3694,23 +3676,18 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return null;
   }
 
-  // quotedRefFor returns the commit's own GitMsg-Ref entry matching one reference value.
-  function quotedRefFor(commit, ref) {
-    const want = refHash(ref);
-    const refs = (commit && commit.refs) || [];
-    return refs.find((r) => r.ref === ref || (want && hashEq(refHash(r.ref), want))) || null;
-  }
+  // quotedRefFor returns the GitMsg-Ref of a commit that one reference value names, through GSR.refSection.
+  function quotedRefFor(commit, ref) { return GSR.refSection(ref, (commit && commit.refs) || [], ""); }
 
-  // findRefItem resolves a same-repo commit ref to its item and data branch; the ref's branch is a hint, so resolution is hash-driven.
-  async function findRefItem(ctx, ref, branch) {
-    const want = refHash(ref);
+  // findRefItem resolves a commit hash of this repository, or a prefix of it, to its item and data branch; the hint names the branch read first, so resolution is hash-driven.
+  async function findRefItem(ctx, hash, hint) {
+    const want = String(hash || "").slice(0, 12);
     if (!want) return null;
-    const hint = refBranch(ref) || branch;
     const order = COMMIT_VIEW[hint] ? [hint] : [];
     for (const br of Object.keys(COMMIT_VIEW)) if (br !== order[0]) order.push(br);
     for (const br of order) {
       const items = await loadExtItemsUpTo(ctx, COMMIT_VIEW[br].ext, DETAIL_WALK_CAP);
-      const it = items.find((i) => hashEq(i.commit.short, want));
+      const it = items.find((i) => i.commit.short.startsWith(want));
       if (it) return { item: it, branch: br };
     }
     return null;
@@ -3723,7 +3700,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const seen = new Set([item.commit.short]);
     let ref = parentRef(item.header);
     while (ref && chain.length < ANCESTOR_CAP) {
-      const found = await findRefItem(ctx, ref, branch);
+      const found = await findRefItem(ctx, GSR.refTarget(ref, ""), refBranch(ref) || branch);
       if (!found) { missing = ref; break; }
       if (seen.has(found.item.commit.short)) break;
       seen.add(found.item.commit.short);
@@ -4915,7 +4892,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const core = { loadNotifyItems,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, refHash, anyRefHash, findRefItem, parseBranchField, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, parseBranchField, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,
@@ -4935,7 +4912,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     itemLabels, isBodyOnly, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
     SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
     buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, searchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
-    SEARCH_GROUPS, hashEq,
+    SEARCH_GROUPS,
     enumerateLists, listMemberRef, jsonCommitMessage,
     loadListsSummary, loadListDetail, loadExtConfig,
     forkRefNames, loadForks, forkPullItems, loadForkPulls, findForkPull, hydrateForkPull,

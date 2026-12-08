@@ -16,5 +16,11 @@
   {"name":"a space before the time","fn":"ParseTime","in":{"value":"  2024-06-01T05:30:00Z"},"want":null},
   {"name":"a point with no digits after it","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00.Z"},"want":null},
   {"name":"the year 0","fn":"ParseTime","in":{"value":"0000-01-01T00:00:00Z"},"want":-62167219200},
-  {"name":"an empty value","fn":"ParseTime","in":{"value":""},"want":null}
+  {"name":"an empty value","fn":"ParseTime","in":{"value":""},"want":null},
+  {"name":"a date only","fn":"ParseTime","in":{"value":"2024-06-01"},"want":null},
+  {"name":"a time with no zone","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00"},"want":null},
+  {"name":"a space in place of T","fn":"ParseTime","in":{"value":"2024-06-01 05:30:00Z"},"want":null},
+  {"name":"a lower-case t","fn":"ParseTime","in":{"value":"2024-06-01t05:30:00Z"},"want":null},
+  {"name":"a lower-case z","fn":"ParseTime","in":{"value":"2024-06-01T05:30:00z"},"want":null},
+  {"name":"a text that is no time","fn":"ParseTime","in":{"value":"not a time"},"want":null}
 ]

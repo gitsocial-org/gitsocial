@@ -63,7 +63,7 @@ async function main() {
 
   // ---- Reply context on bare commit permalinks (same-repo ancestor chain) ----
   const r2 = social.find((i) => i.commit.short === R2);
-  ok("R2 parentRef names R1 (reply-to over original)", GS.hashEq(GS.refHash(GS.parentRef(r2.header)), R1), GS.parentRef(r2.header));
+  ok("R2 parentRef names R1 (reply-to over original)", global.GSR.refTarget(GS.parentRef(r2.header), "") === R1, GS.parentRef(r2.header));
   const anc = await GS.resolveAncestors(ctx, r2, "gitmsg/social");
   ok("R2 ancestor chain resolves root-first P1,C1,R1", anc.chain.length === 3 && anc.chain[0].item.commit.short === P1 && anc.chain[1].item.commit.short === C1 && anc.chain[2].item.commit.short === R1, JSON.stringify(anc.chain.map((c) => c.item.commit.short)));
   ok("R2 chain resolves on gitmsg/social with nothing missing", anc.chain.every((c) => c.branch === "gitmsg/social") && anc.missing === null, JSON.stringify({ missing: anc.missing, branches: anc.chain.map((c) => c.branch) }));

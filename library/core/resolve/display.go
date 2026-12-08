@@ -50,14 +50,17 @@ func ParseTime(value string) (int64, bool) {
 	return t.Unix(), true
 }
 
-// Adopted returns the GitMsg-Ref that the adopts field of a message names, the original of an adopted copy; a reference with no ext, v, author, email or time is no reference (GITMSG.md 1.3), and ok is false when none is named.
+// Adopted returns the GitMsg-Ref that the adopts field of a message names by RefSection, the original of an adopted copy; ok is false when none is named.
 func Adopted(fields map[string]string, refs []protocol.Ref) (protocol.Ref, bool) {
-	adopts := fields["adopts"]
-	if adopts == "" {
-		return protocol.Ref{}, false
-	}
+	return RefSection(fields["adopts"], refs, "")
+}
+
+// RefSection returns the first GitMsg-Ref of a message of messageRepo that a field value names: the same commit key of RefKey, else the same text for a value that RefKey reads as no commit; ok is false for an empty value and when none is named. A section with no ext, v, author, email or time is no section of protocol.ParseMessage (GITMSG.md 1.3).
+func RefSection(value string, refs []protocol.Ref, messageRepo protocol.RepoID) (protocol.Ref, bool) {
+	key, keyed := RefKey(value, messageRepo)
 	for _, ref := range refs {
-		if ref.Ref == adopts && ref.Ext != "" && ref.V != "" && ref.Author != "" && ref.Email != "" && ref.Time != "" {
+		other, ok := RefKey(ref.Ref, messageRepo)
+		if keyed && ok && other.RepoURL == key.RepoURL && other.Hash == key.Hash || !keyed && value != "" && ref.Ref == value {
 			return ref, true
 		}
 	}
