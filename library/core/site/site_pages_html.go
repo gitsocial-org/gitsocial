@@ -937,22 +937,15 @@ func sitePageEditedBit(it *sitePageItem) sitePageBit {
 	return sitePageBit{Class: "edited", Text: text, Title: sitePagePreciseTime(pageEffectiveTime(it.Resolved))}
 }
 
-// siteBranchPart builds one side of a pull request's branch pair: a branch of this repository linked to its log, else the label of resolve.BranchLabel, linked to its URL for an https repository. Mirrors branchPart in gs-core.js.
+// siteBranchPart builds one side of a pull request's branch pair through resolve.BranchTarget: a branch of this repository linked to its log, else the label of resolve.BranchLabel, linked for a branch of an https repository to the field as written with no user information. Mirrors branchPart in gs-core.js.
 func siteBranchPart(field string) sitePageBit {
-	repo, rest, found := strings.Cut(field, "#")
-	if !found {
-		repo, rest = "", field
-	}
-	name, isBranch := strings.CutPrefix(rest, "branch:")
-	if !isBranch {
-		name = ""
-	}
+	repo, name := resolve.BranchTarget(field, "")
 	if repo == "" && name != "" {
 		return sitePageBit{Text: name, Href: "../index.html#branch:" + name}
 	}
 	label := resolve.BranchLabel(field, "")
-	if strings.HasPrefix(repo, "https://") {
-		return sitePageBit{Text: label, Href: field, Rel: "noopener", Title: field}
+	if href := protocol.WithoutUserInformation(field); name != "" && strings.HasPrefix(href, "https://") {
+		return sitePageBit{Text: label, Href: href, Rel: "noopener", Title: href}
 	}
 	if label == "" {
 		return sitePageTextBit("?")
@@ -1261,7 +1254,7 @@ func sitePageRefListBits(val string, types map[string]string) []sitePageBit {
 	return sitePageListBits(val, func(ref string) sitePageBit { return sitePageRefLink(ref, types) })
 }
 
-// sitePageTipBranch names the branch of this repository a tip field points into: the head for head-tip, the base for the other tips; "" for a fork branch or a feedback's commit. Mirrors tipBranch in gs-render.js.
+// sitePageTipBranch names the branch of this repository, by resolve.BranchTarget, that a tip field points into: the head for head-tip, the base for the other tips; "" for a fork branch or a feedback's commit. Mirrors tipBranch in gs-render.js.
 func sitePageTipBranch(key string, h map[string]string) string {
 	if key == "commit" {
 		return ""
@@ -1270,11 +1263,10 @@ func sitePageTipBranch(key string, h map[string]string) string {
 	if key == "head-tip" {
 		field = h["head"]
 	}
-	p := protocol.ParseRef(field)
-	if p.Repository != "" || p.Type != protocol.RefTypeBranch {
-		return ""
+	if repo, branch := resolve.BranchTarget(field, ""); repo == "" {
+		return branch
 	}
-	return p.Value
+	return ""
 }
 
 // sitePageTrailerBits renders one trailer value: a tip to its commit on its branch, an email or label to its search facet, each ref of a list to its page or route. Mirrors trailerValue in gs-render.js.
@@ -1330,7 +1322,7 @@ func sitePageFeedbackAnchor(r *sitePageItem) string {
 	return sitePageAnchor(r).Label
 }
 
-// sitePageFeedbackFileRef builds the app route a feedback's file chip opens: its new lines on the head branch of the pull request, its old lines on the base; "" when the branch is not one of this repository. Mirrors feedbackFileRef in gs-render.js.
+// sitePageFeedbackFileRef builds the app route a feedback's file chip opens: its new lines on the head branch of the pull request, its old lines on the base; "" when resolve.BranchTarget reads no branch of this repository. Mirrors feedbackFileRef in gs-render.js.
 func sitePageFeedbackFileRef(r, pr *sitePageItem) string {
 	a := sitePageAnchor(r)
 	if a.File == "" || pr == nil || pageItemType(pr) != "pull-request" {
@@ -1340,11 +1332,11 @@ func sitePageFeedbackFileRef(r, pr *sitePageItem) string {
 	if a.Side == "old" {
 		side = "base"
 	}
-	p := protocol.ParseRef(pageItemField(pr, side))
-	if p.Repository != "" || p.Type != protocol.RefTypeBranch || p.Value == "" {
+	repo, branch := resolve.BranchTarget(pageItemField(pr, side), "")
+	if repo != "" || branch == "" {
 		return ""
 	}
-	ref := "#file:" + a.File + "@" + p.Value
+	ref := "#file:" + a.File + "@" + branch
 	if a.Line > 0 {
 		ref += ":L" + strconv.Itoa(a.Line)
 		if a.End > 0 && a.End != a.Line {

@@ -974,21 +974,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return walkedCommits(state).slice(0, cap);
   }
 
-  // parseBranchField splits a PR base or head field into its repo url and branch name.
-  function parseBranchField(field) {
-    const s = field || "";
-    const hash = s.indexOf("#");
-    const url = hash > 0 ? s.slice(0, hash) : "";
-    const rest = hash >= 0 ? s.slice(hash + 1) : s;
-    const m = /^branch:(.+)$/.exec(rest);
-    return { url, name: m ? m[1] : "" };
-  }
-
-  // prSide splits one side of a pull request into its repository URL, "" for this repository, and its branch: a pull request of the fork area reads the field through GSR.branchTarget in the fork, and its base is this repository, because the fork area holds only pull requests for it.
+  // prSide splits one side of a pull request through GSR.branchTarget into its repository identity, "" for this repository, and its branch: a pull request of the fork area reads the field in the fork, and its base is this repository, because the fork area holds only pull requests for it.
   function prSide(field, fork, base) {
-    if (!fork) return parseBranchField(field);
-    const t = GSR.branchTarget(field, fork);
-    return { url: base ? "" : t.repo, name: t.branch };
+    const t = GSR.branchTarget(field, fork || "");
+    return { url: fork && base ? "" : t.repo, name: t.branch };
   }
 
   // resolveEntry builds the GSR entry of a commit read through a header: its extension, its fields with no ext and v, and the original of an adopted copy.
@@ -1686,7 +1675,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       for (const e of (idx ? idx.items : [])) {
         const h = parseGitmsg(String(e.header || ""));
         if (!h || h.ext !== "review" || laneType({ header: h }, "review") !== "pull-request" || h.state !== "merged") continue;
-        const name = parseBranchField(h.head).name;
+        const name = GSR.branchTarget(h.head, "").branch;
         if (!name || name.startsWith("gitmsg/")) continue;
         // A merged state rides on an edit, so the canonical PR sha comes from that edit's edits field.
         const canonShort = GSR.refTarget(h.edits || "", "");
@@ -2977,15 +2966,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return at > 0 ? a.slice(0, at) : a;
   }
 
-  // branchPart describes one side of a pull request's branch pair, read through prSide: a branch of this repository linked to its log, else the label of GSR.branchLabel, linked to its URL for an https repository. Mirrors siteBranchPart in site_pages_html.go.
+  // branchPart describes one side of a pull request's branch pair, read through prSide: a branch of this repository linked to its log, else the label of GSR.branchLabel, linked for a branch of an https repository to the field as written with no user information, or to the fork for a relative field of a fork pull request. Mirrors siteBranchPart in site_pages_html.go.
   function branchPart(field, fork, base) {
     const { url, name } = prSide(field, fork, base);
     if (!url && name) return { label: name, href: "#branch:" + name };
+    const ref = GSR.branchTarget(field, "").repo ? GSR.withoutUserInformation(field) : url + "#branch:" + name;
     const label = GSR.branchLabel(url ? url + "#branch:" + name : field, "");
-    if (/^https:\/\//.test(url)) {
-      const ref = url + "#branch:" + name;
-      return { label, href: ref, rel: "noopener", title: ref };
-    }
+    if (name && /^https:\/\//.test(ref)) return { label, href: ref, rel: "noopener", title: ref };
     return { label: label || "?" };
   }
 
@@ -4892,7 +4879,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   const core = { loadNotifyItems,
     deriveBase, repoTitle, fetchBytes, fetchText, fetchRange, inflate, parseLooseObject, objectKey,
     getObject, getContentObject, getStateObject, getPackedObject, objectStore, STORE_BYTE_BUDGET, STORE_COUNT_BUDGET, STORE_OBJECT_MAX, packNames, bucketIsPacked, packMapShard, packKey, registerForkPack, packIdxOpen, packIdxLookup, packIdxFind, applyDelta, parseCommit, cleanContent, parseGitmsg, resolveRef, resolveHead,
-    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, parseBranchField, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
+    walkHistory, startWalk, walkStep, walkedCommits, walkStateFor, findRefItem, prSide, resolveItems, newestFirst, resolveEntry, adoptedOf,
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,

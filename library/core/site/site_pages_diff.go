@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/objstore"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 const (
@@ -118,11 +118,10 @@ func sitePRMergeRange(it *sitePageItem, refs map[string]string) (base, head stri
 	return base, head
 }
 
-// sitePRBranchesLocal reports whether both branch fields name a branch of this repository, as the app's resolveTipCommit requires.
+// sitePRBranchesLocal reports whether both branch fields name a branch of this repository by resolve.BranchTarget, as the app's resolveTipCommit requires.
 func sitePRBranchesLocal(it *sitePageItem) bool {
 	for _, key := range []string{"base", "head"} {
-		p := protocol.ParseRef(pageItemField(it, key))
-		if p.Repository != "" || p.Type != protocol.RefTypeBranch || p.Value == "" {
+		if repo, branch := resolve.BranchTarget(pageItemField(it, key), ""); repo != "" || branch == "" {
 			return false
 		}
 	}

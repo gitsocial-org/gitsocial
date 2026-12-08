@@ -147,6 +147,7 @@
   ],
   "feedbackFileRefs": [
     { "name": "new lines open the head branch", "header": { "file": "notes.txt", "new-line": "4", "new-line-end": "5" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:notes.txt@feature:L4-5" },
+    { "name": "a bare branch name is a branch of this repository", "header": { "file": "docs/api.md", "old-line": "17" }, "pr": { "head": "feature", "base": "main" }, "expectRef": "#file:docs/api.md@main:L17" },
     { "name": "old lines open the base branch", "header": { "file": "docs/api.md", "old-line": "17" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:docs/api.md@main:L17" },
     { "name": "a whole file opens the head", "header": { "file": "Makefile" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:Makefile@feature" },
     { "name": "a degenerate range is one line", "header": { "file": "notes.txt", "new-line": "9", "new-line-end": "9" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:notes.txt@feature:L9" },
@@ -699,6 +700,43 @@
         { "kind": "facet", "class": "", "glyph": "✎", "text": "bob", "href": "#/search/reviewer%3Abob%40example.com" },
         { "kind": "facet", "class": "", "glyph": "✎", "text": "carol", "href": "#/search/reviewer%3Acarol%40example.com" },
         { "kind": "facet", "class": "chip-label", "text": "kind/bug", "href": "#/search/label%3Akind%2Fbug" }
+      ]
+    },
+    {
+      "name": "a bare base and head are branches of this repository, each tip linked on its branch",
+      "ext": "review",
+      "header": { "type": "pull-request", "state": "open", "base": "main", "base-tip": "abc123def456", "head": "feature", "head-tip": "123456abcdef" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "reference", "class": "", "glyph": "⎇", "text": "feature → main", "parts": [{ "text": "feature", "href": "#branch:feature" }, { "text": "main", "href": "#branch:main" }] },
+        { "kind": "reference", "class": "", "glyph": "•", "text": "123456abcdef → abc123def456", "parts": [{ "text": "123456abcdef", "href": "#commit:123456abcdef@feature" }, { "text": "abc123def456", "href": "#commit:abc123def456@main" }] }
+      ]
+    },
+    {
+      "name": "a head of another repository links the field as written",
+      "ext": "review",
+      "header": { "type": "pull-request", "state": "open", "base": "#branch:main", "head": "https://EXAMPLE.com/team/app.git#branch:feature" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "reference", "class": "", "glyph": "⎇", "text": "example.com/team/app:feature → main", "parts": [{ "text": "example.com/team/app:feature", "href": "https://EXAMPLE.com/team/app.git#branch:feature" }, { "text": "main", "href": "#branch:main" }] }
+      ]
+    },
+    {
+      "name": "a head of another repository with no https address is text",
+      "ext": "review",
+      "header": { "type": "pull-request", "state": "open", "base": "#branch:main", "head": "git@example.com:team/app.git#branch:feature" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "reference", "class": "", "glyph": "⎇", "text": "example.com/team/app:feature → main", "parts": [{ "text": "example.com/team/app:feature", "href": "" }, { "text": "main", "href": "#branch:main" }] }
+      ]
+    },
+    {
+      "name": "a head of another repository links the field as written with no user information",
+      "ext": "review",
+      "header": { "type": "pull-request", "state": "open", "base": "#branch:main", "head": "https://user:tok@example.com/team/app#branch:feature" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "reference", "class": "", "glyph": "⎇", "text": "example.com/team/app:feature → main", "parts": [{ "text": "example.com/team/app:feature", "href": "https://example.com/team/app#branch:feature" }, { "text": "main", "href": "#branch:main" }] }
       ]
     },
     {
