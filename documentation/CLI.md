@@ -419,7 +419,9 @@ Known limit: the `error` key of the `mirror --json` summary after a failed push 
 
 Known limit: `serve --json` prints the line `serving <url>` on stdout as text.
 
-Known limit: an inline filter has no check of its value, so `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
+Known limit: `notifications --type` and an inline filter have no check of their value, so `notifications --type bogus`, `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
+
+Known limit: a `--parent` of `pm issue create` and `pm issue edit` that names no issue, or that makes a cycle in the stored hierarchy, is exit code 2, where `pm issue show` of a reference that names no issue is exit code 1.
 
 ## Environment Variables
 
