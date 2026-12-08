@@ -184,6 +184,11 @@ for (const c of FIX.avatarKeys || []) eq(GS.avatarKey(c.email), c.expect, c.name
 
 console.log("=== parity invariant: an adopted copy's row ===");
 {
+  const adoptedText = (adopts) => (GS.metaRow({ commit: GS.indexCommit({ sha: "b".repeat(40), author: "Ada", email: "ada@example.com", ts: 1, message: "Copy" }), header: { type: "issue", adopts }, content: "Copy", author: "Ada", effectiveTime: 1 }, "gitmsg/pm")._children || []).filter((n) => n && n.nodeType === 1 && /adopted/.test(n.className)).map((n) => n.textContent).join("|");
+  eq(adoptedText("https://forge.example/team/repo.git#commit:aaaaaaaaaaaa@gitmsg/pm"), "adopted from https://forge.example/team/repo", "the adopted bit names the repository of GSR.refKey");
+  eq(adoptedText("https://forge.example/team/repo#commit:aaaaaaa@gitmsg/pm"), "", "an adopts field of a hash of 7 to 11 characters gives no adopted bit");
+}
+{
   const A = FIX.adopted;
   const sha = "a".repeat(40);
   const header = A.message.split("\n").find((l) => l.startsWith("GitMsg: "));

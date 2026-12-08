@@ -4063,7 +4063,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // dayStart returns the unix seconds of the start of the UTC day of a date of GSR.parseSearch, null for none.
   function dayStart(date) {
-    return date ? Math.floor(Date.parse(date + "T00:00:00Z") / 1000) : null;
+    return date ? GSR.parseTime(date + "T00:00:00Z") : null;
   }
 
   // EMAIL_FACETS are the typed filters that match a part of an email in a header field, without case, as core/search does.

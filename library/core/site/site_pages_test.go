@@ -2209,3 +2209,16 @@ func TestBuildSiteQuote_refSection(t *testing.T) {
 		t.Errorf("the quote box does not show each quote line: %+v", q)
 	}
 }
+
+// TestSitePageAdoptedBit_refKey asserts the adopted bit names the repository of resolve.RefKey, and no bit for an adopts field of a hash of 7 to 11 characters.
+func TestSitePageAdoptedBit_refKey(t *testing.T) {
+	for _, c := range []struct{ adopts, want string }{
+		{"https://forge.example/team/repo.git#commit:aaaaaaaaaaaa@gitmsg/pm", "adopted from https://forge.example/team/repo"},
+		{"https://forge.example/team/repo#commit:aaaaaaa@gitmsg/pm", ""},
+	} {
+		bit, _ := sitePageAdoptedBit(pagesTestRoot("pm", "a", "Copy", map[string]string{"type": "issue", "adopts": c.adopts}))
+		if bit.Text != c.want {
+			t.Errorf("adopts %q: bit = %q, want %q", c.adopts, bit.Text, c.want)
+		}
+	}
+}

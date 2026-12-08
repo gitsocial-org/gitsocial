@@ -14,6 +14,8 @@ const DEFAULT = [
   "unit_resolve.js",
   "unit_resolve_pure.js",
   "unit_resolve_adapters.js",
+  "unit_parse_linear.js",
+  "unit_one_reader.js",
   "unit_versions_feedback.js",
   "unit_timeline_hydration.js",
   "unit_pm_search.js",
@@ -102,6 +104,11 @@ function summarize(title, results) {
   return bad;
 }
 
+// unlistedSuites names each unit_ or verify_ suite of this directory that DEFAULT does not hold, so no suite runs in no tier.
+function unlistedSuites() {
+  return require("fs").readdirSync(here).filter((f) => /^(unit|verify)_.*\.c?js$/.test(f) && !DEFAULT.includes(f));
+}
+
 // runUnit runs the suites that need no fixture and no server; the gate calls it.
 function runUnit() {
   const results = DEFAULT.filter((f) => f.startsWith("unit_")).map((f) => {
@@ -115,6 +122,8 @@ function runUnit() {
 }
 
 async function main() {
+  const unlisted = unlistedSuites();
+  if (unlisted.length) { console.log("FAIL the runner does not list " + unlisted.join(", ")); process.exit(1); }
   if (process.argv.includes("--unit")) runUnit();
   const fixtureHome = path.join(here, ".fixture");
   // Build (or reuse) the showcase fixture.

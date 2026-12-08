@@ -911,13 +911,13 @@ func sitePageEditorName(it *sitePageItem) string {
 	return sitePageAuthorLabel(editor.Name, editor.Email)
 }
 
-// sitePageAdoptedBit names the repository an adopted copy came from, linked when it is browsable; ok is false for any other item.
+// sitePageAdoptedBit names the repository of the resolve.RefKey of the adopts field of an adopted copy, linked when it is browsable; ok is false for any other item. Mirrors adoptedBit in gs-render.js.
 func sitePageAdoptedBit(it *sitePageItem) (sitePageBit, bool) {
-	adopts := pageHeaderField(it.Msg, "adopts")
-	if adopts == "" {
+	key, ok := resolve.RefKey(pageHeaderField(it.Msg, "adopts"), "")
+	if !ok {
 		return sitePageBit{}, false
 	}
-	repo := protocol.ParseRef(adopts).Repository
+	repo := key.RepoURL
 	bit := sitePageBit{Class: "adopted", Text: string("adopted from " + repo)}
 	if strings.HasPrefix(string(repo), "https://") {
 		bit.Href = string(repo)
@@ -1409,8 +1409,9 @@ func buildSiteQuote(it *sitePageItem, link func(ref string) string, types, avata
 			continue
 		}
 		author := &sitePageMsg{Author: ref.Author, Email: ref.Email}
-		glyph, glyphClass := sitePageGlyph(ref.Fields["type"], "")
-		q := &sitePageReply{Variant: "reply-quote dimmed", Avatar: sitePageAvatar(ref.Author, ref.Email, avatars), Glyph: glyph, GlyphClass: glyphClass, GlyphTitle: ref.Fields["type"], Meta: []sitePageBit{sitePageAuthorLink(author)}, Paras: sitePageParas(quoted, link)}
+		typ := resolve.ItemType("", ref.Fields["type"])
+		glyph, glyphClass := sitePageGlyph(typ, "")
+		q := &sitePageReply{Variant: "reply-quote dimmed", Avatar: sitePageAvatar(ref.Author, ref.Email, avatars), Glyph: glyph, GlyphClass: glyphClass, GlyphTitle: typ, Meta: []sitePageBit{sitePageAuthorLink(author)}, Paras: sitePageParas(quoted, link)}
 		if t == "repost" {
 			q.Variant = "reply-quote"
 		}

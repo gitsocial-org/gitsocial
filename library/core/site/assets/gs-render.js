@@ -501,7 +501,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const row = el("span", { class: "meta" }, [authorEl(author, effectiveAuthorEmail(c, h)), verb ? " " + verb + " · " : " · ", timeEl(when)]);
     row.append(" · ", el("a", { class: "hash", href: commitRef(c.hash, branch) }, [c.short]));
     if (item.edited) row.append(" · ", editedBit(item.editorName, item.editedTime || when));
-    if (h.adopts) row.append(" · ", adoptedBit(h.adopts));
+    row.append(...adoptedBit(h.adopts));
     return row;
   }
 
@@ -517,10 +517,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return row;
   }
 
-  // adoptedBit names the repository an adopted copy came from, linked when browsable (sitePageAdoptedBit).
+  // adoptedBit gives the separator and the bit that names the repository of the GSR.refKey of the adopts field of an adopted copy, linked when browsable, none when it names no commit (sitePageAdoptedBit).
   function adoptedBit(adopts) {
-    const repo = refRepoUrl(adopts);
-    return /^https:\/\//.test(repo) ? el("a", { class: "adopted", href: repo }, ["adopted from " + repo]) : el("span", { class: "adopted" }, ["adopted from " + repo]);
+    const key = GSR.refKey(adopts, "");
+    if (!key) return [];
+    const repo = key.repo;
+    return [" · ", /^https:\/\//.test(repo) ? el("a", { class: "adopted", href: repo }, ["adopted from " + repo]) : el("span", { class: "adopted" }, ["adopted from " + repo])];
   }
 
   // stateChip renders a state pill; each state needs a solid background class for its white text.
@@ -962,7 +964,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const row = el("span", { class: "meta" }, [authorEl(v.author || "unknown", email), ...(glyph ? [" ", glyph] : []), " · ", timeEl(when), " · "]);
     row.append(el("a", { class: "hash", href: commitRef(v.commit.hash, branch) }, [v.commit.short]));
     if (v.edited) row.append(" · ", editedBit(v.editorName, when));
-    if (v.header && v.header.adopts) row.append(" · ", adoptedBit(v.header.adopts));
+    row.append(...adoptedBit(v.header && v.header.adopts));
     return row;
   }
 

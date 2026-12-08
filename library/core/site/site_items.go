@@ -122,7 +122,7 @@ type walkedItem struct {
 func metaOf(w walkedItem) siteMetaEntry {
 	e := siteMetaEntry{SHA: w.SHA, Author: w.Author, Email: w.Email, TS: w.TS, Header: w.Header, Subject: subjectOf(w.Message)}
 	h := protocol.ParseHeader(w.Header)
-	bodyOnly := h != nil && sitePageBodyOnly(h.Fields["type"])
+	bodyOnly := h != nil && sitePageBodyOnly(resolve.ItemType(h.Ext, h.Fields["type"]))
 	if bodyOnly || (h != nil && h.Fields["edits"] != "") {
 		e.Text = contentFirstLine(w.Message)
 	}
