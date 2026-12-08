@@ -362,6 +362,7 @@ A store has the partial clone filter `blob:none` only when its remote can apply 
 | The code view and the export of an artifact of the TUI read such a repository from its clone, and the window fetch of the TUI reads its lists from the clone and makes no store | `TestLocalRepo_cloneOfTheCache`, `TestExportArtifact_cloneOfTheCache`, `TestWindowFetch_listsOfTheCloneMakeNoStore` |
 | Each fetch of a repository replaces the cached lists of that repository with the live lists of its store, in one transaction, so a list that it deleted leaves the lists of the repository in the TUI and in `social list repo <url>`; a fetch with an error, also one whose refs under `refs/gitmsg/` do not arrive, and a list that cannot be read keep the cached lists | `TestExternalLists_deletedListLeavesTheCache`, `TestListRows_failedFetchKeepsThem`, `TestListRows_windowFetchWithNoRemoteKeepsThem`, `TestListHooks_unreadableListKeepsTheRows`, `TestFetchRepository_stateRefErrorIsAnError`, `TestFetchRepository_noStateRefsIsNoError` |
 | A fetched repository that has no live list with the workspace as a member is no follower: `social followers` and `[follows you]` drop it at its next fetch; a fetch with an error and a list that cannot be read keep the follower | `TestFollowers_unfollowRemovesTheRow`, `TestListRows_failedFetchKeepsThem`, `TestListRows_windowFetchWithNoRemoteKeepsThem`, `TestListHooks_unreadableListKeepsTheRows` |
+| A repository that is a member of two lists with two branches, such as one on a branch and one with all branches, is fetched by one worker, one branch after the other, so two fetches never make or fetch its store together | `TestFetchAll_oneWorkerForEachStore` |
 | The delete of a repository deletes its gate and its clone fact, and the delete of an old identity of the workspace deletes its clone fact, also when the cache holds only that fact | `TestDeleteRepository_deletesTheTips`, `TestDeleteOldIdentity_onlyTheCloneFact` |
 
 Known limits:
@@ -378,6 +379,7 @@ Known limits:
 - A store whose http remote passed the filter check keeps the filter when that remote later serves only the dumb transport.
 - A row that an older binary stored for a commit of a state ref stays live until the next fetch of a complete store marks it stale.
 - A row that an older binary stored under a code branch for a commit of a `gitmsg/*` branch stays under the code branch, and its extension does not read it, until the cache is deleted.
+- A repository that is a member of two lists is counted two times in `Fetched N items from M repositories` and in `--json`, and its error prints two times.
 
 ### Workspace home branch
 

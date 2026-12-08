@@ -2449,3 +2449,46 @@ func TestFetchAll_firstSyncOfTheCloneDuringTheFetch(t *testing.T) {
 		t.Error("the next sync of the clone did not make its rows live")
 	}
 }
+
+// TestFetchAll_oneWorkerForEachStore: a repository that is a member of two lists, one on a branch and one with all branches, is fetched by one worker at a time, so the two fetches do not make its store together.
+func TestFetchAll_oneWorkerForEachStore(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	wsDir, _ := initTestRepo(t, 1)
+	repoDir, _ := initTestRepo(t, 2)
+	bare := pushToBare(t, repoDir, false)
+	cacheDir := t.TempDir()
+	var mu sync.Mutex
+	running, most := map[string]int{}, map[string]int{}
+	restore := git.SetExecutor(func(ctx context.Context, workdir string, args []string) (*git.ExecResult, error) {
+		if !strings.HasPrefix(workdir, cacheDir) {
+			return git.DefaultExec(ctx, workdir, args)
+		}
+		mu.Lock()
+		running[workdir]++
+		most[workdir] = max(most[workdir], running[workdir])
+		mu.Unlock()
+		time.Sleep(50 * time.Millisecond)
+		res, err := git.DefaultExec(ctx, workdir, args)
+		mu.Lock()
+		running[workdir]--
+		mu.Unlock()
+		return res, err
+	})
+	repos := []RepoInfo{
+		{URL: protocol.RepoID(bare), Address: protocol.Address(bare), Branch: "main", ListID: "a"},
+		{URL: protocol.RepoID(bare), Address: protocol.Address(bare), Branch: "*", ListID: "b"},
+	}
+	_, res := FetchAll(gitmsg.ReadWorkspace(wsDir), cacheDir, &Options{Parallel: 4}, repos, nil, nil)
+	restore()
+	if !res.Success || len(res.Data.Errors) != 0 {
+		t.Fatalf("FetchAll() = %+v", res)
+	}
+	for dir, n := range most {
+		if n > 1 {
+			t.Errorf("%d git processes ran together in %s, want 1", n, dir)
+		}
+	}
+}

@@ -144,40 +144,42 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, opts.Parallel)
 
-	for _, repo := range repos {
-		if originURL != "" && repo.URL == originURL {
+	// One worker fetches each store, so two members of one identity do not make or fetch its store together.
+	for _, group := range groupByIdentity(repos) {
+		if originURL != "" && group[0].URL == originURL {
 			continue
 		}
 		wg.Add(1)
 		sem <- struct{}{}
 
-		go func(r RepoInfo) {
+		go func(group []RepoInfo) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			for _, r := range group {
+				// Every repo here comes from a list, so it takes the followed path.
+				count, cloneDir, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
 
-			// Every repo here comes from a list, so it takes the followed path.
-			count, cloneDir, err := fetchRepository(ws, cacheDir, r.URL, r.Address, true, r.Branch, true, "", "", processors, hooks)
+				mu.Lock()
+				// A failed network fetch still read the store, so its items count beside its error.
+				stats.Items += count
+				switch {
+				case err != nil:
+					log.Warn("fetch failed", "repo", r.URL, "error", err)
+					stats.Errors = append(stats.Errors, repositoryError(r.URL, err))
+				case cloneDir != "":
+					stats.Clones = addClone(stats.Clones, r.URL, cloneDir)
+				default:
+					log.Debug("fetched repo", "repo", r.URL, "items", count)
+					stats.Repositories++
+				}
+				processed := stats.Repositories + len(stats.Errors) + len(stats.Clones)
+				mu.Unlock()
 
-			mu.Lock()
-			// A failed network fetch still read the store, so its items count beside its error.
-			stats.Items += count
-			switch {
-			case err != nil:
-				log.Warn("fetch failed", "repo", r.URL, "error", err)
-				stats.Errors = append(stats.Errors, repositoryError(r.URL, err))
-			case cloneDir != "":
-				stats.Clones = addClone(stats.Clones, r.URL, cloneDir)
-			default:
-				log.Debug("fetched repo", "repo", r.URL, "items", count)
-				stats.Repositories++
+				if opts.OnProgress != nil {
+					opts.OnProgress(r.URL, processed, len(repos))
+				}
 			}
-			processed := stats.Repositories + len(stats.Errors) + len(stats.Clones)
-			mu.Unlock()
-
-			if opts.OnProgress != nil {
-				opts.OnProgress(r.URL, processed, len(repos))
-			}
-		}(repo)
+		}(group)
 	}
 
 	wg.Wait()
@@ -497,6 +499,22 @@ func DedupeRepos(repos []RepoInfo) []RepoInfo {
 		}
 	}
 	return deduped
+}
+
+// groupByIdentity groups the repositories by identity, in the order of the first of each.
+func groupByIdentity(repos []RepoInfo) [][]RepoInfo {
+	index := map[protocol.RepoID]int{}
+	var groups [][]RepoInfo
+	for _, r := range repos {
+		i, ok := index[r.URL]
+		if !ok {
+			i = len(groups)
+			index[r.URL] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], r)
+	}
+	return groups
 }
 
 // runHooks executes all post-fetch hooks for a repository.
