@@ -111,3 +111,20 @@ func submitForm(h *Harness) {
 	}
 	h.SendKey("enter")
 }
+
+// TestPostEditForm_failedReadGoesBack: the edit form of a post that cannot be read shows the error and goes back, so a typed body cannot write an edit with no labels.
+func TestPostEditForm_failedReadGoesBack(t *testing.T) {
+	f := SetupFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	before := gitOut(t, f.Workdir, "rev-list", "--count", "--all")
+	h.NavigateTo(tuicore.LocSocialPostForm("edit", "#commit:0123456789ab"))
+	if h.CurrentPath() == "/social/post-form" {
+		h.SendKeys(strings.Split("typed body", "")...)
+		submitForm(h)
+		t.Errorf("the edit form of a post that cannot be read stays open")
+	}
+	if after := gitOut(t, f.Workdir, "rev-list", "--count", "--all"); after != before {
+		t.Errorf("commits = %s after the form, want %s", after, before)
+	}
+	assertContains(t, h.Rendered(), "post not found")
+}

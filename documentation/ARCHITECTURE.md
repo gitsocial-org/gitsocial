@@ -684,6 +684,7 @@ A fetch, a push and an import, also when they end with an error, the retraction 
 | A load of the tags after a failed load shows the tags and no error | `TestTagsLoadAfterAFailure` |
 | A form keeps the typed text after a fetch | `TestForms_fetchKeepsTheText` |
 | A form that is opened again at the same location is empty, because a form has no `Refresh` | `TestForms_secondOpenIsEmpty` |
+| The edit form of a post that cannot be read shows the error of the read in the status line and goes back, so no submit writes an edit with no labels | `TestPostEditForm_failedReadGoesBack` |
 | The `Refresh` of search runs its present query again and keeps the input, also with no result and during a load, so a typed query stays after a fetch; `/` from another view after the search of a query starts an empty search | `TestSearch_refreshKeepsTheTypedQuery` |
 | After a retraction in the post thread, the next key acts on the row that is then selected | `TestFlows/PostKeysActOnTheSelectedRow` |
 

@@ -208,13 +208,16 @@ func (v *postFormView) Activate(state *tuicore.State) tea.Cmd {
 
 	var prefill postFormData
 	if mode == postFormEdit && targetID != "" {
-		// Prefill from the existing post.
-		if res := social.GetPost(gitmsg.ReadWorkspace(v.workdir), targetID); res.Success {
-			p := res.Data
-			prefill = postFormData{
-				Body:   p.CleanContent,
-				Labels: append([]string(nil), p.Labels...),
-			}
+		res := social.GetPost(gitmsg.ReadWorkspace(v.workdir), targetID)
+		if !res.Success {
+			// A submit of an empty prefill would remove the labels of the post.
+			v.DetachForm()
+			state.SetMessage(res.Error.Text(), tuicore.MessageTypeError)
+			return func() tea.Msg { return tuicore.NavigateMsg{Action: tuicore.NavBack} }
+		}
+		prefill = postFormData{
+			Body:   res.Data.CleanContent,
+			Labels: append([]string(nil), res.Data.Labels...),
 		}
 	}
 
