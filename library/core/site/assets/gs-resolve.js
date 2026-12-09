@@ -126,7 +126,8 @@
     if (url.startsWith("local:")) return url;
     if (url.toLowerCase().startsWith("s3://")) {
       const m = /^s3:\/\/([^/?#]*)([^?#]*)/i.exec(url);
-      const host = (m && m[1].toLowerCase()) || "";
+      const authority = (m && m[1]) || "";
+      const host = authority.slice(authority.lastIndexOf("@") + 1).toLowerCase();
       if (!/[.:]/.test(host) || host.split(":")[0].split(".").some((label) => !label)) return "";
       const trail = m[2].replace(/^[\s/]+|[\s/]+$/gu, "");
       return "s3://" + host + (trail ? "/" + trail : "");
