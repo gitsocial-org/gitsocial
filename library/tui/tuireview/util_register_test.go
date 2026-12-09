@@ -541,3 +541,52 @@ func TestPRToCard_baseInAnotherRepository(t *testing.T) {
 		t.Errorf("subtitle = %q, want the base forge.example/team/app:main and the head feature", got)
 	}
 }
+
+// TestPRDetail_closesInTheRepositoryOfThePullRequest opens a relative closes of a fork pull request in the fork, as depends-on does, in the anchors of the card and in the links of the detail.
+func TestPRDetail_closesInTheRepositoryOfThePullRequest(t *testing.T) {
+	const ws, fork = "https://forge.example/team/app", "https://forge.example/fork/app"
+	pr := review.PullRequest{ID: fork + "#commit:abcdef012345@gitmsg/review", Repository: fork, Subject: "Fix", State: review.PRStateOpen,
+		Base: ws + "#branch:main", Head: "#branch:feature", Closes: []string{"#commit:1a2b3c4d5e6f@gitmsg/pm"}, DependsOn: []string{"#commit:2b3c4d5e6f70@gitmsg/review"}}
+	anchors := tuicore.NewAnchorCollector("t", -1)
+	renderPRCard(&pr, 80, false, "", anchors, prCardOptions{workspaceURL: ws})
+	v := newPRDetailView(t.TempDir())
+	v.SetSize(120, 80)
+	v.ws = gitmsg.Workspace{RepoURL: ws}
+	v.pr = &pr
+	v.buildSections()
+	_, links := v.sectionList.ItemAnchors(0, 120)
+	issuePath := tuicore.LocPMIssueDetail("").Path
+	want := fork + "#commit:1a2b3c4d5e6f@gitmsg/pm"
+	for name, locations := range map[string][]tuicore.Location{"card anchors": zoneLocations(anchors.Zones()), "detail links": linkLocations(links)} {
+		var got []string
+		for _, loc := range locations {
+			if loc.Path == issuePath {
+				got = append(got, loc.Param("issueID"))
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("closes of the %s = %q, want %q", name, got, want)
+		}
+	}
+	if loc := dependencyLocation(pr.DependsOn[0], pr.Repository); loc.Param("ref") != fork+"#commit:2b3c4d5e6f70@gitmsg/review" {
+		t.Errorf("depends-on link = %+v, want the pull request of the fork", loc)
+	}
+}
+
+// zoneLocations returns the location of each zone.
+func zoneLocations(zones []tuicore.CardLinkZone) []tuicore.Location {
+	out := make([]tuicore.Location, 0, len(zones))
+	for _, z := range zones {
+		out = append(out, z.Location)
+	}
+	return out
+}
+
+// linkLocations returns the location of each link.
+func linkLocations(links []tuicore.CardLink) []tuicore.Location {
+	out := make([]tuicore.Location, 0, len(links))
+	for _, l := range links {
+		out = append(out, l.Location)
+	}
+	return out
+}

@@ -445,6 +445,61 @@ func TestUpdatePR_proposalQualifiesReferences(t *testing.T) {
 	}
 }
 
+// TestAdoptPR_copyQualifiesReferences writes the depends-on and closes of a copy of a fork pull request with the URL of the fork, as a proposal edit does, and the merge closes the issue of the fork.
+func TestAdoptPR_copyQualifiesReferences(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
+	other := CreatePR(gitmsg.ReadWorkspace(bob), "Other", "", CreatePROptions{Base: "main", Head: "other", AllowUnpublishedHead: true})
+	if !issue.Success || !other.Success {
+		t.Fatalf("create: %+v %+v", issue.Error, other.Error)
+	}
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Closes: []string{issue.Data.ID}, DependsOn: []string{other.Data.ID}})
+	if !created.Success {
+		t.Fatalf("CreatePR: %s", created.Error.Message)
+	}
+	if res := AdoptPR(gitmsg.ReadWorkspace(alice), created.Data.ID); !res.Success {
+		t.Fatalf("AdoptPR: %s", res.Error.Message)
+	}
+	msg := protocol.ParseMessage(reviewTip(t, alice))
+	if msg == nil {
+		t.Fatal("the copy has no header")
+	}
+	want := map[string]string{
+		"closes":     forkURL + "#commit:" + protocol.RefHash(issue.Data.ID) + "@gitmsg/pm",
+		"depends-on": forkURL + "#commit:" + protocol.RefHash(other.Data.ID) + "@gitmsg/review",
+	}
+	for field, value := range want {
+		if got := msg.Header.Fields[field]; got != value {
+			t.Errorf("%s = %q, want %q", field, got, value)
+		}
+	}
+}
+
+// TestMergePR_closesTheIssueOfTheFork closes, at the merge of a fork pull request, the issue of the fork that its relative closes names, through a copy of that issue.
+func TestMergePR_closesTheIssueOfTheFork(t *testing.T) {
+	setupTestDB(t)
+	alice, bob, upstreamURL, forkURL := forkPRFixture(t)
+	if err := gitmsg.AddFork(alice, forkURL); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(bob), "Bug", "", pm.CreateIssueOptions{})
+	created := CreatePR(gitmsg.ReadWorkspace(bob), "Fix", "", CreatePROptions{Base: upstreamURL + "#branch:main", Head: "feature", Closes: []string{issue.Data.ID}})
+	if !issue.Success || !created.Success {
+		t.Fatalf("create: %+v %+v", issue.Error, created.Error)
+	}
+	if res := MergePR(gitmsg.ReadWorkspace(alice), created.Data.ID, MergeStrategyMerge); !res.Success {
+		t.Fatalf("MergePR: %s", res.Error.Message)
+	}
+	list := pm.GetIssues(gitmsg.ReadWorkspace(alice).RepoURL, pm.PMBranch, nil, "", 10)
+	if !list.Success || len(list.Data) != 1 || list.Data[0].Subject != "Bug" || list.Data[0].State != pm.StateClosed {
+		t.Errorf("issues of the workspace after the merge = %+v, want the closed copy of the issue of the fork", list.Data)
+	}
+}
+
 // insertPRRow caches one open pull request of repoURL with this base and the head feature, n seconds after a fixed time.
 func insertPRRow(t *testing.T, repoURL, hash, base string, n int) {
 	t.Helper()

@@ -419,10 +419,11 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 		// The copy outlives the fork, so its head names the fork by URL.
 		Head: protocol.LocalizeRef(qualifiedBranchRef(pr.Head, existing.RepoURL), ws.RepoURL),
 		// The copy carries the source tips, so its diff pins to the same commits.
-		BaseTip:   pr.BaseTip,
-		HeadTip:   pr.HeadTip,
-		DependsOn: pr.DependsOn,
-		Closes:    pr.Closes,
+		BaseTip: pr.BaseTip,
+		HeadTip: pr.HeadTip,
+		// A relative reference of the original names an item of the fork, so the copy names the fork by URL.
+		DependsOn: qualifiedCommitRefs(pr.DependsOn, existing.RepoURL),
+		Closes:    qualifiedCommitRefs(pr.Closes, existing.RepoURL),
 		Reviewers: pr.Reviewers,
 		Origin:    existing.Origin,
 		// The copy carries the original's full current state, so adopting changes nothing but the owner.

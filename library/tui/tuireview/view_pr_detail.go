@@ -665,7 +665,7 @@ func (v *prDetailView) buildSections() {
 					links = append(links, tuicore.CardLink{Label: l, Location: tuicore.LocFacet("label", l)})
 				}
 				for _, ref := range pr.Closes {
-					fullRef := protocol.NormalizeRefWithContext(ref, v.ws.RepoURL, "")
+					fullRef := protocol.NormalizeRefWithContext(ref, pr.Repository, "")
 					links = append(links, tuicore.CardLink{
 						Label:    protocol.FormatShortRef(ref, v.ws.RepoURL),
 						Location: tuicore.LocPMIssueDetail(fullRef),
@@ -1319,7 +1319,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 		refs := make([]string, len(pr.Closes))
 		for i, ref := range pr.Closes {
 			short := protocol.FormatShortRef(ref, opts.workspaceURL)
-			fullRef := protocol.NormalizeRefWithContext(ref, opts.workspaceURL, "")
+			fullRef := protocol.NormalizeRefWithContext(ref, pr.Repository, "")
 			parsed := protocol.ParseRef(fullRef)
 			commitURL := protocol.CommitURL(string(parsed.Repository), parsed.Value)
 			refs[i] = anchors.MarkLink(short, commitURL, tuicore.LocPMIssueDetail(fullRef))
