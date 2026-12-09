@@ -85,3 +85,24 @@ func TestCLI_credentials_set_missingInput(t *testing.T) {
 		t.Errorf("set with one stdin line should fail\n%s", stderr)
 	}
 }
+
+// TestCLI_credentials_removeOfARemote checks that set and remove read a remote name, an s3 URL and a host with upper case to one key, so remove finds the entry that set stored.
+func TestCLI_credentials_removeOfARemote(t *testing.T) {
+	credentialsConfigHome(t)
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "remote", "add", "r2creds", "s3://creds-remote.example.com/bucket/repo").CombinedOutput(); err != nil {
+		t.Fatalf("git remote add: %v\n%s", err, out)
+	}
+	for _, arg := range []string{"r2creds", "s3://creds-remote.example.com/bucket/repo", "Creds-Remote.example.com"} {
+		if _, stderr, code := runInProcessStdin(t, dir, cacheDir, "AKIATESTKEY\nsecret-value\n", "config", "credentials", "set", arg); code != 0 {
+			t.Fatalf("credentials set %s: exit %d\n%s", arg, code, stderr)
+		}
+		if _, stderr, code := runInProcess(t, dir, cacheDir, "config", "credentials", "remove", arg); code != 0 {
+			t.Errorf("credentials remove %s after set %s: exit %d\n%s", arg, arg, code, stderr)
+		}
+		if stdout, _, _ := runInProcess(t, dir, cacheDir, "config", "credentials", "list"); strings.Contains(stdout, "creds-remote.example.com") {
+			t.Errorf("after remove %s the entry is still listed: %q", arg, stdout)
+		}
+	}
+}

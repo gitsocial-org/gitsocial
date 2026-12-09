@@ -174,13 +174,19 @@ masked, and secret keys do not print.`,
 // newCredentialsRemoveCmd builds the command that removes a host's credentials.
 func newCredentialsRemoveCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:         "remove <host>",
+		Use:         "remove <remote-or-host>",
 		Annotations: needs(needsNothing),
-		Short:       "Remove the credentials for a host",
-		Args:        cobra.ExactArgs(1),
+		Short:       "Remove the credentials for an endpoint host",
+		Long: `Remove the S3 key pair of a remote, resolved to its endpoint host, or of
+a bare endpoint host, the key that set stores.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
-			host := strings.ToLower(strings.TrimSpace(args[0]))
+			host, err := resolveCredentialHost(cfg.WorkDir, args[0])
+			if err != nil {
+				PrintError(cmd, err.Error())
+				return exit(ExitError)
+			}
 			creds, err := objstore.ReadCredentialsFile()
 			if err != nil {
 				PrintError(cmd, err.Error())
