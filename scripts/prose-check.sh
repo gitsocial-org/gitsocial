@@ -161,7 +161,8 @@ done <<<"$cur"
 
 if [ -n "$ranges" ]; then
 	# shellcheck disable=SC2086
-	long=$(git log --no-merges --format='%h%x09%s' $ranges 2>/dev/null | awk -F'\t' 'length($2) > 72')
+	# bytes in the C locale with the UTF-8 continuation bytes removed, so each awk counts characters
+	long=$(git log --no-merges --format='%h%x09%s' $ranges 2>/dev/null | LC_ALL=C awk -F'\t' '{ s = $2; gsub(/[\200-\277]/, "", s) } length(s) > 72')
 	if [ -n "$long" ]; then
 		printf 'prose-check: commit subject over 72 characters\n%s\n' "$long"
 		fail=1
