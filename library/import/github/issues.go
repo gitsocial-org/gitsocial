@@ -15,7 +15,7 @@ type ghMilestone struct {
 	Title       string  `json:"title"`
 	State       string  `json:"state"`
 	Description string  `json:"description"`
-	DueOn       *string `json:"dueOn"`
+	DueOn       *string `json:"due_on"`
 	Number      int     `json:"number"`
 	Creator     *struct {
 		Login string `json:"login"`

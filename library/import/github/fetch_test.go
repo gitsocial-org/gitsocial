@@ -21,7 +21,7 @@ func ghArg(args []string, want string) bool {
 
 const (
 	pmMilestonesJSON = `[{"title":"v1.0","state":"open","description":"First milestone",
-		"dueOn":"2024-12-31T00:00:00Z","number":1,"creator":{"login":"alice"},
+		"due_on":"2024-12-31T00:00:00Z","number":1,"creator":{"login":"alice"},
 		"created_at":"2024-06-01T00:00:00Z"}]`
 
 	pmIssuesJSON = `[
