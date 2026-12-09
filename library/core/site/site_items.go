@@ -280,7 +280,6 @@ type siteItemsCursor struct {
 	Version       int    `json:"version"`
 	Tip           string `json:"tip"`
 	OldestIndexed string `json:"oldestIndexed"`
-	Complete      bool   `json:"complete"`
 	// DefaultBranch is the default branch of a code bootstrap; omitempty keeps the cursor of an extension byte-identical.
 	DefaultBranch string `json:"defaultBranch,omitempty"`
 }
@@ -588,7 +587,7 @@ func putSiteArtifacts(client *objstore.Client, prefix, ext, tip string, items []
 	return putItemsManifest(client, prefix, ext, tip, itemsPlan, total, complete)
 }
 
-// deleteSiteArtifacts removes every artifact for one extension whose branch is gone.
+// deleteSiteArtifacts removes every artifact for one extension whose branch is gone, the cursor of a bootstrap included.
 func deleteSiteArtifacts(client *objstore.Client, prefix, ext string) error {
 	manifest, err := readItemsManifest(client, prefix, ext)
 	if err != nil {
@@ -605,6 +604,9 @@ func deleteSiteArtifacts(client *objstore.Client, prefix, ext string) error {
 		return err
 	}
 	if err := client.Delete(prefix + siteItemsManifestKey(ext)); err != nil {
+		return err
+	}
+	if err := deleteItemsCursor(client, prefix, ext); err != nil {
 		return err
 	}
 	return deleteBodiesSharded(client, prefix, ext)
@@ -673,7 +675,7 @@ func appendItemsGap(client *objstore.Client, prefix, ext, newTip string, items, 
 		return putGapArtifacts(client, prefix, ext, newTip, gap, items, bodies, itemsHead, bodiesHead, true, sp)
 	}
 	pending := &siteItemsCursor{Tip: newTip, OldestIndexed: cursor.OldestIndexed}
-	if err := putGapArtifacts(client, prefix, ext, newTip, gap, items, bodies, itemsHead, bodiesHead, pending == nil, sp); err != nil {
+	if err := putGapArtifacts(client, prefix, ext, newTip, gap, items, bodies, itemsHead, bodiesHead, false, sp); err != nil {
 		return err
 	}
 	return finalizeCursor(client, prefix, ext, pending)

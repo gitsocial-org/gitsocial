@@ -34,8 +34,7 @@ func mfIncomplete(tip string, headCount int) *siteShardManifest {
 
 func TestClassifyItemsState_Table(t *testing.T) {
 	const t1, t2 = "aaaa", "bbbb"
-	pending := &siteItemsCursor{Version: siteItemsVersion, Tip: t1, OldestIndexed: "cccc", Complete: false}
-	done := &siteItemsCursor{Version: siteItemsVersion, Tip: t1, OldestIndexed: "cccc", Complete: true}
+	pending := &siteItemsCursor{Version: siteItemsVersion, Tip: t1, OldestIndexed: "cccc"}
 	cases := []struct {
 		name                  string
 		items, bodies         *siteShardManifest
@@ -59,7 +58,6 @@ func TestClassifyItemsState_Table(t *testing.T) {
 		{"cursor pending, newTip advanced: append newest end first", mfIncomplete(t1, 2), mfIncomplete(t1, 2), pending, 2, 2, t2, actionAppend},
 		{"cursor pending but corpus torn: repair first", mfIncomplete(t1, 2), mfIncomplete(t2, 3), pending, 2, 3, t2, actionRepair},
 		{"cursor pending, head count off: repair first", mfIncomplete(t1, 2), mfIncomplete(t1, 2), pending, 1, 2, t1, actionRepair},
-		{"cursor complete: treated as no cursor (no-op at tip)", mf(t1, 2), mf(t1, 2), done, 2, 2, t1, actionNoOp},
 		// Torn state: incomplete manifest, NO cursor. Classifies as backfill so
 		// the bootstrap resumes rather than freezing.
 		{"incomplete manifest, no cursor, at tip: backfill", mfIncomplete(t1, 2), mfIncomplete(t1, 2), nil, 2, 2, t1, actionBackfill},

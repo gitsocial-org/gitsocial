@@ -264,7 +264,7 @@ func classifyCodeState(manifest, bodies *siteShardManifest, cursor *siteItemsCur
 	if !lockstepped || manifest.Tip != newTip {
 		return actionRepair
 	}
-	if (cursor != nil && !cursor.Complete) || !manifest.Complete {
+	if cursor != nil || !manifest.Complete {
 		return actionBackfill
 	}
 	return actionNoOp

@@ -103,9 +103,6 @@ func TestBootstrap_ResumesAcrossPushesToRoot(t *testing.T) {
 			if err != nil || c1 == nil {
 				t.Fatalf("push 1 left no cursor: %v (nil=%v)", err, c1 == nil)
 			}
-			if c1.Complete {
-				t.Fatalf("push 1 cursor already complete")
-			}
 			assertNewestFirstPrefix(t, client, shas, 5, tip, false)
 			if c1.OldestIndexed != shas[8] {
 				t.Fatalf("push 1 oldestIndexed = %s, want %s (commit 8)", c1.OldestIndexed[:8], shas[8][:8])
@@ -300,6 +297,26 @@ func TestBootstrap_BackfillInterruptionRecovers(t *testing.T) {
 					assertLockstepState(t, client, "social", shas, tip)
 					assertNewestFirstPrefix(t, client, shas, 13, tip, true)
 				})
+			}
+		})
+	})
+}
+
+// TestDeleteLostSiteItems_deletesTheCursor: a data branch that the bucket loses during a bootstrap leaves no key of its index, the cursor included.
+func TestDeleteLostSiteItems_deletesTheCursor(t *testing.T) {
+	withTestShardCount(func() {
+		withTestWalkBudget(5, func() {
+			client, _ := testClient(t)
+			shas := seedChain(t, client, "", "", 13)
+			mustUpdate(t, client, "social", shas[12])
+			if c, _ := readItemsCursor(client, "", "social"); c == nil {
+				t.Fatal("the bootstrap left no cursor")
+			}
+			if _, err := updateSiteItems(client, "", map[string]string{}, nil, nil); err != nil {
+				t.Fatalf("pass without the branch: %v", err)
+			}
+			if keys, err := client.List(siteItemsDir("social")); err != nil || len(keys) != 0 {
+				t.Errorf("keys of the deleted index = %v (%v), want none", keys, err)
 			}
 		})
 	})

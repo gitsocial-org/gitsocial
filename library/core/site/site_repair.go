@@ -30,7 +30,7 @@ func classifyItemsState(items, bodies *siteShardManifest, cursor *siteItemsCurso
 	}
 	headsMatch := itemsHeadCount == items.Head.Count && bodiesHeadCount == bodies.Head.Count
 	lockstepped := items.Tip == bodies.Tip && headsMatch
-	inFlight := (cursor != nil && !cursor.Complete) || !items.Complete
+	inFlight := cursor != nil || !items.Complete
 	if inFlight {
 		if !lockstepped {
 			return actionRepair
