@@ -270,6 +270,7 @@ The shell and the pages:
 - An item count is the open work, the rows that its list shows first: Issues, Pull Requests, Milestones and Sprints show their Open filter first, and a sprint is open when it is planned, active or open. The sidebar of a generated page carries no count.
 - On the code route the file tree sits under Code in the sidebar, and a click on Code hides it or shows it again for the visit. The « control collapses the sidebar, » brings it back, and the content starts under that handle.
 - The sidebar of a generated page is the app's, read from the shell: a destination with a page links the page, and every other, from Search to Configuration, links its route in the shell, which needs JavaScript.
+- The nav of `index.html`, the chrome of `gs-upgrade.js` and the nav of a generated page show the same glyph and label for each row (`TestShellNav_copiesAreEqual`); the rows of the issues, the milestones, the sprints and the pull requests show the glyph of `protocol.TypeGlyph` for an open item (`TestShellNav_glyphsOfTheTypes`).
 - On a narrow screen, the sidebar of a generated page is a bar with a hamburger, and the hamburger opens the links with no script.
 
 Commits pages:
