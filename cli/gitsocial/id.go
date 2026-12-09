@@ -48,7 +48,7 @@ documentation/IDENTITY.md.`,
 				} else {
 					fmt.Fprintf(cmd.OutOrStdout(), "Unverified: %s\n", err.Error())
 				}
-				return nil
+				return exit(ExitError)
 			}
 			email, _ := getCommitEmail(cfg.WorkDir, hash)
 			repoURL := cfg.Workspace.RepoURL
@@ -74,7 +74,10 @@ documentation/IDENTITY.md.`,
 				if vErr != nil {
 					out["error"] = vErr.Error()
 				}
-				return PrintJSON(cmd, out)
+				if err := PrintJSON(cmd, out); err != nil || vErr == nil {
+					return err
+				}
+				return exit(ExitError)
 			}
 			if binding != nil && binding.Verified {
 				fmt.Fprintf(cmd.OutOrStdout(), "Verified: %s (%s, source: %s", email, signerFormat, binding.Source)
@@ -83,6 +86,10 @@ documentation/IDENTITY.md.`,
 				}
 				fmt.Fprintln(cmd.OutOrStdout(), ")")
 				return nil
+			}
+			if vErr != nil {
+				fmt.Fprintf(cmd.OutOrStdout(), "Unverified: %s\n", vErr.Error())
+				return exit(ExitError)
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Unverified")
 			return nil
