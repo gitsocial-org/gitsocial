@@ -47,7 +47,7 @@ func AddressOfIdentity(identity RepoID) Address { return Address(identity) }
 // CredentialsNotStored is the line to the user when a writer removed the user information of an address.
 const CredentialsNotStored = "credentials in the URL are not stored: use a git credential helper"
 
-// StripUserInformation returns an address with the user information of a scheme:// URL other than ssh://, git+ssh://, ssh+git:// and s3:// removed, and true when it removed some; the last @ before the first /, ? or # ends the user information.
+// StripUserInformation returns an address with the user information of a scheme:// URL other than ssh://, git+ssh:// and ssh+git:// removed, and true when it removed some; the last @ before the first /, ? or # ends the user information.
 func StripUserInformation(address Address) (Address, bool) {
 	text := string(address)
 	idx := strings.Index(text, "://")
@@ -55,7 +55,7 @@ func StripUserInformation(address Address) (Address, bool) {
 		return address, false
 	}
 	switch strings.ToLower(strings.TrimSpace(text[:idx])) {
-	case "ssh", "git+ssh", "ssh+git", "s3":
+	case "ssh", "git+ssh", "ssh+git":
 		return address, false
 	}
 	rest := text[idx+3:]

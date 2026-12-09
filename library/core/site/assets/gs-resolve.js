@@ -109,10 +109,10 @@
     }
   }
 
-  // withoutUserInformation returns a URL with the user information of a scheme:// URL other than an ssh or s3 one removed, as protocol.WithoutUserInformation does; the last @ before the first /, ? or # ends it.
+  // withoutUserInformation returns a URL with the user information of a scheme:// URL other than an ssh one removed, as protocol.WithoutUserInformation does; the last @ before the first /, ? or # ends it.
   function withoutUserInformation(url) {
     const idx = url.indexOf("://");
-    if (idx === -1 || ["ssh", "git+ssh", "ssh+git", "s3"].includes(url.slice(0, idx).trim().toLowerCase())) return url;
+    if (idx === -1 || ["ssh", "git+ssh", "ssh+git"].includes(url.slice(0, idx).trim().toLowerCase())) return url;
     const rest = url.slice(idx + 3);
     const end = rest.search(/[/?#]/);
     const at = (end < 0 ? rest : rest.slice(0, end)).lastIndexOf("@");

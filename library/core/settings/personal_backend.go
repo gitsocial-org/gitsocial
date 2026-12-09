@@ -252,12 +252,12 @@ func identityKeys(object map[string]interface{}) (map[string]interface{}, bool) 
 	return out, len(moved) > 0
 }
 
-// oldIdentityRule returns the identity of an address by the rule before the identity lost its user information; it serves only MoveOldWorkspaceKeys.
+// oldIdentityRule returns the identity of an address by the rule before the identity lost its user information, which never kept it for s3; it serves only MoveOldWorkspaceKeys.
 func oldIdentityRule(address protocol.Address) protocol.RepoID {
 	identity := protocol.IdentityOf(address)
 	stripped, removed := protocol.StripUserInformation(address)
 	scheme, rest, ok := strings.Cut(string(identity), "://")
-	if !removed || !ok {
+	if !removed || !ok || scheme == "s3" {
 		return identity
 	}
 	_, textRest, _ := strings.Cut(string(address), "://")

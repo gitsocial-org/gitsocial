@@ -559,7 +559,7 @@ async function main() {
   const forkPage = (await GS.configView(tokenForkCtx))[0];
   const forkLinks = findTag(forkPage, "a").filter((a) => String(a.getAttribute("href")).indexOf("example.com/team/fork") !== -1);
   eq([forkLinks.map((a) => a.getAttribute("href")), text(forkPage).indexOf("tok") === -1], [["https://example.com/team/fork.git"], true], "a stored fork address shows with no user information, in its text and its link");
-  eq([GSR.withoutUserInformation("https://user:tok@example.com/o/r"), GSR.withoutUserInformation("ssh://git@example.com/o/r"), GSR.withoutUserInformation("https://example.com?x=a@b/o/r")], ["https://example.com/o/r", "ssh://git@example.com/o/r", "https://example.com?x=a@b/o/r"], "withoutUserInformation removes the user information of a scheme:// URL other than an ssh one, as the Go function does");
+  eq([GSR.withoutUserInformation("https://user:tok@example.com/o/r"), GSR.withoutUserInformation("ssh://git@example.com/o/r"), GSR.withoutUserInformation("https://example.com?x=a@b/o/r"), GSR.withoutUserInformation("s3://key:tok@s3.example.com/b/r")], ["https://example.com/o/r", "ssh://git@example.com/o/r", "https://example.com?x=a@b/o/r", "s3://s3.example.com/b/r"], "withoutUserInformation removes the user information of a scheme:// URL other than an ssh one, as the Go function does");
 
   console.log("=== the tip rows of a pull request of the fork area ===");
   const forkRows = GS.trailerRows({ type: "pull-request", base: "https://example.com/team/app#branch:main", head: "#branch:feature", "merge-base": "b".repeat(12), "merge-head": "c".repeat(12) }, [], null, "https://example.com/fork/app");

@@ -2,6 +2,7 @@
 package protocol
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -460,6 +461,19 @@ func TestTextWithoutUserInformation(t *testing.T) {
 		if got := TextWithoutUserInformation(text); got != want {
 			t.Errorf("TextWithoutUserInformation(%q) = %q, want %q", text, got, want)
 		}
+	}
+}
+
+// TestWithoutUserInformation_s3 removes the user information of an s3:// URL, as of each scheme other than ssh, in a URL and in a text.
+func TestWithoutUserInformation_s3(t *testing.T) {
+	const want = "s3://s3.example.com/bucket/repo"
+	for _, url := range []string{"s3://key:secret@s3.example.com/bucket/repo", "S3://key:secret@s3.example.com/bucket/repo"} {
+		if got, removed := StripUserInformation(Address(url)); !removed || !strings.EqualFold(string(got), want) {
+			t.Errorf("StripUserInformation(%q) = %q, %v, want %q, true", url, got, removed, want)
+		}
+	}
+	if got := TextWithoutUserInformation("push to s3://key:secret@s3.example.com/bucket/repo failed"); strings.Contains(got, "secret") {
+		t.Errorf("TextWithoutUserInformation = %q, want no user information", got)
 	}
 }
 

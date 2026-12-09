@@ -59,16 +59,18 @@ func TestDefaultExec_noUserInformationInTheLog(t *testing.T) {
 	var out strings.Builder
 	log.Init(log.Config{Level: log.LevelDebug, Output: &out})
 	defer log.Init(log.Config{Level: log.LevelInfo})
-	file := filepath.Join(t.TempDir(), "config")
-	const url = "https://user:tok@example.invalid/o/r"
-	if _, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "remote.o.url", url}); err != nil {
-		t.Fatalf("git config: %v", err)
-	}
-	_, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "--get", "remote.none.url", url})
-	if err == nil {
-		t.Fatal("git config --get of no key: want an error")
-	}
-	if text := out.String() + err.Error(); strings.Contains(text, "tok") || strings.Count(text, "https://example.invalid/o/r") != 3 {
-		t.Errorf("the log and the error = %q, want the URL three times with no user information", text)
+	for url, clean := range map[string]string{"https://user:tok@example.invalid/o/r": "https://example.invalid/o/r", "s3://key:tok@s3.example.invalid/b/r": "s3://s3.example.invalid/b/r"} {
+		out.Reset()
+		file := filepath.Join(t.TempDir(), "config")
+		if _, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "remote.o.url", url}); err != nil {
+			t.Fatalf("git config: %v", err)
+		}
+		_, err := DefaultExec(context.Background(), t.TempDir(), []string{"config", "--file", file, "--get", "remote.none.url", url})
+		if err == nil {
+			t.Fatal("git config --get of no key: want an error")
+		}
+		if text := out.String() + err.Error(); strings.Contains(text, "tok") || strings.Count(text, clean) != 3 {
+			t.Errorf("the log and the error = %q, want %s three times with no user information", text, clean)
+		}
 	}
 }

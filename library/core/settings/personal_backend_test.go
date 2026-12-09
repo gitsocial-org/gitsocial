@@ -275,3 +275,11 @@ func TestLevel_seenByRunningProcess(t *testing.T) {
 		t.Errorf("levels after a write by another process = %v, want two entries", levels)
 	}
 }
+
+// TestOldIdentityRule_s3KeptNoUserInformation gives an s3 address with user information no old identity, because no rule gave an s3 identity user information.
+func TestOldIdentityRule_s3KeptNoUserInformation(t *testing.T) {
+	address := protocol.Address("s3://key:secret@s3.example.com/bucket/repo")
+	if old := oldIdentityRule(address); old != protocol.IdentityOf(address) {
+		t.Errorf("oldIdentityRule(%q) = %q, want the identity %q", address, old, protocol.IdentityOf(address))
+	}
+}
