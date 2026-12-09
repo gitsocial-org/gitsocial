@@ -4,6 +4,7 @@ package tuireview
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -217,7 +218,7 @@ type prToCardOptions struct {
 func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Card {
 	icon := protocol.TypeGlyph("pull-request", string(pr.State))
 	stateStr := string(pr.State)
-	if pr.IsDraft {
+	if resolve.IsDraft(stateStr, strconv.FormatBool(pr.IsDraft)) {
 		stateStr = "draft"
 	}
 

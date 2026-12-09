@@ -2,6 +2,7 @@
 package tuireview
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -589,4 +590,21 @@ func linkLocations(links []tuicore.CardLink) []tuicore.Location {
 		out = append(out, l.Location)
 	}
 	return out
+}
+
+// TestPRCard_stateOfAMergedDraft: the card of a pull request with the draft flag shows draft only while it is open, as the detail does, also for a row of the search that carries the flag of the column.
+func TestPRCard_stateOfAMergedDraft(t *testing.T) {
+	for _, c := range []struct {
+		state review.PRState
+		want  string
+	}{{review.PRStateOpen, "draft"}, {review.PRStateMerged, "merged"}, {review.PRStateClosed, "closed"}} {
+		card := prToCardWithOptions(review.PullRequest{ID: "#commit:aaa000000001", State: c.state, IsDraft: true}, prToCardOptions{})
+		parts := make([]string, 0, len(card.Header.Subtitle))
+		for _, p := range card.Header.Subtitle {
+			parts = append(parts, p.Text)
+		}
+		if !slices.Contains(parts, c.want) {
+			t.Errorf("card of a %s pull request with the draft flag = %q, want %q", c.state, parts, c.want)
+		}
+	}
 }
