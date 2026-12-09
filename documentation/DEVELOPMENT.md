@@ -83,6 +83,8 @@ A change is done when each of these lines is true; a review checks them in order
 - A change that needs a [design note](#design-notes) has its note, its one review and its triage recorded, and the note is deleted at merge.
 - Each ratcheted number (a prose count, a lint ceiling, an import edge, a coverage floor) has moved toward its target or has not changed.
 - A consolidation is done when the old function is deleted and a source gate refuses a second one; a step that adds the new function without the delete does not merge alone.
+- A new source gate is proved by a mutation: the deleted form is put back at each former place, and the gate fails for each.
+- A consolidation ends with a read of the code that lists each writer and each reader of its one fact.
 
 ### Working in a session
 
@@ -91,10 +93,13 @@ One set of rules for every session.
 - Read the files a change touches in full before a note, a review or a fix. Do not work from search hits.
 - Before a change, read the part that [Rules by area](#rules-by-area) names for its area, in full.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
+- A gate starts only after the agent of the worktree has ended.
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
 - A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
 - A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first.
+- A fix from a review has the same test first, also when the session writes the fix.
 - An equality test reads the result of the real reader, and it has no list of accepted differences.
+- A fold of two functions starts with an equality test of the two on the same rows. If the test fails, the two functions stay, and the guide records the inputs.
 - Before a suite is deleted, each assertion that it makes on a caller of a rule moves to a test that stays, and a broken line of the caller proves that test.
 - A rule that is copied from the cache is checked against the spec before the copy.
 - Each commit has a body; [STYLE.md](STYLE.md) has the register and the examples.
