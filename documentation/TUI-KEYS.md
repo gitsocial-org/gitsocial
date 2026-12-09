@@ -1005,8 +1005,11 @@
 
 | Key | Action |
 |-----|--------|
-| `!` | Errors |
+| `a` | Add fork |
+| `x` | Remove fork |
+| `v` | Sort |
 | `/` | Search |
+| `!` | Errors |
 | `tab` | Focus |
 | `shift+tab` | Focus |
 
@@ -1025,6 +1028,12 @@
 
 | Key | Action |
 |-----|--------|
+| `e` | Edit |
+| `j` | Down |
+| `k` | Up |
+| `home` | First |
+| `end` | Last |
+| `p` | Push |
 | `!` | Errors |
 | `/` | Search |
 | `tab` | Focus |

@@ -60,6 +60,8 @@ func CollectAll() []DomainDoc {
 	// Register core views
 	host.AddView("/settings", tuiviews.NewSettingsView())
 	host.AddView("/config", tuiviews.NewConfigView())
+	host.AddView("/config/forks", tuiviews.NewForksView(""))
+	host.AddView("/config/site", tuiviews.NewSiteView(""))
 	host.AddView("/config/identity", tuiviews.NewIdentityView(""))
 	host.AddView("/cache", tuiviews.NewCacheView())
 	host.AddView("/analytics", tuiviews.NewAnalyticsView())

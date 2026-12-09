@@ -331,6 +331,8 @@ Keys are in [TUI-KEYS.md](TUI-KEYS.md).
 gitsocial docs keybindings [--json]
 ```
 
+`docs keybindings` prints the bindings of each view that the TUI registers, the text of [TUI-KEYS.md](TUI-KEYS.md) (`TestKeyDoc_eachViewOfTheApp`, `TestGeneratedKeysDocIsCurrent`).
+
 ## Import
 
 `gitsocial import` copies issues, milestones, releases, pull requests and discussions from a forge into the extensions. The origin remote is the default source. Re-running skips what is already imported.
