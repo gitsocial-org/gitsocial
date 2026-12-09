@@ -97,3 +97,27 @@ func TestLooseUploaded_batchesDoNotAccumulate(t *testing.T) {
 		t.Errorf("looseUploaded = %d after a second batch that uploaded nothing, want 0 (the first batch counted %d)", h.looseUploaded, first)
 	}
 }
+
+// TestApplyRefUpdateETag_shortRefValue: a plain ref key whose value has fewer than 12 characters gives the error of refSHA and no panic.
+func TestApplyRefUpdateETag_shortRefValue(t *testing.T) {
+	dir := packTestRepo(t, 1)
+	client, _ := testClient(t)
+	h := pushHelper(t, client, dir)
+	h.refMode = refModeETag
+	if err := client.Put("refs/heads/main", []byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+	cmds := pushCmds(t, h, "refs/heads/main")
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("applyRefUpdate panicked: %v", r)
+			}
+		}()
+		_, err = h.applyRefUpdate(cmds[0])
+	}()
+	if err == nil || !strings.Contains(err.Error(), "malformed value") {
+		t.Errorf("applyRefUpdate over a short ref value = %v, want the malformed value error", err)
+	}
+}

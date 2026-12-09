@@ -310,7 +310,10 @@ func (h *remoteHelper) applyRefUpdateETag(cmd pushCommand) (string, error) {
 		case err != nil:
 			return "", fmt.Errorf("read ref %s: %w", cmd.dst, err)
 		default:
-			current := strings.TrimSpace(string(currentRaw))
+			current, valueErr := refSHA(cmd.dst, currentRaw)
+			if valueErr != nil {
+				return "", valueErr
+			}
 			if current == sha {
 				return sha, nil // already up to date
 			}
