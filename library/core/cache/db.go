@@ -29,6 +29,9 @@ var ErrNotOpen = errors.New("cache: database not open")
 
 var errLockBusy = errors.New("cache: lock held by another process")
 
+// errCacheHeld refuses a reseed or a clear while another process holds the pool lock.
+var errCacheHeld = errors.New("cache.db is open in another gitsocial process: close it, or run with --cache-dir")
+
 var (
 	dbPtr    atomic.Pointer[sql.DB]
 	initErr  error
@@ -327,18 +330,14 @@ func Open(cacheDir string) error {
 	// Each pool holds the shared lock for its life, so a reseed under the exclusive lock removes no file that another process has open.
 	lock, err := takeLock(filepath.Join(cacheDir, "cache.lock"), reseed, !reseed)
 	if err != nil {
-		return fail(errors.New("cache.db is open in another gitsocial process: close it, or run with --cache-dir"))
+		return fail(errCacheHeld)
 	}
 	if reseed {
 		log.Info("cache schema is older than current; deleting and recreating", "path", dbPath)
 		markers = readStateFromFile(dbPath)
-		if err := os.Remove(dbPath); err != nil && !os.IsNotExist(err) {
+		if err := removeCacheFiles(dbPath); err != nil {
 			log.Warn("failed to remove stale cache", "path", dbPath, "error", err)
 		}
-		// Also remove WAL/SHM siblings so the fresh DB starts clean.
-		_ = os.Remove(dbPath + "-wal")
-		_ = os.Remove(dbPath + "-shm")
-		_ = os.Remove(dbPath + "-journal")
 	}
 
 	// Pragmas applied to every pool connection. busy_timeout=30s gives
@@ -413,6 +412,17 @@ func Open(cacheDir string) error {
 	opened = true
 	initErr = nil
 	log.Debug("cache opened", "path", dbPath, "duration_ms", time.Since(start).Milliseconds())
+	return nil
+}
+
+// removeCacheFiles removes the cache file and its WAL, shared memory and journal files, so a new cache starts clean; the caller holds the exclusive pool lock.
+func removeCacheFiles(dbPath string) error {
+	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+		_ = os.Remove(dbPath + suffix) // a missing file is the goal
+	}
+	if err := os.Remove(dbPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 

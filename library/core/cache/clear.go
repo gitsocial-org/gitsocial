@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
@@ -60,14 +61,28 @@ func deleteRepoRows(tx *sql.Tx, repoURL protocol.RepoID, deletes []string) error
 	return nil
 }
 
-// ClearDatabase deletes the SQLite database file.
+// ClearDatabase closes the pool of this process and deletes the cache files under the exclusive pool lock, as a reseed does; while another process holds the pool it deletes nothing and opens the pool of this process again.
 func ClearDatabase(cacheDir string) error {
+	wasOpen := DB() != nil
 	Reset()
-	dbPath := filepath.Join(cacheDir, "cache.db")
-	if err := os.Remove(dbPath); err != nil && !os.IsNotExist(err) {
-		return err
+	if _, err := os.Stat(cacheDir); os.IsNotExist(err) {
+		return nil
 	}
-	return nil
+	openLock, _ := takeLock(filepath.Join(cacheDir, "open.lock"), true, true)
+	lock, err := takeLock(filepath.Join(cacheDir, "cache.lock"), true, false)
+	if err != nil {
+		// The own pool holds the shared lock, so it closes before the exclusive lock; Open takes the open lock again.
+		closeLock(openLock)
+		if wasOpen {
+			if openErr := Open(cacheDir); openErr != nil {
+				log.Warn("cache not opened again after a refused clear", "error", openErr)
+			}
+		}
+		return errCacheHeld
+	}
+	defer closeLock(openLock)
+	defer closeLock(lock)
+	return removeCacheFiles(filepath.Join(cacheDir, "cache.db"))
 }
 
 // ClearRepositories removes all cached repository directories.

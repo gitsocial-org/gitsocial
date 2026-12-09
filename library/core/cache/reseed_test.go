@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
 // reseedChildEnv names the cache directory a child process of TestOpen_concurrentReseedOnce opens.
@@ -433,5 +435,68 @@ func TestOpen_staleLockFile(t *testing.T) {
 func TestSchemaVersion_number(t *testing.T) {
 	if schemaVersion != 12 {
 		t.Errorf("schemaVersion = %d, want 12", schemaVersion)
+	}
+}
+
+// TestClearDatabase_ruleOfTheReseed: the clear removes the files that a reseed removes, and while another process holds the pool lock it gives the error of the reseed and removes nothing.
+func TestClearDatabase_ruleOfTheReseed(t *testing.T) {
+	if dir := os.Getenv(reseedChildEnv); dir != "" {
+		holdPoolLock(t, dir)
+		return
+	}
+	Reset()
+	defer Reset()
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "cache.db")
+	files := []string{dbPath, dbPath + "-wal", dbPath + "-shm", dbPath + "-journal"}
+	for _, path := range files {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ClearDatabase(dir); err != nil {
+		t.Fatalf("ClearDatabase() error = %v", err)
+	}
+	for _, path := range files {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s after the clear: %v, want it removed", filepath.Base(path), err)
+		}
+	}
+	if err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	output := &bytes.Buffer{}
+	child := startReseedChild(t, "TestClearDatabase_ruleOfTheReseed", dir, output)
+	waitForFiles(t, dir, "ready-", 1)
+	if err := ClearDatabase(dir); err == nil || !strings.Contains(err.Error(), "open in another gitsocial process") {
+		t.Errorf("ClearDatabase() while another process holds the pool = %v, want the refusal of a held cache", err)
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Errorf("cache.db after a refused clear: %v, want it kept", err)
+	}
+	if _, err := QueryLocked(func(db *sql.DB) (int, error) {
+		var n int
+		return n, db.QueryRow(`SELECT COUNT(*) FROM core_commits`).Scan(&n)
+	}); err != nil {
+		t.Errorf("a query after a refused clear = %v, want the pool of the caller open", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stop"), nil, 0600); err != nil {
+		t.Fatalf("write the stop file: %v", err)
+	}
+	if err := child.Wait(); err != nil {
+		t.Errorf("child: %v\n%s", err, output)
+	}
+}
+
+// TestClearDatabase_noDirectory: the clear of a cache directory that does not exist gives nil and logs no line of a lock.
+func TestClearDatabase_noDirectory(t *testing.T) {
+	output := &bytes.Buffer{}
+	log.Init(log.Config{Level: log.LevelWarn, Output: output})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	if err := ClearDatabase(filepath.Join(t.TempDir(), "none")); err != nil {
+		t.Errorf("ClearDatabase() of no directory = %v, want nil", err)
+	}
+	if strings.Contains(output.String(), "without the lock") {
+		t.Errorf("log of the clear of no directory = %q, want no line of a lock", output)
 	}
 }
