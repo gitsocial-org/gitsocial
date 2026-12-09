@@ -108,6 +108,10 @@ gitsocial serve --fetch=false        # push on ref changes only, no fetch
 | tracking refs | `refs/remotes/gitsocial-serve/*` and `refs/gitsocial/tracking/gitsocial-serve/*`, deleted on exit and written again from the bucket at the next start |
 | pictures | the avatar store of the `origin` URL, which `gitsocial import avatars` fills ([import](#import)) |
 
+Known limits:
+- When no credentials are stored for the loopback host, `serve` sets `GITSOCIAL_S3_ACCESS_KEY` and `GITSOCIAL_S3_SECRET_KEY` to local keys in the environment of the process, because they have priority over the file ([credentials](S3.md#credentials)). In a `serve` process, a request to another S3 endpoint, such as the fetch of a followed repository on a bucket, is then signed with the local keys and can be refused.
+- The bucket address is `s3://<host>/gitsocial/<name>`, with the name of the directory of the workspace as `<name>`, so a name that an `s3://` address cannot hold gives no site at the served address: a space, a `#`, which ends the address, a `?`, which starts parameters (`s3 URLs take no parameters`), and a `%` (`s3 URLs take no percent escapes`).
+
 ### gitsocial mirror
 
 Mirrors a forge-hosted project into a bucket: fetch from the forge, import issues, pull requests, releases and discussions, then push data and code, and rebuild the site. Run it again, or from cron, to refresh the mirror; a run that stops before it completes continues at the next run.
