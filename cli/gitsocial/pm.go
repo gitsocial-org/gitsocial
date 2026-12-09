@@ -851,23 +851,7 @@ func newPMMilestoneShowCmd() *cobra.Command {
 			}
 			hintSharedRef(cmd, ws, milestoneRef)
 
-			milestone := result.Data
-
-			if cfg.JSONOutput {
-				return PrintJSON(cmd, milestone)
-			} else {
-				printMilestoneDetails(cmd.OutOrStdout(), milestone)
-
-				// Show linked issues
-				issueResult := pm.GetMilestoneIssues(milestone.ID, nil)
-				if issueResult.Success && len(issueResult.Data) > 0 {
-					fmt.Fprintln(cmd.OutOrStdout(), "\nLinked Issues:")
-					for _, issue := range issueResult.Data {
-						printIssueLine(cmd.OutOrStdout(), issue)
-					}
-				}
-			}
-			return nil
+			return printMilestoneShow(cmd, cfg, result.Data)
 		},
 	}
 }
@@ -1230,23 +1214,7 @@ func newPMSprintShowCmd() *cobra.Command {
 			}
 			hintSharedRef(cmd, ws, sprintRef)
 
-			sprint := result.Data
-
-			if cfg.JSONOutput {
-				return PrintJSON(cmd, sprint)
-			} else {
-				printSprintDetails(cmd.OutOrStdout(), sprint)
-
-				// Show linked issues
-				issueResult := pm.GetSprintIssues(sprint.ID, nil)
-				if issueResult.Success && len(issueResult.Data) > 0 {
-					fmt.Fprintln(cmd.OutOrStdout(), "\nLinked Issues:")
-					for _, issue := range issueResult.Data {
-						printIssueLine(cmd.OutOrStdout(), issue)
-					}
-				}
-			}
-			return nil
+			return printSprintShow(cmd, cfg, result.Data)
 		},
 	}
 }
@@ -1521,6 +1489,37 @@ func printMilestoneLine(out io.Writer, m pm.Milestone) {
 	}
 
 	fmt.Fprintf(out, "%s %s %s%s\n", stateIcon, m.ID, m.Title, dueStr)
+}
+
+// printMilestoneShow prints a milestone as milestone show does: its document with --json, else its fields and its linked issues.
+func printMilestoneShow(cmd *cobra.Command, cfg *Config, milestone pm.Milestone) error {
+	if cfg.JSONOutput {
+		return PrintJSON(cmd, milestone)
+	}
+	printMilestoneDetails(cmd.OutOrStdout(), milestone)
+	printLinkedIssues(cmd.OutOrStdout(), pm.GetMilestoneIssues(milestone.ID, nil))
+	return nil
+}
+
+// printSprintShow prints a sprint as sprint show does: its document with --json, else its fields and its linked issues.
+func printSprintShow(cmd *cobra.Command, cfg *Config, sprint pm.Sprint) error {
+	if cfg.JSONOutput {
+		return PrintJSON(cmd, sprint)
+	}
+	printSprintDetails(cmd.OutOrStdout(), sprint)
+	printLinkedIssues(cmd.OutOrStdout(), pm.GetSprintIssues(sprint.ID, nil))
+	return nil
+}
+
+// printLinkedIssues prints the member issues of a milestone or a sprint, nothing when the read failed or found none.
+func printLinkedIssues(out io.Writer, issues pm.Result[[]pm.Issue]) {
+	if !issues.Success || len(issues.Data) == 0 {
+		return
+	}
+	fmt.Fprintln(out, "\nLinked Issues:")
+	for _, issue := range issues.Data {
+		printIssueLine(out, issue)
+	}
 }
 
 // printMilestoneDetails prints a milestone's fields and body.

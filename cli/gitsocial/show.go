@@ -27,8 +27,8 @@ func newShowCmd() *cobra.Command {
 		Short:       "Show item details (auto-detects extension)",
 		Long: `Show full details for any GitSocial item by its ref.
 
-Automatically detects whether the ref is an issue, pull request, release,
-or social post and displays the appropriate detail view.
+Automatically detects whether the ref is an issue, a milestone, a sprint,
+a pull request, a release or a social post and displays its detail view.
 
 Examples:
   gitsocial show #commit:abc123
@@ -86,6 +86,21 @@ func showByExtension(cmd *cobra.Command, cfg *Config, ws gitmsg.Workspace, hit c
 		printPRDetails(cmd.OutOrStdout(), ws, pr, false)
 		return true, nil
 	case "pm":
+		ref := protocol.CreateRef(protocol.RefTypeCommit, hit.Hash, hit.RepoURL, hit.Branch)
+		switch hit.Type {
+		case string(pm.ItemTypeMilestone):
+			res := pm.GetMilestone(ws, ref)
+			if !res.Success {
+				return false, nil
+			}
+			return true, printMilestoneShow(cmd, cfg, res.Data)
+		case string(pm.ItemTypeSprint):
+			res := pm.GetSprint(ws, ref)
+			if !res.Success {
+				return false, nil
+			}
+			return true, printSprintShow(cmd, cfg, res.Data)
+		}
 		item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: hit.RepoURL, Hash: hit.Hash})
 		if err != nil {
 			return false, nil

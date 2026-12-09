@@ -88,3 +88,30 @@ func TestPMListLines_referenceForShow(t *testing.T) {
 		}
 	}
 }
+
+// TestShow_milestoneAndSprintAsTheirType checks that show of a milestone and of a sprint prints what milestone show and sprint show print, as text and as JSON.
+func TestShow_milestoneAndSprintAsTheirType(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "pm", "init", "--framework", "scrum"); code != 0 {
+		t.Fatalf("pm init: exit %d\n%s", code, stderr)
+	}
+	milestone := pmCreatedID(t, dir, cacheDir, "milestone", "create", "v1", "--due", "2026-02-01")
+	sprint := pmCreatedID(t, dir, cacheDir, "sprint", "create", "Sprint 1", "--start", "2026-01-01", "--end", "2026-01-14")
+	pmCreatedID(t, dir, cacheDir, "issue", "create", "Planned work", "--milestone", milestone, "--sprint", sprint)
+	for _, tc := range []struct{ kind, id string }{{"milestone", milestone}, {"sprint", sprint}} {
+		for _, json := range [][]string{nil, {"--json"}} {
+			want, stderr, code := runInProcess(t, dir, cacheDir, append(json, "pm", tc.kind, "show", tc.id)...)
+			if code != 0 {
+				t.Fatalf("pm %s show: exit %d\n%s", tc.kind, code, stderr)
+			}
+			got, stderr, code := runInProcess(t, dir, cacheDir, append(json, "show", tc.id)...)
+			if code != 0 {
+				t.Fatalf("show %s: exit %d\n%s", tc.kind, code, stderr)
+			}
+			if got != want {
+				t.Errorf("show of a %s %v =\n%s\nwant the output of pm %s show:\n%s", tc.kind, json, got, tc.kind, want)
+			}
+		}
+	}
+}

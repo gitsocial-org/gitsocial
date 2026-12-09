@@ -282,6 +282,8 @@ A token with any other prefix is text, not a filter: `state:open` searches for "
 gitsocial show <ref>          # any item; the extension is detected
 ```
 
+`show` prints an item as the `show` command of its type does, as text and with `--json`: a milestone as `pm milestone show`, a sprint as `pm sprint show`, with their linked issues (`TestShow_milestoneAndSprintAsTheirType`).
+
 ### gitsocial history
 
 ```
