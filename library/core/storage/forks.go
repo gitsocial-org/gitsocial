@@ -25,7 +25,7 @@ var missingObjectPhrases = []string{
 
 // forkRepositoryDir returns the fork network repo path for a base repo URL.
 func forkRepositoryDir(cacheDir string, repoURL protocol.RepoID) string {
-	return filepath.Join(cacheDir, "forks", urlToDirectoryName(repoURL))
+	return filepath.Join(cacheDir, "forks", directoryName(repoURL))
 }
 
 // EnsureForkRepository creates a minimal bare repo for diff operations.

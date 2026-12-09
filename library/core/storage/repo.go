@@ -17,10 +17,13 @@ import (
 
 // GetStorageDir returns the storage directory path for a repository.
 func GetStorageDir(baseDir string, repoURL protocol.RepoID) string {
+	return filepath.Join(baseDir, "repositories", directoryName(repoURL))
+}
+
+// directoryName returns the directory name of an identity under the cache: its slug and a hash, so two identities with one slug get two names.
+func directoryName(repoURL protocol.RepoID) string {
 	h := sha256.Sum256([]byte(repoURL))
-	hash := hex.EncodeToString(h[:8])
-	name := urlToDirectoryName(repoURL)
-	return filepath.Join(baseDir, "repositories", name+"-"+hash)
+	return urlToDirectoryName(repoURL) + "-" + hex.EncodeToString(h[:8])
 }
 
 // urlToDirectoryName converts a URL to a safe directory name.

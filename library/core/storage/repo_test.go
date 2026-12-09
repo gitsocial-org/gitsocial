@@ -683,9 +683,29 @@ func TestEnsureForkRepository_usesUrlName(t *testing.T) {
 		t.Fatalf("EnsureForkRepository() error = %v", err)
 	}
 
-	expected := filepath.Join(cacheDir, "forks", "github.com-org-myrepo")
-	if dir != expected {
+	expected := filepath.Join(cacheDir, "forks", filepath.Base(GetStorageDir(cacheDir, "https://github.com/org/myrepo")))
+	if dir != expected || !strings.HasPrefix(filepath.Base(dir), "github.com-org-myrepo-") {
 		t.Errorf("dir = %q, want %q", dir, expected)
+	}
+}
+
+// TestEnsureForkRepository_twoIdentitiesTwoDirectories gives two identities whose slugs are equal in the first 50 characters, or equal by the map of / and : to -, two fork directories.
+func TestEnsureForkRepository_twoIdentitiesTwoDirectories(t *testing.T) {
+	t.Parallel()
+	cacheDir := t.TempDir()
+	long := "https://forge.example/an-organization-with-a-long-name/repository-"
+	for _, pair := range [][2]protocol.RepoID{{protocol.RepoID(long + "one"), protocol.RepoID(long + "two")}, {"https://forge.example/a/b-c", "https://forge.example/a-b/c"}} {
+		first, err := EnsureForkRepository(cacheDir, pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := EnsureForkRepository(cacheDir, pair[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first == second {
+			t.Errorf("%s and %s share the fork directory %s", pair[0], pair[1], first)
+		}
 	}
 }
 
