@@ -61,7 +61,6 @@ type MemoQuery struct {
 	IncludeAllSessions bool              // when true, every session-tier row surfaces
 	Tier               Tier              // when set, restricts to one tier
 	Labels             []string          // AND-of-labels filter
-	Cursor             string
 	Limit              int
 	IncludeExpired     bool
 	OnlyExpired        bool
@@ -139,10 +138,6 @@ func GetMemoItems(ws gitmsg.Workspace, q MemoQuery) ([]MemoItem, error) {
 		if q.Branch != "" {
 			where = append(where, "v.branch = ?")
 			args = append(args, q.Branch)
-		}
-		if q.Cursor != "" {
-			where = append(where, "v.timestamp < ?")
-			args = append(args, q.Cursor)
 		}
 
 		// Tier scope: caller can either pass a list of tier repo URLs or a
