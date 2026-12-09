@@ -4,6 +4,7 @@ package tuireview
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -1020,7 +1021,11 @@ func (v *prDetailView) tipStaleMarker(side, storedTip string) string {
 		}
 		return "  " + tuicore.Warning.Render("⚠ author hasn't pushed head")
 	}
-	return "  " + tuicore.Warning.Render("⚠ updated to #"+observedTip+" (press u)")
+	hint := ""
+	if slices.ContainsFunc(v.buildActionChoices(), func(c tuicore.Choice) bool { return c.Key == "u" }) {
+		hint = " (press a, then u)"
+	}
+	return "  " + tuicore.Warning.Render("⚠ updated to #"+observedTip+hint)
 }
 
 // doRetract withdraws the pull request.
@@ -1588,7 +1593,7 @@ func (v *prDetailView) renderSuggestionPreview(r review.Feedback, width int, sel
 		addedLine := fmt.Sprintf("  %s %s", lipgloss.NewStyle().Foreground(tuicore.DiffAdded).Render("+"), highlighted)
 		lines = append(lines, selectionBar+iconPad+addedLine)
 	}
-	lines = append(lines, selectionBar+iconPad+tuicore.Dim.Render("  [A]pply suggestion"))
+	lines = append(lines, selectionBar+iconPad+tuicore.Dim.Render("  [s] apply suggestion"))
 	return lines
 }
 

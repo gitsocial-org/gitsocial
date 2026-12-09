@@ -388,9 +388,6 @@ func (v *sprintDetailView) Render(state *tuicore.State) string {
 	if v.sprint == nil || v.sprint.Repository != v.workspaceURL {
 		exclude["X"] = true
 	}
-	if v.sprint == nil || v.sprint.State != pm.SprintStateActive {
-		exclude["D"] = true
-	}
 	var footer string
 	if v.sectionList.IsSearchActive() {
 		footer = v.sectionList.SearchFooter(wrapper.ContentWidth())
@@ -560,6 +557,7 @@ func (v *sprintDetailView) Bindings() []tuicore.Binding {
 		{Key: "h", Label: "history", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},
 		{Key: "v", Label: "raw", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: tuicore.RawViewHandler},
 		{Key: "/", Label: "search", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},
+		{Key: "D", Label: "complete", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},
 		{Key: "X", Label: "retract", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},
 		{Key: "left", Label: "prev", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},
 		{Key: "right", Label: "next", Contexts: []tuicore.Context{tuicore.PMSprintDetail}, Handler: noop},

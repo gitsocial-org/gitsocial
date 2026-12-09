@@ -564,6 +564,7 @@
 | `h` | History |
 | `v` | Raw |
 | `/` | Search |
+| `D` | Complete |
 | `X` | Retract |
 | `left` | Prev |
 | `right` | Next |

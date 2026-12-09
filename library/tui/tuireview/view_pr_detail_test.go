@@ -149,3 +149,50 @@ func TestSuggestionPreview_endBeforeTheLine(t *testing.T) {
 		t.Errorf("suggestion preview = %q, want the one line of new-line as the removed line", lines)
 	}
 }
+
+// bindingKey gives the key of the binding of a label in a list of bindings or choices, "" when none has the label.
+func bindingKey[T tuicore.Binding | tuicore.Choice](items []T, label string) string {
+	for _, item := range items {
+		switch b := any(item).(type) {
+		case tuicore.Binding:
+			if b.Label == label {
+				return b.Key
+			}
+		case tuicore.Choice:
+			if b.Label == label {
+				return b.Key
+			}
+		}
+	}
+	return ""
+}
+
+// TestPRDetailTexts_nameTheKeysOfTheBindings: the stale marker names the keys of the actions menu and its update tips, and the suggestion preview names the key of the apply suggestion binding.
+func TestPRDetailTexts_nameTheKeysOfTheBindings(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	dir := formTestRepo(t, "https://forge.example/team/app.git")
+	ws := gitmsg.ReadWorkspace(dir)
+	v := newPRDetailView(dir)
+	v.ws = ws
+	v.pr = &review.PullRequest{Repository: ws.RepoURL, State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	v.observation = &review.PRObservation{HeadExists: true, HeadTip: "bbb222333444"}
+	actions, update := bindingKey(v.Bindings(), "actions"), bindingKey(v.buildActionChoices(), "update tips")
+	if want := "press " + actions + ", then " + update; actions == "" || update == "" || !strings.Contains(v.tipStaleMarker("head", v.pr.HeadTip), want) {
+		t.Errorf("marker = %q, want %q", v.tipStaleMarker("head", v.pr.HeadTip), want)
+	}
+	state := &tuicore.State{Width: 100, Height: 40, Registry: tuicore.NewRegistry()}
+	v.Update(tea.KeyPressMsg{Code: rune(actions[0]), Text: actions}, state)
+	if cmd := v.Update(tea.KeyPressMsg{Code: rune(update[0]), Text: update}, state); cmd == nil || v.choice.IsActive() {
+		t.Errorf("%s then %s gives no command, want the update of the tips", actions, update)
+	}
+	v.pr = &review.PullRequest{Repository: "https://forge.example/other/app", State: review.PRStateOpen, Head: "#branch:feature", HeadTip: "aaa111222333"}
+	if got := v.tipStaleMarker("head", v.pr.HeadTip); !strings.Contains(got, "updated to #bbb222333444") || strings.Contains(got, "press") {
+		t.Errorf("marker of a pull request of another repository = %q, want the new tip with no key", got)
+	}
+	v.diffCtx, v.fileContents = review.DiffContext{Head: "head"}, map[string]string{feedbackFileKey("head", "a.go"): "line\n"}
+	apply := bindingKey(v.Bindings(), "apply suggestion")
+	r := review.Feedback{File: "a.go", NewLine: 1, Suggestion: true, Content: "```suggestion\nnew line\n```"}
+	if got, want := ansi.Strip(strings.Join(v.renderSuggestionPreview(r, 80, "", ""), "\n")), "["+apply+"] apply suggestion"; apply == "" || !strings.Contains(got, want) {
+		t.Errorf("suggestion preview = %q, want %q", got, want)
+	}
+}

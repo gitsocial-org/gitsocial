@@ -388,7 +388,7 @@ func (v *milestoneDetailView) Render(state *tuicore.State) string {
 		exclude["X"] = true
 	}
 	if v.milestone == nil || v.milestone.State != pm.StateOpen {
-		exclude["D"] = true
+		exclude["C"] = true
 	}
 	var footer string
 	if v.sectionList.IsSearchActive() {
