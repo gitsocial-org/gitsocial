@@ -333,9 +333,11 @@ func readSBOM(ws gitmsg.Workspace, version, tag, sbomFilename, artifactURL strin
 	if err == nil {
 		data := []byte(content)
 		if oid, _, ok := git.ParseLFSPointer(data); ok {
-			if lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid); lfsErr == nil {
-				return lfsData, nil
+			lfsData, lfsErr := git.ReadLFSObject(ws.Dir, oid)
+			if lfsErr != nil {
+				return nil, fmt.Errorf("sbom %s is not available: its LFS object is not in this clone: run git lfs fetch", sbomFilename)
 			}
+			return lfsData, nil
 		}
 		return data, nil
 	}
