@@ -85,7 +85,7 @@ Type filters:
   --prerelease  implies --type release
   --tag         implies --type release
   --tier        needs --type memo and no --repo: session, personal,
-                project, inherited, external
+                project, inherited
 
 Scopes: timeline, the default, list:<name or ID> and repository:<url>;
 another scope is exit code 2. A repository and a list are an
@@ -120,7 +120,7 @@ Examples:
 			if state, err = enumFlag(cmd, "state", state, states...); err != nil {
 				return err
 			}
-			_, err = enumFlag(cmd, "tier", tier, memoTiers()...)
+			_, err = enumFlag(cmd, "tier", tier, string(memo.TierSession), string(memo.TierPersonal), string(memo.TierProject), string(memo.TierInherited))
 			return err
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -251,7 +251,7 @@ Examples:
 	cmd.Flags().StringVar(&groupByField, "group-by", "", "Group results by one field, see Group by")
 	cmd.Flags().IntVar(&top, "top", 0, "Max items per group")
 	cmd.Flags().BoolVar(&countOnly, "count-only", false, "Show only group counts, no items")
-	cmd.Flags().StringVar(&tier, "tier", "", "Memo tier: session, personal, project, inherited, external")
+	cmd.Flags().StringVar(&tier, "tier", "", "Memo tier: session, personal, project, inherited")
 
 	return cmd
 }
@@ -299,9 +299,6 @@ func tierRepoURLs(t memo.Tier, ws gitmsg.Workspace) []protocol.RepoID {
 		return out
 	case memo.TierInherited:
 		return memo.ListInherits(ws)
-	case memo.TierExternal:
-		// External tier not enumerable from search; the caller should rely on
-		// the default merged view minus the local tier URLs.
 	}
 	return nil
 }

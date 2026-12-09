@@ -254,7 +254,7 @@ gitsocial search --type pr --group-by state --count-only
 - `--state` takes open, closed, merged, canceled, planned, active, completed or all.
 - `--group-by` takes state, author, type, extension, repo, label, assignee, reviewer, milestone or base. `--top` sets the maximum number of items for each group, and `--count-only` prints only the counts.
 - `--assignee`, `--milestone` and `--sprint` imply `--type issue`. `--reviewer`, `--draft` and `--base` imply `--type pr`. `--prerelease` and `--tag` imply `--type release`.
-- `--tier` needs `--type memo` and takes session, personal, project, inherited or external. Its repositories replace the scope, and it does not go with `--repo`.
+- `--tier` needs `--type memo` and takes session, personal, project or inherited; the external tier is in `memo list --tier external`. Its repositories replace the scope, and it does not go with `--repo`.
 
 Inline prefixes, in the order the parser reads them:
 
