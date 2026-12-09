@@ -91,7 +91,7 @@ func socialRoutes(t *testing.T, graphql func(args []string) ghResponse) *ghRecor
 }
 
 func TestFetchSocial(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stdout: socialDiscussionsJSON}
 	})
@@ -193,7 +193,7 @@ func TestFetchSocial_AuthorProfileFromTheQuery(t *testing.T) {
 			 "comments":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],
 		"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}`
 
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stdout: wholeAndPartial}
 	})
@@ -231,7 +231,7 @@ func TestFetchSocial_DecodesUpdatedAt(t *testing.T) {
 			 "comments":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}],
 		"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}`
 
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stdout: editedDiscussion}
 	})
@@ -255,7 +255,7 @@ func TestFetchSocial_DecodesUpdatedAt(t *testing.T) {
 
 func TestFetchSocial_Filters(t *testing.T) {
 	t.Run("category slug", func(t *testing.T) {
-		adapter := New("acme", "widgets")
+		adapter := New("acme", "widgets", "")
 		socialRoutes(t, func([]string) ghResponse {
 			return ghResponse{stdout: socialDiscussionsJSON}
 		})
@@ -275,7 +275,7 @@ func TestFetchSocial_Filters(t *testing.T) {
 	})
 
 	t.Run("category name does not match", func(t *testing.T) {
-		adapter := New("acme", "widgets")
+		adapter := New("acme", "widgets", "")
 		socialRoutes(t, func([]string) ghResponse {
 			return ghResponse{stdout: socialDiscussionsJSON}
 		})
@@ -289,7 +289,7 @@ func TestFetchSocial_Filters(t *testing.T) {
 	})
 
 	t.Run("since", func(t *testing.T) {
-		adapter := New("acme", "widgets")
+		adapter := New("acme", "widgets", "")
 		socialRoutes(t, func([]string) ghResponse {
 			return ghResponse{stdout: socialDiscussionsJSON}
 		})
@@ -307,7 +307,7 @@ func TestFetchSocial_Filters(t *testing.T) {
 	})
 
 	t.Run("mapped ids", func(t *testing.T) {
-		adapter := New("acme", "widgets")
+		adapter := New("acme", "widgets", "")
 		socialRoutes(t, func([]string) ghResponse {
 			return ghResponse{stdout: socialDiscussionsJSON}
 		})
@@ -333,7 +333,7 @@ func TestFetchSocial_Filters(t *testing.T) {
 	})
 
 	t.Run("mapped comment", func(t *testing.T) {
-		adapter := New("acme", "widgets")
+		adapter := New("acme", "widgets", "")
 		socialRoutes(t, func([]string) ghResponse {
 			return ghResponse{stdout: socialDiscussionsJSON}
 		})
@@ -353,7 +353,7 @@ func TestFetchSocial_Filters(t *testing.T) {
 }
 
 func TestFetchSocial_Empty(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stdout: socialEmptyJSON}
 	})
@@ -371,7 +371,7 @@ func TestFetchSocial_Empty(t *testing.T) {
 }
 
 func TestFetchSocial_PropagatesFetchError(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stderr: "gh: Not Found (HTTP 404)", exitCode: 1}
 	})
@@ -389,7 +389,7 @@ func TestFetchSocial_PropagatesFetchError(t *testing.T) {
 }
 
 func TestFetchSocial_PaginatesDiscussions(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, `after: "CURSOR1"`) {
 			return ghResponse{stdout: discussionPage(2, "Second page", "bob", "2024-06-16T12:00:00Z", "")}
@@ -420,7 +420,7 @@ func TestFetchSocial_PaginatesDiscussions(t *testing.T) {
 }
 
 func TestFetchSocial_PartialPageFailureKeepsResults(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	socialRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, `after: "CURSOR1"`) {
 			return ghResponse{stderr: "gh: Internal Server Error (HTTP 500)", exitCode: 1}
@@ -438,7 +438,7 @@ func TestFetchSocial_PartialPageFailureKeepsResults(t *testing.T) {
 }
 
 func TestFetchSocial_LimitCapsPageSize(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func([]string) ghResponse {
 		return ghResponse{stdout: discussionPage(1, "Only one", "alice", "2024-06-15T12:00:00Z", "CURSOR1")}
 	})
@@ -472,7 +472,7 @@ func TestFetchSocial_PaginatesComments(t *testing.T) {
 		"nodes":[{"body":"Second","author":{"login":"alice"},"createdAt":"2024-06-15T14:00:00Z"}],
 		"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}`
 
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, "discussion(number: 4)") {
 			return ghResponse{stdout: morePage}
@@ -521,7 +521,7 @@ func TestFetchSocial_PaginatesReplies(t *testing.T) {
 		 "createdAt":"2024-06-15T14:00:00Z"}],
 		"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}`
 
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := socialRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, `node(id: "DC_1")`) {
 			return ghResponse{stdout: morePage}
@@ -564,7 +564,7 @@ func TestFetchSocial_CommentPageFailureKeepsFirstPage(t *testing.T) {
 		  "pageInfo":{"hasNextPage":true,"endCursor":"CCUR1"}}}],
 		"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}`
 
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	socialRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, "discussion(number: 5)") {
 			return ghResponse{stderr: "gh: Internal Server Error (HTTP 500)", exitCode: 1}

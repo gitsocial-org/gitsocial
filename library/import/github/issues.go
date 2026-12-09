@@ -75,7 +75,7 @@ func (a *Adapter) FetchPM(opts importpkg.FetchOptions) (*importpkg.PMPlan, error
 // fetchMilestones returns the repository's milestones.
 func (a *Adapter) fetchMilestones(opts importpkg.FetchOptions) ([]importpkg.ImportMilestone, error) {
 	var raw []ghMilestone
-	err := ghJSON(&raw, "api", fmt.Sprintf("repos/%s/milestones?state=all&per_page=100", a.repoSlug()))
+	err := ghJSON(a.token, &raw, "api", fmt.Sprintf("repos/%s/milestones?state=all&per_page=100", a.repoSlug()))
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +126,7 @@ func (a *Adapter) fetchIssues(opts importpkg.FetchOptions) ([]importpkg.ImportIs
 		"--limit", fmt.Sprintf("%d", limit),
 		"--state", state,
 	}
-	if err := ghJSON(&raw, args...); err != nil {
+	if err := ghJSON(a.token, &raw, args...); err != nil {
 		return nil, 0, err
 	}
 	if opts.OnFetchProgress != nil {
@@ -265,7 +265,7 @@ func (a *Adapter) batchClosedBy(issueNumbers []int) map[int]string {
 				Repository map[string]json.RawMessage `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			log.Debug("graphql batch closed-by query failed", "error", err)
 			continue
 		}
@@ -315,7 +315,7 @@ func (a *Adapter) batchParents(issueNumbers []int) map[int]int {
 				Repository map[string]json.RawMessage `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			log.Debug("graphql batch parent query failed", "error", err)
 			continue
 		}

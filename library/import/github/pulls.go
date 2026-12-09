@@ -69,7 +69,7 @@ func (a *Adapter) FetchReview(opts importpkg.FetchOptions) (*importpkg.ReviewPla
 		"--limit", fmt.Sprintf("%d", limit),
 		"--state", state,
 	}
-	if err := ghJSON(&raw, args...); err != nil {
+	if err := ghJSON(a.token, &raw, args...); err != nil {
 		return nil, fmt.Errorf("fetch pull requests: %w", err)
 	}
 	if opts.OnFetchProgress != nil {
@@ -208,7 +208,7 @@ func (a *Adapter) batchPRClosedBy(prNumbers []int) map[int]string {
 				Repository map[string]json.RawMessage `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			log.Debug("graphql batch PR closed-by query failed", "error", err)
 			continue
 		}

@@ -42,7 +42,7 @@ func AvatarURL(slug, email string, originURLs []string, sha string) (string, err
 	if path == "" {
 		return "", nil
 	}
-	out, err := gh("api", path, "--jq", field)
+	out, err := gh("", "api", path, "--jq", field)
 	if err != nil {
 		if isRetryableError(err.Error()) {
 			return "", fmt.Errorf("%w: %v", importpkg.ErrRateLimited, err)

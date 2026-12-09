@@ -94,7 +94,7 @@ func shellQuote(s string) string {
 
 func TestGH_Success(t *testing.T) {
 	rec := fakeGH(t, ghResponse{stdout: `{"login":"octocat"}`})
-	out, err := gh("api", "users/octocat")
+	out, err := gh("", "api", "users/octocat")
 	if err != nil {
 		t.Fatalf("gh() error = %v", err)
 	}
@@ -115,7 +115,7 @@ func TestGH_Success(t *testing.T) {
 
 func TestGH_NonRetryableError(t *testing.T) {
 	rec := fakeGH(t, ghResponse{stderr: "gh: Not Found (HTTP 404)", exitCode: 1})
-	_, err := gh("api", "repos/acme/missing")
+	_, err := gh("", "api", "repos/acme/missing")
 	if err == nil {
 		t.Fatal("gh() error = nil, want failure")
 	}
@@ -136,7 +136,7 @@ func TestGH_RetriesThenSucceeds(t *testing.T) {
 		ghResponse{stderr: "503 Service Unavailable", exitCode: 1},
 		ghResponse{stdout: "[]"},
 	)
-	out, err := gh("api", "repos/acme/widgets/issues")
+	out, err := gh("", "api", "repos/acme/widgets/issues")
 	if err != nil {
 		t.Fatalf("gh() error = %v", err)
 	}
@@ -155,7 +155,7 @@ func TestGH_RetriesThenSucceeds(t *testing.T) {
 func TestGH_ExhaustsRetries(t *testing.T) {
 	limit := ghResponse{stderr: "You have exceeded a secondary rate limit", exitCode: 1}
 	rec := fakeGH(t, limit, limit, limit, limit)
-	_, err := gh("api", "graphql")
+	_, err := gh("", "api", "graphql")
 	if err == nil {
 		t.Fatal("gh() error = nil, want failure")
 	}
@@ -181,7 +181,7 @@ func TestGH_LaunchFailureIsNotRetried(t *testing.T) {
 	}
 	retrySleep = func(time.Duration) { t.Error("retrySleep called for a launch failure") }
 	t.Cleanup(func() { execCommand, retrySleep = origExec, origSleep })
-	_, err := gh("auth", "status")
+	_, err := gh("", "auth", "status")
 	if err == nil {
 		t.Fatal("gh() error = nil, want failure")
 	}
@@ -200,7 +200,7 @@ func TestGHJSON(t *testing.T) {
 			Name  string `json:"name"`
 			Email string `json:"email"`
 		}
-		if err := ghJSON(&user, "api", "users/octocat"); err != nil {
+		if err := ghJSON("", &user, "api", "users/octocat"); err != nil {
 			t.Fatalf("ghJSON() error = %v", err)
 		}
 		if user.Name != "Octo Cat" || user.Email != "octo@example.com" {
@@ -213,7 +213,7 @@ func TestGHJSON(t *testing.T) {
 		user := struct {
 			Name string `json:"name"`
 		}{Name: "unchanged"}
-		if err := ghJSON(&user, "api", "users/ghost"); err != nil {
+		if err := ghJSON("", &user, "api", "users/ghost"); err != nil {
 			t.Fatalf("ghJSON() error = %v", err)
 		}
 		if user.Name != "unchanged" {
@@ -224,7 +224,7 @@ func TestGHJSON(t *testing.T) {
 	t.Run("propagates gh failure", func(t *testing.T) {
 		fakeGH(t, ghResponse{stderr: "gh: Bad credentials", exitCode: 1})
 		var user struct{}
-		if err := ghJSON(&user, "api", "users/octocat"); err == nil {
+		if err := ghJSON("", &user, "api", "users/octocat"); err == nil {
 			t.Fatal("ghJSON() error = nil, want failure")
 		}
 	})
@@ -232,7 +232,7 @@ func TestGHJSON(t *testing.T) {
 	t.Run("reports malformed JSON", func(t *testing.T) {
 		fakeGH(t, ghResponse{stdout: "not json"})
 		var user struct{}
-		if err := ghJSON(&user, "api", "users/octocat"); err == nil {
+		if err := ghJSON("", &user, "api", "users/octocat"); err == nil {
 			t.Fatal("ghJSON() error = nil, want failure")
 		}
 	})

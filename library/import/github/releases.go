@@ -41,7 +41,7 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 	perPage := 100
 	var raw []ghRelease
 	endpoint := fmt.Sprintf("repos/%s/releases?per_page=%d", a.repoSlug(), perPage)
-	if err := ghJSON(&raw, "api", "--paginate", endpoint); err != nil {
+	if err := ghJSON(a.token, &raw, "api", "--paginate", endpoint); err != nil {
 		return nil, fmt.Errorf("fetch releases: %w", err)
 	}
 	if !unlimited && len(raw) > limit {
@@ -127,7 +127,7 @@ func (a *Adapter) batchReleaseUpdatedAt(tags []string) map[string]time.Time {
 				} `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			log.Debug("graphql batch release updated-at query failed", "error", err)
 			continue
 		}

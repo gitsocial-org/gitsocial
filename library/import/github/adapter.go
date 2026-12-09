@@ -4,6 +4,7 @@ package github
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -25,11 +26,12 @@ type Adapter struct {
 	profileMu      sync.Mutex             // guards userProfiles (prefetchUsers resolves concurrently)
 	userProfiles   map[string]userProfile // login -> resolved profile cache
 	emailOverrides map[string]string      // login -> email override
+	token          string                 // GH_TOKEN of each gh child; empty keeps the login of gh
 }
 
-// New creates a GitHub adapter for the given owner/repo.
-func New(owner, repo string) *Adapter {
-	return &Adapter{owner: owner, repo: repo}
+// New creates a GitHub adapter for the given owner/repo, with the token of the import or an empty one.
+func New(owner, repo, token string) *Adapter {
+	return &Adapter{owner: owner, repo: repo, token: token}
 }
 
 // Platform returns the platform identifier.
@@ -51,11 +53,14 @@ var execCommand = exec.Command
 // record the delays instead of sleeping through them.
 var retrySleep = time.Sleep
 
-// gh executes a gh CLI command with retry on rate limit / server errors.
-func gh(args ...string) ([]byte, error) {
+// gh executes a gh CLI command with retry on rate limit / server errors, with a token as GH_TOKEN of the child only.
+func gh(token string, args ...string) ([]byte, error) {
 	maxRetries := 3
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		cmd := execCommand("gh", args...)
+		if token != "" {
+			cmd.Env = append(os.Environ(), "GH_TOKEN="+token)
+		}
 		out, err := cmd.Output()
 		if err != nil {
 			if exitErr, ok := err.(*exec.ExitError); ok {
@@ -84,9 +89,9 @@ func isRetryableError(stderr string) bool {
 		strings.Contains(lower, "secondary rate")
 }
 
-// ghJSON executes gh and unmarshals JSON output into dst.
-func ghJSON(dst interface{}, args ...string) error {
-	out, err := gh(args...)
+// ghJSON executes gh with a token and unmarshals JSON output into dst.
+func ghJSON(token string, dst interface{}, args ...string) error {
+	out, err := gh(token, args...)
 	if err != nil {
 		return err
 	}
@@ -143,7 +148,7 @@ func (a *Adapter) lookupUser(login string) userProfile {
 		Email string `json:"email"`
 	}
 	p := userProfile{name: loginToName(login), email: loginToEmail(login)}
-	if err := ghJSON(&user, "api", "users/"+login); err == nil {
+	if err := ghJSON(a.token, &user, "api", "users/"+login); err == nil {
 		if user.Name != "" {
 			p.name = user.Name
 		}
@@ -252,7 +257,7 @@ func (a *Adapter) CountItems(opts importpkg.FetchOptions) (importpkg.ItemCounts,
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err == nil {
+	if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err == nil {
 		repo := resp.Data.Repository
 		if state != "merged" {
 			counts.Issues = repo.Issues.TotalCount
@@ -264,7 +269,7 @@ func (a *Adapter) CountItems(opts importpkg.FetchOptions) (importpkg.ItemCounts,
 	var allReleases []struct {
 		Draft bool `json:"draft"`
 	}
-	if err := ghJSON(&allReleases, "api", "--paginate", fmt.Sprintf("repos/%s/releases?per_page=100", a.repoSlug())); err == nil {
+	if err := ghJSON(a.token, &allReleases, "api", "--paginate", fmt.Sprintf("repos/%s/releases?per_page=100", a.repoSlug())); err == nil {
 		n := 0
 		for _, r := range allReleases {
 			if !r.Draft {
@@ -276,13 +281,13 @@ func (a *Adapter) CountItems(opts importpkg.FetchOptions) (importpkg.ItemCounts,
 	return counts, nil
 }
 
-// CheckGH verifies that gh CLI is installed and authenticated.
-func CheckGH() error {
+// CheckGH verifies that gh CLI is installed and authenticated, by its login or by the token of the import.
+func CheckGH(token string) error {
 	_, err := exec.LookPath("gh")
 	if err != nil {
 		return fmt.Errorf("gh CLI not found: install it from https://cli.github.com")
 	}
-	if _, err := gh("auth", "status"); err != nil {
+	if _, err := gh(token, "auth", "status"); err != nil {
 		return fmt.Errorf("gh is not authenticated: run gh auth login")
 	}
 	return nil

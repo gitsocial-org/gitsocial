@@ -68,7 +68,7 @@ func (a *Adapter) batchFetchComments(field string, numbers []int) map[int][]ghIt
 				Repository map[string]json.RawMessage `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			log.Warn("graphql batch comments query failed", "field", field, "error", err)
 			continue
 		}
@@ -115,7 +115,7 @@ func (a *Adapter) fetchMoreItemComments(field string, number int, cursor string)
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+	if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 		return ghItemCommentPage{}, fmt.Errorf("fetch comments page: %w", err)
 	}
 	return resp.Data.Repository.Item.Comments, nil

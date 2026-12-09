@@ -39,7 +39,6 @@ type FetchOptions struct {
 	Limit           int
 	Since           *time.Time
 	SkipBots        bool
-	Token           string
 	State           string          // "open", "closed", "merged", "all"
 	Categories      []string        // discussion category slugs to import (social only)
 	SkipExternalIDs map[string]bool // "type:externalID" keys to skip (already imported)

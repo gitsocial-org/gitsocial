@@ -56,7 +56,7 @@ func newImportAvatarsCmd() *cobra.Command {
 			fmt.Fprintln(cmd.ErrOrStderr(), "gitsocial: no s3 remote, so the pictures go to the local store. The next push publishes them")
 		}
 		if !dryRun && setEmail == "" {
-			if err := ghimport.CheckGH(); err != nil {
+			if err := ghimport.CheckGH(""); err != nil {
 				return err
 			}
 		}

@@ -345,7 +345,7 @@ gitsocial import pm --state open --limit 100 --dry-run
 
 - URLs: `https://github.com/org/repo`, `git@github.com:org/repo.git` or `github.com/org/repo`.
 - GitHub imports through the `gh` CLI, GitLab through its REST API. Discussions come from GitHub only. Other hosts are detected but not imported.
-- `--host` forces the host type, `--api-url` overrides the instance the URL names, `--token` overrides the platform CLI's token.
+- `--host` forces the host type, `--api-url` overrides the instance the URL names, and `--token` gives the token of the import. GitHub gets it as `GH_TOKEN` of each `gh` process, in place of the login of `gh`.
 - GitLab reads `GITLAB_TOKEN`, then `GITLAB_PRIVATE_TOKEN`, when `--token` is not given.
 - `--update` applies the changes on the forge to the items that are already imported. `--labels auto|raw|skip` controls label mapping. `--email-map <file>` maps usernames to emails. `--skip-bots` is on by default.
 - An imported pull request takes `base-tip` and `head-tip` from the forge's commit ids, and from local branches only when the forge gives none. `--update` records the new tips of a pull request whose ids changed, also when nothing else changed.

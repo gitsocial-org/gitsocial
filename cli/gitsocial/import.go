@@ -206,7 +206,6 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		Repo:     repoInfo.Repo,
 		Limit:    f.limit,
 		SkipBots: f.skipBots,
-		Token:    f.token,
 		State:    f.state,
 		Since:    since,
 	}
@@ -632,10 +631,10 @@ func formatCount(n int) string {
 func createAdapter(host protocol.HostingService, repoURL, owner, repo, apiURL, token string) (importpkg.SourceAdapter, error) {
 	switch host {
 	case protocol.HostGitHub:
-		if err := ghimport.CheckGH(); err != nil {
+		if err := ghimport.CheckGH(token); err != nil {
 			return nil, err
 		}
-		return ghimport.New(owner, repo), nil
+		return ghimport.New(owner, repo, token), nil
 	case protocol.HostGitLab:
 		return glimport.New(owner, repo, glimport.OptionsForRepo(repoURL, apiURL, token)), nil
 	case protocol.HostGitea:

@@ -49,7 +49,7 @@ func newImportWorkspace(t *testing.T) string {
 func runSocialImport(t *testing.T, workdir, cacheDir string) importpkg.Stats {
 	t.Helper()
 	counts := importpkg.ItemCounts{Issues: -1, PRs: -1, Releases: -1, Discussions: 1}
-	stats, _, err := importpkg.Run(New("acme", "widgets"), importpkg.Options{
+	stats, _, err := importpkg.Run(New("acme", "widgets", ""), importpkg.Options{
 		Workspace:      gitmsg.ReadWorkspace(workdir),
 		RepoURL:        "https://github.com/acme/widgets",
 		CacheDir:       cacheDir,

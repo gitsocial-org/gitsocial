@@ -566,6 +566,7 @@ Known limits of the import:
 | An `--update` clears a due date of a milestone that the forge removed, and takes the checksums, the signer and the SBOM of a release | `TestImportUpdate_takesTheRemovedAndTheNewFields` |
 | A forge item with no update time stores none | `TestImport_noUpdatedAtForAZeroTime` |
 | The GitHub import reads the due date of a milestone from the `due_on` field of the REST list | `TestFetchPM` (`import/github`) |
+| The `--token` of a GitHub import is `GH_TOKEN` in the environment of each `gh` child process of the adapter and of its check, and in no argument | `TestGH_tokenInTheEnvironmentOfTheChild`, `TestGH_tokenOfEachCall`, `TestCreateAdapter_givesTheTokenToGitHub` |
 | A parent that the writer refuses is left out, and the other fields of the edit are written | `TestImportUpdate_refusedParentKeepsTheClose` |
 | A merge commit that only the source repository has is fetched before the merge record is read | `TestEnsureCommitPresent_fetchesAnAbsentCommit` |
 | `library/import` builds no `GitMsg:` header: each first version is the message of the builder that the `Create` writer of its extension calls, and the stored header has the value of each field of the options, the origin fields included; an item that the writer refuses is left out with an import error | `TestLibrary_importBuildsNoHeader`, `TestCreate_writesTheMessageOfItsBuilder` (`pm`, `social`), `TestCreatePR_writesTheMessageOfPullRequestMessage`, `TestCreateRelease_writesTheMessageOfReleaseMessage`, `TestImport_leavesOutWhatTheWriterRefuses` |

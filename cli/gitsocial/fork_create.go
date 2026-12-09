@@ -215,7 +215,7 @@ func forkOnForge(cmd *cobra.Command, upstreamURL, destURL string) (string, error
 // forkOnGitHub forks through the gh CLI (`gh repo fork`), which shares
 // upstream's object pool server-side and transfers nothing.
 func forkOnGitHub(cmd *cobra.Command, upstreamURL, destURL string) (string, error) {
-	if err := ghimport.CheckGH(); err != nil {
+	if err := ghimport.CheckGH(""); err != nil {
 		printManualForkInstructions(cmd, upstreamURL, err.Error())
 		return "", errForkNotCreated
 	}

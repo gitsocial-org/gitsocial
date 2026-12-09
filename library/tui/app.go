@@ -1911,10 +1911,10 @@ func stopImportTicker(pair [2]chan struct{}) {
 func createImportAdapter(host protocol.HostingService, repoURL, owner, repo string) (importpkg.SourceAdapter, error) {
 	switch host {
 	case protocol.HostGitHub:
-		if err := ghimport.CheckGH(); err != nil {
+		if err := ghimport.CheckGH(""); err != nil {
 			return nil, err
 		}
-		return ghimport.New(owner, repo), nil
+		return ghimport.New(owner, repo, ""), nil
 	case protocol.HostGitLab:
 		return glimport.New(owner, repo, glimport.OptionsForRepo(repoURL, "", "")), nil
 	case protocol.HostGitea:

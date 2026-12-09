@@ -116,7 +116,7 @@ func (a *Adapter) fetchDiscussions(opts importpkg.FetchOptions) (*importpkg.Soci
 				} `json:"repository"`
 			} `json:"data"`
 		}
-		if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+		if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 			if len(allDiscussions) == 0 {
 				return nil, fmt.Errorf("fetch discussions: %w", err)
 			}
@@ -273,7 +273,7 @@ func (a *Adapter) fetchMoreComments(discussionNumber int, cursor string) (ghDisc
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+	if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 		return ghDiscussionCommentPage{}, fmt.Errorf("fetch comments page: %w", err)
 	}
 	return resp.Data.Repository.Discussion.Comments, nil
@@ -298,7 +298,7 @@ func (a *Adapter) fetchMoreReplies(commentID, cursor string) (ghDiscussionCommen
 			} `json:"node"`
 		} `json:"data"`
 	}
-	if err := ghJSON(&resp, "api", "graphql", "-f", "query="+query); err != nil {
+	if err := ghJSON(a.token, &resp, "api", "graphql", "-f", "query="+query); err != nil {
 		return ghDiscussionCommentPage{}, fmt.Errorf("fetch replies page: %w", err)
 	}
 	return resp.Data.Node.Replies, nil

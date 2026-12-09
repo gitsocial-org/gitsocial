@@ -59,7 +59,7 @@ func ghUserProfile(args []string) (ghResponse, bool) {
 }
 
 func TestFetchPM(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -163,7 +163,7 @@ func TestFetchPM_DecodesUpdatedAt(t *testing.T) {
 	const editedMilestoneJSON = `[{"title":"v1.1","state":"open","description":"Edited",
 		"number":2,"creator":{"login":"alice"},"created_at":"2024-06-01T00:00:00Z",
 		"updated_at":"2024-07-02T08:30:00Z"}]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	var fields string
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
@@ -202,7 +202,7 @@ func TestFetchPM_DecodesUpdatedAt(t *testing.T) {
 }
 
 func TestFetchPM_SkipsMappedExternalIDs(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -237,7 +237,7 @@ func TestFetchPM_SkipsMappedExternalIDs(t *testing.T) {
 }
 
 func TestFetchPM_PropagatesFetchError(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func([]string) ghResponse {
 		return ghResponse{stderr: "gh: Not Found (HTTP 404)", exitCode: 1}
 	})
@@ -257,7 +257,7 @@ func TestFetchReleases(t *testing.T) {
 		{"tag_name":"v9.9.9","name":"Draft","body":"","prerelease":false,"draft":true,
 		 "created_at":"2024-06-21T12:00:00Z","author":{"login":"alice"},"assets":[]}
 	]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -310,7 +310,7 @@ func TestFetchReleases_SinceFilterAndSkip(t *testing.T) {
 		{"tag_name":"v2.0.0","name":"New","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}},
 		{"tag_name":"v3.0.0","name":"Mapped","created_at":"2024-06-16T12:00:00Z","author":{"login":"alice"}}
 	]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -339,7 +339,7 @@ func TestFetchReleases_assetFieldsOutOfArtifacts(t *testing.T) {
 	const releasesJSON = `[{"tag_name":"v1.0.0","name":"One","body":"","draft":false,
 		"created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"},
 		"assets":[{"name":"app.tar.gz"},{"name":"checksums.txt"},{"name":"app.spdx.json"},{"name":"app.cdx.json"}]}]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -364,7 +364,7 @@ func TestFetchReleases_DecodesUpdatedAt(t *testing.T) {
 		"created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"},"assets":[]}]`
 	const updatedAtJSON = `{"data":{"repository":{"r0":{"tagName":"v4.0.0",
 		"updatedAt":"2024-07-02T08:30:00Z"}}}}`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -401,7 +401,7 @@ func TestFetchReview(t *testing.T) {
 		 "mergeCommit":{"oid":"1111222233334444"},"mergedBy":{"login":"alice"},
 		 "mergedAt":"2024-07-01T09:30:00Z","createdAt":"2024-06-16T12:00:00Z"}
 	]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
@@ -453,7 +453,7 @@ func TestFetchReview_DecodesUpdatedAt(t *testing.T) {
 	const editedPRJSON = `[{"number":20,"title":"Edited","body":"","state":"OPEN",
 		"author":{"login":"alice"},"baseRefName":"main","headRefName":"edit",
 		"createdAt":"2024-06-10T12:00:00Z","updatedAt":"2024-07-02T08:30:00Z"}]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	var fields string
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
@@ -487,7 +487,7 @@ func TestFetchReview_MapsForgeTips(t *testing.T) {
 		"author":{"login":"alice"},"baseRefName":"main","headRefName":"work",
 		"baseRefOid":"basesha30","headRefOid":"headsha30",
 		"createdAt":"2024-06-10T12:00:00Z"}]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	var fields string
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
@@ -516,7 +516,7 @@ func TestFetchReview_MapsForgeTips(t *testing.T) {
 }
 
 func TestCountItems(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	rec := fakeGHRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, "graphql") {
 			return ghResponse{stdout: `{"data":{"repository":{"issues":{"totalCount":12},
@@ -541,7 +541,7 @@ func TestCountItems(t *testing.T) {
 }
 
 func TestCountItems_MergedStateSkipsIssues(t *testing.T) {
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	var query string
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if ghArg(args, "graphql") {
@@ -577,7 +577,7 @@ func TestImportRelease_versionOfTheTag(t *testing.T) {
 		{"tag_name":"1.0.0","name":"B","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}},
 		{"tag_name":"v1.0.0","name":"C","created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"}}
 	]`
-	adapter := New("acme", "widgets")
+	adapter := New("acme", "widgets", "")
 	fakeGHRoutes(t, func(args []string) ghResponse {
 		if p, ok := ghUserProfile(args); ok {
 			return p
