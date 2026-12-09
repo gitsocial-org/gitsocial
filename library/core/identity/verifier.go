@@ -463,7 +463,7 @@ func hostOf(repoURL protocol.RepoID) string {
 	return strings.ToLower(host)
 }
 
-// tryForgeGPG attempts the forge GPG endpoint — fetch <user>.gpg, match key+email UID.
+// tryForgeGPG reads the GPG keys of the forge user and binds the signer key, which the readers compare, when a key and its email match.
 func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email string) *Binding {
 	if repoURL == "" {
 		return nil
@@ -484,7 +484,7 @@ func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email 
 		}
 		if isNoreplyEmail(email) || resolve.HasPerson(k.Emails, email) {
 			return &Binding{
-				KeyFingerprint: k.Fingerprint,
+				KeyFingerprint: signerNorm,
 				Email:          email,
 				Source:         SourceForgeGPG,
 				ForgeHost:      f.Host(),

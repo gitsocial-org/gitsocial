@@ -582,3 +582,34 @@ func TestFindUserSignerKey_emailCase(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyBinding_forgeGPGSubkey: a commit signed by a subkey of a listed key gets its binding, and a second check makes no forge request.
+func TestVerifyBinding_forgeGPGSubkey(t *testing.T) {
+	setupTestCache(t)
+	const email = "alice@example.com"
+	const host = "subkey-test.forge.example"
+	const signer = "5555666677778888"
+	rf := &recordingForge{host: host, gpgKeys: []forge.GPGKey{{
+		Fingerprint: "11112222333344445555666677778888AAAABBBB",
+		Subkeys:     []string{"9999000011112222333344445555666677778888"},
+		Emails:      []string{email},
+	}}}
+	forge.Register(rf)
+	repoURL := protocol.RepoID("https://" + host + "/alice/foo")
+	b, err := VerifyBinding(signer, email, repoURL, "")
+	if err != nil || b == nil || !b.Verified || b.Source != SourceForgeGPG {
+		t.Fatalf("first check = %+v, %v; want a forge_gpg binding", b, err)
+	}
+	if !IsVerified(signer, email) {
+		t.Error("IsVerified of the subkey is false after its binding")
+	}
+	if got := LookupBinding(signer, email); got == nil || !got.Verified {
+		t.Errorf("LookupBinding of the subkey = %+v, want the binding", got)
+	}
+	if _, err := VerifyBinding(signer, email, repoURL, ""); err != nil {
+		t.Fatalf("second check: %v", err)
+	}
+	if rf.gpgCalls != 1 {
+		t.Errorf("forge GPG requests = %d, want 1", rf.gpgCalls)
+	}
+}

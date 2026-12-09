@@ -36,8 +36,9 @@ To sign commits, set `user.signingkey` and `gpg.format` in the git config; SSH k
 | Topic | Rule |
 |---|---|
 | Mail subdomains | If `mail.example.com` has no document for `alice@mail.example.com`, GitSocial tries `example.com` one time ([GITMSG.md §3.2](../specs/GITMSG.md#32-identity-verification)). Prefixes: `mail.`, `email.`, `smtp.`, `imap.`, `pop.`, `mx.` |
-| Binding cache | `core_verified_bindings` ([ARCHITECTURE.md](ARCHITECTURE.md#schema)), for each source: 24 hours for a verified result, 1 hour for a negative result |
+| Binding cache | `core_verified_bindings` ([ARCHITECTURE.md](ARCHITECTURE.md#schema)), for each source: 24 hours for a verified result, 1 hour for a negative result. Known limit: a verified binding stays valid for the readers of a badge until the next verification writes the row again; only the lookup before a new verification applies the time limit |
 | Cache scope | A binding applies to the key and the email, so a change of repository or fork does not remove it from the cache |
+| Subkey | A forge GPG binding of a commit signed by a subkey keeps the signer key, so each reader finds it and the next check sends no forge request (`TestVerifyBinding_forgeGPGSubkey`) |
 | Several forges | The forge host is the scope of each row, and rows do not replace each other; one row that attests the binding is enough |
 | Different results | Two readers with different trusted sources can get different results for the same commit, and the protocol allows this |
 | TUI | The Identity view ([TUI-KEYS.md](TUI-KEYS.md#core-views)) shows your binding and the source that attested it |
