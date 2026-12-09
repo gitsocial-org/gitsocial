@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -224,4 +225,97 @@ func TestMergePR_approvalWithNoHeadTip(t *testing.T) {
 		reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
 		mustMerge(t, dir, prID)
 	})
+}
+
+// gateForkURL is the repository of the proposals of the gate tests.
+const gateForkURL = "https://forge.example/fay/app"
+
+// insertProposal stores a proposal of the fork with the tips and the time that edits the pull request, and reconciles the versions.
+func insertProposal(t *testing.T, ws gitmsg.Workspace, prID, hash, baseTip, headTip string, at time.Time) protocol.CommitKey {
+	t.Helper()
+	edits := string(ws.RepoURL) + "#commit:" + protocol.ParseRef(prID).Value + "@" + reviewTestBranch
+	message := "Add feature\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; base=\"#branch:main\"; head=\"#branch:feature\"; base-tip=\"" + baseTip + "\"; head-tip=\"" + headTip + "\"; edits=\"" + edits + "\"; v=\"0.1.0\""
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: gateForkURL, Branch: reviewTestBranch, AuthorName: "Fay", AuthorEmail: "fay@test.com", Message: message, Timestamp: at}}); err != nil {
+		t.Fatalf("InsertCommits: %v", err)
+	}
+	if _, err := cache.ReconcileVersions(); err != nil {
+		t.Fatalf("ReconcileVersions: %v", err)
+	}
+	return protocol.CommitKey{RepoURL: gateForkURL, Hash: hash}
+}
+
+// TestMergePR_proposalIsNoVersionOfTheGate checks that a pending or declined proposal with another head-tip after an approval does not make the approval stale, in the gate and in the version-aware reviews.
+func TestMergePR_proposalIsNoVersionOfTheGate(t *testing.T) {
+	setupTestDB(t)
+	for _, declined := range []bool{false, true} {
+		dir, prID := gatePR(t, nil)
+		reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
+		ws := gitmsg.ReadWorkspace(dir)
+		hash := "0e2100000001"
+		if declined {
+			hash = "0e2100000002"
+		}
+		proposal := insertProposal(t, ws, prID, hash, "0e21000000aa", "0e21000000bb", time.Now().Add(time.Minute))
+		if declined {
+			if err := cache.RecordDecline(proposal); err != nil {
+				t.Fatalf("RecordDecline: %v", err)
+			}
+		}
+		if versions := GetPRVersions(ws, prID); !versions.Success || len(versions.Data) != 2 || !versions.Data[1].IsProposal {
+			t.Fatalf("GetPRVersions = %+v, want the pull request and the proposal", versions)
+		}
+		reviews := GetVersionAwareReviews(ws, prID)
+		if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].Stale {
+			t.Errorf("declined %v: GetVersionAwareReviews = %+v, want one approval that is not stale", declined, reviews)
+		}
+		mustMerge(t, dir, prID)
+	}
+}
+
+// TestMergePR_acceptedProposalIsAVersion checks that an accepted proposal with another head-tip makes an approval before it stale, and that a review after it is of the proposal.
+func TestMergePR_acceptedProposalIsAVersion(t *testing.T) {
+	setupTestDB(t)
+	dir, prID := gatePR(t, nil)
+	reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
+	nextSecond()
+	ws := gitmsg.ReadWorkspace(dir)
+	proposal := insertProposal(t, ws, prID, "0e2200000001", "0e22000000aa", "0e22000000bb", time.Now())
+	if err := cache.RecordAcceptance(proposal); err != nil {
+		t.Fatalf("RecordAcceptance: %v", err)
+	}
+	if res := MergePR(gitmsg.ReadWorkspace(dir), prID, MergeStrategyFF); res.Success || res.Error.Code != "REVIEW_STALE" {
+		t.Fatalf("MergePR() with an approval before an accepted proposal = %+v, want REVIEW_STALE", res)
+	}
+	nextSecond()
+	reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
+	reviews := GetVersionAwareReviews(gitmsg.ReadWorkspace(dir), prID)
+	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 1 || reviews.Data[0].CurrentVersion != 1 || reviews.Data[0].Stale {
+		t.Errorf("GetVersionAwareReviews = %+v, want one approval of the accepted proposal that is not stale", reviews)
+	}
+}
+
+// TestMergePR_reviewAfterAPendingProposalIsOfTheVersionBefore checks that a review after a pending proposal is of the version of the owner before it, so a later version of the owner with the tips of the proposal makes the review stale.
+func TestMergePR_reviewAfterAPendingProposalIsOfTheVersionBefore(t *testing.T) {
+	setupTestDB(t)
+	dir, prID := gatePR(t, nil)
+	moveHead(t, dir)
+	nextSecond()
+	reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
+	recordTips(t, dir, prID)
+	ws := gitmsg.ReadWorkspace(dir)
+	before := GetVersionAwareReviews(ws, prID)
+	versions := GetPRVersions(ws, prID)
+	if !before.Success || len(before.Data) != 1 || !versions.Success || len(versions.Data) != 2 {
+		t.Fatalf("reviews = %+v, versions = %+v, want one review and two versions of the owner", before, versions)
+	}
+	latest := versions.Data[1]
+	insertProposal(t, ws, prID, "0e2300000001", latest.BaseTip, latest.HeadTip, before.Data[0].ReviewedAt)
+	if versions := GetPRVersions(ws, prID); !versions.Success || len(versions.Data) != 3 || !versions.Data[1].IsProposal {
+		t.Fatalf("GetPRVersions = %+v, want the proposal between the two versions of the owner", versions)
+	}
+	reviews := GetVersionAwareReviews(ws, prID)
+	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 0 || !reviews.Data[0].Stale {
+		t.Errorf("GetVersionAwareReviews = %+v, want a stale review of the original", reviews)
+	}
+	assertStaleRefusal(t, dir, prID, []string{"carol@test.com"}, nil)
 }

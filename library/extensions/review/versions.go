@@ -238,7 +238,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 		return result.ErrFrom[[]VersionAwareReview](feedbackRes.Error)
 	}
 
-	currentVersion := len(versions) - 1
+	currentVersion := currentVersionOf(versions)
 	var reviews []VersionAwareReview
 	verdict := func(f Feedback) resolve.Verdict {
 		return feedbackVerdict(ws, f, pr.Repository)
@@ -246,7 +246,7 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	latest := resolve.LatestVerdicts(feedbackRes.Data, verdict)
 	for _, key := range slices.Sorted(maps.Keys(latest)) {
 		info := latest[key]
-		reviewedVersion, headChanged, codeChanged := reviewedVersionOf(ws, versions, info.Timestamp)
+		reviewedVersion, headChanged, codeChanged := reviewedVersionOf(ws, versions, currentVersion, info.Timestamp)
 		reviews = append(reviews, VersionAwareReview{
 			ReviewerName:    info.Author.Name,
 			ReviewerEmail:   info.Author.Email,
@@ -264,15 +264,30 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 	return result.Ok(reviews)
 }
 
-// reviewedVersionOf returns the last version whose time is not after the time of a review, the first version when none is, and whether the head-tip and the patches changed from it to the latest version.
-func reviewedVersionOf(ws gitmsg.Workspace, versions []PRVersion, at time.Time) (int, bool, bool) {
+// countsForReview reports whether a review can be of the version: a version of the owner, or an accepted proposal.
+func countsForReview(v PRVersion) bool {
+	return !v.IsProposal || cache.ProposalState(protocol.CommitKey{RepoURL: v.RepoURL, Hash: v.CommitHash}) == cache.ProposalAccepted
+}
+
+// currentVersionOf returns the index of the last version that a review can be of, so a pending or declined proposal is never the current version.
+func currentVersionOf(versions []PRVersion) int {
+	for i := len(versions) - 1; i > 0; i-- {
+		if countsForReview(versions[i]) {
+			return i
+		}
+	}
+	return 0
+}
+
+// reviewedVersionOf returns the last version that a review can be of whose time is not after the time of a review, the first version when none is, and whether the head-tip and the patches changed from it to the current version.
+func reviewedVersionOf(ws gitmsg.Workspace, versions []PRVersion, current int, at time.Time) (int, bool, bool) {
 	reviewed := 0
-	for i, v := range versions {
-		if !v.Timestamp.After(at) {
+	for i, v := range versions[:current+1] {
+		if !v.Timestamp.After(at) && countsForReview(v) {
 			reviewed = i
 		}
 	}
-	rv, latest := versions[reviewed], versions[len(versions)-1]
+	rv, latest := versions[reviewed], versions[current]
 	headChanged := rv.HeadTip != latest.HeadTip
 	codeChanged := headChanged
 	if headChanged && rv.BaseTip != "" && rv.HeadTip != "" && latest.BaseTip != "" && latest.HeadTip != "" {
@@ -295,14 +310,15 @@ func staleApprovers(ws gitmsg.Workspace, feedback []Feedback, prRepo protocol.Re
 	}
 	var needed, others []string
 	fresh := false
+	current := currentVersionOf(versions)
 	verdict := func(f Feedback) resolve.Verdict { return feedbackVerdict(ws, f, prRepo) }
 	for key, f := range resolve.LatestVerdicts(feedback, verdict) {
 		if f.ReviewState != ReviewStateApproved {
 			continue
 		}
-		reviewed, _, codeChanged := reviewedVersionOf(ws, versions, f.Timestamp)
+		reviewed, _, codeChanged := reviewedVersionOf(ws, versions, current, f.Timestamp)
 		switch {
-		case !codeChanged || reviewed == len(versions)-1:
+		case !codeChanged || reviewed == current:
 			fresh = true
 		case declared[key]:
 			needed = append(needed, f.Author.Email)
