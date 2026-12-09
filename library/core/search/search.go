@@ -324,7 +324,7 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	return item, nil
 }
 
-// scoreAndFilter applies client-side text matching, author/hash filtering, and scoring.
+// scoreAndFilter applies the hash filter and the score; the author filter is only in SQL, so the total counts the rows of the pages.
 func scoreAndFilter(items []Item, params Params, parsed parsedQuery) []ScoredItem {
 	searchTerms := strings.ToLower(parsed.Terms)
 
@@ -343,14 +343,6 @@ func scoreAndFilter(items []Item, params Params, parsed parsedQuery) []ScoredIte
 
 	var results []ScoredItem
 	for _, item := range items {
-		if params.Author != "" {
-			authorLower := strings.ToLower(params.Author)
-			nameMatch := strings.Contains(strings.ToLower(item.AuthorName), authorLower)
-			emailMatch := strings.Contains(strings.ToLower(item.AuthorEmail), authorLower)
-			if !nameMatch && !emailMatch {
-				continue
-			}
-		}
 		if params.Hash != "" && !strings.HasPrefix(strings.ToLower(item.Hash), strings.ToLower(params.Hash)) {
 			continue
 		}

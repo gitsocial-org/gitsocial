@@ -399,7 +399,7 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		// runs when FTS5 isn't compiled in (e.g., minimal SQLite builds).
 		if ftsAvailable(db) {
 			where = append(where, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
-			args = append(args, "author:"+ftsQuery(q.AuthorFilter))
+			args = append(args, "author:("+ftsQuery(q.AuthorFilter)+")")
 		} else {
 			where = append(where, "(r.effective_author_name LIKE '%' || ? || '%' COLLATE NOCASE OR r.effective_author_email LIKE '%' || ? || '%' COLLATE NOCASE)")
 			args = append(args, q.AuthorFilter, q.AuthorFilter)

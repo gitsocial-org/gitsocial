@@ -230,7 +230,7 @@ Examples:
 	}
 
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "Maximum number of results")
-	cmd.Flags().StringVarP(&author, "author", "a", "", "Filter by author email")
+	cmd.Flags().StringVarP(&author, "author", "a", "", "Author: each word starts a word of the name or email")
 	cmd.Flags().StringVarP(&repo, "repo", "r", "", "Filter by repository URL, my or workspace")
 	cmd.Flags().StringVarP(&typeFilter, "type", "t", "", "Filter by item type")
 	cmd.Flags().StringVar(&hash, "hash", "", "Filter by commit hash prefix")

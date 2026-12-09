@@ -260,7 +260,7 @@ Inline prefixes, in the order the parser reads them:
 
 | Prefix | Filters by |
 |---|---|
-| `author:<email>` | author name or email |
+| `author:<email>` | author name or email: the value is the start of a word of the name or the email, with no case and no accents, so `al` finds `alice@forge.example` and `lice` finds nothing; `--author` takes words that each match so |
 | `repo:<url>` | repository URL |
 | `repository:<url>` | repository URL, the long form of `repo:` |
 | `type:<type>` | item type, the values `--type` takes |
