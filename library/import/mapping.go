@@ -41,16 +41,13 @@ func MappingKey(platform, itemType, externalID string) string {
 	return fmt.Sprintf("%s:%s:%s", platform, itemType, externalID)
 }
 
-// ReadMapping loads an existing mapping file, returning an empty one when the
-// file doesn't exist. A file that exists but can't be parsed (or was written by
-// a newer schema) is an error: treating it as empty would re-import
-// everything and create duplicates.
+// ReadMapping returns the mapping file of repoURL, empty when there is none; a file that does not parse or has a newer schema is an error, because an empty mapping imports each item again.
 func ReadMapping(cacheDir string, repoURL protocol.RepoID, mapFile string) (*MappingFile, error) {
 	path := ResolveMappingPath(cacheDir, repoURL, mapFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return &MappingFile{Items: make(map[string]MappedItem)}, nil
+			return &MappingFile{RepoURL: repoURL, Items: make(map[string]MappedItem)}, nil
 		}
 		return nil, fmt.Errorf("read mapping file %s: %w", path, err)
 	}
@@ -64,6 +61,7 @@ func ReadMapping(cacheDir string, repoURL protocol.RepoID, mapFile string) (*Map
 	if m.Items == nil {
 		m.Items = make(map[string]MappedItem)
 	}
+	m.RepoURL = repoURL
 	return &m, nil
 }
 
@@ -160,7 +158,7 @@ func (m *MappingFile) GetUpdatedAt(key string) string {
 	return ""
 }
 
-// RebuildMapping scans extension branches for commits with origin metadata
+// RebuildMapping scans extension branches for commits with origin metadata in the repository of the mapping
 // and rebuilds the mapping file from git history. Returns the count of recovered entries.
 func RebuildMapping(ws gitmsg.Workspace, mapping *MappingFile) int {
 	exts := []string{"social", "pm", "release", "review"}
@@ -186,7 +184,7 @@ func RebuildMapping(ws gitmsg.Workspace, mapping *MappingFile) int {
 			if origin == nil || origin.URL == "" {
 				continue
 			}
-			itemType, externalID := reverseMapOriginURL(origin.URL)
+			itemType, externalID := reverseMapOriginURL(origin.URL, mapping.RepoURL)
 			if itemType == "" {
 				continue
 			}
@@ -217,23 +215,13 @@ func RebuildMapping(ws gitmsg.Workspace, mapping *MappingFile) int {
 	return recovered
 }
 
-// reverseMapOriginURL extracts item type and external ID from an origin URL path.
-func reverseMapOriginURL(originURL string) (itemType, externalID string) {
-	idx := strings.Index(originURL, "://")
-	if idx == -1 {
+// reverseMapOriginURL extracts item type and external ID from the path of an origin URL after the repository of the import, as the writer joins them, by host and path; a URL of another repository gives none.
+func reverseMapOriginURL(originURL string, repoURL protocol.RepoID) (itemType, externalID string) {
+	prefix, origin := hostAndPath(string(repoURL))+"/", hostAndPath(originURL)
+	if repoURL == "" || len(origin) <= len(prefix) || !strings.EqualFold(origin[:len(prefix)], prefix) {
 		return "", ""
 	}
-	rest := originURL[idx+3:]
-	slashIdx := strings.Index(rest, "/")
-	if slashIdx == -1 {
-		return "", ""
-	}
-	// Skip host + owner/repo (3 path segments: host/owner/repo/...)
-	parts := strings.SplitN(rest, "/", 4)
-	if len(parts) < 4 {
-		return "", ""
-	}
-	path := parts[3]
+	path := origin[len(prefix):]
 	switch {
 	// GitHub paths
 	case strings.HasPrefix(path, "milestone/"):
@@ -261,6 +249,19 @@ func reverseMapOriginURL(originURL string) (itemType, externalID string) {
 		return splitCommentFragment("pr", strings.TrimPrefix(path, "-/merge_requests/"), "#note_")
 	}
 	return "", ""
+}
+
+// hostAndPath returns the text of a URL with no scheme and no user information, so one repository under two schemes gives one text.
+func hostAndPath(text string) string {
+	_, rest, found := strings.Cut(text, "://")
+	if !found {
+		rest = text
+	}
+	authority := rest
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		authority = rest[:end]
+	}
+	return rest[strings.LastIndex(authority, "@")+1:]
 }
 
 // splitCommentFragment maps an item path suffix to either the item itself or,
