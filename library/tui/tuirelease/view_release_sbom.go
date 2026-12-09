@@ -2,6 +2,7 @@
 package tuirelease
 
 import (
+	"cmp"
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
@@ -58,7 +59,7 @@ func (v *releaseSBOMView) Activate(state *tuicore.State) tea.Cmd {
 		if rel.SBOM == "" || version == "" {
 			return releaseSBOMLoadedMsg{release: &rel}
 		}
-		summary, _ := release.GetSBOMSummary(ws, ws.RepoURL, version, rel.Tag, rel.SBOM, rel.ArtifactURL)
+		summary, _ := release.GetSBOMSummary(ws, cmp.Or(rel.Repository, ws.RepoURL), version, rel.Tag, rel.SBOM, rel.ArtifactURL)
 		return releaseSBOMLoadedMsg{release: &rel, summary: summary}
 	}
 }

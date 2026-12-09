@@ -2,6 +2,7 @@
 package tuirelease
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -140,7 +141,7 @@ func (v *releaseDetailView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			v.sbomLoading = true
 			rel, ws := v.rel, msg.ws
 			cmds = append(cmds, func() tea.Msg {
-				s, _ := release.GetSBOMSummary(ws, ws.RepoURL, resolve.VersionOf(rel.Tag, rel.Version), rel.Tag, rel.SBOM, rel.ArtifactURL)
+				s, _ := release.GetSBOMSummary(ws, cmp.Or(rel.Repository, ws.RepoURL), resolve.VersionOf(rel.Tag, rel.Version), rel.Tag, rel.SBOM, rel.ArtifactURL)
 				return releaseDetailSBOMMsg{summary: s}
 			})
 		}
