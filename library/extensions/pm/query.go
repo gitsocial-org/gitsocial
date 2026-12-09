@@ -168,15 +168,20 @@ func (q *Query) BuildWhereClause() (where string, args []interface{}) {
 	return strings.Join(conditions, " AND "), args
 }
 
-// toSQLCondition converts a single filter to SQL.
+// toSQLCondition converts a single filter to SQL; a negated term holds each item that the plain term does not hold, also where the plain term is NULL.
 func (f *Filter) toSQLCondition() (string, []interface{}) {
+	cond, args := f.plainSQLCondition()
+	if cond == "" || !f.Negate {
+		return cond, args
+	}
+	return "NOT COALESCE(" + cond + ", 0)", args
+}
+
+// plainSQLCondition converts a single filter to SQL with no negation.
+func (f *Filter) plainSQLCondition() (string, []interface{}) {
 	if f.IsLabel {
-		// Label filter: check if labels field contains scope/value
-		label := cache.EscapeLike(f.Field + "/" + f.Value)
-		if f.Negate {
-			return `(v.labels IS NULL OR v.labels NOT LIKE ? ESCAPE '\')`, []interface{}{"%" + label + "%"}
-		}
-		return `v.labels LIKE ? ESCAPE '\'`, []interface{}{"%" + label + "%"}
+		// A label term matches a complete label <scope>/<value> of the item, with no case for the ASCII letters.
+		return `EXISTS (SELECT 1 FROM core_labels fl WHERE fl.repo_url = v.repo_url AND fl.hash = v.hash AND fl.branch = v.branch AND LOWER(fl.label) = LOWER(?))`, []interface{}{f.Field + "/" + f.Value}
 	}
 
 	// Field filter
@@ -191,9 +196,6 @@ func (f *Filter) toSQLCondition() (string, []interface{}) {
 
 	// A canceled state matches each spelling by the prefix cancel (resolve.IsCanceled).
 	if f.Field == "state" && resolve.IsCanceled(f.Value) {
-		if f.Negate {
-			return "substr(" + col + ", 1, 6) != 'cancel'", nil
-		}
 		return "substr(" + col + ", 1, 6) = 'cancel'", nil
 	}
 
@@ -206,28 +208,23 @@ func (f *Filter) toSQLCondition() (string, []interface{}) {
 			members[i] = "EXISTS (SELECT 1 FROM pm_assignees pa WHERE pa.repo_url = v.repo_url AND pa.hash = v.hash AND pa.branch = v.branch AND LOWER(pa.email) = ?)"
 			args[i] = resolve.PersonKey(entry)
 		}
-		cond := "0"
-		if len(members) > 0 {
-			cond = "(" + strings.Join(members, " AND ") + ")"
+		if len(members) == 0 {
+			return "0", args
 		}
-		if f.Negate {
-			cond = "NOT " + cond
-		}
-		return cond, args
+		return "(" + strings.Join(members, " AND ") + ")", args
 	}
 
-	if f.Negate {
-		return col + " != ?", []interface{}{f.Value}
-	}
 	return col + " = ?", []interface{}{f.Value}
 }
 
-// dueSQLCondition handles date comparison operators.
+// dueSQLCondition handles date comparison operators with no negation.
 func (f *Filter) dueSQLCondition(col string) (string, []interface{}) {
 	op := "="
 	switch f.Operator {
 	case "lt":
-		op = "<"
+		// lt comes only from overdue, which holds for an open item only (resolve.Overdue).
+		open, openArgs := cache.StateIn("v.state", []string{"open"})
+		return "(" + open + " AND " + col + " < ?)", append(openArgs, f.Value)
 	case "gt":
 		op = ">"
 	case "lte":
@@ -235,23 +232,6 @@ func (f *Filter) dueSQLCondition(col string) (string, []interface{}) {
 	case "gte":
 		op = ">="
 	}
-
-	if f.Negate {
-		// Flip the operator for negation
-		switch op {
-		case "=":
-			op = "!="
-		case "<":
-			op = ">="
-		case ">":
-			op = "<="
-		case "<=":
-			op = ">"
-		case ">=":
-			op = "<"
-		}
-	}
-
 	return col + " " + op + " ?", []interface{}{f.Value}
 }
 

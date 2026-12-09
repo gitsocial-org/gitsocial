@@ -269,89 +269,13 @@ func pmItems(q PMQuery, parsed Query) ([]PMItem, error) {
 // pmItemsInOrder queries PM items with filtering and pagination in an order, and after reads the cursor of that order.
 func pmItemsInOrder(q PMQuery, parsed Query, order string, after func(cursor string) (string, []any)) ([]PMItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]PMItem, error) {
-		var args []interface{}
-		var where []string
-		if q.FilterStr != "" {
-			filterWhere, filterArgs := parsed.BuildWhereClause()
-			if filterWhere != "" {
-				where = append(where, filterWhere)
-				args = append(args, filterArgs...)
-			}
-		}
-
-		if len(q.Types) > 0 {
-			ph := strings.Repeat("?,", len(q.Types))
-			ph = ph[:len(ph)-1]
-			where = append(where, "v.type IN ("+ph+")")
-			for _, t := range q.Types {
-				args = append(args, t)
-			}
-		}
-
-		if len(q.States) > 0 {
-			cond, stateArgs := stateCondition(q.States)
-			where = append(where, cond)
-			args = append(args, stateArgs...)
-		}
-
-		if q.RepoURL != "" {
-			where = append(where, "v.repo_url = ?")
-			args = append(args, q.RepoURL)
-		}
-
-		if len(q.RepoURLs) > 0 {
-			ph := strings.Repeat("?,", len(q.RepoURLs))
-			where = append(where, "v.repo_url IN ("+ph[:len(ph)-1]+")")
-			for _, u := range q.RepoURLs {
-				args = append(args, u)
-			}
-		}
-
-		if q.Branch != "" {
-			where = append(where, "v.branch = ?")
-			args = append(args, q.Branch)
-		}
-
-		if q.Workspace != "" {
-			where = append(where, workspaceRowWins)
-			args = append(args, q.Workspace, q.Workspace)
-		}
-
-		for _, label := range q.Labels {
-			where = append(where, `v.labels LIKE ? ESCAPE '\'`)
-			args = append(args, "%"+cache.EscapeLike(label)+"%")
-		}
-
-		if q.Assignee != "" {
-			where = append(where, `v.assignees LIKE ? ESCAPE '\'`)
-			args = append(args, "%"+cache.EscapeLike(q.Assignee)+"%")
-		}
-
-		if q.Since != nil {
-			where = append(where, "v.timestamp >= ?")
-			args = append(args, q.Since.Format(time.RFC3339))
-		}
-
-		if q.Until != nil {
-			where = append(where, "v.timestamp <= ?")
-			args = append(args, q.Until.Format(time.RFC3339))
-		}
-
+		where, args := pmQueryConditions(q, parsed)
 		if q.Cursor != "" {
 			cond, cursorArgs := after(q.Cursor)
 			where = append(where, cond)
 			args = append(args, cursorArgs...)
 		}
-
-		where = append(where, cache.LiveItemFilter)
-
-		sqlQuery := baseSelectFromView
-		if len(where) > 0 {
-			sqlQuery += " WHERE " + strings.Join(where, " AND ")
-		}
-
-		sqlQuery += " ORDER BY " + order
-
+		sqlQuery := baseSelectFromView + " WHERE " + strings.Join(where, " AND ") + " ORDER BY " + order
 		if q.Limit > 0 {
 			sqlQuery += " LIMIT ?"
 			args = append(args, q.Limit)
@@ -379,6 +303,67 @@ func pmItemsInOrder(q PMQuery, parsed Query, order string, after func(cursor str
 	})
 }
 
+// pmQueryConditions returns the conditions of a query and its parsed filter string, with their arguments, for the list and for the count; the page terms are not in them.
+func pmQueryConditions(q PMQuery, parsed Query) ([]string, []any) {
+	var args []any
+	var where []string
+	if q.FilterStr != "" {
+		filterWhere, filterArgs := parsed.BuildWhereClause()
+		if filterWhere != "" {
+			where = append(where, filterWhere)
+			args = append(args, filterArgs...)
+		}
+	}
+	if len(q.Types) > 0 {
+		ph := strings.Repeat("?,", len(q.Types))
+		where = append(where, "v.type IN ("+ph[:len(ph)-1]+")")
+		for _, t := range q.Types {
+			args = append(args, t)
+		}
+	}
+	if len(q.States) > 0 {
+		cond, stateArgs := stateCondition(q.States)
+		where = append(where, cond)
+		args = append(args, stateArgs...)
+	}
+	if q.RepoURL != "" {
+		where = append(where, "v.repo_url = ?")
+		args = append(args, q.RepoURL)
+	}
+	if len(q.RepoURLs) > 0 {
+		ph := strings.Repeat("?,", len(q.RepoURLs))
+		where = append(where, "v.repo_url IN ("+ph[:len(ph)-1]+")")
+		for _, u := range q.RepoURLs {
+			args = append(args, u)
+		}
+	}
+	if q.Branch != "" {
+		where = append(where, "v.branch = ?")
+		args = append(args, q.Branch)
+	}
+	if q.Workspace != "" {
+		where = append(where, workspaceRowWins)
+		args = append(args, q.Workspace, q.Workspace)
+	}
+	for _, label := range q.Labels {
+		where = append(where, `v.labels LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+cache.EscapeLike(label)+"%")
+	}
+	if q.Assignee != "" {
+		where = append(where, `v.assignees LIKE ? ESCAPE '\'`)
+		args = append(args, "%"+cache.EscapeLike(q.Assignee)+"%")
+	}
+	if q.Since != nil {
+		where = append(where, "v.timestamp >= ?")
+		args = append(args, q.Since.Format(time.RFC3339))
+	}
+	if q.Until != nil {
+		where = append(where, "v.timestamp <= ?")
+		args = append(args, q.Until.Format(time.RFC3339))
+	}
+	return append(where, cache.LiveItemFilter), args
+}
+
 // workspaceHasHash is the condition that the repository of its one argument has a live row of the hash of a row of a view aliased v, with no filter of the query; it reads the key index.
 const workspaceHasHash = `EXISTS (SELECT 1 FROM core_commits w WHERE w.repo_url = ? AND w.hash = v.hash
 	AND NOT w.is_edit_commit AND NOT w.is_retracted AND (w.stale_since IS NULL OR w.is_virtual = 1))`
@@ -401,61 +386,16 @@ func stateCondition(states []string) (string, []interface{}) {
 	return "(" + strings.Join(conds, " OR ") + ")", args
 }
 
-// GetPMItemsCount returns the total count of items matching the query (ignoring Limit/Cursor/Offset).
+// GetPMItemsCount returns the total count of items matching the query (ignoring Limit/Cursor/Offset), with the conditions of the list.
 func GetPMItemsCount(ws gitmsg.Workspace, q PMQuery) (int, error) {
-	q.Limit = 0
-	q.Cursor = ""
-	q.Offset = 0
+	var parsed Query
+	if q.FilterStr != "" {
+		parsed = ParseQuery(ws, q.FilterStr)
+	}
+	where, args := pmQueryConditions(q, parsed)
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
-		var args []interface{}
-		var where []string
-		if q.FilterStr != "" {
-			parsed := ParseQuery(ws, q.FilterStr)
-			filterWhere, filterArgs := parsed.BuildWhereClause()
-			if filterWhere != "" {
-				where = append(where, filterWhere)
-				args = append(args, filterArgs...)
-			}
-		}
-		if len(q.Types) > 0 {
-			ph := strings.Repeat("?,", len(q.Types))
-			ph = ph[:len(ph)-1]
-			where = append(where, "v.type IN ("+ph+")")
-			for _, t := range q.Types {
-				args = append(args, t)
-			}
-		}
-		if len(q.States) > 0 {
-			cond, stateArgs := stateCondition(q.States)
-			where = append(where, cond)
-			args = append(args, stateArgs...)
-		}
-		if q.RepoURL != "" {
-			where = append(where, "v.repo_url = ?")
-			args = append(args, q.RepoURL)
-		}
-		if len(q.RepoURLs) > 0 {
-			ph := strings.Repeat("?,", len(q.RepoURLs))
-			where = append(where, "v.repo_url IN ("+ph[:len(ph)-1]+")")
-			for _, u := range q.RepoURLs {
-				args = append(args, u)
-			}
-		}
-		if q.Branch != "" {
-			where = append(where, "v.branch = ?")
-			args = append(args, q.Branch)
-		}
-		if q.Workspace != "" {
-			where = append(where, workspaceRowWins)
-			args = append(args, q.Workspace, q.Workspace)
-		}
-		where = append(where, cache.LiveItemFilter)
-		query := "SELECT COUNT(*) FROM pm_items_resolved v"
-		if len(where) > 0 {
-			query += " WHERE " + strings.Join(where, " AND ")
-		}
 		var count int
-		err := db.QueryRow(query, args...).Scan(&count)
+		err := db.QueryRow("SELECT COUNT(*) FROM pm_items_resolved v WHERE "+strings.Join(where, " AND "), args...).Scan(&count)
 		return count, err
 	})
 }

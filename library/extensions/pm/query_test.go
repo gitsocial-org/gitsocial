@@ -217,7 +217,7 @@ func TestBuildWhereClause_stateFilter(t *testing.T) {
 func TestBuildWhereClause_negatedState(t *testing.T) {
 	q := ParseQuery(gitmsg.Workspace{}, "-state:closed")
 	where, args := q.BuildWhereClause()
-	if !strings.Contains(where, "v.state != ?") {
+	if !strings.Contains(where, "NOT COALESCE(v.state = ?, 0)") {
 		t.Errorf("where = %q, want negated state condition", where)
 	}
 	if len(args) != 1 || args[0] != "closed" {
@@ -228,19 +228,19 @@ func TestBuildWhereClause_negatedState(t *testing.T) {
 func TestBuildWhereClause_labelFilter(t *testing.T) {
 	q := ParseQuery(gitmsg.Workspace{}, "priority:high")
 	where, args := q.BuildWhereClause()
-	if !strings.Contains(where, "v.labels LIKE ?") {
-		t.Errorf("where = %q, want labels LIKE", where)
+	if !strings.Contains(where, "core_labels") {
+		t.Errorf("where = %q, want a complete label of core_labels", where)
 	}
-	if len(args) != 1 || args[0] != "%priority/high%" {
-		t.Errorf("args = %v, want [%%priority/high%%]", args)
+	if len(args) != 1 || args[0] != "priority/high" {
+		t.Errorf("args = %v, want [priority/high]", args)
 	}
 }
 
 func TestBuildWhereClause_negatedLabel(t *testing.T) {
 	q := ParseQuery(gitmsg.Workspace{}, "-kind:chore")
 	where, _ := q.BuildWhereClause()
-	if !strings.Contains(where, "NOT LIKE") {
-		t.Errorf("where = %q, want NOT LIKE for negated label", where)
+	if !strings.HasPrefix(where, "NOT COALESCE(EXISTS") {
+		t.Errorf("where = %q, want NOT EXISTS for negated label", where)
 	}
 }
 
@@ -261,8 +261,8 @@ func TestBuildWhereClause_dueDate(t *testing.T) {
 	if !strings.Contains(where, "v.due < ?") {
 		t.Errorf("where = %q, want due < ?", where)
 	}
-	if len(args) != 1 {
-		t.Errorf("args len = %d, want 1", len(args))
+	if len(args) != 2 || args[1] != "2026-03-10" {
+		t.Errorf("args = %v, want the open state and the date", args)
 	}
 }
 
@@ -299,23 +299,23 @@ func TestDueSQLCondition_operators(t *testing.T) {
 	}{
 		{"gt", "gt", false, ">"},
 		{"gte", "gte", false, ">="},
-		{"lt", "lt", false, "<"},
+		{"lt", "lt", false, "v.due <"},
 		{"lte", "lte", false, "<="},
 		{"eq", "eq", false, "="},
-		{"negate eq", "eq", true, "!="},
-		{"negate lt", "lt", true, ">="},
-		{"negate gt", "gt", true, "<="},
-		{"negate lte", "lte", true, ">"},
-		{"negate gte", "gte", true, "<"},
+		{"negate eq", "eq", true, "NOT COALESCE(v.due = ?, 0)"},
+		{"negate lt", "lt", true, "NOT COALESCE(((v.state IN"},
+		{"negate gt", "gt", true, "NOT COALESCE(v.due > ?, 0)"},
+		{"negate lte", "lte", true, "NOT COALESCE(v.due <= ?, 0)"},
+		{"negate gte", "gte", true, "NOT COALESCE(v.due >= ?, 0)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &Filter{Field: "due", Value: "2025-01-01", Operator: tt.operator, Negate: tt.negate}
-			cond, args := f.dueSQLCondition("v.due")
+			cond, args := f.toSQLCondition()
 			if !strings.Contains(cond, tt.wantOp) {
-				t.Errorf("dueSQLCondition() = %q, want operator %q", cond, tt.wantOp)
+				t.Errorf("toSQLCondition() = %q, want operator %q", cond, tt.wantOp)
 			}
-			if len(args) != 1 || args[0] != "2025-01-01" {
+			if len(args) == 0 || args[len(args)-1] != "2025-01-01" {
 				t.Errorf("args = %v, want [2025-01-01]", args)
 			}
 		})
