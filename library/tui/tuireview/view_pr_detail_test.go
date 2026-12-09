@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -127,5 +128,24 @@ func TestPRDetail_secondPullRequestOfAnotherRepository(t *testing.T) {
 	v.Update(prDetailLoadedMsg{ws: ws, pr: &second}, state)
 	if got := v.Render(state); strings.Contains(got, "commits behind") {
 		t.Errorf("render of the second = %q, want no behind row", got)
+	}
+}
+
+// TestSuggestionPreview_endBeforeTheLine: a feedback whose new-line-end is less than its new-line renders its suggestion with no panic.
+func TestSuggestionPreview_endBeforeTheLine(t *testing.T) {
+	file := strings.Repeat("line\n", 12)
+	v := &prDetailView{pr: &review.PullRequest{}, diffCtx: review.DiffContext{Head: "head"}, fileContents: map[string]string{feedbackFileKey("head", "a.go"): file}}
+	r := review.Feedback{File: "a.go", NewLine: 10, NewLineEnd: 5, Suggestion: true, Content: "```suggestion\nnew line\n```"}
+	var lines []string
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				t.Fatalf("renderSuggestionPreview panicked: %v", p)
+			}
+		}()
+		lines = v.renderSuggestionPreview(r, 80, "", "")
+	}()
+	if removed := strings.Count(ansi.Strip(strings.Join(lines, "\n")), "- line"); removed != 1 {
+		t.Errorf("suggestion preview = %q, want the one line of new-line as the removed line", lines)
 	}
 }

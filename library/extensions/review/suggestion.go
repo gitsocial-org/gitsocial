@@ -24,16 +24,9 @@ func ApplySuggestion(ws gitmsg.Workspace, feedback Feedback) Result[string] {
 	if suggested == "" {
 		return result.Err[string]("PARSE_ERROR", "could not parse suggestion code from feedback content")
 	}
-	startLine := feedback.NewLine
-	if startLine <= 0 {
-		startLine = feedback.OldLine
-	}
+	startLine, endLine := SuggestionRange(feedback)
 	if startLine <= 0 {
 		return result.Err[string]("NOT_SUGGESTION", "feedback has no line reference")
-	}
-	endLine := feedback.NewLineEnd
-	if endLine <= 0 {
-		endLine = startLine
 	}
 	clean := filepath.Clean(feedback.File)
 	if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
@@ -66,4 +59,13 @@ func ApplySuggestion(ws gitmsg.Workspace, feedback Feedback) Result[string] {
 		return result.Err[string]("WRITE_ERROR", fmt.Sprintf("write file: %s", err))
 	}
 	return result.Ok(feedback.File)
+}
+
+// SuggestionRange returns the first and the last line that a suggestion replaces: the new line, else the old line, to new-line-end; an end of 0 or below the line is the one line.
+func SuggestionRange(feedback Feedback) (start, end int) {
+	start = feedback.NewLine
+	if start <= 0 {
+		start = feedback.OldLine
+	}
+	return start, max(feedback.NewLineEnd, start)
 }

@@ -1554,10 +1554,7 @@ func (v *prDetailView) renderSuggestionPreview(r review.Feedback, width int, sel
 		return nil
 	}
 	fileLines := strings.Split(content, "\n")
-	endLine := r.NewLineEnd
-	if endLine <= 0 {
-		endLine = targetLine
-	}
+	_, endLine := review.SuggestionRange(r)
 	if targetLine > len(fileLines) {
 		return nil
 	}

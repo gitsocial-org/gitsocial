@@ -247,3 +247,21 @@ func TestCreateFeedback_suggestionNeedsFence(t *testing.T) {
 		t.Error("the stored feedback should be a suggestion")
 	}
 }
+
+// TestApplySuggestion_endBeforeTheLine: a new-line-end below new-line is no range, so the apply replaces the one line of new-line.
+func TestApplySuggestion_endBeforeTheLine(t *testing.T) {
+	dir := t.TempDir()
+	filePath := filepath.Join(dir, "main.go")
+	os.WriteFile(filePath, []byte("La\nLb\nLc\nLd\nLe\nLf\nLg\nLh\nLi\nLj\nLk\nLl"), 0644)
+	res := ApplySuggestion(gitmsg.ReadWorkspace(dir), Feedback{Suggestion: true, File: "main.go", NewLine: 10, NewLineEnd: 5, Content: "```suggestion\nNEW\n```"})
+	if !res.Success {
+		t.Fatalf("ApplySuggestion() failed: %s", res.Error.Message)
+	}
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "La\nLb\nLc\nLd\nLe\nLf\nLg\nLh\nLi\nNEW\nLk\nLl"; string(data) != want {
+		t.Errorf("file after the apply = %q, want %q", data, want)
+	}
+}
