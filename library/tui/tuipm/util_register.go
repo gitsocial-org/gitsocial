@@ -140,20 +140,26 @@ func issueDimmedChecker(data any) bool {
 
 // milestoneDimmedChecker checks if a milestone should be dimmed.
 func milestoneDimmedChecker(data any) bool {
-	milestone, ok := data.(pm.Milestone)
-	if !ok {
-		return false
+	var state pm.State
+	switch d := data.(type) {
+	case milestoneItemData:
+		state = d.Milestone.State
+	case pm.Milestone:
+		state = d.State
 	}
-	return milestone.State == pm.StateClosed || resolve.IsCanceled(string(milestone.State))
+	return state == pm.StateClosed || resolve.IsCanceled(string(state))
 }
 
 // sprintDimmedChecker checks if a sprint should be dimmed.
 func sprintDimmedChecker(data any) bool {
-	sprint, ok := data.(pm.Sprint)
-	if !ok {
-		return false
+	var state pm.SprintState
+	switch d := data.(type) {
+	case sprintItemData:
+		state = d.Sprint.State
+	case pm.Sprint:
+		state = d.State
 	}
-	return sprint.State == pm.SprintStateCompleted || resolve.IsCanceled(string(sprint.State))
+	return state == pm.SprintStateCompleted || resolve.IsCanceled(string(state))
 }
 
 // pmNotificationCardRenderer renders a PM notification (e.g. issue-assigned) to a Card.

@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -81,5 +82,26 @@ func TestFailedSaveReachesTheForm(t *testing.T) {
 				t.Errorf("message = %q (%v), want the error text", ctx.message, ctx.msgType)
 			}
 		})
+	}
+}
+
+// TestDimmed_milestoneAndSprintRowsOfTheLists: a closed or canceled milestone and a completed or canceled sprint are dimmed as rows of their lists, which carry the item with its display values, as they are as bare items.
+func TestDimmed_milestoneAndSprintRowsOfTheLists(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		item tuicore.DisplayItem
+		want bool
+	}{
+		{"open milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000001", State: pm.StateOpen}}, "", false, "")[0], false},
+		{"closed milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000002", State: pm.StateClosed}}, "", false, "")[0], true},
+		{"canceled milestone", milestonesToItems([]pm.Milestone{{ID: "#commit:aaa000000003", State: pm.StateCancelled}}, "", false, "")[0], true},
+		{"active sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000001", State: pm.SprintStateActive}}, "", false, "")[0], false},
+		{"completed sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000002", State: pm.SprintStateCompleted}}, "", false, "")[0], true},
+		{"canceled sprint", sprintsToItems([]pm.Sprint{{ID: "#commit:bbb000000003", State: pm.SprintStateCancelled}}, "", false, "")[0], true},
+		{"bare closed milestone", tuicore.NewItem("#commit:aaa000000004", "pm", "milestone", time.Time{}, pm.Milestone{State: pm.StateClosed}), true},
+	} {
+		if got := c.item.IsDimmed(); got != c.want {
+			t.Errorf("%s: dimmed = %v, want %v", c.name, got, c.want)
+		}
 	}
 }
