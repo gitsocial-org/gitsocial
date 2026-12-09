@@ -129,7 +129,7 @@ func toGroupedItem(item ScoredItem, groupField string) GroupedItem {
 	subject = text.Truncate(subject, 100)
 
 	gi := GroupedItem{
-		Hash:      item.Hash[:12],
+		Hash:      item.Hash[:min(12, len(item.Hash))],
 		Subject:   subject,
 		Timestamp: item.Timestamp.Format("2006-01-02"),
 	}

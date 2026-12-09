@@ -820,3 +820,22 @@ func TestSearch_tieByHash(t *testing.T) {
 		}
 	}
 }
+
+// TestToGroupedItem_shortHash: an item whose hash has fewer than 12 characters keeps its hash in a group and gives no panic.
+func TestToGroupedItem_shortHash(t *testing.T) {
+	var gi GroupedItem
+	func() {
+		defer func() {
+			if p := recover(); p != nil {
+				t.Fatalf("toGroupedItem panicked: %v", p)
+			}
+		}()
+		gi = toGroupedItem(ScoredItem{Item: Item{Hash: "abc1234", Content: "x"}}, "state")
+	}()
+	if gi.Hash != "abc1234" {
+		t.Errorf("Hash = %q, want abc1234", gi.Hash)
+	}
+	if long := toGroupedItem(ScoredItem{Item: Item{Hash: "0123456789abcdef"}}, "state"); long.Hash != "0123456789ab" {
+		t.Errorf("Hash = %q, want the 12 characters 0123456789ab", long.Hash)
+	}
+}
