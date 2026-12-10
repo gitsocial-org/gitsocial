@@ -8,7 +8,10 @@ import (
 )
 
 // sitePassParts are the steps of a site pass, each called only from the one function of the pass.
-var sitePassParts = []string{"syncAvatarStore", "siteMaintenanceUpToDate", "ensureSiteShell", "writeSitePMConfig", "writeSiteCustomization", "writeSiteTags", "updateSiteItems", "writeSiteStats", "rebuildSitePages", "maintainSiteForks", "writeSitePushState"}
+var sitePassParts = []string{"writeSiteHead", "syncAvatarStore", "siteMaintenanceUpToDate", "RebuildRefManifest", "ensureSiteShell", "writeSitePMConfig", "writeSiteCustomization", "writeSiteTags", "updateSiteItems", "writeSiteStats", "siteItemsBootstrapPending", "rebuildSitePages", "maintainSiteForks", "writeSitePushState"}
+
+// sitePassShellUpload is the upload of the shell, which the pass calls for a repair and ensureSiteShell for a new version.
+const sitePassShellUpload = "uploadSiteFiles"
 
 // sitePassEntryCalls are the functions of package site that an entry of a pass can call: the read of the inputs, the pass, and the readers of what only the entry knows.
 var sitePassEntryCalls = []string{"readPassInputs", "sitePass", "siteEnabled", "workspaceAvatarStore"}
@@ -53,7 +56,7 @@ func TestLibrary_oneSitePass(t *testing.T) {
 				case *ast.SelectorExpr:
 					name = fun.Sel.Name
 				}
-				if name == "sitePass" || slices.Contains(sitePassParts, name) {
+				if name == "sitePass" || name == sitePassShellUpload || slices.Contains(sitePassParts, name) {
 					caller := f.pkg + "." + fn.Name.Name
 					if !slices.Contains(callers[name], caller) {
 						callers[name] = append(callers[name], caller)
@@ -67,6 +70,9 @@ func TestLibrary_oneSitePass(t *testing.T) {
 		if got := callers[part]; !slices.Equal(got, []string{"library/core/site.sitePass"}) {
 			t.Errorf("%s is called from %v, want sitePass alone", part, got)
 		}
+	}
+	if got, want := slices.Sorted(slices.Values(callers[sitePassShellUpload])), []string{"library/core/site.ensureSiteShell", "library/core/site.sitePass"}; !slices.Equal(got, want) {
+		t.Errorf("%s is called from %v, want %v", sitePassShellUpload, got, want)
 	}
 	got := slices.Sorted(slices.Values(callers["sitePass"]))
 	if want := []string{"library/core/site.PostPushMaintenance", "library/core/site.Rebuild"}; !slices.Equal(got, want) {
