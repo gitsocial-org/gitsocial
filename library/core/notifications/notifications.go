@@ -3,7 +3,6 @@ package notifications
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -72,28 +71,20 @@ func RegisterProvider(name string, p Provider) {
 
 // GetAll aggregates notifications from all registered providers, sorted by timestamp descending; a failing provider is skipped.
 func GetAll(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	all, _ := gather(ws, filter)
-	return all, nil
+	return gather(ws, filter), nil
 }
 
-// GetAllStrict aggregates like GetAll and also returns the errors of the providers that failed.
-func GetAllStrict(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
-	return gather(ws, filter)
-}
-
-// gather reads each provider with no limit, applies the type filter, keeps one event per commit, sorts by time and cuts to the limit; it joins the provider errors.
-func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
+// gather reads each provider with no limit, skips a provider that fails, applies the type filter, keeps one event per commit, sorts by time and cuts to the limit.
+func gather(ws gitmsg.Workspace, filter Filter) []Notification {
 	mu.RLock()
 	snapshot := make([]namedProvider, len(providers))
 	copy(snapshot, providers)
 	mu.RUnlock()
 
 	var all []Notification
-	var failures []error
 	for _, np := range snapshot {
 		items, err := np.provider.GetNotifications(ws, Filter{UnreadOnly: filter.UnreadOnly})
 		if err != nil {
-			failures = append(failures, fmt.Errorf("provider %s: %w", np.name, err))
 			continue
 		}
 		all = append(all, items...)
@@ -122,7 +113,7 @@ func gather(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
 		all = all[:filter.Limit]
 	}
 
-	return all, errors.Join(failures...)
+	return all
 }
 
 // onePerKey keeps one event per commit hash, and per repository for a follow: each other type before an activity row, then the row of the workspace, then the lowest rank, then the first; a condition has no key and stays.
@@ -183,8 +174,7 @@ func typeRank(n Notification) int {
 
 // GetUnreadCount returns the number of unread events and conditions, the same rows as the unread feed.
 func GetUnreadCount(ws gitmsg.Workspace) (int, error) {
-	items, _ := gather(ws, Filter{UnreadOnly: true}) // a failing provider is skipped, as in GetAll
-	return len(items), nil
+	return len(gather(ws, Filter{UnreadOnly: true})), nil
 }
 
 // MarkAsRead marks one event as read; an event with no state row gets one, so it is never sent after.

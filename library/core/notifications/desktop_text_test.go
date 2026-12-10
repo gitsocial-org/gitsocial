@@ -4,7 +4,6 @@ package notifications
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -200,22 +199,6 @@ func TestNotificationText_titleLimit(t *testing.T) {
 				t.Errorf("%s: title %q holds a subject, an excerpt or a second line", typ, title)
 			}
 		}
-	}
-}
-
-func TestGetAllStrict_reportsProviderFailure(t *testing.T) {
-	resetProviders(t)
-	RegisterProvider("ok", &mockProvider{notifications: []Notification{unread("a1")}})
-	RegisterProvider("broken", &mockProvider{err: errors.New("busy")})
-	items, err := GetAllStrict(gitmsg.Workspace{}, Filter{})
-	if err == nil || !strings.Contains(err.Error(), "broken") {
-		t.Errorf("GetAllStrict error = %v, want the failing provider", err)
-	}
-	if len(items) != 1 {
-		t.Errorf("GetAllStrict items = %d, want the items of the provider that worked", len(items))
-	}
-	if _, err := GetAll(gitmsg.Workspace{}, Filter{}); err != nil {
-		t.Errorf("GetAll error = %v, want none", err)
 	}
 }
 
