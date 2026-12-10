@@ -3,6 +3,18 @@ const fs = require("fs");
 const path = require("path");
 let pass = 0, fail = 0;
 
+// STATE_DEFAULT are the forms of the open default of a value whose last name is state, so the default of a filter, a flag or a class passes: x || open, x ?? open, x && x !== open in each order, !x || x === open, the two ternaries and the default of a destructured state.
+const STATE = String.raw`((?<![\w$.])(?:[\w$]+\??\.)*state)\b`, OPEN = String.raw`["'\x60]open["'\x60]`;
+const STATE_DEFAULT = [
+  String.raw`${STATE}\s*(\|\||\?\?)\s*${OPEN}`,
+  String.raw`${STATE}\s*&&\s*\1\s*!==?\s*${OPEN}`,
+  String.raw`${STATE}\s*!==?\s*${OPEN}\s*&&\s*\1\b(?!\s*[!=<>])`,
+  String.raw`!\s*${STATE}\s*\|\|\s*\1\s*===?\s*${OPEN}`,
+  String.raw`${STATE}\s*\?\s*\1\s*:\s*${OPEN}`,
+  String.raw`${STATE}\s*===?\s*(undefined|null|""|'')\s*\?\s*${OPEN}`,
+  String.raw`\{[^}]*\bstate\s*=\s*${OPEN}[^}]*\}\s*=`,
+].map((form) => new RegExp(form));
+
 // RULES are the hand readers that the app source must not hold, each with the GSR function that reads the value.
 const RULES = [
   { name: "a regexp that captures the hash of a reference or the name of a branch", use: "GSR.refKey, GSR.refTarget or GSR.branchTarget", test: (line) => ["commit:(", "]([0-9a-f]", "branch:("].some((s) => line.includes(s)) },
@@ -11,6 +23,7 @@ const RULES = [
   { name: "a header type read by hand", use: "GSR.itemType", test: (line) => /\bh\.type\b|header\?\.type\b|header\[["']type["']\]|\{\s*type\s*\}\s*=\s*[\w.?]+\.header\b/.test(line) || [...line.matchAll(/header\.type/g)].some((m) => !line.slice(0, m.index).includes("GSR.itemType(")) },
   { name: "a reference type cut by hand", use: "GSR.refKey, GSR.refTarget or GSR.branchTarget", test: (line) => /\.(indexOf|lastIndexOf|split|startsWith|endsWith|includes)\(\s*["']#(commit|branch):["']|["']#(commit|branch):["']\.length/.test(line) },
   { name: "the second spelling or the prefix of the canceled state", use: "GSR.isCanceled", test: (line) => /["']cancelled["']|startsWith\(\s*["']cancel["']\s*\)/.test(line) },
+  { name: "the open default of a state", use: "GSR.itemState", test: (line) => STATE_DEFAULT.some((re) => re.test(line)) },
 ];
 
 // handReaders lists each line of a source that a rule refuses, a line that is only a comment skipped.
@@ -49,11 +62,11 @@ for (const file of files) {
 const unused = ALLOWED.filter((a) => !used.has(a)).concat(Object.keys(SKIPPED).filter((file) => !scripts.includes(file) || handReaders(fs.readFileSync(path.join(assets, file), "utf8")).length === 0));
 if (unused.length) { fail++; console.log("FAIL an entry of ALLOWED or SKIPPED is not needed, remove it:", JSON.stringify(unused)); } else pass++;
 if (!["gs-core.js", "gs-render.js", "gs-app.js", "gs-upgrade.js", "index.html"].every((file) => files.includes(file))) { fail++; console.log("FAIL the gate does not read each script asset:", files.join(" ")); } else pass++;
-const proof = ["const m = /commit:([0-9a-f]{7,40})/.exec(ref);", "const at = Date.parse(q.time);", "refs.find((r) => r.ref === val);", "refs.find((r) => val !== r.ref);", "const t = (it.header && it.header.type) || ext;", "if (h.type === \"feedback\") return;", "const t = item.header?.type;", "const t = item.header[\"type\"];", "const { type } = item.header;", "const at = ref.indexOf(\"#commit:\");", "const name = field.split(\"#branch:\")[1];", "const rest = s.slice(cut + \"#commit:\".length);", "if (state === \"cancelled\") return;", "if (String(h.state).startsWith(\"cancel\")) return;"];
-const owned = ["    return GSR.itemType(ext, item.header && item.header.type);", "const section = GSR.refSection(val, refs, \"\");", "const key = GSR.refKey(ref, \"\");", "if (GSR.isCanceled(h.state)) return;", "const href = \"#commit:\" + hash;"];
+const proof = ["const m = /commit:([0-9a-f]{7,40})/.exec(ref);", "const at = Date.parse(q.time);", "refs.find((r) => r.ref === val);", "refs.find((r) => val !== r.ref);", "const t = (it.header && it.header.type) || ext;", "if (h.type === \"feedback\") return;", "const t = item.header?.type;", "const t = item.header[\"type\"];", "const { type } = item.header;", "const at = ref.indexOf(\"#commit:\");", "const name = field.split(\"#branch:\")[1];", "const rest = s.slice(cut + \"#commit:\".length);", "if (state === \"cancelled\") return;", "if (String(h.state).startsWith(\"cancel\")) return;", "const s = h.state || \"open\";", "const s = h.state ?? 'open';", "const pill = h.state && h.state !== \"open\" ? stateChip(h.state) : null;", "const s = h.state ? h.state : \"open\";", "const { state = \"open\" } = h;", "const s = h.state === undefined ? \"open\" : h.state;", "if (!h.state || h.state === \"open\") return null;", "const pill = h.state !== \"open\" && h.state ? stateChip(h.state) : null;", "const s = item.header?.state || `open`;"];
+const owned = ["    return GSR.itemType(ext, item.header && item.header.type);", "const section = GSR.refSection(val, refs, \"\");", "const key = GSR.refKey(ref, \"\");", "if (GSR.isCanceled(h.state)) return;", "const pill = GSR.itemState(h.state) !== \"open\" ? stateChip(h.state) : null;", "const href = \"#commit:\" + hash;", "const filter = params.get(\"state\") || \"open\";", "let stateFilter = saved.filter ?? \"open\";", "details.setAttribute(\"data-mode\", mode || \"open\");", "if (filter && filter !== \"open\") chips.push(filterChip(filter));", "const cls = el.dataset.drawer || \"open\";"];
 const caught = proof.filter((line) => handReaders(line).length === 1);
 if (caught.length === proof.length && owned.every((line) => handReaders(line).length === 0)) pass++;
-else { fail++; console.log("FAIL the rules refuse", caught.length, "of", proof.length, "hand readers, or refuse a read through GSR"); }
+else { fail++; console.log("FAIL the rules refuse", caught.length, "of", proof.length, "hand readers, or refuse a read through GSR or a default that is no state"); }
 
 console.log(pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);
