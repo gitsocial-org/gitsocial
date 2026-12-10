@@ -15,7 +15,7 @@ import (
 // siteHandRefTexts are the texts of a regexp that capture the hash of a reference or the name of a branch.
 var siteHandRefTexts = []string{"commit:(", "]([0-9a-f]", "branch:("}
 
-// siteHandCutTexts are the reference parts and the canceled prefix that a strings call cuts by hand.
+// siteHandCutTexts are the reference parts and the canceled prefix that a strings call cuts by hand, as the exact text of a literal or of a text joined by +.
 var siteHandCutTexts = []string{"#commit:", "commit:", "#branch:", "branch:", "cancel"}
 
 // isCanceledText reports whether a literal is a spelling of the canceled state, which only resolve.IsCanceled compares; it matches by prefix, as the misspell linter rewrites one spelling.
@@ -71,16 +71,15 @@ func siteHandReaders(f gateFile) []string {
 			}
 		case pkg == "regexp" || pkg == "strings":
 			for _, arg := range call.Args {
-				lit, ok := arg.(*ast.BasicLit)
-				if !ok || lit.Kind != token.STRING {
+				text, ok := concatText(arg)
+				if !ok {
 					continue
 				}
-				text, _ := strconv.Unquote(lit.Value)
 				if pkg == "regexp" && slices.ContainsFunc(siteHandRefTexts, func(s string) bool { return strings.Contains(text, s) }) {
-					fail("%s/%s has the regexp %s: read a reference with resolve.RefKey or BranchTarget", f.pkg, f.name, lit.Value)
+					fail("%s/%s has the regexp %q: read a reference with resolve.RefKey or BranchTarget", f.pkg, f.name, text)
 				}
 				if pkg == "strings" && slices.Contains(siteHandCutTexts, text) {
-					fail("%s/%s cuts %s by hand: read a reference with resolve.RefKey or BranchTarget", f.pkg, f.name, lit.Value)
+					fail("%s/%s cuts %q by hand: read a reference with resolve.RefKey or BranchTarget", f.pkg, f.name, text)
 				}
 			}
 		}
@@ -146,6 +145,7 @@ func TestLibrary_siteReadsThroughResolve_samples(t *testing.T) {
 		"_ = protocol.StripRepoFromRef(val)",
 		"_ = regexp.MustCompile(`commit:([0-9a-f]{7,40})`)",
 		"_, _ = strings.CutPrefix(val, \"branch:\")",
+		"_ = strings.TrimPrefix(val, \"#\"+\"commit:\")",
 		"for _, r := range msg.References { if r.Ref == val { return r } }",
 		"for _, r := range msg.References { if val != r.Ref { return r } }",
 		"_ = state == \"cancel" + "led\"",
@@ -164,6 +164,8 @@ func TestLibrary_siteReadsThroughResolve_samples(t *testing.T) {
 		"_ = resolve.IsCanceled(state)",
 		"_ = protocol.UnquoteContent(ref.Metadata)",
 		"_ = resolve.ItemType(\"pm\", ref.Fields[\"type\"])",
+		"_ = strings.HasPrefix(val, \"../index.html#commit:\")",
+		"_ = strings.ReplaceAll(val, \"press q to \"+\"cancel\", \"\")",
 	} {
 		if n := check(stmt); n != 0 {
 			t.Errorf("siteHandReaders refuses the read through the owner %q", stmt)
