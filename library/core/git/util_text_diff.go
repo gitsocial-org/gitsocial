@@ -251,31 +251,3 @@ func rowKey(hunkIdx int, op editOp) string {
 		return fmt.Sprintf("row:%d:ctx:%d:%d", hunkIdx, op.oldLine, op.newLine)
 	}
 }
-
-// FormatTextDiff renders rows as a plain unified-diff string (no ANSI). Useful for tests
-// and CLI output.
-func FormatTextDiff(rows []TextDiffRow) string {
-	var b strings.Builder
-	for _, r := range rows {
-		switch r.Kind {
-		case TextDiffHunkHeader:
-			b.WriteString(r.Text)
-			b.WriteByte('\n')
-		case TextDiffAdded:
-			b.WriteString("+")
-			b.WriteString(r.Text)
-			b.WriteByte('\n')
-		case TextDiffRemoved:
-			b.WriteString("-")
-			b.WriteString(r.Text)
-			b.WriteByte('\n')
-		case TextDiffContext:
-			b.WriteString(" ")
-			b.WriteString(r.Text)
-			b.WriteByte('\n')
-		case TextDiffCollapsed:
-			fmt.Fprintf(&b, "··· %d unchanged lines ···\n", r.Hidden)
-		}
-	}
-	return b.String()
-}

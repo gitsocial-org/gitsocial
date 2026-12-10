@@ -136,35 +136,6 @@ func TestGetCurrentBranch(t *testing.T) {
 	}
 }
 
-func TestMergeCommitsChronologically(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	c1 := Commit{Hash: "a", Timestamp: now.Add(-1 * time.Hour)}
-	c2 := Commit{Hash: "b", Timestamp: now}
-	c3 := Commit{Hash: "c", Timestamp: now.Add(-2 * time.Hour)}
-
-	merged := MergeCommitsChronologically([]Commit{c1}, []Commit{c2, c3})
-
-	if len(merged) != 3 {
-		t.Fatalf("Expected 3 commits, got %d", len(merged))
-	}
-
-	if merged[0].Hash != "b" {
-		t.Errorf("Expected newest first, got %s", merged[0].Hash)
-	}
-	if merged[2].Hash != "c" {
-		t.Errorf("Expected oldest last, got %s", merged[2].Hash)
-	}
-}
-
-func TestGetFetchStartDate(t *testing.T) {
-	t.Parallel()
-	date := GetFetchStartDate()
-	if len(date) != 10 {
-		t.Errorf("Expected YYYY-MM-DD format, got %s", date)
-	}
-}
-
 func TestGitError(t *testing.T) {
 	t.Parallel()
 	err := &GitError{
@@ -366,24 +337,6 @@ func TestListLocalBranches(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("ListLocalBranches() = %v, missing 'main'", branches)
-	}
-}
-
-func TestMergeCommitsChronologically_empty(t *testing.T) {
-	t.Parallel()
-	merged := MergeCommitsChronologically(nil, nil)
-	if len(merged) != 0 {
-		t.Errorf("len(merged) = %d, want 0", len(merged))
-	}
-}
-
-func TestMergeCommitsChronologically_oneEmpty(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	commits := []Commit{{Hash: "a", Timestamp: now}}
-	merged := MergeCommitsChronologically(commits, nil)
-	if len(merged) != 1 {
-		t.Errorf("len(merged) = %d, want 1", len(merged))
 	}
 }
 
@@ -819,16 +772,6 @@ func TestValidatePushPreconditions_valid(t *testing.T) {
 	err := ValidatePushPreconditions(dir, "origin", "main")
 	if err != nil {
 		t.Errorf("ValidatePushPreconditions() error = %v", err)
-	}
-}
-
-func TestGetUpstreamBranch_noUpstream(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	_, err := GetUpstreamBranch(dir, "main")
-	if err == nil {
-		t.Error("should error when no upstream configured")
 	}
 }
 
@@ -1399,16 +1342,6 @@ func TestListLocalBranches_excludesGitmsg(t *testing.T) {
 		if b == "gitmsg/social" {
 			t.Error("ListLocalBranches should exclude gitmsg/ branches")
 		}
-	}
-}
-
-func TestGetUpstreamBranch_emptyLocalBranch(t *testing.T) {
-	t.Parallel()
-	dir := initTestRepo(t)
-
-	_, err := GetUpstreamBranch(dir, "")
-	if err == nil {
-		t.Error("should error with no upstream")
 	}
 }
 

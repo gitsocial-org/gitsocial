@@ -149,11 +149,14 @@ func TestUnifiedTextDiff_stableKeys(t *testing.T) {
 	}
 }
 
-// TestFormatTextDiff_basic verifies the plain-string formatter emits the expected prefixes.
-func TestFormatTextDiff_basic(t *testing.T) {
+// TestUnifiedTextDiff_rowTexts asserts a changed line gives a removed row of the old text, an added row of the new text and a context row.
+func TestUnifiedTextDiff_rowTexts(t *testing.T) {
 	rows := UnifiedTextDiff("a\nb\n", "a\nB\n", TextDiffOptions{ContextLines: 1})
-	out := FormatTextDiff(rows)
-	if !strings.Contains(out, "+B") || !strings.Contains(out, "-b") || !strings.Contains(out, " a") {
-		t.Fatalf("missing expected lines:\n%s", out)
+	got := map[TextDiffLineKind]string{}
+	for _, r := range rows {
+		got[r.Kind] += r.Text
+	}
+	if got[TextDiffAdded] != "B" || got[TextDiffRemoved] != "b" || got[TextDiffContext] != "a" {
+		t.Fatalf("rows %#v: want added B, removed b, context a", rows)
 	}
 }

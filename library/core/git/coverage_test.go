@@ -888,20 +888,6 @@ func TestGetRemoteDefaultBranch_emptyBranch(t *testing.T) {
 	}
 }
 
-// --- utils.go ---
-
-func TestGetFetchStartDate_alwaysMonday(t *testing.T) {
-	t.Parallel()
-	date := GetFetchStartDate()
-	parsed, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		t.Fatalf("invalid date format: %v", err)
-	}
-	if parsed.Weekday() != time.Monday {
-		t.Errorf("GetFetchStartDate() = %s (%s), should be a Monday", date, parsed.Weekday())
-	}
-}
-
 // TestCreateCommitOnBranch_threeProcesses: a commit on a branch with a tip starts one rev-parse, one commit-tree and one update-ref, keeps the tree of the tip, and returns 12 characters.
 func TestCreateCommitOnBranch_threeProcesses(t *testing.T) {
 	dir := initTestRepo(t)

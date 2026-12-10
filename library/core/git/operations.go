@@ -791,17 +791,6 @@ func ValidatePushPreconditions(workdir, remoteName, branch string) error {
 	return nil
 }
 
-// GetUpstreamBranch returns the upstream tracking branch name.
-func GetUpstreamBranch(workdir, localBranch string) (string, error) {
-	args := []string{"rev-parse", "--abbrev-ref"}
-	if localBranch != "" {
-		args = append(args, localBranch+"@{upstream}")
-	} else {
-		args = append(args, "@{upstream}")
-	}
-	return execGitSimple(workdir, args)
-}
-
 // GetCommitMessage returns the full message of a commit.
 func GetCommitMessage(workdir, hash string) (string, error) {
 	return execGitSimple(workdir, []string{"log", "-1", "--format=%B", hash})
