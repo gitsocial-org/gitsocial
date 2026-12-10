@@ -66,7 +66,7 @@ func MessageToReviewItem(msg *protocol.Message, row cache.RowKey) ReviewItem {
 		RepoURL:          row.RepoURL,
 		Hash:             row.Hash,
 		Branch:           row.Branch,
-		Type:             cmp.Or(msg.Header.Fields["type"], resolve.DefaultType("review")),
+		Type:             resolve.ItemType("review", msg.Header.Fields["type"]),
 		State:            msg.Header.Fields["state"],
 		Draft:            boolToInt(msg.Header.Fields["draft"] == "true"),
 		Base:             msg.Header.Fields["base"],

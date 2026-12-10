@@ -955,10 +955,7 @@ func timelinePost(item SocialItem) Post {
 
 // SocialItemToPost converts a SocialItem to a Post for API responses.
 func SocialItemToPost(item SocialItem) Post {
-	postType := PostType(item.Type)
-	if postType == "" {
-		postType = PostTypePost
-	}
+	postType := PostType(resolve.ItemType("social", item.Type))
 
 	originalPostID := ""
 	if item.OriginalRepoURL.Valid && item.OriginalHash != "" {

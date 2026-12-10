@@ -1003,8 +1003,7 @@ func siteRefGlyph(ref, typ string) string {
 	if key, ok := resolve.RefKey(ref, ""); ok && strings.HasPrefix(key.Branch, "gitmsg/") {
 		ext = strings.TrimPrefix(key.Branch, "gitmsg/")
 	}
-	typ = cmp.Or(typ, resolve.DefaultType(ext))
-	return sitePageTypeGlyph(typ)
+	return sitePageTypeGlyph(resolve.ItemType(ext, typ))
 }
 
 // siteRelationChips lists the reference chips of one relation field: a ref of this repository links its route and names its target's subject, else its short hash, and takes the glyph of its target's type from types; a browsable cross-repository ref links its URL; a value that is not refs alone is one chip as written. more caps a card's list and links its "+n" chip. Mirrors relationChips in gs-core.js.

@@ -523,10 +523,6 @@ func searchItemToMemoDisplayItem(ws gitmsg.Workspace, item search.Item, id, subj
 
 // searchItemToPost converts a search.Item to a social.Post for card rendering.
 func searchItemToPost(item search.Item) social.Post {
-	postType := social.PostType(item.Type)
-	if postType == "" {
-		postType = social.PostTypePost
-	}
 	id := protocol.CreateRef(protocol.RefTypeCommit, item.Hash, item.RepoURL, item.Branch)
 	post := social.Post{
 		ID:           id,
@@ -536,7 +532,7 @@ func searchItemToPost(item search.Item) social.Post {
 		Timestamp:    item.Timestamp,
 		Content:      item.Content,
 		CleanContent: item.Content,
-		Type:         postType,
+		Type:         social.PostType(resolve.ItemType("social", item.Type)),
 		Labels:       text.SplitCSV(item.Labels),
 		IsVirtual:    item.IsVirtual,
 		IsStale:      item.IsStale,

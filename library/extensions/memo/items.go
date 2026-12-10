@@ -69,15 +69,11 @@ type MemoQuery struct {
 // InsertMemoItem upserts a memo marker row in the cache.
 func InsertMemoItem(item MemoItem) error {
 	return cache.ExecLocked(func(db *sql.DB) error {
-		t := item.Type
-		if t == "" {
-			t = "memo"
-		}
 		_, err := db.Exec(`
 			INSERT INTO memo_items (repo_url, hash, branch, type)
 			VALUES (?, ?, ?, ?)
 			ON CONFLICT(repo_url, hash, branch) DO UPDATE SET type = excluded.type`,
-			item.RepoURL, item.Hash, item.Branch, t,
+			item.RepoURL, item.Hash, item.Branch, resolve.ItemType("memo", item.Type),
 		)
 		return err
 	})
