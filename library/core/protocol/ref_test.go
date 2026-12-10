@@ -255,39 +255,6 @@ func TestCreateRef_ParseRef_Roundtrip(t *testing.T) {
 	}
 }
 
-func TestNormalizeRef(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{
-			name:  "commit ref normalized (long hash truncated)",
-			input: "https://github.com/user/repo#commit:abc123def456789@main",
-			want:  "https://github.com/user/repo#commit:abc123def456@main",
-		},
-		{
-			name:  "non-commit ref unchanged",
-			input: "https://github.com/user/repo#branch:main",
-			want:  "https://github.com/user/repo#branch:main",
-		},
-		{
-			name:  "empty string",
-			input: "",
-			want:  "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := NormalizeRef(tt.input)
-			if got != tt.want {
-				t.Errorf("NormalizeRef(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestParseRepositoryID(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -329,30 +296,6 @@ func TestParseRepositoryID(t *testing.T) {
 			}
 			if got.Branch != tt.wantBranch {
 				t.Errorf("Branch = %q, want %q", got.Branch, tt.wantBranch)
-			}
-		})
-	}
-}
-
-func TestExtractBranchFromRemote(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  string
-	}{
-		{"remotes/origin/main", "remotes/origin/main", "main"},
-		{"remotes/origin/feature/auth", "remotes/origin/feature/auth", "feature/auth"},
-		{"origin/main shorthand", "origin/main", "main"},
-		{"origin/feature/auth", "origin/feature/auth", "feature/auth"},
-		{"plain branch", "main", "main"},
-		{"remotes with only two parts", "remotes/origin", "remotes/origin"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := ExtractBranchFromRemote(tt.input)
-			if got != tt.want {
-				t.Errorf("ExtractBranchFromRemote(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}

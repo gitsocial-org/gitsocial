@@ -226,18 +226,6 @@ func ResolveRefWithDefaults(refStr string, defaultRepoURL RepoID, defaultBranch 
 	return ResolvedRef{RepoURL: repoURL, Hash: parsed.Value, Branch: branch}
 }
 
-// NormalizeRef rewrites a commit ref in full form; other ref types pass through.
-func NormalizeRef(ref string) string {
-	if ref == "" {
-		return ref
-	}
-	parsed := ParseRef(ref)
-	if parsed.Type == RefTypeCommit {
-		return CreateRef(RefTypeCommit, parsed.Value, parsed.Repository, parsed.Branch)
-	}
-	return ref
-}
-
 type RepositoryID struct {
 	Repository RepoID
 	Branch     string
@@ -258,26 +246,6 @@ func ParseRepositoryID(identifier string) RepositoryID {
 		Repository: NormalizeURL(identifier),
 		Branch:     "main",
 	}
-}
-
-// ExtractBranchFromRemote extracts branch name from remote ref.
-func ExtractBranchFromRemote(remoteBranch string) string {
-	if strings.HasPrefix(remoteBranch, "remotes/") {
-		parts := strings.Split(remoteBranch, "/")
-		if len(parts) >= 3 {
-			return strings.Join(parts[2:], "/")
-		}
-		return remoteBranch
-	}
-
-	if strings.Contains(remoteBranch, "/") {
-		idx := strings.Index(remoteBranch, "/")
-		if idx > 0 {
-			return remoteBranch[idx+1:]
-		}
-	}
-
-	return remoteBranch
 }
 
 // NormalizeRefWithContext normalizes a ref with repository context.
