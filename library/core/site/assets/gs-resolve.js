@@ -99,6 +99,18 @@
     return out;
   }
 
+  // historyLabels returns the number and the label of each row of a history, from the latest row to the first.
+  function historyLabels(proposal, firstIsOriginal) {
+    const list = proposal || [];
+    let number = list.filter((p) => !p).length, current = true;
+    return list.map((p, i) => {
+      if (p) return { number: 0, label: "proposal" };
+      const label = current ? "current" : i === list.length - 1 && firstIsOriginal ? "original" : "v" + number;
+      current = false;
+      return { number: number--, label };
+    });
+  }
+
   // trimRepoSuffixes drops trailing whitespace, slashes and .git suffixes until none is left.
   function trimRepoSuffixes(path) {
     for (;;) {
@@ -988,7 +1000,7 @@
     return metadata.split("\n").filter((l) => l.startsWith(">")).map((l) => (l.startsWith("> ") ? l.slice(2) : l.slice(1))).join("\n");
   }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, refSection, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, refSection, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

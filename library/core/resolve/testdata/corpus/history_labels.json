@@ -1,0 +1,12 @@
+[
+  {"name":"one version","fn":"HistoryLabels","in":{"proposal":[false],"firstIsOriginal":true},"want":[{"label":"current","number":1}]},
+  {"name":"two versions","fn":"HistoryLabels","in":{"proposal":[false,false],"firstIsOriginal":true},"want":[{"label":"current","number":2},{"label":"original","number":1}]},
+  {"name":"three versions","fn":"HistoryLabels","in":{"proposal":[false,false,false],"firstIsOriginal":true},"want":[{"label":"current","number":3},{"label":"v2","number":2},{"label":"original","number":1}]},
+  {"name":"a proposal as the latest row","fn":"HistoryLabels","in":{"proposal":[true,false,false],"firstIsOriginal":true},"want":[{"label":"proposal","number":0},{"label":"current","number":2},{"label":"original","number":1}]},
+  {"name":"a proposal between two versions","fn":"HistoryLabels","in":{"proposal":[false,true,false],"firstIsOriginal":true},"want":[{"label":"current","number":2},{"label":"proposal","number":0},{"label":"original","number":1}]},
+  {"name":"a proposal as the oldest row","fn":"HistoryLabels","in":{"proposal":[false,false,true],"firstIsOriginal":false},"want":[{"label":"current","number":2},{"label":"v1","number":1},{"label":"proposal","number":0}]},
+  {"name":"two proposals between versions","fn":"HistoryLabels","in":{"proposal":[true,false,true,false],"firstIsOriginal":true},"want":[{"label":"proposal","number":0},{"label":"current","number":2},{"label":"proposal","number":0},{"label":"original","number":1}]},
+  {"name":"an absent first version","fn":"HistoryLabels","in":{"proposal":[false,false,false],"firstIsOriginal":false},"want":[{"label":"current","number":3},{"label":"v2","number":2},{"label":"v1","number":1}]},
+  {"name":"only proposals","fn":"HistoryLabels","in":{"proposal":[true,true],"firstIsOriginal":false},"want":[{"label":"proposal","number":0},{"label":"proposal","number":0}]},
+  {"name":"no rows","fn":"HistoryLabels","in":{"proposal":[],"firstIsOriginal":true},"want":[]}
+]

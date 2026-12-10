@@ -84,6 +84,7 @@ function adapters(GSR) {
     LatestVerdicts: (i) => Object.fromEntries(GSR.latestVerdicts(i.reviews, (r) => r)),
     Action: (i) => GSR.action(i.prev, i.cur),
     Actions: (i) => GSR.actions(i.versions),
+    HistoryLabels: (i) => GSR.historyLabels(i.proposal, i.firstIsOriginal),
     Hierarchy: (i) => {
       const s = setOf(GSR, i);
       const out = {};

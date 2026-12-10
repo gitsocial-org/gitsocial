@@ -783,6 +783,14 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return Actions(in.Versions), err
 		},
+		"HistoryLabels": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Proposal        []bool `json:"proposal"`
+				FirstIsOriginal bool   `json:"firstIsOriginal"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return HistoryLabels(in.Proposal, in.FirstIsOriginal), err
+		},
 	}
 }
 
