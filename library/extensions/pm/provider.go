@@ -73,13 +73,13 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 		ph = ph[:len(ph)-1]
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
-			       v.author_name, v.author_email, v.resolved_message, v.timestamp, v.state,
+			       v.actor_name, v.actor_email, v.resolved_message, v.actor_timestamp, v.state,
 			       nr.repo_url
 			FROM pm_items_resolved v
 			` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 			WHERE v.type = 'issue'
 			  AND v.repo_url IN (` + ph + `)
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ` + cache.LiveItemFilter + `
 			  AND NOT ` + workspaceHasHash
 		args := make([]interface{}, 0, len(forkURLs)+2)
@@ -90,7 +90,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -100,12 +100,12 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 		seen := map[string]bool{}
 		for rows.Next() {
 			var repoURL protocol.RepoID
-			var hash, branch, authorName, authorEmail string
+			var hash, branch, actorName, actorEmail string
 			var message, ts, state sql.NullString
 			var readRepoURL sql.NullString
 			if err := rows.Scan(
 				&repoURL, &hash, &branch,
-				&authorName, &authorEmail, &message, &ts, &state,
+				&actorName, &actorEmail, &message, &ts, &state,
 				&readRepoURL,
 			); err != nil {
 				return nil, err
@@ -132,8 +132,8 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 				Branch:     branch,
 				Subject:    subject,
 				State:      state.String,
-				ActorName:  authorName,
-				ActorEmail: authorEmail,
+				ActorName:  actorName,
+				ActorEmail: actorEmail,
 				Timestamp:  timestamp,
 				IsRead:     isRead,
 			}
@@ -144,7 +144,7 @@ func getForkIssueNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notifica
 				Type:      "fork-issue",
 				Source:    "pm",
 				Item:      pn,
-				Actor:     notifications.Actor{Name: authorName, Email: authorEmail},
+				Actor:     notifications.Actor{Name: actorName, Email: actorEmail},
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,
@@ -162,20 +162,20 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
-			       v.author_name, v.author_email, v.resolved_message, v.timestamp,
+			       v.actor_name, v.actor_email, v.resolved_message, v.actor_timestamp,
 			       v.state, v.assignees,
 			       nr.repo_url
 			FROM pm_items_resolved v
 			` + cache.ReadStateJoin("nr", "v.repo_url", "v.hash") + `
 			WHERE v.type = 'issue'
 			  AND v.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args := []interface{}{cache.EscapeLike(userEmail), userEmail}
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		if limit > 0 {
 			query += " LIMIT ?"
 			args = append(args, limit)
@@ -188,12 +188,12 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 		var result []notifications.Notification
 		for rows.Next() {
 			var repoURL protocol.RepoID
-			var hash, branch, authorName, authorEmail string
+			var hash, branch, actorName, actorEmail string
 			var message, ts, state, assignees sql.NullString
 			var readRepoURL sql.NullString
 			err := rows.Scan(
 				&repoURL, &hash, &branch,
-				&authorName, &authorEmail, &message, &ts,
+				&actorName, &actorEmail, &message, &ts,
 				&state, &assignees,
 				&readRepoURL,
 			)
@@ -222,8 +222,8 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 				Branch:     branch,
 				Subject:    subject,
 				State:      state.String,
-				ActorName:  authorName,
-				ActorEmail: authorEmail,
+				ActorName:  actorName,
+				ActorEmail: actorEmail,
 				Timestamp:  timestamp,
 				IsRead:     isRead,
 			}
@@ -234,7 +234,7 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 				Type:      "issue-assigned",
 				Source:    "pm",
 				Item:      pn,
-				Actor:     notifications.Actor{Name: authorName, Email: authorEmail},
+				Actor:     notifications.Actor{Name: actorName, Email: actorEmail},
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead,
@@ -252,9 +252,9 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,
-			       ec.effective_author_name,
-			       ec.effective_author_email,
-			       ec.effective_timestamp,
+			       ec.actor_author_name,
+			       ec.actor_author_email,
+			       ec.actor_timestamp,
 			       pi.state,
 			       pr.resolved_message, pr.assignees,
 			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
@@ -268,7 +268,7 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
 			  AND pr.type = 'issue'
 			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND LOWER(ec.effective_author_email) != ?
+			  AND LOWER(ec.actor_author_email) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{cache.EscapeLike(userEmail), userEmail}

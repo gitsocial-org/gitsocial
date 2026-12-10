@@ -112,7 +112,7 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 		query := notificationSelectFromView + `
 			WHERE v.type = 'pull-request'
 			  AND v.repo_url IN (` + ph + `)
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ` + cache.LiveItemFilter + `
 			  AND COALESCE(v.draft, 0) = 0`
 		args := make([]interface{}, 0, len(forkURLs)+2)
@@ -123,7 +123,7 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -151,9 +151,9 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 				Hash:       item.Hash,
 				Branch:     item.Branch,
 				PRSubject:  subject,
-				ActorName:  item.AuthorName,
-				ActorEmail: item.AuthorEmail,
-				Timestamp:  item.Timestamp,
+				ActorName:  item.ActorName,
+				ActorEmail: item.ActorEmail,
+				Timestamp:  item.ActorTime,
 				IsRead:     isRead,
 			}
 			result = append(result, notifications.Notification{
@@ -163,9 +163,9 @@ func getForkPRNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificatio
 				Type:      "fork-pr",
 				Source:    "review",
 				Item:      rn,
-				Actor:     notifications.Actor{Name: item.AuthorName, Email: item.AuthorEmail},
+				Actor:     notifications.Actor{Name: item.ActorName, Email: item.ActorEmail},
 				ActorRepo: item.RepoURL,
-				Timestamp: item.Timestamp,
+				Timestamp: item.ActorTime,
 				IsRead:    isRead,
 				Subject:   subject,
 				Glyph:     protocol.TypeGlyph("pull-request", item.State),
@@ -207,14 +207,14 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 			    )
 			    ` + adopted + `
 			  )
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args := append([]interface{}{workspaceURL, userEmail}, adoptedArgs...)
 		args = append(args, userEmail)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -247,9 +247,9 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 				PRRepoURL:   item.PullRequestRepoURL,
 				PRHash:      item.PullRequestHash,
 				PRBranch:    item.PullRequestBranch,
-				ActorName:   item.AuthorName,
-				ActorEmail:  item.AuthorEmail,
-				Timestamp:   item.Timestamp,
+				ActorName:   item.ActorName,
+				ActorEmail:  item.ActorEmail,
+				Timestamp:   item.ActorTime,
 				IsRead:      isRead,
 				ReviewState: reviewState,
 			}
@@ -260,9 +260,9 @@ func getFeedbackNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]notificat
 				Type:      notifType,
 				Source:    "review",
 				Item:      rn,
-				Actor:     notifications.Actor{Name: item.AuthorName, Email: item.AuthorEmail},
+				Actor:     notifications.Actor{Name: item.ActorName, Email: item.ActorEmail},
 				ActorRepo: item.RepoURL,
-				Timestamp: item.Timestamp,
+				Timestamp: item.ActorTime,
 				IsRead:    isRead,
 				Subject:   feedbackTarget(prMessage.String, item.References),
 				Excerpt:   subject,
@@ -286,13 +286,13 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 			  AND ` + open + `
 			  AND COALESCE(v.draft, 0) = 0
 			  AND v.reviewers LIKE '%' || ? || '%' ESCAPE '\'
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ` + cache.LiveItemFilter
 		args = append(args, cache.EscapeLike(userEmail), userEmail)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -316,9 +316,9 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 				Hash:       item.Hash,
 				Branch:     item.Branch,
 				PRSubject:  subject,
-				ActorName:  item.AuthorName,
-				ActorEmail: item.AuthorEmail,
-				Timestamp:  item.Timestamp,
+				ActorName:  item.ActorName,
+				ActorEmail: item.ActorEmail,
+				Timestamp:  item.ActorTime,
 				IsRead:     isRead,
 			}
 			result = append(result, notifications.Notification{
@@ -328,9 +328,9 @@ func getReviewRequestedNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]no
 				Type:      "review-requested",
 				Source:    "review",
 				Item:      rn,
-				Actor:     notifications.Actor{Name: item.AuthorName, Email: item.AuthorEmail},
+				Actor:     notifications.Actor{Name: item.ActorName, Email: item.ActorEmail},
 				ActorRepo: item.RepoURL,
-				Timestamp: item.Timestamp,
+				Timestamp: item.ActorTime,
 				IsRead:    isRead,
 				Subject:   subject,
 				Glyph:     protocol.TypeGlyph("pull-request", item.State),
@@ -349,9 +349,9 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT ec.repo_url, ec.hash, ec.branch,
-			       ec.effective_author_name,
-			       ec.effective_author_email,
-			       ec.effective_timestamp,
+			       ec.actor_author_name,
+			       ec.actor_author_email,
+			       ec.actor_timestamp,
 			       ri.state,
 			       pr.resolved_message,
 			       pr.repo_url, pr.hash, pr.branch,
@@ -366,7 +366,7 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 			  AND ec.action IN ('merged', 'closed')
 			  AND pr.type = 'pull-request'
 			  AND LOWER(pr.author_email) = ?
-			  AND LOWER(ec.effective_author_email) != ?
+			  AND LOWER(ec.actor_author_email) != ?
 			  AND ec.stale_since IS NULL
 			  AND NOT pr.is_retracted`
 		args := []interface{}{userEmail, userEmail}
@@ -489,19 +489,9 @@ func draftReadyEdits(versions []PRVersion) []PRVersion {
 // draftReadyNotif builds the pr-ready notification for one transition edit, keyed by the edit hash.
 func draftReadyNotif(ws gitmsg.Workspace, pr PullRequest, edit PRVersion, unreadOnly bool) (notifications.Notification, bool) {
 	userKey := resolve.PersonKey(ws.Email)
-	actorName, actorEmail := edit.AuthorName, edit.AuthorEmail
-	if name := edit.Fields["origin-author-name"]; name != "" {
-		actorName = name
-	}
-	if email := edit.Fields["origin-author-email"]; email != "" {
-		actorEmail = email
-	}
+	actorName, actorEmail, timestamp := edit.Actor.Name, edit.Actor.Email, edit.ActorTime
 	if resolve.PersonKey(actorEmail) == userKey {
 		return notifications.Notification{}, false
-	}
-	timestamp := edit.Timestamp
-	if originTime, err := time.Parse(time.RFC3339, edit.Fields["origin-time"]); err == nil {
-		timestamp = originTime
 	}
 	isRead := isNotificationRead(edit.RepoURL, edit.CommitHash)
 	if unreadOnly && isRead {

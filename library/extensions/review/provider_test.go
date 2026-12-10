@@ -1008,7 +1008,7 @@ func TestReviewNotifications_personKey(t *testing.T) {
 		actor, user string
 		want        bool
 	}{{"carol@x.com", "bob@example.com", true}, {"BOB@Example.com", "bob@example.com", false}, {"bob@example.com", "Bob@Example.com", false}} {
-		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ID: "#commit:" + pr}, PRVersion{AuthorEmail: tt.actor, CommitHash: edit, RepoURL: forkURL}, false); got != tt.want {
+		if _, got := draftReadyNotif(ws(tt.user), PullRequest{ID: "#commit:" + pr}, PRVersion{Actor: resolve.Author{Email: tt.actor}, CommitHash: edit, RepoURL: forkURL}, false); got != tt.want {
 			t.Errorf("pr-ready by %q for %q = %v, want %v", tt.actor, tt.user, got, tt.want)
 		}
 	}

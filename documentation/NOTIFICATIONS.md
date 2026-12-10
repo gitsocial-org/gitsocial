@@ -238,7 +238,7 @@ The browser keeps the email and the seen items in its local storage for the site
 
 ## Types
 
-The scope of a type tells which repositories can create it. You are the person of the `user.email` of git, and GitSocial compares it with each email of an item by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), so `Bob@Example.com` in a field names the user `bob@example.com`. GitSocial does not notify you about your own actions.
+The scope of a type tells which repositories can create it. You are the person of the `user.email` of git, and GitSocial compares it with each email of an item by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), so `Bob@Example.com` in a field names the user `bob@example.com`. GitSocial does not notify you about your own actions. The actor of a notification is the person who made the commit, or the origin author of an imported commit. An adopted copy of an issue or a pull request is an act of the person who adopted it: a notification of the copy, an `activity` event included, names that person, with the time of the copy, and an item that you authored is an item whose original you authored.
 
 | Scope | Repositories |
 |---|---|
@@ -288,6 +288,8 @@ One commit gives one notification. A commit that is in the workspace and in a fo
 
 Known limit: the types of `--type` are those of the providers that the extensions register, so the command does not check a type. A type that no provider gives is an empty list with exit code 0.
 
+Known limit: `mention`, `reference` and `edit` read the git author of a commit as the actor and as the author of your item, and the other types read the origin author of an imported commit. So an item that you imported gives you no `mention`, `reference` or `edit` notification, and it can give you a notification of another type when its origin author is a different person. An adoption copies the origin fields of the original, so when you adopt an imported issue or pull request of a fork, the actor of the copy is its origin author and you get a notification of the copy from that person.
+
 | Rule | Test |
 |---|---|
 | One commit gives one notification and one count, also with a limit and a type filter | `TestGather_oneEventPerKey` |
@@ -296,4 +298,5 @@ Known limit: the types of `--type` are those of the providers that the extension
 | A condition has no state, hides no event and no other condition, and "read all" leaves it | `TestCondition_noState` |
 | A follow is marked read and unread alone | `TestFollow_markByKey`, `TestNotificationKey_roundTrip` |
 | A state change needs an edit whose action changes the state | `TestIssueStateChange_actionOnly`, `TestPRStateChange_actionOnly` |
+| A notification of an adopted copy, an `activity` event included, names the person who adopted it, with the time of the copy, and that person gets none for the copy; `pr-merged` and `pr-closed` of the copy go to the author of the original | `TestAssignedNotification_adoptedCopy`, `TestAssignedNotification_selfOnAnAdoptedCopy`, `TestReviewRequested_adoptedCopy`, `TestReviewRequested_adoptedCopyNamesTheAdopter`, `TestNotification_timeOfTheActOnAnAdoptedCopy`, `TestPRMerged_adoptedCopyGoesToTheOriginalAuthor`, `TestLevel_allAdoptedCopy` |
 | A post, a comment, an issue, a milestone, a sprint, a pull request, a feedback, a release and a project memo that you write store their mentions at the write, with no sync, and so does an edit of a project memo; a personal or a session memo stores no mention, at the write and at a sync | `TestLocalWrite_storesTheMentions` |

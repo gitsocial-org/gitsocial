@@ -118,7 +118,7 @@ Each open pool holds `cache.lock` shared for its life, and a reseed holds it exc
 | Each sync of the lists replaces the set of its git directory in one transaction, so after `social list delete` or `social list remove` and the next `fetch` or workspace sync, also a sync that reads no new commit, no reader shows the old members; the delete and the remove change only the refs, and the add also adds the member to the cache at once | `TestLists_deletedListLeavesTheCache` |
 | The delete of a repository in the cache view deletes each row that was read from it, its meta rows included, and keeps each member row of the lists of a workspace and of the lists of another repository, so the repository stays followed and the next fetch reads it again | `TestDeleteRepository_keepsTheLists` |
 | Each workspace sync stores the lists of the refs when a list ref moved since the last store of its git directory (`social.SyncWorkspaceLists`, with its tip in `core_sync_tips`), also when it reads no new commit; with no move it runs one git process. A list made after a sync, and a list of a second clone that shares the cache, are found by name at the next command that syncs | `TestSyncWorkspaceLocal_listsCostOneProcess`, `TestCLI_listNameAfterASync`, `TestCLI_listOfASecondClone` |
-| The schema version is 12; a change of it is a change of this test | `TestSchemaVersion_number` |
+| The schema version is 13; a change of it is a change of this test | `TestSchemaVersion_number` |
 | A linked worktree reads the lists that a sync of its main tree wrote, with no sync of its own: the posts of a list, the search by a list, the timeline and the notifications | `TestLists_linkedWorktreeSharesTheLists` |
 | Each spelling of a bare repository (an absolute path, a relative path, a trailing slash, the current directory) reads and writes the lists of one key | `TestLists_bareRepositoryEachSpelling` |
 
@@ -131,7 +131,7 @@ Known limits of the cache:
 
 Every extension table is keyed by `(repo_url, hash, branch)` into `core_commits` and carries the extension's prefix. Column lists are in `core/cache/db.go` and each extension's `schema.go`.
 
-- `core_commits(repo_url, hash, branch, author_name, author_email, message, timestamp, edits, is_virtual, origin_author_name, origin_author_email, action, ...)` plus the generated `effective_*` columns
+- `core_commits(repo_url, hash, branch, author_name, author_email, message, timestamp, edits, is_virtual, origin_author_name, origin_author_email, action, display_author_name, display_author_email, display_time, ...)` plus the generated `effective_*` and `actor_*` columns
 - `core_commits_version(edit_repo_url, edit_hash, edit_branch, canonical_repo_url, canonical_hash, canonical_branch, is_retracted)`: edit to canonical, authoritative for versioning. Three statements write a version row: the batch of `InsertCommits`, `InsertVersion` from the processor of an extension, and `ReconcileVersions` for an edit that came before its item. Each takes the canonical from `editCanonical`, and of the three only `ProcessVersionFromHeader` records the acceptance of an `accepts` field; `proposals.Accept` also records the acceptance of the proposal that it accepts
 - `core_repositories`, `core_repository_meta`, `core_sync_tips`: followed and workspace repositories, their metadata, and the tips of the last workspace fetch and of the list refs of each git directory at its last store, and for each identity the common git directory of the clone of this cache that synced it last (`workspace-dir:<identity>`); the upsert of a fetch (`cache.InsertRepository`) keeps the stored `last_fetch`, because no caller gives one, and `cache.UpdateRepositoryLastFetch` is its one writer
 - `core_lists(git_dir, id, ...)`, `core_list_repositories(git_dir, list_id, repo_url, branch, ...)`: the lists of a workspace and their members, keyed by the common git directory of the workspace (`ws.CommonDir`) and the list ID, so two clones have two keys and a linked worktree has the key of its main tree. After a reseed, the lists of a workspace are in the cache again at its first `fetch` or its first command that syncs the workspace: each command that needs the items ([CLI.md](CLI.md#command-structure)), `mirror` and the TUI
@@ -177,11 +177,17 @@ A change to an item of a registered fork adopts the item and does not make a pro
 
 ### Resolved views
 
-`core_commits` has the generated columns `effective_message`, `effective_author_name`, `effective_author_email` and `effective_timestamp`, which use the content of the latest edit and the origin fields in place of the raw values. Each extension has a `<ext>_items_resolved` view that joins its table onto `core_commits` and projects those columns under the display names:
+`core_commits` has two facts about the author and the time of a row, each in generated columns:
+
+- shown: `effective_author_name`, `effective_author_email` and `effective_timestamp` are the author and the time that an item shows and sorts by, the rule of `resolve.DisplayAuthor` and `resolve.DisplayTime`: the origin author, then the original of an adopted copy, then the git author, and a handle of the origin email when the origin has no name.
+- actor: `actor_author_name`, `actor_author_email` and `actor_timestamp` are who made the row and when, the same rule with no adopted original. An adoption is an act of the person who adopts, and an import has the act of the origin author.
+
+The two differ only for an adopted copy. The commit insert writes `display_author_name`, `display_author_email` and `display_time` only where the shown value differs from the actor value, and the shown columns take them first; a row of another writer has NULL there. `effective_message` is the content of the latest edit. Each extension has a `<ext>_items_resolved` view that joins its table onto `core_commits` and projects those columns under the display names, `author_name`, `author_email` and `timestamp` for the shown fact and `actor_name`, `actor_email` and `actor_timestamp` for the actor:
 
 ```sql
 CREATE VIEW {ext}_items_resolved AS
-SELECT c.effective_message AS resolved_message, c.effective_author_name AS author_name, c.effective_timestamp AS timestamp, ...,
+SELECT c.effective_message AS resolved_message, c.effective_author_name AS author_name, c.effective_timestamp AS timestamp,
+       c.actor_author_email AS actor_email, c.actor_timestamp AS actor_timestamp, ...,
        COALESCE(e.type, 'default') AS type, e.field1, ...
 FROM core_commits c
 LEFT JOIN {ext}_items e ON c.repo_url = e.repo_url AND c.hash = e.hash AND c.branch = e.branch;
@@ -210,10 +216,13 @@ The denormalized columns `resolved_message`, `has_edits` and `is_retracted` are 
 | No list other than the timeline shows an edit row | `TestGetPMItems_excludesActionRows` |
 | The site app derives the same action as the cache | `TestCorpus/actions.json`, `unit_resolve.js`, `TestCacheEqualsResolve_core`, `unit_resolve_adapters.js` |
 | A query of an extension, of the cache and of the CLI reads the display author and time from the `effective_*` columns, and only `core/cache/db.go` takes an origin column over its git column | `TestLibrary_effectiveColumns` |
+| The shown columns of each row are `resolve.DisplayAuthor` and `resolve.DisplayTime` of its message, also for a virtual row and an origin name with no origin email | `TestCacheEqualsResolve_shownAuthorAndTime` |
+| The actor columns of each row are the same rule with no adopted original | `TestCacheEqualsResolve_actor` |
+| A filter of a notification that leaves out your own act, the actor and the time of a notification, the author of a merge or a close and the actor of a ready mark read the actor columns; a filter of your own item reads the shown email | `TestAssignedNotification_adoptedCopy`, `TestReviewRequested_adoptedCopy`, `TestNotification_timeOfTheActOnAnAdoptedCopy`, `TestPRMerged_adoptedCopyGoesToTheOriginalAuthor` |
 
 Use the view when the WHERE clause is on `core_commits` columns. Join `core_commits` to the extension table directly when the WHERE clause is selective on extension columns (`pm_items.state = 'open'`) or the query is a recursive CTE over extension relationships; otherwise, the planner scans `core_commits`. `social.GetComments`, and the thread and notification readers inside `social`, are the examples.
 
-Known limits: the author and the time that an item shows have one rule, `resolve.DisplayAuthor` and `resolve.DisplayTime`, for the site. The cache columns `effective_*` give the origin name with no handle from the origin email, `protocol.EffectiveAuthor` gives the handle, and `ResolveDisplayIdentity` of the CLI shows the origin email, also an empty one, with an origin name; a commit with an origin email and no origin name shows the git name in a list and the handle in `log`. `protocol.EffectiveTime` parses `origin-time` itself, because `core/protocol` is below `core/resolve`, and it does not read the time of an adopted original as `resolve.DisplayTime` does.
+Known limits: `protocol.EffectiveAuthor` and `protocol.EffectiveTime` of `social log` and `ResolveDisplayIdentity` of the CLI detail do not read the original of an adopted copy, and `ResolveDisplayIdentity` shows the origin email, also an empty one, with an origin name. The merge that hides a close compares the shown author and time of the two edits, as `resolve.Timeline` does; an edit that carries `adopts` with its section, which no writer of GitSocial makes, compares the original there and not the actor.
 
 ### Refs and keys
 

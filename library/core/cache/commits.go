@@ -145,15 +145,16 @@ func insertCommitsTxn(commits []Commit) error {
 			repo_url, hash, branch, author_name, author_email, message, timestamp,
 			origin_time, edits, labels, fetched_at,
 			origin_author_name, origin_author_email, signer_key,
-			is_edit_commit, action
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			is_edit_commit, action, display_author_name, display_author_email, display_time
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(repo_url, hash, branch) DO UPDATE SET
 			author_name = excluded.author_name, author_email = excluded.author_email,
 			message = excluded.message, timestamp = excluded.timestamp,
 			origin_time = excluded.origin_time, edits = excluded.edits, labels = excluded.labels,
 			fetched_at = excluded.fetched_at,
 			origin_author_name = excluded.origin_author_name, origin_author_email = excluded.origin_author_email,
-			signer_key = excluded.signer_key, is_edit_commit = excluded.is_edit_commit, action = excluded.action, is_virtual = 0
+			signer_key = excluded.signer_key, is_edit_commit = excluded.is_edit_commit, action = excluded.action, is_virtual = 0,
+			display_author_name = excluded.display_author_name, display_author_email = excluded.display_author_email, display_time = excluded.display_time
 		WHERE core_commits.is_virtual = 1
 		RETURNING rowid`)
 	if err != nil {
@@ -189,7 +190,9 @@ func insertCommitsTxn(commits []Commit) error {
 		var originAuthorEmail *string
 		var isRetracted bool
 		var action *string
-		if msg := protocol.ParseMessage(c.Message); msg != nil {
+		msg := protocol.ParseMessage(c.Message)
+		shown, actor, display := displayColumns(c, msg)
+		if msg != nil {
 			if e := msg.Header.Fields["edits"]; e != "" {
 				edits = &e
 			} else if a := resolve.Action(nil, msg.Header.Fields); a != "" {
@@ -204,8 +207,8 @@ func insertCommitsTxn(commits []Commit) error {
 			if l := msg.Header.Fields["labels"]; l != "" {
 				labels = &l
 			}
-			if name := msg.Header.Fields["origin-author-name"]; name != "" {
-				originAuthorName = &name
+			if msg.Header.Fields["origin-author-name"] != "" || msg.Header.Fields["origin-author-email"] != "" {
+				originAuthorName = &actor.Name
 			}
 			if email := msg.Header.Fields["origin-author-email"]; email != "" {
 				originAuthorEmail = &email
@@ -214,15 +217,6 @@ func insertCommitsTxn(commits []Commit) error {
 		}
 
 		ts := c.Timestamp.UTC().Format(time.RFC3339)
-		// Resolved author/email/timestamp (COALESCE origin over git) — used for FTS author column.
-		resolvedAuthorName := c.AuthorName
-		if originAuthorName != nil {
-			resolvedAuthorName = *originAuthorName
-		}
-		resolvedAuthorEmail := c.AuthorEmail
-		if originAuthorEmail != nil {
-			resolvedAuthorEmail = *originAuthorEmail
-		}
 
 		isEditCommit := 0
 		// Determine whether this is an edit commit by parsing edits trailer.
@@ -233,7 +227,8 @@ func insertCommitsTxn(commits []Commit) error {
 
 		// signer_key: an empty string is confirmed unsigned; NULL means the git lookup failed at insert, and the backfill retries it.
 		var rowid int64
-		err := commitStmt.QueryRow(repoURL, c.Hash, c.Branch, c.AuthorName, c.AuthorEmail, c.Message, ts, originTime, edits, labels, now, originAuthorName, originAuthorEmail, c.SignerKey, isEditCommit, action).Scan(&rowid)
+		args := append([]any{repoURL, c.Hash, c.Branch, c.AuthorName, c.AuthorEmail, c.Message, ts, originTime, edits, labels, now, originAuthorName, originAuthorEmail, c.SignerKey, isEditCommit, action}, display...)
+		err := commitStmt.QueryRow(args...).Scan(&rowid)
 		written := err == nil
 		if err != nil && err != sql.ErrNoRows {
 			return fmt.Errorf("insert commit %s: %w", c.Hash, err)
@@ -283,7 +278,7 @@ func insertCommitsTxn(commits []Commit) error {
 		// which applyEditToCanonical refreshes below. A real row that was
 		// already there has its FTS row; a virtual row never had one.
 		if isEditCommit == 0 && written {
-			_, _ = ftsStmt.Exec(rowid, c.Message, resolvedAuthorName+" "+resolvedAuthorEmail)
+			_, _ = ftsStmt.Exec(rowid, c.Message, shown.Name+" "+shown.Email)
 		}
 	}
 
@@ -303,6 +298,27 @@ func insertCommitsTxn(commits []Commit) error {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	return nil
+}
+
+// displayColumns returns the shown and the actor author of a commit by resolve.DisplayAuthor, and the values of display_author_name, display_author_email and display_time: each is nil where the shown value equals the actor value.
+func displayColumns(c Commit, msg *protocol.Message) (shown, actor resolve.Author, display []any) {
+	e := parsedEntry(c.AuthorName, c.AuthorEmail, msg)
+	e.Time = c.Timestamp.Unix()
+	plain := e
+	plain.AdoptedAuthor, plain.AdoptedEmail, plain.AdoptedTime = "", "", ""
+	shown, actor = resolve.DisplayAuthor(e), resolve.DisplayAuthor(plain)
+	display = []any{nil, nil, nil}
+	if shown.Name != actor.Name {
+		display[0] = shown.Name
+	}
+	if shown.Email != actor.Email {
+		display[1] = shown.Email
+	}
+	// The time is in UTC, the form of timestamp and origin_time, so the columns compare as text.
+	if unix := resolve.DisplayTime(e); unix != resolve.DisplayTime(plain) {
+		display[2] = time.Unix(unix, 0).UTC().Format(time.RFC3339)
+	}
+	return shown, actor, display
 }
 
 // addKnownCanonicals adds each inserted pair that already has a version row to the canonicals, in one query on the canonical index.

@@ -133,8 +133,12 @@ func latestEdit(tx sqlExecutor, canonical protocol.CommitKey, join string) (edit
 
 // messageEntry returns the resolve entry of a cached commit from its git author and message, the adopted original through resolve.Adopted.
 func messageEntry(authorName, authorEmail, message string) resolve.Entry {
+	return parsedEntry(authorName, authorEmail, protocol.ParseMessage(message))
+}
+
+// parsedEntry returns the resolve entry of a git author and a parsed message, nil for a message with no header.
+func parsedEntry(authorName, authorEmail string, msg *protocol.Message) resolve.Entry {
 	e := resolve.Entry{Author: authorName, Email: authorEmail}
-	msg := protocol.ParseMessage(message)
 	if msg == nil {
 		return e
 	}

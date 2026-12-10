@@ -47,6 +47,9 @@ type ReviewItem struct {
 	AuthorName       string
 	AuthorEmail      string
 	Timestamp        time.Time
+	ActorName        string
+	ActorEmail       string
+	ActorTime        time.Time
 	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
@@ -70,7 +73,7 @@ const reviewExtColumns = `v.type, v.state, v.draft, v.base, v.base_tip, v.head, 
        v.pull_request_repo_url, v.pull_request_hash, v.pull_request_branch,
        v.commit_ref, v.file, v.old_line, v.new_line, v.old_line_end, v.new_line_end,
        v.review_state, v.suggestion,
-       v.labels`
+       v.labels, v.actor_name, v.actor_email, v.actor_timestamp`
 
 var baseSelectFromView = cache.ResolvedSelect("review_items_resolved", reviewExtColumns)
 
@@ -614,12 +617,12 @@ type StateChangeInfo struct {
 	MergeHead   string
 }
 
-// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it, then the higher hash and the branch name.
+// GetStateChangeInfo finds who triggered a state change (merged/closed) for a PR, by the actor columns of the edit row, matched by repository and hash: a live row first, then the latest edit that changed the state, not a later edit that keeps it, then the higher hash and the branch name.
 func GetStateChangeInfo(pr protocol.CommitKey, state PRState) (*StateChangeInfo, error) {
 	return cache.QueryLocked(func(db *sql.DB) (*StateChangeInfo, error) {
 		var name, email, ts, message string
 		err := db.QueryRow(`
-			SELECT c.author_name, c.author_email, c.timestamp, c.message
+			SELECT c.actor_author_name, c.actor_author_email, c.actor_timestamp, c.message
 			FROM core_commits_version v
 			JOIN core_commits c ON v.edit_repo_url = c.repo_url AND v.edit_hash = c.hash AND v.edit_branch = c.branch
 			JOIN review_items ri ON v.edit_repo_url = ri.repo_url AND v.edit_hash = ri.hash AND v.edit_branch = ri.branch
@@ -637,17 +640,6 @@ func GetStateChangeInfo(pr protocol.CommitKey, state PRState) (*StateChangeInfo,
 		if msg := protocol.ParseMessage(message); msg != nil {
 			info.MergeBase = msg.Header.Fields["merge-base"]
 			info.MergeHead = msg.Header.Fields["merge-head"]
-			if originName := msg.Header.Fields["origin-author-name"]; originName != "" {
-				info.AuthorName = originName
-			}
-			if originEmail := msg.Header.Fields["origin-author-email"]; originEmail != "" {
-				info.AuthorEmail = originEmail
-			}
-			if originTime := msg.Header.Fields["origin-time"]; originTime != "" {
-				if ot, err := time.Parse(time.RFC3339, originTime); err == nil {
-					info.Timestamp = ot
-				}
-			}
 		}
 		return info, nil
 	})
@@ -663,14 +655,14 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	var item ReviewItem
 	var state, base, baseTip, head, headTip, dependsOn, closes, reviewers sql.NullString
 	var prRepoURL sql.Null[protocol.RepoID]
-	var prHash, prBranch, commitRef, file, reviewState, labels sql.NullString
+	var prHash, prBranch, commitRef, file, reviewState, labels, actorTime sql.NullString
 	var oldLine, newLine, oldLineEnd, newLineEnd sql.NullInt64
 	dest := []any{
 		&item.Type, &state, &item.Draft, &base, &baseTip, &head, &headTip, &dependsOn, &closes, &reviewers,
 		&prRepoURL, &prHash, &prBranch,
 		&commitRef, &file, &oldLine, &newLine, &oldLineEnd, &newLineEnd,
 		&reviewState, &item.Suggestion,
-		&labels,
+		&labels, &item.ActorName, &item.ActorEmail, &actorTime,
 	}
 	meta, err := cache.ScanResolved(s, append(dest, extra...)...)
 	if err != nil {
@@ -685,6 +677,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	item.RepoURL, item.Hash, item.Branch = meta.RepoURL, meta.Hash, meta.Branch
 	item.AuthorName, item.AuthorEmail = meta.AuthorName, meta.AuthorEmail
 	item.Origin, item.Timestamp = meta.Origin, meta.Timestamp
+	item.ActorTime, _ = time.Parse(time.RFC3339, actorTime.String) // RFC3339 from the cache; a zero time is fine
 	item.EditOf, item.Comments = meta.EditOf.String, meta.Comments
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
 	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed

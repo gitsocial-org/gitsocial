@@ -71,8 +71,10 @@ func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, s
 		where, sourceArgs = forkTimelineWhere(ws, []protocol.RepoID{repoURL})
 	}
 	where, sourceArgs = timelineSource(where, sourceArgs, "")
-	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + baseSelectFromView + where +
-		` AND v.timestamp > ? AND LOWER(v.author_email) != ?) t ` + cache.ReadStateJoin("r", "t.repo_url", "t.hash")
+	// The event is an act, so its filter, its actor and its time read the actor columns of the view.
+	withActor := strings.Replace(baseSelectFromView, "FROM social_items_resolved v", ", v.actor_name, v.actor_email, v.actor_timestamp\n\tFROM social_items_resolved v", 1)
+	query := `SELECT t.*, r.hash IS NOT NULL FROM (` + withActor + where +
+		` AND v.actor_timestamp > ? AND LOWER(v.actor_email) != ?) t ` + cache.ReadStateJoin("r", "t.repo_url", "t.hash")
 	if unreadOnly {
 		query += " WHERE r.hash IS NULL"
 	}
@@ -86,19 +88,22 @@ func activityEvents(ws gitmsg.Workspace, repoURL protocol.RepoID, isFork bool, s
 		var events []Notification
 		for rows.Next() {
 			var isRead bool
-			item, err := scanResolvedRow(rows, &isRead)
+			var actor resolve.Author
+			var actorTime string
+			item, err := scanResolvedRow(rows, &actor.Name, &actor.Email, &actorTime, &isRead)
 			if err != nil {
 				return nil, err
 			}
+			at, _ := time.Parse(time.RFC3339, actorTime) // the cache writes RFC3339; a zero time sorts last
 			post := timelinePost(*item)
 			post.Display.IsWorkspacePost = item.RepoURL == ws.RepoURL
 			events = append(events, Notification{
 				ID:        post.ID,
 				Type:      NotificationTypeActivity,
 				Item:      &post,
-				Actor:     post.Author,
+				Actor:     actor,
 				ActorRepo: item.RepoURL,
-				Timestamp: item.Timestamp,
+				Timestamp: at,
 				IsRead:    isRead,
 			})
 		}

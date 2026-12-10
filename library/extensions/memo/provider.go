@@ -61,16 +61,16 @@ func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter 
 // getMemoCommentNotifications surfaces comments where the original is a memo
 // the current user authored. Drives off social_items joined to memo_items so
 // the predicate stays selective on the (small) extension tables before
-// pulling effective fields from core_commits.
+// pulling the actor fields from core_commits.
 func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
 	userEmail := resolve.PersonKey(ws.Email)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT s.repo_url, s.hash, s.branch,
-			       c.effective_author_name,
-			       c.effective_author_email,
+			       c.actor_author_name,
+			       c.actor_author_email,
 			       COALESCE(c.resolved_message, c.message),
-			       c.effective_timestamp,
+			       c.actor_timestamp,
 			       s.original_repo_url, s.original_hash, s.original_branch,
 			       CASE WHEN r.repo_url IS NOT NULL THEN 1 ELSE 0 END,
 			       COALESCE(mc.resolved_message, mc.message)
@@ -90,7 +90,7 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 			` + cache.ReadStateJoin("r", "s.repo_url", "s.hash") + `
 			WHERE s.type = 'comment'
 			  AND LOWER(mc.effective_author_email) = ?
-			  AND LOWER(c.effective_author_email) != ?
+			  AND LOWER(c.actor_author_email) != ?
 			  AND NOT c.is_edit_commit AND NOT c.is_retracted AND c.stale_since IS NULL`
 		args := []interface{}{userEmail, userEmail}
 		if filter.UnreadOnly {
@@ -182,15 +182,15 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 		ph = ph[:len(ph)-1]
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
-			       v.author_name, v.author_email,
-			       v.resolved_message, v.timestamp,
+			       v.actor_name, v.actor_email,
+			       v.resolved_message, v.actor_timestamp,
 			       v.labels,
 			       CASE WHEN r.repo_url IS NOT NULL THEN 1 ELSE 0 END
 			FROM memo_items_resolved v
 			` + cache.ReadStateJoin("r", "v.repo_url", "v.hash") + `
 			WHERE v.repo_url IN (` + ph + `)
 			  AND NOT v.is_edit_commit AND NOT v.is_retracted AND v.stale_since IS NULL
-			  AND LOWER(v.author_email) != ?
+			  AND LOWER(v.actor_email) != ?
 			  AND ',' || COALESCE(v.labels, '') || ',' LIKE '%,priority/critical,%'`
 		args := make([]interface{}, 0, len(inheritedURLs)+2)
 		for _, u := range inheritedURLs {
@@ -200,7 +200,7 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 		if filter.UnreadOnly {
 			query += " AND r.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		if filter.Limit > 0 {
 			query += " LIMIT ?"
 			args = append(args, filter.Limit)
@@ -213,12 +213,12 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 		var result []notifications.Notification
 		for rows.Next() {
 			var repoURL protocol.RepoID
-			var hash, branch, authorName, authorEmail string
+			var hash, branch, actorName, actorEmail string
 			var message, ts, labels sql.NullString
 			var isRead int
 			if err := rows.Scan(
 				&repoURL, &hash, &branch,
-				&authorName, &authorEmail,
+				&actorName, &actorEmail,
 				&message, &ts, &labels, &isRead,
 			); err != nil {
 				return nil, err
@@ -249,8 +249,8 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 				Branch:     branch,
 				Subject:    subject,
 				Labels:     labelList,
-				ActorName:  authorName,
-				ActorEmail: authorEmail,
+				ActorName:  actorName,
+				ActorEmail: actorEmail,
 				Timestamp:  timestamp,
 				IsRead:     isRead == 1,
 			}
@@ -261,7 +261,7 @@ func getInheritedPolicyNotifications(ws gitmsg.Workspace, filter notifications.F
 				Type:      "inherited-policy",
 				Source:    "memo",
 				Item:      mn,
-				Actor:     notifications.Actor{Name: authorName, Email: authorEmail},
+				Actor:     notifications.Actor{Name: actorName, Email: actorEmail},
 				ActorRepo: repoURL,
 				Timestamp: timestamp,
 				IsRead:    isRead == 1,

@@ -57,7 +57,7 @@ func RegisterSchema(name, schema string) {
 // schemaVersion is bumped whenever the core schema changes in a way that
 // requires reseeding the cache. Open() compares user_version to this and
 // nukes-and-recreates the file when it lags. Bump on every breaking change.
-const schemaVersion = 12
+const schemaVersion = 13
 
 const coreSchema = `
 -- Core: Raw commits (1:1 with git, per repo+branch). The is_retracted/has_edits/
@@ -93,17 +93,25 @@ CREATE TABLE IF NOT EXISTS core_commits (
     resolved_edit_branch TEXT,
     -- action is the timeline action of the commit (closed, merged, approved), NULL for none.
     action TEXT,
-    -- Generated columns: VIRTUAL (recomputed on access; indexed values stored
-    -- in the index). effective_message picks the latest edit's content when
-    -- one exists; effective_author_*/timestamp prefer origin_* (set on
-    -- imported content) over the raw git author/timestamp.
+    -- display_* hold the shown author and time where they differ from the actor columns, so only an adopted copy has them.
+    display_author_name TEXT,
+    display_author_email TEXT,
+    display_time TEXT,
+    -- effective_* are the author and the time that an item shows (resolve.DisplayAuthor, DisplayTime).
     effective_message TEXT GENERATED ALWAYS AS
         (COALESCE(resolved_message, message)) VIRTUAL,
     effective_author_name TEXT GENERATED ALWAYS AS
-        (COALESCE(origin_author_name, author_name)) VIRTUAL,
+        (COALESCE(display_author_name, origin_author_name, author_name)) VIRTUAL,
     effective_author_email TEXT GENERATED ALWAYS AS
-        (COALESCE(origin_author_email, author_email)) VIRTUAL,
+        (COALESCE(display_author_email, origin_author_email, author_email)) VIRTUAL,
     effective_timestamp TEXT GENERATED ALWAYS AS
+        (COALESCE(display_time, origin_time, timestamp)) VIRTUAL,
+    -- actor_* are who did the act of the row and when: the same rule with no adopted original.
+    actor_author_name TEXT GENERATED ALWAYS AS
+        (COALESCE(origin_author_name, author_name)) VIRTUAL,
+    actor_author_email TEXT GENERATED ALWAYS AS
+        (COALESCE(origin_author_email, author_email)) VIRTUAL,
+    actor_timestamp TEXT GENERATED ALWAYS AS
         (COALESCE(origin_time, timestamp)) VIRTUAL,
     PRIMARY KEY (repo_url, hash, branch)
 );

@@ -36,6 +36,8 @@ type PRVersion struct {
 	IsRetracted bool              `json:"is_retracted,omitempty"`
 	IsProposal  bool              `json:"is_proposal,omitempty"` // an edit of another repository than that of the pull request
 	Fields      map[string]string `json:"-"`                     // the version's parsed header, which rebuilds the pull request as it was
+	Actor       resolve.Author    `json:"-"`
+	ActorTime   time.Time         `json:"-"`
 }
 
 // GetPRVersions retrieves all versions of a PR ordered by timestamp ascending (oldest first).
@@ -63,6 +65,8 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		Message     string
 		Timestamp   string
 		Edits       sql.NullString
+		Actor       resolve.Author
+		ActorTime   string
 	}
 
 	rows, err := cache.QueryLocked(func(db *sql.DB) ([]rawVersion, error) {
@@ -70,12 +74,12 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		// version numbers and the draft-to-ready walk are stable.
 		query := `
 			SELECT * FROM (
-				SELECT 0 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits
+				SELECT 0 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits, c.actor_author_name, c.actor_author_email, c.actor_timestamp
 				FROM core_commits c
 				WHERE c.repo_url = ? AND c.hash = ?
 				ORDER BY ` + cache.LiveFirstOrder("c") + `, c.branch LIMIT 1)
 			UNION ALL
-			SELECT 1 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits
+			SELECT 1 AS ord, c.repo_url, c.hash, c.branch, c.author_name, c.author_email, c.message, c.timestamp, c.edits, c.actor_author_name, c.actor_author_email, c.actor_timestamp
 			FROM core_commits c
 			WHERE c.rowid IN (` + cache.EditRowids() + `)
 			ORDER BY ord ASC, timestamp ASC, hash ASC`
@@ -88,7 +92,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		for dbRows.Next() {
 			var r rawVersion
 			var ord int
-			if err := dbRows.Scan(&ord, &r.RepoURL, &r.Hash, &r.Branch, &r.AuthorName, &r.AuthorEmail, &r.Message, &r.Timestamp, &r.Edits); err != nil {
+			if err := dbRows.Scan(&ord, &r.RepoURL, &r.Hash, &r.Branch, &r.AuthorName, &r.AuthorEmail, &r.Message, &r.Timestamp, &r.Edits, &r.Actor.Name, &r.Actor.Email, &r.ActorTime); err != nil {
 				return nil, err
 			}
 			results = append(results, r)
@@ -111,6 +115,7 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 	versions := make([]PRVersion, 0, len(rows))
 	for i, r := range rows {
 		ts, _ := time.Parse(time.RFC3339, r.Timestamp)
+		actorTime, _ := time.Parse(time.RFC3339, r.ActorTime)
 		v := PRVersion{
 			Number:      i,
 			CommitHash:  r.Hash,
@@ -120,6 +125,8 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 			AuthorEmail: r.AuthorEmail,
 			Timestamp:   ts,
 			IsProposal:  r.RepoURL != canonical.RepoURL,
+			Actor:       r.Actor,
+			ActorTime:   actorTime,
 		}
 		if msg := protocol.ParseMessage(r.Message); msg != nil {
 			v.Fields = msg.Header.Fields

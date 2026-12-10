@@ -44,7 +44,10 @@ func TestLibrary_personKey(t *testing.T) {
 // personKeyAllowed holds each violation, as rule, package, function and operand, that stays for a reason, with the reason.
 func personKeyAllowed() map[string]string {
 	const keyColumn = "the column is stored in the form of the key by its only writer"
+	const shownColumn = "the stored text of a column: the shown email is stored where its text differs from the actor email"
 	return map[string]string{
+		"1 library/core/cache.displayColumns != actor.Email":                               shownColumn,
+		"1 library/core/cache.displayColumns != shown.Email":                               shownColumn,
 		"1 library/core/notifications.ExtractMentions index email":                         "the stored form of a mention row: the mention pattern is ASCII, so the lower case is the key of a person",
 		"1 library/core/notifications.ExtractMentions strings.ToLower m.Email":             "the stored form of a mention row: the mention pattern is ASCII, so the lower case is the key of a person",
 		"3 library/core/identity.IsVerified email =":                                       keyColumn,
