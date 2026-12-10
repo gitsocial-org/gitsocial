@@ -40,9 +40,6 @@ func TestNavRegistry_hidden(t *testing.T) {
 	r.Register(NavItem{ID: "pm", Label: "PM", Order: 2})
 
 	r.SetHidden("pm", true)
-	if !r.IsHidden("pm") {
-		t.Error("pm should be hidden")
-	}
 
 	items := r.GetTopLevel()
 	if len(items) != 1 {
@@ -53,8 +50,8 @@ func TestNavRegistry_hidden(t *testing.T) {
 	}
 
 	r.SetHidden("pm", false)
-	if r.IsHidden("pm") {
-		t.Error("pm should not be hidden after unhide")
+	if items := r.GetTopLevel(); len(items) != 2 {
+		t.Errorf("after unhide, len(GetTopLevel) = %d, want 2", len(items))
 	}
 }
 

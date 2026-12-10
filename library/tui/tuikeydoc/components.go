@@ -62,16 +62,3 @@ var domainTitles = map[string]string{
 	"memo":    "Memo Extension",
 	"core":    "Core Views",
 }
-
-// ComponentKeys returns the keydocs for a component type.
-func ComponentKeys(component string) []KeyDoc {
-	switch component {
-	case "CardList":
-		return CardListKeys
-	case "SectionList":
-		return SectionListKeys
-	case "VersionPicker":
-		return VersionPickerKeys
-	}
-	return nil
-}

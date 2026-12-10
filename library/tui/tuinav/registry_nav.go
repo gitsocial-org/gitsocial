@@ -45,11 +45,6 @@ func (r *NavRegistry) SetHidden(domain string, hide bool) {
 	r.version++
 }
 
-// IsHidden returns true if a domain is hidden.
-func (r *NavRegistry) IsHidden(domain string) bool {
-	return r.hidden[domain]
-}
-
 // Register adds a static navigation item.
 func (r *NavRegistry) Register(item NavItem) {
 	r.items = append(r.items, item)

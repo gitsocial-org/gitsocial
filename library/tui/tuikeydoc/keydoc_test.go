@@ -55,43 +55,18 @@ func TestDomainToExtensionName(t *testing.T) {
 	}
 }
 
-func TestComponentKeys(t *testing.T) {
-	tests := []struct {
-		component string
-		wantNil   bool
-		wantLen   int
-	}{
-		{"CardList", false, len(CardListKeys)},
-		{"SectionList", false, len(SectionListKeys)},
-		{"VersionPicker", false, len(VersionPickerKeys)},
-		{"Unknown", true, 0},
-		{"", true, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.component, func(t *testing.T) {
-			got := ComponentKeys(tt.component)
-			if tt.wantNil && got != nil {
-				t.Errorf("ComponentKeys(%q) = %v, want nil", tt.component, got)
-			}
-			if !tt.wantNil && len(got) != tt.wantLen {
-				t.Errorf("ComponentKeys(%q) len = %d, want %d", tt.component, len(got), tt.wantLen)
-			}
-		})
-	}
-}
-
+// TestComponentKeys_nonEmpty asserts that each shared navigation table that Generate writes has rows, each with a key and a label.
 func TestComponentKeys_nonEmpty(t *testing.T) {
-	for _, name := range []string{"CardList", "SectionList", "VersionPicker"} {
-		keys := ComponentKeys(name)
+	for name, keys := range map[string][]KeyDoc{"CardList": CardListKeys, "SectionList": SectionListKeys, "VersionPicker": VersionPickerKeys} {
 		if len(keys) == 0 {
-			t.Errorf("ComponentKeys(%q) returned empty slice", name)
+			t.Errorf("%s keys are empty", name)
 		}
 		for i, k := range keys {
 			if k.Key == "" {
-				t.Errorf("ComponentKeys(%q)[%d].Key is empty", name, i)
+				t.Errorf("%s keys[%d].Key is empty", name, i)
 			}
 			if k.Label == "" {
-				t.Errorf("ComponentKeys(%q)[%d].Label is empty", name, i)
+				t.Errorf("%s keys[%d].Label is empty", name, i)
 			}
 		}
 	}
