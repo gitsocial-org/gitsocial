@@ -163,6 +163,14 @@ func FindUserSignerKey(repoURL protocol.RepoID, email string) string {
 	return key
 }
 
+// VerifyTarget returns the commit and the email that verify the shown author of an item: the original of a copy that has an adopter, the fact that its section of the original was found, else the item, with the shown email.
+func VerifyTarget(item protocol.CommitKey, adopts string, adopter *resolve.Author, shown resolve.Author) (protocol.CommitKey, string) {
+	if original, ok := resolve.RefKey(adopts, item.RepoURL); ok && adopter != nil {
+		return protocol.CommitKey{RepoURL: original.RepoURL, Hash: original.Hash}, shown.Email
+	}
+	return item, shown.Email
+}
+
 // IsVerifiedCommit returns true when the commit's stored signer key is bound
 // to the author email via a positive verified record. The single SQL roundtrip
 // is suitable for per-card render lookups.

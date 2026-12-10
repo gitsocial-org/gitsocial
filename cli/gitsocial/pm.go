@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/client"
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -1524,12 +1525,11 @@ func printLinkedIssues(out io.Writer, issues pm.Result[[]pm.Issue]) {
 
 // printMilestoneDetails prints a milestone's fields and body.
 func printMilestoneDetails(out io.Writer, m pm.Milestone) {
-	authorName, authorEmail, created := ResolveDisplayIdentity(m.Author.Name, m.Author.Email, m.Timestamp, m.Origin)
 	fmt.Fprintf(out, "Milestone: %s\n", m.ID)
 	fmt.Fprintf(out, "State: %s\n", m.State)
 	fmt.Fprintf(out, "Title: %s\n", m.Title)
-	fmt.Fprintf(out, "Author: %s <%s>\n", authorName, authorEmail)
-	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
+	fmt.Fprintf(out, "Author: %s <%s>\n", m.Author.Name, m.Author.Email)
+	fmt.Fprintf(out, "Created: %s\n", m.Timestamp.Format(time.RFC3339))
 
 	if len(m.Labels) > 0 {
 		fmt.Fprintf(out, "Labels: %s\n", strings.Join(m.Labels, ", "))
@@ -1564,12 +1564,11 @@ func printSprintLine(out io.Writer, s pm.Sprint) {
 
 // printSprintDetails prints a sprint's fields and body.
 func printSprintDetails(out io.Writer, s pm.Sprint) {
-	authorName, authorEmail, created := ResolveDisplayIdentity(s.Author.Name, s.Author.Email, s.Timestamp, s.Origin)
 	fmt.Fprintf(out, "Sprint: %s\n", s.ID)
 	fmt.Fprintf(out, "State: %s\n", s.State)
 	fmt.Fprintf(out, "Title: %s\n", s.Title)
-	fmt.Fprintf(out, "Author: %s <%s>\n", authorName, authorEmail)
-	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
+	fmt.Fprintf(out, "Author: %s <%s>\n", s.Author.Name, s.Author.Email)
+	fmt.Fprintf(out, "Created: %s\n", s.Timestamp.Format(time.RFC3339))
 	fmt.Fprintf(out, "Start: %s\n", s.Start.Format("2006-01-02"))
 	fmt.Fprintf(out, "End: %s\n", s.End.Format("2006-01-02"))
 
@@ -1611,21 +1610,12 @@ func printIssueLine(out io.Writer, issue pm.Issue) {
 func printIssueDetails(out io.Writer, issue pm.Issue) {
 	stateDisplay := resolve.ItemState(string(issue.State))
 
-	// An adopted copy names its original author, verified against the original's own commit.
-	author, when, verifyRepo, verifyHash := issue.Author, issue.Timestamp, issue.Repository, protocol.ParseRef(issue.ID).Value
-	if issue.OriginalAuthor != nil {
-		adopted := protocol.ParseRef(issue.Adopts)
-		author, verifyRepo, verifyHash = *issue.OriginalAuthor, adopted.Repository, adopted.Value
-		if !issue.OriginalTime.IsZero() {
-			when = issue.OriginalTime
-		}
-	}
-	authorName, authorEmail, created := ResolveDisplayIdentity(author.Name, author.Email, when, issue.Origin)
+	commit, email := identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.ParseRef(issue.ID).Value}, issue.Adopts, issue.Adopter, issue.Author)
 	fmt.Fprintf(out, "Issue: %s\n", issue.ID)
 	fmt.Fprintf(out, "State: %s\n", stateDisplay)
 	fmt.Fprintf(out, "Subject: %s\n", issue.Subject)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: verifyRepo, Hash: verifyHash}))
-	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(issue.Author.Name, email, commit))
+	fmt.Fprintf(out, "Created: %s\n", issue.Timestamp.Format(time.RFC3339))
 	if issue.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", issue.Adopts)
 	}

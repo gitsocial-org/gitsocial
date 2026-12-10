@@ -513,15 +513,7 @@ func (v *milestoneDetailView) Title() string {
 	if v.showEmail && v.milestone.Author.Email != "" {
 		author += " <" + v.milestone.Author.Email + ">"
 	}
-	if v.milestone.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(v.milestone.Origin, v.showEmail); a != "" {
-			author = a
-		}
-	}
 	timestamp := tuicore.FormatTime(v.milestone.Timestamp)
-	if v.milestone.Origin != nil && v.milestone.Origin.Time != "" {
-		timestamp = tuicore.FormatOriginTime(v.milestone.Origin.Time)
-	}
 	id := protocol.FormatShortRef(v.milestone.ID, v.workspaceURL)
 	icon := protocol.TypeGlyph("milestone", string(v.milestone.State))
 	if v.milestone.IsUnpushed {

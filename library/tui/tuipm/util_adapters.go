@@ -4,6 +4,7 @@ package tuipm
 import (
 	"fmt"
 
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
@@ -84,17 +85,16 @@ func issueToCardWithOptions(issue pm.Issue, opts issueToCardOptions) tuicore.Car
 		if b := tuicore.FormatOriginBadge(issue.Origin); b != "" {
 			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: b})
 		}
-		if a := tuicore.FormatOriginAuthorDisplay(issue.Origin, opts.ShowEmail); a != "" {
-			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: a})
+		author := issue.Author.Name
+		if opts.ShowEmail && issue.Author.Email != "" {
+			author += " <" + issue.Author.Email + ">"
 		}
-		if t := tuicore.FormatOriginTime(issue.Origin.Time); t != "" {
-			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: t})
-		}
+		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: author}, tuicore.HeaderPart{Text: tuicore.FormatTime(issue.Timestamp)})
 	}
 	if issue.Adopts != "" {
 		adopted := "adopted from " + string(protocol.ParseRef(issue.Adopts).Repository)
-		if issue.OriginalAuthor != nil && issue.OriginalAuthor.Name != "" {
-			adopted += " · " + issue.OriginalAuthor.Name
+		if issue.Author.Name != "" {
+			adopted += " · " + issue.Author.Name
 		}
 		original := tuicore.LocPMIssueDetail(issue.Adopts)
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: adopted, Link: &original})
@@ -129,7 +129,7 @@ func issuesToItems(issues []pm.Issue, userEmail string, contributorNames map[str
 			UserEmail:        userEmail,
 			ContributorNames: contributorNames,
 		})
-		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Author.Email)
+		item.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: issue.Repository, Hash: protocol.RefHash(issue.ID)}, issue.Adopts, issue.Adopter, issue.Author))
 		items[i] = item
 	}
 	return items
@@ -152,20 +152,13 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 	if opts.ShowEmail && milestone.Author.Email != "" {
 		name += " <" + milestone.Author.Email + ">"
 	}
-	if milestone.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(milestone.Origin, opts.ShowEmail); a != "" {
-			name = a
-		}
-	}
 	var subtitleParts []tuicore.HeaderPart
 	if milestone.Origin != nil {
 		if b := tuicore.FormatOriginBadge(milestone.Origin); b != "" {
 			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: b})
 		}
 	}
-	if milestone.Origin != nil && milestone.Origin.Time != "" {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatOriginTime(milestone.Origin.Time)})
-	} else if opts.FullTime {
+	if opts.FullTime {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatFullTime(milestone.Timestamp)})
 	} else {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(milestone.Timestamp)})
@@ -199,12 +192,8 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 		}
 	}
 	var titleLink *tuicore.Location
-	milestoneEmail := milestone.Author.Email
-	if milestone.Origin != nil && milestone.Origin.AuthorEmail != "" {
-		milestoneEmail = milestone.Origin.AuthorEmail
-	}
-	if milestoneEmail != "" {
-		loc := tuicore.LocSearchQuery("author:" + milestoneEmail)
+	if milestone.Author.Email != "" {
+		loc := tuicore.LocSearchQuery("author:" + milestone.Author.Email)
 		titleLink = &loc
 	}
 	card := tuicore.Card{
@@ -223,7 +212,7 @@ func milestoneToCardWithOptions(milestone pm.Milestone, opts milestoneToCardOpti
 		},
 		Stats: stats,
 	}
-	if opts.UserEmail != "" && resolve.SamePerson(milestoneEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(milestone.Author.Email, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && milestone.Repository == opts.WorkspaceURL {
@@ -273,20 +262,13 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 	if opts.ShowEmail && sprint.Author.Email != "" {
 		name += " <" + sprint.Author.Email + ">"
 	}
-	if sprint.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(sprint.Origin, opts.ShowEmail); a != "" {
-			name = a
-		}
-	}
 	var subtitleParts []tuicore.HeaderPart
 	if sprint.Origin != nil {
 		if b := tuicore.FormatOriginBadge(sprint.Origin); b != "" {
 			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: b})
 		}
 	}
-	if sprint.Origin != nil && sprint.Origin.Time != "" {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatOriginTime(sprint.Origin.Time)})
-	} else if opts.FullTime {
+	if opts.FullTime {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatFullTime(sprint.Timestamp)})
 	} else {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(sprint.Timestamp)})
@@ -321,12 +303,8 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 		}
 	}
 	var titleLink *tuicore.Location
-	sprintEmail := sprint.Author.Email
-	if sprint.Origin != nil && sprint.Origin.AuthorEmail != "" {
-		sprintEmail = sprint.Origin.AuthorEmail
-	}
-	if sprintEmail != "" {
-		loc := tuicore.LocSearchQuery("author:" + sprintEmail)
+	if sprint.Author.Email != "" {
+		loc := tuicore.LocSearchQuery("author:" + sprint.Author.Email)
 		titleLink = &loc
 	}
 	card := tuicore.Card{
@@ -345,7 +323,7 @@ func sprintToCardWithOptions(sprint pm.Sprint, opts sprintToCardOptions) tuicore
 		},
 		Stats: stats,
 	}
-	if opts.UserEmail != "" && resolve.SamePerson(sprintEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(sprint.Author.Email, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && sprint.Repository == opts.WorkspaceURL {

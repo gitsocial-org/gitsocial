@@ -178,26 +178,6 @@ func TestPRToCardWithOptions_showEmail(t *testing.T) {
 	}
 }
 
-func TestPRToCard_withOriginalAuthor(t *testing.T) {
-	origAuthor := resolve.Author{Name: "Original"}
-	pr := review.PullRequest{
-		Subject:        "Fork PR",
-		State:          review.PRStateOpen,
-		Author:         resolve.Author{Name: "Forker"},
-		OriginalAuthor: &origAuthor,
-	}
-	card := prToCardWithOptions(pr, prToCardOptions{})
-	found := false
-	for _, p := range card.Header.Subtitle {
-		if p.Text == "Original" {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("should use OriginalAuthor when present")
-	}
-}
-
 func TestFeedbackToCard_approved(t *testing.T) {
 	fb := review.Feedback{
 		Content:     "LGTM",

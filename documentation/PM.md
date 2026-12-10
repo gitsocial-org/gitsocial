@@ -75,7 +75,7 @@ gitsocial fork add <fork-url>
 gitsocial fetch
 ```
 
-Issues opened on a registered fork appear in `pm issue list` and create notifications. The copy of an issue of this repository on a fork is not listed, also when this repository closed the issue. `pm issue adopt` adopts one into this repository with no change; an edit, a close or an assignment adopts it the same way. The adopted issue has an `adopts` field, and later changes edit it. An edit from a different repository is a proposal until the owner accepts it. A retraction is not a proposal: the detail view does not offer `X` on an issue of another repository, an adopted fork original included.
+Issues opened on a registered fork appear in `pm issue list` and create notifications. The copy of an issue of this repository on a fork is not listed, also when this repository closed the issue. `pm issue adopt` adopts one into this repository with no change; an edit, a close or an assignment adopts it the same way. The adopted issue has an `adopts` field, and later changes edit it. It shows and sorts by the author and the time of the original in each list, detail and board lane, and `--json` names the person who adopted it in `Adopter`: the git author of the copy, also when the original was imported. A copy whose `adopts` has no section of the original shows that person and has no `Adopter`. An imported issue with no origin author shows the person who imported it. An edit from a different repository is a proposal until the owner accepts it. A retraction is not a proposal: the detail view does not offer `X` on an issue of another repository, an adopted fork original included.
 
 ## Board
 

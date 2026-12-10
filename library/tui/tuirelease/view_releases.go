@@ -57,7 +57,7 @@ func loadReleases(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(releases)), HasMore: hasMore}
 	for i, rel := range releases {
 		item := tuicore.NewItem(rel.ID, "release", "release", rel.Timestamp, releaseItemData{Release: rel, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL})
-		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.RefHash(rel.ID)}, releaseEmail(rel))
+		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.RefHash(rel.ID)}, rel.Author.Email)
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{rel.Subject, rel.Version, rel.Tag}}
 	}
 	if len(releases) > 0 {

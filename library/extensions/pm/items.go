@@ -52,11 +52,14 @@ type PMItem struct {
 	IsEdited         bool
 	HasProposedEdits bool
 	IsVirtual        bool
+	GitAuthorName    string
+	GitAuthorEmail   string
 	// Derived from social_interactions
 	Comments int
-	// Adopts names the original this copy adopts, and AdoptedRefs carries the copy's own GitMsg-Ref trailers, both read from its raw message
-	Adopts      string
-	AdoptedRefs []protocol.Ref
+	// Adopts names the original this copy adopts, read from its raw message
+	Adopts string
+	// ShowsOriginal is true when resolve.Adopted finds the section of the original in the raw message, so the copy shows the original author
+	ShowsOriginal bool
 }
 
 // rowKeyOf returns the key of the cache row that a PM item was read from or is written to.
@@ -70,7 +73,7 @@ var baseSelectFromView = cache.ResolvedSelect("pm_items_resolved", `v.type, v.st
        v.sprint_repo_url, v.sprint_hash, v.sprint_branch,
        v.parent_repo_url, v.parent_hash, v.parent_branch,
        v.root_repo_url, v.root_hash, v.root_branch,
-       v.labels`)
+       v.labels, v.git_author_name, v.git_author_email`)
 
 // InsertPMItem inserts or updates a PM item and its pm_assignees rows in one transaction.
 func InsertPMItem(item PMItem) error {
@@ -613,7 +616,7 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 		&sprint[0], &sprint[1], &sprint[2],
 		&parent[0], &parent[1], &parent[2],
 		&root[0], &root[1], &root[2],
-		&labels,
+		&labels, &item.GitAuthorName, &item.GitAuthorEmail,
 	)
 	if err != nil {
 		return nil, err
@@ -627,8 +630,9 @@ func scanResolvedRow(s cache.RowScanner) (*PMItem, error) {
 	item.IsVirtual, item.IsRetracted = meta.IsVirtual, meta.IsRetracted
 	item.IsEdited, item.HasProposedEdits = meta.IsEdited, meta.HasProposed
 	if meta.RawMessage.Valid {
-		if msg := protocol.ParseMessage(meta.RawMessage.String); msg != nil && msg.Header.Fields["adopts"] != "" {
-			item.Adopts, item.AdoptedRefs = msg.Header.Fields["adopts"], msg.References
+		if msg := protocol.ParseMessage(meta.RawMessage.String); msg != nil {
+			item.Adopts = msg.Header.Fields["adopts"]
+			_, item.ShowsOriginal = resolve.Adopted(msg.Header.Fields, msg.References)
 		}
 	}
 	return &item, nil
@@ -832,9 +836,9 @@ func PMItemToIssue(item PMItem) Issue {
 		Comments:         item.Comments,
 		Origin:           item.Origin,
 	}
-	if item.Adopts != "" {
-		issue.Adopts = item.Adopts
-		issue.OriginalAuthor, issue.OriginalTime = adoptedAuthor(item.Adopts, item.AdoptedRefs)
+	issue.Adopts = item.Adopts
+	if item.ShowsOriginal {
+		issue.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}
 	return issue
 }

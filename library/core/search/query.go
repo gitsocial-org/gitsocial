@@ -197,7 +197,8 @@ func buildSelect(tables []extTable, hasInteractions bool) string {
 	       ` + sbomExpr + ` as item_sbom,
 	       ` + commentsExpr + ` as item_comments,
 	       ` + milestoneExpr + ` as item_milestone,
-	       ` + cache.HasProposedColumn("r") + `
+	       ` + cache.HasProposedColumn("r") + `,
+	       r.author_name, r.author_email
 	` + buildFrom(tables, hasInteractions)
 
 	return query

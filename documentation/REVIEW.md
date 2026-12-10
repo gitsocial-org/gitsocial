@@ -67,7 +67,7 @@ gitsocial fetch
 
 `fork add` stores the URL that you type, and each fetch of the fork uses the stored URL. A push sends the stored URL, so its user information is removed, except for an ssh URL, and the command prints `credentials in the URL are not stored: use a git credential helper`. An add of a fork that older code stored with user information stores it again without it. `fork remove` accepts each form of the URL, because GitSocial compares URLs by identity, and reaches the remote on the next `gitsocial push`.
 
-Pull requests from a registered fork whose `base` names this repository show in `pr list` and create a `fork-pr` notification. When you merge or close a pull request of a fork, GitSocial adopts it into this repository and keeps the identity of its author. `pr merge` and `pr close` refuse a pull request of a repository that is not a registered fork with `NOT_A_FORK`.
+Pull requests from a registered fork whose `base` names this repository show in `pr list` and create a `fork-pr` notification. When you merge or close a pull request of a fork, GitSocial adopts it into this repository and keeps the identity of its author: the copy shows and sorts by the author and the time of the original, the person who adopted it gets its notifications of the act, and `--json` names that person in `Adopter`: the git author of the copy, also when the original was imported. A copy whose `adopts` has no section of the original shows that person and has no `Adopter`. `Merged by` and `Closed by` name the actor of the merge or the close edit, so an imported edit shows the handle of an origin email with no name, and its time in UTC. `pr merge` and `pr close` refuse a pull request of a repository that is not a registered fork with `NOT_A_FORK`.
 
 ## Flows
 

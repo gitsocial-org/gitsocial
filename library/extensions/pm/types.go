@@ -73,8 +73,7 @@ type Issue struct {
 	Comments         int
 	Origin           *protocol.Origin
 	Adopts           string          // the fork original this copy adopts, GITMSG.md 1.5
-	OriginalAuthor   *resolve.Author // the adopted original's author, from the copy's GitMsg-Ref
-	OriginalTime     time.Time       // the adopted original's time
+	Adopter          *resolve.Author // the git author of a copy that shows the author of its original, set when resolve.Adopted finds its section
 }
 
 type Milestone struct {

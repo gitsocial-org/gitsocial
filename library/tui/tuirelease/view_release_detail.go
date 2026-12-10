@@ -587,15 +587,7 @@ func (v *releaseDetailView) Title() string {
 	if v.showEmail && rel.Author.Email != "" {
 		relAuthor += " <" + rel.Author.Email + ">"
 	}
-	if rel.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(rel.Origin, v.showEmail); a != "" {
-			relAuthor = a
-		}
-	}
 	relTime := tuicore.FormatTime(rel.Timestamp)
-	if rel.Origin != nil && rel.Origin.Time != "" {
-		relTime = tuicore.FormatOriginTime(rel.Origin.Time)
-	}
 	title := tuicore.TruncateToWidth(rel.Subject, 40)
 	if rel.Prerelease {
 		title += " · pre-release"

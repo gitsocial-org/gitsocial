@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // Params configures a search query.
@@ -107,6 +108,9 @@ type Item struct {
 	// the raw message header. Nil for non-imported items. Mirrors the native
 	// list-view path so search-reached cards render origin identically.
 	Origin *protocol.Origin `json:"origin,omitempty"`
+	// Adopts and Adopter are set for a copy that shows the author of its original
+	Adopts  string          `json:"adopts,omitempty"`
+	Adopter *resolve.Author `json:"adopter,omitempty"`
 }
 
 // ScoredItem wraps an Item with a relevance score.

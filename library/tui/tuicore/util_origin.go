@@ -35,18 +35,6 @@ func FormatOriginAuthorDisplay(origin *protocol.Origin, showEmail bool) string {
 	return name
 }
 
-// FormatOriginTime parses an ISO 8601 origin time and formats it for display.
-func FormatOriginTime(originTime string) string {
-	if originTime == "" {
-		return ""
-	}
-	t, err := time.Parse(time.RFC3339, originTime)
-	if err != nil {
-		return originTime
-	}
-	return FormatTime(t)
-}
-
 // capitalizeFirst returns the string with the first letter uppercased.
 func capitalizeFirst(s string) string {
 	if s == "" {

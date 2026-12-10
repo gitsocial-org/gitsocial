@@ -1241,8 +1241,7 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 			lines = append(lines, selectionBar+styles.Label.Render("Adopted from")+anchors.MarkLink(string(adopted.Repository), protocol.CommitURL(string(adopted.Repository), adopted.Value), tuicore.LocReviewPRDetail(pr.Adopts)))
 		}
 	}
-	displayAuthor, displayTime := prDisplayAuthor(pr, opts.showEmail)
-	lines = append(lines, selectionBar+styles.Label.Render("Author")+authorRow(displayAuthor, displayTime, opts, styles, anchors))
+	lines = append(lines, selectionBar+styles.Label.Render("Author")+authorRow(pr.Author, pr.Timestamp, opts, styles, anchors))
 	if pr.MergedBy != nil {
 		lines = append(lines, selectionBar+styles.Label.Render("Merged by")+authorRow(*pr.MergedBy, pr.MergedAt, opts, styles, anchors))
 	}
@@ -1363,26 +1362,6 @@ func renderPRCard(pr *review.PullRequest, width int, selected bool, searchQuery 
 	return lines
 }
 
-// prDisplayAuthor is the author and time the card shows: the original author of an adopted copy, or the author on the source platform, who has no email to link.
-func prDisplayAuthor(pr *review.PullRequest, showEmail bool) (resolve.Author, time.Time) {
-	author, at := pr.Author, pr.Timestamp
-	if pr.OriginalAuthor != nil {
-		author = *pr.OriginalAuthor
-		if !pr.OriginalTime.IsZero() {
-			at = pr.OriginalTime
-		}
-	}
-	if pr.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(pr.Origin, showEmail); a != "" {
-			author = resolve.Author{Name: a}
-		}
-		if t, err := time.Parse(time.RFC3339, pr.Origin.Time); err == nil {
-			at = t
-		}
-	}
-	return author, at
-}
-
 // authorRow renders a name and time in the author's style; the name opens the author search when an email is known.
 func authorRow(a resolve.Author, at time.Time, opts prCardOptions, styles tuicore.RowStyles, anchors *tuicore.AnchorCollector) string {
 	name := a.Name
@@ -1399,8 +1378,7 @@ func authorRow(a resolve.Author, at time.Time, opts prCardOptions, styles tuicor
 // authorLinks lists the author rows of a pull request that carry an email, in the order the card marks them.
 func authorLinks(pr *review.PullRequest) []tuicore.CardLink {
 	var links []tuicore.CardLink
-	author, _ := prDisplayAuthor(pr, false)
-	for _, a := range []*resolve.Author{&author, pr.MergedBy, pr.ClosedBy} {
+	for _, a := range []*resolve.Author{&pr.Author, pr.MergedBy, pr.ClosedBy} {
 		if a != nil && a.Email != "" {
 			links = append(links, tuicore.CardLink{Label: a.Name, Location: tuicore.LocFacet("author", a.Email)})
 		}
@@ -1678,29 +1656,11 @@ func (v *prDetailView) Title() string {
 	if pr.IsUnpushed {
 		icon += "  ⇡"
 	}
-	titleDisplayAuthor := pr.Author
-	titleDisplayTime := pr.Timestamp
-	if pr.OriginalAuthor != nil {
-		titleDisplayAuthor = *pr.OriginalAuthor
-		if !pr.OriginalTime.IsZero() {
-			titleDisplayTime = pr.OriginalTime
-		}
+	titleAuthor := pr.Author.Name
+	if v.showEmail && pr.Author.Email != "" {
+		titleAuthor += " <" + pr.Author.Email + ">"
 	}
-	titleAuthor := titleDisplayAuthor.Name
-	if v.showEmail && titleDisplayAuthor.Email != "" {
-		titleAuthor += " <" + titleDisplayAuthor.Email + ">"
-	}
-	if pr.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(pr.Origin, v.showEmail); a != "" {
-			titleAuthor = a
-		}
-		if pr.Origin.Time != "" {
-			if t, err := time.Parse(time.RFC3339, pr.Origin.Time); err == nil {
-				titleDisplayTime = t
-			}
-		}
-	}
-	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(pr.Subject, 40), titleAuthor, tuicore.FormatTime(titleDisplayTime), id)
+	return fmt.Sprintf("%s  %s · %s · %s · %s", icon, tuicore.TruncateToWidth(pr.Subject, 40), titleAuthor, tuicore.FormatTime(pr.Timestamp), id)
 }
 
 // Bindings returns keybindings for this view.

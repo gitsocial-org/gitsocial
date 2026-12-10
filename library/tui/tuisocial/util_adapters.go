@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
@@ -69,11 +70,6 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	if cardOpts.ShowEmail && post.Author.Email != "" {
 		name += " <" + post.Author.Email + ">"
 	}
-	if post.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(post.Origin, cardOpts.ShowEmail); a != "" {
-			name = a
-		}
-	}
 
 	var subtitleParts []tuicore.HeaderPart
 	if post.Origin != nil {
@@ -81,9 +77,7 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 			subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: b})
 		}
 	}
-	if post.Origin != nil && post.Origin.Time != "" {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatOriginTime(post.Origin.Time)})
-	} else if cardOpts.FullTime {
+	if cardOpts.FullTime {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatFullTime(post.Timestamp)})
 	} else {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(post.Timestamp)})
@@ -119,9 +113,6 @@ func PostToCardWithOptions(post social.Post, resolver PostResolver, cardOpts Pos
 	// Title link: search by author across all repos
 	var titleLink *tuicore.Location
 	authorEmail := post.Author.Email
-	if post.Origin != nil && post.Origin.AuthorEmail != "" {
-		authorEmail = post.Origin.AuthorEmail
-	}
 	if authorEmail != "" {
 		loc := tuicore.LocSearchQuery("author:" + authorEmail)
 		titleLink = &loc
@@ -424,6 +415,8 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		Origin:           item.Origin,
+		Adopts:           item.Adopts,
+		Adopter:          item.Adopter,
 	}
 	if item.Due != "" {
 		if t, err := time.Parse(time.RFC3339, item.Due); err == nil {
@@ -433,7 +426,7 @@ func searchItemToPMDisplayItem(item search.Item, id, subject, body string) tuico
 		}
 	}
 	di := tuicore.NewItem(id, "pm", item.Type, item.Timestamp, issue)
-	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
+	di.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, issue.Author))
 	return di
 }
 
@@ -457,9 +450,11 @@ func searchItemToReviewDisplayItem(item search.Item, id, subject, body string) t
 		IsEdited:         item.IsEdited,
 		HasProposedEdits: item.HasProposedEdits,
 		Origin:           item.Origin,
+		Adopts:           item.Adopts,
+		Adopter:          item.Adopter,
 	}
 	di := tuicore.NewItem(id, "review", item.Type, item.Timestamp, pr)
-	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, searchCardEmail(item))
+	di.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.Adopts, item.Adopter, pr.Author))
 	return di
 }
 
@@ -484,16 +479,8 @@ func searchItemToReleaseDisplayItem(item search.Item, id, subject, body string) 
 		Origin:           item.Origin,
 	}
 	di := tuicore.NewItem(id, "release", "release", item.Timestamp, rel)
-	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, searchCardEmail(item))
+	di.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: item.RepoURL, Hash: protocol.RefHash(id)}, item.AuthorEmail)
 	return di
-}
-
-// searchCardEmail returns the email of the author that a pull request or release card names: the origin author, else the commit author.
-func searchCardEmail(item search.Item) string {
-	if item.Origin != nil && item.Origin.AuthorEmail != "" {
-		return item.Origin.AuthorEmail
-	}
-	return item.AuthorEmail
 }
 
 // searchItemToMemoDisplayItem creates a memo DisplayItem from a search result so

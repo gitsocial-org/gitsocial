@@ -750,12 +750,9 @@ func (v *boardView) getSwimlaneOrder() []string {
 	return resolve.LaneOrder(values, v.prefs.SwimlaneField)
 }
 
-// getSwimlaneValue returns the lane of an issue through resolve.LaneValue, its author the display author of resolve.DisplayAuthor.
+// getSwimlaneValue returns the lane of an issue through resolve.LaneValue, its author the shown author of the item.
 func (v *boardView) getSwimlaneValue(issue pm.Issue) string {
-	fields := map[string]string{}
-	protocol.ApplyOrigin(fields, issue.Origin)
-	author := resolve.DisplayAuthor(resolve.Entry{Author: issue.Author.Name, Email: issue.Author.Email, Fields: fields})
-	return resolve.LaneValue(pm.IssueFields(issue), author, v.prefs.SwimlaneField)
+	return resolve.LaneValue(pm.IssueFields(issue), issue.Author, v.prefs.SwimlaneField)
 }
 
 // groupIssuesBySwimlane groups issues by swimlane value for each column.

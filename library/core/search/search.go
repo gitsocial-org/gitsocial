@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // Search performs full-text search across all extensions with filters and scoring.
@@ -261,6 +262,7 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	var base, head, reviewers sql.NullString
 	var tag, version, sbom, milestone sql.NullString
 	var draft, prerelease, comments int
+	var gitName, gitEmail string
 
 	err := rows.Scan(
 		&item.RepoURL, &item.Hash, &item.Branch,
@@ -273,6 +275,7 @@ func scanItem(rows *sql.Rows) (Item, error) {
 		&tag, &version, &prerelease, &sbom, &comments,
 		&milestone,
 		&hasProposed,
+		&gitName, &gitEmail,
 	)
 	if err != nil {
 		return Item{}, err
@@ -286,6 +289,10 @@ func scanItem(rows *sql.Rows) (Item, error) {
 	if rawMessage.Valid {
 		if msg := protocol.ParseMessage(rawMessage.String); msg != nil {
 			item.Origin = protocol.ExtractOrigin(&msg.Header)
+			// A copy that shows its original has its git author as the adopter, as the item converters of pm and review give it.
+			if _, ok := resolve.Adopted(msg.Header.Fields, msg.References); ok {
+				item.Adopts, item.Adopter = msg.Header.Fields["adopts"], &resolve.Author{Name: gitName, Email: gitEmail}
+			}
 		}
 	}
 	item.SBOM = sbom.String

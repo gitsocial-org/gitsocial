@@ -6,6 +6,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
@@ -71,7 +72,7 @@ func loadPRs(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	page := tuicore.PagedPage{Rows: make([]tuicore.PagedRow, len(prs)), HasMore: hasMore}
 	for i, pr := range prs {
 		item := tuicore.NewItem(pr.ID, "review", "pull-request", pr.Timestamp, prItemData{PR: pr, ShowEmail: q.ShowEmail, UserEmail: ws.Email, WorkspaceURL: ws.RepoURL, HeadUnpushed: unpushed[pr.ID]})
-		item.Verified = tuicore.VerifiedCommit(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}, prCardEmail(pr))
+		item.Verified = tuicore.VerifiedCommit(identity.VerifyTarget(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.RefHash(pr.ID)}, pr.Adopts, pr.Adopter, pr.Author))
 		page.Rows[i] = tuicore.PagedRow{Item: item, Texts: []string{pr.Subject}, Mine: ws.Email == "" || resolve.SamePerson(pr.Author.Email, ws.Email)}
 	}
 	if len(prs) > 0 {

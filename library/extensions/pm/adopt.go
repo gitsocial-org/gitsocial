@@ -3,7 +3,6 @@ package pm
 
 import (
 	"database/sql"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -108,17 +107,4 @@ func adoptedRefSection(existing *PMItem, subject, body, adopts string) protocol.
 		Fields:   map[string]string{"type": string(ItemTypeIssue)},
 		Metadata: protocol.QuoteContent(content),
 	}
-}
-
-// adoptedAuthor reads the adopted original's author and time from the section that resolve.Adopted finds.
-func adoptedAuthor(adopts string, refs []protocol.Ref) (*resolve.Author, time.Time) {
-	ref, ok := resolve.Adopted(map[string]string{"adopts": adopts}, refs)
-	if !ok {
-		return nil, time.Time{}
-	}
-	var t time.Time
-	if unix, ok := resolve.ParseTime(ref.Time); ok {
-		t = time.Unix(unix, 0).UTC()
-	}
-	return &resolve.Author{Name: ref.Author, Email: ref.Email}, t
 }

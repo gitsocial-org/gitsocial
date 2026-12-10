@@ -127,11 +127,6 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 	if opts.ShowEmail && rel.Author.Email != "" {
 		authorName += " <" + rel.Author.Email + ">"
 	}
-	if rel.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(rel.Origin, opts.ShowEmail); a != "" {
-			authorName = a
-		}
-	}
 	var subtitleParts []tuicore.HeaderPart
 	if rel.Origin != nil {
 		if b := tuicore.FormatOriginBadge(rel.Origin); b != "" {
@@ -139,9 +134,7 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 		}
 	}
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: authorName})
-	if rel.Origin != nil && rel.Origin.Time != "" {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatOriginTime(rel.Origin.Time)})
-	} else if !rel.Timestamp.IsZero() {
+	if !rel.Timestamp.IsZero() {
 		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(rel.Timestamp)})
 	}
 	if rel.Tag != "" {
@@ -204,22 +197,13 @@ func releaseToCardWithOptions(rel release.Release, opts releaseToCardOptions) tu
 		loc := tuicore.LocFacet("label", l)
 		card.Stats = append(card.Stats, tuicore.CardStat{Text: l, Link: &loc})
 	}
-	relEmail := releaseEmail(rel)
-	if opts.UserEmail != "" && resolve.SamePerson(relEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(rel.Author.Email, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && rel.Repository == opts.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
 	return card
-}
-
-// releaseEmail returns the email of the author that a release card names: the origin author, else the commit author.
-func releaseEmail(rel release.Release) string {
-	if rel.Origin != nil && rel.Origin.AuthorEmail != "" {
-		return rel.Origin.AuthorEmail
-	}
-	return rel.Author.Email
 }
 
 // Register registers all release views with the host.

@@ -76,10 +76,9 @@ type PullRequest struct {
 	MergedAt         time.Time
 	ClosedBy         *resolve.Author
 	ClosedAt         time.Time
-	OriginalAuthor   *resolve.Author
-	OriginalTime     time.Time
 	Origin           *protocol.Origin
-	Adopts           string // the fork pull request this copy adopts, GITMSG.md 1.5
+	Adopts           string          // the fork pull request this copy adopts, GITMSG.md 1.5
+	Adopter          *resolve.Author // the git author of a copy that shows the author of its original, set when resolve.Adopted finds its section
 }
 
 type Feedback struct {

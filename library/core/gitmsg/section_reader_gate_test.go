@@ -24,7 +24,7 @@ func isProtocolRefType(f gateFile, expr ast.Expr) bool {
 	return isProtocolSelector(f, expr, "Ref")
 }
 
-// sectionNames returns the names that hold a reference section in a declaration: a parameter or a variable of type protocol.Ref, and the value of a range over a []protocol.Ref parameter or over a References or AdoptedRefs field.
+// sectionNames returns the names that hold a reference section in a declaration: a parameter or a variable of type protocol.Ref, and the value of a range over a []protocol.Ref parameter or over a References field.
 func sectionNames(f gateFile, decl ast.Node) map[string]bool {
 	sections, lists := map[string]bool{}, map[string]bool{}
 	addFields := func(fields *ast.FieldList) {
@@ -69,7 +69,7 @@ func sectionNames(f gateFile, decl ast.Node) map[string]bool {
 		case *ast.Ident:
 			sections[value.Name] = sections[value.Name] || lists[x.Name]
 		case *ast.SelectorExpr:
-			sections[value.Name] = sections[value.Name] || x.Sel.Name == "References" || x.Sel.Name == "AdoptedRefs"
+			sections[value.Name] = sections[value.Name] || x.Sel.Name == "References"
 		}
 		return true
 	})

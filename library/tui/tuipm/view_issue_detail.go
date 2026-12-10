@@ -777,27 +777,11 @@ func (v *issueDetailView) Title() string {
 	if v.issue == nil {
 		return protocol.TypeGlyph("issue", "") + "  Issue"
 	}
-	// An adopted copy names its original author, and an import origin names the author on the source platform.
-	displayAuthor, displayTime := v.issue.Author, v.issue.Timestamp
-	if v.issue.OriginalAuthor != nil {
-		displayAuthor = *v.issue.OriginalAuthor
-		if !v.issue.OriginalTime.IsZero() {
-			displayTime = v.issue.OriginalTime
-		}
+	author := v.issue.Author.Name
+	if v.showEmail && v.issue.Author.Email != "" {
+		author += " <" + v.issue.Author.Email + ">"
 	}
-	author := displayAuthor.Name
-	if v.showEmail && displayAuthor.Email != "" {
-		author += " <" + displayAuthor.Email + ">"
-	}
-	if v.issue.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(v.issue.Origin, v.showEmail); a != "" {
-			author = a
-		}
-	}
-	timestamp := tuicore.FormatTime(displayTime)
-	if v.issue.Origin != nil && v.issue.Origin.Time != "" {
-		timestamp = tuicore.FormatOriginTime(v.issue.Origin.Time)
-	}
+	timestamp := tuicore.FormatTime(v.issue.Timestamp)
 	id := protocol.FormatShortRef(v.issue.ID, v.workspaceURL)
 	icon := protocol.TypeGlyph("issue", string(v.issue.State))
 	if v.issue.IsUnpushed {

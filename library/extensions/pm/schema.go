@@ -90,6 +90,8 @@ SELECT
     c.actor_author_name AS actor_name,
     c.actor_author_email AS actor_email,
     c.actor_timestamp AS actor_timestamp,
+    c.author_name AS git_author_name,
+    c.author_email AS git_author_email,
     c.is_virtual,
     c.stale_since,
     p.type,

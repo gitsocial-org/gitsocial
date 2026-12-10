@@ -262,26 +262,6 @@ func IsInteractive() bool {
 	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
 }
 
-// ResolveDisplayIdentity returns the author name, email, and timestamp to
-// display, preferring imported-content origin over the git author: the origin
-// author replaces the git author and the origin time replaces the timestamp
-// when parseable. Mirrors the TUI's origin-aware detail cards.
-func ResolveDisplayIdentity(name, email string, ts time.Time, origin *protocol.Origin) (string, string, time.Time) {
-	if origin == nil {
-		return name, email, ts
-	}
-	if a := protocol.OriginDisplayAuthor(origin); a != "" {
-		name = a
-		email = origin.AuthorEmail
-	}
-	if origin.Time != "" {
-		if t, err := time.Parse(time.RFC3339, origin.Time); err == nil {
-			ts = t
-		}
-	}
-	return name, email, ts
-}
-
 // ExitCode gives the exit code of a library error code: INVALID_ARGUMENT is 2, each other code is 1.
 func ExitCode(code string) int {
 	if code == "INVALID_ARGUMENT" {

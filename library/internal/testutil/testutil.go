@@ -361,3 +361,21 @@ func CheckFields(t *testing.T, got, want map[string]string) {
 		}
 	}
 }
+
+// ShownAuthorCommits returns three items of a type in the repository and the branch of base, by one git author whose shown author differs from it: an origin email with a bad origin time, an origin name with an offset time, and an adopted copy of an original by Ann.
+func ShownAuthorCommits(base cache.Commit, ext, itemType string) []cache.Commit {
+	branch := base.Branch
+	header := `GitMsg: ext="` + ext + `"; type="` + itemType + `"; `
+	messages := []string{
+		"Imported by email\n\n" + header + `origin-author-email="bob@example.test"; origin-platform="github"; origin-time="not-a-date"; state="open"; v="0.1.0"`,
+		"Imported by name\n\n" + header + `origin-author-name="Carol"; origin-platform="github"; origin-time="2025-03-01T12:00:00+02:00"; state="open"; v="0.1.0"`,
+		"Adopted\n\n" + header + `adopts="https://example.test/ann/fork#commit:a11000000003@` + branch + `"; state="open"; v="0.1.0"` + "\n" +
+			`GitMsg-Ref: ext="` + ext + `"; type="` + itemType + `"; author="Ann"; email="ann@example.test"; time="2025-03-01T10:00:00Z"; ref="https://example.test/ann/fork#commit:a11000000003@` + branch + `"; v="0.1.0"` + "\n > Adopted",
+	}
+	commits := make([]cache.Commit, len(messages))
+	for i, message := range messages {
+		commits[i] = cache.Commit{Hash: "c0de0000000" + strconv.Itoa(i+1), RepoURL: base.RepoURL, Branch: branch, AuthorName: "Maintainer", AuthorEmail: "maint@example.test",
+			Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}
+	}
+	return commits
+}

@@ -222,22 +222,9 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		stateStr = "draft"
 	}
 
-	cardAuthor := pr.Author
-	cardTime := pr.Timestamp
-	if pr.OriginalAuthor != nil {
-		cardAuthor = *pr.OriginalAuthor
-		if !pr.OriginalTime.IsZero() {
-			cardTime = pr.OriginalTime
-		}
-	}
-	authorName := cardAuthor.Name
-	if opts.ShowEmail && cardAuthor.Email != "" {
-		authorName += " <" + cardAuthor.Email + ">"
-	}
-	if pr.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(pr.Origin, opts.ShowEmail); a != "" {
-			authorName = a
-		}
+	authorName := pr.Author.Name
+	if opts.ShowEmail && pr.Author.Email != "" {
+		authorName += " <" + pr.Author.Email + ">"
 	}
 	var subtitleParts []tuicore.HeaderPart
 	if pr.Origin != nil {
@@ -246,10 +233,8 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		}
 	}
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: authorName})
-	if pr.Origin != nil && pr.Origin.Time != "" {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatOriginTime(pr.Origin.Time)})
-	} else if !cardTime.IsZero() {
-		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(cardTime)})
+	if !pr.Timestamp.IsZero() {
+		subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: tuicore.FormatTime(pr.Timestamp)})
 	}
 	subtitleParts = append(subtitleParts, tuicore.HeaderPart{Text: stateStr})
 
@@ -324,25 +309,13 @@ func prToCardWithOptions(pr review.PullRequest, opts prToCardOptions) tuicore.Ca
 		loc := tuicore.LocFacet("label", l)
 		card.Stats = append(card.Stats, tuicore.CardStat{Text: l, Link: &loc})
 	}
-	prEmail := prCardEmail(pr)
-	if opts.UserEmail != "" && resolve.SamePerson(prEmail, opts.UserEmail) {
+	if opts.UserEmail != "" && resolve.SamePerson(pr.Author.Email, opts.UserEmail) {
 		card.Header.IsMe = true
 	}
 	if opts.WorkspaceURL != "" && pr.Repository == opts.WorkspaceURL {
 		card.Header.IsOwnRepo = true
 	}
 	return card
-}
-
-// prCardEmail returns the email of the author that a pull request card names: the origin author, else the original author of an adopted copy, else the commit author.
-func prCardEmail(pr review.PullRequest) string {
-	if pr.Origin != nil && pr.Origin.AuthorEmail != "" {
-		return pr.Origin.AuthorEmail
-	}
-	if pr.OriginalAuthor != nil {
-		return pr.OriginalAuthor.Email
-	}
-	return pr.Author.Email
 }
 
 // feedbackCodeLocation is the Code view at the lines a feedback anchors to: a new line at the commit the feedback names, else the head tip, and an old line at the base tip. A commit opens in the workspace, whose object database holds the fetched head; a branch opens in its repository, a relative one in the repository of the pull request.

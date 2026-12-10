@@ -4,8 +4,6 @@ package review
 import (
 	"testing"
 	"time"
-
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestReviewItemToPullRequest(t *testing.T) {
@@ -192,114 +190,6 @@ func TestParseCSV(t *testing.T) {
 				t.Errorf("parseCSV(%q) = %d items, want %d", tt.input, len(got), tt.want)
 			}
 		})
-	}
-}
-
-func TestReviewItemToPullRequest_withOriginalAuthor(t *testing.T) {
-	item := ReviewItem{
-		RepoURL:     "https://github.com/user/repo",
-		Hash:        "abc123def456",
-		Branch:      "gitmsg/review",
-		Content:     "Fork PR",
-		AuthorName:  "Forker",
-		AuthorEmail: "forker@example.com",
-		Timestamp:   time.Date(2025, 10, 15, 12, 0, 0, 0, time.UTC),
-		Adopts:      "https://github.com/fork/repo#commit:fork00112233@gitmsg/review",
-		References: []protocol.Ref{
-			{
-				Ext:    "review",
-				Author: "Original Author",
-				Email:  "original@example.com",
-				Time:   "2025-10-14T10:00:00Z",
-				Ref:    "https://github.com/fork/repo#commit:fork00112233@gitmsg/review",
-				Fields: map[string]string{"type": "pull-request"},
-			},
-		},
-	}
-	pr := ReviewItemToPullRequest(item)
-	if pr.OriginalAuthor == nil {
-		t.Fatal("OriginalAuthor should not be nil")
-	}
-	if pr.OriginalAuthor.Name != "Original Author" {
-		t.Errorf("OriginalAuthor.Name = %q", pr.OriginalAuthor.Name)
-	}
-	if pr.OriginalAuthor.Email != "original@example.com" {
-		t.Errorf("OriginalAuthor.Email = %q", pr.OriginalAuthor.Email)
-	}
-	if pr.OriginalTime.IsZero() {
-		t.Error("OriginalTime should be set")
-	}
-}
-
-func TestReviewItemToPullRequest_refWithBadTime(t *testing.T) {
-	item := ReviewItem{
-		RepoURL:     "https://github.com/user/repo",
-		Hash:        "abc123def456",
-		Branch:      "gitmsg/review",
-		Content:     "PR",
-		AuthorName:  "A",
-		AuthorEmail: "a@test.com",
-		Adopts:      "https://github.com/fork/repo#commit:fork44556677@gitmsg/review",
-		References: []protocol.Ref{
-			{
-				Ext:    "review",
-				Author: "B",
-				Email:  "b@test.com",
-				Time:   "not-a-date",
-				Ref:    "https://github.com/fork/repo#commit:fork44556677@gitmsg/review",
-				Fields: map[string]string{"type": "pull-request"},
-			},
-		},
-	}
-	pr := ReviewItemToPullRequest(item)
-	if pr.OriginalAuthor == nil {
-		t.Fatal("OriginalAuthor should still be set")
-	}
-	if !pr.OriginalTime.IsZero() {
-		t.Error("OriginalTime should be zero for invalid time")
-	}
-}
-
-func TestReviewItemToPullRequest_nonReviewRef(t *testing.T) {
-	item := ReviewItem{
-		RepoURL:     "https://github.com/user/repo",
-		Hash:        "abc123def456",
-		Branch:      "gitmsg/review",
-		Content:     "PR",
-		AuthorName:  "A",
-		AuthorEmail: "a@test.com",
-		References: []protocol.Ref{
-			{Ext: "social", Fields: map[string]string{"type": "post"}},
-		},
-	}
-	pr := ReviewItemToPullRequest(item)
-	if pr.OriginalAuthor != nil {
-		t.Error("OriginalAuthor should be nil for non-review refs")
-	}
-}
-
-// TestReviewItemToPullRequest_acceptSnapshotRefNotOriginalAuthor keeps a proposer out of OriginalAuthor.
-func TestReviewItemToPullRequest_acceptSnapshotRefNotOriginalAuthor(t *testing.T) {
-	item := ReviewItem{
-		RepoURL: "https://github.com/bob/repo",
-		Hash:    "abc123def456",
-		Branch:  "gitmsg/review",
-		Content: "PR",
-		// No Adopts: this is an accept mirror, not a fork-PR homing copy.
-		References: []protocol.Ref{
-			{
-				Ext:    "review",
-				Author: "Proposer",
-				Email:  "proposer@example.com",
-				Time:   "2025-10-14T10:00:00Z",
-				Ref:    "https://github.com/alice/fork#commit:prop00112233@gitmsg/review",
-				Fields: map[string]string{"type": "pull-request"},
-			},
-		},
-	}
-	pr := ReviewItemToPullRequest(item)
-	if pr.OriginalAuthor != nil {
-		t.Errorf("a pull-request ref without adopts= must not set OriginalAuthor, got %+v", pr.OriginalAuthor)
 	}
 }
 

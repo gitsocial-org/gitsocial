@@ -58,8 +58,8 @@ func TestUpdatePR_AdoptsForkPR(t *testing.T) {
 	if res.Data.Repository != gitmsg.ReadWorkspace(alice).RepoURL || len(res.Data.Labels) != 1 {
 		t.Errorf("result = %s with labels %v, want the copy with its label in the upstream", res.Data.Repository, res.Data.Labels)
 	}
-	if res.Data.OriginalAuthor == nil || res.Data.OriginalAuthor.Name != "bob" {
-		t.Errorf("copy original author = %+v, want bob", res.Data.OriginalAuthor)
+	if res.Data.Author.Name != "bob" || res.Data.Adopter == nil {
+		t.Errorf("copy author = %+v adopter = %+v, want bob and the adopter", res.Data.Author, res.Data.Adopter)
 	}
 	if n := adoptionCount(t, alice); n != 1 {
 		t.Errorf("adopting copies = %d, want 1", n)

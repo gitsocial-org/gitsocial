@@ -593,9 +593,8 @@ func printReleaseDetails(out io.Writer, ws gitmsg.Workspace, rel release.Release
 		fmt.Fprintln(out, "Pre-release: yes")
 	}
 
-	authorName, authorEmail, created := ResolveDisplayIdentity(rel.Author.Name, rel.Author.Email, rel.Timestamp, rel.Origin)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}))
-	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(rel.Author.Name, rel.Author.Email, protocol.CommitKey{RepoURL: rel.Repository, Hash: protocol.ParseRef(rel.ID).Value}))
+	fmt.Fprintf(out, "Created: %s\n", rel.Timestamp.Format(time.RFC3339))
 
 	if len(rel.Labels) > 0 {
 		fmt.Fprintf(out, "Labels: %s\n", strings.Join(rel.Labels, ", "))

@@ -50,6 +50,8 @@ type ReviewItem struct {
 	ActorName        string
 	ActorEmail       string
 	ActorTime        time.Time
+	GitAuthorName    string
+	GitAuthorEmail   string
 	EditOf           string
 	IsRetracted      bool
 	IsEdited         bool
@@ -60,8 +62,10 @@ type ReviewItem struct {
 	// Parsed from commit message GitMsg-Ref sections
 	References []protocol.Ref
 	Adopts     string // the fork pull request ref this copy homes, read from the canonical's adopts header
-	MergeBase  string // the merge record of a merged pull request, read from the header of the current version
-	MergeHead  string
+	// ShowsOriginal is true when resolve.Adopted finds the section of the original in the raw message, so the copy shows the original author
+	ShowsOriginal bool
+	MergeBase     string // the merge record of a merged pull request, read from the header of the current version
+	MergeHead     string
 }
 
 // rowKeyOf returns the key of the cache row that a review item was read from or is written to.
@@ -73,7 +77,7 @@ const reviewExtColumns = `v.type, v.state, v.draft, v.base, v.base_tip, v.head, 
        v.pull_request_repo_url, v.pull_request_hash, v.pull_request_branch,
        v.commit_ref, v.file, v.old_line, v.new_line, v.old_line_end, v.new_line_end,
        v.review_state, v.suggestion,
-       v.labels, v.actor_name, v.actor_email, v.actor_timestamp`
+       v.labels, v.actor_name, v.actor_email, v.actor_timestamp, v.git_author_name, v.git_author_email`
 
 var baseSelectFromView = cache.ResolvedSelect("review_items_resolved", reviewExtColumns)
 
@@ -662,7 +666,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 		&prRepoURL, &prHash, &prBranch,
 		&commitRef, &file, &oldLine, &newLine, &oldLineEnd, &newLineEnd,
 		&reviewState, &item.Suggestion,
-		&labels, &item.ActorName, &item.ActorEmail, &actorTime,
+		&labels, &item.ActorName, &item.ActorEmail, &actorTime, &item.GitAuthorName, &item.GitAuthorEmail,
 	}
 	meta, err := cache.ScanResolved(s, append(dest, extra...)...)
 	if err != nil {
@@ -693,6 +697,7 @@ func scanReviewRow(s cache.RowScanner, extra ...any) (*ReviewItem, error) {
 	if meta.RawMessage.Valid {
 		if msg := protocol.ParseMessage(meta.RawMessage.String); msg != nil {
 			item.Adopts = msg.Header.Fields["adopts"]
+			_, item.ShowsOriginal = resolve.Adopted(msg.Header.Fields, msg.References)
 		}
 	}
 	return &item, nil
@@ -732,11 +737,8 @@ func ReviewItemToPullRequest(item ReviewItem) PullRequest {
 	}
 	pr.Origin = item.Origin
 	pr.Adopts = item.Adopts
-	if ref, ok := resolve.Adopted(map[string]string{"adopts": item.Adopts}, item.References); ok {
-		pr.OriginalAuthor = &resolve.Author{Name: ref.Author, Email: ref.Email}
-		if unix, ok := resolve.ParseTime(ref.Time); ok {
-			pr.OriginalTime = time.Unix(unix, 0).UTC()
-		}
+	if item.ShowsOriginal {
+		pr.Adopter = &resolve.Author{Name: item.GitAuthorName, Email: item.GitAuthorEmail}
 	}
 	return pr
 }

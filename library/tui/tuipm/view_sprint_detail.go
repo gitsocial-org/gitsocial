@@ -520,15 +520,7 @@ func (v *sprintDetailView) Title() string {
 	if v.showEmail && v.sprint.Author.Email != "" {
 		author += " <" + v.sprint.Author.Email + ">"
 	}
-	if v.sprint.Origin != nil {
-		if a := tuicore.FormatOriginAuthorDisplay(v.sprint.Origin, v.showEmail); a != "" {
-			author = a
-		}
-	}
 	timestamp := tuicore.FormatTime(v.sprint.Timestamp)
-	if v.sprint.Origin != nil && v.sprint.Origin.Time != "" {
-		timestamp = tuicore.FormatOriginTime(v.sprint.Origin.Time)
-	}
 	id := protocol.FormatShortRef(v.sprint.ID, v.workspaceURL)
 	icon := protocol.TypeGlyph("sprint", string(v.sprint.State))
 	if v.sprint.IsUnpushed {

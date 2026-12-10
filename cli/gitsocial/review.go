@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/identity"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
@@ -1308,18 +1309,9 @@ func printPRDetails(out io.Writer, ws gitmsg.Workspace, pr review.PullRequest, f
 	} else {
 		fmt.Fprintf(out, "State: %s\n", pr.State)
 	}
-	// An adopted copy names its original author, verified against the original's own commit.
-	author, when, verifyRepo, verifyHash := pr.Author, pr.Timestamp, pr.Repository, protocol.ParseRef(pr.ID).Value
-	if pr.OriginalAuthor != nil {
-		adopted := protocol.ParseRef(pr.Adopts)
-		author, verifyRepo, verifyHash = *pr.OriginalAuthor, adopted.Repository, adopted.Value
-		if !pr.OriginalTime.IsZero() {
-			when = pr.OriginalTime
-		}
-	}
-	authorName, authorEmail, created := ResolveDisplayIdentity(author.Name, author.Email, when, pr.Origin)
-	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(authorName, authorEmail, protocol.CommitKey{RepoURL: verifyRepo, Hash: verifyHash}))
-	fmt.Fprintf(out, "Created: %s\n", created.Format(time.RFC3339))
+	commit, email := identity.VerifyTarget(protocol.CommitKey{RepoURL: pr.Repository, Hash: protocol.ParseRef(pr.ID).Value}, pr.Adopts, pr.Adopter, pr.Author)
+	fmt.Fprintf(out, "Author: %s\n", FormatAuthorWithVerification(pr.Author.Name, email, commit))
+	fmt.Fprintf(out, "Created: %s\n", pr.Timestamp.Format(time.RFC3339))
 	if pr.Adopts != "" {
 		fmt.Fprintf(out, "Adopted from: %s\n", pr.Adopts)
 	}

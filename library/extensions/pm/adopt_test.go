@@ -54,8 +54,8 @@ func TestUpdateIssue_AdoptsForkIssue(t *testing.T) {
 	if len(msg.References) == 0 || msg.References[0].Ref != original.ID || msg.References[0].Author != "Forker" {
 		t.Errorf("references = %+v, want a GitMsg-Ref of the original by Forker", msg.References)
 	}
-	if res.Data.OriginalAuthor == nil || res.Data.OriginalAuthor.Name != "Forker" || res.Data.Adopts != original.ID {
-		t.Errorf("copy original author = %+v adopts = %q, want Forker and %q", res.Data.OriginalAuthor, res.Data.Adopts, original.ID)
+	if res.Data.Author.Name != "Forker" || res.Data.Adopter == nil || res.Data.Adopts != original.ID {
+		t.Errorf("copy author = %+v adopter = %+v adopts = %q, want Forker, the adopter and %q", res.Data.Author, res.Data.Adopter, res.Data.Adopts, original.ID)
 	}
 	if got, err := GetPMItemByRef(gitmsg.Workspace{RepoURL: gitmsg.ReadWorkspace(workdir).RepoURL}, original.ID); err != nil || got.RepoURL != original.Repository {
 		t.Errorf("a lookup by the fork ref must still reach the fork original, got %+v, %v", got, err)
