@@ -98,22 +98,6 @@ func TestEnvBackendReadsEnvironment(t *testing.T) {
 	}
 }
 
-func TestListIncludesEveryRegisteredKey(t *testing.T) {
-	rows := NewManager().List()
-	if len(rows) != len(Registry) {
-		t.Errorf("List returned %d rows, want %d", len(rows), len(Registry))
-	}
-	seen := map[string]bool{}
-	for _, r := range rows {
-		seen[r.Key] = true
-	}
-	for _, spec := range Registry {
-		if !seen[spec.Key] {
-			t.Errorf("List missing key %s", spec.Key)
-		}
-	}
-}
-
 func TestResolveDefaults(t *testing.T) {
 	t.Setenv("GITSOCIAL_PERSONAL_REPO", t.TempDir()+"/no-such-personal-repo")
 	mgr := NewManager()

@@ -119,14 +119,15 @@ func TestPersonalConfigBackend_SetRejectsInvalidValue(t *testing.T) {
 	}
 }
 
-func TestManager_SourceOf_Personal(t *testing.T) {
+// TestManager_resolveReadsThePersonalValue asserts that a written personal value wins over the default.
+func TestManager_resolveReadsThePersonalValue(t *testing.T) {
 	freshPersonalRepo(t)
 	mgr := NewManager()
 	if err := mgr.Write("output.color", "never"); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
-	if got := mgr.sourceOf("output.color", ScopePersonalConfig); got != SourcePersonalConfig {
-		t.Errorf("sourceOf(output.color) with personal value set = %v; want SourcePersonalConfig", got)
+	if got, ok := mgr.Resolve("output.color"); !ok || got != "never" {
+		t.Errorf("Resolve(output.color) with personal value set = (%q, %v); want (\"never\", true)", got, ok)
 	}
 }
 
