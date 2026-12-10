@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS review_items (
     repo_url TEXT NOT NULL, hash TEXT NOT NULL, branch TEXT NOT NULL,
     type TEXT NOT NULL, state TEXT, draft INTEGER DEFAULT 0,
     base TEXT, base_tip TEXT, head TEXT, head_tip TEXT,
-    closes TEXT, reviewers TEXT,
+    depends_on TEXT, closes TEXT, reviewers TEXT,
     pull_request_repo_url TEXT, pull_request_hash TEXT, pull_request_branch TEXT,
     commit_ref TEXT, file TEXT,
     old_line INTEGER, new_line INTEGER, old_line_end INTEGER, new_line_end INTEGER,
@@ -608,8 +608,8 @@ func TestSearch_stateOfLatestEditByHash(t *testing.T) {
 			t.Fatalf("InsertCommits(%s): %v", c.Hash, err)
 		}
 	}
-	execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', 'open'), (?, ?, 'main', 'issue', 'closed'), (?, ?, 'main', 'issue', 'open')`,
-		testRepoURL, issue, testRepoURL, newer, testRepoURL, older)
+	openState, closedState := "open", "closed"
+	fetchRows(t, testRepoURL, "pm_items", "issue", []string{issue, older, newer}, []*string{&openState, &openState, &closedState})
 
 	items, err := queryItems(searchQuery{RepoURLs: []protocol.RepoID{testRepoURL}})
 	if err != nil {
@@ -673,8 +673,8 @@ func TestSearch_stateFilterReadsResolvedState(t *testing.T) {
 			t.Fatalf("InsertCommits(%s): %v", c.Hash, err)
 		}
 	}
-	execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', 'open'), (?, ?, 'main', 'issue', 'closed')`,
-		repoURL, issue, repoURL, closing)
+	openState, closedState := "open", "closed"
+	fetchRows(t, repoURL, "pm_items", "issue", []string{issue, closing}, []*string{&openState, &closedState})
 
 	open, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", State: "open"})
 	if err != nil {
@@ -740,6 +740,93 @@ func TestSearch_stateOpenMatchesPullRequestWithNoState(t *testing.T) {
 	}
 	if len(got.Results) != 1 || got.Results[0].Hash != "abcabcabcb01" {
 		t.Errorf("state open = %+v, want the pull request with no state alone", got.Results)
+	}
+}
+
+// seedVersions writes an item and its edits in the order of one fetch batch, the newest first (fetchRows); a nil state is a version with no state field.
+func seedVersions(t *testing.T, repoURL protocol.RepoID, ext, table, typ string, states []*string) string {
+	t.Helper()
+	const item = "abcabcabcc00"
+	hashes := make([]string, len(states))
+	for i, state := range states {
+		hash, fields := item, map[string]string{"type": typ}
+		if i > 0 {
+			hash = "abcabcabcc0" + strconv.Itoa(i)
+			fields["edits"] = "#commit:" + item
+		}
+		if state != nil {
+			fields["state"] = *state
+		}
+		hashes[i] = hash
+		message := testutil.Must(protocol.FormatMessage("Item", protocol.Header{Ext: ext, V: "0.1.0", Fields: fields}, nil))
+		if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: "main", AuthorName: "Alice", AuthorEmail: "alice@test.com",
+			Message: message, Timestamp: time.Date(2026, 3, 14, 12+i, 0, 0, 0, time.UTC)}}); err != nil {
+			t.Fatalf("InsertCommits(%s): %v", hash, err)
+		}
+	}
+	fetchRows(t, repoURL, table, typ, hashes, states)
+	return item
+}
+
+// fetchRows writes the extension row of each version and syncs its key, from the last version to the first, as the processors of one fetch batch do after the insert of its commits.
+func fetchRows(t *testing.T, repoURL protocol.RepoID, table, typ string, hashes []string, states []*string) {
+	t.Helper()
+	for i := len(hashes) - 1; i >= 0; i-- {
+		execTestSQL(t, `INSERT INTO `+table+` (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', ?, ?)`, repoURL, hashes[i], typ, states[i])
+		cache.SyncEditExtensionFields([]protocol.CommitKey{{RepoURL: repoURL, Hash: hashes[i]}})
+	}
+}
+
+// TestSearch_stateOfTheLatestEdit checks that the search gives an item the state of its latest version, open when that version has no state, as the list and show do.
+func TestSearch_stateOfTheLatestEdit(t *testing.T) {
+	open, closed := "open", "closed"
+	for _, tc := range []struct {
+		name, ext, table, typ string
+		states                []*string
+	}{
+		{"pull request", "review", "review_items", "pull-request", []*string{&open, &closed, nil}},
+		{"issue", "pm", "pm_items", "issue", []*string{&open, &closed, &open}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache.RegisterSchema("pm", pmSchemaForSearchTest)
+			cache.RegisterSchema("review", reviewSchemaForSearchTest)
+			testutil.OpenTempCache(t, "")
+			ws := gitmsg.ReadWorkspace(t.TempDir())
+			item := seedVersions(t, ws.RepoURL, tc.ext, tc.table, tc.typ, tc.states)
+			got, err := Search(ws, Params{State: "open"})
+			if err != nil {
+				t.Fatalf("Search open: %v", err)
+			}
+			if len(got.Results) != 1 || got.Results[0].Hash != item || got.Results[0].State != "open" {
+				t.Errorf("state open = %+v, want the item in state open", got.Results)
+			}
+			none, err := Search(ws, Params{State: "closed"})
+			if err != nil {
+				t.Fatalf("Search closed: %v", err)
+			}
+			if len(none.Results) != 0 {
+				t.Errorf("state closed = %+v, want none: the latest version has no state", none.Results)
+			}
+		})
+	}
+}
+
+// TestSearch_pmTableWithNoReviewTable checks that a search and its state filter work on a cache with the pm table and no review table.
+func TestSearch_pmTableWithNoReviewTable(t *testing.T) {
+	cache.RegisterSchema("pm", pmSchemaForSearchTest)
+	testutil.OpenTempCache(t, "")
+	execTestSQL(t, `DROP TABLE IF EXISTS review_items`)
+	ws := gitmsg.ReadWorkspace(t.TempDir())
+	open, closed := "open", "closed"
+	item := seedVersions(t, ws.RepoURL, "pm", "pm_items", "issue", []*string{&open, &closed})
+	for state, want := range map[string]int{"": 1, "closed": 1, "open": 0} {
+		got, err := Search(ws, Params{State: state})
+		if err != nil {
+			t.Fatalf("Search %q: %v", state, err)
+		}
+		if len(got.Results) != want || (want == 1 && (got.Results[0].Hash != item || got.Results[0].State != "closed")) {
+			t.Errorf("state %q = %+v, want %d result in state closed", state, got.Results, want)
+		}
 	}
 }
 

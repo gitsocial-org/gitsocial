@@ -236,55 +236,22 @@ func buildMilestoneExpr(has map[string]bool) string {
 		ORDER BY ` + cache.LiveFirstOrder("mc") + `, mc.branch LIMIT 1), '')`
 }
 
-// buildResolvedStateExpr builds a state expression that resolves through the version chain.
-// Prefers the latest edit's state, falls back to the canonical's raw extension state.
+// buildResolvedStateExpr builds the state expression of the canonical row, which holds the state of its latest version (applyEditToCanonical).
 func buildResolvedStateExpr(has map[string]bool) string {
-	// Build subquery that gets state from the latest edit's extension row
-	var editJoins []string
-	var editCols []string
+	var parts []string
 	if has["ri"] {
-		editJoins = append(editJoins, "LEFT JOIN review_items _re ON v.edit_repo_url = _re.repo_url AND v.edit_hash = _re.hash AND v.edit_branch = _re.branch")
-		editCols = append(editCols, "_re.state")
+		parts = append(parts, "ri.state")
 	}
 	if has["pi"] {
-		editJoins = append(editJoins, "LEFT JOIN pm_items _pe ON v.edit_repo_url = _pe.repo_url AND v.edit_hash = _pe.hash AND v.edit_branch = _pe.branch")
-		editCols = append(editCols, "_pe.state")
-	}
-
-	// Fallback: canonical's raw state
-	var rawFallbacks []string
-	if has["ri"] {
-		rawFallbacks = append(rawFallbacks, "ri.state")
-	}
-	if has["pi"] {
-		rawFallbacks = append(rawFallbacks, "pi.state")
+		parts = append(parts, "pi.state")
 	}
 	// A pull request with no state is open, the rule of resolve.ItemState that cache.StateIn holds for the review readers.
 	if has["ri"] {
-		rawFallbacks = append(rawFallbacks, "CASE WHEN ri.type = 'pull-request' THEN 'open' END")
+		parts = append(parts, "CASE WHEN ri.type = 'pull-request' THEN 'open' END")
 	}
-
-	if len(editJoins) == 0 {
-		if len(rawFallbacks) == 0 {
-			return "''"
-		}
-		return "COALESCE(" + strings.Join(rawFallbacks, ", ") + ", '')"
+	if len(parts) == 0 {
+		return "''"
 	}
-
-	editStateExpr := "COALESCE(" + strings.Join(editCols, ", ") + ")"
-	// The latest edit with a state, by its time, then its live row, then the hash, as applyEditToCanonical picks it.
-	subquery := "(SELECT " + editStateExpr +
-		" FROM core_commits_version v JOIN core_commits ec ON ec.repo_url = v.edit_repo_url AND ec.hash = v.edit_hash AND ec.branch = v.edit_branch " +
-		strings.Join(editJoins, " ") +
-		" WHERE v.canonical_repo_url = r.repo_url AND v.canonical_hash = r.hash" +
-		" AND v.is_retracted = 0" +
-		" AND v.edit_repo_url = v.canonical_repo_url" +
-		" AND " + editStateExpr + " IS NOT NULL" +
-		" ORDER BY ec.timestamp DESC, " + cache.LiveFirstOrder("ec") + ", v.edit_hash DESC LIMIT 1)"
-
-	parts := make([]string, 0, 1+len(rawFallbacks))
-	parts = append(parts, subquery)
-	parts = append(parts, rawFallbacks...)
 	return "COALESCE(" + strings.Join(parts, ", ") + ", '')"
 }
 
