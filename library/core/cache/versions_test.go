@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -1149,5 +1150,70 @@ func TestWaitForSecondAfter_waitsOnlyInTheSecondOfTheLatestVersion(t *testing.T)
 		if slept != tc.want {
 			t.Errorf("%s: slept %v, want %v", tc.name, slept, tc.want)
 		}
+	}
+}
+
+// countingExecutor counts the statements that a sqlExecutor runs.
+type countingExecutor struct {
+	sqlExecutor
+	count int
+}
+
+// Exec counts and runs a statement.
+func (c *countingExecutor) Exec(query string, args ...interface{}) (sql.Result, error) {
+	c.count++
+	return c.sqlExecutor.Exec(query, args...)
+}
+
+// Query counts and runs a query.
+func (c *countingExecutor) Query(query string, args ...interface{}) (*sql.Rows, error) {
+	c.count++
+	return c.sqlExecutor.Query(query, args...)
+}
+
+// QueryRow counts and runs a query of one row.
+func (c *countingExecutor) QueryRow(query string, args ...interface{}) *sql.Row {
+	c.count++
+	return c.sqlExecutor.QueryRow(query, args...)
+}
+
+// TestSyncEditExtensionFields_plainItemsCostOneQueryEach checks that the sync of a batch of 1,000 items with no edit runs one query for each item and keeps the columns of each row.
+func TestSyncEditExtensionFields_plainItemsCostOneQueryEach(t *testing.T) {
+	setupTestDBWithAllSchemas(t)
+	const n = 1000
+	commits, keys := make([]Commit, n), make([]protocol.CommitKey, n)
+	for i := range commits {
+		hash := fmt.Sprintf("%012x", i+1)
+		commits[i] = Commit{Hash: hash, RepoURL: movedRepo, Branch: "gitmsg/pm", Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"closed\"; v=\"0.1.0\"", Timestamp: time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)}
+		keys[i] = protocol.CommitKey{RepoURL: movedRepo, Hash: hash}
+	}
+	if err := InsertCommits(commits); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if err := ExecLocked(func(db *sql.DB) error {
+		_, err := db.Exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state) SELECT repo_url, hash, branch, 'issue', 'closed' FROM core_commits`)
+		return err
+	}); err != nil {
+		t.Fatalf("insert pm rows: %v", err)
+	}
+	counter := &countingExecutor{}
+	if err := ExecLocked(func(db *sql.DB) error {
+		counter.sqlExecutor = db
+		syncEditKeys(counter, keys)
+		return nil
+	}); err != nil {
+		t.Fatalf("ExecLocked() error = %v", err)
+	}
+	t.Logf("the sync of %d plain items ran %d queries", n, counter.count)
+	if counter.count != n {
+		t.Errorf("the sync of %d plain items ran %d queries, want %d", n, counter.count, n)
+	}
+	closed, err := QueryLocked(func(db *sql.DB) (int, error) {
+		var count int
+		err := db.QueryRow(`SELECT COUNT(*) FROM pm_items WHERE state = 'closed'`).Scan(&count)
+		return count, err
+	})
+	if err != nil || closed != n {
+		t.Errorf("rows that keep the state closed = %d (%v), want %d", closed, err, n)
 	}
 }

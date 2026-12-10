@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // equalCase is one case of the corpus that starts from messages.
@@ -205,7 +206,7 @@ func cmpOr(a, b string) string {
 	return b
 }
 
-// TestCacheEqualsResolve_pm: for each pm case of the corpus, in both orders of arrival through the fetch path with the pm processors, GetPMItems gives the items and states of resolve, GetChildIssues the children of resolve.Hierarchy, the issue readers the links of resolve.Links with their inverse, GetMilestoneIssues and GetSprintIssues the members of resolve.Members, GetMilestone and GetSprint its progress, and GetBoardViewByID the columns of resolve.BoardColumn.
+// TestCacheEqualsResolve_pm: for each pm case of the corpus, in each order of testutil.ArrivalOrders through the fetch path with the pm processors, GetPMItems gives the items and states of resolve, GetChildIssues the children of resolve.Hierarchy, the issue readers the links of resolve.Links with their inverse, GetMilestoneIssues and GetSprintIssues the members of resolve.Members, GetMilestone and GetSprint its progress, and GetBoardViewByID the columns of resolve.BoardColumn.
 func TestCacheEqualsResolve_pm(t *testing.T) {
 	workdir := cloneFixture(t)
 	if err := SetBoardConfig(gitmsg.ReadWorkspace(workdir), equalBoard); err != nil {
@@ -221,20 +222,20 @@ func TestCacheEqualsResolve_pm(t *testing.T) {
 			}
 		}
 		want := resolveEqualState(entries)
-		for _, order := range []string{"given", "reverse"} {
+		times, branches := make([]int64, len(entries)), make([]string, len(entries))
+		for i, e := range entries {
+			times[i], branches[i] = e.Time, PMBranch
+		}
+		for _, order := range testutil.ArrivalOrders {
 			t.Run(c.Name+"/"+order, func(t *testing.T) {
 				setupTestDB(t)
-				indexes := make([]int, len(c.In.Commits))
-				for i := range indexes {
-					indexes[i] = i
-				}
-				if order == "reverse" {
-					slices.Reverse(indexes)
-				}
-				for _, i := range indexes {
-					commit := c.In.Commits[i]
-					gc := git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
-					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, PMBranch, Processors()); err != nil {
+				for _, batch := range testutil.ArrivalBatches(order, times, branches) {
+					commits := make([]git.Commit, 0, len(batch))
+					for _, i := range batch {
+						commit := c.In.Commits[i]
+						commits = append(commits, git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)})
+					}
+					if _, err := fetch.ProcessCommits("", commits, repo, PMBranch, Processors()); err != nil {
 						t.Fatalf("ProcessCommits() error = %v", err)
 					}
 				}

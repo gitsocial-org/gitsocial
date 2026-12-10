@@ -9,6 +9,7 @@
 package testutil
 
 import (
+	"cmp"
 	"database/sql"
 	"io"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -378,4 +380,36 @@ func ShownAuthorCommits(base cache.Commit, ext, itemType string) []cache.Commit 
 			Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}
 	}
 	return commits
+}
+
+// ArrivalOrders are the orders of arrival of an equality test: each commit in its own fetch, in the given order and reversed, and one fetch batch for each branch.
+var ArrivalOrders = []string{"given", "reverse", "batch"}
+
+// ArrivalBatches gives the indexes of the commits of a case for each fetch of an order of ArrivalOrders; a batch has the commits of one branch, the newest first as git log gives them.
+func ArrivalBatches(order string, times []int64, branches []string) [][]int {
+	indexes := make([]int, len(times))
+	for i := range indexes {
+		indexes[i] = i
+	}
+	if order != "given" {
+		slices.Reverse(indexes)
+	}
+	if order != "batch" {
+		batches := make([][]int, len(indexes))
+		for i, index := range indexes {
+			batches[i] = []int{index}
+		}
+		return batches
+	}
+	slices.SortStableFunc(indexes, func(a, b int) int { return cmp.Compare(times[b], times[a]) })
+	var batches [][]int
+	of := map[string]int{}
+	for _, index := range indexes {
+		if _, ok := of[branches[index]]; !ok {
+			of[branches[index]] = len(batches)
+			batches = append(batches, nil)
+		}
+		batches[of[branches[index]]] = append(batches[of[branches[index]]], index)
+	}
+	return batches
 }

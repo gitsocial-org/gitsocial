@@ -127,7 +127,7 @@ func readCacheState(t *testing.T, repo, branch string, versions []string) cacheS
 	return state
 }
 
-// TestCacheEqualsResolve_core: for each Items case of the corpus, in both orders of arrival, the cache holds the resolved message, flags, labels, editor, actions and version order of resolve.Items, but not the display author and time.
+// TestCacheEqualsResolve_core: for each Items case of the corpus, in each order of testutil.ArrivalOrders, the cache holds the resolved message, flags, labels, editor, actions and version order of resolve.Items, but not the display author and time.
 func TestCacheEqualsResolve_core(t *testing.T) {
 	for _, c := range readItemsCases(t) {
 		repo := protocol.NormalizeURL(c.In.Repo)
@@ -140,17 +140,20 @@ func TestCacheEqualsResolve_core(t *testing.T) {
 			entries[i], branches[i] = equalEntry(commit)
 		}
 		items := resolve.Items(entries, repo)
-		for _, order := range []string{"given", "reverse"} {
+		times := make([]int64, len(entries))
+		for i, e := range entries {
+			times[i] = e.Time
+		}
+		for _, order := range testutil.ArrivalOrders {
 			t.Run(c.Name+"/"+order, func(t *testing.T) {
 				testutil.OpenTempCache(t, sharedCacheDir)
-				commits := slices.Clone(c.In.Commits)
-				if order == "reverse" {
-					slices.Reverse(commits)
-				}
-				for _, commit := range commits {
-					e, branch := equalEntry(commit)
-					gc := git.Commit{Hash: e.Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
-					if _, err := ProcessCommits("", []git.Commit{gc}, repo, branch, nil); err != nil {
+				for _, batch := range testutil.ArrivalBatches(order, times, branches) {
+					commits := make([]git.Commit, 0, len(batch))
+					for _, i := range batch {
+						commit := c.In.Commits[i]
+						commits = append(commits, git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)})
+					}
+					if _, err := ProcessCommits("", commits, repo, branches[batch[0]], nil); err != nil {
 						t.Fatalf("ProcessCommits() error = %v", err)
 					}
 				}

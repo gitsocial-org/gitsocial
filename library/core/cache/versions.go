@@ -397,34 +397,32 @@ func InsertVersion(edit RowKey, canonical protocol.ResolvedRef, isRetracted bool
 	})
 }
 
-// SyncEditExtensionFields re-applies each edit's content to its canonical via
-// the unified writer. Callers (extension fetch hooks) invoke this after they
-// insert the edit's extension row, since ProcessVersionFromHeader runs before
-// extension rows exist and the canonical's extension columns therefore weren't
-// propagated on the first pass.
-//
-// The function name is preserved for caller compatibility; the work it does
-// now also includes resolved_message / is_retracted / FTS, all idempotent.
-func SyncEditExtensionFields(edits []protocol.CommitKey) {
-	if len(edits) == 0 {
+// SyncEditExtensionFields applies the canonical of each key through applyEditToCanonical after an extension writes the rows of the keys, so the canonical row holds its latest version in each order of arrival.
+func SyncEditExtensionFields(keys []protocol.CommitKey) {
+	if len(keys) == 0 {
 		return
 	}
 	_ = ExecLocked(func(db *sql.DB) error {
-		seen := make(map[protocol.CommitKey]bool, len(edits))
-		for _, e := range edits {
-			var canonical protocol.CommitKey
-			err := db.QueryRow(`SELECT canonical_repo_url, canonical_hash
-				FROM core_commits_version
-				WHERE edit_repo_url = ? AND edit_hash = ? LIMIT 1`,
-				e.RepoURL, e.Hash).Scan(&canonical.RepoURL, &canonical.Hash)
-			if err != nil || seen[canonical] {
-				continue
-			}
-			seen[canonical] = true
-			_ = applyEditToCanonical(db, canonical)
-		}
+		syncEditKeys(db, keys)
 		return nil
 	})
+}
+
+// syncEditKeys applies the canonical of each key one time: the canonical of an edit, or the key itself when it has an edit, so an original that the fetch writes after its edit gets the columns of the edit; a key with no edit costs one query.
+func syncEditKeys(tx sqlExecutor, keys []protocol.CommitKey) {
+	seen := make(map[protocol.CommitKey]bool, len(keys))
+	for _, e := range keys {
+		var canonical protocol.CommitKey
+		err := tx.QueryRow(`SELECT canonical_repo_url, canonical_hash FROM core_commits_version WHERE edit_repo_url = ? AND edit_hash = ?
+			UNION ALL SELECT ?, ? WHERE EXISTS (SELECT 1 FROM core_commits_version WHERE canonical_repo_url = ? AND canonical_hash = ?)
+			LIMIT 1`,
+			e.RepoURL, e.Hash, e.RepoURL, e.Hash, e.RepoURL, e.Hash).Scan(&canonical.RepoURL, &canonical.Hash)
+		if err != nil || seen[canonical] {
+			continue
+		}
+		seen[canonical] = true
+		_ = applyEditToCanonical(tx, canonical)
+	}
 }
 
 // EditRowids is a subquery of the rowid of the live row of each edit of a canonical; it takes the canonical's repository and hash.

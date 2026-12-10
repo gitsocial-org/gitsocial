@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // equalCase is one case of the corpus that starts from messages.
@@ -80,7 +81,7 @@ func resolveEqualMemos(entries []resolve.Entry, repo string) equalMemos {
 	return out
 }
 
-// TestCacheEqualsResolve_memo: for each memo case of items.json, in both orders of arrival through the fetch path with the memo processors, GetMemos gives the memos of resolve.ItemType, and its expiry filter on a given date the memos that resolve.Expired names.
+// TestCacheEqualsResolve_memo: for each memo case of items.json, in each order of testutil.ArrivalOrders through the fetch path with the memo processors, GetMemos gives the memos of resolve.ItemType, and its expiry filter on a given date the memos that resolve.Expired names.
 func TestCacheEqualsResolve_memo(t *testing.T) {
 	raw, err := os.ReadFile("../../core/resolve/testdata/corpus/items.json")
 	if err != nil {
@@ -105,20 +106,20 @@ func TestCacheEqualsResolve_memo(t *testing.T) {
 			}
 		}
 		want := resolveEqualMemos(entries, repo)
-		for _, order := range []string{"given", "reverse"} {
+		times, branches := make([]int64, len(entries)), make([]string, len(entries))
+		for i, e := range entries {
+			times[i], branches[i] = e.Time, MemoBranch
+		}
+		for _, order := range testutil.ArrivalOrders {
 			t.Run(c.Name+"/"+order, func(t *testing.T) {
 				setupTestDB(t)
-				indexes := make([]int, len(c.In.Commits))
-				for i := range indexes {
-					indexes[i] = i
-				}
-				if order == "reverse" {
-					slices.Reverse(indexes)
-				}
-				for _, i := range indexes {
-					commit := c.In.Commits[i]
-					gc := git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
-					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, MemoBranch, Processors()); err != nil {
+				for _, batch := range testutil.ArrivalBatches(order, times, branches) {
+					commits := make([]git.Commit, 0, len(batch))
+					for _, i := range batch {
+						commit := c.In.Commits[i]
+						commits = append(commits, git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)})
+					}
+					if _, err := fetch.ProcessCommits("", commits, repo, MemoBranch, Processors()); err != nil {
 						t.Fatalf("ProcessCommits() error = %v", err)
 					}
 				}
