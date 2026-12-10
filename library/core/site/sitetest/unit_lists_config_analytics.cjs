@@ -1,7 +1,7 @@
 // unit_lists_config_analytics.cjs - DOM-free core units across three areas:
 //  - lists: enumerateLists, listMemberRef
 //  - config: jsonCommitMessage parsing
-//  - analytics: commitsByMonth, extensionStats
+//  - analytics: extensionStats, activityBuckets, topItemAuthors
 const GS = require('../assets/gs-core.js');
 let pass=0, fail=0;
 function eq(name, got, want){ const a=JSON.stringify(got), b=JSON.stringify(want); if(a===b){pass++;} else {fail++; console.log("FAIL",name,"\n got",a,"\n want",b);} }
@@ -29,13 +29,6 @@ eq("foreign", GS.listMemberRef("https://x/y#branch:main").local, false);
 eq("json-ok", GS.jsonCommitMessage('{"name":"team","version":"0.1.0"}'), {name:"team",version:"0.1.0"});
 eq("json-bad", GS.jsonCommitMessage("not json"), null);
 eq("json-arr", GS.jsonCommitMessage("[1,2]"), [1,2]);
-
-// commitsByMonth
-const mk = (iso) => ({authorTime: Math.floor(Date.parse(iso)/1000)});
-const cm = GS.commitsByMonth([mk("2026-01-15T00:00:00Z"), mk("2026-01-20T00:00:00Z"), mk("2026-03-05T00:00:00Z")]);
-eq("cm-buckets", cm.buckets.map(b=>b.month+":"+b.count), ["2026-01:2","2026-02:0","2026-03:1"]);
-eq("cm-max", cm.max, 2);
-eq("cm-empty", GS.commitsByMonth([]), {buckets:[],max:0});
 
 // extensionStats
 const item = (type,state)=>({header:{type,state},effectiveTime:1});

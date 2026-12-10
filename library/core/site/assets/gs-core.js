@@ -4236,14 +4236,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { version: 4, tip: m.tip, items };
   }
 
-  // olderItemBytes sums the compressed size of every corpus's not-yet-resident older metadata shards, the code corpus included.
-  async function olderItemBytes(ctx) {
-    let total = 0;
-    const idxes = await Promise.all(SEARCH_EXTS.concat("code").map((ext) => loadItemsIndex(ctx, ext)));
-    for (const idx of idxes) if (idx && !idx.allResident) total += idx.olderBytes || 0;
-    return total;
-  }
-
   // buildSearchCorpus assembles the per-extension search sets: a light metadata tier by default, full message text on request.
   async function buildSearchCorpus(ctx, extend, full, searchOlder, onLane) {
     const perExt = {};
@@ -4415,14 +4407,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const names = new Map();
     for (const it of feedbackItems) names.set(GSR.personKey(effectiveAuthorEmail(it.commit, it.header)), effectiveAuthor(it.commit, it.header));
     return Object.assign({}, s, { reviewers: s.reviewers.map((r) => Object.assign({ name: names.get(r.email) || r.email }, r)) });
-  }
-
-  // authorStats aggregates commit counts by author name over an already-walked commit set.
-  function authorStats(commits) {
-    const map = new Map();
-    for (const c of commits) { const name = c.authorName || c.authorEmail || "unknown"; map.set(name, (map.get(name) || 0) + 1); }
-    const authors = Array.from(map, ([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1));
-    return { authors, total: commits.length };
   }
 
   // isBinary detects binary content: a NUL byte within the first 8000 bytes.
@@ -4607,31 +4591,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   }
 
   // ---- Analytics aggregation (DOM-free, testable) ----
-
-  // commitsByMonth buckets a walked commit set into contiguous calendar months, with the peak count.
-  function commitsByMonth(commits) {
-    const map = new Map();
-    let lo = Infinity, hi = -Infinity;
-    for (const c of commits) {
-      const t = c && c.authorTime;
-      if (!t) continue;
-      const d = new Date(t * 1000);
-      const ym = d.getUTCFullYear() * 12 + d.getUTCMonth();
-      map.set(ym, (map.get(ym) || 0) + 1);
-      if (ym < lo) lo = ym;
-      if (ym > hi) hi = ym;
-    }
-    if (!isFinite(lo)) return { buckets: [], max: 0 };
-    const buckets = [];
-    let max = 0;
-    for (let ym = lo; ym <= hi; ym++) {
-      const count = map.get(ym) || 0;
-      const y = Math.floor(ym / 12), mo = (ym % 12) + 1;
-      buckets.push({ month: y + "-" + String(mo).padStart(2, "0"), count });
-      if (count > max) max = count;
-    }
-    return { buckets, max };
-  }
 
   // extensionStats reduces every extension's resolved items into the per-extension counts the analytics page shows.
   function extensionStats(perExt) {
@@ -4905,7 +4864,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
-    loadItemsIndex, loadOlderItemShards, olderItemBytes, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
+    loadItemsIndex, loadOlderItemShards, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
     manifestFor, refTip, parseRoute, commitRef, compareRef, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
@@ -4914,7 +4873,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     splitLines, diffLines, buildHunks, diffTrees, commitTree, mergeBase, resolveMergeBase, fileDiff,
     intraLine, MAX_DIFF_LINES, DIFF_TREE_SCAN_CAP,
     headFor, parseRefs, refRepoUrl, releaseAssets, releaseAssetLabel, itemBodyBlocks, headSubject, releaseVersionChip, headChips, pageHeadChips, rowChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, stateCounts, groupThread, flattenThread,
-    embeddedRefs, groupPM, authorStats, iconName, iconColorClass,
+    embeddedRefs, groupPM, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,
     itemLabels, isBodyOnly, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
@@ -4924,7 +4883,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     enumerateLists, listMemberRef, jsonCommitMessage,
     loadListsSummary, loadListDetail, loadExtConfig,
     forkRefNames, loadForks, forkPullItems, loadForkPulls, findForkPull, hydrateForkPull,
-    commitsByMonth, extensionStats, latestReleaseLabel,
+    extensionStats, latestReleaseLabel,
     loadExtItemsAll, loadSiteStats, loadAnalyticsData, activityBuckets, topItemAuthors,
   };
 
