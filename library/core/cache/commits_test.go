@@ -230,12 +230,12 @@ func TestInsertCommits_withEditsAndCanonical(t *testing.T) {
 	})
 
 	// Verify version record was created
-	has, err := HasEdits(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "aabb00112233"})
+	v, err := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "ccdd44556677"})
 	if err != nil {
-		t.Fatalf("HasEdits() error = %v", err)
+		t.Fatalf("GetCanonical() error = %v", err)
 	}
-	if !has {
-		t.Error("canonical should have edits after InsertCommits with edits field")
+	if v == nil || v.CanonicalHash != "aabb00112233" {
+		t.Errorf("GetCanonical() of the edit = %+v, want the canonical after InsertCommits with edits field", v)
 	}
 }
 
@@ -251,9 +251,8 @@ func TestInsertCommits_withEditsCanonicalMissing(t *testing.T) {
 	})
 
 	// No version record should exist since canonical doesn't exist
-	has, _ := HasEdits(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "aabb00112233"})
-	if has {
-		t.Error("should not have edits when canonical doesn't exist in cache")
+	if v, _ := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "ccdd44556677"}); v != nil {
+		t.Errorf("GetCanonical() of the edit = %+v, want nil when the canonical is not in the cache", v)
 	}
 }
 

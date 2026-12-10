@@ -341,11 +341,6 @@ type LatestVersionResult struct {
 	HasEdits    bool
 }
 
-type LatestContentResult struct {
-	Message  string
-	HasEdits bool
-}
-
 // ProcessVersionFromHeader stores the version record of an edit row from the edits field of its message, and the acceptance that its accepts field names.
 // No-op if the message has no edits field.
 func ProcessVersionFromHeader(msg *protocol.Message, edit RowKey) {
@@ -542,30 +537,6 @@ func waitForSecondAfter(item protocol.CommitKey, latest time.Time, now func() ti
 	log.Warn("the latest version of an item is ahead of the clock", "repo", item.RepoURL, "hash", item.Hash, "latest", latest, "clock", now().UTC())
 }
 
-// HasEdits returns true if the canonical commit, matched by repository and hash, has any edits.
-func HasEdits(canonical protocol.CommitKey) (bool, error) {
-	return QueryLocked(func(db *sql.DB) (bool, error) {
-		var count int
-		err := db.QueryRow(`
-			SELECT COUNT(*) FROM core_commits_version
-			WHERE canonical_repo_url = ? AND canonical_hash = ?`,
-			canonical.RepoURL, canonical.Hash).Scan(&count)
-		return count > 0, err
-	})
-}
-
-// IsEdit returns true if this commit, matched by repository and hash, is an edit (not a canonical).
-func IsEdit(key protocol.CommitKey) (bool, error) {
-	return QueryLocked(func(db *sql.DB) (bool, error) {
-		var count int
-		err := db.QueryRow(`
-			SELECT COUNT(*) FROM core_commits_version
-			WHERE edit_repo_url = ? AND edit_hash = ?`,
-			key.RepoURL, key.Hash).Scan(&count)
-		return count > 0, err
-	})
-}
-
 // GetCanonical returns the canonical of an edit matched by repository and hash, the version row of the live row of the edit first; the edit branch and the canonical branch are those of their live rows.
 // Returns nil if the commit is not an edit.
 func GetCanonical(edit protocol.CommitKey) (*Version, error) {
@@ -626,32 +597,6 @@ func ResolveRefToCanonical(refString string) string {
 		canonical.RepoURL = parsed.Repository
 	}
 	return protocol.CreateRef(protocol.RefTypeCommit, canonical.Hash, canonical.RepoURL, branch)
-}
-
-// GetLatestContent returns the message content of the latest version of a commit, matched by repository and hash.
-// Resolves to canonical first, then finds latest edit's content, else the message of the live row of the canonical.
-func GetLatestContent(key protocol.CommitKey) (string, bool, error) {
-	canonical, err := ResolveToCanonical(key)
-	if err != nil {
-		return "", false, err
-	}
-	result, err := QueryLocked(func(db *sql.DB) (LatestContentResult, error) {
-		edit, ok, err := latestEdit(db, canonical, "")
-		if err != nil {
-			return LatestContentResult{}, err
-		}
-		if ok {
-			return LatestContentResult{Message: edit.message, HasEdits: true}, nil
-		}
-		var latestMessage string
-		err = db.QueryRow(`
-			SELECT c.message FROM core_commits c
-			WHERE c.repo_url = ? AND c.hash = ?
-			ORDER BY `+LiveFirstOrder("c")+`, c.branch LIMIT 1`,
-			canonical.RepoURL, canonical.Hash).Scan(&latestMessage)
-		return LatestContentResult{Message: latestMessage, HasEdits: false}, err
-	})
-	return result.Message, result.HasEdits, err
 }
 
 // ReconcileVersions populates missing version records for commits with edits field.

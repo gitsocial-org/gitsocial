@@ -94,11 +94,19 @@ func branchTip(t *testing.T, dir, branch string) string {
 func latestFields(t *testing.T, ref string) map[string]string {
 	t.Helper()
 	p := protocol.ParseRef(ref)
-	msg, _, err := cache.GetLatestContent(protocol.CommitKey{RepoURL: protocol.NormalizeURL(string(p.Repository)), Hash: p.Value})
+	canonical, err := cache.ResolveToCanonical(protocol.CommitKey{RepoURL: protocol.NormalizeURL(string(p.Repository)), Hash: p.Value})
 	if err != nil {
-		t.Fatalf("GetLatestContent: %v", err)
+		t.Fatalf("ResolveToCanonical: %v", err)
 	}
-	parsed := protocol.ParseMessage(msg)
+	latest, err := cache.GetLatestVersion(canonical)
+	if err != nil {
+		t.Fatalf("GetLatestVersion: %v", err)
+	}
+	commit, err := cache.GetCommit(latest.CommitKey)
+	if err != nil {
+		t.Fatalf("GetCommit: %v", err)
+	}
+	parsed := protocol.ParseMessage(commit.Message)
 	if parsed == nil {
 		t.Fatalf("the latest version of %s has no header", ref)
 	}
