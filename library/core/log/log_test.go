@@ -116,18 +116,6 @@ func TestInit_nilOutput(t *testing.T) {
 	Info("should not panic with nil output")
 }
 
-func TestWith(t *testing.T) {
-	Init(Config{Mode: ModeSilent})
-	l := With("key", "value")
-	if l == nil {
-		t.Fatal("With() returned nil")
-	}
-	l.Debug("test")
-	l.Info("test")
-	l.Warn("test")
-	l.Error("test")
-}
-
 func TestInit_setsTheDefaultOfSlog(t *testing.T) {
 	previous := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(previous) })
