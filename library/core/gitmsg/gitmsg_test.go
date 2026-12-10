@@ -14,6 +14,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -882,12 +883,16 @@ func TestFormatHistory_proposal(t *testing.T) {
 	t.Parallel()
 	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
 	at := func(h int) time.Time { return time.Date(2026, 1, 1, h, 0, 0, 0, time.UTC) }
-	result := FormatHistory([]MessageVersion{
+	versions := []MessageVersion{
 		{CommitHash: "dddddddddddd", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(4), Content: "P2", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
 		{CommitHash: "cccccccccccc", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(3), Content: "V2", EditOf: "#commit:aaaaaaaaaaaa@gitmsg/pm"},
 		{CommitHash: "bbbbbbbbbbbb", Branch: "gitmsg/pm", RepoURL: fork, IsProposal: true, Timestamp: at(2), Content: "P1", EditOf: string(owner) + "#commit:aaaaaaaaaaaa@gitmsg/pm"},
 		{CommitHash: "aaaaaaaaaaaa", Branch: "gitmsg/pm", RepoURL: owner, Timestamp: at(1), Content: "V1"},
-	})
+	}
+	for i, label := range resolve.HistoryLabels([]bool{true, false, true, false}, true) {
+		versions[i].Number, versions[i].Label = label.Number, label.Label
+	}
+	result := FormatHistory(versions)
 	for _, want := range []string{
 		"Proposal - " + string(fork) + "#commit:dddddddddddd@gitmsg/pm - ",
 		"Version 2 (current) - #commit:cccccccccccc@gitmsg/pm - ",

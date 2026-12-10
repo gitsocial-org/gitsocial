@@ -1,4 +1,4 @@
-// version_label_gate_test.go - The gate that holds the number and the label of a history row to gitmsg.VersionLabel
+// version_label_gate_test.go - The gate that holds the number and the label of a history row to resolve.HistoryLabels
 package gitmsg
 
 import (
@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestLibrary_oneVersionLabel: outside core/gitmsg, core/resolve and review/versions.go, whose numbers from 0 are the arguments of review pr diff, no function of a non-test Go file of the library or the CLI has the label "original" with "current" or "latest".
+// TestLibrary_oneVersionLabel: outside core/resolve and review/versions.go, whose numbers from 0 are the arguments of review pr diff, no function of a non-test Go file of the library or the CLI has the label "original" with "current" or "latest".
 func TestLibrary_oneVersionLabel(t *testing.T) {
 	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
-		if f.pkg == "library/core/gitmsg" || f.pkg == "library/core/resolve" || (f.pkg == "library/extensions/review" && f.name == "versions.go") {
+		if f.pkg == "library/core/resolve" || (f.pkg == "library/extensions/review" && f.name == "versions.go") {
 			continue
 		}
 		for _, decl := range f.ast.Decls {
@@ -26,7 +26,7 @@ func TestLibrary_oneVersionLabel(t *testing.T) {
 				return true
 			})
 			if labels[`"original"`] && (labels[`"current"`] || labels[`"latest"`]) {
-				t.Errorf("%s/%s: %s builds the label of a version: use gitmsg.VersionLabel", f.pkg, f.name, fn.Name.Name)
+				t.Errorf("%s/%s: %s builds the label of a version: use resolve.HistoryLabels", f.pkg, f.name, fn.Name.Name)
 			}
 		}
 	}

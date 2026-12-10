@@ -84,37 +84,20 @@ func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, err
 	})
 }
 
-// numbered returns a copy of a history from the latest row with the number and the label of VersionLabel on each row.
+// numbered returns a copy of a history from the latest row with the number and the label of resolve.HistoryLabels on each row; the oldest row is the first version when it edits nothing.
 func numbered(versions []MessageVersion) []MessageVersion {
+	if len(versions) == 0 {
+		return versions
+	}
 	proposal := make([]bool, len(versions))
 	for i, v := range versions {
 		proposal[i] = v.IsProposal
 	}
 	out := slices.Clone(versions)
-	for i := range out {
-		out[i].Number, out[i].Label = VersionLabel(i, proposal, out[i].EditOf != "")
+	for i, label := range resolve.HistoryLabels(proposal, versions[len(versions)-1].EditOf == "") {
+		out[i].Number, out[i].Label = label.Number, label.Label
 	}
 	return out
-}
-
-// VersionLabel returns the number and the label of row index of a history from the latest row to the first version: a proposal has no number and the label proposal, and only the versions take a number, from 1.
-func VersionLabel(index int, proposal []bool, hasEditOf bool) (int, string) {
-	if proposal[index] {
-		return 0, "proposal"
-	}
-	number := 0
-	for _, other := range proposal[index:] {
-		if !other {
-			number++
-		}
-	}
-	switch {
-	case !slices.Contains(proposal[:index], false):
-		return number, "current"
-	case index == len(proposal)-1 && !hasEditOf:
-		return number, "original"
-	}
-	return number, fmt.Sprintf("v%d", number)
 }
 
 // readHistoryVersion reads one row of historyColumns into a version, with the branch of the row.
@@ -149,13 +132,13 @@ func readHistoryVersion(db *sql.DB, query string, args ...any) (MessageVersion, 
 	return v, nil
 }
 
-// FormatHistory formats version history for display with the numbers of VersionLabel; a proposal has no number and its full reference.
+// FormatHistory formats the rows of GetHistory for display with their number and label; a proposal has no number and its full reference.
 func FormatHistory(versions []MessageVersion) string {
 	if len(versions) == 0 {
 		return "No versions found."
 	}
 	var parts []string
-	for _, v := range numbered(versions) {
+	for _, v := range versions {
 		commitID := v.CommitHash
 		if len(commitID) > 12 {
 			commitID = commitID[:12]

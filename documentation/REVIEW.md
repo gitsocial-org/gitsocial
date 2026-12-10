@@ -170,7 +170,7 @@ The author of a pull request for an upstream closes or retracts it in the own cl
 
 GitSocial does not dismiss feedback automatically.
 
-The versions of `review pr diff` have numbers from 0 and the labels `original`, `latest` and `proposal` (`review/versions.go`); each other history uses `gitmsg.VersionLabel`.
+The versions of `review pr diff` have numbers from 0 and the labels `original`, `latest` and `proposal` (`review/versions.go`); each other history uses `resolve.HistoryLabels`.
 
 ### Stacks
 
