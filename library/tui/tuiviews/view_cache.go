@@ -29,9 +29,6 @@ type CacheView struct {
 	cursorLine       int
 	workspaceURL     protocol.RepoID
 	deleteTarget     *cache.RepositoryInfo
-
-	// Callback to clear memory caches in other views
-	onCacheCleared func()
 }
 
 // Bindings returns keybindings for the cache view.
@@ -82,11 +79,6 @@ func (v *CacheView) Bindings() []tuicore.Binding {
 // NewCacheView creates a new cache view.
 func NewCacheView() *CacheView {
 	return &CacheView{}
-}
-
-// SetCacheClearedCallback sets the callback for when cache is cleared.
-func (v *CacheView) SetCacheClearedCallback(fn func()) {
-	v.onCacheCleared = fn
 }
 
 // Activate loads the cache stats when the view becomes active.
@@ -197,9 +189,6 @@ func (v *CacheView) handleCleared(msg CacheViewClearedMsg, cacheDir string) tea.
 	}
 	v.err = ""
 	v.repopulatePrompt = true
-	if v.onCacheCleared != nil {
-		v.onCacheCleared()
-	}
 	return v.loadCache(cacheDir)
 }
 
@@ -210,9 +199,6 @@ func (v *CacheView) handleRepoDeleted(msg CacheRepoDeletedMsg, cacheDir string) 
 		return nil
 	}
 	v.err = ""
-	if v.onCacheCleared != nil {
-		v.onCacheCleared()
-	}
 	return v.loadCache(cacheDir)
 }
 
@@ -366,14 +352,6 @@ func (v *CacheView) ClearCacheAll() tea.Cmd {
 // RefreshCache reloads the cache stats.
 func (v *CacheView) RefreshCache() tea.Cmd {
 	return v.loadCache(v.cacheDir)
-}
-
-// ReloadCacheIfActive reloads the cache if currently viewing cache view.
-func (v *CacheView) ReloadCacheIfActive() tea.Cmd {
-	if v.cacheDir != "" {
-		return v.loadCache(v.cacheDir)
-	}
-	return nil
 }
 
 // IsInputActive returns true if the view is handling input.

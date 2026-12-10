@@ -103,10 +103,6 @@ type (
 		UpdateItem(item tuicore.DisplayItem)
 		RemoveItem(itemID string)
 	}
-
-	cacheReloader interface {
-		ReloadCacheIfActive() tea.Cmd
-	}
 )
 
 // ClearMessageMsg signals that a timed message should be cleared
@@ -837,16 +833,6 @@ func (h *Host) SetDisplayItems(items []tuicore.DisplayItem) {
 	}
 }
 
-// SelectedDisplayItem returns the selected item from the current view (extension-agnostic).
-func (h *Host) SelectedDisplayItem() (tuicore.DisplayItem, bool) {
-	if view := h.resolveView(); view != nil {
-		if provider, ok := view.(displayItemsProvider); ok {
-			return provider.SelectedDisplayItem()
-		}
-	}
-	return nil, false
-}
-
 // UpdateDisplayItem propagates an item update to all views (extension-agnostic).
 func (h *Host) UpdateDisplayItem(item tuicore.DisplayItem) {
 	for _, view := range h.views {
@@ -863,16 +849,6 @@ func (h *Host) RemoveDisplayItem(itemID string) {
 			updater.RemoveItem(itemID)
 		}
 	}
-}
-
-// ReloadCacheIfActive reloads cache if the cache view is active.
-func (h *Host) ReloadCacheIfActive() tea.Cmd {
-	if view := h.resolveView(); view != nil {
-		if reloader, ok := view.(cacheReloader); ok {
-			return reloader.ReloadCacheIfActive()
-		}
-	}
-	return nil
 }
 
 // State setters

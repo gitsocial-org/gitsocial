@@ -76,18 +76,6 @@ func (v *ConfigView) SetSize(width, height int) {
 	// Config uses text rendering, not CardList
 }
 
-// SetExtension sets the extension to configure.
-func (v *ConfigView) SetExtension(ext string) {
-	v.extension = ext
-	v.cursor = 0
-	v.err = ""
-}
-
-// Extension returns the current extension being configured.
-func (v *ConfigView) Extension() string {
-	return v.extension
-}
-
 // Activate loads the config when the view becomes active.
 func (v *ConfigView) Activate(state *tuicore.State) tea.Cmd {
 	if ext := state.Router.Location().Param("extension"); ext != "" {
