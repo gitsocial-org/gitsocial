@@ -949,13 +949,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return btn;
   }
 
-  // versionLabel names a version by its position: original, v<N>, current.
-  function versionLabel(i, total) {
-    if (i === total - 1) return "current";
-    if (i === 0) return "original";
-    return "v" + (i + 1);
-  }
-
   // versionMetaRow renders a version's meta row; the state pill rides the detail head, not this row.
   function versionMetaRow(v, branch, glyph) {
     const when = v.effectiveTime || (v.commit && v.commit.authorTime);
@@ -1035,6 +1028,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // versionHistorySection renders the newest-first version picker with per-row diff toggles.
   function versionHistorySection(versions, onSelect) {
     const total = versions.length;
+    const labels = GSR.historyLabels(versions.map(() => false), true);
     const wrap = el("div", { class: "version-history" }, []);
     wrap.append(el("div", { class: "version-history-head" }, ["History (" + total + " versions)"]));
     const rows = [];
@@ -1042,7 +1036,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const v = versions[i];
       const when = v.effectiveTime || (v.commit && v.commit.authorTime);
       const meta = el("span", { class: "version-row-meta" }, [
-        el("span", { class: "chip version-label" }, [versionLabel(i, total)]),
+        el("span", { class: "chip version-label" }, [labels[total - 1 - i].label]),
         " ", authorEl(v.author || "unknown", effectiveAuthorEmail(v.commit, v.header)), " · ", timeEl(when), " · ",
         el("span", { class: "hash mono" }, [v.commit.short]),
       ]);
