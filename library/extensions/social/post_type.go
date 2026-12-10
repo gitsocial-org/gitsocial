@@ -52,23 +52,3 @@ func getPostType(msg *protocol.Message) PostType {
 		return PostTypePost
 	}
 }
-
-// isEmptyRepost checks if a repost has no additional content.
-func isEmptyRepost(msg *protocol.Message) bool {
-	if msg == nil || !protocol.IsMessageType(&msg.Header, "social", "repost") {
-		return false
-	}
-	content := msg.Content
-	if len(content) == 0 {
-		return true
-	}
-	for i, c := range content {
-		if c == '\n' {
-			return content[0] == '#' && i == len(content)-1
-		}
-		if i == 0 && c != '#' {
-			return false
-		}
-	}
-	return content[0] == '#'
-}
