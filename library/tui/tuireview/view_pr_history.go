@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/review"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -78,8 +79,8 @@ func (v prVersionItem) RenderListEntry(_ int, label string, selected bool, width
 		headTip = "—"
 	}
 	stateStr := ""
-	if v.Version.State != "" && v.Version.State != review.PRStateOpen {
-		stateStr = "  " + string(v.Version.State)
+	if state := resolve.ItemState(string(v.Version.State)); state != string(review.PRStateOpen) {
+		stateStr = "  " + state
 	}
 	heading := fmt.Sprintf("#%d  %s", v.Version.Number, label)
 	if v.Version.IsProposal {

@@ -2,7 +2,6 @@
 package importpkg
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 	releasepkg "github.com/gitsocial-org/gitsocial/library/extensions/release"
@@ -417,7 +417,7 @@ func setStateChange(upd *review.UpdatePROptions, opts Options, platform string, 
 			stats.Errors = append(stats.Errors, ImportError{
 				ExternalID: pr.ExternalID,
 				Type:       "pr-state",
-				Message:    fmt.Sprintf("PR %s: cannot record merged state (missing merge-base/merge-head); it stays %s", pr.ExternalID, cmp.Or(item.State, "open")),
+				Message:    fmt.Sprintf("PR %s: cannot record merged state (missing merge-base/merge-head); it stays %s", pr.ExternalID, resolve.ItemState(item.State)),
 			})
 			return false, true
 		}

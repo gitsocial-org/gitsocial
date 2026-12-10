@@ -19,3 +19,13 @@ func TestPRHistoryRow_numberOfTheDiffCommand(t *testing.T) {
 		t.Errorf("the row of the proposal 2 = %q, want Proposal #2", row)
 	}
 }
+
+// TestPRHistoryRow_stateWord checks that a version row words a state other than open, and no state for a version with no state or with open.
+func TestPRHistoryRow_stateWord(t *testing.T) {
+	for state, want := range map[review.PRState]string{"": "", review.PRStateOpen: "", review.PRStateClosed: "  closed", review.PRStateMerged: "  merged"} {
+		row := prVersionItem{Version: review.PRVersion{Number: 1, State: state}}.RenderListEntry(0, "current", false, 120)
+		if got := strings.TrimSuffix(strings.SplitN(row, "\n", 2)[0], " "); !strings.HasSuffix(got, "00:00"+want) {
+			t.Errorf("the row of a version in state %q = %q, want it to end with %q", state, got, "00:00"+want)
+		}
+	}
+}
