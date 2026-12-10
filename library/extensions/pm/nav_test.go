@@ -24,7 +24,7 @@ func TestNavRegistration(t *testing.T) {
 		if pm.Label != "PM" {
 			t.Errorf("pm.Label = %q, want PM", pm.Label)
 		}
-		if !pm.IsTopLevel() {
+		if pm.Parent != "" {
 			t.Error("pm should be top-level")
 		}
 

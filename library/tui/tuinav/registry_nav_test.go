@@ -106,15 +106,3 @@ func TestNavRegistry_dynamic(t *testing.T) {
 		t.Errorf("after replacing them, len(GetChildren) = %d, want 0", len(children))
 	}
 }
-
-func TestNavItem_IsTopLevel(t *testing.T) {
-	top := NavItem{ID: "social", Label: "Social"}
-	if !top.IsTopLevel() {
-		t.Error("item without parent should be top-level")
-	}
-
-	child := NavItem{ID: "social.timeline", Parent: "social"}
-	if child.IsTopLevel() {
-		t.Error("item with parent should not be top-level")
-	}
-}

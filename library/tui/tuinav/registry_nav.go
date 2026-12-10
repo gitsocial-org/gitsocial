@@ -13,11 +13,6 @@ type NavItem struct {
 	Enabled bool   // Whether item is implemented
 }
 
-// IsTopLevel returns true if this item has no parent.
-func (n NavItem) IsTopLevel() bool {
-	return n.Parent == ""
-}
-
 // NavRegistry manages navigation items with tree structure
 type NavRegistry struct {
 	items   []NavItem
