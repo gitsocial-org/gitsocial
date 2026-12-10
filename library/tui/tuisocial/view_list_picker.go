@@ -526,8 +526,3 @@ func (v *listPickerView) DeleteList() tea.Cmd {
 	v.confirm.Show("Delete list '"+listID+"'?", true, func() tea.Cmd { return v.deleteList(listID) })
 	return nil
 }
-
-// Lists returns the loaded lists.
-func (v *listPickerView) Lists() []social.List {
-	return v.lists
-}

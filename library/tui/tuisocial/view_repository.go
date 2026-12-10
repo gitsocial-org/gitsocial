@@ -578,11 +578,6 @@ func (v *repositoryView) IsInputActive() bool {
 	return false
 }
 
-// URL returns the repository URL.
-func (v *repositoryView) URL() string {
-	return v.url
-}
-
 // HeaderInfo returns position and total for the header.
 func (v *repositoryView) HeaderInfo() (position int, total string) {
 	items := v.cardlist.Items()

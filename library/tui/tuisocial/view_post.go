@@ -1043,11 +1043,6 @@ func (v *postView) IsInputActive() bool {
 	return v.searchInputMode || v.confirm.IsActive()
 }
 
-// Post returns the current post for editing/retraction.
-func (v *postView) Post() social.Post {
-	return v.post
-}
-
 // selectedPost returns the selected thread row, else the main post.
 func (v *postView) selectedPost() (social.Post, bool) {
 	if v.selectedIndex >= 0 && v.selectedIndex < len(v.thread) {
