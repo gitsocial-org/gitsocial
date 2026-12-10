@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
@@ -58,6 +59,11 @@ func (p postVersionItem) ProposalState() string { return "" }
 
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (p postVersionItem) IsProposal() bool { return p.Post.IsProposal }
+
+// HistoryLabel returns the number and the label of the version that social.GetEditHistoryPosts gave.
+func (p postVersionItem) HistoryLabel() resolve.HistoryLabel {
+	return resolve.HistoryLabel{Number: p.Post.HistoryNumber, Label: p.Post.HistoryLabel}
+}
 
 // RenderListEntry renders a compact list entry for this version.
 func (p postVersionItem) RenderListEntry(number int, label string, selected bool, width int) string {

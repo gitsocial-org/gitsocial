@@ -8,6 +8,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // messageVersion is a version item of a message with the content as its detail.
@@ -18,13 +19,19 @@ func (m messageVersion) RenderDetail(int) string { return m.Version.Content }
 // TestVersionLabel_proposal checks that a row that the reader marks as a proposal is never the current version, and that only the versions take a number.
 func TestVersionLabel_proposal(t *testing.T) {
 	owner, fork := protocol.RepoID("https://example.invalid/owner/repo"), protocol.RepoID("https://example.invalid/fork/repo")
-	row := func(hash string, repo protocol.RepoID, editOf string) VersionItem {
-		return messageVersion{MessageVersionItem{Version: gitmsg.MessageVersion{ID: string(repo) + "#commit:" + hash + "@gitmsg/pm", CommitHash: hash, RepoURL: repo, IsProposal: repo != owner, Branch: "gitmsg/pm", AuthorName: "A", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Content: hash, EditOf: editOf}}}
+	row := func(hash string, repo protocol.RepoID, editOf string) gitmsg.MessageVersion {
+		return gitmsg.MessageVersion{ID: string(repo) + "#commit:" + hash + "@gitmsg/pm", CommitHash: hash, RepoURL: repo, IsProposal: repo != owner, Branch: "gitmsg/pm", AuthorName: "A", Timestamp: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), Content: hash, EditOf: editOf}
 	}
 	edit := "#commit:aaaaaaaaaaaa@gitmsg/pm"
+	rows := []gitmsg.MessageVersion{row("dddddddddddd", fork, edit), row("cccccccccccc", owner, edit), row("bbbbbbbbbbbb", fork, edit), row("aaaaaaaaaaaa", owner, "")}
+	items := make([]VersionItem, len(rows))
+	for i, label := range resolve.HistoryLabels([]bool{true, false, true, false}, true) {
+		rows[i].Number, rows[i].Label = label.Number, label.Label
+		items[i] = messageVersion{MessageVersionItem{Version: rows[i]}}
+	}
 	p := NewVersionPicker()
 	p.SetSize(120, 40)
-	p.SetItems([]VersionItem{row("dddddddddddd", fork, edit), row("cccccccccccc", owner, edit), row("bbbbbbbbbbbb", fork, edit), row("aaaaaaaaaaaa", owner, "")})
+	p.SetItems(items)
 	list := p.Render()
 	for _, want := range []string{"2 versions, 2 proposals", "Proposal - dddddddddddd", "Version 2 (current) - cccccccccccc", "Proposal - bbbbbbbbbbbb", "Version 1 (original) - aaaaaaaaaaaa"} {
 		if !strings.Contains(list, want) {
@@ -43,11 +50,8 @@ func TestVersionLabel_proposal(t *testing.T) {
 		t.Errorf("the detail of the newest version = %q, want Version 2 of 2 (current)", detail)
 	}
 	history := make([]gitmsg.MessageVersion, 0, len(p.Items()))
-	marks := []bool{true, false, true, false}
-	for i, item := range p.Items() {
-		version := item.(messageVersion).Version
-		version.Number, version.Label = gitmsg.VersionLabel(i, marks, version.EditOf != "")
-		history = append(history, version)
+	for _, item := range p.Items() {
+		history = append(history, item.(messageVersion).Version)
 	}
 	versions := MessageDiffVersions(history)
 	labels := make([]string, 0, len(versions))

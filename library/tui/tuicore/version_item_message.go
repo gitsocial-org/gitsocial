@@ -9,6 +9,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // MessageVersionItem is the shared base for gitmsg version items: it provides
@@ -65,6 +66,11 @@ func (v MessageVersionItem) ProposalState() string { return v.Proposal }
 
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (v MessageVersionItem) IsProposal() bool { return v.Version.IsProposal }
+
+// HistoryLabel returns the number and the label of the version that gitmsg.GetHistory gave.
+func (v MessageVersionItem) HistoryLabel() resolve.HistoryLabel {
+	return resolve.HistoryLabel{Number: v.Version.Number, Label: v.Version.Label}
+}
 
 // subject extracts the subject (first line) from the content.
 func (v MessageVersionItem) subject() string {

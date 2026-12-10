@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // stubVersion is a version item with an ID and nothing else.
@@ -22,6 +23,7 @@ func (s stubVersion) AuthorDisplay(bool) string                     { return "" 
 func (s stubVersion) Row() cache.RowKey                             { return cache.RowKey{} }
 func (s stubVersion) ProposalState() string                         { return "" }
 func (s stubVersion) IsProposal() bool                              { return false }
+func (s stubVersion) HistoryLabel() resolve.HistoryLabel            { return resolve.HistoryLabel{} }
 
 // versions returns a version item for each ID.
 func versions(ids ...string) []VersionItem {

@@ -35,20 +35,15 @@ func loadPostHistoryVersions(workdir string, params map[string]string) ([]tuicor
 	if err != nil {
 		return nil, err
 	}
-	proposal := make([]bool, len(posts))
-	for i, p := range posts {
-		proposal[i] = p.IsProposal
-	}
 	out := make([]tuicore.DiffVersion, len(posts))
 	for i, p := range posts {
 		fields := map[string]string{}
 		if len(p.Labels) > 0 {
 			fields["labels"] = strings.Join(p.Labels, ", ")
 		}
-		_, label := gitmsg.VersionLabel(i, proposal, p.EditOf != "")
 		out[len(posts)-1-i] = tuicore.DiffVersion{
 			ID:        p.ID,
-			Label:     label,
+			Label:     p.HistoryLabel,
 			Content:   tuicore.DiffContentWithMetadata(fields, p.IsRetracted, p.Content),
 			Author:    p.Author.Name,
 			Email:     p.Author.Email,

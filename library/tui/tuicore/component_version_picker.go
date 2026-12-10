@@ -12,7 +12,7 @@ import (
 	zone "github.com/lrstanley/bubblezone/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
-	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
 // VersionItem is implemented by extension-specific version types.
@@ -32,6 +32,8 @@ type VersionItem interface {
 	ProposalState() string
 	// IsProposal reports whether the reader marked this row as an edit of another repository than that of the item.
 	IsProposal() bool
+	// HistoryLabel returns the number and the label that the load gave the row.
+	HistoryLabel() resolve.HistoryLabel
 }
 
 // VersionPicker is a reusable component for browsing edit history.
@@ -283,9 +285,8 @@ func (p *VersionPicker) renderList() string {
 	content += Title.Render("Edit History") + "\n"
 	content += Dim.Render(versionCount(p.proposal)) + "\n\n"
 	for i, item := range p.items {
-		number, label := gitmsg.VersionLabel(i, p.proposal, item.GetEditOf() != "")
-		selected := i == p.cursor
-		entry := item.RenderListEntry(number, label, selected, p.width)
+		row := item.HistoryLabel()
+		entry := item.RenderListEntry(row.Number, row.Label, i == p.cursor, p.width)
 		entryLines := strings.Split(entry, "\n")
 		if len(entryLines) > 0 {
 			entryLines[0] = MarkZone(ZoneID(p.zonePrefix, i), entryLines[0])
@@ -301,11 +302,14 @@ func (p *VersionPicker) renderDetail() string {
 		return ""
 	}
 	item := p.items[p.cursor]
-	number, label := gitmsg.VersionLabel(p.cursor, p.proposal, item.GetEditOf() != "")
-	heading := VersionHeading(number, label)
-	if number > 0 {
-		newest, _ := gitmsg.VersionLabel(slices.Index(p.proposal, false), p.proposal, true)
-		heading = fmt.Sprintf("Version %d of %d (%s)", number, newest, label)
+	row := item.HistoryLabel()
+	heading := VersionHeading(row.Number, row.Label)
+	if row.Number > 0 {
+		newest := 0
+		for _, other := range p.items {
+			newest = max(newest, other.HistoryLabel().Number)
+		}
+		heading = fmt.Sprintf("Version %d of %d (%s)", row.Number, newest, row.Label)
 	}
 	return Title.Render(heading) + "\n\n" + item.RenderDetail(p.width)
 }

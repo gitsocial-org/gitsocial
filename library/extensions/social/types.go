@@ -65,7 +65,9 @@ type Post struct {
 	EditHash         string
 	EditBranch       string
 	IsRetracted      bool
-	IsProposal       bool // in a history, an edit of another repository than that of the item
+	IsProposal       bool   // in a history, an edit of another repository than that of the item
+	HistoryNumber    int    `json:",omitempty"` // in a history, the number of resolve.HistoryLabels
+	HistoryLabel     string `json:",omitempty"` // in a history, the label of resolve.HistoryLabels
 	IsEdited         bool
 	HasProposedEdits bool
 	Depth            int
