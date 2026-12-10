@@ -11,6 +11,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
@@ -203,6 +204,20 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	}
 
 	return result.Ok(true)
+}
+
+// SprintListStates gives the state filter of a sprint list: each state that resolve.IsOpen reads as open, or no filter for all.
+func SprintListStates(all bool) []string {
+	if all {
+		return nil
+	}
+	var states []string
+	for _, state := range []string{string(SprintStatePlanned), string(SprintStateActive), string(SprintStateCompleted), string(SprintStateCancelled), string(StateOpen)} {
+		if resolve.IsOpen(string(ItemTypeSprint), state) {
+			states = append(states, state)
+		}
+	}
+	return states
 }
 
 // GetSprintIssues retrieves issues linked to a sprint.

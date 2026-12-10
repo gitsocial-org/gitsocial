@@ -24,7 +24,7 @@ func newSprintsView(workdir string) *sprintsView {
 		Glyph:     protocol.TypeGlyph("sprint", ""),
 		Noun:      "Sprints",
 		OpenWord:  "Active",
-		EmptyOpen: "No active/planned sprints",
+		EmptyOpen: "No open sprints",
 		EmptyAll:  "No sprints",
 		Card:      pmListCard,
 		Load:      func(q tuicore.PagedQuery) tuicore.PagedPage { return loadSprints(workdir, q) },
@@ -44,14 +44,11 @@ func (v *sprintsView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	return v.PagedList.Update(msg, state)
 }
 
-// loadSprints reads a page of the sprints of the route that are planned or active, or in each state for "show all".
+// loadSprints reads a page of the sprints of the route that are open by resolve.IsOpen, or in each state for "show all".
 func loadSprints(workdir string, q tuicore.PagedQuery) tuicore.PagedPage {
 	ws := gitmsg.ReadWorkspace(workdir)
 	repoURL, branch := pmListScope(ws, q.Route)
-	var states []string
-	if !q.ShowAll {
-		states = []string{string(pm.SprintStatePlanned), string(pm.SprintStateActive)}
-	}
+	states := pm.SprintListStates(q.ShowAll)
 	result := pm.GetSprints(repoURL, branch, states, q.Cursor, q.Limit+1)
 	if !result.Success {
 		return tuicore.PagedPage{Err: fmt.Errorf("%s", result.Error.Text())}

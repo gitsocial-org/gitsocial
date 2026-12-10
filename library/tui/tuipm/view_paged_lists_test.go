@@ -49,7 +49,7 @@ var issueKind = listKind{name: "issues", path: "/pm/issues", glyph: protocol.Typ
 var listKinds = []listKind{
 	{name: "milestones", path: "/pm/milestones", glyph: protocol.TypeGlyph("milestone", ""), word: "Open", noun: "Milestones", typ: "milestone", open: "open", closed: "closed", emptyOpen: "No open milestones", emptyAll: "No milestones",
 		newView: func(workdir string) listView { return newMilestonesView(workdir) }},
-	{name: "sprints", path: "/pm/sprints", glyph: protocol.TypeGlyph("sprint", ""), word: "Active", noun: "Sprints", typ: "sprint", open: "planned", closed: "completed", emptyOpen: "No active/planned sprints", emptyAll: "No sprints",
+	{name: "sprints", path: "/pm/sprints", glyph: protocol.TypeGlyph("sprint", ""), word: "Active", noun: "Sprints", typ: "sprint", open: "planned", closed: "completed", emptyOpen: "No open sprints", emptyAll: "No sprints",
 		newView: func(workdir string) listView { return newSprintsView(workdir) }},
 	issueKind,
 }

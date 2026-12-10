@@ -71,7 +71,7 @@ func newIssueForm(workdir string) *issueForm {
 	}
 
 	var sprints []pm.Sprint
-	if res := pm.GetSprints(repoURL, "", []string{"planned", "active"}, "", 100); res.Success {
+	if res := pm.GetSprints(repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
 		sprints = res.Data
 	}
 
@@ -139,7 +139,7 @@ func newIssueEditForm(workdir string, issue pm.Issue) *issueForm {
 	}
 
 	var sprints []pm.Sprint
-	if res := pm.GetSprints(repoURL, "", []string{"planned", "active"}, "", 100); res.Success {
+	if res := pm.GetSprints(repoURL, "", pm.SprintListStates(false), "", 100); res.Success {
 		sprints = res.Data
 	}
 

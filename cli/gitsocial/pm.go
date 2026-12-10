@@ -1155,18 +1155,9 @@ func newPMSprintListCmd() *cobra.Command {
 				listRepo = ws.RepoURL
 			}
 
-			var states []string
-			if state == "all" {
-				states = []string{
-					string(pm.SprintStatePlanned),
-					string(pm.SprintStateActive),
-					string(pm.SprintStateCompleted),
-					string(pm.SprintStateCancelled),
-				}
-			} else if state != "" {
+			states := pm.SprintListStates(state == "all")
+			if state != "" && state != "all" {
 				states = []string{state}
-			} else {
-				states = []string{string(pm.SprintStatePlanned), string(pm.SprintStateActive)}
 			}
 
 			result := pm.GetSprints(listRepo, branch, states, "", limit)

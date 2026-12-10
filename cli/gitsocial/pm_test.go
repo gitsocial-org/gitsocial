@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
 )
 
@@ -112,6 +113,24 @@ func TestShow_milestoneAndSprintAsTheirType(t *testing.T) {
 			if got != want {
 				t.Errorf("show of a %s %v =\n%s\nwant the output of pm %s show:\n%s", tc.kind, json, got, tc.kind, want)
 			}
+		}
+	}
+}
+
+// TestPMSprintList_sprintWithNoState lists a sprint whose message has no state in pm sprint list and with --state all, as resolve.IsOpen reads it.
+func TestPMSprintList_sprintWithNoState(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "pm", "init", "--framework", "scrum"); code != 0 {
+		t.Fatalf("pm init: exit %d\n%s", code, stderr)
+	}
+	if _, err := git.CreateCommitOnBranch(dir, pm.PMBranch, "Stateless sprint\n\nGitMsg: ext=\"pm\"; type=\"sprint\"; start=\"2026-02-01\"; end=\"2026-02-14\"; v=\"0.1.0\""); err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+	for _, args := range [][]string{{"pm", "sprint", "list"}, {"pm", "sprint", "list", "--state", "all"}} {
+		stdout, stderr, code := runInProcess(t, dir, cacheDir, args...)
+		if code != 0 || !strings.Contains(stdout, "Stateless sprint") {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q; want the sprint with no state", args, code, stdout, stderr)
 		}
 	}
 }
