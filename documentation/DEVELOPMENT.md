@@ -168,6 +168,7 @@ Internal helpers                      return error
 - Convert to `Result[T]` at the API boundary, where the CLI and the TUI read user-facing error codes.
 - A batch operation that continues on failure logs the failure instead of returning it.
 - An intentionally ignored error carries a comment.
+- A git call with standard input (`execGitWithStdin`) and a transfer (`git.ExecGitTransferContext`) start a real process and do not go through the executor seam of `core/git`. `core/objstore` and `core/site` start git with their own `exec.Command`.
 - One `*cobra.Command` per file under `cli/gitsocial/`, registered in `init()`.
 - A CLI command returns its exit code as an error through `RunE`, and `main` exits once. A `RunE` that returns another error wraps it with `failError`, because `main` gives each other error the usage and exit code 2 of an error of cobra. Each runnable command sets `Args`, `cobra.NoArgs` when it takes none.
 - A runnable CLI command declares what it needs with `Annotations: needs(...)`: nothing, a repository, or the items of the workspace; the root hook checks it, and for the items it syncs the workspace.
@@ -183,7 +184,8 @@ A function below a command works on one value, `gitmsg.Workspace`: the directory
 - The root hook of the CLI reads the value into the config of the command. `import` reads it again after its prompt, `mirror` and `serve` read it for each step or loop, and `import.Run` returns the value that it reads at its end, so the fetch after a long import has the time after it.
 - Each load or action of the TUI reads the value in its command and sends it with its message, and a view can read it in `Activate`. A view keeps the value of its last load, and a render reads no value.
 - A function that changes what the value holds returns the new value: `gitmsg.FetchWorkspaceStateRefs`, `gitmsg.AddWorkspaceForks`, `fetch.FetchAll`, `client.Fetch` and `import.Run`.
-- The time of a command, the stamp of a stored row and a relative time text use `ws.Now`. A duration, a timeout and a log line use the clock.
+- The time of a command and the stamp of a row that a function of the workspace level stores use `ws.Now`. The relative time text of `social.FormatRelativeTime` and of `memo.FormatAge` also uses `ws.Now`.
+- A duration, a timeout and a log line use the clock. The stamp of a row of the directory level (`last_fetch`, `fetched_at`, a binding) and the set time of a notification level also use the clock, and so does the relative time text of `tuicore.FormatTime` ([Render](ARCHITECTURE.md#render)).
 - `gitmsg.WorkspaceAndForks` and `gitmsg.IsWorkspaceOrFork` are the one definition of the workspace and its forks.
 
 | Rule | Test |

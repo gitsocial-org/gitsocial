@@ -79,7 +79,7 @@ gitsocial social followers [--json]
 - The thread of an item lists its comments. A repost or a quote is an item of its own, and the counts of the item it names include it. A reply whose parent is retracted or absent shows at the first level of the thread.
 - The comment, repost and quote counts of a card include only the items that are not retracted, so retracting a comment decreases the comment count. A comment also counts for each comment up its `reply-to` chain, so the card of a comment shows the count of the replies under it.
 - A comment names the branch that its commit was on. After a merge moves the commit to another branch, its thread and its counts follow the commit, and a new comment names the branch that the commit is on now ([ARCHITECTURE.md](ARCHITECTURE.md#workspace-home-branch)).
-- `gitsocial social log` lists an item by its own type: a comment on a post is a comment, not a post.
+- `gitsocial log` lists an item by its own type: a comment on a post is a comment, not a post.
 - Mentions, replies, comments and reposts of workspace posts create [notifications](NOTIFICATIONS.md#types).
 - In the TUI, `S` opens the timeline ([TUI-KEYS.md](TUI-KEYS.md#social-extension)).
 
@@ -126,3 +126,5 @@ The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each
 | `GetPost` of a reference that names no post gives `NOT_FOUND` with `post not found: <ref>`; a failed read of the cache gives `CACHE_ERROR` | `TestGetPost_referenceOfNoItem` |
 | Each reader of the posts, `GetTimelinePosts`, `GetRepositoryPosts`, `GetListPosts`, `GetPost` and `GetThread`, marks a post whose signer key has a verified binding of its author | `TestPostReaders_markTheVerifiedAuthor` |
 | On the site, a reply follows the reply it answers, and siblings are oldest first, then by hash, at a depth of at most `resolve.ThreadMaxDepth` | `TestCorpus/order_thread.json`, `TestCorpus/thread_max_depth.json`, `unit_resolve.js`, `TestBuildSitePageThreads_threadsAndCounts`, `unit_resolve_adapters.js` |
+
+The thread of the cache readers (`social.GetThread`, `social.GetComments`) has its own order (`social.sortThreadTree`). The replies to the root go by their comment count, then oldest first. Each other reply goes oldest first. The TUI indents a reply at most 8 levels (`maxThreadDepth` in `tuisocial`).

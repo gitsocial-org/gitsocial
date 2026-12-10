@@ -352,7 +352,8 @@ gitsocial import pm --state open --limit 100 --dry-run
 - `--host` forces the host type, `--api-url` overrides the instance the URL names, and `--token` gives the token of the import. GitHub gets it as `GH_TOKEN` of each `gh` process, in place of the login of `gh`.
 - GitLab reads `GITLAB_TOKEN`, then `GITLAB_PRIVATE_TOKEN`, when `--token` is not given.
 - `--update` applies the changes on the forge to the items that are already imported. `--labels auto|raw|skip` controls label mapping. `--email-map <file>` maps usernames to emails. `--skip-bots` is on by default.
-- An imported pull request takes `base-tip` and `head-tip` from the forge's commit ids, and from local branches only when the forge gives none. `--update` records the new tips of a pull request whose ids changed, also when nothing else changed.
+- A GitHub user with no public email gets `<login>@users.noreply.github.com`. A GitLab user gets the public email, else the commit email, else the email that the API gives, else `<username>@users.noreply.<host>`. `--email-map` has priority over each.
+- An imported pull request takes `base-tip` and `head-tip` from the forge's commit ids, and from local branches only when the forge gives none. `--update` records the new tips of a pull request whose ids changed, also when nothing else changed. The `base-tip` of GitHub is the `baseRefOid` of the pull request, and that of GitLab is the `base_sha` of the `diff_refs` of the merge request.
 - An imported GitHub sub-issue keeps its parent issue, and GitSocial derives `root` from it.
 - An imported release has its checksum asset in `checksums`, its SBOM asset in `sbom`, and each other asset name in `artifacts`.
 - A release from GitLab has an `artifact-url` only when each asset link is in one directory and ends in the name of the link; else its asset names have no download link.
@@ -379,7 +380,7 @@ References follow [GITMSG.md §1.3](../specs/GITMSG.md#13-reference-sections):
 - `#branch:main`, `#tag:v1.0.0`
 - `#file:src/auth.go@main`, `#file:src/auth.go@main:L42`, `#file:src/auth.go@main:L42-50`, `#file:src/auth.go@main:v1.0.0`
 - `https://github.com/user/repo#commit:abc123456789@main` - a reference in another repository
-- `upstream:main` - in `--base` and `--head` of `review pr create` and `review pr edit`, the branch `main` of the git remote `upstream`: the identity of the URL of the remote, or `#branch:main` for `origin`. The identity has no user information for a `scheme://` URL other than `ssh://`, so a token does not get into a commit; an `ssh://` URL and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`, as the identity of a workspace with that origin does. A value with a `#` is a full reference ([REVIEW.md](REVIEW.md#pull-requests)).
+- `upstream:main` - in `--base` and `--head` of `review pr create` and `review pr edit`, the branch `main` of the git remote `upstream`: the identity of the URL of the remote, or `#branch:main` for `origin`. The identity has no user information for a `scheme://` URL other than `ssh://`, `git+ssh://` and `ssh+git://`, so a token does not get into a commit; a URL of these three schemes and the scp form `alice@host:path` keep the user name, and only the scp form `git@host:path` becomes `https://host/path`, as the identity of a workspace with that origin does. A value with a `#` is a full reference ([REVIEW.md](REVIEW.md#pull-requests)).
 
 ## Exit Codes
 

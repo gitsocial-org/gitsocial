@@ -103,7 +103,7 @@ Known limits:
 
 - A release message with no `type` is a release, and a message of another type on `gitmsg/release` is not listed.
 - Artifact storage, checksums and SBOM: [GITRELEASE.md §3](../specs/GITRELEASE.md#3-artifact-storage).
-- `release list` with no `--repo` lists the releases of the workspace, and `release status` counts them. It excludes retracted releases ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). It sorts by tag when the tags are semver, and otherwise by time, newest first.
+- `release list` with no `--repo` lists the releases of the workspace, and `release status` counts them. It excludes retracted releases ([GITMSG.md §1.5](../specs/GITMSG.md#15-versioning)) and stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)). In the CLI and the TUI (`release.GetReleaseItems`), the list is newest first by the origin time of an imported release, else the author time of its first version, then by the higher hash. The tag has no part in the order.
 - SBOM summaries are cached in `release_sbom_cache` ([ARCHITECTURE.md](ARCHITECTURE.md#schema)).
 - New releases on followed repositories create [notifications](NOTIFICATIONS.md#types).
 - In the TUI, `V` opens releases ([TUI-KEYS.md](TUI-KEYS.md#release-extension)).
@@ -151,5 +151,7 @@ These are the rules of the code of this area; each row names its test. [ARCHITEC
 | `L` of the release views sends the LFS objects to the push remotes less the s3 remotes, and its toast names the objects not sent | `TestLFSRemotes_lessS3`, `TestLFSPushToast` |
 | `record` writes the ref of the version, and a ref that older code wrote stays; each reader reads the ref of the version, then the ref of `v` and the version only when the version starts with a digit, then the ref of the tag of a release record, so `ault` reads no ref of the release `vault` | `TestArtifacts_oldRefForm`, `TestArtifacts_refOfTheTag`, `TestArtifacts_noLookOfAnotherRelease` |
 | The latest stable release of the Go records and the `latest` chip of the app read each release through `resolve.VersionOf`: a version with a `v` or outer spaces, a tag with no version, a tag with no `v` | `TestLatestStableVersion_versionOf`, `unit_resolve_adapters.js` |
+
+The `git grep` of the three pointer lines in `release.ArtifactLFSRefs` is a filter, and `git.ParseLFSPointer` decides each file that it finds.
 
 Known limits of the SBOM summary: for a release of another repository, the reader reads the artifact ref of the workspace, so with the version of a workspace release it shows the SBOM of the workspace release, and stores it under the other repository. The summary cache has the key repository and version, so a release edit that names another SBOM file of the same version shows the old summary until the cache is cleared.
