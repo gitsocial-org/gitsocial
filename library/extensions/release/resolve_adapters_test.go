@@ -60,20 +60,8 @@ func TestProcessReleaseCommit_typeRule(t *testing.T) {
 	}
 }
 
-// TestGetArtifactURL_assetRule: the download link of an asset strips every trailing slash of the artifact-url and is empty for a URL that is no fetchable target.
-func TestGetArtifactURL_assetRule(t *testing.T) {
-	for base, want := range map[string]string{
-		"https://dl.example.com/v1//":   "https://dl.example.com/v1/a.tar.gz",
-		"javascript:alert(1)":           "",
-		"dl.example.com/v1":             "",
-		"":                              "",
-		"/artifacts/1.0.0/":             "/artifacts/1.0.0/a.tar.gz",
-		"HTTPS://dl.example.com/v1?x=1": "HTTPS://dl.example.com/v1?x=1/a.tar.gz",
-	} {
-		if got := GetArtifactURL(Release{ArtifactURL: base}, "a.tar.gz"); got != want {
-			t.Errorf("GetArtifactURL(%q) = %q, want %q", base, got, want)
-		}
-	}
+// TestArtifactDownloads_assetRule: artifacts export and the SBOM fetch refuse an artifact-url that resolve.AssetURL gives no link for, before any download.
+func TestArtifactDownloads_assetRule(t *testing.T) {
 	if res := exportExternalArtifact("ftp://dl.example.com", "a.tar.gz", t.TempDir()+"/a.tar.gz"); res.Success || res.Error.Code != "DOWNLOAD_FAILED" || !strings.Contains(res.Error.Message, "not an http or https URL") {
 		t.Errorf("exportExternalArtifact() of an ftp URL = %+v, want DOWNLOAD_FAILED before any download", res)
 	}

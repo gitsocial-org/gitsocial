@@ -259,11 +259,6 @@ func ReleaseItemToRelease(item ReleaseItem) Release {
 	}
 }
 
-// GetArtifactURL returns the download link of an artifact of a release through resolve.AssetURL, "" when the release gives none.
-func GetArtifactURL(rel Release, filename string) string {
-	return resolve.AssetURL(rel.ArtifactURL, filename)
-}
-
 // GetReleaseItemByTagOrVersion returns the live release of a repository that a text names: the release with the text as its tag, else the release whose version (resolve.VersionOf) is the text with its outer spaces and a leading v removed, the live row and then the newest first in each step; an empty repoURL reads each repository.
 func GetReleaseItemByTagOrVersion(repoURL protocol.RepoID, value string) (*ReleaseItem, error) {
 	items, err := cache.QueryLocked(func(db *sql.DB) ([]ReleaseItem, error) {

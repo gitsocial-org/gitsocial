@@ -523,7 +523,7 @@ func TestCacheReleaseFromCommit_crossRepoEdit(t *testing.T) {
 	}
 }
 
-func TestSaveAndGetReleaseConfig(t *testing.T) {
+func TestSaveReleaseConfig_storesTheVersion(t *testing.T) {
 	dir := initTestRepo(t)
 
 	err := SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
@@ -531,9 +531,8 @@ func TestSaveAndGetReleaseConfig(t *testing.T) {
 		t.Fatalf("SaveReleaseConfig() error = %v", err)
 	}
 
-	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
-	if config.Version != "0.1.0" {
-		t.Errorf("Version = %q, want 0.1.0", config.Version)
+	if v := gitmsg.ReadExtConfigOrNone(dir, "release")["version"]; v != "0.1.0" {
+		t.Errorf("stored version = %v, want 0.1.0", v)
 	}
 	if !gitmsg.IsExtInitialized(dir, "release") {
 		t.Error("a saved config should carry the version key IsExtInitialized reads")
@@ -565,9 +564,8 @@ func TestSaveReleaseConfig_update(t *testing.T) {
 	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.1.0"})
 	SaveReleaseConfig(gitmsg.ReadWorkspace(dir), ReleaseConfig{Version: "0.2.0"})
 
-	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
-	if config.Version != "0.2.0" {
-		t.Errorf("Version = %q, want 0.2.0", config.Version)
+	if v := gitmsg.ReadExtConfigOrNone(dir, "release")["version"]; v != "0.2.0" {
+		t.Errorf("stored version = %v, want 0.2.0", v)
 	}
 }
 
@@ -701,15 +699,6 @@ func TestEditRelease_getFailed(t *testing.T) {
 	// Accept either GET_FAILED or NOT_FOUND depending on when the trigger fires
 	if res.Error.Code != "GET_FAILED" && res.Error.Code != "NOT_FOUND" {
 		t.Errorf("Error.Code = %q, want GET_FAILED or NOT_FOUND", res.Error.Code)
-	}
-}
-
-func TestGetReleaseConfig_empty(t *testing.T) {
-	dir := initTestRepo(t)
-
-	config := GetReleaseConfig(gitmsg.ReadWorkspace(dir))
-	if config.Version != "" {
-		t.Errorf("Version = %q, want empty", config.Version)
 	}
 }
 
