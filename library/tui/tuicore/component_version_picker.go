@@ -104,16 +104,6 @@ func (p *VersionPicker) Items() []VersionItem {
 	return p.items
 }
 
-// IsLoading returns the loading state.
-func (p *VersionPicker) IsLoading() bool {
-	return p.loading
-}
-
-// IsDetailMode returns whether detail mode is active.
-func (p *VersionPicker) IsDetailMode() bool {
-	return p.detailMode
-}
-
 // Cursor returns the current cursor position.
 func (p *VersionPicker) Cursor() int {
 	return p.cursor

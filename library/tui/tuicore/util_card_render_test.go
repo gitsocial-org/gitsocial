@@ -284,7 +284,7 @@ func TestMarkMentions_urlStaysWhole(t *testing.T) {
 	}
 	anchors := NewAnchorCollector("t", -1)
 	marked := MarkMentions(subject, Bold, "bob", anchors)
-	if anchors.Count() != 1 || !strings.Contains(marked, "https://forge.example/@x@y.org/repo") {
-		t.Errorf("marked = %q with %d zones, want one zone and the url whole", marked, anchors.Count())
+	if len(anchors.Zones()) != 1 || !strings.Contains(marked, "https://forge.example/@x@y.org/repo") {
+		t.Errorf("marked = %q with %d zones, want one zone and the url whole", marked, len(anchors.Zones()))
 	}
 }

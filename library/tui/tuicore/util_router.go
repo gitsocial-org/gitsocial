@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -558,9 +557,4 @@ func (l Location) RepoParam(key string) protocol.RepoID { return protocol.RepoID
 // Is checks if location matches a path.
 func (l Location) Is(path string) bool {
 	return l.Path == path
-}
-
-// HasPrefix checks if location path starts with prefix.
-func (l Location) HasPrefix(prefix string) bool {
-	return strings.HasPrefix(l.Path, prefix)
 }

@@ -60,11 +60,3 @@ func TestLogicalDiff_AnchorRoundTrip(t *testing.T) {
 		}
 	}
 }
-
-func TestLogicalDiff_HunkBounds(t *testing.T) {
-	ld := BuildLogical(fixtureDiff())
-	start, end := ld.HunkBounds(0, 0)
-	if start != 1 || end != 5 {
-		t.Errorf("hunk bounds = [%d,%d), want [1,5)", start, end)
-	}
-}

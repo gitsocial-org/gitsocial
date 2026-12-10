@@ -32,16 +32,6 @@ func TestLocation_Is(t *testing.T) {
 	}
 }
 
-func TestLocation_HasPrefix(t *testing.T) {
-	loc := Location{Path: "/social/timeline"}
-	if !loc.HasPrefix("/social") {
-		t.Error("HasPrefix(/social) should match")
-	}
-	if loc.HasPrefix("/pm") {
-		t.Error("HasPrefix(/pm) should not match")
-	}
-}
-
 func TestRouter_Push(t *testing.T) {
 	r := NewRouter(Location{Path: "/start"})
 	if r.Location().Path != "/start" {

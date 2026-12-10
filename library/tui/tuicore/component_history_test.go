@@ -18,7 +18,7 @@ func TestHistoryLoadFailureSurfaces(t *testing.T) {
 	if state.MessageType != MessageTypeError {
 		t.Errorf("MessageType = %v, want MessageTypeError", state.MessageType)
 	}
-	if view.picker.IsLoading() {
+	if view.picker.loading {
 		t.Error("a failed load left the picker loading; the panel would keep saying Loading")
 	}
 }

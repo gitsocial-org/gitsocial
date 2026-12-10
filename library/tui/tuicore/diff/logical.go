@@ -110,28 +110,3 @@ func (d LogicalDiff) EffectiveEnd(a RowAnchor) int {
 	}
 	return len(d.Rows)
 }
-
-// HunkBounds returns [start, end) row indices for the hunk identified by
-// (fileIdx, hunkIdx). Used by hunk-fold and reveal-scroll. Returns -1,-1
-// if no such hunk.
-func (d LogicalDiff) HunkBounds(fileIdx, hunkIdx int) (int, int) {
-	start := -1
-	for i, r := range d.Rows {
-		if r.FileIdx == fileIdx && r.HunkIdx == hunkIdx && r.Kind == RowHunkHeader {
-			start = i
-			break
-		}
-	}
-	if start < 0 {
-		return -1, -1
-	}
-	end := len(d.Rows)
-	for i := start + 1; i < len(d.Rows); i++ {
-		r := d.Rows[i]
-		if r.FileIdx != fileIdx || r.HunkIdx != hunkIdx {
-			end = i
-			break
-		}
-	}
-	return start, end
-}

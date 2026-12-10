@@ -58,11 +58,6 @@ func NewNavPanel(workdir string, registry *tuinav.NavRegistry, r *Router) *NavPa
 	}
 }
 
-// Init returns an initial command.
-func (p *NavPanel) Init() tea.Cmd {
-	return nil
-}
-
 // Update handles messages and returns updated model.
 func (p *NavPanel) Update(msg tea.Msg) (*NavPanel, tea.Cmd) {
 	if !p.focused {
@@ -367,11 +362,6 @@ func (p *NavPanel) SetFocused(focused bool) {
 	p.focused = focused
 	p.cursorID = p.router.NavItemID()
 	p.viewDirty = true
-}
-
-// IsFocused returns true if the panel is focused.
-func (p *NavPanel) IsFocused() bool {
-	return p.focused
 }
 
 // SetCacheSize sets the displayed cache size.

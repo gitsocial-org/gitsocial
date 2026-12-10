@@ -94,12 +94,6 @@ func (c *DiffViewCore) Diffs() []git.FileDiff { return c.diffs }
 // Stats returns the diff stats.
 func (c *DiffViewCore) Stats() git.DiffStats { return c.stats }
 
-// Plan returns the current DisplayPlan.
-func (c *DiffViewCore) Plan() diff.DisplayPlan { return c.plan }
-
-// SearchActive returns whether search navigation is active.
-func (c *DiffViewCore) SearchActive() bool { return c.searchActive }
-
 // IsInputActive returns whether the search input is taking keystrokes.
 func (c *DiffViewCore) IsInputActive() bool { return c.searchInputMode }
 
@@ -675,20 +669,6 @@ func (c *DiffViewCore) revealHunkAtRow(headerRow int) {
 		end++
 	}
 	c.scroll = hunkRevealScroll(headerRow, end-headerRow, c.viewportHeight(), len(c.plan.Rows))
-}
-
-// CursorIdx returns the current cursor plan-row index.
-func (c *DiffViewCore) CursorIdx() int { return c.cursor }
-
-// JumpToRow snaps the cursor to a specific plan-row index and reveals it.
-// Used by wrappers' jump-to-next/prev-comment helpers.
-func (c *DiffViewCore) JumpToRow(idx int) {
-	if idx < 0 || idx >= len(c.plan.Rows) {
-		return
-	}
-	c.cursor = idx
-	c.syncSelectedFile()
-	c.ensureCursorVisible()
 }
 
 // RenderContent renders the visible diff rows.

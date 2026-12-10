@@ -40,20 +40,20 @@ func TestVersionPicker_setItemsKeepsTheDetail(t *testing.T) {
 	p.HandleKey("down")
 	p.HandleKey("enter")
 	p.SetItems(versions("v3", "v2", "v1"))
-	if !p.IsDetailMode() || p.SelectedItem().GetID() != "v1" || !strings.Contains(p.Render(), "detail v1") {
-		t.Fatalf("after a reload: detail = %v, selected = %s, want the detail of v1:\n%s", p.IsDetailMode(), p.SelectedItem().GetID(), p.Render())
+	if !p.detailMode || p.SelectedItem().GetID() != "v1" || !strings.Contains(p.Render(), "detail v1") {
+		t.Fatalf("after a reload: detail = %v, selected = %s, want the detail of v1:\n%s", p.detailMode, p.SelectedItem().GetID(), p.Render())
 	}
 	p.HandleKey("left")
 	if !strings.Contains(p.Render(), "detail v2") {
 		t.Errorf("left in the detail after a reload does not show v2:\n%s", p.Render())
 	}
 	p.HandleKey("esc")
-	if p.IsDetailMode() || strings.Contains(p.Render(), "detail") {
+	if p.detailMode || strings.Contains(p.Render(), "detail") {
 		t.Errorf("esc after a reload leaves the detail:\n%s", p.Render())
 	}
 	p.HandleKey("enter")
 	p.SetItems(versions("v4", "v1"))
-	if p.IsDetailMode() || strings.Contains(p.Render(), "detail") {
+	if p.detailMode || strings.Contains(p.Render(), "detail") {
 		t.Errorf("the version of the detail is gone, and the detail stays:\n%s", p.Render())
 	}
 }

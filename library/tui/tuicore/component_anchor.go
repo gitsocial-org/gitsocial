@@ -8,7 +8,7 @@ import (
 )
 
 // AnchorCollector tracks zone-marked clickable elements during rendering.
-// All methods are nil-safe: calling Mark/Zones/Count on a nil receiver is a no-op.
+// All methods are nil-safe: calling Mark/Zones on a nil receiver is a no-op.
 type AnchorCollector struct {
 	prefix  string
 	zones   []CardLinkZone
@@ -51,12 +51,4 @@ func (a *AnchorCollector) Zones() []CardLinkZone {
 		return nil
 	}
 	return a.zones
-}
-
-// Count returns the number of collected zones. Returns 0 on nil receiver.
-func (a *AnchorCollector) Count() int {
-	if a == nil {
-		return 0
-	}
-	return len(a.zones)
 }

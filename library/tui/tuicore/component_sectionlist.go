@@ -207,11 +207,6 @@ func (sl *SectionList) SetHighlightQuery(query string) {
 	sl.highlightQuery = query
 }
 
-// SearchQuery returns the current search query for highlight pass-through.
-func (sl *SectionList) SearchQuery() string {
-	return sl.searchQuery
-}
-
 // effectiveHighlight returns the query to use for rendering highlights.
 // Local search takes priority over navigation highlight.
 func (sl *SectionList) effectiveHighlight() string {
