@@ -199,23 +199,6 @@ func parseRefOutput(output string) map[string]string {
 	return refs
 }
 
-// parseRemoteOutput parses ls-remote output into a map.
-func parseRemoteOutput(output string) map[string]string {
-	refs := make(map[string]string)
-	if output == "" {
-		return refs
-	}
-
-	for _, line := range strings.Split(output, "\n") {
-		parts := strings.Fields(line)
-		if len(parts) >= 2 {
-			refs[parts[1]] = parts[0]
-		}
-	}
-
-	return refs
-}
-
 // ReadStateRef returns the tip of a state ref, empty when the ref is absent, and whether its element is live: the tip has a message.
 func ReadStateRef(workdir, ref string) (string, bool) {
 	tip, err := git.ReadRef(workdir, ref)

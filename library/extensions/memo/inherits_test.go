@@ -28,8 +28,8 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
-		t.Fatalf("Push() error = %v", err)
+	if _, err := gitmsg.PushWithProgress(dir, false, nil, "origin", false, false, false, nil); err != nil {
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 
 	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
@@ -38,8 +38,8 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
 		t.Error("IsInherited = true for a tombstone")
 	}
-	if _, err := gitmsg.Push(dir, false, nil, "origin", false); err != nil {
-		t.Fatalf("Push() error = %v", err)
+	if _, err := gitmsg.PushWithProgress(dir, false, nil, "origin", false, false, false, nil); err != nil {
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 	if err := gitmsg.FetchStateRefs(dir, "origin"); err != nil {
 		t.Fatalf("FetchStateRefs() error = %v", err)

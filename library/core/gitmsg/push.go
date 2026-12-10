@@ -84,8 +84,8 @@ func (p *PushPreview) TotalCommits() int {
 }
 
 // GetPushPreview enumerates branches and refs that would be pushed without
-// touching the remote. Mirrors Push's validation/counting logic so the
-// breakdown matches what Push would actually do. codeBranches maps workspace
+// touching the remote. Mirrors the validation and counting of PushWithProgress
+// so the breakdown matches what the push does. codeBranches maps workspace
 // code branches referenced by published data (open PR heads) to their
 // unpushed-commit counts; callers resolve it (e.g. review.UnpushedHeadBranches)
 // because this package can't depend on extensions. remote is the target to
@@ -94,7 +94,7 @@ func (p *PushPreview) TotalCommits() int {
 // Note: a preview can be empty even when a push would still publish new/moved
 // tags — git keeps no remote tag-tracking state, so tags are uncountable
 // offline. Callers must therefore still offer a push on an empty preview;
-// Push runs the tags push unconditionally (see PushWithProgress).
+// PushWithProgress runs the tags push unconditionally.
 //
 // allBranches expands the set to every local non-gitmsg branch (refs/heads/*),
 // beyond the reason-based codeBranches: those extras land in preview.All so the
@@ -170,18 +170,6 @@ func extraAllBranches(workdir string, codeBranches map[string]int) []string {
 	return extra
 }
 
-// Push pushes all extension branches, gitmsg refs, and the given code branches
-// to remote (empty = resolve via git.PushRemote: origin, or the configured s3
-// remote). Extension branches go through pushBranchWithMergeTo so divergent
-// histories auto-resolve (empty-tree append-only branches → conflict-free
-// merge) instead of failing non-fast-forward and dropping the user into raw
-// git. Code branches (open PR heads, resolved by the caller) are pushed first
-// — plain push, no auto-merge — so the gitmsg/review push only publishes PRs
-// whose head is reachable on the remote.
-func Push(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches bool) (*PushResult, error) {
-	return PushWithProgress(workdir, dryRun, codeBranches, remote, allBranches, false, false, nil)
-}
-
 // PushBranchProgress reports which branch is being pushed and its position in
 // the batch (done, total), for a coarse per-branch UI indicator (the TUI status
 // line). It is called just before each branch's push. nil = no reporting.
@@ -191,12 +179,7 @@ func Push(workdir string, dryRun bool, codeBranches map[string]int, remote strin
 // directly, so this callback stays coarse on purpose.
 type PushBranchProgress func(branch string, done, total int)
 
-// PushWithProgress is Push with a coarse per-branch progress callback. See Push.
-// remote is the target ("" resolves via git.PushRemote). The tags push runs
-// unconditionally even when the preview is empty (tags are uncountable offline),
-// so a tags-only change is still published. force makes each transfer a forced
-// push and skips the merge of a diverged extension branch, for a remote that
-// is a copy of the workspace. noSite stops the site hook of the helper.
+// PushWithProgress pushes the code branches, the extension branches, the gitmsg refs and the tags to remote ("" is git.PushRemote), and reports each branch to onBranch.
 func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, remote string, allBranches, force, noSite bool, onBranch PushBranchProgress) (*PushResult, error) {
 	if remote == "" {
 		remote = git.PushRemote(workdir)

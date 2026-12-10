@@ -744,35 +744,6 @@ func TestParseRefOutput_values(t *testing.T) {
 	}
 }
 
-func TestParseRemoteOutput(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name  string
-		input string
-		want  int
-	}{
-		{"empty", "", 0},
-		{"single", "abc123\trefs/gitmsg/social/config", 1},
-		{"multi", "abc123\trefs/gitmsg/config\ndef456\trefs/gitmsg/lists", 2},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := parseRemoteOutput(tt.input)
-			if len(result) != tt.want {
-				t.Errorf("len(result) = %d, want %d", len(result), tt.want)
-			}
-		})
-	}
-}
-
-func TestParseRemoteOutput_values(t *testing.T) {
-	t.Parallel()
-	result := parseRemoteOutput("abc123\trefs/gitmsg/config")
-	if result["refs/gitmsg/config"] != "abc123" {
-		t.Errorf("ref hash = %q, want abc123", result["refs/gitmsg/config"])
-	}
-}
-
 func TestGetUnpushedCounts_noBranch(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
@@ -1041,15 +1012,15 @@ func TestGetHistory_noBranch(t *testing.T) {
 	}
 }
 
-// --- Push tests ---
+// --- PushWithProgress tests ---
 
 func TestPush_noBranches(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	result, err := Push(dir, true, nil, "", false)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push() error = %v", err)
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 	if result.Commits != 0 {
 		t.Errorf("Commits = %d, want 0", result.Commits)
@@ -1066,9 +1037,9 @@ func TestPush_noRemote(t *testing.T) {
 	// Create a gitmsg branch but no remote
 	git.CreateCommitOnBranch(dir, "gitmsg/social", "post")
 
-	_, err := Push(dir, true, nil, "", false)
+	_, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err == nil {
-		t.Error("Push() should error when no remote configured")
+		t.Error("PushWithProgress() should error when no remote configured")
 	}
 }
 
@@ -1095,9 +1066,9 @@ func TestPush_dryRun(t *testing.T) {
 	// Add more commits locally
 	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 3")
 
-	result, err := Push(dir, true, nil, "", false)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push() dry run error = %v", err)
+		t.Fatalf("PushWithProgress() dry run error = %v", err)
 	}
 	if result.Commits == 0 {
 		t.Error("Commits should be > 0 in dry run")
@@ -1128,9 +1099,9 @@ func TestPush_dryRunWithUnpushedRefs(t *testing.T) {
 	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 2")
 	git.CreateCommitOnBranch(dir, "gitmsg/social", "post 3")
 
-	result, err := Push(dir, true, nil, "", false)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push() dry run error = %v", err)
+		t.Fatalf("PushWithProgress() dry run error = %v", err)
 	}
 	if result.Commits < 2 {
 		t.Errorf("Commits = %d, want >= 2", result.Commits)
@@ -1212,9 +1183,9 @@ func TestPush_withRefs(t *testing.T) {
 	fullResult, _ := git.ExecGit(dir, []string{"rev-parse", head})
 	git.WriteRef(dir, "refs/gitmsg/social/config", fullResult.Stdout)
 
-	result, err := Push(dir, true, nil, "", false)
+	result, err := PushWithProgress(dir, true, nil, "", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push() error = %v", err)
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 	if result.Refs == 0 {
 		t.Error("Refs should be > 0")
@@ -1247,9 +1218,9 @@ func TestPush_actualPush(t *testing.T) {
 	git.WriteRef(dir, "refs/gitmsg/social/config", fullResult.Stdout)
 
 	// Actual push (not dry run)
-	result, err := Push(dir, false, nil, "", false)
+	result, err := PushWithProgress(dir, false, nil, "", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push() error = %v", err)
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 	if result.Commits == 0 {
 		t.Error("Commits should be > 0")

@@ -18,7 +18,7 @@ func rewriteExtBranch(t *testing.T, work string) string {
 	if _, err := git.CreateCommitOnBranch(work, "gitmsg/social", "second"); err != nil {
 		t.Fatalf("second commit: %v", err)
 	}
-	if _, err := Push(work, false, nil, "origin", false); err != nil {
+	if _, err := PushWithProgress(work, false, nil, "origin", false, false, false, nil); err != nil {
 		t.Fatalf("first push: %v", err)
 	}
 	if _, err := git.ExecGit(work, []string{"update-ref", "refs/heads/gitmsg/social", first}); err != nil {
@@ -53,7 +53,7 @@ func TestPush_nonFastForwardStillRefused(t *testing.T) {
 	if _, err := git.ExecGit(work, []string{"commit", "--amend", "--allow-empty", "-m", "amended"}); err != nil {
 		t.Fatalf("amend: %v", err)
 	}
-	if _, err := Push(work, false, map[string]int{"main": 1}, "origin", false); err == nil {
+	if _, err := PushWithProgress(work, false, map[string]int{"main": 1}, "origin", false, false, false, nil); err == nil {
 		t.Fatal("push of a rewritten branch without force succeeded, want a refusal")
 	}
 	if tip := remoteRef(t, remote, "refs/heads/main"); tip != pushed {

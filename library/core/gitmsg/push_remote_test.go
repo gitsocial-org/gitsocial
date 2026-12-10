@@ -1,4 +1,4 @@
-// push_remote_test.go - Tests that Push honors an explicit remote parameter.
+// push_remote_test.go - Tests that PushWithProgress honors an explicit remote parameter.
 package gitmsg
 
 import (
@@ -66,9 +66,9 @@ func TestPush_explicitRemoteWins(t *testing.T) {
 		t.Fatalf("write nested state ref: %v", err)
 	}
 
-	result, err := Push(work, false, nil, "backup", false)
+	result, err := PushWithProgress(work, false, nil, "backup", false, false, false, nil)
 	if err != nil {
-		t.Fatalf("Push(backup): %v", err)
+		t.Fatalf("PushWithProgress(backup): %v", err)
 	}
 	if result.Remote != "backup" {
 		t.Errorf("result.Remote = %q, want backup", result.Remote)

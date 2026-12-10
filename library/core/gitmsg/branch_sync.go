@@ -11,8 +11,8 @@
 // FetchAndMergeBranch and PushBranchWithMerge automate that merge so naive
 // `git push origin <branch>` no longer fails non-fast-forward when two
 // clones write between syncs. They're written to be reusable across every
-// gitmsg/* caller: memo personal/session sync today; gitmsg.Push and
-// `gitsocial personal sync` as follow-ups.
+// gitmsg/* caller: the memo session sync, `gitsocial personal sync`, and
+// PushWithProgress through pushBranchWithMergeTo.
 package gitmsg
 
 import (

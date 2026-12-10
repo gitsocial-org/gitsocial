@@ -517,9 +517,9 @@ func TestReadWorkspace_addressKeepsUserInformation(t *testing.T) {
 	if err := AddFork(dir, "https://example.invalid/f/r"); err != nil {
 		t.Fatalf("AddFork() error = %v", err)
 	}
-	res, err := Push(dir, false, nil, "", false)
+	res, err := PushWithProgress(dir, false, nil, "", false, false, false, nil)
 	if err != nil || res.Remote != "origin" || res.RemoteURL != "https://example.invalid/o/r.git" {
-		t.Fatalf("Push() = %+v, %v, want a push to origin with no user information in its URL", res, err)
+		t.Fatalf("PushWithProgress() = %+v, %v, want a push to origin with no user information in its URL", res, err)
 	}
 	if out, err := git.ExecGit(bare, []string{"for-each-ref", "refs/gitmsg/core/forks/"}); err != nil || out.Stdout == "" {
 		t.Errorf("the bare repository of the push has no fork ref: %v", err)

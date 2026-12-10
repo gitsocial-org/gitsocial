@@ -109,7 +109,7 @@ func TestFetchAndMergeBranch_alreadyEqual(t *testing.T) {
 
 // TestPush_autoMergesDivergentExtensionBranch is the higher-level scenario:
 // two workspace clones each commit to gitmsg/social between syncs; the second
-// `gitmsg.Push` would have failed non-fast-forward pre-fix, dropping the user
+// PushWithProgress would have failed non-fast-forward pre-fix, dropping the user
 // into raw git. With PushBranchWithMerge wired in, it auto-merges and succeeds.
 func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	// Shared remote.
@@ -118,7 +118,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 		t.Fatalf("init remote: %v", err)
 	}
 
-	// Two workspace clones. Use real working repos (not bare) so Push's
+	// Two workspace clones. Use real working repos (not bare) so PushWithProgress's
 	// GetExtBranches / GetUnpushedCounts work as in production.
 	cloneA := t.TempDir()
 	cloneB := t.TempDir()
@@ -140,7 +140,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(cloneA, "gitmsg/social", "A: initial post"); err != nil {
 		t.Fatalf("A initial commit: %v", err)
 	}
-	if _, err := Push(cloneA, false, nil, "", false); err != nil {
+	if _, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil); err != nil {
 		t.Fatalf("A initial push: %v", err)
 	}
 
@@ -151,7 +151,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	if _, err := git.CreateCommitOnBranch(cloneB, "gitmsg/social", "B: my reply"); err != nil {
 		t.Fatalf("B commit: %v", err)
 	}
-	if _, err := Push(cloneB, false, nil, "", false); err != nil {
+	if _, err := PushWithProgress(cloneB, false, nil, "", false, false, false, nil); err != nil {
 		t.Fatalf("B push: %v", err)
 	}
 
@@ -162,7 +162,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 
 	// Pre-fix, this push fails non-fast-forward and the user is stuck.
 	// Post-fix, PushBranchWithMerge auto-merges and the push succeeds.
-	result, err := Push(cloneA, false, nil, "", false)
+	result, err := PushWithProgress(cloneA, false, nil, "", false, false, false, nil)
 	if err != nil {
 		t.Fatalf("A divergent push: %v", err)
 	}

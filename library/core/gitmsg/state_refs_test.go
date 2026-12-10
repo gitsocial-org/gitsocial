@@ -33,8 +33,8 @@ func newSharedRemote(t *testing.T) (work, other string) {
 // pushState pushes the state refs of dir to origin.
 func pushState(t *testing.T, dir string) {
 	t.Helper()
-	if _, err := Push(dir, false, nil, "origin", false); err != nil {
-		t.Fatalf("Push() error = %v", err)
+	if _, err := PushWithProgress(dir, false, nil, "origin", false, false, false, nil); err != nil {
+		t.Fatalf("PushWithProgress() error = %v", err)
 	}
 }
 
