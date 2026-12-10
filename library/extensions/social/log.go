@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
-	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
 
@@ -123,19 +123,12 @@ func commitToLogEntry(commit git.Commit, refMap map[string]string) LogEntry {
 	entryType := detectLogEntryType(commit, msg, refMap)
 	details := formatLogDetails(commit, msg, entryType)
 
-	// An activity entry names who wrote the item: the origin author and time over the importer's.
-	var header *protocol.Header
-	if msg != nil {
-		header = &msg.Header
-	}
-	authorName, authorEmail := protocol.EffectiveAuthor(header, commit.Author, commit.Email)
+	// A log entry is an act, so it names the actor of the commit.
+	author, when := cache.ActorAuthor(cache.Commit{AuthorName: commit.Author, AuthorEmail: commit.Email, Message: commit.Message, Timestamp: commit.Timestamp})
 	return LogEntry{
-		Hash:      commit.Hash,
-		Timestamp: protocol.EffectiveTime(header, commit.Timestamp),
-		Author: resolve.Author{
-			Name:  authorName,
-			Email: authorEmail,
-		},
+		Hash:       commit.Hash,
+		Timestamp:  when,
+		Author:     author,
 		Type:       entryType,
 		Details:    details,
 		Repository: extractRepoFromRefname(commit.Refname),

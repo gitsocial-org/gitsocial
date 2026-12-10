@@ -119,3 +119,26 @@ func TestCacheEqualsResolve_actor(t *testing.T) {
 		})
 	}
 }
+
+// TestShownAuthor_equalsTheColumns: cache.ShownAuthor and cache.ActorAuthor of a commit with no row, the readers of the fall of resolveItem and of social log, give the shown and the actor columns of the row that the commit makes.
+func TestShownAuthor_equalsTheColumns(t *testing.T) {
+	for _, c := range readShownCases(t) {
+		t.Run(c.name, func(t *testing.T) {
+			e := storeShownCase(t, c)
+			commit := cache.Commit{AuthorName: c.commit.Author, AuthorEmail: c.commit.Email, Message: c.commit.Message, Timestamp: time.Unix(c.commit.Time, 0)}
+			for _, check := range []struct {
+				columns [3]string
+				read    func(cache.Commit) (resolve.Author, time.Time)
+			}{
+				{[3]string{"effective_author_name", "effective_author_email", "effective_timestamp"}, cache.ShownAuthor},
+				{[3]string{"actor_author_name", "actor_author_email", "actor_timestamp"}, cache.ActorAuthor},
+			} {
+				want, wantTS := readAuthorColumns(t, e.Hash, check.columns[0], check.columns[1], check.columns[2])
+				got, at := check.read(commit)
+				if got != want || at.UTC().Format(time.RFC3339) != wantTS {
+					t.Errorf("%s: %q <%s> %s, row %q <%s> %s", check.columns[0], got.Name, got.Email, at.UTC().Format(time.RFC3339), want.Name, want.Email, wantTS)
+				}
+			}
+		})
+	}
+}

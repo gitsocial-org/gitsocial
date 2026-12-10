@@ -300,12 +300,41 @@ func insertCommitsTxn(commits []Commit) error {
 	return nil
 }
 
-// displayColumns returns the shown and the actor author of a commit by resolve.DisplayAuthor, and the values of display_author_name, display_author_email and display_time: each is nil where the shown value equals the actor value.
-func displayColumns(c Commit, msg *protocol.Message) (shown, actor resolve.Author, display []any) {
+// ShownAuthor returns the author and the time that a commit shows, the values of the effective_* columns of its row.
+func ShownAuthor(c Commit) (resolve.Author, time.Time) {
+	return entryAuthor(c, commitEntry(c, protocol.ParseMessage(c.Message)))
+}
+
+// ActorAuthor returns who made a commit and when, the values of the actor_* columns of its row: the rule of ShownAuthor with no adopted original.
+func ActorAuthor(c Commit) (resolve.Author, time.Time) {
+	return entryAuthor(c, withoutAdopted(commitEntry(c, protocol.ParseMessage(c.Message))))
+}
+
+// entryAuthor returns the author and the time of the entry of a commit by resolve.DisplayAuthor and DisplayTime, with the time of the commit where the rule gives it.
+func entryAuthor(c Commit, e resolve.Entry) (resolve.Author, time.Time) {
+	if unix := resolve.DisplayTime(e); unix != e.Time {
+		return resolve.DisplayAuthor(e), time.Unix(unix, 0).UTC()
+	}
+	return resolve.DisplayAuthor(e), c.Timestamp
+}
+
+// withoutAdopted returns an entry with no adopted original, the entry of the actor of a row.
+func withoutAdopted(e resolve.Entry) resolve.Entry {
+	e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = "", "", ""
+	return e
+}
+
+// commitEntry returns the resolve entry of a commit with its parsed message.
+func commitEntry(c Commit, msg *protocol.Message) resolve.Entry {
 	e := parsedEntry(c.AuthorName, c.AuthorEmail, msg)
 	e.Time = c.Timestamp.Unix()
-	plain := e
-	plain.AdoptedAuthor, plain.AdoptedEmail, plain.AdoptedTime = "", "", ""
+	return e
+}
+
+// displayColumns returns the shown and the actor author of a commit by resolve.DisplayAuthor, and the values of display_author_name, display_author_email and display_time: each is nil where the shown value equals the actor value.
+func displayColumns(c Commit, msg *protocol.Message) (shown, actor resolve.Author, display []any) {
+	e := commitEntry(c, msg)
+	plain := withoutAdopted(e)
 	shown, actor = resolve.DisplayAuthor(e), resolve.DisplayAuthor(plain)
 	display = []any{nil, nil, nil}
 	if shown.Name != actor.Name {

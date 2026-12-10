@@ -37,21 +37,16 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 		if msg != nil {
 			postType = string(getPostType(msg))
 		}
-		// The item is attributed to its origin author and time, not to the importer git recorded.
-		var header *protocol.Header
-		if msg != nil {
-			header = &msg.Header
-		}
-		authorName, authorEmail := protocol.EffectiveAuthor(header, commit.Author, commit.Email)
+		author, when := cache.ShownAuthor(cache.Commit{AuthorName: commit.Author, AuthorEmail: commit.Email, Message: commit.Message, Timestamp: commit.Timestamp})
 		item = &SocialItem{
 			RepoURL:     ws.RepoURL,
 			Hash:        commit.Hash,
 			Branch:      branch,
-			AuthorName:  authorName,
-			AuthorEmail: authorEmail,
+			AuthorName:  author.Name,
+			AuthorEmail: author.Email,
 			Content:     protocol.ExtractCleanContent(commit.Message),
 			Type:        postType,
-			Timestamp:   protocol.EffectiveTime(header, commit.Timestamp),
+			Timestamp:   when,
 		}
 		var original string
 		if msg != nil {

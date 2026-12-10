@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -18,16 +17,7 @@ var mdImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)(?:\{[^}]*\})?`)
 func FormatPost(ws gitmsg.Workspace, post Post) string {
 	var lines []string
 
-	displayName, displayTime := post.Author.Name, post.Timestamp
-	if a := protocol.OriginDisplayAuthor(post.Origin); a != "" {
-		displayName = a
-		if post.Origin.Time != "" {
-			if t, err := time.Parse(time.RFC3339, post.Origin.Time); err == nil {
-				displayTime = t
-			}
-		}
-	}
-	header := fmt.Sprintf("%s · %s", displayName, relativeTime(ws, displayTime, true))
+	header := fmt.Sprintf("%s · %s", post.Author.Name, relativeTime(ws, post.Timestamp, true))
 	if post.IsEdited {
 		header += " (edited)"
 	}

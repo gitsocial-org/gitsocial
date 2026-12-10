@@ -79,7 +79,8 @@ gitsocial social followers [--json]
 - The thread of an item lists its comments. A repost or a quote is an item of its own, and the counts of the item it names include it. A reply whose parent is retracted or absent shows at the first level of the thread.
 - The comment, repost and quote counts of a card include only the items that are not retracted, so retracting a comment decreases the comment count. A comment also counts for each comment up its `reply-to` chain, so the card of a comment shows the count of the replies under it.
 - A comment names the branch that its commit was on. After a merge moves the commit to another branch, its thread and its counts follow the commit, and a new comment names the branch that the commit is on now ([ARCHITECTURE.md](ARCHITECTURE.md#workspace-home-branch)).
-- `gitsocial log` lists an item by its own type: a comment on a post is a comment, not a post.
+- `gitsocial log` lists an item by its own type: a comment on a post is a comment, not a post. An entry names the actor of its commit: the person who adopted a copy, not the author of the original.
+- A comment, a repost or a quote of an adopted copy stores the shown author and time of the copy, the author and the time of the original, in its reference section.
 - Mentions, replies, comments and reposts of workspace posts create [notifications](NOTIFICATIONS.md#types).
 - In the TUI, `S` opens the timeline ([TUI-KEYS.md](TUI-KEYS.md#social-extension)).
 
