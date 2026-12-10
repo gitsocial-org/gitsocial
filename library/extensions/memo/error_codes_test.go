@@ -4,6 +4,7 @@ package memo
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,7 +197,7 @@ func TestAddInherit_lockedRef(t *testing.T) {
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("AddInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
+	if slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
 		t.Error("the URL is registered as inherited after the failed ref write")
 	}
 }
@@ -218,7 +219,7 @@ func TestRemoveInherit_lockedRef(t *testing.T) {
 	if res.Success || res.Error.Code != "REF_WRITE_FAILED" {
 		t.Errorf("RemoveInherit() over a locked ref = %+v, want REF_WRITE_FAILED", res)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
+	if !slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
 		t.Error("the URL stopped being inherited after the failed tombstone")
 	}
 }

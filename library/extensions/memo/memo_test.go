@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -110,21 +111,6 @@ func freshHome(t *testing.T) {
 }
 
 // --- Pure tests (no DB) ---------------------------------------------------
-
-func TestTierPriority(t *testing.T) {
-	if TierPriority(TierSession) != 0 {
-		t.Errorf("session priority = %d, want 0", TierPriority(TierSession))
-	}
-	if TierPriority(TierPersonal) >= TierPriority(TierProject) {
-		t.Errorf("personal must outrank project")
-	}
-	if TierPriority(TierProject) >= TierPriority(TierInherited) {
-		t.Errorf("project must outrank inherited (retrieval order)")
-	}
-	if TierPriority(TierInherited) >= TierPriority(TierExternal) {
-		t.Errorf("inherited must outrank external")
-	}
-}
 
 func TestResolveSessionID_envVar(t *testing.T) {
 	os.Setenv("MEMO_SESSION_ID", "explicit-id")
@@ -703,7 +689,7 @@ func TestConfig_roundtrip(t *testing.T) {
 	}
 }
 
-// TestInherits_lifecycle covers add/list/remove + IsInherited idempotency.
+// TestInherits_lifecycle covers add/list/remove + ListInherits idempotency.
 // Locks in the §2.5 surfacing contract that --tier inherited reads from this
 // ref set.
 func TestInherits_lifecycle(t *testing.T) {
@@ -715,8 +701,8 @@ func TestInherits_lifecycle(t *testing.T) {
 	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("AddInherit: %s", r.Error.Message)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
-		t.Fatal("IsInherited = false after AddInherit")
+	if !slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
+		t.Fatal("the identity in ListInherits = false after AddInherit")
 	}
 	listed := ListInherits(gitmsg.ReadWorkspace(dir))
 	found := false
@@ -737,8 +723,8 @@ func TestInherits_lifecycle(t *testing.T) {
 	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success {
 		t.Fatalf("RemoveInherit: %s", r.Error.Message)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
-		t.Error("IsInherited = true after RemoveInherit")
+	if slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
+		t.Error("the identity in ListInherits = true after RemoveInherit")
 	}
 }
 

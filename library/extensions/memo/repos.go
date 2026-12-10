@@ -32,24 +32,6 @@ const (
 // MemoBranch is the canonical branch name memos live on within their tier repo.
 const MemoBranch = "gitmsg/memo"
 
-// TierPriority returns the retrieval rank for a tier (lower = surfaces first).
-// Authority is carried by priority/* labels, not by tier rank.
-func TierPriority(t Tier) int {
-	switch t {
-	case TierSession:
-		return 0
-	case TierPersonal:
-		return 1
-	case TierProject:
-		return 2
-	case TierInherited:
-		return 3
-	case TierExternal:
-		return 4
-	}
-	return 5
-}
-
 // LocalRepoURL returns the cache.repo_url representation of a local bare repo.
 // Format: `local:<absolute-path>`, the path clean.
 func LocalRepoURL(path string) protocol.RepoID {

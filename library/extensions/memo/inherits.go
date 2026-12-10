@@ -159,12 +159,6 @@ func removeFromInheritsList(ws gitmsg.Workspace, identity protocol.RepoID) {
 	}
 }
 
-// IsInherited reports whether the identity of the given URL has a live inherits ref in the workspace.
-func IsInherited(ws gitmsg.Workspace, typed string) bool {
-	normalized := protocol.NormalizeURL(typed)
-	return normalized != "" && len(inheritRefsFor(ws, normalized)) > 0
-}
-
 // InheritStatus is the last fetch of one inherited source, zero before its first fetch.
 type InheritStatus struct {
 	URL       protocol.RepoID `json:"url"`

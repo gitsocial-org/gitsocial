@@ -4,6 +4,7 @@ package memo
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,8 +36,8 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 	if r := RemoveInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("RemoveInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
-	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
-		t.Error("IsInherited = true for a tombstone")
+	if slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
+		t.Error("the identity in ListInherits = true for a tombstone")
 	}
 	if _, err := gitmsg.PushWithProgress(dir, false, nil, "origin", false, false, false, nil); err != nil {
 		t.Fatalf("PushWithProgress() error = %v", err)
@@ -45,8 +46,8 @@ func TestRemoveInherit_survivesPushAndFetch(t *testing.T) {
 		t.Fatalf("FetchStateRefs() error = %v", err)
 	}
 
-	if IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
-		t.Error("IsInherited = true after push and fetch")
+	if slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
+		t.Error("the identity in ListInherits = true after push and fetch")
 	}
 	if listed := ListInherits(gitmsg.ReadWorkspace(dir)); len(listed) != 0 {
 		t.Errorf("ListInherits() = %v, want none", listed)
@@ -71,8 +72,8 @@ func TestAddInherit_afterRemoval(t *testing.T) {
 	if r, _ := AddInherit(gitmsg.ReadWorkspace(dir), string(url)); !r.Success || !r.Data {
 		t.Fatalf("second AddInherit: success=%v data=%v err=%+v", r.Success, r.Data, r.Error)
 	}
-	if !IsInherited(gitmsg.ReadWorkspace(dir), string(url)) {
-		t.Error("IsInherited = false after a second add")
+	if !slices.Contains(ListInherits(gitmsg.ReadWorkspace(dir)), url) {
+		t.Error("the identity in ListInherits = false after a second add")
 	}
 	parent, err := git.GetCommitMessage(dir, inheritRefPath(url)+"^")
 	if err != nil {
@@ -205,8 +206,8 @@ func TestInherits_oldIdentityRule(t *testing.T) {
 		if r, removed := AddInherit(ws, spelling); !r.Success || r.Data || removed {
 			t.Errorf("a second AddInherit(%s) = %+v, removed %v, want no write and no fact", spelling, r, removed)
 		}
-		if !IsInherited(ws, spelling) {
-			t.Errorf("IsInherited(%s) = false", spelling)
+		if !slices.Contains(ListInherits(ws), identity) {
+			t.Errorf("ListInherits() after a second AddInherit(%s) misses the identity", spelling)
 		}
 		if r := RemoveInherit(ws, spelling); !r.Success || !r.Data {
 			t.Errorf("RemoveInherit(%s) = %+v, want removed", spelling, r)
