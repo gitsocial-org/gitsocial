@@ -177,7 +177,7 @@ func sampleGateFile(t *testing.T, pkg, src string) gateFile {
 	if err != nil {
 		t.Fatalf("parse sample: %v", err)
 	}
-	imports := map[string]string{"protocol": protocolPkg, "resolve": resolvePkg, "cmp": "cmp", "fmt": "fmt", "sort": "sort", "slices": "slices", "strings": "strings"}
+	imports := map[string]string{"protocol": protocolPkg, "resolve": resolvePkg, "tuicore": "library/tui/tuicore", "cmp": "cmp", "fmt": "fmt", "sort": "sort", "slices": "slices", "strings": "strings"}
 	return gateFile{pkg: pkg, name: "sample.go", ast: file, imports: imports}
 }
 
