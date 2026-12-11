@@ -64,7 +64,7 @@ func parseHomeRefs(gate string) (stable, code []homeBranch) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	defaultBranch := defaultHomeBranch(names, byName, originHead)
+	defaultBranch := defaultHomeBranch(names, originHead)
 	if defaultBranch != "" {
 		stable = append(stable, *byName[defaultBranch])
 	}
@@ -80,12 +80,10 @@ func parseHomeRefs(gate string) (stable, code []homeBranch) {
 	return stable, code
 }
 
-// defaultHomeBranch names the default branch from the refs alone: origin's HEAD, main, master, then the first code branch by name.
-func defaultHomeBranch(names []string, byName map[string]*homeBranch, originHead string) string {
-	for _, name := range []string{originHead, "main", "master"} {
-		if byName[name] != nil {
-			return name
-		}
+// defaultHomeBranch names the first branch of the home order among the local and origin names: the known default branch, else the first code branch by name.
+func defaultHomeBranch(names []string, originHead string) string {
+	if name := git.KnownDefaultBranch(names, originHead); name != "" {
+		return name
 	}
 	for _, name := range names {
 		if !strings.HasPrefix(name, contentPrefix) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -868,6 +869,16 @@ func GetDefaultBranch(workdir string) (string, error) {
 		return "master", nil
 	}
 	return "", nil
+}
+
+// KnownDefaultBranch gives the default branch among the names: the origin HEAD target when the names hold it, then main, then master, else empty.
+func KnownDefaultBranch(names []string, originHead string) string {
+	for _, name := range []string{originHead, "main", "master"} {
+		if name != "" && slices.Contains(names, name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // CommitFiles creates a commit with real file content on a ref.
