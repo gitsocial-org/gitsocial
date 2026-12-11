@@ -404,6 +404,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | Rule | Test |
 |---|---|
 | A library `INVALID_ARGUMENT` is exit code 2 with its text in `social`, `pm`, `review`, `memo` and `release`, also for a list ID, an empty comment or quote, an `expires/` label and a feedback field that are not valid, and a library `NOT_FOUND` is exit code 1 | `TestCLI_exitCodeOfARefusal` |
+| A `--parent` of `pm issue create` and `pm issue edit` that names no issue or the issue itself, or that makes a cycle in the stored hierarchy, is exit code 1 with its text, or the JSON error with `--json` | `TestCLI_parentThatNamesNoIssue` |
 | `review pr edit` of a merged pull request whose message has no `merge-base` is exit code 1 with `cannot record state=merged without merge-base` | `TestCLI_prEditOfAMergeWithNoRecord` |
 | An error code that a reader decides on is a constant, and each writer and reader names it: `result.InvalidArgument`, `social.CodeRepositoryExists`, `social.CodeRepositoryNotFound` and `pm.CodeInvalidParent`; no compare of a code names a literal, the library has no `INVALID_ARGS`, `INVALID_LIST_ID`, `EMPTY_CONTENT`, `INVALID_LABELS` or `VALIDATION_ERROR`, and the TUI tests no text of an error; a new code for a refused argument passes the gate | `TestLibrary_readCodesAreConstants` |
 | A value outside the set of a flag is exit code 2 with one error line that names the flag and the set, or the JSON error with `--json`, writes nothing, and the help of the flag names the same set | `TestCLI_enumFlagValues` |
@@ -433,8 +434,6 @@ Known limit: `serve --json` prints the line `serving <url>` on stdout as text.
 Known limit: `notifications --type` and an inline filter have no check of their value, so `notifications --type bogus`, `type:bogus` in a search query and `pm issue list -f state:opne` give an empty list with exit code 0.
 
 Known limit: `pm issue list --filter` has its own grammar (`pm.ParseQuery`), with a minus, label scopes and relative due words; the search has `resolve.ParseSearch`. The assignee filter is `assignees:` in the first and `assignee:` in the second.
-
-Known limit: a `--parent` of `pm issue create` and `pm issue edit` that names no issue, or that makes a cycle in the stored hierarchy, is exit code 2, where `pm issue show` of a reference that names no issue is exit code 1.
 
 ## Environment Variables
 

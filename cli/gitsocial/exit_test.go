@@ -76,6 +76,33 @@ func TestCLI_exitCodeOfARefusal(t *testing.T) {
 	}
 }
 
+// TestCLI_parentThatNamesNoIssue holds a --parent of pm issue create and edit that names no issue, names the issue itself or makes a cycle to exit 1 with its text, also with --json.
+func TestCLI_parentThatNamesNoIssue(t *testing.T) {
+	dir := initCLITestRepo(t)
+	cacheDir := t.TempDir()
+	issue := createdID(t, dir, cacheDir, "pm", "issue", "create", "An issue")
+	child := createdID(t, dir, cacheDir, "pm", "issue", "create", "A child", "--parent", issue)
+	for _, row := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"pm", "issue", "create", "T", "--parent", "ffffffffffff"}, "parent issue not found: ffffffffffff"},
+		{[]string{"pm", "issue", "edit", issue, "--parent", "ffffffffffff"}, "parent issue not found: ffffffffffff"},
+		{[]string{"pm", "issue", "edit", issue, "--parent", issue}, "an issue cannot be its own parent"},
+		{[]string{"pm", "issue", "edit", issue, "--parent", child}, "parent would create a hierarchy cycle"},
+	} {
+		_, stderr, code := runInProcess(t, dir, cacheDir, row.args...)
+		if code != ExitError || !strings.Contains(stderr, "error: "+row.want) {
+			t.Errorf("%v: exit %d, stderr %q, want exit %d and %q", row.args, code, stderr, ExitError, row.want)
+		}
+		stdout, _, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, row.args...)...)
+		var got map[string]string
+		if code != ExitError || json.Unmarshal([]byte(stdout), &got) != nil || got["error"] != row.want {
+			t.Errorf("--json %v: exit %d, stdout %q, want exit %d and the JSON error %q", row.args, code, stdout, ExitError, row.want)
+		}
+	}
+}
+
 // TestCLI_quoteInALabel holds pm issue create with a quote in a label to exit 2, an error that names the field, and no issue.
 func TestCLI_quoteInALabel(t *testing.T) {
 	dir := initCLITestRepo(t)

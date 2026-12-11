@@ -429,7 +429,7 @@ func newPMIssueCreateCmd() *cobra.Command {
 				parent, root, err := pm.DeriveHierarchy(ws, strings.TrimSpace(parentRef), "")
 				if err != nil {
 					PrintError(cmd, err.Error())
-					return exit(ExitInvalidArgs)
+					return exit(ExitError)
 				}
 				opts.Parent = parent
 				opts.Root = root
@@ -534,7 +534,7 @@ func newPMIssueEditCmd() *cobra.Command {
 					parent, root, err := pm.DeriveHierarchy(ws, strings.TrimSpace(parentRef), args[0])
 					if err != nil {
 						PrintError(cmd, err.Error())
-						return exit(ExitInvalidArgs)
+						return exit(ExitError)
 					}
 					opts.Parent = &parent
 					opts.Root = &root
