@@ -15,6 +15,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
 // equalRepo is the repository of a case that names none.
@@ -145,17 +146,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 	return s
 }
 
-// incrementalDiffers names the cases whose counts the incremental recount gives wrong until the next full recount: a retraction that arrives before its original, and a plain commit that arrives after its comments on another branch than they name.
-var incrementalDiffers = map[string]bool{
-	"a retracted comment stays a member with its flag, and its live reply answers it/reverse":             true,
-	"a retracted comment does not count, and its live reply counts for the post and for it/reverse":       true,
-	"a retracted repost and a retracted quote do not count/reverse":                                       true,
-	"a chain through a retracted reply counts the live reply under it for each item up the chain/reverse": true,
-	"posts, comments, reposts and quotes are entries, and a retracted comment is not/reverse":             true,
-	"a reference with a branch that has + or a letter that is not ASCII names its target by hash/reverse": true,
-}
-
-// TestCacheEqualsResolve_social: for each social case of the corpus, in both orders of arrival through the fetch path with the social processors, GetComments and the thread reader give the live members of resolve.Threads and the parents it shows, the counters give resolve.InteractionCounts after the incremental recount and after the full recount, and the timeline gives the entries of resolve.Timeline.
+// TestCacheEqualsResolve_social: for each social case of the corpus, in each order of testutil.ArrivalOrders through the fetch path with the social processors, the counters of the incremental recount give resolve.InteractionCounts in the given order, and after the reconcile and the full recount of the close of a fetch GetComments and the thread reader give the live members of resolve.Threads and the parents it shows, the counters give resolve.InteractionCounts, and the timeline gives the entries of resolve.Timeline.
 func TestCacheEqualsResolve_social(t *testing.T) {
 	for _, c := range readEqualCases(t) {
 		repo := protocol.NormalizeURL(c.In.Repo)
@@ -222,28 +213,28 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 			want.Timeline = append(want.Timeline, entries[items[e.Item].Versions[e.Version]].Hash+" "+e.Action)
 		}
 		slices.Sort(want.Timeline)
-		for _, order := range []string{"given", "reverse"} {
+		times := make([]int64, len(entries))
+		for i, e := range entries {
+			times[i] = e.Time
+		}
+		for _, order := range testutil.ArrivalOrders {
 			t.Run(c.Name+"/"+order, func(t *testing.T) {
 				setupTestDB(t)
-				indexes := make([]int, len(c.In.Commits))
-				for i := range indexes {
-					indexes[i] = i
-				}
-				if order == "reverse" {
-					slices.Reverse(indexes)
-				}
-				for _, i := range indexes {
-					commit := c.In.Commits[i]
-					gc := git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)}
-					if _, err := fetch.ProcessCommits("", []git.Commit{gc}, repo, branches[i], Processors()); err != nil {
+				for _, batch := range testutil.ArrivalBatches(order, times, branches) {
+					commits := make([]git.Commit, 0, len(batch))
+					for _, i := range batch {
+						commit := c.In.Commits[i]
+						commits = append(commits, git.Commit{Hash: entries[i].Hash, Author: commit.Author, Email: commit.Email, Message: commit.Message, Timestamp: time.Unix(commit.Time, 0)})
+					}
+					if _, err := fetch.ProcessCommits("", commits, repo, branches[batch[0]], Processors()); err != nil {
 						t.Fatalf("ProcessCommits() error = %v", err)
 					}
 				}
+				if got := readEqualCounts(t, string(repo), hashes); order == "given" && fmt.Sprint(got) != fmt.Sprint(want.Counts) {
+					t.Errorf("\nincremental counts %v\nresolve            %v", got, want.Counts)
+				}
 				if _, err := cache.ReconcileVersions(); err != nil {
 					t.Fatalf("ReconcileVersions() error = %v", err)
-				}
-				if got := readEqualCounts(t, string(repo), hashes); !incrementalDiffers[c.Name+"/"+order] && fmt.Sprint(got) != fmt.Sprint(want.Counts) {
-					t.Errorf("\nincremental counts %v\nresolve            %v", got, want.Counts)
 				}
 				if err := RecountAllInteractions(); err != nil {
 					t.Fatalf("RecountAllInteractions() error = %v", err)

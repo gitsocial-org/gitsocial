@@ -110,7 +110,7 @@ An action is derived from commits that exist already: an edit that changes a sta
 
 These are the rules of the code of this area; each row names its test. [ARCHITECTURE.md](ARCHITECTURE.md) has the rules that all areas share.
 
-The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL. Two SQL statements count: one for the targets of a write, one for all targets after a fetch and a removal (`RecountAllInteractions`); `TestCacheEqualsResolve_social` holds the result of each to `resolve.InteractionCounts`, the count of a write with a list of the cases that it gives wrong until the next full count.
+The thread and the counts of an item (GITSOCIAL.md 1.3) have one definition each, `resolve.Threads` and `resolve.InteractionCounts`, and `resolve.RefTarget` reads each reference. The static pages call them, and the site app calls `threads`, `interactionCounts` and `refTarget` in `gs-resolve.js`. `social.GetComments` and the counters of `social_interactions` are SQL. Two SQL statements count: one for the targets of a write, one for all targets after a fetch and a removal (`RecountAllInteractions`); `TestCacheEqualsResolve_social` holds the result of each to `resolve.InteractionCounts`, with no list of accepted cases: the count of a write in the given order, and the full count after the reconcile of the close of a fetch in each order of `testutil.ArrivalOrders`.
 
 | Rule | Test |
 |---|---|
