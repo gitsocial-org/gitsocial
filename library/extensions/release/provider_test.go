@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -94,6 +95,54 @@ func TestNotificationText_fields(t *testing.T) {
 		if got[c.hash] != c.want {
 			t.Errorf("%s = %q, want %q", c.hash, got[c.hash], c.want)
 		}
+	}
+}
+
+// TestNewReleaseNotifications_actorAndTime holds the actor, the time and the order of the release notifications, newest first, also for a release with origin fields and for a hand-made release with an adopted original, which gives the git author of the copy at its time.
+func TestNewReleaseNotifications_actorAndTime(t *testing.T) {
+	setupTestDB(t)
+	const workspaceURL, workdir, repoURL = "https://github.com/ws/actor", "/workspace/actor", "https://github.com/test/actor-release"
+	if err := cache.ExecLocked(func(db *sql.DB) error {
+		if _, err := db.Exec(`INSERT INTO core_lists (id, name, source, version, git_dir) VALUES (?, ?, ?, ?, ?)`, "actor-follow", "Follow", "local", "0.1.0", workdir); err != nil {
+			return err
+		}
+		_, err := db.Exec(`INSERT INTO core_list_repositories (git_dir, list_id, repo_url, branch) VALUES (?, ?, ?, ?)`, workdir, "actor-follow", repoURL, "main")
+		return err
+	}); err != nil {
+		t.Fatalf("seed list: %v", err)
+	}
+	older, newer := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC), time.Date(2025, 10, 22, 12, 0, 0, 0, time.UTC)
+	commits := []cache.Commit{
+		{Hash: "ac7000000001", RepoURL: repoURL, Branch: releaseTestBranch, AuthorName: "Old", AuthorEmail: "old@test.com", Message: "One", Timestamp: older},
+		{Hash: "ac7000000002", RepoURL: repoURL, Branch: releaseTestBranch, AuthorName: "Importer", AuthorEmail: "importer@test.com", Timestamp: older.Add(-time.Hour),
+			Message: "Two\n\nGitMsg: ext=\"release\"; type=\"release\"; origin-author-email=\"forge@test.com\"; origin-author-name=\"Forge\"; origin-time=\"" + newer.Format(time.RFC3339) + "\"; v=\"0.1.0\""},
+		{Hash: "ac7000000003", RepoURL: repoURL, Branch: releaseTestBranch, AuthorName: "Adopter", AuthorEmail: "adopter@test.com", Timestamp: older.Add(time.Hour),
+			Message: "Three\n\nGitMsg: ext=\"release\"; type=\"release\"; adopts=\"https://example.test/ann/fork#commit:a11000000003@" + releaseTestBranch + "\"; v=\"0.1.0\"\n" +
+				"GitMsg-Ref: ext=\"release\"; type=\"release\"; author=\"Ann\"; email=\"ann@example.test\"; time=\"2025-03-01T10:00:00Z\"; ref=\"https://example.test/ann/fork#commit:a11000000003@" + releaseTestBranch + "\"; v=\"0.1.0\"\n > Three"},
+	}
+	if err := cache.InsertCommits(commits); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	for _, c := range commits {
+		if err := InsertReleaseItem(ReleaseItem{RepoURL: repoURL, Hash: c.Hash, Branch: releaseTestBranch, Tag: "v-" + c.Hash}); err != nil {
+			t.Fatalf("InsertReleaseItem() error = %v", err)
+		}
+	}
+	items, err := getNewReleaseNotifications(gitmsg.Workspace{Dir: workdir, Root: workdir, CommonDir: workdir, RepoURL: workspaceURL}, false, 0)
+	if err != nil {
+		t.Fatalf("getNewReleaseNotifications() error = %v", err)
+	}
+	got := make([]string, 0, len(items))
+	for _, n := range items {
+		got = append(got, n.Hash+" "+n.Actor.Name+" "+n.Actor.Email+" "+n.Timestamp.UTC().Format(time.RFC3339))
+	}
+	want := []string{
+		"ac7000000002 Forge forge@test.com " + newer.Format(time.RFC3339),
+		"ac7000000003 Adopter adopter@test.com " + older.Add(time.Hour).Format(time.RFC3339),
+		"ac7000000001 Old old@test.com " + older.Format(time.RFC3339),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("notifications = %q, want %q", got, want)
 	}
 }
 

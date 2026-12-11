@@ -49,7 +49,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
 		query := `
 			SELECT v.repo_url, v.hash, v.branch,
-			       v.author_name, v.author_email, v.resolved_message, v.timestamp,
+			       v.actor_name, v.actor_email, v.resolved_message, v.actor_timestamp,
 			       v.tag, v.version, v.prerelease,
 			       nr.repo_url
 			FROM release_items_resolved v
@@ -61,7 +61,7 @@ func getNewReleaseNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int)
 		if unreadOnly {
 			query += " AND nr.repo_url IS NULL"
 		}
-		query += " ORDER BY v.timestamp DESC"
+		query += " ORDER BY v.actor_timestamp DESC"
 		if limit > 0 {
 			query += " LIMIT ?"
 			args = append(args, limit)

@@ -292,6 +292,8 @@ Known limit: a `mention` of a comment that its author retracted, or of an item w
 
 Known limit: `mention`, `reference` and `edit` read the git author of a commit as the actor and as the author of your item, and the other types read the origin author of an imported commit. So an item that you imported gives you no `mention`, `reference` or `edit` notification, and it can give you a notification of another type when its origin author is a different person. An adoption copies the origin fields of the original, so when you adopt an imported issue or pull request of a fork, the actor of the copy is its origin author and you get a notification of the copy from that person.
 
+Known limit: the queries of `memo-comment`, of `issue-closed` and `issue-reopened`, and of `pr-merged` and `pr-closed` order their rows by the git time of the commit, and the notification shows the actor time. So for an imported comment or edit whose origin time differs from its git time, the order of the rows and the rows that a limit keeps follow the git time.
+
 | Rule | Test |
 |---|---|
 | One commit gives one notification and one count, also with a limit and a type filter | `TestGather_oneEventPerKey` |
