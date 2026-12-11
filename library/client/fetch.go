@@ -114,7 +114,7 @@ func closeFetch() {
 		log.Debug("reconcile versions failed", "error", err)
 	}
 	if err := social.RecountAllInteractions(); err != nil {
-		log.Debug("recount interactions failed", "error", err)
+		log.Warn("recount interactions failed", "error", err)
 	}
 }
 

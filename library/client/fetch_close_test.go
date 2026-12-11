@@ -1,15 +1,19 @@
-// fetch_close_test.go - tests for the close of a fetch: an edit or a retraction that arrives before its original
+// fetch_close_test.go - tests for the close of a fetch: an edit or a retraction that arrives before its original, and a failed recount
 package client
 
 import (
+	"bytes"
+	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 	"github.com/gitsocial-org/gitsocial/library/core/search"
@@ -208,5 +212,20 @@ func TestFetchRepositoryRange_editInAnEarlierWindow(t *testing.T) {
 	}
 	if shown.Data.Subject != "New title" || shown.Data.State != pm.StateClosed {
 		t.Errorf("issue = %q in state %q, want %q in state %q", shown.Data.Subject, shown.Data.State, "New title", pm.StateClosed)
+	}
+}
+
+// TestCloseFetch_warnsOfAFailedRecount: a recount that fails at the close of a fetch gives a warn line with its error.
+func TestCloseFetch_warnsOfAFailedRecount(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	if err := cache.ExecLocked(func(db *sql.DB) error { _, err := db.Exec(`DROP TABLE social_items`); return err }); err != nil {
+		t.Fatal(err)
+	}
+	output := &bytes.Buffer{}
+	log.Init(log.Config{Level: log.LevelWarn, Output: output})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	closeFetch()
+	if !strings.Contains(output.String(), "recount interactions failed") || !strings.Contains(output.String(), "social_items") {
+		t.Errorf("log of the close = %q, want a warn line of the failed recount with its error", output)
 	}
 }

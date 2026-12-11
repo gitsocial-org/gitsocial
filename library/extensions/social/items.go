@@ -4,6 +4,7 @@ package social
 import (
 	"cmp"
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -395,21 +396,26 @@ var recountAllInteractionsQuery = `
 
 // RecountAllInteractions rebuilds every target's counts, for a caller that removed items behind them.
 func RecountAllInteractions() error {
-	return cache.ExecLocked(func(db *sql.DB) error {
-		recountAllInteractions(db)
-		return nil
-	})
+	return cache.ExecLocked(recountAllInteractions)
 }
 
-// recountAllInteractions rebuilds the counter table from live rows.
-func recountAllInteractions(db *sql.DB) {
-	if _, err := db.Exec(`DELETE FROM social_interactions`); err != nil {
-		log.Warn("clear interaction counts failed", "error", err)
-		return
+// recountAllInteractions rebuilds the counter table from live rows in one transaction, so a reader reads the counts of before or of after.
+func recountAllInteractions(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return fmt.Errorf("recount interactions: begin transaction: %w", err)
 	}
-	if _, err := db.Exec(recountAllInteractionsQuery); err != nil {
-		log.Warn("recount every interaction target failed", "error", err)
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM social_interactions`); err != nil {
+		return fmt.Errorf("clear interaction counts: %w", err)
 	}
+	if _, err := tx.Exec(recountAllInteractionsQuery); err != nil {
+		return fmt.Errorf("recount every interaction target: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("recount interactions: commit transaction: %w", err)
+	}
+	return nil
 }
 
 // interactionTargets returns the items an item changes: itself, for the replies that came before it, its original, its reply-to chain, the canonical's.

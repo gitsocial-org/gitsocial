@@ -156,11 +156,16 @@ A fetch runs the processors over a batch from the newest commit to the oldest, s
 | The sync of an item with no edit runs one query | `TestSyncEditExtensionFields_plainItemsCostOneQueryEach` |
 | After `fetch <url>`, a `--repo` read, the TUI add of a list member and the window fetch of the TUI, an edit or a retraction that came before its original, in one batch or in an earlier window, is applied: no retracted item is live, the counts are those of `resolve.InteractionCounts`, the post and the search give the text of the edit, and an issue has the title and the state of its edit | `TestFetchRepository_retractionBeforeItsOriginal`, `TestFetchRepository_editBeforeItsOriginal`, `TestFetchRepositoryRange_editInAnEarlierWindow` |
 | Each function of `library/client` that calls a `fetch.Fetch*` or `fetch.SyncWorkspace*` function calls `closeFetch`, but for the quick pass and `FetchForks`, and `SyncWorkspaceLocal` closes only when a ref moved; only `closeFetch`, `FetchForks` and `RemoveRepository` call `cache.ReconcileVersions` or `social.RecountAllInteractions`. Known limit: a fetch through a function value or through another package, such as `social.Fetch`, and a close before the fetch or in a branch that does not run pass | `TestLibrary_oneFetchClose` |
+| The full recount of the close runs in one transaction: during it a reader of another connection reads the counts of before, and after it those of after | `TestRecountAllInteractions_noEmptyRead` |
+| A full recount that fails returns its error, keeps the counts of before, and `closeFetch` logs it at warn level | `TestRecountAllInteractions_failureKeepsTheCounts`, `TestCloseFetch_warnsOfAFailedRecount` |
+| A count that the writer of one item stores during a full recount does not make the recount fail or lose the other counts | `TestRecountAllInteractions_incrementalDuringIt` |
 
 Known limits of the fetch batch:
 
 - A cache that was filled before this rule keeps the columns of the first version for an item and its edit that came in one fetch batch, until the cache is filled again.
-- Between a fetch batch and its close, another process reads the state before the close, and during the recount it reads zero counts. This is also so for the full `fetch`.
+- Between a fetch batch and its close, another process reads the state before the close. This is also so for the full `fetch`.
+- The writer of one item in another process or another goroutine can store a count that it read before a full recount, after the recount commits; the next close repairs it.
+- In the TUI cache view, a delete of a repository whose recount fails shows the error and does not load the list again, so the deleted repository stays in the view until the next load.
 - When a fetch stops before its close, an edit or a retraction that came before its original stays not applied until the next fetch closes. The sync of a CLI command does not close when no ref of the workspace moved.
 - A reconcile that stops after it wrote a version row and before it applied the edit is not repaired by the next reconcile; the next edit of the same item, or a new cache, repairs it.
 
