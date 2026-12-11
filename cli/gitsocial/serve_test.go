@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
+	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/fetch"
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
@@ -469,5 +470,19 @@ func TestServe_avatars(t *testing.T) {
 	}
 	if status, got := httpGet(t, c.url+site.AvatarManifestKey); status != 200 || !strings.Contains(got, key) {
 		t.Errorf("GET the manifest = %d %q, want the key", status, got)
+	}
+}
+
+// TestServe_fetchFailureNamesItsCause: a failed fetch of serve prints the details of its error after the message.
+func TestServe_fetchFailureNamesItsCause(t *testing.T) {
+	cache.Reset()
+	if err := cache.Open(t.TempDir()); err != nil {
+		t.Fatalf("cache.Open: %v", err)
+	}
+	t.Cleanup(cache.Reset)
+	var out bytes.Buffer
+	serveFetch(t.TempDir(), t.TempDir(), &out)
+	if got := out.String(); !strings.HasPrefix(got, "gitsocial: fetch: enumerate lists: ") || !strings.Contains(got, "not a git repository") {
+		t.Errorf("output = %q, want the message and the git error of the directory", got)
 	}
 }

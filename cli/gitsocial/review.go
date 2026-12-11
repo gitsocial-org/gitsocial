@@ -529,11 +529,13 @@ func newReviewPRMergeCmd() *cobra.Command {
 		Short:       "Merge a pull request",
 		Long: `Merge the commit of the recorded head-tip of a pull request into its base.
 When the head branch moved after the last pr update, the merge fails with
-HEAD_MOVED: run gitsocial review pr update <pr-ref>, then merge again.
-When the head branch on the remote is behind the recorded head-tip, push
-or fetch the branch, then merge again: pr update records the older tip.
+head "<branch>" is at <tip>, not at head-tip <tip>: run gitsocial review
+pr update <pr-ref>, then merge again. When the head branch on the remote
+is behind the recorded head-tip, the error says "behind head-tip": push
+or fetch the branch, then merge again; pr update records the older tip.
 With require-review on, an approval of an older version of the code fails
-with REVIEW_STALE: each reviewer that the error names approves again.`,
+with "the approval of <reviewer> is of an older version of the code":
+each reviewer that the error names approves again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := enumFlag(cmd, "strategy", strategy, string(review.MergeStrategyFF), string(review.MergeStrategySquash), string(review.MergeStrategyRebase), string(review.MergeStrategyMerge)); err != nil {
