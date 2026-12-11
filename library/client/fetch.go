@@ -67,7 +67,9 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 	stats := fetch.FetchForks(ws, cacheDir, procs, review.OpenForkHeads(ws))
 	fetch.BackfillExtensionItems(backfillRepos(ws), backfillSpecs(), procs)
 	// Link any just-fetched fork edits to their canonicals so proposals attach.
-	_, _ = cache.ReconcileVersions()
+	if _, err := cache.ReconcileVersions(); err != nil {
+		log.Warn("reconcile versions failed", "error", err)
+	}
 	// A pull request first seen in this pass gets its head now, so the next push can publish it.
 	review.FetchMissingForkHeads(ws, cacheDir)
 	// The hook of the origin fetch ran before the fork rows, so a new fork pull request gets its observations here.
@@ -111,7 +113,7 @@ func SyncWorkspaceContinue(ws gitmsg.Workspace, onProgress func(fetch.SyncProgre
 // closeFetch ends each fetch: it writes the version row of an edit that came before its original, then recounts the social interactions.
 func closeFetch() {
 	if _, err := cache.ReconcileVersions(); err != nil {
-		log.Debug("reconcile versions failed", "error", err)
+		log.Warn("reconcile versions failed", "error", err)
 	}
 	if err := social.RecountAllInteractions(); err != nil {
 		log.Warn("recount interactions failed", "error", err)

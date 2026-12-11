@@ -184,7 +184,9 @@ func FetchAll(ws gitmsg.Workspace, cacheDir string, opts *Options, repos []RepoI
 
 	wg.Wait()
 
-	if reconciled, err := cache.ReconcileVersions(); err == nil && reconciled > 0 {
+	if reconciled, err := cache.ReconcileVersions(); err != nil {
+		log.Warn("reconcile versions failed", "error", err)
+	} else if reconciled > 0 {
 		log.Debug("reconciled version records", "count", reconciled)
 	}
 

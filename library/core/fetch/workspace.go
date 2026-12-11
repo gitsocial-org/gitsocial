@@ -184,7 +184,7 @@ func ingestCommits(ws gitmsg.Workspace, defaultBranch string, commits []git.Comm
 		return fmt.Errorf("insert commits: %w", err)
 	}
 	if _, err := cache.ReconcileVersions(); err != nil {
-		log.Debug("workspace sync reconcile failed", "error", err)
+		log.Warn("workspace sync reconcile failed", "error", err)
 	}
 	// Identity backfill runs in BackfillWorkspaceIdentity, off this path: it waits on forge round-trips.
 	var wg sync.WaitGroup
