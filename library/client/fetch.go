@@ -47,14 +47,14 @@ func Fetch(ws gitmsg.Workspace, cacheDir string, opts FetchOptions) (gitmsg.Work
 // FetchRepository fetches one repository's history from its address with every processor and hook.
 func FetchRepository(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch string) fetch.Result {
 	res := fetch.FetchRepository(ws, cacheDir, address, branch, processors(), hooks())
-	recountSocialInteractions()
+	closeFetch()
 	return res
 }
 
 // FetchRepositoryRange fetches one repository from its address inside a date window, for pagination.
 func FetchRepositoryRange(ws gitmsg.Workspace, cacheDir string, address protocol.Address, branch, since, before string) fetch.Result {
 	res := fetch.FetchRepositoryRange(ws, cacheDir, address, branch, since, before, processors(), hooks())
-	recountSocialInteractions()
+	closeFetch()
 	return res
 }
 
@@ -79,7 +79,7 @@ func FetchForks(ws gitmsg.Workspace, cacheDir string) fetch.Stats {
 func SyncWorkspace(ws gitmsg.Workspace) error {
 	err := fetch.SyncWorkspace(ws, WorkspaceSyncs())
 	social.SyncWorkspaceLists(ws)
-	recountSocialInteractions()
+	closeFetch()
 	return err
 }
 
@@ -88,7 +88,7 @@ func SyncWorkspaceLocal(ws gitmsg.Workspace) (bool, error) {
 	changed, err := fetch.SyncWorkspaceLocal(ws, WorkspaceSyncs())
 	social.SyncWorkspaceLists(ws)
 	if changed {
-		recountSocialInteractions()
+		closeFetch()
 	}
 	return changed, err
 }
@@ -104,14 +104,15 @@ func SyncWorkspaceQuick(ws gitmsg.Workspace) error {
 func SyncWorkspaceContinue(ws gitmsg.Workspace, onProgress func(fetch.SyncProgress)) error {
 	err := fetch.SyncWorkspaceContinue(ws, WorkspaceSyncs(), onProgress)
 	social.SyncWorkspaceLists(ws)
-	recountSocialInteractions()
+	closeFetch()
 	return err
 }
 
-// recountSocialInteractions refreshes the interaction counters after a pass
-// that may have marked commits stale; the counters count only live items, and
-// no recount runs inside core/fetch, which cannot see the social extension.
-func recountSocialInteractions() {
+// closeFetch ends each fetch: it writes the version row of an edit that came before its original, then recounts the social interactions.
+func closeFetch() {
+	if _, err := cache.ReconcileVersions(); err != nil {
+		log.Debug("reconcile versions failed", "error", err)
+	}
 	if err := social.RecountAllInteractions(); err != nil {
 		log.Debug("recount interactions failed", "error", err)
 	}
@@ -126,7 +127,7 @@ func SyncWorkspaceOrigin(ws gitmsg.Workspace, opts *fetch.Options) (gitmsg.Works
 	withSyncs.WorkspaceSyncs = WorkspaceSyncs()
 	ws, originURL, stats := fetch.SyncWorkspaceOrigin(ws, &withSyncs, hooks())
 	social.SyncWorkspaceLists(ws)
-	recountSocialInteractions()
+	closeFetch()
 	return ws, string(originURL), stats
 }
 

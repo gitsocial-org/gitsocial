@@ -288,6 +288,8 @@ One commit gives one notification. A commit that is in the workspace and in a fo
 
 Known limit: the types of `--type` are those of the providers that the extensions register, so the command does not check a type. A type that no provider gives is an empty list with exit code 0.
 
+Known limit: a `mention` of a comment that its author retracted stays in the feed, also after a full `fetch`, because the mention reader does not read the retraction.
+
 Known limit: `mention`, `reference` and `edit` read the git author of a commit as the actor and as the author of your item, and the other types read the origin author of an imported commit. So an item that you imported gives you no `mention`, `reference` or `edit` notification, and it can give you a notification of another type when its origin author is a different person. An adoption copies the origin fields of the original, so when you adopt an imported issue or pull request of a fork, the actor of the copy is its origin author and you get a notification of the copy from that person.
 
 | Rule | Test |
