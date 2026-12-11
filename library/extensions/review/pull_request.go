@@ -41,6 +41,9 @@ type CreatePROptions struct {
 
 // CreatePR creates a new pull request on the review branch.
 func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) Result[PullRequest] {
+	if strings.TrimSpace(subject) == "" {
+		return result.Err[PullRequest](result.InvalidArgument, "pull request subject cannot be empty")
+	}
 	if err := endsError(opts); err != nil {
 		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
@@ -211,6 +214,9 @@ type UpdatePROptions struct {
 
 // UpdatePR edits an existing pull request using core versioning.
 func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[PullRequest] {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
+		return result.Err[PullRequest](result.InvalidArgument, "pull request subject cannot be empty")
+	}
 	repoURL := ws.RepoURL
 	// A given base or head is checked before the adoption of a fork pull request, which writes a copy.
 	if err := givenBranchError(opts); err != nil {

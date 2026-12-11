@@ -37,6 +37,7 @@ gitsocial memo promote <ref> --to project|personal
 gitsocial memo list | show <ref>
 ```
 
+- `create` and `edit --subject` refuse a subject that is empty or only space characters with `memo subject cannot be empty` and exit code 2, and write nothing.
 - The default tier is the session. Another `--scope`, `--to` or `--tier` is exit code 2 and writes nothing.
 - `edit` and `retract` write to the repository of the memo: a session memo is changed in its own session, from any session, and no new session is created.
 - `promote` writes a copy of the memo to the tier that `--to` names, as a new commit with no reference to the source. The source stays until you retract it or `gc` deletes its session.
@@ -122,5 +123,6 @@ These are the rules of the code of this area; each row names its test. [ARCHITEC
 | Rule | Test |
 |---|---|
 | A memo is expired from the day after the date of its `expires/` label: the first ten characters after the prefix, which is in lower case, are a date of the calendar before the UTC date of today; a value that is no date never expires; the CLI and the TUI read the UTC date one time and give it to the SQL filter of `GetMemos` and to the TUI badge | `TestCorpus/expired.json`, `unit_resolve.js`, `TestCacheEqualsResolve_memo`, `TestListMemos_filtersExpired`, `TestMemoToCard_expiredBadge` |
+| `CreateMemo` and `EditMemo` refuse a subject that the caller gives and that is empty or only space characters with `INVALID_ARGUMENT` and `memo subject cannot be empty`, and write no commit; an edit that gives no subject writes also for a memo of another writer with an empty subject | `TestMemoWriters_refuseAnEmptySubject` |
 | `memo edit` and `memo retract` of a session memo write to the session repository of the memo, from another session and with no session ID, and create no session repository | `TestEditMemo_sessionOfAnotherSession` |
 | With no `MEMO_SESSION_ID`, the session ID is the UTC date of the command and a hash of the identity of the workspace, so two `memo create` of one workspace on one UTC day write to one session and `memo list` shows both; another workspace or the next UTC day has another session | `TestResolveSessionID_oneForEachWorkspaceAndDay`, `TestListMemos_twoCreatesInOneSession`, `TestMemoList_twoCreatesInTheSessionOfTheDay` |

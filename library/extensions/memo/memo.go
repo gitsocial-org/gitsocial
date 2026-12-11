@@ -70,6 +70,9 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 // EditMemo updates an existing memo on its source tier via the core edit chain.
 // Inherited and external memos (memos in repos owned by other parties) are read-only.
 func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[Memo] {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
+		return result.Err[Memo](result.InvalidArgument, "memo subject cannot be empty")
+	}
 	if opts.Labels != nil {
 		if err := validateLabels(*opts.Labels); err != nil {
 			return result.Err[Memo](result.InvalidArgument, err.Error())

@@ -25,6 +25,9 @@ type CreateSprintOptions struct {
 
 // CreateSprint creates a new sprint on the PM branch.
 func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOptions) Result[Sprint] {
+	if strings.TrimSpace(title) == "" {
+		return result.Err[Sprint](result.InvalidArgument, "sprint title cannot be empty")
+	}
 	branch := PMBranch
 
 	state := opts.State
@@ -79,6 +82,9 @@ type UpdateSprintOptions struct {
 
 // UpdateSprint edits an existing sprint using core versioning.
 func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOptions) Result[Sprint] {
+	if opts.Title != nil && strings.TrimSpace(*opts.Title) == "" {
+		return result.Err[Sprint](result.InvalidArgument, "sprint title cannot be empty")
+	}
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, sprintRef, string(ItemTypeSprint), true)
 	if err != nil {

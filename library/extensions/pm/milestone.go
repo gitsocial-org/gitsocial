@@ -30,6 +30,9 @@ type CreateMilestoneOptions struct {
 // `DUPLICATE` when a non-retracted milestone with the same title exists,
 // unless opts.AllowDuplicate is set.
 func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilestoneOptions) Result[Milestone] {
+	if strings.TrimSpace(title) == "" {
+		return result.Err[Milestone](result.InvalidArgument, "milestone title cannot be empty")
+	}
 	branch := PMBranch
 	repoURL := ws.RepoURL
 
@@ -92,6 +95,9 @@ type UpdateMilestoneOptions struct {
 
 // UpdateMilestone edits an existing milestone using core versioning.
 func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilestoneOptions) Result[Milestone] {
+	if opts.Title != nil && strings.TrimSpace(*opts.Title) == "" {
+		return result.Err[Milestone](result.InvalidArgument, "milestone title cannot be empty")
+	}
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, milestoneRef, string(ItemTypeMilestone), true)
 	if err != nil {

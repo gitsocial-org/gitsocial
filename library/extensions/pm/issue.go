@@ -37,6 +37,9 @@ type CreateIssueOptions struct {
 
 // CreateIssue creates a new issue on the PM branch.
 func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOptions) Result[Issue] {
+	if strings.TrimSpace(subject) == "" {
+		return result.Err[Issue](result.InvalidArgument, "issue subject cannot be empty")
+	}
 	branch := PMBranch
 
 	repoURL := ws.RepoURL
@@ -156,6 +159,9 @@ type UpdateIssueOptions struct {
 
 // UpdateIssue edits an existing issue using core versioning.
 func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) Result[Issue] {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
+		return result.Err[Issue](result.InvalidArgument, "issue subject cannot be empty")
+	}
 	repoURL := ws.RepoURL
 	existing, err := pmItemByRef(ws, issueRef, string(ItemTypeIssue), true)
 	if err != nil {

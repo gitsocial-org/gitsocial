@@ -2,6 +2,7 @@
 package github
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -385,6 +386,31 @@ func TestFetchReleases_DecodesUpdatedAt(t *testing.T) {
 	// The REST payload carries no updated_at, so the tag's time comes from GraphQL.
 	if !plan.Releases[0].UpdatedAt.Equal(time.Date(2024, 7, 2, 8, 30, 0, 0, time.UTC)) {
 		t.Errorf("release UpdatedAt = %v, want the platform timestamp", plan.Releases[0].UpdatedAt)
+	}
+}
+
+// TestFetchReleases_blankNameTakesTheTag: a release whose name is empty or only space characters gets its tag as its name.
+func TestFetchReleases_blankNameTakesTheTag(t *testing.T) {
+	for _, name := range []string{"", "  ", "\t"} {
+		releasesJSON := fmt.Sprintf(`[{"tag_name":"v4.0.0","name":%q,"body":"","draft":false,
+			"created_at":"2024-06-15T12:00:00Z","author":{"login":"alice"},"assets":[]}]`, name)
+		adapter := New("acme", "widgets", "")
+		fakeGHRoutes(t, func(args []string) ghResponse {
+			if p, ok := ghUserProfile(args); ok {
+				return p
+			}
+			if ghArg(args, "graphql") {
+				return ghResponse{stdout: `{"data":{"repository":{}}}`}
+			}
+			return ghResponse{stdout: releasesJSON}
+		})
+		plan, err := adapter.FetchReleases(importpkg.FetchOptions{})
+		if err != nil {
+			t.Fatalf("FetchReleases() error = %v", err)
+		}
+		if len(plan.Releases) != 1 || plan.Releases[0].Name != "v4.0.0" {
+			t.Errorf("name %q: releases = %+v, want the name v4.0.0", name, plan.Releases)
+		}
 	}
 }
 

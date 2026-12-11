@@ -172,8 +172,8 @@ func milestoneChanges(m ImportMilestone, item *pm.PMItem) (pm.UpdateMilestoneOpt
 	var upd pm.UpdateMilestoneOptions
 	changed := false
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
-	// Stored content has its outer whitespace stripped, so the forge text is compared trimmed.
-	if title := strings.TrimSpace(m.Title); curTitle != title {
+	// Stored content has its outer whitespace stripped, so the forge text is compared trimmed; a blank forge title keeps the stored one.
+	if title := strings.TrimSpace(m.Title); title != "" && curTitle != title {
 		upd.Title, changed = &title, true
 	}
 	if body := strings.TrimSpace(m.Body); curBody != body {
@@ -237,7 +237,7 @@ func issueEdit(opts Options, issue ImportIssue, item *pm.PMItem, mapping *Mappin
 func issueChanges(upd *pm.UpdateIssueOptions, issue ImportIssue, item *pm.PMItem, labelMode string, mapping *MappingFile) bool {
 	changed := false
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
-	if title := strings.TrimSpace(issue.Title); curTitle != title {
+	if title := strings.TrimSpace(issue.Title); title != "" && curTitle != title {
 		upd.Subject, changed = &title, true
 	}
 	if body := strings.TrimSpace(issue.Body); curBody != body {
@@ -435,7 +435,7 @@ func setStateChange(upd *review.UpdatePROptions, opts Options, platform string, 
 // prChanges sets each field of an imported pull request that the forge changed on upd, with the origin of the edit, and reports whether it set one and whether a merge was refused.
 func prChanges(upd *review.UpdatePROptions, opts Options, platform string, pr ImportPR, item *review.ReviewItem, stats *Stats) (changed, refused bool) {
 	curTitle, curBody := protocol.SplitSubjectBody(item.Content)
-	if title := strings.TrimSpace(pr.Title); curTitle != title {
+	if title := strings.TrimSpace(pr.Title); title != "" && curTitle != title {
 		upd.Subject, changed = &title, true
 	}
 	if body := strings.TrimSpace(pr.Body); curBody != body {
@@ -493,7 +493,7 @@ func updateRelease(opts Options, plan *ReleasePlan, mapping *MappingFile) Stats 
 		var upd releasepkg.EditReleaseOptions
 		changed := false
 		curName, curBody := protocol.SplitSubjectBody(item.Content)
-		if name := strings.TrimSpace(r.Name); curName != name {
+		if name := strings.TrimSpace(r.Name); name != "" && curName != name {
 			upd.Subject, changed = &name, true
 		}
 		if body := strings.TrimSpace(r.Body); curBody != body {

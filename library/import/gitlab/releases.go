@@ -75,7 +75,7 @@ func (a *Adapter) FetchReleases(opts importpkg.FetchOptions) (*importpkg.Release
 		}
 		artifacts, checksums, sbom := importpkg.SplitAssets(names)
 		name := r.Name
-		if name == "" {
+		if strings.TrimSpace(name) == "" {
 			name = r.TagName
 		}
 		author := a.resolveUser(r.Author.Username)

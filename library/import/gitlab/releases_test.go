@@ -156,6 +156,22 @@ func TestFetchReleases_DecodesUpdatedAt(t *testing.T) {
 	}
 }
 
+// TestFetchReleases_blankNameTakesTheTag: a release whose name is empty or only space characters gets its tag as its name.
+func TestFetchReleases_blankNameTakesTheTag(t *testing.T) {
+	for _, name := range []string{"", "  ", "\t"} {
+		release := fmt.Sprintf(`[{"tag_name":"v4.0.0","name":%q,"description":"",
+			"released_at":"2024-06-15T12:00:00Z","author":{"username":"alice"},"assets":{"links":[]}}]`, name)
+		server := newGLServer(t, releaseRoutes(t, jsonRoute(release)))
+		plan, err := newTestAdapter(server).FetchReleases(importpkg.FetchOptions{})
+		if err != nil {
+			t.Fatalf("FetchReleases() error = %v", err)
+		}
+		if len(plan.Releases) != 1 || plan.Releases[0].Name != "v4.0.0" {
+			t.Errorf("name %q: releases = %+v, want the name v4.0.0", name, plan.Releases)
+		}
+	}
+}
+
 func TestFetchReleases_FiltersBySinceAndMapping(t *testing.T) {
 	since := time.Date(2024, 5, 1, 0, 0, 0, 0, time.UTC)
 	server := newGLServer(t, releaseRoutes(t, jsonRoute(releasesJSON)))

@@ -679,3 +679,51 @@ func TestImportUpdate_refusedParentKeepsTheClose(t *testing.T) {
 		t.Errorf("errors = %+v, want one refused parent", stats.Errors)
 	}
 }
+
+// TestImportUpdate_blankTitleKeepsTheSubject: an --update whose forge title of a milestone, an issue, a pull request or a release is empty or only space characters keeps the stored subject, writes the other changes of the forge with no error, and a second run with no change writes no edit.
+func TestImportUpdate_blankTitleKeepsTheSubject(t *testing.T) {
+	opts := newRunOptions(t)
+	a := newFakeAdapter()
+	if _, _, err := Run(a, opts); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	a.pmPlan.Milestones[0].Title, a.pmPlan.Issues[0].Title, a.revPlan.PRs[0].Title, a.relPlan.Releases[0].Name = "", " ", "\t", ""
+	a.pmPlan.Milestones[0].Body, a.revPlan.PRs[0].Body, a.relPlan.Releases[0].Body = "New milestone body", "New PR body", "New notes"
+	a.pmPlan.Issues[0].State, a.pmPlan.Issues[0].ClosedAt = "closed", fakeClosedAt
+	stats, _, err := Run(a, nextRun(opts))
+	if err != nil {
+		t.Fatalf("update Run() error = %v", err)
+	}
+	if len(stats.Errors) != 0 {
+		t.Errorf("errors = %+v, want none", stats.Errors)
+	}
+	issue := pm.GetIssue(opts.Workspace, itemRef(mappedHash(t, opts, "issue", "1")))
+	if issue.Data.Subject != "First issue" || issue.Data.State != pm.StateClosed {
+		t.Errorf("issue = %q %s, want the subject of the import, closed", issue.Data.Subject, issue.Data.State)
+	}
+	milestone := pm.GetMilestone(opts.Workspace, itemRef(mappedHash(t, opts, "milestone", "v1.0")))
+	if milestone.Data.Title != "v1.0" || milestone.Data.Body != "New milestone body" {
+		t.Errorf("milestone = %q %q, want the title of the import and the new body", milestone.Data.Title, milestone.Data.Body)
+	}
+	pr := review.GetPR(opts.Workspace, itemRef(mappedHash(t, opts, "pr", "7")))
+	if pr.Data.Subject != "Add widget" || pr.Data.Body != "New PR body" {
+		t.Errorf("pull request = %q %q, want the subject of the import and the new body", pr.Data.Subject, pr.Data.Body)
+	}
+	rel := releasepkg.GetReleases(opts.Workspace.RepoURL, "", "", 0)
+	if !rel.Success || len(rel.Data) != 1 || rel.Data[0].Subject != "v1.0.0" || rel.Data[0].Body != "New notes" {
+		t.Errorf("release = %+v, want the subject of the import and the new notes", rel.Data)
+	}
+	branches := []string{pm.PMBranch, review.ReviewBranch, releasepkg.ReleaseBranch}
+	before := map[string]map[string]int{}
+	for _, b := range branches {
+		before[b] = editCounts(t, opts.Workspace.Dir, b)
+	}
+	if stats, _, err := Run(a, nextRun(opts)); err != nil || len(stats.Errors) != 0 {
+		t.Fatalf("second update Run() = %+v, %v", stats.Errors, err)
+	}
+	for _, b := range branches {
+		if after := editCounts(t, opts.Workspace.Dir, b); !maps.Equal(after, before[b]) {
+			t.Errorf("second run with no change: edits on %s = %v, want %v", b, after, before[b])
+		}
+	}
+}

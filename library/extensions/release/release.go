@@ -66,6 +66,9 @@ type EditReleaseOptions struct {
 
 // CreateRelease creates a new release on the release branch. It stores the version by resolve.VersionOf, refuses a version that is not of the spec form with INVALID_ARGUMENT, and refuses with DUPLICATE when a live release of the repository has the same tag or version, unless opts.AllowDuplicate is set.
 func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateReleaseOptions) Result[Release] {
+	if strings.TrimSpace(subject) == "" {
+		return result.Err[Release](result.InvalidArgument, "release subject cannot be empty")
+	}
 	content, err := ReleaseMessage(subject, body, opts)
 	if err != nil {
 		return result.Err[Release](result.InvalidArgument, err.Error())
@@ -96,6 +99,9 @@ func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateRelease
 
 // EditRelease edits the release that a text names (findRelease in the workspace repository) using core versioning.
 func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions) Result[Release] {
+	if opts.Subject != nil && strings.TrimSpace(*opts.Subject) == "" {
+		return result.Err[Release](result.InvalidArgument, "release subject cannot be empty")
+	}
 	repoURL := ws.RepoURL
 	existing, ferr := findRelease(ws, releaseRef, repoURL, true)
 	if ferr != nil {
