@@ -550,36 +550,36 @@ func TestCreateCommitOnBranch_gitmsgBranchStaysEmpty(t *testing.T) {
 	}
 }
 
-func TestGetDefaultBranch(t *testing.T) {
+func TestDefaultBranch_main(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "main" {
-		t.Errorf("GetDefaultBranch() = %q, want main", branch)
+		t.Errorf("DefaultBranch() = %q, want main", branch)
 	}
 }
 
-func TestGetDefaultBranch_featureCheckout(t *testing.T) {
+func TestDefaultBranch_featureCheckout(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 	if _, err := ExecGit(dir, []string{"switch", "-c", "feature/work"}); err != nil {
 		t.Fatalf("switch error = %v", err)
 	}
 
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "main" {
-		t.Errorf("GetDefaultBranch() = %q, want main (not the checked-out feature branch)", branch)
+		t.Errorf("DefaultBranch() = %q, want main (not the checked-out feature branch)", branch)
 	}
 }
 
-func TestGetDefaultBranch_originHead(t *testing.T) {
+func TestDefaultBranch_originHead(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 	if _, err := ExecGit(dir, []string{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release"}); err != nil {
@@ -587,23 +587,23 @@ func TestGetDefaultBranch_originHead(t *testing.T) {
 	}
 
 	// origin's HEAD names no local branch (stale symref): main wins.
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "main" {
-		t.Errorf("GetDefaultBranch() = %q, want main (stale origin HEAD ignored)", branch)
+		t.Errorf("DefaultBranch() = %q, want main (stale origin HEAD ignored)", branch)
 	}
 
 	if _, err := ExecGit(dir, []string{"branch", "release"}); err != nil {
 		t.Fatalf("branch error = %v", err)
 	}
-	branch, err = GetDefaultBranch(dir)
+	branch, err = DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "release" {
-		t.Errorf("GetDefaultBranch() = %q, want release (origin's HEAD beats a local main)", branch)
+		t.Errorf("DefaultBranch() = %q, want release (origin's HEAD beats a local main)", branch)
 	}
 }
 
@@ -1116,7 +1116,7 @@ func TestGetUnpushedCommits_withRemote(t *testing.T) {
 	}
 }
 
-func TestGetDefaultBranch_detachedHead(t *testing.T) {
+func TestDefaultBranch_detachedHead(t *testing.T) {
 	t.Parallel()
 	dir := initTestRepo(t)
 
@@ -1127,17 +1127,17 @@ func TestGetDefaultBranch_detachedHead(t *testing.T) {
 	// Detach HEAD
 	ExecGit(dir, []string{"checkout", "--detach", fullHash})
 
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	// Should fallback to "main" since it exists
 	if branch != "main" {
-		t.Errorf("GetDefaultBranch() = %q, want main (fallback)", branch)
+		t.Errorf("DefaultBranch() = %q, want main (fallback)", branch)
 	}
 }
 
-func TestGetDefaultBranch_masterOnly(t *testing.T) {
+func TestDefaultBranch_masterOnly(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	Init(dir, "master")
@@ -1150,12 +1150,12 @@ func TestGetDefaultBranch_masterOnly(t *testing.T) {
 	result, _ := ExecGit(dir, []string{"rev-parse", head})
 	ExecGit(dir, []string{"checkout", "--detach", result.Stdout})
 
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "master" {
-		t.Errorf("GetDefaultBranch() = %q, want master", branch)
+		t.Errorf("DefaultBranch() = %q, want master", branch)
 	}
 }
 

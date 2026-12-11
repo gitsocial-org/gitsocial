@@ -179,3 +179,34 @@ func TestLocalRepo_cloneOfTheCache(t *testing.T) {
 		t.Errorf("localRepo(other) = %q, want its store", dir)
 	}
 }
+
+// TestDefaultCodeBranch_fallsToTheCheckout: the code view opens on the known default branch, also for a workspace whose home order has no code branch first, and else on the checked-out branch.
+func TestDefaultCodeBranch_fallsToTheCheckout(t *testing.T) {
+	dir := t.TempDir()
+	if err := git.Init(dir, "main"); err != nil {
+		t.Fatalf("init: %v", err)
+	}
+	for _, args := range [][]string{
+		{"-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "c1"},
+		{"branch", "gitmsg/social"},
+		{"update-ref", "refs/remotes/origin/gitmsg/social", "gitmsg/social"},
+		{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/gitmsg/social"},
+		{"checkout", "-q", "-b", "feature"},
+	} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if got := defaultCodeBranch(dir, true); got != "main" {
+		t.Errorf("workspace with a gitmsg/* origin HEAD = %q, want main", got)
+	}
+	if got := defaultCodeBranch(dir, false); got != "main" {
+		t.Errorf("clone with main = %q, want main", got)
+	}
+	if _, err := git.ExecGit(dir, []string{"branch", "-m", "main", "develop"}); err != nil {
+		t.Fatalf("rename main: %v", err)
+	}
+	if got := defaultCodeBranch(dir, false); got != "feature" {
+		t.Errorf("clone with no default branch = %q, want the checked-out feature", got)
+	}
+}

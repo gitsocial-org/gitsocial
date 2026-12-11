@@ -727,9 +727,9 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 	if r, err := git.ExecGit(cfg.WorkDir, []string{"rev-parse", "--abbrev-ref", "HEAD"}); err == nil {
 		current = strings.TrimSpace(r.Stdout)
 	}
-	defaultBranch, _ := git.GetDefaultBranch(cfg.WorkDir)
+	// With an error or no default, the checkout of the mirror clone is the default branch of upstream.
+	defaultBranch, _ := git.DefaultBranch(cfg.WorkDir)
 	if defaultBranch == "" {
-		// The mirror clone's checkout is upstream's default branch.
 		defaultBranch = current
 	}
 	created, updated := 0, 0

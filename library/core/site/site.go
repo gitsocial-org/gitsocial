@@ -393,7 +393,7 @@ func Rebuild(ws gitmsg.Workspace, remoteURL string, env objstore.HelperEnv, cach
 	if local, readErr := git.ReadRef(ws.Dir, "refs/gitmsg/core/config"); in.cfg.Publish == "true" && readErr == nil && local != "" && !strings.HasPrefix(refs["refs/gitmsg/core/config"], local) {
 		progress.Call("the site config of the workspace is not in the bucket: run gitsocial push", 0, 0)
 	}
-	if branch, branchErr := git.GetDefaultBranch(ws.Dir); branchErr == nil {
+	if branch, branchErr := git.DefaultBranch(ws.Dir); branchErr == nil {
 		in.head = branch
 	}
 	in.avatarStore = workspaceAvatarStore(ws, cacheDir)

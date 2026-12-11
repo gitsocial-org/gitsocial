@@ -130,3 +130,23 @@ func TestPRForm_closesChoicesOfTheWorkspace(t *testing.T) {
 		t.Errorf("the closes choices are %v, want only the issue of the workspace", subjects)
 	}
 }
+
+// TestPRForm_defaultBaseIsTheKnownDefault: the base field starts with the known default branch, and with no base when the repository has none, never with the checked-out branch.
+func TestPRForm_defaultBaseIsTheKnownDefault(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	dir := formTestRepo(t, "https://forge.example/team/app.git")
+	for _, c := range []struct{ rename, want string }{{"", "main"}, {"develop", ""}} {
+		if c.rename != "" {
+			if _, err := git.ExecGit(dir, []string{"branch", "-m", c.rename}); err != nil {
+				t.Fatalf("rename the branch: %v", err)
+			}
+		}
+		data, ok := loadPRFormData(dir)().(prFormDataMsg)
+		if !ok {
+			t.Fatal("loadPRFormData gave no form data")
+		}
+		if base := firstSliceVal(newPRForm(dir, data).data.Base); base != c.want {
+			t.Errorf("the base field starts with %q, want %q", base, c.want)
+		}
+	}
+}

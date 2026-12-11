@@ -682,7 +682,7 @@ func TestMergeBranches_fastForward_plumbing(t *testing.T) {
 	}
 }
 
-func TestGetDefaultBranch_noMainNoMaster(t *testing.T) {
+func TestDefaultBranch_noMainNoMaster(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	Init(dir, "develop")
@@ -697,12 +697,12 @@ func TestGetDefaultBranch_noMainNoMaster(t *testing.T) {
 	}
 	ExecGit(dir, []string{"checkout", "--detach", result.Stdout})
 
-	branch, err := GetDefaultBranch(dir)
+	branch, err := DefaultBranch(dir)
 	if err != nil {
-		t.Fatalf("GetDefaultBranch() error = %v", err)
+		t.Fatalf("DefaultBranch() error = %v", err)
 	}
 	if branch != "" {
-		t.Errorf("GetDefaultBranch() = %q, want empty (no default resolvable, never a guess)", branch)
+		t.Errorf("DefaultBranch() = %q, want empty (no default resolvable, never a guess)", branch)
 	}
 }
 

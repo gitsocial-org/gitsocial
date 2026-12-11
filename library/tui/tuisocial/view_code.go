@@ -131,7 +131,7 @@ func defaultCodeBranch(repoDir string, isWorkspace bool) string {
 			return branch
 		}
 	}
-	if branch, err := git.GetDefaultBranch(repoDir); err == nil && branch != "" {
+	if branch, err := git.DefaultBranch(repoDir); err == nil && branch != "" {
 		return branch
 	}
 	branch, _ := git.GetCurrentBranch(repoDir)

@@ -18,7 +18,7 @@ func CodeBranchesToPush(ws gitmsg.Workspace, remote string) (map[string]int, err
 	if branches == nil {
 		branches = make(map[string]int)
 	}
-	if def, derr := git.GetDefaultBranch(ws.Dir); derr == nil && def != "" {
+	if def, derr := git.DefaultBranch(ws.Dir); derr == nil && def != "" {
 		if _, ok := branches[def]; !ok {
 			if unpushed, uerr := git.UnpushedOnBranch(ws.Dir, def, remote); uerr == nil && len(unpushed) > 0 {
 				branches[def] = len(unpushed)

@@ -87,7 +87,7 @@ func loadPRFormData(workdir string) tea.Cmd {
 			openPRs = res.Data
 		}
 		var defaultBase, currentHead string
-		if b, err := git.GetDefaultBranch(workdir); err == nil {
+		if b, err := git.DefaultBranch(workdir); err == nil {
 			defaultBase = b
 		}
 		if b, err := git.GetCurrentBranch(workdir); err == nil {

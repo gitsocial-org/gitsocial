@@ -852,25 +852,6 @@ func CommitExists(workdir, rev string) bool {
 	return err == nil
 }
 
-// GetDefaultBranch returns the repository's default branch as a local branch name: origin's HEAD when a local branch carries that name, else main or master, else empty.
-func GetDefaultBranch(workdir string) (string, error) {
-	// Never the checked-out branch: it may be feature work. A caller that can
-	// tolerate a guess falls back to GetCurrentBranch itself.
-	out, err := execGitSimple(workdir, []string{"symbolic-ref", "--short", "refs/remotes/origin/HEAD"})
-	if err == nil {
-		if name := strings.TrimPrefix(strings.TrimSpace(out), "origin/"); name != "" && BranchExists(workdir, name) {
-			return name, nil
-		}
-	}
-	if BranchExists(workdir, "main") {
-		return "main", nil
-	}
-	if BranchExists(workdir, "master") {
-		return "master", nil
-	}
-	return "", nil
-}
-
 // KnownDefaultBranch gives the default branch among the names: the origin HEAD target when the names hold it, then main, then master, else empty.
 func KnownDefaultBranch(names []string, originHead string) string {
 	for _, name := range []string{originHead, "main", "master"} {
@@ -879,6 +860,22 @@ func KnownDefaultBranch(names []string, originHead string) string {
 		}
 	}
 	return ""
+}
+
+// DefaultBranch returns the known default branch among the local branches, never the checked-out one; an origin HEAD that names a gitmsg/* branch does not count.
+func DefaultBranch(workdir string) (string, error) {
+	result, err := ExecGit(workdir, []string{"for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/"})
+	if err != nil {
+		return "", fmt.Errorf("list local branches: %w", err)
+	}
+	originHead := ""
+	if out, err := execGitSimple(workdir, []string{"symbolic-ref", "--short", "refs/remotes/origin/HEAD"}); err == nil {
+		originHead = strings.TrimPrefix(strings.TrimSpace(out), "origin/")
+	}
+	if strings.HasPrefix(originHead, "gitmsg/") {
+		originHead = ""
+	}
+	return KnownDefaultBranch(splitNonEmpty(result.Stdout), originHead), nil
 }
 
 // CommitFiles creates a commit with real file content on a ref.

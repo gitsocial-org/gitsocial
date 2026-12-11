@@ -11,6 +11,8 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+
+	"github.com/spf13/cobra"
 )
 
 // initMirrorTestRepo creates a git repo with an origin remote.
@@ -248,5 +250,71 @@ func TestAcquireMirrorLock(t *testing.T) {
 			t.Fatalf("stale lock should be taken over: %v", err)
 		}
 		release()
+	})
+}
+
+// TestSyncMirrorBranches_defaultOnly: the default-only sync takes the known default branch, else the checked-out branch, and no other branch.
+func TestSyncMirrorBranches_defaultOnly(t *testing.T) {
+	run := func(t *testing.T, dir string, args ...[]string) {
+		t.Helper()
+		for _, a := range args {
+			if _, err := git.ExecGit(dir, a); err != nil {
+				t.Fatalf("git %v: %v", a, err)
+			}
+		}
+	}
+	clone := func(t *testing.T, head string, others ...string) (string, string) {
+		t.Helper()
+		upstream := initMirrorTestRepo(t, "")
+		run(t, upstream, []string{"-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "c1"}, []string{"branch", "-m", head})
+		for _, name := range others {
+			run(t, upstream, []string{"branch", name})
+		}
+		dir := filepath.Join(t.TempDir(), "mirror")
+		run(t, filepath.Dir(dir), []string{"clone", "-q", upstream, dir})
+		run(t, dir, []string{"config", "user.name", "T"}, []string{"config", "user.email", "t@example.com"})
+		next, err := git.CreateCommitTree(dir, "c2", "HEAD")
+		if err != nil {
+			t.Fatalf("commit-tree: %v", err)
+		}
+		return dir, next
+	}
+	sync := func(t *testing.T, dir string) {
+		t.Helper()
+		if err := syncMirrorBranches(&cobra.Command{}, &Config{WorkDir: dir, JSONOutput: true}, true); err != nil {
+			t.Fatalf("syncMirrorBranches() error = %v", err)
+		}
+	}
+	t.Run("the known default branch", func(t *testing.T) {
+		dir, next := clone(t, "main", "dev", "other")
+		before, _ := git.ReadRef(dir, "refs/heads/main")
+		run(t, dir, []string{"checkout", "-q", "-b", "dev", "origin/dev"}, []string{"update-ref", "refs/remotes/origin/main", next}, []string{"update-ref", "refs/remotes/origin/dev", next})
+		if def, _ := git.DefaultBranch(dir); def != "main" {
+			t.Fatalf("DefaultBranch() = %q, want main for this fixture", def)
+		}
+		sync(t, dir)
+		if tip, _ := git.ReadRef(dir, "refs/heads/main"); tip == "" || !strings.HasPrefix(next, tip) {
+			t.Errorf("main = %q, want the origin tip %s: the known default branch is synced, not the checkout", tip, next)
+		}
+		if tip, _ := git.ReadRef(dir, "refs/heads/dev"); tip != before {
+			t.Errorf("dev = %q, want %q: the checked-out branch is not the default", tip, before)
+		}
+		if git.BranchExists(dir, "other") {
+			t.Error("other was created, want only the default branch in a default-only sync")
+		}
+	})
+	t.Run("no known default branch", func(t *testing.T) {
+		dir, next := clone(t, "trunk", "dev")
+		run(t, dir, []string{"symbolic-ref", "-d", "refs/remotes/origin/HEAD"}, []string{"update-ref", "refs/remotes/origin/trunk", next})
+		if def, _ := git.DefaultBranch(dir); def != "" {
+			t.Fatalf("DefaultBranch() = %q, want none for this fixture", def)
+		}
+		sync(t, dir)
+		if tip, _ := git.ReadRef(dir, "refs/heads/trunk"); tip == "" || !strings.HasPrefix(next, tip) {
+			t.Errorf("trunk = %q, want the origin tip %s: the checked-out branch stands in for the default", tip, next)
+		}
+		if git.BranchExists(dir, "dev") {
+			t.Error("dev was created, want only the checked-out branch in a default-only sync")
+		}
 	})
 }
