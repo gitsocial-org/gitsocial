@@ -44,7 +44,7 @@ func itemRefPath(extension, name, memberRef string) string {
 func EnumerateLists(workdir, extension string) ([]string, error) {
 	tips, err := ReadStateTips(workdir, fmt.Sprintf("refs/gitmsg/%s/lists/", extension))
 	if err != nil {
-		return nil, fmt.Errorf("enumerate lists: %w", err)
+		return nil, err
 	}
 	lists := resolve.Lists(tips)
 	names := make([]string, 0, len(lists))
@@ -58,7 +58,7 @@ func EnumerateLists(workdir, extension string) ([]string, error) {
 func ReadList(workdir, extension, name string) (*ListData, error) {
 	tips, err := ReadStateTips(workdir, fmt.Sprintf("refs/gitmsg/%s/lists/%s/", extension, name))
 	if err != nil {
-		return nil, fmt.Errorf("read list: %w", err)
+		return nil, err
 	}
 	// The prefix of the list admits one list.
 	lists := resolve.Lists(tips)
@@ -141,7 +141,7 @@ func DeleteList(workdir, extension, name string) error {
 		}
 	}
 	if _, err := RemoveStateRef(workdir, refPath(extension, name)); err != nil {
-		return fmt.Errorf("delete list: %w", err)
+		return err
 	}
 	return nil
 }

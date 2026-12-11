@@ -150,6 +150,31 @@ func TestCLI_editRefusesAnEmptySubject(t *testing.T) {
 	}
 }
 
+// TestCLI_listReadErrorHasItsPrefixOnce holds social list show over a list ref that names a missing object to exit 1 with one copy of the prefix of its error.
+func TestCLI_listReadErrorHasItsPrefixOnce(t *testing.T) {
+	dir := initCLITestRepo(t)
+	ref := filepath.Join(dir, ".git", "refs", "gitmsg", "social", "lists", "bad", "_meta")
+	if err := os.MkdirAll(filepath.Dir(ref), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ref, []byte(strings.Repeat("1", 40)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		args   []string
+		prefix string
+	}{
+		{[]string{"social", "list", "show"}, "enumerate lists: "},
+		{[]string{"social", "list", "show", "bad"}, "read list: "},
+		{[]string{"social", "list", "repo", "https://github.com/test/cli-repo"}, "enumerate lists: "},
+	} {
+		_, stderr, code := runInProcess(t, dir, t.TempDir(), row.args...)
+		if code != ExitError || !strings.HasPrefix(stderr, "error: "+row.prefix) || strings.Count(stderr, row.prefix) != 1 || !strings.Contains(stderr, "missing object") {
+			t.Errorf("%v: exit %d, stderr %q, want exit %d and one %q with the cause", row.args, code, stderr, ExitError, row.prefix)
+		}
+	}
+}
+
 // TestCLI_quoteInALabel holds pm issue create with a quote in a label to exit 2, an error that names the field, and no issue.
 func TestCLI_quoteInALabel(t *testing.T) {
 	dir := initCLITestRepo(t)
