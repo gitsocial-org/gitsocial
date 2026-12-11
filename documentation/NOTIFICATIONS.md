@@ -288,7 +288,9 @@ One commit gives one notification. A commit that is in the workspace and in a fo
 
 Known limit: the types of `--type` are those of the providers that the extensions register, so the command does not check a type. A type that no provider gives is an empty list with exit code 0.
 
-Known limit: a `mention` of a comment that its author retracted, or of an item whose edit removes the mention, stays in the feed and in the count, also after a full `fetch`, with the text of the first version, because the mention reader reads the commit of the first version and not the retraction or the edit.
+Known limit: a `mention` of an item whose edit removes the mention stays in the feed and in the count, also after a full `fetch`, with the text of the first version, because the mention reader reads the commit of the first version and not the edit.
+
+Known limit: a retraction hides only the mention rows of its own repository. When another repository of the cache, such as a fork, holds the same commit and not the retraction, its mention row stays in the feed and in the count.
 
 Known limit: `mention`, `reference` and `edit` read the git author of a commit as the actor and as the author of your item, and the other types read the origin author of an imported commit. So an item that you imported gives you no `mention`, `reference` or `edit` notification, and it can give you a notification of another type when its origin author is a different person. An adoption copies the origin fields of the original, so when you adopt an imported issue or pull request of a fork, the actor of the copy is its origin author and you get a notification of the copy from that person.
 
@@ -301,6 +303,7 @@ Known limit: the actor of a branch notification (`head-advanced`, `base-advanced
 | One commit gives one notification and one count, also with a limit and a type filter | `TestGather_oneEventPerKey` |
 | A commit in the workspace and in a fork gives one notification, one message and one state | `TestOnePerKey_workspaceRowWins`, `TestClaim_copyOfCommit` |
 | The count equals the number of rows of the unread feed | `TestUnreadCount_equalsFeed` |
+| A retraction hides the mention rows of the item in its own repository, in its first version or in an edit, from the feed and the count; a mention in a live item stays | `TestMentionProvider_retractedItemGivesNone` |
 | A condition has no state, hides no event and no other condition, and "read all" leaves it | `TestCondition_noState` |
 | A follow is marked read and unread alone | `TestFollow_markByKey`, `TestNotificationKey_roundTrip` |
 | A state change needs an edit whose action changes the state | `TestIssueStateChange_actionOnly`, `TestPRStateChange_actionOnly` |

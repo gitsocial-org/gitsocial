@@ -19,7 +19,7 @@ func init() {
 	RegisterProvider("core", &mentionProvider{})
 }
 
-// GetNotifications returns mention notifications for the current user.
+// GetNotifications returns mention notifications for the current user, with none from a retracted item or an edit of one.
 func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) ([]Notification, error) {
 	userEmail := resolve.PersonKey(ws.Email)
 	if userEmail == "" {
@@ -37,6 +37,11 @@ func (p *mentionProvider) GetNotifications(ws gitmsg.Workspace, filter Filter) (
 			WHERE m.email = ?
 			  AND LOWER(c.author_email) != ?
 			  AND c.stale_since IS NULL
+			  AND NOT c.is_retracted
+			  AND NOT EXISTS (
+			      SELECT 1 FROM core_commits_version cv
+			      JOIN core_commits item ON item.repo_url = cv.canonical_repo_url AND item.hash = cv.canonical_hash
+			      WHERE cv.edit_repo_url = m.repo_url AND cv.edit_hash = m.hash AND item.is_retracted = 1)
 		`
 		args := []interface{}{userEmail, userEmail}
 

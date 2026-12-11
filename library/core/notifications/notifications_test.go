@@ -1075,3 +1075,74 @@ func TestMentionProcessor_storesTheKey(t *testing.T) {
 		}
 	}
 }
+
+// storeMentionCommit writes one commit of Bob through the cache writer and its mention rows through the mention processor.
+func storeMentionCommit(t *testing.T, hash, message string, ts time.Time) {
+	t.Helper()
+	const repoURL protocol.RepoID = "https://github.com/x/y"
+	if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: "main", AuthorName: "Bob", AuthorEmail: "bob@example.com", Message: message, Timestamp: ts}}); err != nil {
+		t.Fatalf("insert commit: %v", err)
+	}
+	MentionProcessor()(git.Commit{Hash: hash, Message: message}, protocol.ParseMessage(message), repoURL, "main")
+}
+
+// mentionsOf returns the mention rows of the feed and the unread count of the user.
+func mentionsOf(t *testing.T, ws gitmsg.Workspace) (feed []string, unread int) {
+	t.Helper()
+	all, err := GetAll(ws, Filter{})
+	if err != nil {
+		t.Fatalf("GetAll: %v", err)
+	}
+	for _, n := range all {
+		if n.Type == "mention" {
+			feed = append(feed, n.Hash)
+		}
+	}
+	count, err := GetUnreadCount(ws)
+	if err != nil {
+		t.Fatalf("GetUnreadCount: %v", err)
+	}
+	return feed, count
+}
+
+// TestMentionProvider_retractedItemGivesNone: a mention in a retracted item, in its first version or in an edit, is in no feed row and no unread count; a mention in a live item stays.
+func TestMentionProvider_retractedItemGivesNone(t *testing.T) {
+	const item, edit, retraction = "a00000000001", "a00000000002", "a00000000003"
+	comment := func(content string, fields map[string]string) string {
+		return testutil.Must(protocol.FormatMessage(content, protocol.Header{Ext: "social", V: "0.1.0", Fields: fields}, nil))
+	}
+	editsRef := "#commit:" + item + "@main"
+	now := time.Now().Add(-time.Hour)
+	ws := gitmsg.Workspace{Email: "alice@example.com", Now: time.Now()}
+	cases := []struct {
+		name     string
+		first    string
+		edit     string
+		retract  bool
+		wantFeed []string
+	}{
+		{name: "mention in a comment, then its retraction", first: "Hello @alice@example.com", retract: true},
+		{name: "mention in an edit, then the retraction of the item", first: "Hello", edit: "Hello @alice@example.com", retract: true},
+		{name: "mention in a live comment", first: "Hello @alice@example.com", wantFeed: []string{item}},
+		{name: "mention in a live edit", first: "Hello", edit: "Hello @alice@example.com", wantFeed: []string{edit}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestDB(t)
+			storeMentionCommit(t, item, comment(tc.first, map[string]string{"type": "comment"}), now)
+			if tc.edit != "" {
+				storeMentionCommit(t, edit, comment(tc.edit, map[string]string{"type": "comment", "edits": editsRef}), now.Add(time.Minute))
+			}
+			if feed, unread := mentionsOf(t, ws); len(feed) != 1 || unread != 1 {
+				t.Fatalf("before the retraction: feed = %v, unread = %d, want one mention", feed, unread)
+			}
+			if tc.retract {
+				storeMentionCommit(t, retraction, testutil.Must(protocol.RetractionMessage("social", editsRef, map[string]string{"type": "comment"}, nil)), now.Add(2*time.Minute))
+			}
+			feed, unread := mentionsOf(t, ws)
+			if !reflect.DeepEqual(feed, tc.wantFeed) || unread != len(tc.wantFeed) {
+				t.Errorf("feed = %v, unread = %d, want %v", feed, unread, tc.wantFeed)
+			}
+		})
+	}
+}
