@@ -61,9 +61,10 @@ var editableExtensionTables = []struct {
 
 // sameRepoEdits joins each same-repo edit of a canonical to its rows, aliased c, and to an optional join; the query takes the canonical's repository and hash.
 func sameRepoEdits(join string) string {
+	// The unary + keeps the term out of the choice of an index, so each plan starts at the canonical index of v.
 	return `FROM core_commits_version v
 	JOIN core_commits c ON c.repo_url = v.edit_repo_url AND c.hash = v.edit_hash ` + join + `
-	WHERE v.canonical_repo_url = ? AND v.canonical_hash = ? AND v.edit_repo_url = v.canonical_repo_url`
+	WHERE v.canonical_repo_url = ? AND v.canonical_hash = ? AND +v.edit_repo_url = v.canonical_repo_url`
 }
 
 // editVersion is a same-repo edit of a canonical on the live row of its hash.

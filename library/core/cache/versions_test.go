@@ -1153,10 +1153,11 @@ func TestWaitForSecondAfter_waitsOnlyInTheSecondOfTheLatestVersion(t *testing.T)
 	}
 }
 
-// countingExecutor counts the statements that a sqlExecutor runs.
+// countingExecutor counts the statements that a sqlExecutor runs and keeps the text of each query of many rows.
 type countingExecutor struct {
 	sqlExecutor
-	count int
+	count   int
+	queries []string
 }
 
 // Exec counts and runs a statement.
@@ -1165,9 +1166,10 @@ func (c *countingExecutor) Exec(query string, args ...interface{}) (sql.Result, 
 	return c.sqlExecutor.Exec(query, args...)
 }
 
-// Query counts and runs a query.
+// Query counts, keeps and runs a query.
 func (c *countingExecutor) Query(query string, args ...interface{}) (*sql.Rows, error) {
 	c.count++
+	c.queries = append(c.queries, query)
 	return c.sqlExecutor.Query(query, args...)
 }
 
@@ -1215,5 +1217,106 @@ func TestSyncEditExtensionFields_plainItemsCostOneQueryEach(t *testing.T) {
 	})
 	if err != nil || closed != n {
 		t.Errorf("rows that keep the state closed = %d (%v), want %d", closed, err, n)
+	}
+}
+
+// planOf returns the detail of each line of the EXPLAIN QUERY PLAN of a query.
+func planOf(t *testing.T, query string, args ...interface{}) []string {
+	t.Helper()
+	lines, err := QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query("EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				return nil, err
+			}
+			out = append(out, detail)
+		}
+		return out, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN error = %v", err)
+	}
+	return lines
+}
+
+// seedEditPlan caches 500 plain commits and 50 pm items with one edit each, and runs ANALYZE at the place that the state of the statistics names.
+func seedEditPlan(t *testing.T, state string) protocol.CommitKey {
+	t.Helper()
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	var plain, items, edits []Commit
+	for i := 0; i < 500; i++ {
+		plain = append(plain, Commit{Hash: fmt.Sprintf("c%011x", i), RepoURL: movedRepo, Branch: "main", Message: "Work", Timestamp: at.Add(time.Duration(i) * time.Second)})
+	}
+	for i := 0; i < 50; i++ {
+		item := fmt.Sprintf("a%011x", i)
+		items = append(items, Commit{Hash: item, RepoURL: movedRepo, Branch: "gitmsg/pm", Timestamp: at.Add(time.Duration(i) * time.Second),
+			Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; v=\"0.1.0\""})
+		edits = append(edits, Commit{Hash: fmt.Sprintf("e%011x", i), RepoURL: movedRepo, Branch: "gitmsg/pm", Timestamp: at.Add(time.Hour),
+			Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"closed\"; edits=\"#commit:" + item + "@gitmsg/pm\"; v=\"0.1.0\""})
+	}
+	exec := func(statement string, args ...interface{}) {
+		if err := ExecLocked(func(db *sql.DB) error { _, err := db.Exec(statement, args...); return err }); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	for _, batch := range [][]Commit{plain, items} {
+		if err := InsertCommits(batch); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+	}
+	if state == "analyze with no version row" {
+		exec("ANALYZE")
+	}
+	if err := InsertCommits(edits); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	if state == "analyze with one pm row" {
+		exec(`INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, 'a00000000000', 'gitmsg/pm', 'issue', 'open')`, movedRepo)
+		exec("ANALYZE")
+	}
+	return protocol.CommitKey{RepoURL: movedRepo, Hash: "a00000000000"}
+}
+
+// TestEditVersions_planStartsAtTheItem checks that each read of the edits that one apply runs starts at the version rows of the item, in each state of the statistics.
+func TestEditVersions_planStartsAtTheItem(t *testing.T) {
+	const want = "SEARCH v USING INDEX idx_core_commits_version_canonical (canonical_repo_url=? AND canonical_hash=?)"
+	for _, state := range []string{"no statistics", "analyze with no version row", "analyze with one pm row"} {
+		t.Run(state, func(t *testing.T) {
+			setupTestDBWithAllSchemas(t)
+			canonical := seedEditPlan(t, state)
+			recorder := &countingExecutor{}
+			if err := ExecLocked(func(db *sql.DB) error {
+				recorder.sqlExecutor = db
+				return applyEditToCanonical(recorder, canonical)
+			}); err != nil {
+				t.Fatalf("applyEditToCanonical() error = %v", err)
+			}
+			reads := map[string]bool{}
+			for _, query := range recorder.queries {
+				if !strings.Contains(query, "FROM core_commits_version v") || reads[query] {
+					continue
+				}
+				reads[query] = true
+				join := "no join"
+				for _, ext := range editableExtensionTables {
+					if strings.Contains(query, ext.table) {
+						join = ext.table
+					}
+				}
+				if plan := planOf(t, query, canonical.RepoURL, canonical.Hash); len(plan) == 0 || plan[0] != want {
+					t.Errorf("read with %s: plan %q, want it to start with %q", join, plan, want)
+				}
+			}
+			if len(reads) != 1+len(editableExtensionTables) {
+				t.Errorf("one apply ran %d texts of the read of the edits, want %d", len(reads), 1+len(editableExtensionTables))
+			}
+		})
 	}
 }
