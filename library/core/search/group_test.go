@@ -719,6 +719,40 @@ func TestSearch_stateCanceledMatchesBothSpellings(t *testing.T) {
 	}
 }
 
+// TestSearch_groupOfTheCanceledState checks that a group by state puts each spelling of the canceled state in one group, canceled (resolve.IsCanceled), and that each result keeps its stored state.
+func TestSearch_groupOfTheCanceledState(t *testing.T) {
+	cache.RegisterSchema("pm", pmSchemaForSearchTest)
+	cache.RegisterSchema("review", reviewSchemaForSearchTest)
+	testutil.OpenTempCache(t, "")
+	workdir := t.TempDir()
+	repoURL := gitmsg.ReadWorkspace(workdir).RepoURL
+	states := map[string]string{"abcabcabcd01": "canceled", "abcabcabcd02": "cancel" + "led", "abcabcabcd03": "closed"}
+	for hash, state := range states {
+		c := cache.Commit{Hash: hash, Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"" + state + "\"; v=\"0.1.0\"", Timestamp: time.Date(2026, 3, 14, 12, 0, 0, 0, time.UTC)}
+		c.RepoURL, c.Branch, c.AuthorName, c.AuthorEmail = repoURL, "main", "Alice", "alice@test.com"
+		if err := cache.InsertCommits([]cache.Commit{c}); err != nil {
+			t.Fatalf("InsertCommits(%s): %v", hash, err)
+		}
+		execTestSQL(t, `INSERT INTO pm_items (repo_url, hash, branch, type, state) VALUES (?, ?, 'main', 'issue', ?)`, repoURL, hash, state)
+	}
+	got, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", GroupBy: "state"})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if keys := strings.Join(keysAndCounts(got.Groups), " "); keys != "canceled=2 closed=1" {
+		t.Errorf("groups = %s, want canceled=2 closed=1", keys)
+	}
+	listed, err := Search(gitmsg.ReadWorkspace(workdir), Params{Type: "issue", State: "canceled"})
+	if err != nil {
+		t.Fatalf("Search canceled: %v", err)
+	}
+	for _, item := range listed.Results {
+		if item.State != states[item.Hash] {
+			t.Errorf("state of %s = %q, want the stored %q", item.Hash, item.State, states[item.Hash])
+		}
+	}
+}
+
 // TestSearch_stateOpenMatchesPullRequestWithNoState asserts that state:open finds a pull request with no state, and no feedback, which has no state either.
 func TestSearch_stateOpenMatchesPullRequestWithNoState(t *testing.T) {
 	cache.RegisterSchema("pm", pmSchemaForSearchTest)

@@ -87,6 +87,9 @@ func extractGroupKeys(item ScoredItem, field string) []string {
 	switch field {
 	case "state":
 		val = item.State
+		if resolve.IsCanceled(val) {
+			val = "canceled"
+		}
 	case "author":
 		val = item.AuthorEmail
 	case "type":
