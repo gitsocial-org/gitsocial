@@ -1,4 +1,4 @@
-// reconcile_warn_test.go - Tests of the warn line of a failed reconcile in the workspace sync
+// reconcile_warn_test.go - Tests of the warn line of a failed reconcile in the workspace sync and after the members of a fetch
 package fetch
 
 import (
@@ -12,6 +12,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -47,5 +48,20 @@ func TestIngestWorkspaceCommits_warnsOfAFailedReconcile(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), "workspace sync reconcile failed") || !strings.Contains(output.String(), "apply refused") {
 		t.Errorf("log of the ingest = %q, want a warn line of the failed reconcile with its error", output)
+	}
+}
+
+// TestFetchAll_warnsOfAFailedReconcile: a reconcile that fails after the members of a fetch, here one with no address, gives a warn line with its error.
+func TestFetchAll_warnsOfAFailedReconcile(t *testing.T) {
+	testutil.OpenTempCache(t, sharedCacheDir)
+	if err := cache.ExecLocked(func(db *sql.DB) error { _, err := db.Exec(`DROP TABLE core_commits_version`); return err }); err != nil {
+		t.Fatal(err)
+	}
+	output := &bytes.Buffer{}
+	log.Init(log.Config{Level: log.LevelWarn, Output: output})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	FetchAll(gitmsg.Workspace{Dir: t.TempDir()}, t.TempDir(), &Options{}, []RepoInfo{{URL: protocol.RepoID("https://example.test/r"), Branch: "main"}}, nil, nil)
+	if !strings.Contains(output.String(), "reconcile versions failed") || !strings.Contains(output.String(), "core_commits_version") {
+		t.Errorf("log of the fetch = %q, want a warn line of the failed reconcile with its error", output)
 	}
 }

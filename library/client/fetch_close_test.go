@@ -1,4 +1,4 @@
-// fetch_close_test.go - tests for the close of a fetch: an edit or a retraction that arrives before its original, and a failed recount
+// fetch_close_test.go - tests for the close of a fetch: an edit or a retraction that arrives before its original, a failed recount, and a failed reconcile
 package client
 
 import (
@@ -242,5 +242,20 @@ func TestCloseFetch_warnsOfAFailedReconcile(t *testing.T) {
 	closeFetch()
 	if !strings.Contains(output.String(), "reconcile versions failed") || !strings.Contains(output.String(), "core_commits_version") {
 		t.Errorf("log of the close = %q, want a warn line of the failed reconcile with its error", output)
+	}
+}
+
+// TestFetchForks_warnsOfAFailedReconcile: a reconcile that fails after the fork fetch gives a warn line with its error.
+func TestFetchForks_warnsOfAFailedReconcile(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	if err := cache.ExecLocked(func(db *sql.DB) error { _, err := db.Exec(`DROP TABLE core_commits_version`); return err }); err != nil {
+		t.Fatal(err)
+	}
+	output := &bytes.Buffer{}
+	log.Init(log.Config{Level: log.LevelWarn, Output: output})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	FetchForks(gitmsg.Workspace{Dir: t.TempDir()}, t.TempDir())
+	if !strings.Contains(output.String(), "reconcile versions failed") || !strings.Contains(output.String(), "core_commits_version") {
+		t.Errorf("log of the fork fetch = %q, want a warn line of the failed reconcile with its error", output)
 	}
 }
