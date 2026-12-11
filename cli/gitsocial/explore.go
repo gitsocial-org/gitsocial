@@ -29,8 +29,7 @@ func newExploreCmd() *cobra.Command {
 				result = social.GetListRepositories(cfg.Workspace, listID, limit)
 			}
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {

@@ -120,3 +120,28 @@ func callName(call *ast.CallExpr) string {
 	}
 	return ""
 }
+
+// TestLibrary_oneFailedResultPrinter: in the non-test source of the CLI, only failResult calls ExitCode, so failResult prints each failed library result and gives its exit code.
+func TestLibrary_oneFailedResultPrinter(t *testing.T) {
+	calls := 0
+	for _, f := range parseGateFiles(t, moduleRoot(t), "cli/gitsocial") {
+		for _, decl := range f.ast.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok && callName(call) == "ExitCode" {
+					if fn.Name.Name != "failResult" {
+						t.Errorf("%s/%s: %s calls ExitCode: return failResult(cmd, result.Error)", f.pkg, f.name, fn.Name.Name)
+					}
+					calls++
+				}
+				return true
+			})
+		}
+	}
+	if calls == 0 {
+		t.Error("no call of ExitCode found: the gate reads nothing")
+	}
+}

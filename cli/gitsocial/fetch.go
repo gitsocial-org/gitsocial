@@ -58,8 +58,7 @@ For extension-specific options, use the extension's fetch command directly:
 				}
 				result := client.FetchRepository(ws, cfg.CacheDir, address, "")
 				if !result.Success {
-					PrintError(cmd, result.Error.Text())
-					return exit(ExitCode(result.Error.Code))
+					return failResult(cmd, result.Error)
 				}
 				if err := failedRepositoryFetch(cmd, result.Data); err != nil {
 					return err
@@ -102,8 +101,7 @@ For extension-specific options, use the extension's fetch command directly:
 				printForkErrors(cmd, forkStats)
 			}
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 			stats := result.Data
 

@@ -25,8 +25,7 @@ func newRelatedCmd() *cobra.Command {
 			repoURL := protocol.NormalizeURL(normalizeRepoURL(args[0]))
 			result := social.GetRelatedRepositories(cfg.Workspace, repoURL)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			repos := result.Data

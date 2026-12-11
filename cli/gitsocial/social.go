@@ -199,8 +199,7 @@ func newSocialTimelineCmd() *cobra.Command {
 			}
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			posts := result.Data
@@ -288,8 +287,7 @@ func newSocialPostCmd() *cobra.Command {
 			result := social.CreatePost(ws, content, &social.CreatePostOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -344,8 +342,7 @@ func newSocialEditCmd() *cobra.Command {
 			result := social.EditPost(ws, postID, content, opts)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -378,8 +375,7 @@ func newSocialRetractCmd() *cobra.Command {
 			result := social.RetractPost(ws, postID)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -419,8 +415,7 @@ func newSocialCommentCmd() *cobra.Command {
 			result := social.CreateComment(ws, postID, content, &social.CreateCommentOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -455,8 +450,7 @@ func newSocialRepostCmd() *cobra.Command {
 			result := social.CreateRepost(ws, postID, &social.CreateRepostOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -500,8 +494,7 @@ func newSocialQuoteCmd() *cobra.Command {
 			result := social.CreateQuote(ws, postID, content, &social.CreateQuoteOptions{Labels: text.SplitCSV(labelsStr)})
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -554,8 +547,7 @@ func newSocialListShowCmd() *cobra.Command {
 			if len(args) == 0 {
 				result := social.GetLists(ws)
 				if !result.Success {
-					PrintError(cmd, result.Error.Text())
-					return exit(ExitCode(result.Error.Code))
+					return failResult(cmd, result.Error)
 				}
 				result.Data = listsForOutput(result.Data)
 
@@ -572,8 +564,7 @@ func newSocialListShowCmd() *cobra.Command {
 			listID := args[0]
 			result := social.GetList(ws, listID)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if result.Data == nil {
@@ -623,8 +614,7 @@ func newSocialListLsCmd() *cobra.Command {
 			cfg := GetConfig(cmd)
 			result := social.GetLists(cfg.Workspace)
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 			result.Data = listsForOutput(result.Data)
 
@@ -654,8 +644,7 @@ func newSocialListCreateCmd() *cobra.Command {
 			result := social.CreateList(ws, listID, name)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -686,8 +675,7 @@ func newSocialListDeleteCmd() *cobra.Command {
 			result := social.DeleteList(ws, listID)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -724,8 +712,7 @@ func newSocialListAddCmd() *cobra.Command {
 			result, removed := social.AddRepositoryToList(ws, listID, repoURL, branch, allBranches)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 			PrintCredentialsNotStored(cmd, removed)
 
@@ -764,8 +751,7 @@ func newSocialListRemoveCmd() *cobra.Command {
 			result := social.RemoveRepositoryFromList(ws, listID, repoURL)
 
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			if cfg.JSONOutput {
@@ -809,8 +795,7 @@ Examples:
 				}
 				result := client.FetchRepository(cfg.Workspace, cfg.CacheDir, address, "")
 				if !result.Success {
-					PrintError(cmd, result.Error.Text())
-					return exit(ExitCode(result.Error.Code))
+					return failResult(cmd, result.Error)
 				}
 				if err := failedRepositoryFetch(cmd, result.Data); err != nil {
 					return err
@@ -852,8 +837,7 @@ Examples:
 				printForkErrors(cmd, forkStats)
 			}
 			if !result.Success {
-				PrintError(cmd, result.Error.Text())
-				return exit(ExitCode(result.Error.Code))
+				return failResult(cmd, result.Error)
 			}
 
 			stats := result.Data

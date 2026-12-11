@@ -76,6 +76,51 @@ func TestCLI_exitCodeOfARefusal(t *testing.T) {
 	}
 }
 
+// TestCLI_failedResultOfEachCommand holds a failed library result of social, fetch, explore, related and log to its exit code and one error text, on stderr and as the JSON error.
+func TestCLI_failedResultOfEachCommand(t *testing.T) {
+	dir := initCLITestRepo(t)
+	ref := filepath.Join(dir, ".git", "refs", "gitmsg", "social", "lists", "bad", "_meta")
+	if err := os.MkdirAll(filepath.Dir(ref), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ref, []byte(strings.Repeat("1", 40)+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "none")
+	const fetching = "Fetching all subscribed repositories...\n"
+	for _, row := range []struct {
+		args   []string
+		code   int
+		prefix string
+		stdout string
+	}{
+		{[]string{"social", "post", "P", "--labels", `a"b`}, ExitInvalidArgs, "field labels has a quote", ""},
+		{[]string{"social", "edit", "ffffffffffff", "new"}, ExitError, "target post not found: ffffffffffff", ""},
+		{[]string{"social", "retract", "ffffffffffff"}, ExitError, "target post not found: ffffffffffff", ""},
+		{[]string{"social", "list", "ls"}, ExitError, "enumerate lists: ", ""},
+		{[]string{"social", "list", "create", "bad id!"}, ExitInvalidArgs, "list ID must match", ""},
+		{[]string{"social", "fetch", missing}, ExitError, "fetch repository: fetch full: ", ""},
+		{[]string{"social", "fetch"}, ExitError, "enumerate lists: ", fetching},
+		{[]string{"fetch", missing}, ExitError, "fetch repository: fetch full: ", ""},
+		{[]string{"fetch"}, ExitError, "enumerate lists: ", fetching},
+		{[]string{"explore"}, ExitError, "enumerate lists: ", ""},
+		{[]string{"related", "https://github.com/test/x"}, ExitError, "enumerate lists: ", ""},
+		{[]string{"log", "--scope", "timeline"}, ExitError, "read commits: ", ""},
+	} {
+		stdout, stderr, code := runInProcess(t, dir, t.TempDir(), row.args...)
+		text := strings.TrimSuffix(strings.TrimPrefix(stderr, "error: "), "\n")
+		if code != row.code || stdout != row.stdout || stderr != "error: "+text+"\n" || strings.Contains(text, "\n") || !strings.HasPrefix(text, row.prefix) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q, want exit %d and one error line with %q", row.args, code, stdout, stderr, row.code, row.prefix)
+			continue
+		}
+		stdout, stderr, code = runInProcess(t, dir, t.TempDir(), append([]string{"--json"}, row.args...)...)
+		var got map[string]string
+		if code != row.code || stderr != "" || !jsonError(stdout) || json.Unmarshal([]byte(stdout), &got) != nil || got["error"] != text {
+			t.Errorf("--json %v: exit %d, stdout %q, stderr %q, want exit %d and the JSON error %q", row.args, code, stdout, stderr, row.code, text)
+		}
+	}
+}
+
 // TestCLI_parentThatNamesNoIssue holds a --parent of pm issue create and edit that names no issue, names the issue itself or makes a cycle to exit 1 with its text, also with --json.
 func TestCLI_parentThatNamesNoIssue(t *testing.T) {
 	dir := initCLITestRepo(t)
