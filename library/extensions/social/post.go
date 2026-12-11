@@ -127,7 +127,7 @@ type CreatePostOptions struct {
 // CreatePost creates a new post as a git commit in the workspace.
 func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Result[Post] {
 	if err := emptyContentError("post", content); err != nil {
-		return failure[Post]("EMPTY_CONTENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
 	branch, err := WriteBranch(ws)

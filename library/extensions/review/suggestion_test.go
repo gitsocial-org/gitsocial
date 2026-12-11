@@ -235,8 +235,8 @@ func TestCreateFeedback_suggestionNeedsFence(t *testing.T) {
 		Suggestion:  true,
 	}
 	res := CreateFeedback(gitmsg.ReadWorkspace(dir), "Use this instead:\n```go\nreplacement\n```", opts)
-	if res.Success || res.Error.Code != "VALIDATION_ERROR" {
-		t.Fatalf("CreateFeedback with no suggestion fence: want VALIDATION_ERROR, got success=%v code=%q", res.Success, res.Error.Code)
+	if res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Fatalf("CreateFeedback with no suggestion fence: want INVALID_ARGUMENT, got success=%v code=%q", res.Success, res.Error.Code)
 	}
 
 	ok := CreateFeedback(gitmsg.ReadWorkspace(dir), "Use this instead:\n```suggestion\nreplacement\n```", opts)

@@ -39,7 +39,7 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 		return result.Err[Memo](result.InvalidArgument, "memo subject cannot be empty")
 	}
 	if err := validateLabels(opts.Labels); err != nil {
-		return result.Err[Memo]("INVALID_LABELS", err.Error())
+		return result.Err[Memo](result.InvalidArgument, err.Error())
 	}
 	content, err := buildMemoContent(subject, body, opts, "")
 	if err != nil {
@@ -72,7 +72,7 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[Memo] {
 	if opts.Labels != nil {
 		if err := validateLabels(*opts.Labels); err != nil {
-			return result.Err[Memo]("INVALID_LABELS", err.Error())
+			return result.Err[Memo](result.InvalidArgument, err.Error())
 		}
 	}
 	inheritedURLs := ListInherits(ws)

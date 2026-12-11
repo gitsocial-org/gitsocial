@@ -20,7 +20,7 @@ func readCodeOwners() map[string]string {
 
 // deadCodes gives the deleted names of a refused argument, each now INVALID_ARGUMENT.
 func deadCodes() map[string]bool {
-	return map[string]bool{"INVALID_ARGS": true}
+	return map[string]bool{"INVALID_ARGS": true, "INVALID_LIST_ID": true, "EMPTY_CONTENT": true, "INVALID_LABELS": true, "VALIDATION_ERROR": true}
 }
 
 // isCodeField reports whether an expression is a selector of a field Code.

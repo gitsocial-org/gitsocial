@@ -46,7 +46,7 @@ func lockInheritRef(t *testing.T, dir, normalizedURL string) {
 	}
 }
 
-// TestCreateMemo_invalidLabels asserts INVALID_LABELS on an expires label that is not a date.
+// TestCreateMemo_invalidLabels asserts INVALID_ARGUMENT on an expires label that is not a date.
 func TestCreateMemo_invalidLabels(t *testing.T) {
 	setupTestDB(t)
 	freshHome(t)
@@ -56,8 +56,8 @@ func TestCreateMemo_invalidLabels(t *testing.T) {
 		Tier:   TierSession,
 		Labels: []string{"expires/tomorrow"},
 	})
-	if res.Success || res.Error.Code != "INVALID_LABELS" {
-		t.Errorf("CreateMemo() with expires/tomorrow = %+v, want INVALID_LABELS", res)
+	if res.Success || res.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("CreateMemo() with expires/tomorrow = %+v, want INVALID_ARGUMENT", res)
 	}
 
 	created := CreateMemo(gitmsg.ReadWorkspace(dir), "Good label", "", CreateMemoOptions{Tier: TierSession})
@@ -66,8 +66,8 @@ func TestCreateMemo_invalidLabels(t *testing.T) {
 	}
 	badLabels := []string{"expires/next-week"}
 	edited := EditMemo(gitmsg.ReadWorkspace(dir), created.Data.ID, EditMemoOptions{Labels: &badLabels})
-	if edited.Success || edited.Error.Code != "INVALID_LABELS" {
-		t.Errorf("EditMemo() with expires/next-week = %+v, want INVALID_LABELS", edited)
+	if edited.Success || edited.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("EditMemo() with expires/next-week = %+v, want INVALID_ARGUMENT", edited)
 	}
 }
 

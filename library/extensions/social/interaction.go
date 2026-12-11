@@ -90,7 +90,7 @@ type CreateRepostOptions struct {
 // CreateComment creates a comment on an existing post.
 func CreateComment(ws gitmsg.Workspace, targetPostID, content string, opts *CreateCommentOptions) Result[Post] {
 	if err := emptyContentError("comment", content); err != nil {
-		return failure[Post]("EMPTY_CONTENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 	var origin *protocol.Origin
 	var labels []string
@@ -113,7 +113,7 @@ func CreateRepost(ws gitmsg.Workspace, targetPostID string, opts *CreateRepostOp
 // CreateQuote creates a quote post with commentary on an existing post.
 func CreateQuote(ws gitmsg.Workspace, targetPostID, content string, opts *CreateQuoteOptions) Result[Post] {
 	if err := emptyContentError("quote", content); err != nil {
-		return failure[Post]("EMPTY_CONTENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 	var origin *protocol.Origin
 	var labels []string
@@ -377,7 +377,7 @@ type EditPostOptions struct {
 // EditPost creates a new version of an existing post with updated content.
 func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPostOptions) Result[Post] {
 	if err := emptyContentError("post", newContent); err != nil {
-		return failure[Post]("EMPTY_CONTENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
 	targetItem, err := resolveItem(ws, targetPostID)

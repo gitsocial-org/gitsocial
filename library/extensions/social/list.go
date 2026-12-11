@@ -54,7 +54,7 @@ func GetList(ws gitmsg.Workspace, listID string) Result[*List] {
 // CreateList creates a new empty list with the given ID and name.
 func CreateList(ws gitmsg.Workspace, listID, name string) Result[List] {
 	if !listIDPattern.MatchString(listID) {
-		return failure[List]("INVALID_LIST_ID", "list ID must match [a-zA-Z0-9_-]{1,40}")
+		return failure[List](result.InvalidArgument, "list ID must match [a-zA-Z0-9_-]{1,40}")
 	}
 
 	// The write path can reach a list whose ID differs only in case, on a file system that ignores case.

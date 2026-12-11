@@ -34,15 +34,15 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 	hasLocation := opts.File != "" || opts.Commit != "" || opts.OldLine > 0 || opts.NewLine > 0
 	hasState := opts.ReviewState != ""
 	if !hasLocation && !hasState {
-		return result.Err[Feedback]("VALIDATION_ERROR", "feedback must include code location fields or review-state")
+		return result.Err[Feedback](result.InvalidArgument, "feedback must include code location fields or review-state")
 	}
 	// Inline feedback must include file, commit, and at least one of old-line/new-line
 	if hasLocation && (opts.File == "" || opts.Commit == "" || (opts.OldLine == 0 && opts.NewLine == 0)) {
-		return result.Err[Feedback]("VALIDATION_ERROR", "inline feedback must include file, commit, and at least one of old-line or new-line")
+		return result.Err[Feedback](result.InvalidArgument, "inline feedback must include file, commit, and at least one of old-line or new-line")
 	}
 	// GITREVIEW.md 1.4: a suggestion carries its replacement in a suggestion fence.
 	if _, ok := resolve.Suggestion(content); opts.Suggestion && !ok {
-		return result.Err[Feedback]("VALIDATION_ERROR", "a suggestion must include a suggestion fenced code block")
+		return result.Err[Feedback](result.InvalidArgument, "a suggestion must include a suggestion fenced code block")
 	}
 
 	repoURL := ws.RepoURL

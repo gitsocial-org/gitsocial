@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 // TestCLI_inProcessFailure_exitCodes runs failing commands in the test process
@@ -37,7 +39,7 @@ func TestCLI_inProcessFailure_exitCodes(t *testing.T) {
 	}
 }
 
-// TestCLI_exitCodeOfARefusal holds a library INVALID_ARGUMENT to exit 2 in each extension, with its text, and a library NOT_FOUND to exit 1.
+// TestCLI_exitCodeOfARefusal holds a library INVALID_ARGUMENT to exit 2 in each extension, with its text, a refused list ID, empty comment or quote, memo label and feedback field among them, and a library NOT_FOUND to exit 1.
 func TestCLI_exitCodeOfARefusal(t *testing.T) {
 	dir := initCLITestRepo(t)
 	cacheDir := t.TempDir()
@@ -56,6 +58,14 @@ func TestCLI_exitCodeOfARefusal(t *testing.T) {
 		{[]string{"memo", "inherit", "add", filepath.Join(t.TempDir(), "x") + "#branch:main"}, ExitInvalidArgs, "the address has a #"},
 		{[]string{"memo", "create", " "}, ExitInvalidArgs, "memo subject cannot be empty"},
 		{[]string{"release", "artifacts", "push", "1.0.0", artifact, artifact}, ExitInvalidArgs, `duplicate artifact filename "a.txt"`},
+		{[]string{"social", "list", "create", "bad id!"}, ExitInvalidArgs, "list ID must match"},
+		{[]string{"social", "comment", "ffffffffffff", " "}, ExitInvalidArgs, "comment content is empty"},
+		{[]string{"social", "quote", "ffffffffffff", " "}, ExitInvalidArgs, "quote content is empty"},
+		{[]string{"memo", "create", "S", "--body", "b", "--labels", "expires/tomorrow"}, ExitInvalidArgs, `label "expires/tomorrow"`},
+		{[]string{"memo", "edit", "ffffffffffff", "--labels", "expires/next-week"}, ExitInvalidArgs, `label "expires/next-week"`},
+		{[]string{"review", "feedback", "comment", "C", "--pr", "ffffffffffff"}, ExitInvalidArgs, "feedback must include code location fields"},
+		{[]string{"review", "feedback", "comment", "C", "--pr", "ffffffffffff", "--file", "a.go"}, ExitInvalidArgs, "inline feedback must include file"},
+		{[]string{"review", "feedback", "comment", "C", "--pr", "ffffffffffff", "--file", "a.go", "--commit", "0123456789ab", "--new-line", "1", "--suggest"}, ExitInvalidArgs, "a suggestion must include"},
 		{[]string{"pm", "issue", "show", "ffffffffffff"}, ExitError, "issue not found"},
 	}
 	for _, c := range cases {
@@ -215,4 +225,23 @@ func TestCLI_rootHookError(t *testing.T) {
 func jsonError(text string) bool {
 	var got map[string]string
 	return json.Unmarshal([]byte(text), &got) == nil && got["error"] != "" && len(got) == 1
+}
+
+// TestCLI_prEditOfAMergeWithNoRecord: pr edit of a merged pull request whose message has no merge-base is MERGE_INCOMPLETE, exit 1, because the refusal reads the stored state of the item.
+func TestCLI_prEditOfAMergeWithNoRecord(t *testing.T) {
+	dir := initCLITestRepo(t)
+	message, err := protocol.FormatMessage("Merged", protocol.Header{Ext: "review", V: "0.1.0", Fields: map[string]string{"type": "pull-request", "state": "merged", "base": "#branch:main", "head": "#branch:feature"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("git", "-C", dir, "commit-tree", "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "-m", message).Output()
+	if err != nil {
+		t.Fatalf("git commit-tree: %v", err)
+	}
+	hash := strings.TrimSpace(string(out))
+	runGit(t, dir, "update-ref", "refs/heads/gitmsg/review", hash)
+	_, stderr, code := runInProcess(t, dir, t.TempDir(), "review", "pr", "edit", hash[:12], "--title", "T")
+	if code != ExitError || !strings.Contains(stderr, "error: cannot record state=merged without merge-base") {
+		t.Errorf("pr edit: exit %d, stderr %q, want exit %d and the merge-base text", code, stderr, ExitError)
+	}
 }

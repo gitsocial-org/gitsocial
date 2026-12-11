@@ -73,8 +73,8 @@ func TestFeedbackOperations(t *testing.T) {
 		if res.Success {
 			t.Error("should fail without location or review-state")
 		}
-		if res.Error.Code != "VALIDATION_ERROR" {
-			t.Errorf("Error.Code = %q, want VALIDATION_ERROR", res.Error.Code)
+		if res.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("Error.Code = %q, want INVALID_ARGUMENT", res.Error.Code)
 		}
 	})
 
@@ -88,8 +88,8 @@ func TestFeedbackOperations(t *testing.T) {
 		if res.Success {
 			t.Error("should fail with incomplete inline fields")
 		}
-		if res.Error.Code != "VALIDATION_ERROR" {
-			t.Errorf("Error.Code = %q, want VALIDATION_ERROR", res.Error.Code)
+		if res.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("Error.Code = %q, want INVALID_ARGUMENT", res.Error.Code)
 		}
 	})
 

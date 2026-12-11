@@ -118,8 +118,8 @@ func TestPostCRUD(t *testing.T) {
 		if result.Success {
 			t.Error("CreatePost() should fail for empty content")
 		}
-		if result.Error.Code != "EMPTY_CONTENT" {
-			t.Errorf("error code = %q, want EMPTY_CONTENT", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
@@ -130,8 +130,8 @@ func TestPostCRUD(t *testing.T) {
 		if result.Success {
 			t.Error("CreatePost() should fail for whitespace-only content")
 		}
-		if result.Error.Code != "EMPTY_CONTENT" {
-			t.Errorf("error code = %q, want EMPTY_CONTENT", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
@@ -244,8 +244,8 @@ func TestPostCRUD(t *testing.T) {
 		if result.Success {
 			t.Error("EditPost() should fail for empty content")
 		}
-		if result.Error.Code != "EMPTY_CONTENT" {
-			t.Errorf("error code = %q, want EMPTY_CONTENT", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
@@ -873,8 +873,8 @@ func TestCommentOps(t *testing.T) {
 		if result.Success {
 			t.Error("CreateComment() should fail for empty content")
 		}
-		if result.Error.Code != "EMPTY_CONTENT" {
-			t.Errorf("error code = %q, want EMPTY_CONTENT", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
@@ -1137,8 +1137,8 @@ func TestRepostAndQuote(t *testing.T) {
 		if result.Success {
 			t.Error("CreateQuote() should fail for empty content")
 		}
-		if result.Error.Code != "EMPTY_CONTENT" {
-			t.Errorf("error code = %q, want EMPTY_CONTENT", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
@@ -1292,8 +1292,8 @@ func TestListManagement(t *testing.T) {
 		if result.Success {
 			t.Error("CreateList() should fail for invalid ID")
 		}
-		if result.Error.Code != "INVALID_LIST_ID" {
-			t.Errorf("error code = %q, want INVALID_LIST_ID", result.Error.Code)
+		if result.Error.Code != "INVALID_ARGUMENT" {
+			t.Errorf("error code = %q, want INVALID_ARGUMENT", result.Error.Code)
 		}
 	})
 
