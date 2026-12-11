@@ -487,6 +487,10 @@ func newPMIssueEditCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
+			if cmd.Flags().Changed("subject") && strings.TrimSpace(subject) == "" {
+				PrintError(cmd, "issue subject cannot be empty")
+				return exit(ExitInvalidArgs)
+			}
 			opts := pm.UpdateIssueOptions{}
 			if cmd.Flags().Changed("subject") {
 				opts.Subject = &subject
@@ -937,6 +941,10 @@ func newPMMilestoneEditCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
+			if cmd.Flags().Changed("title") && strings.TrimSpace(title) == "" {
+				PrintError(cmd, "milestone title cannot be empty")
+				return exit(ExitInvalidArgs)
+			}
 			opts := pm.UpdateMilestoneOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Title = &title
@@ -1301,6 +1309,10 @@ func newPMSprintEditCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
+			if cmd.Flags().Changed("title") && strings.TrimSpace(title) == "" {
+				PrintError(cmd, "sprint title cannot be empty")
+				return exit(ExitInvalidArgs)
+			}
 			opts := pm.UpdateSprintOptions{}
 			if cmd.Flags().Changed("title") {
 				opts.Title = &title

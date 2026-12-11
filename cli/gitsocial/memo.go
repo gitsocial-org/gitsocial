@@ -477,6 +477,10 @@ func newMemoEditCmd() *cobra.Command {
 the memo, and the earlier versions stay in history.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("subject") && strings.TrimSpace(subject) == "" {
+				PrintError(cmd, "memo subject cannot be empty")
+				return exit(ExitInvalidArgs)
+			}
 			syncProjectTier(cmd)
 			cfg := GetConfig(cmd)
 			opts := memo.EditMemoOptions{}

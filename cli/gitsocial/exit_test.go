@@ -103,6 +103,53 @@ func TestCLI_parentThatNamesNoIssue(t *testing.T) {
 	}
 }
 
+// TestCLI_editRefusesAnEmptySubject holds an edit that gives an empty subject or a subject of spaces to exit 2 with the text of its create, also with --json, and to write no commit.
+func TestCLI_editRefusesAnEmptySubject(t *testing.T) {
+	dir, cacheDir := destructiveRepo(t), t.TempDir()
+	mustRunCLI(t, dir, cacheDir, "memo", "project", "init")
+	issue := createdID(t, dir, cacheDir, "pm", "issue", "create", "An issue")
+	milestone := createdID(t, dir, cacheDir, "pm", "milestone", "create", "A milestone")
+	sprint := createdID(t, dir, cacheDir, "pm", "sprint", "create", "A sprint", "--start", "2026-01-01", "--end", "2026-01-14")
+	pr := createdID(t, dir, cacheDir, "review", "pr", "create", "A pull request", "--base", "main", "--head", "feature-merge")
+	memoID := createdID(t, dir, cacheDir, "memo", "create", "A memo", "--scope", "project", "--body", "text")
+	commits := func() string {
+		out, err := exec.Command("git", "-C", dir, "rev-list", "--all", "--count").Output()
+		if err != nil {
+			t.Fatalf("rev-list: %v", err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	before := commits()
+	for _, row := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"pm", "issue", "edit", issue, "--subject", " "}, "issue subject cannot be empty"},
+		{[]string{"pm", "milestone", "edit", milestone, "--title", " "}, "milestone title cannot be empty"},
+		{[]string{"pm", "sprint", "edit", sprint, "--title", " "}, "sprint title cannot be empty"},
+		{[]string{"review", "pr", "edit", pr, "--title", " "}, "pull request subject cannot be empty"},
+		{[]string{"memo", "edit", memoID, "--subject", " "}, "memo subject cannot be empty"},
+		{[]string{"pm", "issue", "edit", issue, "--subject", ""}, "issue subject cannot be empty"},
+		{[]string{"pm", "milestone", "edit", milestone, "--title", ""}, "milestone title cannot be empty"},
+		{[]string{"pm", "sprint", "edit", sprint, "--title", ""}, "sprint title cannot be empty"},
+		{[]string{"review", "pr", "edit", pr, "--title", ""}, "pull request subject cannot be empty"},
+		{[]string{"memo", "edit", memoID, "--subject", ""}, "memo subject cannot be empty"},
+	} {
+		_, stderr, code := runInProcess(t, dir, cacheDir, row.args...)
+		if code != ExitInvalidArgs || !strings.Contains(stderr, "error: "+row.want+"\n") {
+			t.Errorf("%v: exit %d, stderr %q, want exit %d and %q", row.args, code, stderr, ExitInvalidArgs, row.want)
+		}
+		stdout, _, code := runInProcess(t, dir, cacheDir, append([]string{"--json"}, row.args...)...)
+		var got map[string]string
+		if code != ExitInvalidArgs || json.Unmarshal([]byte(stdout), &got) != nil || got["error"] != row.want {
+			t.Errorf("--json %v: exit %d, stdout %q, want exit %d and the JSON error %q", row.args, code, stdout, ExitInvalidArgs, row.want)
+		}
+	}
+	if after := commits(); after != before {
+		t.Errorf("the refused edits made commits: %s before, %s after", before, after)
+	}
+}
+
 // TestCLI_quoteInALabel holds pm issue create with a quote in a label to exit 2, an error that names the field, and no issue.
 func TestCLI_quoteInALabel(t *testing.T) {
 	dir := initCLITestRepo(t)

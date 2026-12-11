@@ -422,6 +422,10 @@ func newReviewPREditCmd() *cobra.Command {
 		Short:       "Edit a pull request's metadata",
 		Args:        cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("title") && strings.TrimSpace(title) == "" {
+				PrintError(cmd, "pull request subject cannot be empty")
+				return exit(ExitInvalidArgs)
+			}
 			cfg := GetConfig(cmd)
 			if !expandRemoteBranches(cmd, cfg.Workspace, &base, &head) {
 				return exit(ExitInvalidArgs)
