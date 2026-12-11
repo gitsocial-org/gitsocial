@@ -4,6 +4,7 @@ package review
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -342,7 +343,7 @@ func TestComparePRVersions_missingTips(t *testing.T) {
 	if !created.Success {
 		t.Fatalf("CreatePR() failed: %s", created.Error.Message)
 	}
-	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, 0, 0)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, "1", "1")
 	if res.Success || res.Error.Code != "MISSING_TIPS" {
 		t.Errorf("ComparePRVersions() without a base-tip = %+v, want MISSING_TIPS", res)
 	}
@@ -370,7 +371,7 @@ func TestComparePRVersions_tipsOutsideWorkdir(t *testing.T) {
 	}
 
 	elsewhere := initTestRepo(t)
-	res := ComparePRVersions(gitmsg.ReadWorkspace(elsewhere), t.TempDir(), created.Data.ID, 0, len(versions.Data)-1)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(elsewhere), t.TempDir(), created.Data.ID, "1", strconv.Itoa(len(versions.Data)))
 	if res.Success || res.Error.Code != "TIPS_UNAVAILABLE" {
 		t.Errorf("ComparePRVersions() from a repository without the tips = %+v, want TIPS_UNAVAILABLE", res)
 	}
@@ -415,7 +416,7 @@ func TestComparePRVersions_rangeDiffFailed(t *testing.T) {
 	latest := len(versions.Data) - 1
 	removeTreeObject(t, dir, versions.Data[latest].HeadTip)
 
-	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, 0, latest)
+	res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), created.Data.ID, "1", strconv.Itoa(len(versions.Data)))
 	if res.Success || res.Error.Code != "RANGE_DIFF_FAILED" {
 		t.Errorf("ComparePRVersions() over a tip whose tree is gone = %+v, want RANGE_DIFF_FAILED", res)
 	}

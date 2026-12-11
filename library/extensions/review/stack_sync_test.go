@@ -4,6 +4,7 @@ package review
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -280,8 +281,8 @@ func TestComparePRVersions(t *testing.T) {
 	if !single.Success || len(single.Data) != 1 {
 		t.Fatalf("GetPRVersions() = %+v, want one version", single)
 	}
-	if res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, 0, 1); res.Success || res.Error.Code != "INVALID_VERSION" {
-		t.Errorf("ComparePRVersions() out of range = %+v, want INVALID_VERSION", res)
+	if res := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, "1", "2"); res.Success || res.Error.Code != "INVALID_VERSION" {
+		t.Errorf("ComparePRVersions() above the count of the versions = %+v, want INVALID_VERSION", res)
 	}
 
 	// A second version with new head commits, so the comparison has code to show.
@@ -300,15 +301,15 @@ func TestComparePRVersions(t *testing.T) {
 	if !versions.Success || len(versions.Data) < 2 {
 		t.Fatalf("GetPRVersions() = %d versions, want at least 2", len(versions.Data))
 	}
-	last := len(versions.Data) - 1
-	diff := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, 0, last)
+	last := strconv.Itoa(len(versions.Data))
+	diff := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, "1", last)
 	if !diff.Success {
 		t.Fatalf("ComparePRVersions() failed: %s", diff.Error.Message)
 	}
-	if !strings.Contains(diff.Data, "feature two") {
-		t.Errorf("range-diff omitted the new commit:\n%s", diff.Data)
+	if !strings.Contains(diff.Data.RangeDiff, "feature two") {
+		t.Errorf("range-diff omitted the new commit:\n%s", diff.Data.RangeDiff)
 	}
-	if same := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, last, last); !same.Success || same.Data != "" {
+	if same := ComparePRVersions(gitmsg.ReadWorkspace(dir), t.TempDir(), pr.Data.ID, last, last); !same.Success || same.Data.RangeDiff != "" {
 		t.Errorf("ComparePRVersions() of a version with itself = %+v, want an empty diff", same)
 	}
 }

@@ -4,7 +4,6 @@ package main
 import (
 	"database/sql"
 	"errors"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
@@ -22,8 +21,8 @@ func newHistoryCmd() *cobra.Command {
 		Long: `Show the versions of a message from the latest to the original, with
 the numbers and the labels of the TUI history: the first version is 1. An
 edit of another repository is a proposal, with no number. For a pull
-request, review pr diff --from and --to take the numbers of review pr show
---versions, and history prints that command on stderr.
+request, the numbers are those of review pr show --versions, which review
+pr diff --from and --to take.
 
 <ref> is a hash, a prefix, #commit:<hash> or a reference with a
 repository, read as show reads it.`,
@@ -58,9 +57,6 @@ repository, read as show reads it.`,
 				return PrintJSON(cmd, versions)
 			} else {
 				printWithPager(cmd, gitmsg.FormatHistory(versions))
-				if original := versions[len(versions)-1]; original.Extension == "review" && original.Type == "pull-request" {
-					fmt.Fprintf(cmd.ErrOrStderr(), "gitsocial: review pr diff --from and --to take the numbers of: gitsocial review pr show %s --versions\n", key.Hash)
-				}
 			}
 			return nil
 		},

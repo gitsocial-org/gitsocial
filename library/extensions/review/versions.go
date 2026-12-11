@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 )
 
 type PRVersion struct {
-	Number      int               `json:"number"`
+	Number      int               `json:"number,omitempty"` // the version number from 1; none for a proposal
 	Label       string            `json:"label"`
 	CommitHash  string            `json:"commit_hash"`
 	RepoURL     protocol.RepoID   `json:"repo_url"`
@@ -106,18 +107,19 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		return result.Err[[]PRVersion]("NOT_FOUND", "no versions found")
 	}
 
-	latest := 0
+	proposal := make([]bool, len(rows))
 	for i, r := range rows {
-		if r.RepoURL == canonical.RepoURL {
-			latest = i
-		}
+		proposal[len(rows)-1-i] = r.RepoURL != canonical.RepoURL
 	}
+	labels := resolve.HistoryLabels(proposal, !rows[0].Edits.Valid || rows[0].Edits.String == "")
 	versions := make([]PRVersion, 0, len(rows))
 	for i, r := range rows {
+		label := labels[len(rows)-1-i]
 		ts, _ := time.Parse(time.RFC3339, r.Timestamp)
 		actorTime, _ := time.Parse(time.RFC3339, r.ActorTime)
 		v := PRVersion{
-			Number:      i,
+			Number:      label.Number,
+			Label:       label.Label,
 			CommitHash:  r.Hash,
 			RepoURL:     r.RepoURL,
 			Branch:      r.Branch,
@@ -142,46 +144,93 @@ func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 		} else {
 			v.Subject = body
 		}
-		// Labels: 0=original, the newest version=latest, a proposal=proposal, each other=v<number>.
-		switch {
-		case v.IsProposal:
-			v.Label = "proposal"
-		case i == 0:
-			v.Label = "original"
-		case i == latest:
-			v.Label = "latest"
-		default:
-			v.Label = fmt.Sprintf("v%d", i)
-		}
 		versions = append(versions, v)
 	}
 	return result.Ok(versions)
 }
 
-// ComparePRVersions returns a git range-diff between two PR versions.
-func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion, toVersion int) Result[string] {
+// PRVersionDiff is the range-diff of two rows of the version history of a pull request.
+type PRVersionDiff struct {
+	From      PRVersion
+	To        PRVersion
+	RangeDiff string
+}
+
+// versionNumber returns the version number that a value is: a canonical decimal from 1 of fewer than 7 characters.
+func versionNumber(value string) (int, bool) {
+	n, err := strconv.Atoi(value)
+	return n, err == nil && n >= 1 && len(value) < 7 && strconv.Itoa(n) == value
+}
+
+// versionValueForm refuses a value that is neither a version number nor a hexadecimal hash prefix of 7 or more characters.
+func versionValueForm(value string) *result.Error {
+	if _, ok := versionNumber(value); ok {
+		return nil
+	}
+	if len(value) >= 7 && strings.Trim(strings.ToLower(value), "0123456789abcdef") == "" {
+		return nil
+	}
+	return &result.Error{Code: result.InvalidArgument, Message: fmt.Sprintf("version %q: give a version number or a hash prefix of 7 or more characters", value)}
+}
+
+// versionRow returns the row that a value of the form of versionValueForm names: the version of a number, else the one row whose commit starts with the first 12 characters of the value.
+func versionRow(versions []PRVersion, value string) (PRVersion, *result.Error) {
+	if n, ok := versionNumber(value); ok {
+		count := 0
+		for _, v := range versions {
+			if v.Number == n {
+				return v, nil
+			}
+			count = max(count, v.Number)
+		}
+		return PRVersion{}, &result.Error{Code: "INVALID_VERSION", Message: fmt.Sprintf("version %d is out of range 1-%d", n, count)}
+	}
+	prefix := strings.ToLower(value)
+	prefix = prefix[:min(len(prefix), 12)]
+	var rows []PRVersion
+	for _, v := range versions {
+		if strings.HasPrefix(v.CommitHash, prefix) {
+			rows = append(rows, v)
+		}
+	}
+	switch len(rows) {
+	case 1:
+		return rows[0], nil
+	case 0:
+		return PRVersion{}, &result.Error{Code: "INVALID_VERSION", Message: fmt.Sprintf("version %q names no row of the pull request", value)}
+	}
+	return PRVersion{}, &result.Error{Code: "INVALID_VERSION", Message: fmt.Sprintf("version %q names %d rows of the pull request: give a longer hash prefix", value, len(rows))}
+}
+
+// ComparePRVersions returns a git range-diff between the two rows that from and to name, each a version number or a hash prefix; the form of each value is checked before the read.
+func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef, fromValue, toValue string) Result[PRVersionDiff] {
+	for _, value := range []string{fromValue, toValue} {
+		if e := versionValueForm(value); e != nil {
+			return result.ErrFrom[PRVersionDiff](e)
+		}
+	}
 	res := GetPRVersions(ws, prRef)
 	if !res.Success {
-		return result.ErrFrom[string](res.Error)
+		return result.ErrFrom[PRVersionDiff](res.Error)
 	}
-	versions := res.Data
-	if fromVersion < 0 || fromVersion >= len(versions) {
-		return result.Err[string]("INVALID_VERSION", fmt.Sprintf("from version %d is out of range 0-%d", fromVersion, len(versions)-1))
+	from, e := versionRow(res.Data, fromValue)
+	if e != nil {
+		return result.ErrFrom[PRVersionDiff](e)
 	}
-	if toVersion < 0 || toVersion >= len(versions) {
-		return result.Err[string]("INVALID_VERSION", fmt.Sprintf("to version %d is out of range 0-%d", toVersion, len(versions)-1))
+	to, e := versionRow(res.Data, toValue)
+	if e != nil {
+		return result.ErrFrom[PRVersionDiff](e)
 	}
-	from := versions[fromVersion]
-	to := versions[toVersion]
 	if from.BaseTip == "" || from.HeadTip == "" {
-		return result.Err[string]("MISSING_TIPS", fmt.Sprintf("version %d has no base-tip/head-tip", fromVersion))
+		return result.Err[PRVersionDiff]("MISSING_TIPS", fmt.Sprintf("version %s has no base-tip/head-tip", fromValue))
 	}
 	if to.BaseTip == "" || to.HeadTip == "" {
-		return result.Err[string]("MISSING_TIPS", fmt.Sprintf("version %d has no base-tip/head-tip", toVersion))
+		return result.Err[PRVersionDiff]("MISSING_TIPS", fmt.Sprintf("version %s has no base-tip/head-tip", toValue))
 	}
+	diff := PRVersionDiff{From: from, To: to}
 	// Identical tips mean the edit changed no code, so there is no range-diff.
 	if from.BaseTip == to.BaseTip && from.HeadTip == to.HeadTip {
-		return result.Ok("")
+		return result.Ok(diff)
 	}
 	// A fork pull request's head commits live in the fork, so both sides resolve there.
 	diffDir := ws.Dir
@@ -194,13 +243,14 @@ func ComparePRVersions(ws gitmsg.Workspace, cacheDir, prRef string, fromVersion,
 		}
 	}
 	if !tipsPresent(diffDir, from, to) {
-		return result.Err[string]("TIPS_UNAVAILABLE", "version tips are not available locally: open the files-changed view with d")
+		return result.Err[PRVersionDiff]("TIPS_UNAVAILABLE", "version tips are not available locally: open the files-changed view with d")
 	}
 	output, err := git.RangeDiff(diffDir, from.BaseTip, from.HeadTip, to.BaseTip, to.HeadTip)
 	if err != nil {
-		return result.Err[string]("RANGE_DIFF_FAILED", err.Error())
+		return result.Err[PRVersionDiff]("RANGE_DIFF_FAILED", err.Error())
 	}
-	return result.Ok(output)
+	diff.RangeDiff = output
+	return result.Ok(diff)
 }
 
 // tipsPresent reports whether all four version tips resolve as commits in diffDir.
@@ -214,9 +264,9 @@ type VersionAwareReview struct {
 	ReviewerEmail   string      `json:"reviewer_email"`
 	State           ReviewState `json:"state"`
 	ReviewedAt      time.Time   `json:"reviewed_at"`
-	ReviewedVersion int         `json:"reviewed_version"`
+	ReviewedVersion int         `json:"reviewed_version,omitempty"` // the version number of the reviewed row; none for a proposal
 	ReviewedLabel   string      `json:"reviewed_label"`
-	CurrentVersion  int         `json:"current_version"`
+	CurrentVersion  int         `json:"current_version,omitempty"` // the version number of the current row; none for a proposal
 	CurrentLabel    string      `json:"current_label"`
 	HeadChanged     bool        `json:"head_changed"`
 	CodeChanged     bool        `json:"code_changed"`
@@ -259,9 +309,9 @@ func GetVersionAwareReviews(ws gitmsg.Workspace, prRef string) Result[[]VersionA
 			ReviewerEmail:   info.Author.Email,
 			State:           info.ReviewState,
 			ReviewedAt:      info.Timestamp,
-			ReviewedVersion: reviewedVersion,
+			ReviewedVersion: versions[reviewedVersion].Number,
 			ReviewedLabel:   versions[reviewedVersion].Label,
-			CurrentVersion:  currentVersion,
+			CurrentVersion:  versions[currentVersion].Number,
 			CurrentLabel:    versions[currentVersion].Label,
 			HeadChanged:     headChanged,
 			CodeChanged:     codeChanged,

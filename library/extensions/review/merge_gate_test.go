@@ -272,7 +272,7 @@ func TestMergePR_proposalIsNoVersionOfTheGate(t *testing.T) {
 	}
 }
 
-// TestMergePR_acceptedProposalIsAVersion checks that an accepted proposal with another head-tip makes an approval before it stale, and that a review after it is of the proposal.
+// TestMergePR_acceptedProposalIsAVersion checks that an accepted proposal with another head-tip makes an approval before it stale, and that a review after it is of the proposal, which has the label proposal and no number.
 func TestMergePR_acceptedProposalIsAVersion(t *testing.T) {
 	setupTestDB(t)
 	dir, prID := gatePR(t, nil)
@@ -289,7 +289,7 @@ func TestMergePR_acceptedProposalIsAVersion(t *testing.T) {
 	nextSecond()
 	reviewAs(t, dir, prID, "carol@test.com", ReviewStateApproved)
 	reviews := GetVersionAwareReviews(gitmsg.ReadWorkspace(dir), prID)
-	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 1 || reviews.Data[0].CurrentVersion != 1 || reviews.Data[0].Stale {
+	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 0 || reviews.Data[0].ReviewedLabel != "proposal" || reviews.Data[0].CurrentVersion != 0 || reviews.Data[0].CurrentLabel != "proposal" || reviews.Data[0].Stale {
 		t.Errorf("GetVersionAwareReviews = %+v, want one approval of the accepted proposal that is not stale", reviews)
 	}
 }
@@ -314,7 +314,7 @@ func TestMergePR_reviewAfterAPendingProposalIsOfTheVersionBefore(t *testing.T) {
 		t.Fatalf("GetPRVersions = %+v, want the proposal between the two versions of the owner", versions)
 	}
 	reviews := GetVersionAwareReviews(ws, prID)
-	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 0 || !reviews.Data[0].Stale {
+	if !reviews.Success || len(reviews.Data) != 1 || reviews.Data[0].ReviewedVersion != 1 || reviews.Data[0].ReviewedLabel != "original" || !reviews.Data[0].Stale {
 		t.Errorf("GetVersionAwareReviews = %+v, want a stale review of the original", reviews)
 	}
 	assertStaleRefusal(t, dir, prID, []string{"carol@test.com"}, nil)

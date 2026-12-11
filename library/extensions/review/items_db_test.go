@@ -656,7 +656,7 @@ func TestGetPullRequestsWithForks_scanError(t *testing.T) {
 	}
 }
 
-// TestGetPRVersions_proposal checks that the reader marks an edit of another repository as a proposal with the label proposal, that latest is the newest version of the owner, and that each row keeps the number of its place.
+// TestGetPRVersions_proposal checks that the reader marks an edit of another repository as a proposal with the label proposal and no number, and that current is the newest version of the owner.
 func TestGetPRVersions_proposal(t *testing.T) {
 	setupTestDB(t)
 	const repoURL, forkURL = "https://github.com/test/owner", "https://github.com/test/fork"
@@ -688,7 +688,7 @@ func TestGetPRVersions_proposal(t *testing.T) {
 		data, _ := json.Marshal(v)
 		got = append(got, fmt.Sprintf("%d %s %v", v.Number, v.Label, strings.Contains(string(data), `"is_proposal":true`)))
 	}
-	if want := "0 original false, 1 proposal true, 2 latest false, 3 proposal true"; strings.Join(got, ", ") != want {
+	if want := "1 original false, 0 proposal true, 2 current false, 0 proposal true"; strings.Join(got, ", ") != want {
 		t.Errorf("GetPRVersions() = %s, want %s", strings.Join(got, ", "), want)
 	}
 }

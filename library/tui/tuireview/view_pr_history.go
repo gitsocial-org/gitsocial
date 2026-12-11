@@ -21,8 +21,7 @@ import (
 type prVersionItem struct {
 	Version   review.PRVersion
 	ShowEmail bool
-	Proposal  string               // the ProposalState of the version
-	History   resolve.HistoryLabel // the number and the label of the picker, from the newest row
+	Proposal  string // the ProposalState of the version
 }
 
 // GetID returns the version's commit ref, matching the IDs the history-diff
@@ -69,10 +68,12 @@ func (v prVersionItem) ProposalState() string { return v.Proposal }
 // IsProposal reports whether the reader marked this version as an edit of another repository.
 func (v prVersionItem) IsProposal() bool { return v.Version.IsProposal }
 
-// HistoryLabel returns the number and the label that loadPRHistory gave the row.
-func (v prVersionItem) HistoryLabel() resolve.HistoryLabel { return v.History }
+// HistoryLabel returns the number and the label that review.GetPRVersions gave the row.
+func (v prVersionItem) HistoryLabel() resolve.HistoryLabel {
+	return resolve.HistoryLabel{Number: v.Version.Number, Label: v.Version.Label}
+}
 
-// RenderListEntry renders a compact table row for this version, with the number that review pr diff takes.
+// RenderListEntry renders a compact table row for this version, with its number and label, or Proposal with no number.
 func (v prVersionItem) RenderListEntry(_ int, label string, selected bool, width int) string {
 	baseTip := v.Version.BaseTip
 	if baseTip == "" {
@@ -88,7 +89,7 @@ func (v prVersionItem) RenderListEntry(_ int, label string, selected bool, width
 	}
 	heading := fmt.Sprintf("#%d  %s", v.Version.Number, label)
 	if v.Version.IsProposal {
-		heading = fmt.Sprintf("Proposal #%d", v.Version.Number)
+		heading = "Proposal"
 	}
 	header := fmt.Sprintf("%s  %s  %s  %s  %s%s",
 		heading, baseTip, headTip, v.AuthorDisplay(v.ShowEmail),
@@ -144,19 +145,12 @@ func loadPRHistory(ctx tuicore.HistoryLoadContext) ([]tuicore.VersionItem, error
 	if !res.Success {
 		return nil, fmt.Errorf("%s", res.Error.Text())
 	}
-	proposal := make([]bool, len(res.Data))
-	for i, version := range res.Data {
-		proposal[len(res.Data)-1-i] = version.IsProposal
-	}
-	labels := resolve.HistoryLabels(proposal, true)
 	items := make([]tuicore.VersionItem, len(res.Data))
 	for i, version := range res.Data {
 		items[len(res.Data)-1-i] = prVersionItem{
 			Version:   version,
 			ShowEmail: ctx.ShowEmail,
-			Proposal:  tuicore.ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash}),
-			History:   labels[len(res.Data)-1-i],
-		}
+			Proposal:  tuicore.ProposalState(ctx.Owned, ctx.Workspace.RepoURL, protocol.CommitKey{RepoURL: version.RepoURL, Hash: version.CommitHash})}
 	}
 	return items, nil
 }

@@ -22,7 +22,7 @@ type interdiffView struct {
 	width         int
 	height        int
 	loaded        bool
-	versions      []review.PRVersion
+	versions      []review.PRVersion // the versions of the pull request, with no proposal
 	fromVersion   int
 	toVersion     int
 	renderedLines []string
@@ -70,17 +70,22 @@ func (v *interdiffView) Activate(state *tuicore.State) tea.Cmd {
 		if !vRes.Success {
 			return interdiffLoadedMsg{err: vRes.Error.Text()}
 		}
-		versions := vRes.Data
+		var versions []review.PRVersion
+		for _, version := range vRes.Data {
+			if !version.IsProposal {
+				versions = append(versions, version)
+			}
+		}
 		if len(versions) < 2 {
-			return interdiffLoadedMsg{versions: versions, err: "Need at least 2 versions for interdiff"}
+			return interdiffLoadedMsg{versions: versions, err: "Need two versions for an interdiff: a proposal is not a step"}
 		}
 		from := len(versions) - 2
 		to := len(versions) - 1
-		dRes := review.ComparePRVersions(ws, cacheDir, prID, versions[from].Number, versions[to].Number)
+		dRes := review.ComparePRVersions(ws, cacheDir, prID, versions[from].CommitHash, versions[to].CommitHash)
 		if !dRes.Success {
 			return interdiffLoadedMsg{versions: versions, from: from, to: to, err: dRes.Error.Text()}
 		}
-		return interdiffLoadedMsg{versions: versions, diff: dRes.Data, from: from, to: to}
+		return interdiffLoadedMsg{versions: versions, diff: dRes.Data.RangeDiff, from: from, to: to}
 	}
 }
 
@@ -128,7 +133,7 @@ func (v *interdiffView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 	return nil
 }
 
-// cycleVersions shifts the version pair and reloads.
+// cycleVersions shifts the version pair by one version and reloads.
 func (v *interdiffView) cycleVersions(dir int) tea.Cmd {
 	if len(v.versions) < 2 {
 		return nil
@@ -146,11 +151,11 @@ func (v *interdiffView) cycleVersions(dir int) tea.Cmd {
 	versions := v.versions
 	prID := v.prID
 	return func() tea.Msg {
-		dRes := review.ComparePRVersions(gitmsg.ReadWorkspace(workdir), cacheDir, prID, versions[from].Number, versions[to].Number)
+		dRes := review.ComparePRVersions(gitmsg.ReadWorkspace(workdir), cacheDir, prID, versions[from].CommitHash, versions[to].CommitHash)
 		if !dRes.Success {
 			return interdiffLoadedMsg{versions: versions, from: from, to: to, err: dRes.Error.Text()}
 		}
-		return interdiffLoadedMsg{versions: versions, diff: dRes.Data, from: from, to: to}
+		return interdiffLoadedMsg{versions: versions, diff: dRes.Data.RangeDiff, from: from, to: to}
 	}
 }
 
@@ -258,9 +263,8 @@ func (v *interdiffView) Title() string {
 	if !v.loaded || len(v.versions) < 2 {
 		return protocol.TypeGlyph("pull-request", "") + "  Interdiff"
 	}
-	fromLabel := v.versions[v.fromVersion].Label
-	toLabel := v.versions[v.toVersion].Label
-	return fmt.Sprintf("%s  Interdiff · %s → %s", protocol.TypeGlyph("pull-request", ""), fromLabel, toLabel)
+	from, to := v.versions[v.fromVersion], v.versions[v.toVersion]
+	return fmt.Sprintf("%s  Interdiff · #%d %s → #%d %s", protocol.TypeGlyph("pull-request", ""), from.Number, from.Label, to.Number, to.Label)
 }
 
 // Bindings returns keybindings for this view.

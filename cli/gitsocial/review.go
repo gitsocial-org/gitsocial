@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -396,8 +397,12 @@ func newReviewPRShowCmd() *cobra.Command {
 							if headTip == "" {
 								headTip = "-"
 							}
-							fmt.Fprintf(cmd.OutOrStdout(), "  %-4d %-10s %-14s %-14s %-12s %s\n",
-								v.Number, v.Label, baseTip, headTip, v.AuthorName, v.Timestamp.Format("2006-01-02"))
+							number := ""
+							if v.Number > 0 {
+								number = strconv.Itoa(v.Number)
+							}
+							fmt.Fprintf(cmd.OutOrStdout(), "  %-4s %-10s %-14s %-14s %-12s %s\n",
+								number, v.Label, baseTip, headTip, v.AuthorName, v.Timestamp.Format("2006-01-02"))
 						}
 					}
 				}
@@ -649,33 +654,42 @@ func newReviewPRRetractCmd() *cobra.Command {
 
 // newReviewPRDiffCmd builds the command that range-diffs two PR versions.
 func newReviewPRDiffCmd() *cobra.Command {
-	var from, to int
+	var from, to string
 
 	cmd := &cobra.Command{
 		Use:         "diff <pr-ref>",
 		Annotations: needs(needsItems),
 		Short:       "Show range-diff between PR versions",
-		Args:        cobra.ExactArgs(1),
+		Long: `Show the git range-diff between two rows of the version history of a
+pull request. --from and --to each take a version number of pr show
+--versions, from 1, or a hash prefix of 7 or more characters of a row,
+which also names a proposal. Give both flags or neither: with no flag,
+the diff is of the last two versions. With --json, from and to are the
+12-character hash of each row.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("from") != cmd.Flags().Changed("to") {
+				PrintError(cmd, "give --from and --to, or neither")
+				return exit(ExitInvalidArgs)
+			}
 			cfg := GetConfig(cmd)
 			ws := cfg.Workspace
-			// Resolve default from/to if not set
-			if !cmd.Flags().Changed("from") || !cmd.Flags().Changed("to") {
+			if !cmd.Flags().Changed("from") {
 				vRes := review.GetPRVersions(ws, args[0])
 				if !vRes.Success {
 					return failResult(cmd, vRes.Error)
 				}
-				n := len(vRes.Data)
-				if n < 2 {
-					PrintError(cmd, "need at least 2 versions for range-diff")
+				var numbers []string
+				for _, v := range vRes.Data {
+					if v.Number > 0 {
+						numbers = append(numbers, strconv.Itoa(v.Number))
+					}
+				}
+				if len(numbers) < 2 {
+					PrintError(cmd, "need two versions for a range-diff: name a proposal by its hash prefix with --from and --to")
 					return exit(ExitError)
 				}
-				if !cmd.Flags().Changed("from") {
-					from = n - 2
-				}
-				if !cmd.Flags().Changed("to") {
-					to = n - 1
-				}
+				from, to = numbers[len(numbers)-2], numbers[len(numbers)-1]
 			}
 
 			result := review.ComparePRVersions(ws, cfg.CacheDir, args[0], from, to)
@@ -685,19 +699,19 @@ func newReviewPRDiffCmd() *cobra.Command {
 
 			if cfg.JSONOutput {
 				return PrintJSON(cmd, map[string]interface{}{
-					"from":       from,
-					"to":         to,
-					"range_diff": result.Data,
+					"from":       result.Data.From.CommitHash,
+					"to":         result.Data.To.CommitHash,
+					"range_diff": result.Data.RangeDiff,
 				})
 			} else {
-				fmt.Fprint(cmd.OutOrStdout(), result.Data)
+				fmt.Fprint(cmd.OutOrStdout(), result.Data.RangeDiff)
 			}
 			return nil
 		},
 	}
 
-	cmd.Flags().IntVar(&from, "from", 0, "Source version number")
-	cmd.Flags().IntVar(&to, "to", 0, "Target version number")
+	cmd.Flags().StringVar(&from, "from", "", "Source version number or hash prefix")
+	cmd.Flags().StringVar(&to, "to", "", "Target version number or hash prefix")
 	return cmd
 }
 
@@ -1428,15 +1442,7 @@ func printVersionAwareReview(out io.Writer, r review.VersionAwareReview) {
 	case review.ReviewStateChangesRequested:
 		icon = "✗ "
 	}
-	reviewedLabel := r.ReviewedLabel
-	if reviewedLabel == "" {
-		reviewedLabel = fmt.Sprintf("v%d", r.ReviewedVersion)
-	}
-	currentLabel := r.CurrentLabel
-	if currentLabel == "" {
-		currentLabel = fmt.Sprintf("v%d", r.CurrentVersion)
-	}
-	status := fmt.Sprintf("%s (reviewed %s, current is %s", r.State, reviewedLabel, currentLabel)
+	status := fmt.Sprintf("%s (reviewed %s", r.State, r.ReviewedLabel)
 	if r.CodeChanged {
 		status += ", code changed"
 	} else {

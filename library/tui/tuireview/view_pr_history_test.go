@@ -14,15 +14,15 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
-// TestPRHistoryRow_numberOfTheDiffCommand checks that a version row shows the number of its PRVersion and its label, and a proposal row shows Proposal with that number.
-func TestPRHistoryRow_numberOfTheDiffCommand(t *testing.T) {
-	version := prVersionItem{Version: review.PRVersion{Number: 3, Label: "latest"}}
-	if row := version.RenderListEntry(2, "current", false, 120); !strings.Contains(row, "#3  current") {
+// TestPRHistoryRow_numberOfTheOneRule checks that a version row shows the number and the label of its PRVersion, and a proposal row shows Proposal with no number.
+func TestPRHistoryRow_numberOfTheOneRule(t *testing.T) {
+	version := prVersionItem{Version: review.PRVersion{Number: 3, Label: "current"}}
+	if row := version.RenderListEntry(3, "current", false, 120); !strings.Contains(row, "#3  current") {
 		t.Errorf("the row of version 3 = %q, want #3  current", row)
 	}
-	proposal := prVersionItem{Version: review.PRVersion{Number: 2, Label: "proposal", IsProposal: true}}
-	if row := proposal.RenderListEntry(0, "proposal", false, 120); !strings.Contains(row, "Proposal #2") {
-		t.Errorf("the row of the proposal 2 = %q, want Proposal #2", row)
+	proposal := prVersionItem{Version: review.PRVersion{Label: "proposal", IsProposal: true}}
+	if row := proposal.RenderListEntry(0, "proposal", false, 120); !strings.HasPrefix(row, "  Proposal  ") || strings.Contains(row, "#") {
+		t.Errorf("the row of a proposal = %q, want Proposal with no number", row)
 	}
 }
 
@@ -70,8 +70,8 @@ func TestPRHistory_labelsOfTheLoaders(t *testing.T) {
 	p := tuicore.NewVersionPicker()
 	p.SetSize(120, 40)
 	p.SetItems(items)
-	list := strings.Join(regexp.MustCompile(`#\d+  \w+|Proposal #\d+`).FindAllString(p.Render(), -1), ", ")
-	if want := "#3  current, Proposal #2, #1  v2, #0  original"; list != want {
+	list := strings.Join(regexp.MustCompile(`#\d+  \w+|Proposal(?: #\d+)?`).FindAllString(p.Render(), -1), ", ")
+	if want := "#3  current, Proposal, #2  v2, #1  original"; list != want {
 		t.Errorf("the rows of the pull request history = %q, want %q", list, want)
 	}
 	heading := regexp.MustCompile(`Version \d+ of \d+ \(\w+\)|Proposal`)

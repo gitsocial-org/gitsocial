@@ -12,7 +12,6 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
-	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -71,19 +70,30 @@ func TestHistory_numbersOfTheTUI(t *testing.T) {
 	}
 }
 
-// TestHistory_pullRequestHint checks that the history of a pull request ends with one line on stderr that names review pr show --versions, with no line for --json or for an issue.
-func TestHistory_pullRequestHint(t *testing.T) {
-	dir, cacheDir := initCLITestRepo(t), t.TempDir()
-	mustRunCLI(t, dir, cacheDir, "review", "init")
-	pr := createdID(t, dir, cacheDir, "review", "pr", "create", "A pull request", "--base", "main", "--head", "feature-merge", "--allow-unpublished-head")
+// TestHistory_pullRequestNumbersOfPRShow checks that the history of a pull request gives each version the number and the label of review pr show --versions, with no line on stderr, and no line for an issue.
+func TestHistory_pullRequestNumbersOfPRShow(t *testing.T) {
+	dir, cacheDir, pr := versionedPR(t, 2, false)
 	issue := createdID(t, dir, cacheDir, "pm", "issue", "create", "An issue")
-	hint := "gitsocial: review pr diff --from and --to take the numbers of: gitsocial review pr show " + protocol.RefHash(pr) + " --versions\n"
-	if _, stderr, code := runInProcess(t, dir, cacheDir, "history", pr); code != ExitSuccess || stderr != hint {
-		t.Errorf("history of a pull request: exit %d, stderr %q, want %q", code, stderr, hint)
-	}
-	for _, args := range [][]string{{"--json", "history", pr}, {"history", issue}} {
+	for _, args := range [][]string{{"history", pr}, {"--json", "history", pr}, {"history", issue}} {
 		if _, stderr, code := runInProcess(t, dir, cacheDir, args...); code != ExitSuccess || stderr != "" {
 			t.Errorf("%v: exit %d, stderr %q, want no line", args, code, stderr)
+		}
+	}
+	var history []struct {
+		Number int
+		Label  string
+	}
+	if err := json.Unmarshal([]byte(mustRunCLI(t, dir, cacheDir, "--json", "history", pr)), &history); err != nil {
+		t.Fatalf("history --json: %v", err)
+	}
+	versions, _ := prShowVersions(t, dir, cacheDir, pr)
+	if len(history) != 2 || len(versions) != 2 {
+		t.Fatalf("history %+v, pr show --versions %+v, want two versions in each", history, versions)
+	}
+	for i, h := range history {
+		v := versions[len(versions)-1-i]
+		if v.Number == nil || *v.Number != h.Number || v.Label != h.Label {
+			t.Errorf("history row %d = %d %s, pr show --versions = %+v, want one number and one label", i, h.Number, h.Label, v)
 		}
 	}
 }
