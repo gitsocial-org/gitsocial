@@ -294,6 +294,8 @@ Known limit: `mention`, `reference` and `edit` read the git author of a commit a
 
 Known limit: the queries of `memo-comment`, of `issue-closed` and `issue-reopened`, and of `pr-merged` and `pr-closed` order their rows by the git time of the commit, and the notification shows the actor time. So for an imported comment or edit whose origin time differs from its git time, the order of the rows and the rows that a limit keeps follow the git time.
 
+Known limit: the actor of a branch notification (`head-advanced`, `base-advanced`, `head-deleted`, `base-deleted`) is the author of the pull request, with the time of the pull request, not the person who moved or deleted the branch.
+
 | Rule | Test |
 |---|---|
 | One commit gives one notification and one count, also with a limit and a type filter | `TestGather_oneEventPerKey` |

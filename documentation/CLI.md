@@ -255,6 +255,7 @@ gitsocial search --type pr --group-by state --count-only
 - `--group-by` takes state, author, type, extension, repo, label, assignee, reviewer, milestone or base. `--top` sets the maximum number of items for each group, and `--count-only` prints only the counts. A group by state puts both spellings of the canceled state in the group `canceled`, and each result keeps the state that it stores.
 - `--assignee`, `--milestone` and `--sprint` imply `--type issue`. `--reviewer`, `--draft` and `--base` imply `--type pr`. `--prerelease` and `--tag` imply `--type release`.
 - `--tier` needs `--type memo` and takes session, personal, project or inherited; the external tier is in `memo list --tier external`. Its repositories replace the scope, and it does not go with `--repo`.
+- With `--json`, a result that is an adopted copy, with an `adopts` field and the reference section of its original, has the keys `adopts`, the reference of the original, and `adopter`, the git author of the copy; the keys are absent for each other result.
 
 Inline prefixes, in the order the parser reads them:
 

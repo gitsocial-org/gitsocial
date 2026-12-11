@@ -63,7 +63,7 @@ A branch that changes `core/objstore`, `core/site`, `core/gitmsg` or `core/cache
 - After the quick tier passes: one medium review of the branch against the note. Triage each finding by cause before you fix any of them: fix it, accept it and record it in the commit body, or defer it to an issue. No second full review.
 - On merge, delete the note; each invariant remains as its test, a row in the reference tables of the owning doc, and a one-line comment where the code enforces it.
 
-A change to the appearance of the site needs no note; it follows the rules in [STATIC-SITE.md](STATIC-SITE.md#design).
+A change to the appearance of the site needs no note; it follows the rules in [STATIC-SITE.md](STATIC-SITE.md#design). A change of only an error text that no code or test compares, a log line, a comment or a test file in one of the four packages needs no design note.
 
 Go back to the note, not to another fix, when one of these is true:
 
