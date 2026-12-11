@@ -372,7 +372,7 @@ func (v *listReposView) addRepo(repoURL, branch string, allBranches bool) tea.Cm
 	return func() tea.Msg {
 		result, stripped := social.AddRepositoryToList(gitmsg.ReadWorkspace(workdir), listID, repoURL, branch, allBranches)
 		if !result.Success {
-			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text())}
+			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: repoURL, Err: fmt.Errorf("%s", result.Error.Text()), Exists: result.Error.Code == social.CodeRepositoryExists}
 		}
 		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data, CredentialsRemoved: stripped}
 	}

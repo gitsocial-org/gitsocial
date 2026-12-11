@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+// InvalidArgument is the code of a value of the call that the library refuses by its form alone; the CLI gives it exit 2.
+const InvalidArgument = "INVALID_ARGUMENT"
+
 type Result[T any] struct {
 	Success bool
 	Data    T

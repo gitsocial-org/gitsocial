@@ -404,7 +404,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | Rule | Test |
 |---|---|
 | A library `INVALID_ARGUMENT` is exit code 2 with its text in `social`, `pm`, `review`, `memo` and `release`, and a library `NOT_FOUND` is exit code 1 | `TestCLI_exitCodeOfARefusal` |
-| The library gives a refused argument the code `INVALID_ARGUMENT`, not `INVALID_ARGS` | `TestLibrary_oneCodeForAnArgument` |
+| An error code that a reader decides on is a constant, and each writer and reader names it: `result.InvalidArgument`, `social.CodeRepositoryExists`, `social.CodeRepositoryNotFound` and `pm.CodeInvalidParent`; no compare of a code names a literal, the library has no `INVALID_ARGS`, and the TUI tests no text of an error | `TestLibrary_readCodesAreConstants` |
 | A value outside the set of a flag is exit code 2 with one error line that names the flag and the set, or the JSON error with `--json`, writes nothing, and the help of the flag names the same set | `TestCLI_enumFlagValues` |
 | Each value of the set of a flag, and `all` of each state filter, passes | `TestCLI_enumFlagGoodValues` |
 | Each string flag whose help names a set has a row in the test of the set | `TestCLI_enumFlagRowsCoverEachSetFlag` |

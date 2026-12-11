@@ -262,9 +262,9 @@ func IsInteractive() bool {
 	return isatty.IsTerminal(os.Stdin.Fd()) && isatty.IsTerminal(os.Stdout.Fd())
 }
 
-// ExitCode gives the exit code of a library error code: INVALID_ARGUMENT is 2, each other code is 1.
+// ExitCode gives the exit code of a library error code: result.InvalidArgument is 2, each other code is 1.
 func ExitCode(code string) int {
-	if code == "INVALID_ARGUMENT" {
+	if code == result.InvalidArgument {
 		return ExitInvalidArgs
 	}
 	return ExitError

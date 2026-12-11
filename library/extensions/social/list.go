@@ -10,6 +10,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 var listIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
@@ -101,7 +102,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 		return failure[string]("LIST_NOT_FOUND", "list '"+listID+"' not found"), false
 	}
 	if strings.Contains(typed, "#") {
-		return failure[string]("INVALID_ARGUMENT", "the address has a #: give the branch with --branch or --all-branches"), false
+		return failure[string](result.InvalidArgument, "the address has a #: give the branch with --branch or --all-branches"), false
 	}
 
 	// The member ref keeps the address with no user information, the spelling git is handed; the cache keeps the identity.
@@ -126,7 +127,7 @@ func AddRepositoryToList(ws gitmsg.Workspace, listID, typed, branch string, allB
 			return success(repo), true
 		}
 		if !removed {
-			return failure[string]("REPOSITORY_EXISTS", "repository already in the list: use --all-branches to follow every branch"), false
+			return failure[string](CodeRepositoryExists, "repository already in the list: use --all-branches to follow every branch"), false
 		}
 		// A member stored with user information is written again without it, on its own branch.
 		if err := gitmsg.RemoveListMember(ws.Dir, socialExtension, listID, repo); err != nil {
@@ -167,7 +168,7 @@ func RemoveRepositoryFromList(ws gitmsg.Workspace, listID, typed string) Result[
 		}
 	}
 	if foundRef == "" {
-		return failure[struct{}]("REPOSITORY_NOT_FOUND", "repository not in the list")
+		return failure[struct{}](CodeRepositoryNotFound, "repository not in the list")
 	}
 
 	if err := gitmsg.RemoveListMember(ws.Dir, socialExtension, listID, foundRef); err != nil {

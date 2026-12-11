@@ -9,6 +9,12 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
+// The codes of a list member that the readers of an add and a remove decide on.
+const (
+	CodeRepositoryExists   = "REPOSITORY_EXISTS"
+	CodeRepositoryNotFound = "REPOSITORY_NOT_FOUND"
+)
+
 // Result names the result type every social API returns.
 type Result[T any] = result.Result[T]
 

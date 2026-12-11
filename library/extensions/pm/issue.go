@@ -46,13 +46,13 @@ func CreateIssue(ws gitmsg.Workspace, subject, body string, opts CreateIssueOpti
 
 	if opts.Parent != "" && opts.Root == "" {
 		if err := resolveHierarchy(ws, &opts, ""); err != nil {
-			return result.Err[Issue]("INVALID_PARENT", err.Error())
+			return result.Err[Issue](CodeInvalidParent, err.Error())
 		}
 	}
 
 	content, err := IssueMessage(subject, body, opts)
 	if err != nil {
-		return result.Err[Issue]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Issue](result.InvalidArgument, err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -257,7 +257,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		createOpts.Parent = *opts.Parent
 		if opts.Root == nil {
 			if err := resolveHierarchy(ws, &createOpts, selfRef); err != nil {
-				return result.Err[Issue]("INVALID_PARENT", err.Error())
+				return result.Err[Issue](CodeInvalidParent, err.Error())
 			}
 		}
 	}
@@ -270,7 +270,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 			continue
 		}
 		if _, _, err := DeriveHierarchy(ws, *given.value, selfRef); err != nil {
-			return result.Err[Issue]("INVALID_PARENT", err.Error())
+			return result.Err[Issue](CodeInvalidParent, err.Error())
 		}
 	}
 	if opts.Root != nil {
@@ -311,7 +311,7 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		content, err = buildIssueContentWithEdits(subject, body, createOpts, canonicalRef, refs)
 	}
 	if err != nil {
-		return result.Err[Issue]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Issue](result.InvalidArgument, err.Error())
 	}
 
 	if opts.AuthorTime.IsZero() && !adopt {
@@ -383,7 +383,7 @@ func RetractIssue(ws gitmsg.Workspace, issueRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("pm", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})

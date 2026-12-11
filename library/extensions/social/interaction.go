@@ -13,6 +13,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // resolveItem looks up the social item that a write names, by socialItemByRef in the cache, else by the commit of the workspace or the cached commit when the cache has no item; nil when none is found.
@@ -208,7 +209,7 @@ func createInteraction(ws gitmsg.Workspace, interactionType PostType, targetPost
 		message, err = interactionMessage(interactionType, content, gitOriginal, gitReplyTo, gitRefs, origin, labels)
 	}
 	if err != nil {
-		return failure[Post]("INVALID_ARGUMENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
 	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
@@ -442,7 +443,7 @@ func EditPost(ws gitmsg.Workspace, targetPostID, newContent string, opts *EditPo
 
 	message, err := protocol.FormatMessage(newContent, header, nil)
 	if err != nil {
-		return failure[Post]("INVALID_ARGUMENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 	if editTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(canonical)
@@ -524,7 +525,7 @@ func RetractPost(ws gitmsg.Workspace, targetPostID string) Result[bool] {
 	addThreadFields(ws, fields, targetItem)
 	message, err := protocol.RetractionMessage("social", editsRef, fields, socialFieldOrder)
 	if err != nil {
-		return failure[bool]("INVALID_ARGUMENT", err.Error())
+		return failure[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(canonical)

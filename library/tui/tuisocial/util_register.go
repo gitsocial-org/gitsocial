@@ -559,10 +559,10 @@ func handlePostRetracted(msg postRetractedMsg, ctx tuicore.AppContext) (bool, te
 	return true, nil
 }
 
-// handleRepoAdded reports the addition and starts the first fetch of the new repository.
+// handleRepoAdded reports the addition and starts the first fetch of the new repository; a repository that the list has gives a warning.
 func handleRepoAdded(msg repoAddedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	if msg.Err != nil {
-		if strings.HasPrefix(msg.Err.Error(), "repository already in the list") {
+		if msg.Exists {
 			msgCmd := ctx.Host().SetMessageWithTimeout("Already in "+msg.ListName+": "+msg.RepoURL, tuicore.MessageTypeWarning, 5*time.Second)
 			cmd := ctx.Host().Update(msg)
 			return true, tea.Batch(cmd, msgCmd)

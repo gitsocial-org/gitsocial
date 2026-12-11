@@ -80,6 +80,7 @@ type repoAddedMsg struct {
 	ListName           string
 	RepoURL            string
 	Err                error
+	Exists             bool // the list has the repository already
 	CredentialsRemoved bool
 }
 

@@ -33,7 +33,7 @@ func CreateSprint(ws gitmsg.Workspace, title, body string, opts CreateSprintOpti
 	}
 	content, err := buildSprintContent(title, body, state, opts.Start, opts.End, opts.Labels, "", "", opts.Origin, nil)
 	if err != nil {
-		return result.Err[Sprint]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -134,7 +134,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 	}
 	content, err := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
 	if err != nil {
-		return result.Err[Sprint]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
@@ -191,7 +191,7 @@ func RetractSprint(ws gitmsg.Workspace, sprintRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("pm", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})

@@ -37,7 +37,7 @@ type ArtifactPushResult struct {
 // PushArtifacts uploads the artifact files of the release that a text names to the bucket of the s3 remote at artifacts/<version>/<basename>, the version of releaseVersion (remote "" resolves like `gitsocial push`) and stops on ambiguousRelease, advances artifacts/latest.txt when the version is a newer non-prerelease, and sets artifact-url on the release record (setRecordArtifactURL); a second push of a version overwrites its objects.
 func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote string) Result[ArtifactPushResult] {
 	if len(filePaths) == 0 {
-		return result.Err[ArtifactPushResult]("INVALID_ARGUMENT", "no artifact files given")
+		return result.Err[ArtifactPushResult](result.InvalidArgument, "no artifact files given")
 	}
 	files := make(map[string][]byte, len(filePaths))
 	infos := make([]ArtifactInfo, 0, len(filePaths))
@@ -48,7 +48,7 @@ func PushArtifacts(ws gitmsg.Workspace, text string, filePaths []string, remote 
 		}
 		name := filepath.Base(fp)
 		if _, exists := files[name]; exists {
-			return result.Err[ArtifactPushResult]("INVALID_ARGUMENT", fmt.Sprintf("duplicate artifact filename %q", name))
+			return result.Err[ArtifactPushResult](result.InvalidArgument, fmt.Sprintf("duplicate artifact filename %q", name))
 		}
 		files[name] = data
 		infos = append(infos, ArtifactInfo{Filename: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})

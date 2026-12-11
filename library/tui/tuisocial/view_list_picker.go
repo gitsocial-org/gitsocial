@@ -373,7 +373,7 @@ func (v *listPickerView) addRepoToList(listID, listName string) tea.Cmd {
 		ws := gitmsg.ReadWorkspace(workdir)
 		result, stripped := social.AddRepositoryToList(ws, listID, string(social.RepositoryAddress(ws, repoURL)), "", false)
 		if !result.Success {
-			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: string(repoURL), Err: fmt.Errorf("%s", result.Error.Text())}
+			return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: string(repoURL), Err: fmt.Errorf("%s", result.Error.Text()), Exists: result.Error.Code == social.CodeRepositoryExists}
 		}
 		return repoAddedMsg{ListID: listID, ListName: listName, RepoURL: result.Data, CredentialsRemoved: stripped}
 	}

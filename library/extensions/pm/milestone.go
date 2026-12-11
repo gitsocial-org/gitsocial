@@ -47,7 +47,7 @@ func CreateMilestone(ws gitmsg.Workspace, title, body string, opts CreateMilesto
 
 	content, err := MilestoneMessage(title, body, opts)
 	if err != nil {
-		return result.Err[Milestone]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Milestone](result.InvalidArgument, err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -144,7 +144,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 	}
 	content, err := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
 	if err != nil {
-		return result.Err[Milestone]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Milestone](result.InvalidArgument, err.Error())
 	}
 	if opts.AuthorTime.IsZero() {
 		cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -203,7 +203,7 @@ func RetractMilestone(ws gitmsg.Workspace, milestoneRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("pm", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})

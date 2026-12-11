@@ -42,7 +42,7 @@ type CreatePROptions struct {
 // CreatePR creates a new pull request on the review branch.
 func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) Result[PullRequest] {
 	if err := endsError(opts); err != nil {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
 	branch := ReviewBranch
 	repoURL := ws.RepoURL
@@ -69,7 +69,7 @@ func CreatePR(ws gitmsg.Workspace, subject, body string, opts CreatePROptions) R
 
 	content, err := PullRequestMessage(subject, body, opts)
 	if err != nil {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -214,7 +214,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	repoURL := ws.RepoURL
 	// A given base or head is checked before the adoption of a fork pull request, which writes a copy.
 	if err := givenBranchError(opts); err != nil {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
 	existing, err := pullRequestItem(ws, prRef, true)
 	if err != nil {
@@ -361,7 +361,7 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 	}
 	content, err := buildPRContentWithState(subject, body, createOpts, canonicalRef, state, refs)
 	if err != nil {
-		return result.Err[PullRequest]("INVALID_ARGUMENT", err.Error())
+		return result.Err[PullRequest](result.InvalidArgument, err.Error())
 	}
 
 	if opts.AuthorTime.IsZero() {
@@ -449,7 +449,7 @@ func homeForkPR(ws gitmsg.Workspace, prRef string, existing *ReviewItem, pr Pull
 	}}
 	content, err := buildPRContentWithState(pr.Subject, pr.Body, copyOpts, "", pr.State, refs)
 	if err != nil {
-		return "", &result.Error{Code: "INVALID_ARGUMENT", Message: "copy fork PR: " + err.Error()}
+		return "", &result.Error{Code: result.InvalidArgument, Message: "copy fork PR: " + err.Error()}
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, content)
 	if err != nil {
@@ -880,7 +880,7 @@ func RetractPR(ws gitmsg.Workspace, prRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("review", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})

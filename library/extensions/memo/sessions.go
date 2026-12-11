@@ -95,7 +95,7 @@ func listSessions(ws gitmsg.Workspace, paths []string) Result[[]SessionInfo] {
 // keyed to its `local:<path>` URL so the deleted session leaves no trace.
 func GCSession(id string) Result[bool] {
 	if id == "" {
-		return result.Err[bool]("INVALID_ARGUMENT", "session id required")
+		return result.Err[bool](result.InvalidArgument, "session id required")
 	}
 	path, err := SessionRepoPath(id)
 	if err != nil {
@@ -145,7 +145,7 @@ func GCSessionsOlderThan(ws gitmsg.Workspace, d time.Duration) Result[[]string] 
 // divergent histories.
 func PushSession(id string) Result[bool] {
 	if id == "" {
-		return result.Err[bool]("INVALID_ARGUMENT", "session id required")
+		return result.Err[bool](result.InvalidArgument, "session id required")
 	}
 	path, err := SessionRepoPath(id)
 	if err != nil {
@@ -158,7 +158,7 @@ func PushSession(id string) Result[bool] {
 // divergence, and re-syncs the cache.
 func FetchSession(id string) Result[bool] {
 	if id == "" {
-		return result.Err[bool]("INVALID_ARGUMENT", "session id required")
+		return result.Err[bool](result.InvalidArgument, "session id required")
 	}
 	path, err := SessionRepoPath(id)
 	if err != nil {

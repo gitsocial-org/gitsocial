@@ -79,12 +79,12 @@ func inheritRefsFor(ws gitmsg.Workspace, identity protocol.RepoID) []resolve.Sta
 // AddInherit registers a memo source by its address with no user information, keyed by its identity, true when it wrote an inherit ref, and adds the address to the managed `memo-inherits` list; a list error is only logged. An address with a # is refused before any write. A live inherit is left as it is, but one whose stored address has user information is written again without it. The second value is true when it wrote an address and removed user information.
 func AddInherit(ws gitmsg.Workspace, typed string) (Result[bool], bool) {
 	if strings.Contains(typed, "#") {
-		return result.Err[bool]("INVALID_ARGUMENT", "the address has a #: give the repository address alone, an inherit follows all branches"), false
+		return result.Err[bool](result.InvalidArgument, "the address has a #: give the repository address alone, an inherit follows all branches"), false
 	}
 	address, stripped := protocol.StripUserInformation(protocol.Address(strings.TrimSpace(typed)))
 	normalized := protocol.IdentityOf(address)
 	if normalized == "" {
-		return result.Err[bool]("INVALID_ARGUMENT", "invalid URL: "+string(address)), false
+		return result.Err[bool](result.InvalidArgument, "invalid URL: "+string(address)), false
 	}
 	refs := inheritRefsFor(ws, normalized)
 	var withCredentials []resolve.StateTip
@@ -140,7 +140,7 @@ func ensureInheritsListMember(ws gitmsg.Workspace, address string) bool {
 		}
 	}
 	res, stripped := social.AddRepositoryToList(ws, InheritsListID, address, "", true)
-	if !res.Success && res.Error.Code != "REPOSITORY_EXISTS" {
+	if !res.Success && res.Error.Code != social.CodeRepositoryExists {
 		log.Debug("memo inherits list add failed", "url", address, "error", res.Error.Message)
 	}
 	return stripped
@@ -154,7 +154,7 @@ func removeFromInheritsList(ws gitmsg.Workspace, identity protocol.RepoID) {
 		return
 	}
 	res := social.RemoveRepositoryFromList(ws, InheritsListID, string(identity))
-	if !res.Success && res.Error.Code != "REPOSITORY_NOT_FOUND" {
+	if !res.Success && res.Error.Code != social.CodeRepositoryNotFound {
 		log.Debug("memo inherits list remove failed", "url", identity, "error", res.Error.Message)
 	}
 }

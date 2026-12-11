@@ -17,6 +17,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 // SyncWorkspaceBatch ingests pre-fetched workspace commits; the lists reach the cache by SyncWorkspaceLists.
@@ -141,7 +142,7 @@ func CreatePost(ws gitmsg.Workspace, content string, opts *CreatePostOptions) Re
 	}
 	message, err := PostMessage(content, postOpts)
 	if err != nil {
-		return failure[Post]("INVALID_ARGUMENT", err.Error())
+		return failure[Post](result.InvalidArgument, err.Error())
 	}
 
 	hash, stored, author, authorTime, isUnpushed, err := commitSocialMessage(ws, branch, message, time.Time{})
@@ -302,7 +303,7 @@ func CountListPosts(ws gitmsg.Workspace, listID string) int {
 // GetRepositoryPosts reads the posts of one repository, newest first, with the marks of the workspace when it is the workspace; an empty branch reads every branch, and no identity is INVALID_ARGUMENT.
 func GetRepositoryPosts(ws gitmsg.Workspace, repo protocol.RepoID, branch string, options *GetPostsOptions) Result[[]Post] {
 	if repo == "" {
-		return failure[[]Post]("INVALID_ARGUMENT", "the repository has no identity")
+		return failure[[]Post](result.InvalidArgument, "the repository has no identity")
 	}
 	opts := pageOptions(options)
 	isWorkspace := repo == ws.RepoURL

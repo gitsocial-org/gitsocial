@@ -213,7 +213,7 @@ func ExportArtifacts(ws gitmsg.Workspace, text string, names []string, destDir s
 // exportArtifact writes an artifact of the release of a version and its record, nil for none, to destPath, as ExportArtifact does.
 func exportArtifact(repoDir string, address protocol.Address, version string, item *ReleaseItem, filename, destPath string) Result[string] {
 	if !PlainFilename(filename) {
-		return result.Err[string]("INVALID_ARGUMENT", storedNameMessage(filename))
+		return result.Err[string](result.InvalidArgument, storedNameMessage(filename))
 	}
 	content, err := git.GetFileContent(repoDir, readArtifactRef(repoDir, version, tagOf(item)), filename)
 	if err != nil {

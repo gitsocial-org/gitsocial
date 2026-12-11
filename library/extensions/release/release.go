@@ -68,7 +68,7 @@ type EditReleaseOptions struct {
 func CreateRelease(ws gitmsg.Workspace, subject, body string, opts CreateReleaseOptions) Result[Release] {
 	content, err := ReleaseMessage(subject, body, opts)
 	if err != nil {
-		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Release](result.InvalidArgument, err.Error())
 	}
 	if !opts.AllowDuplicate {
 		if derr := duplicateRelease(ws.RepoURL, "", opts.Tag, resolve.VersionOf(opts.Tag, opts.Version)); derr != nil {
@@ -181,7 +181,7 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 	}
 	content, err := buildReleaseContent(subject, body, createOpts, canonicalRef, refs)
 	if err != nil {
-		return result.Err[Release]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Release](result.InvalidArgument, err.Error())
 	}
 
 	if opts.AuthorTime.IsZero() {
@@ -223,7 +223,7 @@ func RetractRelease(ws gitmsg.Workspace, releaseRef string) Result[bool] {
 
 	content, err := protocol.RetractionMessage("release", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -294,7 +294,7 @@ func IsSpecVersion(version string) bool {
 func writerVersion(text string) (string, *result.Error) {
 	version := resolve.VersionOf("", text)
 	if version != "" && !IsSpecVersion(version) {
-		return "", &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("version %q is not major.minor.patch with an optional -suffix, such as 1.0.0 or 2.0.0-rc.1", text)}
+		return "", &result.Error{Code: result.InvalidArgument, Message: fmt.Sprintf("version %q is not major.minor.patch with an optional -suffix, such as 1.0.0 or 2.0.0-rc.1", text)}
 	}
 	return version, nil
 }
@@ -320,11 +320,11 @@ func assetFieldsError(artifacts *[]string, checksums, sbom, artifactURL *string)
 	}
 	for _, name := range names {
 		if !PlainFilename(name) {
-			return &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("artifact name %q is not a plain filename: use a name with no slash, %%, ?, #, comma, control character or outer space", name)}
+			return &result.Error{Code: result.InvalidArgument, Message: fmt.Sprintf("artifact name %q is not a plain filename: use a name with no slash, %%, ?, #, comma, control character or outer space", name)}
 		}
 	}
 	if artifactURL != nil && *artifactURL != "" && resolve.AssetURL(*artifactURL, "x") == "" {
-		return &result.Error{Code: "INVALID_ARGUMENT", Message: fmt.Sprintf("artifact-url %q is not an http or https URL or a path from the root: a path starts with one slash", *artifactURL)}
+		return &result.Error{Code: result.InvalidArgument, Message: fmt.Sprintf("artifact-url %q is not an http or https URL or a path from the root: a path starts with one slash", *artifactURL)}
 	}
 	return nil
 }

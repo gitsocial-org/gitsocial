@@ -36,14 +36,14 @@ type EditMemoOptions struct {
 // CreateMemo creates a new memo on the requested tier (default: session).
 func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOptions) Result[Memo] {
 	if strings.TrimSpace(subject) == "" {
-		return result.Err[Memo]("INVALID_ARGUMENT", "memo subject cannot be empty")
+		return result.Err[Memo](result.InvalidArgument, "memo subject cannot be empty")
 	}
 	if err := validateLabels(opts.Labels); err != nil {
 		return result.Err[Memo]("INVALID_LABELS", err.Error())
 	}
 	content, err := buildMemoContent(subject, body, opts, "")
 	if err != nil {
-		return result.Err[Memo]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Memo](result.InvalidArgument, err.Error())
 	}
 	tier := opts.Tier
 	if tier == "" {
@@ -129,7 +129,7 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	)
 	content, err := buildMemoContent(subject, body, createOpts, canonicalRef)
 	if err != nil {
-		return result.Err[Memo]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Memo](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
@@ -173,7 +173,7 @@ func RetractMemo(ws gitmsg.Workspace, memoRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("memo", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)

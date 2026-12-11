@@ -56,7 +56,7 @@ func CreateFeedback(ws gitmsg.Workspace, content string, opts CreateFeedbackOpti
 
 	commitContent, err := buildFeedbackContent(ws, content, opts, "")
 	if err != nil {
-		return result.Err[Feedback]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Feedback](result.InvalidArgument, err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(ws.Dir, branch, commitContent)
 	if err != nil {
@@ -149,7 +149,7 @@ func UpdateFeedback(ws gitmsg.Workspace, feedbackRef string, opts UpdateFeedback
 	)
 	commitContent, err := buildFeedbackContent(ws, content, createOpts, canonicalRef)
 	if err != nil {
-		return result.Err[Feedback]("INVALID_ARGUMENT", err.Error())
+		return result.Err[Feedback](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})
@@ -188,7 +188,7 @@ func RetractFeedback(ws gitmsg.Workspace, feedbackRef string) Result[bool] {
 	)
 	content, err := protocol.RetractionMessage("review", canonicalRef, nil, nil)
 	if err != nil {
-		return result.Err[bool]("INVALID_ARGUMENT", err.Error())
+		return result.Err[bool](result.InvalidArgument, err.Error())
 	}
 
 	cache.WaitForSecondAfterLatestVersion(protocol.CommitKey{RepoURL: existing.RepoURL, Hash: existing.Hash})

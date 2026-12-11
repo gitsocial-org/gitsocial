@@ -376,7 +376,7 @@ func fetchSBOMHTTP(artifactURL, filename string) ([]byte, error) {
 // GetSBOMRaw returns the raw SBOM file of the release of a version (resolve.VersionOf) and a tag, from its artifact ref (readArtifactRef), else over HTTP from artifactURL.
 func GetSBOMRaw(ws gitmsg.Workspace, version, tag, sbomFilename, artifactURL string) Result[string] {
 	if !PlainFilename(sbomFilename) {
-		return result.Err[string]("INVALID_ARGUMENT", storedNameMessage(sbomFilename))
+		return result.Err[string](result.InvalidArgument, storedNameMessage(sbomFilename))
 	}
 	data, err := readSBOM(ws, version, tag, sbomFilename, artifactURL)
 	if err != nil {

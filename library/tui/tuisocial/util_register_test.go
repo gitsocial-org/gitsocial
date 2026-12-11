@@ -1,8 +1,10 @@
-// util_register_test.go - Tests for the push completion toast, the desktop messages of a fetch and the retract handler
+// util_register_test.go - Tests for the push completion toast, the desktop messages of a fetch, the retract handler and the warning of a repository add
 package tuisocial
 
 import (
 	"errors"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -10,7 +12,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/gitsocial-org/gitsocial/library/client"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
+	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
 )
 
@@ -146,5 +152,40 @@ func TestPostRetracted_errorShowsItsText(t *testing.T) {
 	}
 	if ctx.message != err.Error() || ctx.msgType != tuicore.MessageTypeError {
 		t.Errorf("message = %q (%v), want the error text", ctx.message, ctx.msgType)
+	}
+}
+
+// TestRepoAdd_warnsByTheCode: an add of a repository that the list has gives the warning from the add command of the list and of the picker, also when the text of the error changes.
+func TestRepoAdd_warnsByTheCode(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"config", "user.email", "me@example.com"}, {"config", "user.name", "Me"}, {"commit", "-q", "--allow-empty", "-m", "init"}} {
+		if _, err := git.ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	address := "file://" + filepath.Join(t.TempDir(), "o", "alpha")
+	ws := gitmsg.ReadWorkspace(dir)
+	if res := social.CreateList(ws, "reading", "Reading"); !res.Success {
+		t.Fatalf("CreateList: %s", res.Error.Text())
+	}
+	if res, _ := social.AddRepositoryToList(ws, "reading", address, "main", false); !res.Success {
+		t.Fatalf("AddRepositoryToList: %s", res.Error.Text())
+	}
+	repos := newListReposView(dir)
+	repos.list = social.List{ID: "reading", Name: "Reading"}
+	picker := newListPickerView(dir)
+	picker.followRepoURL = protocol.NormalizeURL(address)
+	for name, cmd := range map[string]tea.Cmd{"list": repos.addRepo(address, "main", false), "picker": picker.addRepoToList("reading", "Reading")} {
+		msg, ok := cmd().(repoAddedMsg)
+		if !ok || msg.Err == nil {
+			t.Fatalf("%s: add = %+v, want a refusal", name, msg)
+		}
+		msg.Err = fmt.Errorf("another text: %w", msg.Err)
+		ctx := &stubContext{state: &tuicore.State{}}
+		handleSocialMessages(msg, ctx)
+		if !strings.HasPrefix(ctx.message, "Already in Reading: ") || ctx.msgType != tuicore.MessageTypeWarning {
+			t.Errorf("%s: message = %q (%v), want the warning Already in Reading", name, ctx.message, ctx.msgType)
+		}
 	}
 }

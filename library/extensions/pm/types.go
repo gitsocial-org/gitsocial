@@ -12,6 +12,9 @@ import (
 
 type Result[T any] = result.Result[T]
 
+// CodeInvalidParent is the code of a parent that the issue writers refuse; the import reads it.
+const CodeInvalidParent = "INVALID_PARENT"
+
 type ItemType string
 
 const (

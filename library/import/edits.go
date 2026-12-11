@@ -138,7 +138,7 @@ func editPM(opts Options, plan *PMPlan, mapping *MappingFile, created map[string
 		}
 		res := pm.UpdateIssue(opts.Workspace, itemRef(hash), upd)
 		// A parent that the writer refuses does not stop the other fields of the edit.
-		if !res.Success && res.Error.Code == "INVALID_PARENT" && upd.Parent != nil && hasFieldsBesidesParent(upd) {
+		if !res.Success && res.Error.Code == pm.CodeInvalidParent && upd.Parent != nil && hasFieldsBesidesParent(upd) {
 			stats.Errors = append(stats.Errors, ImportError{ExternalID: issue.ExternalID, Type: "issue-parent", Message: res.Error.Message})
 			upd.Parent = nil
 			res = pm.UpdateIssue(opts.Workspace, itemRef(hash), upd)
