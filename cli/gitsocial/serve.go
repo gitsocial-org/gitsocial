@@ -209,8 +209,13 @@ func serveFetch(root, cacheDir string, errOut io.Writer) {
 	_, res, forkStats := client.Fetch(ws, cacheDir, client.FetchOptions{FetchAllBranches: allBranches})
 	logForkErrors(forkStats)
 	if !res.Success && res.Error != nil {
-		fmt.Fprintf(errOut, "gitsocial: fetch: %s\n", res.Error.Text())
+		fmt.Fprint(errOut, serveFetchLine(res.Error.Text()))
 	}
+}
+
+// serveFetchLine returns the stderr line of a failed fetch of serve, each URL in it with no user information, as PrintError gives it.
+func serveFetchLine(text string) string {
+	return "gitsocial: fetch: " + protocol.TextWithoutUserInformation(text) + "\n"
 }
 
 // serveHost returns the host and port a client reaches the listener at; an unspecified address answers on loopback.

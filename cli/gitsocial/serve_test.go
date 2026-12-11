@@ -473,6 +473,15 @@ func TestServe_avatars(t *testing.T) {
 	}
 }
 
+// TestServeFetchLine_withoutUserInformation: the line of a failed fetch of serve has no user information of a URL in its text, as PrintError gives it.
+func TestServeFetchLine_withoutUserInformation(t *testing.T) {
+	text := "fetch repository: git fetch https://user:secret@forge.example/o/r: exit status 128"
+	want := "gitsocial: fetch: fetch repository: git fetch https://forge.example/o/r: exit status 128\n"
+	if got := serveFetchLine(text); got != want || strings.Contains(got, "secret") {
+		t.Errorf("serveFetchLine() = %q, want %q", got, want)
+	}
+}
+
 // TestServe_fetchFailureNamesItsCause: a failed fetch of serve prints the details of its error after the message.
 func TestServe_fetchFailureNamesItsCause(t *testing.T) {
 	cache.Reset()
