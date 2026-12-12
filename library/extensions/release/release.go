@@ -2,7 +2,6 @@
 package release
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,7 +56,7 @@ type EditReleaseOptions struct {
 	SignedBy    *string
 	SBOM        *string
 	Labels      *[]string
-	Origin      *protocol.Origin // the origin of the edit; nil keeps the origin of the release
+	Origin      *protocol.Origin // the origin of the edit on its source platform; nil writes none
 	AuthorTime  time.Time        // the author time of the edit, such as the forge time of an import; zero is the time of the commit
 	// Attribution, when set, is appended as a provenance GitMsg-Ref (e.g. an acceptance
 	// recording "accepted from <fork> by <author>"). Not set by normal edits.
@@ -124,8 +123,8 @@ func EditRelease(ws gitmsg.Workspace, releaseRef string, opts EditReleaseOptions
 		SignedBy:    rel.SignedBy,
 		SBOM:        rel.SBOM,
 		Labels:      rel.Labels,
+		Origin:      opts.Origin,
 	}
-	createOpts.Origin = cmp.Or(opts.Origin, existing.Origin)
 
 	subject := rel.Subject
 	body := rel.Body
