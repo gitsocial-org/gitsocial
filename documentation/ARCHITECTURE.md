@@ -237,7 +237,7 @@ The denormalized columns `resolved_message`, `has_edits` and `is_retracted` are 
 | A merge, a ready mark and a review have their action | `TestAction_pullRequestAndReview` |
 | The timeline has the item at its creation time and each action at its own time | `TestTimeline_actionEntries` |
 | A stale row of an action is in no timeline | `TestTimeline_excludesStaleAction` |
-| A merge that closes an issue gives one entry: it hides the `closed` entry of each item that its `closes` names, with the same key of the display email, 0 to 60 seconds after the merge | `TestTimeline_mergeHidesIssueClose`, `TestCorpus/timeline.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `unit_resolve_adapters.js` |
+| A merge that closes an issue gives one entry: it hides the `closed` entry of each item that its `closes` names, by the actor of the two edits (`resolve.Actor`): the same key of the email, 0 to 60 seconds after the merge, also when the close shows another author | `TestTimeline_mergeHidesIssueClose`, `TestTimeline_mergeHidesCloseByTheActor`, `TestMergeHidesClose_comparesTheActor`, `TestCorpus/timeline.json`, `unit_resolve.js`, `TestCacheEqualsResolve_social`, `unit_resolve_adapters.js` |
 | The actions of a retracted item are in no timeline | `TestTimeline_excludesActionOfRetractedItem`, `TestCorpus/timeline.json`, `unit_resolve.js` |
 | No list other than the timeline shows an edit row | `TestGetPMItems_excludesActionRows` |
 | The site app derives the same action as the cache | `TestCorpus/actions.json`, `unit_resolve.js`, `TestCacheEqualsResolve_core`, `unit_resolve_adapters.js` |
@@ -253,8 +253,6 @@ The denormalized columns `resolved_message`, `has_edits` and `is_retracted` are 
 | `gitsocial log` is a list of acts: an entry names the actor of its commit, the origin author and the origin time of an import and the person who adopted a copy, also of an import, at the time of the copy, and `--json` has the same time | `TestLogEntry_adoptionNamesTheAdopter` |
 
 Use the view when the WHERE clause is on `core_commits` columns. Join `core_commits` to the extension table directly when the WHERE clause is selective on extension columns (`pm_items.state = 'open'`) or the query is a recursive CTE over extension relationships; otherwise, the planner scans `core_commits`. `social.GetComments`, and the thread and notification readers inside `social`, are the examples.
-
-Known limits: the merge that hides a close compares the shown author and time of the two edits, as `resolve.Timeline` does; an edit that carries `adopts` with its section, which no writer of GitSocial makes, compares the original there and not the actor.
 
 Known limit: a local edit that an older binary wrote carries a copy of the origin fields of its item, so it shows the origin author at the origin time as its actor, and no reader can tell it from an edit on the source platform.
 

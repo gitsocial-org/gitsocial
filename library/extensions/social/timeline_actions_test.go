@@ -150,6 +150,27 @@ func TestTimeline_mergeHidesIssueClose(t *testing.T) {
 	}
 }
 
+// TestTimeline_mergeHidesCloseByTheActor: a merge hides a close by its actor also when the close shows another author.
+func TestTimeline_mergeHidesCloseByTheActor(t *testing.T) {
+	setupTestDB(t)
+	const adopts = "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm"
+	const prHeader = `ext="review"; type="pull-request"; closes="#commit:a55000000001@gitmsg/pm"`
+	closed := actionsCommit("ed0000000001", "gitmsg/pm", "a@example.com", 101, "Issue a55000000001", `ext="pm"; type="issue"; edits="#commit:a55000000001@gitmsg/pm"; state="closed"; adopts="`+adopts+`"`)
+	closed.Message += "\nGitMsg-Ref: ext=\"pm\"; type=\"issue\"; author=\"Bob\"; email=\"bob@example.test\"; time=\"2025-01-20T10:00:00Z\"; ref=\"" + adopts + "\"; v=\"0.1.0\"\n > Issue a55000000001"
+	if err := cache.InsertCommits([]cache.Commit{
+		actionsCommit("a55000000001", "gitmsg/pm", "a@example.com", 0, "Issue a55000000001", `ext="pm"; type="issue"; state="open"`),
+		actionsCommit("d00000000001", "gitmsg/review", "a@example.com", 3, "Add the fix", prHeader+`; state="open"`),
+		actionsCommit("de0000000001", "gitmsg/review", "a@example.com", 100, "Add the fix", prHeader+`; edits="#commit:d00000000001@gitmsg/review"; state="merged"`),
+		closed,
+	}); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	want := []string{"de0000000001 merged", "d00000000001 ", "a55000000001 "}
+	if got := timelineActions(t); !sameEntries(got, want) {
+		t.Fatalf("timeline = %v, want %v", got, want)
+	}
+}
+
 // TestTimeline_assignEntry: the timeline has an assign at its own time, and its line names the issue but not the assignee.
 func TestTimeline_assignEntry(t *testing.T) {
 	setupTestDB(t)

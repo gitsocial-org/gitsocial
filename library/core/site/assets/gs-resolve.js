@@ -409,10 +409,11 @@
     return out;
   }
 
-  // mergeHidesClose tells if a merge hides the close of the item of hash: the same key of the display email (personKey), the close at most 60 seconds after the merge and not before it, and a closes reference of the merge that names the item.
+  // mergeHidesClose tells if a merge hides the close of the item of hash: the same key of the email of the actor (actor, personKey), the close at most 60 seconds after the merge by the time of the actor and not before it, and a closes reference of the merge that names the item.
   function mergeHidesClose(closed, merged, hash, repoURL) {
-    if (personKey(displayAuthor(closed).email) !== personKey(displayAuthor(merged).email)) return false;
-    const gap = displayTime(closed) - displayTime(merged);
+    const closer = actor(closed), merger = actor(merged);
+    if (personKey(closer.email) !== personKey(merger.email)) return false;
+    const gap = closer.time - merger.time;
     if (gap < 0 || gap > 60) return false;
     return String((merged.fields || {}).closes || "").split(",").some((ref) => refTarget(ref.trim(), repoURL) === hash);
   }
