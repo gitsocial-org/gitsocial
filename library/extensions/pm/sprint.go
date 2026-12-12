@@ -123,11 +123,6 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		labels = *opts.Labels
 	}
 
-	origin := existing.Origin
-	if opts.Origin != nil {
-		origin = opts.Origin
-	}
-
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
@@ -138,7 +133,7 @@ func UpdateSprint(ws gitmsg.Workspace, sprintRef string, opts UpdateSprintOption
 		refs = []protocol.Ref{*opts.Attribution}
 		accepts = opts.Attribution.Ref
 	}
-	content, err := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, origin, refs)
+	content, err := buildSprintContent(title, body, state, start, end, labels, canonicalRef, accepts, opts.Origin, refs)
 	if err != nil {
 		return result.Err[Sprint](result.InvalidArgument, err.Error())
 	}

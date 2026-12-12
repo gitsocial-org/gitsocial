@@ -132,12 +132,6 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		labels = *opts.Labels
 	}
 
-	var origin *protocol.Origin
-	if opts.Origin != nil {
-		origin = opts.Origin
-	} else {
-		origin = existing.Origin
-	}
 	canonicalRef := protocol.LocalizeRef(
 		protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch),
 		repoURL,
@@ -148,7 +142,7 @@ func UpdateMilestone(ws gitmsg.Workspace, milestoneRef string, opts UpdateMilest
 		refs = []protocol.Ref{*opts.Attribution}
 		accepts = opts.Attribution.Ref
 	}
-	content, err := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, origin, refs)
+	content, err := buildMilestoneContent(title, body, state, due, labels, canonicalRef, accepts, opts.Origin, refs)
 	if err != nil {
 		return result.Err[Milestone](result.InvalidArgument, err.Error())
 	}

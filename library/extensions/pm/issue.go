@@ -186,11 +186,6 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 		Due:       issue.Due,
 		Labels:    issue.Labels,
 	}
-	if opts.Origin != nil {
-		createOpts.Origin = opts.Origin
-	} else {
-		createOpts.Origin = existing.Origin
-	}
 	// A carried reference keeps its stored text; a stored value that is no commit reference is not carried.
 	carried := func(ref *protocol.ResolvedRef) string {
 		if ref == nil || !protocol.ValidateHash(ref.Hash) {
@@ -234,6 +229,11 @@ func UpdateIssue(ws gitmsg.Workspace, issueRef string, opts UpdateIssueOptions) 
 	body := issue.Body
 	// The first change to a registered fork's issue adopts it; any other repository's issue gets a proposal.
 	adopt := existing.RepoURL != repoURL && gitmsg.IsWorkspaceOrFork(ws, existing.RepoURL)
+	// An edit writes only the origin that its caller gives, and a copy keeps the origin of its original (GITMSG.md 1.5).
+	createOpts.Origin = opts.Origin
+	if adopt {
+		createOpts.Origin = existing.Origin
+	}
 	forkRef := protocol.CreateRef(protocol.RefTypeCommit, existing.Hash, existing.RepoURL, existing.Branch)
 	var adoptedRef protocol.Ref
 	if adopt {
