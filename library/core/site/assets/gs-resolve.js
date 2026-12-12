@@ -304,6 +304,13 @@
     return e.time || 0;
   }
 
+  // actor returns who did the act of a version and when: the git author and time of a version with an adopts field, else the author and the time that it shows.
+  function actor(e) {
+    if ((e.fields || {}).adopts) return { name: e.author || "", email: e.email || "", time: e.time || 0 };
+    const shown = displayAuthor(e);
+    return { name: shown.name, email: shown.email, time: displayTime(e) };
+  }
+
   // adopted returns the GitMsg-Ref that the adopts field of a message names by refSection, the original of an adopted copy; null when none is named.
   function adopted(fields, refs) { return refSection((fields || {}).adopts, refs, ""); }
 
@@ -1000,7 +1007,7 @@
     return metadata.split("\n").filter((l) => l.startsWith(">")).map((l) => (l.startsWith("> ") ? l.slice(2) : l.slice(1))).join("\n");
   }
 
-  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, parseTime, adopted, refSection, editor, defaultType, labels,
+  const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,

@@ -1,4 +1,4 @@
-// display.go - The author, the time, the adopted original, the editor, the default type and the labels that an item shows
+// display.go - The author, the time, the actor, the adopted original, the editor, the default type and the labels that an item shows
 package resolve
 
 import (
@@ -39,6 +39,14 @@ func DisplayTime(e Entry) int64 {
 		}
 	}
 	return e.Time
+}
+
+// Actor returns who did the act of a version and when: the git author and time of a version with an adopts field, else the author and the time that it shows.
+func Actor(e Entry) (Author, int64) {
+	if e.Fields["adopts"] != "" {
+		return Author{Name: e.Author, Email: e.Email}, e.Time
+	}
+	return DisplayAuthor(e), DisplayTime(e)
 }
 
 // ParseTime returns the Unix seconds of a time in RFC 3339 as time.Parse reads it; ok is false for any other text.

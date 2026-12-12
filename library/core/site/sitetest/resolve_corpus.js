@@ -62,6 +62,7 @@ function adapters(GSR) {
     Fields: (i) => GSR.fields(i.first, i.latest),
     DisplayAuthor: (i) => GSR.displayAuthor(entryOf(i.commit)),
     DisplayTime: (i) => GSR.displayTime(entryOf(i.commit)),
+    Actor: (i) => GSR.actor(entryOf(i.commit)),
     ParseTime: (i) => GSR.parseTime(i.value),
     Adopted: (i) => {
       const commit = commitOf(i.commit);

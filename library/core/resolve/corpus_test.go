@@ -666,6 +666,14 @@ func corpusCoreAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return DisplayTime(messageEntry(in.Commit)), err
 		},
+		"Actor": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Commit corpusMessage `json:"commit"`
+			}
+			err := json.Unmarshal(raw, &in)
+			a, unix := Actor(messageEntry(in.Commit))
+			return map[string]any{"name": a.Name, "email": a.Email, "time": unix}, err
+		},
 		"ParseTime": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				Value string `json:"value"`
