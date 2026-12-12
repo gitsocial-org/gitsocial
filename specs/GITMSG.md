@@ -68,13 +68,13 @@ Implementations MUST support the following core reference types:
 
 `GitMsg-Ref:` trailers MUST include the following fields:
 - `ext`: Extension name
-- `author`: Commit author name
-- `email`: Commit author email
-- `time`: Commit timestamp in RFC 3339 format
+- `author`: Name of the author that the referenced message shows
+- `email`: Email of the author that the referenced message shows
+- `time`: Time that the referenced message shows, in RFC 3339 format
 - `ref`: Reference with proper commit hash
 - `v`: Protocol version
 
-The Git primitives (`author`, `email`, `time`, `ref`) enable traceability, decentralization, and message reconstruction without requiring commit fetches. `GitMsg-Ref:` trailers MAY include a `type` field to describe the referenced message type. Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking.
+A writer MUST take each of `author`, `email` and `time` from the first of these sources that has it: the origin fields [[§1.9](#19-origin)] of the referenced message, the `GitMsg-Ref:` section of the message that it adopts [[§1.5](#15-versioning)], its commit. When the origin has `origin-author-email` and no `origin-author-name`, `author` is a handle of that email: `@` and the login of a GitHub no-reply address (`12345+octocat@users.noreply.github.com` gives `@octocat`), else `@` and the part of the email before its first `@`, else `@` and the full email when that part is empty. The section of an accepted proposal [[§1.5](#15-versioning)] holds the author name, the author email and the time of the commit of the proposal. These fields and `ref` enable traceability, decentralization, and message reconstruction without requiring commit fetches. `GitMsg-Ref:` trailers MAY include a `type` field to describe the referenced message type. Third-party extensions MAY include `ext-v` (extension version) for compatibility tracking.
 
 Field order in `GitMsg-Ref:` trailer values MUST be:
 1. `ext` (REQUIRED, first)
