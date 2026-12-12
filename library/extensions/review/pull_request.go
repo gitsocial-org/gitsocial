@@ -267,11 +267,8 @@ func UpdatePR(ws gitmsg.Workspace, prRef string, opts UpdatePROptions) Result[Pu
 		// An edit of a merged pull request keeps its merge record unless opts replaces it.
 		MergeBase: pr.MergeBase,
 		MergeHead: pr.MergeHead,
-	}
-	if opts.Origin != nil {
-		createOpts.Origin = opts.Origin
-	} else {
-		createOpts.Origin = existing.Origin
+		// An edit writes only the origin that its caller gives; homeForkPR writes the origin of a copy.
+		Origin: opts.Origin,
 	}
 	subject := pr.Subject
 	body := pr.Body
