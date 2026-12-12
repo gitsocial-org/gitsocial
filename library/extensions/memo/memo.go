@@ -112,7 +112,6 @@ func EditMemo(ws gitmsg.Workspace, memoRef string, opts EditMemoOptions) Result[
 	createOpts := CreateMemoOptions{
 		Tier:   sourceTier,
 		Labels: memo.Labels,
-		Origin: existing.Origin,
 	}
 	if opts.Labels != nil {
 		createOpts.Labels = *opts.Labels
