@@ -855,3 +855,21 @@ func TestContributors_oneForEachKey(t *testing.T) {
 		t.Errorf("analytics contributors = %d, %+v, want 2, the first Bob@Example.com with 2 commits", data.TotalContributors, data.Contributors)
 	}
 }
+
+// TestInsertCommits_originNameOfAnAdoptedImport: the copy of an imported item keeps the origin name in origin_author_name and is the act of the adopter.
+func TestInsertCommits_originNameOfAnAdoptedImport(t *testing.T) {
+	setupTestDB(t)
+	const ref = "https://example.test/bob/fork#commit:b0b000000001@gitmsg/pm"
+	message := "Crash\n\nGitMsg: ext=\"pm\"; type=\"issue\"; adopts=\"" + ref + "\"; origin-author-email=\"carol@example.test\"; origin-author-name=\"Carol\"; origin-time=\"2024-01-01T00:00:00Z\"; v=\"0.1.0\"\n" +
+		"GitMsg-Ref: ext=\"pm\"; type=\"issue\"; author=\"Carol\"; email=\"carol@example.test\"; time=\"2024-01-01T00:00:00Z\"; ref=\"" + ref + "\"; v=\"0.1.0\"\n > Crash"
+	if err := InsertCommits([]Commit{{Hash: "c0b000000001", RepoURL: "https://example.test/team/up", Branch: "gitmsg/pm", AuthorName: "Maintainer", AuthorEmail: "maint@example.test", Message: message, Timestamp: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)}}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	var origin, actor, shown string
+	if err := DB().QueryRow(`SELECT origin_author_name, actor_author_name, effective_author_name FROM core_commits WHERE hash = 'c0b000000001'`).Scan(&origin, &actor, &shown); err != nil {
+		t.Fatalf("read the row: %v", err)
+	}
+	if origin != "Carol" || actor != "Maintainer" || shown != "Carol" {
+		t.Errorf("origin %q, actor %q, shown %q, want Carol, Maintainer, Carol", origin, actor, shown)
+	}
+}

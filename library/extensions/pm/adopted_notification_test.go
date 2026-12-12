@@ -71,3 +71,34 @@ func TestAssignedNotification_selfOnAnAdoptedCopy(t *testing.T) {
 		t.Errorf("getAssignedIssueNotifications() = %+v, %v, want none", got, err)
 	}
 }
+
+// TestAssignedNotification_adoptedCopyOfAnImport: the maintainer adopts an imported issue of a fork, so an assignee gets issue-assigned from the maintainer at the time of the copy, and the maintainer gets none for the copy.
+func TestAssignedNotification_adoptedCopyOfAnImport(t *testing.T) {
+	const origin = `origin-author-email="carol@example.test"; origin-author-name="Carol"; origin-time="2024-01-01T00:00:00Z"; state="open"`
+	for _, assignee := range []string{"bob@example.test", "maint@example.test"} {
+		t.Run(assignee, func(t *testing.T) {
+			setupTestDB(t)
+			const repoURL, hash = "https://example.test/team/up", "c0b000000001"
+			message := strings.Replace(strings.Replace(adoptedIssueMessage, `state="open"`, origin, 1), `assignees="bob@example.test"`, `assignees="`+assignee+`"`, 1)
+			if err := cache.InsertCommits([]cache.Commit{{Hash: hash, RepoURL: repoURL, Branch: pmTestBranch, AuthorName: "Maintainer", AuthorEmail: "maint@example.test", Message: message, Timestamp: adoptTime}}); err != nil {
+				t.Fatalf("InsertCommits() error = %v", err)
+			}
+			if err := InsertPMItem(PMItem{RepoURL: repoURL, Hash: hash, Branch: pmTestBranch, Type: "issue", State: "open", Assignees: assignee}); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+			got, err := getAssignedIssueNotifications(gitmsg.Workspace{Email: assignee}, false, 0)
+			if assignee == "maint@example.test" {
+				if err != nil || len(got) != 0 {
+					t.Errorf("getAssignedIssueNotifications() = %+v, %v, want none", got, err)
+				}
+				return
+			}
+			if err != nil || len(got) != 1 {
+				t.Fatalf("getAssignedIssueNotifications() = %d, %v, want 1", len(got), err)
+			}
+			if got[0].Actor.Email != "maint@example.test" || got[0].Actor.Name != "Maintainer" || !got[0].Timestamp.Equal(adoptTime) {
+				t.Errorf("actor = %+v at %v, want the maintainer at %v", got[0].Actor, got[0].Timestamp, adoptTime)
+			}
+		})
+	}
+}

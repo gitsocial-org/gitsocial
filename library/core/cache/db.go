@@ -57,7 +57,7 @@ func RegisterSchema(name, schema string) {
 // schemaVersion is bumped whenever the core schema changes in a way that
 // requires reseeding the cache. Open() compares user_version to this and
 // nukes-and-recreates the file when it lags. Bump on every breaking change.
-const schemaVersion = 13
+const schemaVersion = 14
 
 const coreSchema = `
 -- Core: Raw commits (1:1 with git, per repo+branch). The is_retracted/has_edits/
@@ -97,6 +97,8 @@ CREATE TABLE IF NOT EXISTS core_commits (
     display_author_name TEXT,
     display_author_email TEXT,
     display_time TEXT,
+    -- adopted is 1 for a message with an adopts field, the act of its git author.
+    adopted INTEGER NOT NULL DEFAULT 0,
     -- effective_* are the author and the time that an item shows (resolve.DisplayAuthor, DisplayTime).
     effective_message TEXT GENERATED ALWAYS AS
         (COALESCE(resolved_message, message)) VIRTUAL,
@@ -106,13 +108,13 @@ CREATE TABLE IF NOT EXISTS core_commits (
         (COALESCE(display_author_email, origin_author_email, author_email)) VIRTUAL,
     effective_timestamp TEXT GENERATED ALWAYS AS
         (COALESCE(display_time, origin_time, timestamp)) VIRTUAL,
-    -- actor_* are who did the act of the row and when: the same rule with no adopted original.
+    -- actor_* are who did the act of the row and when (resolve.Actor).
     actor_author_name TEXT GENERATED ALWAYS AS
-        (COALESCE(origin_author_name, author_name)) VIRTUAL,
+        (CASE WHEN adopted THEN author_name ELSE COALESCE(origin_author_name, author_name) END) VIRTUAL,
     actor_author_email TEXT GENERATED ALWAYS AS
-        (COALESCE(origin_author_email, author_email)) VIRTUAL,
+        (CASE WHEN adopted THEN author_email ELSE COALESCE(origin_author_email, author_email) END) VIRTUAL,
     actor_timestamp TEXT GENERATED ALWAYS AS
-        (COALESCE(origin_time, timestamp)) VIRTUAL,
+        (CASE WHEN adopted THEN timestamp ELSE COALESCE(origin_time, timestamp) END) VIRTUAL,
     PRIMARY KEY (repo_url, hash, branch)
 );
 CREATE INDEX IF NOT EXISTS idx_core_commits_timestamp ON core_commits(timestamp DESC);
@@ -132,6 +134,8 @@ CREATE INDEX IF NOT EXISTS idx_core_commits_repo_eff_timestamp
     ON core_commits(repo_url, effective_timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_core_commits_eff_author
     ON core_commits(repo_url, effective_author_email, effective_timestamp DESC);
+CREATE INDEX IF NOT EXISTS idx_core_commits_actor_timestamp
+    ON core_commits(actor_timestamp DESC);
 -- DetectExtension and the search hash filter look a hash up without a
 -- repo_url, so the primary key does not serve them. The index serves
 -- hash = ? and a range on a prefix (HashPrefixMatch), not LIKE: the LIKE

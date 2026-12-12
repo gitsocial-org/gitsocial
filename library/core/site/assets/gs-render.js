@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, resolveEntry, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -4840,7 +4840,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return "";
   }
 
-  // pickNotifyItems keeps the new items for the reader as { item, type, original }: with an email, those that mention it, assign it, request its review or answer its post, and never its own; without one, every new item with no type. original is the item that a comment answers, when the window has it.
+  // notifyActor returns who did the act of a new item through GSR.actor: the person who adopted a copy, the origin author of an import, else the git author.
+  function notifyActor(item) {
+    return GSR.actor(resolveEntry(item.commit, item.header));
+  }
+
+  // pickNotifyItems keeps the new items for the reader as { item, type, original }: with an email, those that mention it, assign it, request its review or answer its post, and never one whose actor is the reader; without one, every new item with no type. original is the item that a comment answers, when the window has it.
   function pickNotifyItems(fresh, all, email) {
     const want = String(email || "").trim();
     const byShort = new Map(all.map((it) => [it.commit.short, it]));
@@ -4848,7 +4853,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     if (!want) return fresh.map((item) => pick(item, ""));
     const out = [];
     for (const item of fresh) {
-      if (GSR.samePerson(effectiveAuthorEmail(item.commit, item.header), want)) continue;
+      if (GSR.samePerson(notifyActor(item).email, want)) continue;
       const type = notifyType(item, want, byShort);
       if (type) out.push(pick(item, type));
     }
@@ -4868,10 +4873,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const kind = facetType(item, item._ext);
     const glyph = item._ext === "code" ? "" : typeGlyph(item, item._ext);
     const line = itemSubject(item), answered = original ? itemSubject(original) : "";
-    if (type === "mention") return notificationText(type, item.author, repo, "", line, "", glyph);
-    if (type === "comment" || (!type && kind === "comment")) return notificationText(type || "activity", item.author, repo, answered, line, type ? "" : newItemPhrase(kind), glyph);
-    if (type) return notificationText(type, item.author, repo, line, "", "", glyph);
-    return notificationText("activity", item.author, repo, line, "", newItemPhrase(kind), glyph);
+    const actor = notifyActor(item), who = authorLabel(actor.name, actor.email);
+    if (type === "mention") return notificationText(type, who, repo, "", line, "", glyph);
+    if (type === "comment" || (!type && kind === "comment")) return notificationText(type || "activity", who, repo, answered, line, type ? "" : newItemPhrase(kind), glyph);
+    if (type) return notificationText(type, who, repo, line, "", "", glyph);
+    return notificationText("activity", who, repo, line, "", newItemPhrase(kind), glyph);
   }
 
   // NOTIFY_SUMMARY_TAG is the tag of the summary, so a new summary replaces the one before it.

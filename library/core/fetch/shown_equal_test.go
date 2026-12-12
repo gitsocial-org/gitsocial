@@ -22,7 +22,7 @@ type shownCase struct {
 	virtual bool
 }
 
-// readShownCases reads the cases of display_author.json and display_time.json, with an origin name that has no email and a virtual row.
+// readShownCases reads the cases of display_author.json, display_time.json and actor.json, with an origin name that has no email and a virtual row.
 func readShownCases(t *testing.T) []shownCase {
 	t.Helper()
 	extra := corpusCommit{SHA: "eeee000000000000000000000000000000000000", Author: "Importer", Email: "import@example.com", Time: 1750000000,
@@ -30,7 +30,7 @@ func readShownCases(t *testing.T) []shownCase {
 	virtual := corpusCommit{SHA: "eeee100000000000000000000000000000000000", Author: "Ada", Email: "ada@example.com", Time: 1750000000, Message: "a quoted post"}
 	out := make([]shownCase, 0, 64)
 	out = append(out, shownCase{name: "an origin name with no origin email", commit: extra}, shownCase{name: "a virtual row", commit: virtual, virtual: true})
-	for _, file := range []string{"display_author.json", "display_time.json"} {
+	for _, file := range []string{"display_author.json", "display_time.json", "actor.json"} {
 		raw, err := os.ReadFile("../resolve/testdata/corpus/" + file)
 		if err != nil {
 			t.Fatalf("read the corpus: %v", err)
@@ -105,14 +105,14 @@ func TestCacheEqualsResolve_shownAuthorAndTime(t *testing.T) {
 	}
 }
 
-// TestCacheEqualsResolve_actor: the actor columns of each row are resolve.DisplayAuthor and DisplayTime of its message with no adopted original.
+// TestCacheEqualsResolve_actor: the actor columns of each row are resolve.Actor of its message.
 func TestCacheEqualsResolve_actor(t *testing.T) {
 	for _, c := range readShownCases(t) {
 		t.Run(c.name, func(t *testing.T) {
 			e := storeShownCase(t, c)
 			got, ts := readAuthorColumns(t, e.Hash, "actor_author_name", "actor_author_email", "actor_timestamp")
-			e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = "", "", ""
-			want, wantTS := resolve.DisplayAuthor(e), shownTime(resolve.DisplayTime(e))
+			want, unix := resolve.Actor(e)
+			wantTS := shownTime(unix)
 			if got != want || ts != wantTS {
 				t.Errorf("cache %q <%s> %s, rule %q <%s> %s", got.Name, got.Email, ts, want.Name, want.Email, wantTS)
 			}

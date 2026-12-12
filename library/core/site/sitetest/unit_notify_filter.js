@@ -8,7 +8,8 @@ const ME = "me@example.com";
 
 // item builds an item of an extension with its author, header and body.
 function item(short, ext, email, header, content) {
-  return { commit: { short, hash: (short + "0".repeat(40)).slice(0, 40), authorTime: 100, authorEmail: email }, header: header || {}, content: content || "", author: email === ME ? "Me" : "Alice", _ext: ext };
+  const name = email === ME ? "Me" : "Alice";
+  return { commit: { short, hash: (short + "0".repeat(40)).slice(0, 40), authorTime: 100, authorName: name, authorEmail: email }, header: header || {}, content: content || "", author: name, _ext: ext };
 }
 
 const myPost = item("a00000000001", "social", ME, {}, "My post");
@@ -51,11 +52,24 @@ eq(GS.notifyMessages(GS.pickNotifyItems([reply], fresh, ""), "owner/repo").map((
   "a new comment whose post is not in the window has no subject in the context line");
 eq(GS.notifyMessages(GS.pickNotifyItems([assigned, review], all, ""), "owner/repo").map((m) => [m.title, m.body]),
   [["☐ Alice opened an issue", "Fix it\nowner/repo"], ["△ Alice opened a pull request", "Add it\nowner/repo"]], "without an email the title names the kind of the item and line 1 is its subject");
-const commit = { commit: { short: "a00000000009", hash: "a00000000009" + "0".repeat(28), authorTime: 100, authorEmail: "alice@example.com", subject: "Fix the parser" }, header: {}, content: "", author: "Alice", _ext: "code" };
+const commit = { commit: { short: "a00000000009", hash: "a00000000009" + "0".repeat(28), authorTime: 100, authorName: "Alice", authorEmail: "alice@example.com", subject: "Fix the parser" }, header: {}, content: "", author: "Alice", _ext: "code" };
 eq(GS.notifyMessages(GS.pickNotifyItems([commit], all, ""), "owner/repo").map((m) => [m.title, m.body]), [["Alice committed", "Fix the parser\nowner/repo"]],
   "a code commit has no glyph, and its commit subject is line 1 when the item is not hydrated");
 eq(GS.notifyMessages(GS.pickNotifyItems([mention], all, ME), "My Site").map((m) => [m.title, m.body]), [["• Alice mentioned you", "Hello @ME@Example.com, look\nMy Site"]],
   "the site title is the context line, not the title");
+
+const CAROL = "carol@example.com";
+const origin = { "origin-author-name": "Carol", "origin-author-email": CAROL, "origin-time": "2024-01-01T00:00:00Z" };
+const imported = Object.assign(item("a0000000000c", "pm", "bob@example.com", Object.assign({ type: "issue", assignees: ME + "," + CAROL }, origin), "Imported"), { author: "Carol" });
+const copy = Object.assign(item("a0000000000d", "pm", ME, Object.assign({ type: "issue", assignees: ME + "," + CAROL, adopts: "#commit:b00000000001@gitmsg/pm" }, origin), "Copy"), { author: "Carol" });
+const actorRows = (items, email) => GS.notifyMessages(GS.pickNotifyItems(items, all, email), "owner/repo").map((m) => m.route + " " + m.title);
+eq(actorRows([copy], ME), [], "an adopted copy of an imported item that is assigned to the adopter gives the adopter no notification");
+eq(actorRows([copy], CAROL), ["#commit:a0000000000d ☐ An issue is assigned to you"], "the origin author of an adopted copy did not do the act, so the copy is not her own item");
+eq(actorRows([copy], ""), ["#commit:a0000000000d ☐ Me opened an issue"], "the text of an adopted copy names the person who adopted it");
+eq(actorRows([imported], ME), ["#commit:a0000000000c ☐ An issue is assigned to you"], "an imported item assigned to the reader notifies the reader");
+eq(actorRows([imported], CAROL), [], "an imported item is an act of its origin author, so it is her own item");
+eq(actorRows([imported], ""), ["#commit:a0000000000c ☐ Carol opened an issue"], "the text of an imported item names its origin author");
+eq(actorRows([assigned], ""), ["#commit:a00000000003 ☐ Alice opened an issue"], "the text of a plain item names its git author");
 
 const notes = [];
 global.window.Notification = function (title, opts) { this.close = () => { this.closed = true; }; notes.push({ title, opts, n: this }); };

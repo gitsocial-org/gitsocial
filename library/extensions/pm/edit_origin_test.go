@@ -181,3 +181,46 @@ func TestIssueClosed_localCloseOfAnImport(t *testing.T) {
 		t.Errorf("the other assignee got %+v, want one issue-closed by %s after %s", other, ws.Email, before)
 	}
 }
+
+// TestIssueClosed_closeThatAdoptsAnImport: a close of an imported fork issue writes the copy and the close in one commit, so the closer gets no notification of it and another assignee gets each notification of it from the closer.
+func TestIssueClosed_closeThatAdoptsAnImport(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	fork := otherAuthorRepo(t, "Forker", "forker@test.com")
+	issue := newIssue(t, fork, "Crash", CreateIssueOptions{Origin: &importOrigin, Assignees: []string{ws.Email, "dana@example.test"}})
+	if err := gitmsg.AddFork(workdir, string(gitmsg.ReadWorkspace(fork).RepoURL)); err != nil {
+		t.Fatalf("AddFork: %v", err)
+	}
+	before := time.Now().Add(-time.Second)
+	res := CloseIssue(gitmsg.ReadWorkspace(workdir), issue.ID)
+	if !res.Success {
+		t.Fatalf("CloseIssue: %s", res.Error.Message)
+	}
+	ofTheCopy := func(email string) []notifications.Notification {
+		reader := gitmsg.ReadWorkspace(workdir)
+		reader.Email = email
+		ns, err := (&pmNotificationProvider{}).GetNotifications(reader, notifications.Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications(%s): %v", email, err)
+		}
+		var out []notifications.Notification
+		for _, n := range ns {
+			if n.RepoURL == ws.RepoURL {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if own := ofTheCopy(ws.Email); len(own) != 0 {
+		t.Errorf("the closer got %+v, want none", own)
+	}
+	other := ofTheCopy("dana@example.test")
+	if len(other) == 0 {
+		t.Fatalf("the other assignee got no notification of the copy")
+	}
+	for _, n := range other {
+		if n.Actor.Email != ws.Email || n.Timestamp.Before(before) {
+			t.Errorf("the other assignee got %s by %+v at %v, want one by %s after %v", n.Type, n.Actor, n.Timestamp, ws.Email, before)
+		}
+	}
+}

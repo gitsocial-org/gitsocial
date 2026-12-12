@@ -3,6 +3,7 @@ package social
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,5 +50,18 @@ func TestLevel_allAdoptedCopy(t *testing.T) {
 	}
 	if slices.Sort(got); !slices.Equal(got, []string{"ad0000000002", "ad0000000003"}) {
 		t.Errorf("activity events = %v, want the two adoptions by another person", got)
+	}
+}
+
+// TestLevel_allAdoptedImportAfterTheReseed: an adoption of an imported item by another person whose origin time is before the set time and whose copy is after it gives one activity event, at the time of the copy.
+func TestLevel_allAdoptedImportAfterTheReseed(t *testing.T) {
+	workdir, workspaceURL, _ := activityWorkspace(t)
+	adoption := adoptedActivity(workspaceURL, "ad0000000004", "c@example.com", 30, activityBase.Add(-1000*time.Second))
+	origin := `origin-author-email="carol@example.test"; origin-author-name="Carol"; origin-time="` + activityBase.Add(-2000*time.Second).Format(time.RFC3339) + `"; state="open"; `
+	adoption.Message = strings.Replace(adoption.Message, `state="open"; `, origin, 1)
+	insertActivity(t, adoption)
+	setAll(t, workspaceURL, -10)
+	if activity, _ := activityHashes(t, workdir, false); !slices.Equal(activity, []string{"ad0000000004"}) {
+		t.Errorf("activity events = %v, want the one adoption of the import", activity)
 	}
 }

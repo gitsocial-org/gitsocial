@@ -145,8 +145,8 @@ func insertCommitsTxn(commits []Commit) error {
 			repo_url, hash, branch, author_name, author_email, message, timestamp,
 			origin_time, edits, labels, fetched_at,
 			origin_author_name, origin_author_email, signer_key,
-			is_edit_commit, action, display_author_name, display_author_email, display_time
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			is_edit_commit, action, display_author_name, display_author_email, display_time, adopted
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(repo_url, hash, branch) DO UPDATE SET
 			author_name = excluded.author_name, author_email = excluded.author_email,
 			message = excluded.message, timestamp = excluded.timestamp,
@@ -154,7 +154,7 @@ func insertCommitsTxn(commits []Commit) error {
 			fetched_at = excluded.fetched_at,
 			origin_author_name = excluded.origin_author_name, origin_author_email = excluded.origin_author_email,
 			signer_key = excluded.signer_key, is_edit_commit = excluded.is_edit_commit, action = excluded.action, is_virtual = 0,
-			display_author_name = excluded.display_author_name, display_author_email = excluded.display_author_email, display_time = excluded.display_time
+			display_author_name = excluded.display_author_name, display_author_email = excluded.display_author_email, display_time = excluded.display_time, adopted = excluded.adopted
 		WHERE core_commits.is_virtual = 1
 		RETURNING rowid`)
 	if err != nil {
@@ -191,7 +191,7 @@ func insertCommitsTxn(commits []Commit) error {
 		var isRetracted bool
 		var action *string
 		msg := protocol.ParseMessage(c.Message)
-		shown, actor, display := displayColumns(c, msg)
+		shown, origin, display := displayColumns(c, msg)
 		if msg != nil {
 			if e := msg.Header.Fields["edits"]; e != "" {
 				edits = &e
@@ -208,7 +208,7 @@ func insertCommitsTxn(commits []Commit) error {
 				labels = &l
 			}
 			if msg.Header.Fields["origin-author-name"] != "" || msg.Header.Fields["origin-author-email"] != "" {
-				originAuthorName = &actor.Name
+				originAuthorName = &origin.Name
 			}
 			if email := msg.Header.Fields["origin-author-email"]; email != "" {
 				originAuthorEmail = &email
@@ -227,7 +227,8 @@ func insertCommitsTxn(commits []Commit) error {
 
 		// signer_key: an empty string is confirmed unsigned; NULL means the git lookup failed at insert, and the backfill retries it.
 		var rowid int64
-		args := append([]any{repoURL, c.Hash, c.Branch, c.AuthorName, c.AuthorEmail, c.Message, ts, originTime, edits, labels, now, originAuthorName, originAuthorEmail, c.SignerKey, isEditCommit, action}, display...)
+		adopted := msg != nil && msg.Header.Fields["adopts"] != ""
+		args := append(append([]any{repoURL, c.Hash, c.Branch, c.AuthorName, c.AuthorEmail, c.Message, ts, originTime, edits, labels, now, originAuthorName, originAuthorEmail, c.SignerKey, isEditCommit, action}, display...), adopted)
 		err := commitStmt.QueryRow(args...).Scan(&rowid)
 		written := err == nil
 		if err != nil && err != sql.ErrNoRows {
@@ -302,23 +303,25 @@ func insertCommitsTxn(commits []Commit) error {
 
 // ShownAuthor returns the author and the time that a commit shows, the values of the effective_* columns of its row.
 func ShownAuthor(c Commit) (resolve.Author, time.Time) {
-	return entryAuthor(c, commitEntry(c, protocol.ParseMessage(c.Message)))
+	e := commitEntry(c, protocol.ParseMessage(c.Message))
+	return resolve.DisplayAuthor(e), commitTime(c, resolve.DisplayTime(e))
 }
 
-// ActorAuthor returns who made a commit and when, the values of the actor_* columns of its row: the rule of ShownAuthor with no adopted original.
+// ActorAuthor returns who did the act of a commit and when by resolve.Actor, the values of the actor_* columns of its row.
 func ActorAuthor(c Commit) (resolve.Author, time.Time) {
-	return entryAuthor(c, withoutAdopted(commitEntry(c, protocol.ParseMessage(c.Message))))
+	a, unix := resolve.Actor(commitEntry(c, protocol.ParseMessage(c.Message)))
+	return a, commitTime(c, unix)
 }
 
-// entryAuthor returns the author and the time of the entry of a commit by resolve.DisplayAuthor and DisplayTime, with the time of the commit where the rule gives it.
-func entryAuthor(c Commit, e resolve.Entry) (resolve.Author, time.Time) {
-	if unix := resolve.DisplayTime(e); unix != e.Time {
-		return resolve.DisplayAuthor(e), time.Unix(unix, 0).UTC()
+// commitTime returns the time of a Unix time that a rule gives for a commit, the time of the commit where the rule gives that.
+func commitTime(c Commit, unix int64) time.Time {
+	if unix != c.Timestamp.Unix() {
+		return time.Unix(unix, 0).UTC()
 	}
-	return resolve.DisplayAuthor(e), c.Timestamp
+	return c.Timestamp
 }
 
-// withoutAdopted returns an entry with no adopted original, the entry of the actor of a row.
+// withoutAdopted returns an entry with no adopted original, the entry of the origin author of a row.
 func withoutAdopted(e resolve.Entry) resolve.Entry {
 	e.AdoptedAuthor, e.AdoptedEmail, e.AdoptedTime = "", "", ""
 	return e
@@ -331,11 +334,11 @@ func commitEntry(c Commit, msg *protocol.Message) resolve.Entry {
 	return e
 }
 
-// displayColumns returns the shown and the actor author of a commit by resolve.DisplayAuthor, and the values of display_author_name, display_author_email and display_time: each is nil where the shown value equals the actor value.
-func displayColumns(c Commit, msg *protocol.Message) (shown, actor resolve.Author, display []any) {
+// displayColumns returns the shown author of a commit, its author with no adopted original (the value of origin_author_name), and the values of display_author_name, display_author_email and display_time: each is nil where the shown value equals the value of resolve.Actor.
+func displayColumns(c Commit, msg *protocol.Message) (shown, origin resolve.Author, display []any) {
 	e := commitEntry(c, msg)
-	plain := withoutAdopted(e)
-	shown, actor = resolve.DisplayAuthor(e), resolve.DisplayAuthor(plain)
+	actor, actorTime := resolve.Actor(e)
+	shown, origin = resolve.DisplayAuthor(e), resolve.DisplayAuthor(withoutAdopted(e))
 	display = []any{nil, nil, nil}
 	if shown.Name != actor.Name {
 		display[0] = shown.Name
@@ -344,10 +347,10 @@ func displayColumns(c Commit, msg *protocol.Message) (shown, actor resolve.Autho
 		display[1] = shown.Email
 	}
 	// The time is in UTC, the form of timestamp and origin_time, so the columns compare as text.
-	if unix := resolve.DisplayTime(e); unix != resolve.DisplayTime(plain) {
+	if unix := resolve.DisplayTime(e); unix != actorTime {
 		display[2] = time.Unix(unix, 0).UTC().Format(time.RFC3339)
 	}
-	return shown, actor, display
+	return shown, origin, display
 }
 
 // addKnownCanonicals adds each inserted pair that already has a version row to the canonicals, in one query on the canonical index.
