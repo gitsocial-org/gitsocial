@@ -249,37 +249,8 @@ func getAssignedIssueNotifications(ws gitmsg.Workspace, unreadOnly bool, limit i
 // getIssueStateChangeNotifications returns one notification per edit whose action closes, cancels or reopens an issue assigned to the user.
 func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limit int) ([]notifications.Notification, error) {
 	userEmail := resolve.PersonKey(ws.Email)
+	query, args := issueStateChangeQuery(ws, unreadOnly, limit)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
-		query := `
-			SELECT ec.repo_url, ec.hash, ec.branch,
-			       ec.actor_author_name,
-			       ec.actor_author_email,
-			       ec.actor_timestamp,
-			       pi.state,
-			       pr.resolved_message, pr.assignees,
-			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
-			FROM core_commits_version cv
-			JOIN core_commits ec ON cv.edit_repo_url = ec.repo_url AND cv.edit_hash = ec.hash AND cv.edit_branch = ec.branch
-			JOIN pm_items pi ON cv.edit_repo_url = pi.repo_url AND cv.edit_hash = pi.hash AND cv.edit_branch = pi.branch
-			JOIN pm_items_resolved pr ON cv.canonical_repo_url = pr.repo_url AND cv.canonical_hash = pr.hash
-			 AND pr.branch = ` + cache.LiveItemBranch("pm_items", "cv.canonical_repo_url", "cv.canonical_hash") + `
-			` + cache.ReadStateJoin("nr", "ec.repo_url", "ec.hash") + `
-			WHERE cv.edit_branch = ` + cache.LiveItemBranch("pm_items", "cv.edit_repo_url", "cv.edit_hash") + `
-			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
-			  AND pr.type = 'issue'
-			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
-			  AND LOWER(ec.actor_author_email) != ?
-			  AND ec.stale_since IS NULL
-			  AND NOT pr.is_retracted`
-		args := []interface{}{cache.EscapeLike(userEmail), userEmail}
-		if unreadOnly {
-			query += " AND nr.repo_url IS NULL"
-		}
-		query += " ORDER BY ec.timestamp DESC"
-		if limit > 0 {
-			query += " LIMIT ?"
-			args = append(args, limit)
-		}
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -346,6 +317,42 @@ func getIssueStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool, limi
 		}
 		return result, rows.Err()
 	})
+}
+
+// issueStateChangeQuery returns the query of the edits that change the state of an issue assigned to a user by another person, newest act first, with its args.
+func issueStateChangeQuery(ws gitmsg.Workspace, unreadOnly bool, limit int) (string, []interface{}) {
+	userEmail := resolve.PersonKey(ws.Email)
+	query := `
+			SELECT ec.repo_url, ec.hash, ec.branch,
+			       ec.actor_author_name,
+			       ec.actor_author_email,
+			       ec.actor_timestamp,
+			       pi.state,
+			       pr.resolved_message, pr.assignees,
+			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
+			FROM core_commits_version cv
+			JOIN core_commits ec ON cv.edit_repo_url = ec.repo_url AND cv.edit_hash = ec.hash AND cv.edit_branch = ec.branch
+			JOIN pm_items pi ON cv.edit_repo_url = pi.repo_url AND cv.edit_hash = pi.hash AND cv.edit_branch = pi.branch
+			JOIN pm_items_resolved pr ON cv.canonical_repo_url = pr.repo_url AND cv.canonical_hash = pr.hash
+			 AND pr.branch = ` + cache.LiveItemBranch("pm_items", "cv.canonical_repo_url", "cv.canonical_hash") + `
+			` + cache.ReadStateJoin("nr", "ec.repo_url", "ec.hash") + `
+			WHERE cv.edit_branch = ` + cache.LiveItemBranch("pm_items", "cv.edit_repo_url", "cv.edit_hash") + `
+			  AND (ec.action IN ('closed', 'reopened') OR substr(ec.action, 1, 6) = 'cancel')
+			  AND pr.type = 'issue'
+			  AND pr.assignees LIKE '%' || ? || '%' ESCAPE '\'
+			  AND LOWER(ec.actor_author_email) != ?
+			  AND ec.stale_since IS NULL
+			  AND NOT pr.is_retracted`
+	args := []interface{}{cache.EscapeLike(userEmail), userEmail}
+	if unreadOnly {
+		query += " AND nr.repo_url IS NULL"
+	}
+	query += " ORDER BY ec.actor_timestamp DESC"
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+	}
+	return query, args
 }
 
 // canceledPhrase returns the phrase of an edit that cancels an issue (resolve.IsCanceled), or "" for another state.

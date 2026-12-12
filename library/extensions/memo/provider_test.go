@@ -3,6 +3,9 @@ package memo
 
 import (
 	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +135,62 @@ func TestInheritedPolicyNotifications_ownEachCase(t *testing.T) {
 		if got, err := getInheritedPolicyNotifications(gitmsg.Workspace{Dir: dir, Repository: true, Email: tt.user}, notifications.Filter{}); err != nil || len(got) != tt.want {
 			t.Errorf("author %q, user %q: inherited-policy = %d, %v, want %d", tt.author, tt.user, len(got), err, tt.want)
 		}
+	}
+}
+
+// TestMemoCommentNotifications_ordersByTheActorTime: an imported comment whose origin time is older than a later comment sorts after it, also when a limit keeps one row.
+func TestMemoCommentNotifications_ordersByTheActorTime(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	const repoURL, memo = "https://github.com/test/order-memo", "3e6000000001"
+	insertMemoTestCommit(t, repoURL, memo, MemoBranch)
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	if err := cache.InsertCommits([]cache.Commit{
+		{Hash: "3e6000000002", RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Importer", AuthorEmail: "import@x.com", Message: "Old\n\nGitMsg: ext=\"social\"; type=\"comment\"; origin-time=\"2020-01-01T00:00:00Z\"; v=\"0.1.0\"", Timestamp: at.Add(2 * time.Hour)},
+		{Hash: "3e6000000003", RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@x.com", Message: "New", Timestamp: at.Add(time.Hour)},
+	}); err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
+	}
+	for _, hash := range []string{"3e6000000002", "3e6000000003"} {
+		if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: hash, Branch: "gitmsg/social", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
+			t.Fatalf("InsertSocialItem() error = %v", err)
+		}
+	}
+	for limit, want := range map[int][]string{0: {"3e6000000003", "3e6000000002"}, 1: {"3e6000000003"}} {
+		got, err := getMemoCommentNotifications(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{Limit: limit})
+		if err != nil {
+			t.Fatalf("getMemoCommentNotifications() error = %v", err)
+		}
+		var hashes []string
+		for _, n := range got {
+			hashes = append(hashes, n.Hash)
+		}
+		if !slices.Equal(hashes, want) {
+			t.Errorf("limit %d: notifications = %v, want %v", limit, hashes, want)
+		}
+	}
+}
+
+// TestMemoCommentNotifications_planUsesTheActorIndex: the query of the memo comments reads the comments in the order of idx_core_commits_actor_timestamp after ANALYZE.
+func TestMemoCommentNotifications_planUsesTheActorIndex(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	const repoURL = "https://github.com/test/plan-memo"
+	at := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i := range 20 {
+		memo, comment := fmt.Sprintf("3e%010x", i), fmt.Sprintf("4e%010x", i)
+		insertMemoTestCommit(t, repoURL, memo, MemoBranch)
+		if err := cache.InsertCommits([]cache.Commit{{Hash: comment, RepoURL: repoURL, Branch: "gitmsg/social", AuthorName: "Other", AuthorEmail: "other@x.com", Message: "Hi", Timestamp: at.Add(time.Duration(i) * time.Minute)}}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		if err := social.InsertSocialItem(social.SocialItem{RepoURL: repoURL, Hash: comment, Branch: "gitmsg/social", Type: "comment",
+			OriginalRepoURL: sql.Null[protocol.RepoID]{V: repoURL, Valid: true}, OriginalHash: memo, OriginalBranch: MemoBranch}); err != nil {
+			t.Fatalf("InsertSocialItem() error = %v", err)
+		}
+	}
+	query, args := memoCommentQuery(gitmsg.Workspace{Email: "me@x.com"}, notifications.Filter{Limit: 50})
+	if plan := testutil.PlanAfterAnalyze(t, query, args); !strings.Contains(plan, "SCAN c USING INDEX idx_core_commits_actor_timestamp") {
+		t.Errorf("plan does not read the comments by idx_core_commits_actor_timestamp:\n%s", plan)
 	}
 }

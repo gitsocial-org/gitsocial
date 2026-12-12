@@ -3,7 +3,10 @@ package pm
 
 import (
 	"database/sql"
+	"fmt"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -457,5 +460,73 @@ func TestForkIssueNotifications_staleOrRetractedWorkspaceRow(t *testing.T) {
 	}
 	if want := map[string]bool{stale: true, retracted: true}; !maps.Equal(hashes, want) {
 		t.Errorf("fork-issue notifications = %v, want %v", hashes, want)
+	}
+}
+
+// TestIssueStateChange_ordersByTheActorTime: an imported close whose origin time is older than a later local close sorts after it, also when a limit keeps one row.
+func TestIssueStateChange_ordersByTheActorTime(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/order"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for _, v := range []struct {
+		issue, edit, origin string
+		after               time.Duration
+	}{
+		{"aa0000000001", "ce0000000001", `origin-time="2020-01-01T00:00:00Z"; `, 2 * time.Hour},
+		{"aa0000000002", "ce0000000002", "", time.Hour},
+	} {
+		closeMsg := "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"closed\"; assignees=\"me@x.com\"; " + v.origin + "edits=\"#commit:" + v.issue + "@gitmsg/pm\"; v=\"0.1.0\""
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: v.issue, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Alice", AuthorEmail: "alice@x.com", Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; assignees=\"me@x.com\"; v=\"0.1.0\"", Timestamp: ts},
+			{Hash: v.edit, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Bob", AuthorEmail: "bob@x.com", Message: closeMsg, Timestamp: ts.Add(v.after)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range []PMItem{
+			{RepoURL: repoURL, Hash: v.issue, Branch: "gitmsg/pm", Type: "issue", State: "open", Assignees: "me@x.com"},
+			{RepoURL: repoURL, Hash: v.edit, Branch: "gitmsg/pm", Type: "issue", State: "closed", Assignees: "me@x.com"},
+		} {
+			if err := InsertPMItem(item); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+		}
+	}
+	for limit, want := range map[int][]string{0: {"ce0000000002", "ce0000000001"}, 1: {"ce0000000002"}} {
+		got, err := getIssueStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false, limit)
+		if err != nil {
+			t.Fatalf("getIssueStateChangeNotifications() error = %v", err)
+		}
+		var hashes []string
+		for _, n := range got {
+			hashes = append(hashes, n.Hash)
+		}
+		if !slices.Equal(hashes, want) {
+			t.Errorf("limit %d: notifications = %v, want %v", limit, hashes, want)
+		}
+	}
+}
+
+// TestIssueStateChange_planUsesTheActorIndex: the query of the state changes reads the edits in the order of idx_core_commits_actor_timestamp after ANALYZE.
+func TestIssueStateChange_planUsesTheActorIndex(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/plan"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i := range 20 {
+		issue, edit := fmt.Sprintf("aa%010x", i), fmt.Sprintf("ce%010x", i)
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: issue, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Alice", AuthorEmail: "alice@x.com", Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"open\"; assignees=\"me@x.com\"; v=\"0.1.0\"", Timestamp: ts},
+			{Hash: edit, RepoURL: repoURL, Branch: "gitmsg/pm", AuthorName: "Bob", AuthorEmail: "bob@x.com", Message: "Issue\n\nGitMsg: ext=\"pm\"; type=\"issue\"; state=\"closed\"; assignees=\"me@x.com\"; edits=\"#commit:" + issue + "@gitmsg/pm\"; v=\"0.1.0\"", Timestamp: ts.Add(time.Duration(i+1) * time.Minute)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range []PMItem{{RepoURL: repoURL, Hash: issue, Branch: "gitmsg/pm", Type: "issue", State: "open", Assignees: "me@x.com"}, {RepoURL: repoURL, Hash: edit, Branch: "gitmsg/pm", Type: "issue", State: "closed", Assignees: "me@x.com"}} {
+			if err := InsertPMItem(item); err != nil {
+				t.Fatalf("InsertPMItem() error = %v", err)
+			}
+		}
+	}
+	query, args := issueStateChangeQuery(gitmsg.Workspace{Email: "me@x.com"}, false, 50)
+	if plan := testutil.PlanAfterAnalyze(t, query, args); !strings.Contains(plan, "SCAN ec USING INDEX idx_core_commits_actor_timestamp") {
+		t.Errorf("plan does not read the edits by idx_core_commits_actor_timestamp:\n%s", plan)
 	}
 }

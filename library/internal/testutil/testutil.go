@@ -256,6 +256,35 @@ func MarkStale(t *testing.T, ref string) {
 	}
 }
 
+// PlanAfterAnalyze runs ANALYZE on the cache and returns the lines of the EXPLAIN QUERY PLAN of a query, one per line.
+func PlanAfterAnalyze(t *testing.T, query string, args []interface{}) string {
+	t.Helper()
+	if err := cache.RunAnalyze(); err != nil {
+		t.Fatalf("ANALYZE: %v", err)
+	}
+	plan, err := cache.QueryLocked(func(db *sql.DB) ([]string, error) {
+		rows, err := db.Query("EXPLAIN QUERY PLAN "+query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var lines []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				return nil, err
+			}
+			lines = append(lines, detail)
+		}
+		return lines, rows.Err()
+	})
+	if err != nil {
+		t.Fatalf("EXPLAIN QUERY PLAN: %v", err)
+	}
+	return strings.Join(plan, "\n")
+}
+
 // StoredMessage returns the message of the live cache row of the commit of a full reference.
 func StoredMessage(t *testing.T, ref string) string {
 	t.Helper()

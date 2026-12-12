@@ -346,34 +346,8 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 	if userEmail == "" {
 		return nil, nil
 	}
+	query, args := prStateChangeQuery(ws, unreadOnly)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
-		query := `
-			SELECT ec.repo_url, ec.hash, ec.branch,
-			       ec.actor_author_name,
-			       ec.actor_author_email,
-			       ec.actor_timestamp,
-			       ri.state,
-			       pr.resolved_message,
-			       pr.repo_url, pr.hash, pr.branch,
-			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
-			FROM core_commits_version cv
-			JOIN core_commits ec ON cv.edit_repo_url = ec.repo_url AND cv.edit_hash = ec.hash AND cv.edit_branch = ec.branch
-			JOIN review_items ri ON cv.edit_repo_url = ri.repo_url AND cv.edit_hash = ri.hash AND cv.edit_branch = ri.branch
-			JOIN review_items_resolved pr ON cv.canonical_repo_url = pr.repo_url AND cv.canonical_hash = pr.hash
-			 AND pr.branch = ` + cache.LiveItemBranch("review_items", "cv.canonical_repo_url", "cv.canonical_hash") + `
-			` + cache.ReadStateJoin("nr", "ec.repo_url", "ec.hash") + `
-			WHERE cv.edit_branch = ` + cache.LiveItemBranch("review_items", "cv.edit_repo_url", "cv.edit_hash") + `
-			  AND ec.action IN ('merged', 'closed')
-			  AND pr.type = 'pull-request'
-			  AND LOWER(pr.author_email) = ?
-			  AND LOWER(ec.actor_author_email) != ?
-			  AND ec.stale_since IS NULL
-			  AND NOT pr.is_retracted`
-		args := []interface{}{userEmail, userEmail}
-		if unreadOnly {
-			query += " AND nr.repo_url IS NULL"
-		}
-		query += " ORDER BY ec.timestamp DESC"
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -442,6 +416,39 @@ func getPRStateChangeNotifications(ws gitmsg.Workspace, unreadOnly bool) ([]noti
 		}
 		return result, rows.Err()
 	})
+}
+
+// prStateChangeQuery returns the query of the edits that merge or close a pull request of a user by another person, newest act first, with its args.
+func prStateChangeQuery(ws gitmsg.Workspace, unreadOnly bool) (string, []interface{}) {
+	userEmail := resolve.PersonKey(ws.Email)
+	query := `
+			SELECT ec.repo_url, ec.hash, ec.branch,
+			       ec.actor_author_name,
+			       ec.actor_author_email,
+			       ec.actor_timestamp,
+			       ri.state,
+			       pr.resolved_message,
+			       pr.repo_url, pr.hash, pr.branch,
+			       CASE WHEN nr.repo_url IS NOT NULL THEN 1 ELSE 0 END
+			FROM core_commits_version cv
+			JOIN core_commits ec ON cv.edit_repo_url = ec.repo_url AND cv.edit_hash = ec.hash AND cv.edit_branch = ec.branch
+			JOIN review_items ri ON cv.edit_repo_url = ri.repo_url AND cv.edit_hash = ri.hash AND cv.edit_branch = ri.branch
+			JOIN review_items_resolved pr ON cv.canonical_repo_url = pr.repo_url AND cv.canonical_hash = pr.hash
+			 AND pr.branch = ` + cache.LiveItemBranch("review_items", "cv.canonical_repo_url", "cv.canonical_hash") + `
+			` + cache.ReadStateJoin("nr", "ec.repo_url", "ec.hash") + `
+			WHERE cv.edit_branch = ` + cache.LiveItemBranch("review_items", "cv.edit_repo_url", "cv.edit_hash") + `
+			  AND ec.action IN ('merged', 'closed')
+			  AND pr.type = 'pull-request'
+			  AND LOWER(pr.author_email) = ?
+			  AND LOWER(ec.actor_author_email) != ?
+			  AND ec.stale_since IS NULL
+			  AND NOT pr.is_retracted`
+	args := []interface{}{userEmail, userEmail}
+	if unreadOnly {
+		query += " AND nr.repo_url IS NULL"
+	}
+	query += " ORDER BY ec.actor_timestamp DESC"
+	return query, args
 }
 
 // getDraftReadyNotifications returns one notification per draft-to-ready edit on a fork pull request.

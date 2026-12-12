@@ -58,14 +58,18 @@ func (p *memoNotificationProvider) GetNotifications(ws gitmsg.Workspace, filter 
 	return all, nil
 }
 
-// getMemoCommentNotifications surfaces comments where the original is a memo
-// the current user authored. Drives off social_items joined to memo_items so
-// the predicate stays selective on the (small) extension tables before
-// pulling the actor fields from core_commits.
+// getMemoCommentNotifications returns one notification per comment of another person on a memo that the user authored.
 func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filter) ([]notifications.Notification, error) {
-	userEmail := resolve.PersonKey(ws.Email)
+	query, args := memoCommentQuery(ws, filter)
 	return cache.QueryLocked(func(db *sql.DB) ([]notifications.Notification, error) {
-		query := `
+		return scanCommentRows(db, query, args)
+	})
+}
+
+// memoCommentQuery returns the query of the comments of other persons on the memos of a user, from social_items joined to memo_items, newest act first, with its args.
+func memoCommentQuery(ws gitmsg.Workspace, filter notifications.Filter) (string, []interface{}) {
+	userEmail := resolve.PersonKey(ws.Email)
+	query := `
 			SELECT s.repo_url, s.hash, s.branch,
 			       c.actor_author_name,
 			       c.actor_author_email,
@@ -92,17 +96,16 @@ func getMemoCommentNotifications(ws gitmsg.Workspace, filter notifications.Filte
 			  AND LOWER(mc.effective_author_email) = ?
 			  AND LOWER(c.actor_author_email) != ?
 			  AND NOT c.is_edit_commit AND NOT c.is_retracted AND c.stale_since IS NULL`
-		args := []interface{}{userEmail, userEmail}
-		if filter.UnreadOnly {
-			query += " AND r.repo_url IS NULL"
-		}
-		query += " ORDER BY c.timestamp DESC"
-		if filter.Limit > 0 {
-			query += " LIMIT ?"
-			args = append(args, filter.Limit)
-		}
-		return scanCommentRows(db, query, args)
-	})
+	args := []interface{}{userEmail, userEmail}
+	if filter.UnreadOnly {
+		query += " AND r.repo_url IS NULL"
+	}
+	query += " ORDER BY c.actor_timestamp DESC"
+	if filter.Limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, filter.Limit)
+	}
+	return query, args
 }
 
 // scanCommentRows reads comment rows into notifications.

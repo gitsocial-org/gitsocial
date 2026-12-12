@@ -4,7 +4,9 @@ package review
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -692,6 +694,72 @@ func TestPRStateChange_actionOnly(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Hash != mergeHash || got[0].Type != "pr-merged" {
 		t.Errorf("notifications = %+v, want one pr-merged for the merge edit and none for the text edit after it", got)
+	}
+}
+
+// TestPRStateChange_ordersByTheActorTime: an imported merge whose origin time is older than a later local merge sorts after it.
+func TestPRStateChange_ordersByTheActorTime(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/pr-order"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for _, v := range []struct {
+		pr, edit, origin string
+		after            time.Duration
+	}{
+		{"ae0000000001", "be0000000001", `origin-time="2020-01-01T00:00:00Z"; `, 2 * time.Hour},
+		{"ae0000000002", "be0000000002", "", time.Hour},
+	} {
+		merged := "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"merged\"; " + v.origin + "edits=\"#commit:" + v.pr + "@" + reviewTestBranch + "\"; v=\"0.1.0\""
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: v.pr, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Me", AuthorEmail: "me@x.com", Message: "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; v=\"0.1.0\"", Timestamp: ts},
+			{Hash: v.edit, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Bob", AuthorEmail: "bob@x.com", Message: merged, Timestamp: ts.Add(v.after)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range []ReviewItem{
+			{RepoURL: repoURL, Hash: v.pr, Branch: reviewTestBranch, Type: "pull-request", State: "open"},
+			{RepoURL: repoURL, Hash: v.edit, Branch: reviewTestBranch, Type: "pull-request", State: "merged"},
+		} {
+			if err := InsertReviewItem(item); err != nil {
+				t.Fatalf("InsertReviewItem() error = %v", err)
+			}
+		}
+	}
+	got, err := getPRStateChangeNotifications(gitmsg.Workspace{Email: "me@x.com"}, false)
+	if err != nil {
+		t.Fatalf("getPRStateChangeNotifications() error = %v", err)
+	}
+	hashes := make([]string, 0, len(got))
+	for _, n := range got {
+		hashes = append(hashes, n.Hash)
+	}
+	if want := []string{"be0000000002", "be0000000001"}; !slices.Equal(hashes, want) {
+		t.Errorf("notifications = %v, want %v", hashes, want)
+	}
+}
+
+// TestPRStateChange_planUsesTheActorIndex: the query of the merges and closes reads the edits in the order of idx_core_commits_actor_timestamp after ANALYZE.
+func TestPRStateChange_planUsesTheActorIndex(t *testing.T) {
+	setupTestDB(t)
+	const repoURL = "https://github.com/test/pr-plan"
+	ts := time.Date(2025, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i := range 20 {
+		pr, edit := fmt.Sprintf("ae%010x", i), fmt.Sprintf("be%010x", i)
+		if err := cache.InsertCommits([]cache.Commit{
+			{Hash: pr, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Me", AuthorEmail: "me@x.com", Message: "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"open\"; v=\"0.1.0\"", Timestamp: ts},
+			{Hash: edit, RepoURL: repoURL, Branch: reviewTestBranch, AuthorName: "Bob", AuthorEmail: "bob@x.com", Message: "PR\n\nGitMsg: ext=\"review\"; type=\"pull-request\"; state=\"merged\"; edits=\"#commit:" + pr + "@" + reviewTestBranch + "\"; v=\"0.1.0\"", Timestamp: ts.Add(time.Duration(i+1) * time.Minute)},
+		}); err != nil {
+			t.Fatalf("InsertCommits() error = %v", err)
+		}
+		for _, item := range []ReviewItem{{RepoURL: repoURL, Hash: pr, Branch: reviewTestBranch, Type: "pull-request", State: "open"}, {RepoURL: repoURL, Hash: edit, Branch: reviewTestBranch, Type: "pull-request", State: "merged"}} {
+			if err := InsertReviewItem(item); err != nil {
+				t.Fatalf("InsertReviewItem() error = %v", err)
+			}
+		}
+	}
+	query, args := prStateChangeQuery(gitmsg.Workspace{Email: "me@x.com"}, false)
+	if plan := testutil.PlanAfterAnalyze(t, query, args); !strings.Contains(plan, "SCAN ec USING INDEX idx_core_commits_actor_timestamp") {
+		t.Errorf("plan does not read the edits by idx_core_commits_actor_timestamp:\n%s", plan)
 	}
 }
 
