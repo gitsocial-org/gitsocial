@@ -58,7 +58,7 @@ The settings view of the TUI shows the level of the workspace as `notifications.
 | The command sets, prints and removes a level | `TestNotificationsLevel_setAndList` |
 | An `activity` row in the TUI opens what the timeline row of the item opens | `TestActivityRow_timelineTarget` |
 
-Known limit: an `activity` notification comes only for a timeline row whose time is after the set time of `all`. The time of a row is the author time of its commit, or the origin time of an imported item, and the set time is the clock time of the set. So a commit with an author time before the set time that a push or a fetch brings after the set gives no `activity` notification.
+Known limit: an `activity` notification comes only for a timeline row whose time is after the set time of `all`. The time of a row is the author time of its commit, or the origin time of an imported commit, and the set time is the clock time of the set. So a commit with an author time before the set time that a push or a fetch brings after the set gives no `activity` notification.
 
 ## Desktop notifications
 
@@ -238,7 +238,7 @@ The browser keeps the email and the seen items in its local storage for the site
 
 ## Types
 
-The scope of a type tells which repositories can create it. You are the person of the `user.email` of git, and GitSocial compares it with each email of an item by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), so `Bob@Example.com` in a field names the user `bob@example.com`. GitSocial does not notify you about your own actions. The actor of a notification is the person who made the commit, or the origin author of an imported commit. An adopted copy of an issue or a pull request is an act of the person who adopted it: a notification of the copy, an `activity` event included, names that person, with the time of the copy, and an item that you authored is an item whose original you authored.
+The scope of a type tells which repositories can create it. You are the person of the `user.email` of git, and GitSocial compares it with each email of an item by the [key of the person](ARCHITECTURE.md#the-key-of-a-person), so `Bob@Example.com` in a field names the user `bob@example.com`. GitSocial does not notify you about your own actions. The actor of a notification is the person who made the commit, or the origin author of an imported commit. A local edit of an imported item, such as a close, has no origin fields, so its actor is the person who made it, at the time of the edit. An adopted copy of an issue or a pull request is an act of the person who adopted it: a notification of the copy, an `activity` event included, names that person, with the time of the copy, and an item that you authored is an item whose original you authored.
 
 | Scope | Repositories |
 |---|---|
@@ -307,5 +307,6 @@ Known limit: the actor of a branch notification (`head-advanced`, `base-advanced
 | A condition has no state, hides no event and no other condition, and "read all" leaves it | `TestCondition_noState` |
 | A follow is marked read and unread alone | `TestFollow_markByKey`, `TestNotificationKey_roundTrip` |
 | A state change needs an edit whose action changes the state | `TestIssueStateChange_actionOnly`, `TestPRStateChange_actionOnly` |
+| The user who closes an imported issue gets no notification of that close, and another assignee gets one from that user at the time of the close | `TestIssueClosed_localCloseOfAnImport` |
 | A notification of an adopted copy, an `activity` event included, names the person who adopted it, with the time of the copy, and that person gets none for the copy; `pr-merged` and `pr-closed` of the copy go to the author of the original | `TestAssignedNotification_adoptedCopy`, `TestAssignedNotification_selfOnAnAdoptedCopy`, `TestReviewRequested_adoptedCopy`, `TestReviewRequested_adoptedCopyNamesTheAdopter`, `TestNotification_timeOfTheActOnAnAdoptedCopy`, `TestPRMerged_adoptedCopyGoesToTheOriginalAuthor`, `TestLevel_allAdoptedCopy` |
 | A post, a comment, an issue, a milestone, a sprint, a pull request, a feedback, a release and a project memo that you write store their mentions at the write, with no sync, and so does an edit of a project memo; a personal or a session memo stores no mention, at the write and at a sync | `TestLocalWrite_storesTheMentions` |

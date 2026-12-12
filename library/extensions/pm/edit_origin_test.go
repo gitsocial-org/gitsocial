@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/notifications"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
@@ -145,5 +146,38 @@ func TestAdoptIssue_copyKeepsTheOrigin(t *testing.T) {
 				t.Errorf("the edit of the copy wrote the origin fields %+v, want none", got)
 			}
 		})
+	}
+}
+
+// TestIssueClosed_localCloseOfAnImport: the user who closes an imported issue gets no notification of that close, and another assignee gets one from the user at the time of the close.
+func TestIssueClosed_localCloseOfAnImport(t *testing.T) {
+	workdir := initWorkspace(t)
+	ws := gitmsg.ReadWorkspace(workdir)
+	issue := newIssue(t, workdir, "An issue", CreateIssueOptions{Origin: &importOrigin, Assignees: []string{ws.Email, "dana@example.test"}})
+	before := time.Now().Add(-time.Second)
+	if r := CloseIssue(gitmsg.ReadWorkspace(workdir), issue.ID); !r.Success {
+		t.Fatalf("CloseIssue: %s", r.Error.Message)
+	}
+	closedFor := func(email string) []notifications.Notification {
+		reader := gitmsg.ReadWorkspace(workdir)
+		reader.Email = email
+		ns, err := (&pmNotificationProvider{}).GetNotifications(reader, notifications.Filter{})
+		if err != nil {
+			t.Fatalf("GetNotifications(%s): %v", email, err)
+		}
+		var closed []notifications.Notification
+		for _, n := range ns {
+			if n.Type == "issue-closed" {
+				closed = append(closed, n)
+			}
+		}
+		return closed
+	}
+	if own := closedFor(ws.Email); len(own) != 0 {
+		t.Errorf("the closer got %d issue-closed notifications, want none: %+v", len(own), own)
+	}
+	other := closedFor("dana@example.test")
+	if len(other) != 1 || other[0].Actor.Email != ws.Email || other[0].Timestamp.Before(before) {
+		t.Errorf("the other assignee got %+v, want one issue-closed by %s after %s", other, ws.Email, before)
 	}
 }

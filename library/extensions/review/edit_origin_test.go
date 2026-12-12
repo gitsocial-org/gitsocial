@@ -2,11 +2,14 @@
 package review
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
+	"github.com/gitsocial-org/gitsocial/library/extensions/pm"
+	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/internal/testutil"
 )
 
@@ -84,5 +87,56 @@ func TestAdoptPR_copyOfAnImportKeepsTheOrigin(t *testing.T) {
 				t.Errorf("the copy has the origin %+v, want %+v", res.Data.Origin, importedPROrigin)
 			}
 		})
+	}
+}
+
+// localMergeOfAnImport merges an imported pull request that closes an imported issue in the workspace, and returns the workspace, the pull request and the time before the merge.
+func localMergeOfAnImport(t *testing.T) (gitmsg.Workspace, PullRequest, time.Time) {
+	t.Helper()
+	setupTestDB(t)
+	dir, _ := pushedFeatureRepo(t)
+	issueOrigin := protocol.Origin{AuthorEmail: "carol@example.test", AuthorName: "Carol", Platform: "github", Time: "2024-01-01T00:00:00Z", URL: "https://forge.example.test/o/r/issues/1"}
+	issue := pm.CreateIssue(gitmsg.ReadWorkspace(dir), "An issue", "", pm.CreateIssueOptions{Origin: &issueOrigin})
+	if !issue.Success {
+		t.Fatalf("CreateIssue: %s", issue.Error.Message)
+	}
+	pr := CreatePR(gitmsg.ReadWorkspace(dir), "Add feature", "", CreatePROptions{Base: "main", Head: "feature", Closes: []string{issue.Data.ID}, Origin: &importedPROrigin})
+	if !pr.Success {
+		t.Fatalf("CreatePR: %s", pr.Error.Message)
+	}
+	before := time.Now().Add(-time.Second)
+	if r := MergePR(gitmsg.ReadWorkspace(dir), pr.Data.ID, MergeStrategyFF); !r.Success {
+		t.Fatalf("MergePR: %s", r.Error.Message)
+	}
+	return gitmsg.ReadWorkspace(dir), pr.Data, before
+}
+
+// TestGetStateChangeInfo_localMergeOfAnImport: the merge of an imported pull request in the workspace is by the user who merged it, at the time of the merge.
+func TestGetStateChangeInfo_localMergeOfAnImport(t *testing.T) {
+	ws, pr, before := localMergeOfAnImport(t)
+	info, err := GetStateChangeInfo(protocol.CommitKey{RepoURL: ws.RepoURL, Hash: protocol.RefHash(pr.ID)}, PRStateMerged)
+	if err != nil {
+		t.Fatalf("GetStateChangeInfo: %v", err)
+	}
+	if info.AuthorEmail != ws.Email || info.Timestamp.Before(before) {
+		t.Errorf("merged by %s <%s> at %s, want %s after %s", info.AuthorName, info.AuthorEmail, info.Timestamp, ws.Email, before)
+	}
+}
+
+// TestTimeline_localMergeHidesTheCloseOfAnImport: the timeline has the merge of an imported pull request by the user and no close of the imported issue that the merge closes.
+func TestTimeline_localMergeHidesTheCloseOfAnImport(t *testing.T) {
+	ws, _, _ := localMergeOfAnImport(t)
+	timeline := social.GetTimelinePosts(ws, &social.GetPostsOptions{SkipUnpushed: true})
+	if !timeline.Success {
+		t.Fatalf("timeline: %s", timeline.Error.Message)
+	}
+	var actions []string
+	for _, p := range timeline.Data {
+		if p.Action != "" {
+			actions = append(actions, p.Action+" by "+p.Author.Email)
+		}
+	}
+	if want := []string{"merged by " + ws.Email}; !slices.Equal(actions, want) {
+		t.Errorf("timeline actions = %v, want %v", actions, want)
 	}
 }
