@@ -495,3 +495,20 @@ func TestServe_fetchFailureNamesItsCause(t *testing.T) {
 		t.Errorf("output = %q, want the message and the git error of the directory", got)
 	}
 }
+
+// TestRefsSnapshot_branchesTagsAndStateRefs checks that the snapshot holds the name and tip of each branch, tag and state ref in the order of the ref names and no other ref, and is empty outside a repository.
+func TestRefsSnapshot_branchesTagsAndStateRefs(t *testing.T) {
+	dir := initCLITestRepo(t)
+	head := gitOutput(t, dir, "rev-parse", "HEAD")
+	runGit(t, dir, "tag", "v1")
+	runGit(t, dir, "update-ref", "refs/gitmsg/core/config", head)
+	runGit(t, dir, "update-ref", "refs/remotes/origin/main", head)
+	runGit(t, dir, "update-ref", "refs/notes/commits", head)
+	want := "refs/gitmsg/core/config " + head + "\nrefs/heads/main " + head + "\nrefs/tags/v1 " + head
+	if got := refsSnapshot(dir); got != want {
+		t.Errorf("refsSnapshot() = %q, want %q", got, want)
+	}
+	if got := refsSnapshot(t.TempDir()); got != "" {
+		t.Errorf("refsSnapshot() outside a repository = %q, want empty", got)
+	}
+}

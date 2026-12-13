@@ -2,6 +2,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -84,6 +85,22 @@ func GetRemoteDefaultBranch(workdir string, address protocol.Address) string {
 	}
 
 	return "main"
+}
+
+// Clone clones the repository at url into dir, which is relative to workdir, under the deadline of ctx; blobless leaves each blob for git to fetch on demand.
+func Clone(ctx context.Context, workdir, url, dir string, blobless bool) error {
+	args := []string{"clone"}
+	if blobless {
+		args = append(args, "--filter=blob:none")
+	}
+	_, err := ExecGitContext(ctx, workdir, append(args, url, dir))
+	return err
+}
+
+// PushRefspec pushes a refspec to a named remote.
+func PushRefspec(workdir, remoteName, refspec string) error {
+	_, err := ExecGit(workdir, []string{"push", remoteName, refspec})
+	return err
 }
 
 // FetchRefspec fetches a specific refspec from a named remote.
@@ -174,6 +191,15 @@ func ReadBranchTips(workdir, prefix string) (map[string]string, map[string]map[s
 		remote[name][branch] = hash
 	}
 	return local, remote, nil
+}
+
+// RefTips returns one line of the name and the object of each ref under the patterns, in the order of the ref names.
+func RefTips(workdir string, patterns ...string) (string, error) {
+	result, err := ExecGit(workdir, append([]string{"for-each-ref", "--format=%(refname) %(objectname)"}, patterns...))
+	if err != nil {
+		return "", err
+	}
+	return result.Stdout, nil
 }
 
 // BranchDiverged reports whether a branch and its remote-tracking branch each hold commits the other lacks.

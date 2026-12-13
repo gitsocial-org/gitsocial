@@ -1450,3 +1450,32 @@ func TestLocalConfig_readAndSet(t *testing.T) {
 		t.Errorf("SetLocalConfig() outside a repository = %v", err)
 	}
 }
+
+// TestCommitAuthorEmail_authorOfTheCommit checks that the email is the author of the named commit, also of a merge commit, by its full and its short hash, and an error for a commit that git cannot read.
+func TestCommitAuthorEmail_authorOfTheCommit(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	for _, args := range [][]string{
+		{"checkout", "-q", "-b", "side"},
+		{"commit", "-q", "--allow-empty", "-m", "side"},
+		{"checkout", "-q", "main"},
+		{"commit", "-q", "--allow-empty", "-m", "main"},
+		{"-c", "user.email=merger@test.invalid", "merge", "-q", "--no-ff", "-m", "merge", "side"},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	head, err := ReadRef(dir, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rev := range []string{"HEAD", head} {
+		if got, err := CommitAuthorEmail(dir, rev); err != nil || got != "merger@test.invalid" {
+			t.Errorf("CommitAuthorEmail(%s) = %q, %v, want the merge author", rev, got, err)
+		}
+	}
+	if got, err := CommitAuthorEmail(dir, "0123456789abcdef0123456789abcdef01234567"); err == nil || got != "" {
+		t.Errorf("CommitAuthorEmail() of a missing commit = %q, %v, want an error", got, err)
+	}
+}

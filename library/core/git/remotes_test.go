@@ -2,6 +2,8 @@
 package git
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -347,5 +349,59 @@ func TestEnsureRemote_addRepointKeep(t *testing.T) {
 	}
 	if err := EnsureRemote(t.TempDir(), "origin", "https://example.invalid/a.git"); err == nil || !strings.HasPrefix(err.Error(), "add remote origin: git remote add origin https://example.invalid/a.git: fatal: not a git repository") {
 		t.Errorf("EnsureRemote() outside a repository = %v", err)
+	}
+}
+
+// TestClone_bloblessAndFull checks that a blobless clone records its filter, that a full clone has none, and the error of a source that does not exist.
+func TestClone_bloblessAndFull(t *testing.T) {
+	t.Parallel()
+	source, work := initTestRepo(t), t.TempDir()
+	for dir, blobless := range map[string]bool{"blobless": true, "full": false} {
+		if err := Clone(context.Background(), work, "file://"+source, dir, blobless); err != nil {
+			t.Fatalf("Clone(%s) error = %v", dir, err)
+		}
+		if got := GetGitConfig(filepath.Join(work, dir), "remote.origin.partialclonefilter"); (got == "blob:none") != blobless {
+			t.Errorf("Clone(%s): partialclonefilter = %q", dir, got)
+		}
+	}
+	missing := filepath.Join(work, "none")
+	if err := Clone(context.Background(), work, missing, "c", false); err == nil || err.Error() != "git clone "+missing+" c: fatal: repository '"+missing+"' does not exist" {
+		t.Errorf("Clone() of a missing source = %v", err)
+	}
+}
+
+// TestPushRefspec_stateRefs checks that the refs of a refspec reach the remote, and the error of a remote that is not configured.
+func TestPushRefspec_stateRefs(t *testing.T) {
+	t.Parallel()
+	dir, remote := initTestRepo(t), t.TempDir()
+	ExecGit(remote, []string{"init", "--bare"})
+	ExecGit(dir, []string{"remote", "add", "origin", remote})
+	ExecGit(dir, []string{"update-ref", "refs/gitmsg/core/config", "HEAD"})
+	if err := PushRefspec(dir, "origin", "refs/gitmsg/*:refs/gitmsg/*"); err != nil {
+		t.Fatalf("PushRefspec() error = %v", err)
+	}
+	local, _ := ReadRef(dir, "refs/gitmsg/core/config")
+	if pushed, err := ReadRef(remote, "refs/gitmsg/core/config"); err != nil || pushed != local {
+		t.Errorf("remote refs/gitmsg/core/config = %q, %v, want %q", pushed, err, local)
+	}
+	if err := PushRefspec(dir, "ghost", "refs/gitmsg/*:refs/gitmsg/*"); err == nil || !strings.HasPrefix(err.Error(), "git push ghost refs/gitmsg/*:refs/gitmsg/*: fatal: 'ghost' does not appear to be a git repository") {
+		t.Errorf("PushRefspec() to a missing remote = %v", err)
+	}
+}
+
+// TestRefTips_patternsInRefOrder checks that the tips are those of the refs under the patterns alone, in the order of the ref names, and the error outside a repository.
+func TestRefTips_patternsInRefOrder(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	head, _ := ExecGit(dir, []string{"rev-parse", "HEAD"})
+	for _, args := range [][]string{{"tag", "v1"}, {"update-ref", "refs/gitmsg/core/config", "HEAD"}, {"update-ref", "refs/remotes/origin/main", "HEAD"}} {
+		ExecGit(dir, args)
+	}
+	want := "refs/gitmsg/core/config " + head.Stdout + "\nrefs/heads/main " + head.Stdout + "\nrefs/tags/v1 " + head.Stdout
+	if got, err := RefTips(dir, "refs/heads", "refs/tags", "refs/gitmsg"); err != nil || got != want {
+		t.Errorf("RefTips() = %q, %v, want %q", got, err, want)
+	}
+	if _, err := RefTips(t.TempDir(), "refs/heads"); err == nil {
+		t.Error("RefTips() outside a repository gives no error")
 	}
 }

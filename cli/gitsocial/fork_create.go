@@ -92,13 +92,9 @@ func runForkCreate(cmd *cobra.Command, args []string, f *forkCreateFlags) error 
 		return err
 	}
 
-	cloneArgs := []string{"--filter=blob:none"}
-	if f.noFilter {
-		cloneArgs = nil
-	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 	defer cancel()
-	repoDir, err := cloneRepo(ctx, cfg.WorkDir, upstreamURL, dir, cloneArgs...)
+	repoDir, err := cloneRepo(ctx, cfg.WorkDir, upstreamURL, dir, !f.noFilter)
 	if err != nil {
 		return fmt.Errorf("clone %s: %w", protocol.WithoutUserInformation(upstreamURL), err)
 	}

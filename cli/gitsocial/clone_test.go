@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+// TestClone_cloneAndItsErrorLine checks a clone of a local repository and the error line of a source that does not exist.
+func TestClone_cloneAndItsErrorLine(t *testing.T) {
+	work, source := t.TempDir(), initForkUpstream(t)
+	if stdout, stderr, code := runInProcess(t, work, t.TempDir(), "clone", source, "copy"); code != 0 || stdout != "Cloned into 'copy'\n" {
+		t.Fatalf("clone = exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if got := gitOutput(t, filepath.Join(work, "copy"), "config", "remote.origin.url"); got != source {
+		t.Errorf("remote.origin.url of the clone = %q, want %q", got, source)
+	}
+	missing := filepath.Join(work, "none")
+	_, stderr, code := runInProcess(t, work, t.TempDir(), "clone", missing, "c")
+	if want := "error: git clone " + missing + " c: fatal: repository '" + missing + "' does not exist\n"; code != 1 || stderr != want {
+		t.Errorf("clone of a missing source = exit %d, stderr %q, want exit 1, stderr %q", code, stderr, want)
+	}
+}
+
 // TestEnsureLocalS3Alias_localScope checks that the alias goes into the local config when it is absent there, also when another scope has it, that a local alias stays, and the error line outside a repository.
 func TestEnsureLocalS3Alias_localScope(t *testing.T) {
 	fresh, custom, included := initForkUpstream(t), initForkUpstream(t), initForkUpstream(t)

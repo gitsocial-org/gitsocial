@@ -159,11 +159,11 @@ func serveBanner(url string, terminal, color bool) string {
 
 // refsSnapshot returns the names and tips of the branches, tags and state refs, or "" when git cannot list them.
 func refsSnapshot(root string) string {
-	out, err := git.ExecGit(root, []string{"for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags", "refs/gitmsg"})
+	out, err := git.RefTips(root, "refs/heads", "refs/tags", "refs/gitmsg")
 	if err != nil {
 		return ""
 	}
-	return out.Stdout
+	return out
 }
 
 // watchRefs polls the snapshot every interval and runs push on each change until ctx ends; one push runs at a time, and a change during a push gives one more push after it.

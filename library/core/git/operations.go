@@ -69,6 +69,15 @@ func SetLocalConfig(workdir, key, value string) error {
 	return err
 }
 
+// CommitAuthorEmail returns the author email of a commit, also of a merge commit.
+func CommitAuthorEmail(workdir, rev string) (string, error) {
+	result, err := ExecGit(workdir, []string{"log", "-1", "--format=%ae", rev})
+	if err != nil {
+		return "", fmt.Errorf("read the author email: %w", err)
+	}
+	return strings.TrimSpace(result.Stdout), nil
+}
+
 // GetCommitSignerKey extracts the signing key fingerprint from a commit.
 // For SSH: returns the key fingerprint. For GPG: returns the key ID.
 func GetCommitSignerKey(workdir, hash string) (format string, key string, err error) {

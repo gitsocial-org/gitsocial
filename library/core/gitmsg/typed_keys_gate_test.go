@@ -175,7 +175,6 @@ func typedKeysExcludedPackages() map[string]string {
 // looseHashAllowed holds each function of the other packages that takes or returns a hash by a loose name for a reason that stays, with the reason.
 func looseHashAllowed() map[string]string {
 	return map[string]string{
-		"cli/gitsocial.getCommitEmail":                          "a git log of a commit object",
 		"cli/gitsocial.newImportAvatarsCmd":                     "the forge commit of an author for an avatar lookup",
 		"cli/gitsocial.notificationKey":                         "the event key of the read state, from a notification id",
 		"library/core/cache.AnyItemCandidates":                  "the search of a user reference: a hash prefix in one repository or in each",

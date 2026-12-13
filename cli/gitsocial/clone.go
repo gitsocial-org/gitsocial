@@ -65,7 +65,7 @@ func runClone(cmd *cobra.Command, args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 	defer cancel()
-	repoDir, err := cloneRepo(ctx, cfg.WorkDir, remoteURL, dir)
+	repoDir, err := cloneRepo(ctx, cfg.WorkDir, remoteURL, dir, false)
 	if err != nil {
 		return err
 	}
@@ -79,13 +79,11 @@ func runClone(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// cloneRepo clones remoteURL into dir (resolved against workdir) with any
-// extra clone arguments, records the s3 helper alias for an s3 remote, and
+// cloneRepo clones remoteURL into dir (resolved against workdir), blobless
+// when asked, records the s3 helper alias for an s3 remote, and
 // returns the absolute path of the new repository.
-func cloneRepo(ctx context.Context, workdir, remoteURL, dir string, extraArgs ...string) (string, error) {
-	args := append([]string{"clone"}, extraArgs...)
-	args = append(args, remoteURL, dir)
-	if _, err := git.ExecGitContext(ctx, workdir, args); err != nil {
+func cloneRepo(ctx context.Context, workdir, remoteURL, dir string, blobless bool) (string, error) {
+	if err := git.Clone(ctx, workdir, remoteURL, dir, blobless); err != nil {
 		return "", err
 	}
 	repoDir := dir

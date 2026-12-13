@@ -3,7 +3,6 @@ package main
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -50,7 +49,7 @@ documentation/IDENTITY.md.`,
 				}
 				return exit(ExitError)
 			}
-			email, _ := getCommitEmail(cfg.WorkDir, hash)
+			email, _ := git.CommitAuthorEmail(cfg.WorkDir, hash) // a commit that git cannot read failed at its signer key
 			repoURL := cfg.Workspace.RepoURL
 			signerKey = identity.NormalizeSignerKey(signerKey)
 
@@ -134,15 +133,6 @@ endpoint of its domain.`,
 			return nil
 		},
 	}
-}
-
-// getCommitEmail returns a commit's author email, or "" on lookup failure.
-func getCommitEmail(workdir, hash string) (string, error) {
-	r, err := git.ExecGit(workdir, []string{"log", "-1", "--format=%ae", hash})
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(r.Stdout), nil
 }
 
 // FormatAuthorWithVerification returns "Name ⚿ <email>" when the commit's

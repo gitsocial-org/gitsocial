@@ -125,9 +125,7 @@ are re-indexed into the cache.`,
 						return exit(ExitError)
 					}
 				}
-				if _, err := git.ExecGit(path, []string{
-					"push", "origin", "refs/gitmsg/*:refs/gitmsg/*",
-				}); err != nil {
+				if err := git.PushRefspec(path, "origin", "refs/gitmsg/*:refs/gitmsg/*"); err != nil {
 					PrintError(cmd, fmt.Sprintf("push gitmsg refs: %s", err))
 					return exit(ExitError)
 				}
