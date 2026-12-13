@@ -96,6 +96,7 @@ One set of rules for every session.
 - A gate starts only after the agent of the worktree has ended.
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
 - A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
+- A branch that changes only `specs/` merges on a green prose check, a green `scripts/spec-links.sh` and one review, because no test reads the text of a spec. A change in `documentation/` needs the quick tier, because tests and `scripts/import-graph.sh` read it.
 - A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first.
 - A fix from a review has the same test first, also when the session writes the fix.
 - An equality test reads the result of the real reader, and it has no list of accepted differences.
