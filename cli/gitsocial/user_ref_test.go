@@ -353,6 +353,24 @@ func TestHistory_userRef(t *testing.T) {
 	}
 }
 
+// TestCLI_referenceOfNoItem checks the text and the exit code of show and history for a hash of no item and for a text that is no reference, in plain and in --json output.
+func TestCLI_referenceOfNoItem(t *testing.T) {
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	createdID(t, dir, cacheDir, "pm", "issue", "create", "An issue")
+	for _, ref := range []string{"abcdef123456", "no#reference"} {
+		for _, tc := range []struct{ verb, text string }{{"show", "item not found: " + ref}, {"history", "no edit history for " + ref}} {
+			if stdout, stderr, code := runInProcess(t, dir, cacheDir, tc.verb, ref); code != ExitError || stdout != "" || stderr != "error: "+tc.text+"\n" {
+				t.Errorf("%s %s: exit %d, stdout %q, stderr %q, want exit %d and the error %q", tc.verb, ref, code, stdout, stderr, ExitError, tc.text)
+			}
+			stdout, stderr, code := runInProcess(t, dir, cacheDir, "--json", tc.verb, ref)
+			var got struct{ Error string }
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil || code != ExitError || stderr != "" || got.Error != tc.text {
+				t.Errorf("--json %s %s: exit %d, stdout %q, stderr %q, want exit %d and the error %q", tc.verb, ref, code, stdout, stderr, ExitError, tc.text)
+			}
+		}
+	}
+}
+
 // TestUserRef_noUserInformationInTheMessage: a reference that the user types with user information in its repository part is written with the identity, in each reference field of pm, review and social; git may use no network protocol.
 func TestUserRef_noUserInformationInTheMessage(t *testing.T) {
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
