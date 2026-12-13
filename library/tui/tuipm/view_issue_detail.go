@@ -750,7 +750,7 @@ func renderLinkRows(label string, refs []protocol.ResolvedRef, linked map[protoc
 		refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 		display := protocol.FormatShortRef(refID, "")
 		if item, ok := linked[protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}]; ok {
-			subject, _ := protocol.SplitSubjectBody(protocol.ExtractCleanContent(item.Content))
+			subject, _ := protocol.SplitSubjectBody(item.Content)
 			if subject != "" {
 				stateIndicator := ""
 				if item.State == string(pm.StateClosed) {

@@ -1700,7 +1700,7 @@ func formatParentDisplay(ref protocol.ResolvedRef) string {
 	refID := protocol.CreateRef(protocol.RefTypeCommit, ref.Hash, ref.RepoURL, ref.Branch)
 	shortRef := protocol.FormatShortRef(refID, "")
 	if item, err := pm.GetPMItem(protocol.CommitKey{RepoURL: ref.RepoURL, Hash: ref.Hash}); err == nil {
-		if subject, _ := protocol.SplitSubjectBody(protocol.ExtractCleanContent(item.Content)); subject != "" {
+		if subject, _ := protocol.SplitSubjectBody(item.Content); subject != "" {
 			return subject + "  " + shortRef
 		}
 	}
