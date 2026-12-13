@@ -170,7 +170,7 @@ func runMirror(cmd *cobra.Command, args []string, f *mirrorFlags) error {
 		}
 		ctx, cancel := context.WithTimeout(cmd.Context(), 15*time.Minute)
 		defer cancel()
-		if _, err := git.ExecGitContext(ctx, cfg.WorkDir, []string{"clone", string(forgeAddress), wsDir}); err != nil {
+		if err := git.Clone(ctx, cfg.WorkDir, string(forgeAddress), wsDir, false); err != nil {
 			return fmt.Errorf("clone %s: %w", forgeURL, err)
 		}
 	}
@@ -545,7 +545,7 @@ func ensureMirrorTargets(cmd *cobra.Command, cfg *Config, targets []mirrorTarget
 	for i := range targets {
 		t := &targets[i]
 		if !t.exists {
-			if _, err := git.ExecGit(cfg.WorkDir, []string{"remote", "add", t.name, t.url}); err != nil {
+			if err := git.AddRemote(cfg.WorkDir, t.name, t.url); err != nil {
 				return fmt.Errorf("add remote %q: %w", t.name, err)
 			}
 			if err := ensureLocalS3Alias(cfg.WorkDir); err != nil {
@@ -723,10 +723,8 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 	if err != nil {
 		return fmt.Errorf("list remote-tracking branches: %w", err)
 	}
-	current := ""
-	if r, err := git.ExecGit(cfg.WorkDir, []string{"rev-parse", "--abbrev-ref", "HEAD"}); err == nil {
-		current = strings.TrimSpace(r.Stdout)
-	}
+	// A repository with no commit gives an error, and the checkout is then "".
+	current, _ := git.GetCurrentBranch(cfg.WorkDir)
 	// With an error or no default, the checkout of the mirror clone is the default branch of upstream.
 	defaultBranch, _ := git.DefaultBranch(cfg.WorkDir)
 	if defaultBranch == "" {
@@ -769,7 +767,7 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: branch %s has local commits not on origin; skipped (not overwritten)\n", branch)
 			continue
 		}
-		if _, err := git.ExecGit(cfg.WorkDir, []string{"update-ref", "refs/heads/" + branch, remoteTip, localTip}); err == nil {
+		if err := git.WriteRefFrom(cfg.WorkDir, "refs/heads/"+branch, remoteTip, localTip); err == nil {
 			updated++
 		}
 	}

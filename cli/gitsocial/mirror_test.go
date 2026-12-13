@@ -253,6 +253,160 @@ func TestAcquireMirrorLock(t *testing.T) {
 	})
 }
 
+// TestAcquireMirrorLock_gitDirOfEachShape: the lock is in the git directory of a work tree, of its subdirectory, of a linked worktree and of a bare repository, and outside a repository the git directory is an error.
+func TestAcquireMirrorLock_gitDirOfEachShape(t *testing.T) {
+	t.Parallel()
+	repo := initMirrorTestRepo(t, "")
+	for _, args := range [][]string{{"config", "user.name", "T"}, {"config", "user.email", "t@example.test"}} {
+		if _, err := git.ExecGit(repo, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	commit, err := git.CreateCommitTree(repo, "c1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := git.WriteRef(repo, "refs/heads/main", commit); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(repo, "sub")
+	linked := filepath.Join(t.TempDir(), "linked")
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	for _, args := range [][]string{{"worktree", "add", "-q", "-b", "side", linked}, {"init", "-q", "--bare", bare}} {
+		if _, err := git.ExecGit(repo, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for dir, gitDir := range map[string]string{
+		repo:   filepath.Join(repo, ".git"),
+		sub:    filepath.Join(repo, ".git"),
+		linked: filepath.Join(repo, ".git", "worktrees", "linked"),
+		bare:   bare,
+	} {
+		release, err := acquireMirrorLock(dir)
+		if err != nil {
+			t.Fatalf("acquireMirrorLock(%s) error = %v", dir, err)
+		}
+		if _, err := os.Stat(filepath.Join(gitDir, "gitsocial-mirror.lock")); err != nil {
+			t.Errorf("acquireMirrorLock(%s): no lock in %s: %v", dir, gitDir, err)
+		}
+		release()
+	}
+	if _, err := acquireMirrorLock(t.TempDir()); err == nil || !strings.HasPrefix(err.Error(), "resolve git dir: git rev-parse --absolute-git-dir: fatal: not a git repository") {
+		t.Errorf("acquireMirrorLock() outside a repository = %v", err)
+	}
+}
+
+// TestSyncMirrorBranches_eachBranchOfTheForge: a new remote branch is created with its upstream, a branch behind and the checkout move, a branch with local commits or a checkout that cannot move gives its warning line, gitmsg branches stay out, and the line has the counts.
+func TestSyncMirrorBranches_eachBranchOfTheForge(t *testing.T) {
+	run := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := git.ExecGit(dir, append([]string{"-c", "user.name=T", "-c", "user.email=t@example.com"}, args...))
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return out.Stdout
+	}
+	commitFile := func(dir, name string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run(dir, "add", name)
+		run(dir, "commit", "-q", "-m", name)
+	}
+	root := t.TempDir()
+	forge, seed, mirror := filepath.Join(root, "forge.git"), filepath.Join(root, "seed"), filepath.Join(root, "mirror")
+	run(root, "init", "-q", "--bare", "-b", "main", forge)
+	run(root, "init", "-q", "-b", "main", seed)
+	commitFile(seed, "c1")
+	for _, branch := range []string{"feat/x", "stale", "diverge", "gitmsg/social"} {
+		run(seed, "branch", branch)
+	}
+	run(seed, "push", "-q", forge, "refs/heads/*:refs/heads/*")
+	run(root, "clone", "-q", forge, mirror)
+	run(mirror, "config", "user.name", "T")
+	run(mirror, "config", "user.email", "t@example.test")
+	run(mirror, "branch", "stale", "origin/stale")
+	run(mirror, "branch", "diverge", "origin/diverge")
+	staleTip, _ := git.ReadRef(mirror, "refs/heads/stale")
+	localCommit, err := git.CreateCommitTree(mirror, "local", "refs/heads/diverge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	run(mirror, "update-ref", "refs/heads/diverge", localCommit)
+	commitFile(seed, "c2")
+	for _, branch := range []string{"stale", "diverge", "gitmsg/social", "feat/new"} {
+		run(seed, "branch", "-f", branch, "main")
+	}
+	run(seed, "push", "-q", "-f", forge, "refs/heads/*:refs/heads/*")
+	run(mirror, "fetch", "-q", "origin")
+	sync := func() (string, string) {
+		t.Helper()
+		var stdout, stderr strings.Builder
+		cmd := &cobra.Command{}
+		cmd.SetOut(&stdout)
+		cmd.SetErr(&stderr)
+		if err := syncMirrorBranches(cmd, &Config{WorkDir: mirror}, false); err != nil {
+			t.Fatalf("syncMirrorBranches() error = %v", err)
+		}
+		return stdout.String(), stderr.String()
+	}
+	stdout, stderr := sync()
+	if want := "Branches: 2 created, 2 fast-forwarded from origin\n"; stdout != want {
+		t.Errorf("stdout = %q, want %q", stdout, want)
+	}
+	if want := "warning: branch diverge has local commits not on origin; skipped (not overwritten)\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	tip := func(ref string) string {
+		t.Helper()
+		value, _ := git.ReadRef(mirror, ref)
+		return value
+	}
+	originTip := tip("refs/remotes/origin/main")
+	for _, branch := range []string{"main", "stale", "feat/x", "feat/new"} {
+		want := originTip
+		if branch == "feat/x" {
+			want = tip("refs/remotes/origin/feat/x")
+		}
+		if got := tip("refs/heads/" + branch); got != want {
+			t.Errorf("%s = %q, want the origin tip %q", branch, got, want)
+		}
+	}
+	if staleTip == originTip {
+		t.Fatal("the stale branch is not behind in this fixture")
+	}
+	for _, branch := range []string{"feat/x", "feat/new"} {
+		if got := run(mirror, "config", "branch."+branch+".merge"); got != "refs/heads/"+branch {
+			t.Errorf("branch.%s.merge = %q, want the upstream of the remote branch", branch, got)
+		}
+	}
+	if got := tip("refs/heads/diverge"); !strings.HasPrefix(localCommit, got) {
+		t.Errorf("diverge = %q, want the local commit %q", got, localCommit)
+	}
+	if git.BranchExists(mirror, "gitmsg/social") || git.BranchExists(mirror, "HEAD") {
+		t.Error("a gitmsg branch or HEAD was created")
+	}
+	if _, err := os.Stat(filepath.Join(mirror, "c2")); err != nil || run(mirror, "status", "--porcelain") != "" {
+		t.Errorf("the work tree of the checkout did not move: %v", err)
+	}
+	commitFile(mirror, "local-main")
+	commitFile(seed, "c3")
+	run(seed, "push", "-q", forge, "main")
+	run(mirror, "fetch", "-q", "origin")
+	stdout, stderr = sync()
+	if stdout != "" {
+		t.Errorf("stdout with no created or moved branch = %q, want none", stdout)
+	}
+	if want := "warning: branch diverge has local commits not on origin; skipped (not overwritten)\nwarning: could not fast-forward checked-out branch main; the bucket keeps its previous tip\n"; stderr != want {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
 // TestSyncMirrorBranches_defaultOnly: the default-only sync takes the known default branch, else the checked-out branch, and no other branch.
 func TestSyncMirrorBranches_defaultOnly(t *testing.T) {
 	run := func(t *testing.T, dir string, args ...[]string) {

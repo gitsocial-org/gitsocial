@@ -4,6 +4,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -1477,5 +1478,89 @@ func TestCommitAuthorEmail_authorOfTheCommit(t *testing.T) {
 	}
 	if got, err := CommitAuthorEmail(dir, "0123456789abcdef0123456789abcdef01234567"); err == nil || got != "" {
 		t.Errorf("CommitAuthorEmail() of a missing commit = %q, %v, want an error", got, err)
+	}
+}
+
+// TestNamedCalls_gitArguments checks that each named call runs its git arguments in its directory, and that Clone keeps the deadline of its context.
+func TestNamedCalls_gitArguments(t *testing.T) {
+	var gotDir string
+	var gotArgs []string
+	var gotDeadline time.Time
+	restore := SetExecutor(func(ctx context.Context, workdir string, args []string) (*ExecResult, error) {
+		gotDir, gotArgs = workdir, args
+		gotDeadline, _ = ctx.Deadline()
+		return &ExecResult{}, nil
+	})
+	defer restore()
+	deadline := time.Now().Add(15 * time.Minute)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	for name, c := range map[string]struct {
+		call func()
+		want []string
+	}{
+		"Clone":            {func() { _ = Clone(ctx, "/w", "https://example.invalid/o/r", "/w/r", false) }, []string{"clone", "https://example.invalid/o/r", "/w/r"}},
+		"AddRemote":        {func() { _ = AddRemote("/w", "s3", "s3://h/b/p") }, []string{"remote", "add", "s3", "s3://h/b/p"}},
+		"GetCurrentBranch": {func() { _, _ = GetCurrentBranch("/w") }, []string{"rev-parse", "--abbrev-ref", "HEAD"}},
+		"WriteRefFrom":     {func() { _ = WriteRefFrom("/w", "refs/heads/b", "new", "old") }, []string{"update-ref", "refs/heads/b", "new", "old"}},
+	} {
+		gotDir, gotArgs = "", nil
+		c.call()
+		if gotDir != "/w" || !slices.Equal(gotArgs, c.want) {
+			t.Errorf("%s runs git %v in %q, want git %v in /w", name, gotArgs, gotDir, c.want)
+		}
+		if name == "Clone" && !gotDeadline.Equal(deadline) {
+			t.Errorf("Clone runs with the deadline %v, want %v", gotDeadline, deadline)
+		}
+	}
+}
+
+// TestGetCurrentBranch_equalsAbbrevRef checks that GetCurrentBranch gives what git rev-parse --abbrev-ref HEAD gives, and an error where it fails: a branch, a branch with a slash, a detached HEAD and a repository with no commit.
+func TestGetCurrentBranch_equalsAbbrevRef(t *testing.T) {
+	t.Parallel()
+	branch, slash, detached, unborn := initTestRepo(t), initTestRepo(t), initTestRepo(t), t.TempDir()
+	ExecGit(slash, []string{"checkout", "-q", "-b", "feat/x"})
+	ExecGit(detached, []string{"checkout", "-q", "--detach"})
+	Init(unborn, "main")
+	for _, dir := range []string{branch, slash, detached, unborn} {
+		old, oldErr := ExecGit(dir, []string{"rev-parse", "--abbrev-ref", "HEAD"})
+		want := ""
+		if oldErr == nil {
+			want = strings.TrimSpace(old.Stdout)
+		}
+		if got, err := GetCurrentBranch(dir); got != want || (err == nil) != (oldErr == nil) {
+			t.Errorf("%s: GetCurrentBranch() = %q, %v, want %q, %v", dir, got, err, want, oldErr)
+		}
+	}
+}
+
+// TestWriteRefFrom_equalsUpdateRef checks that WriteRefFrom moves a branch as git update-ref with the old value does, and refuses a stale old value with the same error.
+func TestWriteRefFrom_equalsUpdateRef(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	head, _ := ReadRef(dir, "HEAD")
+	value, _ := CreateCommitTree(dir, "value", "HEAD")
+	stale, _ := CreateCommitTree(dir, "stale", "HEAD")
+	write := map[string]func(old string) error{
+		"update-ref": func(old string) error {
+			_, err := ExecGit(dir, []string{"update-ref", "refs/heads/next", value[:12], old})
+			return err
+		},
+		"WriteRefFrom": func(old string) error { return WriteRefFrom(dir, "refs/heads/next", value[:12], old) },
+	}
+	for _, old := range []string{head, stale[:12]} {
+		results := map[string]string{}
+		for name, call := range write {
+			ExecGit(dir, []string{"update-ref", "refs/heads/next", head})
+			err := call(old)
+			tip, _ := ReadRef(dir, "refs/heads/next")
+			results[name] = fmt.Sprintf("tip %s, error %v", tip, err)
+		}
+		if results["update-ref"] != results["WriteRefFrom"] {
+			t.Errorf("old %s: update-ref gives %s, WriteRefFrom gives %s", old, results["update-ref"], results["WriteRefFrom"])
+		}
+		if old == stale[:12] && !strings.Contains(results["WriteRefFrom"], "tip "+head+", error git update-ref") {
+			t.Errorf("a stale old value gives %s, want the tip %s and an error", results["WriteRefFrom"], head)
+		}
 	}
 }
