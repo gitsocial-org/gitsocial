@@ -3,6 +3,7 @@ package resolve
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -125,6 +126,26 @@ func Links(entries []Entry, items []Item, repoURL protocol.RepoID) []LinkSet {
 	}
 	for i := range out {
 		out[i] = LinkSet{Blocks: dedupe(out[i].Blocks), BlockedBy: dedupe(out[i].BlockedBy), Related: dedupe(out[i].Related)}
+	}
+	return out
+}
+
+// LinkFields returns the fields of a pm item in a new map, with each target of its links that its blocks, blocked-by or related field does not name appended to that field, as a reference of gitmsg/pm.
+func LinkFields(fields map[string]string, links LinkSet) map[string]string {
+	out := map[string]string{}
+	maps.Copy(out, fields)
+	targets := map[string][]string{"blocks": links.Blocks, "blocked-by": links.BlockedBy, "related": links.Related}
+	for _, key := range []string{"blocks", "blocked-by", "related"} {
+		refs := Labels(fields[key])
+		added := false
+		for _, target := range targets[key] {
+			if !slices.ContainsFunc(refs, func(ref string) bool { return cmp.Or(RefTarget(ref, ""), ref) == target }) {
+				refs, added = append(refs, "#commit:"+target+"@gitmsg/pm"), true
+			}
+		}
+		if added {
+			out[key] = strings.Join(refs, ",")
+		}
 	}
 	return out
 }

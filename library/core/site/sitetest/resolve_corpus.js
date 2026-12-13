@@ -100,6 +100,7 @@ function adapters(GSR) {
       GSR.links(s.entries, s.items, s.repo).forEach((l, k) => { if (l.blocks.length + l.blockedBy.length + l.related.length) out[s.names[k]] = { blocks: named(l.blocks), blockedBy: named(l.blockedBy), related: named(l.related) }; });
       return out;
     },
+    LinkFields: (i) => GSR.linkFields(i.fields, i.links),
     Members: (i) => {
       const s = setOf(GSR, i);
       const name = (x) => (x >= 0 ? s.names[x] : "");

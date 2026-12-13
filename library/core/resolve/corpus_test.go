@@ -240,6 +240,14 @@ func corpusPMAdapters() map[string]func(json.RawMessage) (any, error) {
 		"Hierarchy": corpusHierarchy,
 		"Links":     corpusLinks,
 		"Members":   corpusMembers,
+		"LinkFields": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Fields map[string]string `json:"fields"`
+				Links  LinkSet           `json:"links"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return LinkFields(in.Fields, in.Links), err
+		},
 		"IsCanceled": func(raw json.RawMessage) (any, error) {
 			var in struct {
 				State string `json:"state"`

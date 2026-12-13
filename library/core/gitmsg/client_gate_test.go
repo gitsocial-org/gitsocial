@@ -58,7 +58,7 @@ func clientCeilings() map[string]int {
 		"library/tui/tuicore/component_form_base.go program in a variable": 1,
 		"library/tui/app.go message parse":                                 1,
 		"library/core/site/assets/gs-app.js JS copies":                     1,
-		"library/core/site/assets/gs-core.js JS copies":                    37,
+		"library/core/site/assets/gs-core.js JS copies":                    36,
 		"library/core/site/assets/gs-render.js JS copies":                  10,
 		"library/core/site/assets/gs-upgrade.js JS copies":                 3,
 		"library/core/site/assets/index.html JS copies":                    1,

@@ -3750,19 +3750,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { milestones, sprints, issues, byMilestone: bucket("milestone"), bySprint: bucket("sprint") };
   }
 
-  // pmLinkHeaders maps each resolved pm item to its header with the targets of GSR.links that its link fields do not name appended to them, as references of gitmsg/pm. Mirrors sitePageWithLinks in site_pages_html.go.
+  // pmLinkHeaders maps each resolved pm item to its header with the inverse links of GSR.links, through GSR.linkFields.
   function pmLinkHeaders(items) {
     const set = pmSet(items);
     const out = new Map();
-    GSR.links(set.entries, set.items, "").forEach((l, i) => {
-      const h = Object.assign({}, items[i].header || {});
-      for (const [key, targets] of [["blocks", l.blocks], ["blocked-by", l.blockedBy], ["related", l.related]]) {
-        const refs = GSR.labels(h[key]), own = refs.length;
-        for (const t of targets) if (!refs.some((r) => (GSR.refTarget(r, "") || r) === t)) refs.push("#commit:" + t + "@gitmsg/pm");
-        if (refs.length > own) h[key] = refs.join(",");
-      }
-      out.set(items[i], h);
-    });
+    GSR.links(set.entries, set.items, "").forEach((l, i) => out.set(items[i], GSR.linkFields(items[i].header, l)));
     return out;
   }
 

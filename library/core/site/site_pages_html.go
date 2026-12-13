@@ -1062,7 +1062,7 @@ func siteTipPart(key string, h map[string]string) sitePageBit {
 
 // siteItemChips lists an item's chip row in kind order: the sprint dates first; the issue count, none at zero, and the asset count; the branch pair, the tip pair, stacked and the relations; the due date and the expired mark of a memo; priority, assignees, reviewers and labels; origin and bot. subjects names a reference target by its short hash and types its type, more is the page a card's "+n" chip opens, "" on a page, which shows every chip, and issues the member issues of a milestone or sprint entry. Mirrors itemChips in gs-core.js.
 func siteItemChips(it *sitePageItem, subjects, types map[string]string, more string, issues int) []sitePageChip {
-	h := sitePageWithLinks(sitePageItemHeader(it), it.PM.Links)
+	h := resolve.LinkFields(sitePageItemHeader(it), it.PM.Links)
 	t := pageItemType(it)
 	var chips []sitePageChip
 	if start, end := h["start"], h["end"]; t == "sprint" && (start != "" || end != "") {
@@ -1185,24 +1185,6 @@ var sitePageHeaderRefRe = regexp.MustCompile(`^[^#\s]*#(?:commit|branch|tag|file
 
 // sitePageTipRe matches a bare commit hash in a tip field.
 var sitePageTipRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
-
-// sitePageWithLinks returns a header with the targets of resolve.Links that its link fields do not name appended to them, as references of gitmsg/pm. Mirrors pmLinkHeaders in gs-core.js.
-func sitePageWithLinks(h map[string]string, links resolve.LinkSet) map[string]string {
-	out := maps.Clone(h)
-	for key, targets := range map[string][]string{"blocks": links.Blocks, "blocked-by": links.BlockedBy, "related": links.Related} {
-		refs := resolve.Labels(h[key])
-		added := false
-		for _, target := range targets {
-			if !slices.ContainsFunc(refs, func(ref string) bool { return cmp.Or(resolve.RefTarget(ref, ""), ref) == target }) {
-				refs, added = append(refs, "#commit:"+target+"@gitmsg/pm"), true
-			}
-		}
-		if added {
-			out[key] = strings.Join(refs, ",")
-		}
-	}
-	return out
-}
 
 // sitePageItemHeader returns an item's resolved header fields through resolve.Fields; the page of a retracted item keeps the canonical's fields under the retraction's, to name what was retracted.
 func sitePageItemHeader(it *sitePageItem) map[string]string {

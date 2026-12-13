@@ -512,6 +512,18 @@
     return out.map((l) => ({ blocks: once(l.blocks), blockedBy: once(l.blockedBy), related: once(l.related) }));
   }
 
+  // linkFields returns the fields of a pm item in a new object, with each target of its links that its blocks, blocked-by or related field does not name appended to that field, as a reference of gitmsg/pm.
+  function linkFields(fields, links) {
+    const out = Object.assign({}, fields || {}), l = links || {};
+    const targets = { blocks: l.blocks, "blocked-by": l.blockedBy, related: l.related };
+    for (const key of ["blocks", "blocked-by", "related"]) {
+      const refs = labels(out[key]), own = refs.length;
+      for (const t of targets[key] || []) if (!refs.some((r) => (refTarget(r, "") || r) === t)) refs.push("#commit:" + t + "@gitmsg/pm");
+      if (refs.length > own) out[key] = refs.join(",");
+    }
+    return out;
+  }
+
   // members returns the place of each item among the milestones and sprints (GITPM.md 1.3): an issue is a member of the items its milestone and sprint fields name, in any state; the total and the closed count of a milestone or a sprint count its members that are not retracted, closed by the state closed alone.
   function members(entries, list, repoURL) {
     list = list || [];
@@ -1034,7 +1046,7 @@
 
   const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
-    isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
+    isCanceled, itemState, isOpen, hierarchy, links, linkFields, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
     compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch,
     parseMessage, messageHeader, extractCleanContent, unquoteContent, splitTrailers, extractTrailers };
