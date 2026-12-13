@@ -168,8 +168,8 @@ func newPersonalStatusCmd() *cobra.Command {
 			exists := settings.PersonalRepoExists()
 			remote := ""
 			if exists {
-				if out, err := git.ExecGit(path, []string{"config", "--get", "remote.origin.url"}); err == nil {
-					remote = protocol.WithoutUserInformation(trimNewline(out.Stdout))
+				if url := git.GetGitConfig(path, "remote.origin.url"); url != "" {
+					remote = protocol.WithoutUserInformation(url)
 				}
 			}
 			cfg := GetConfig(cmd)
@@ -194,19 +194,7 @@ func newPersonalStatusCmd() *cobra.Command {
 
 // personalHasOrigin reports whether the personal repo has an origin remote.
 func personalHasOrigin(path string) bool {
-	out, err := git.ExecGit(path, []string{"config", "--get", "remote.origin.url"})
-	if err != nil {
-		return false
-	}
-	return trimNewline(out.Stdout) != ""
-}
-
-// trimNewline strips trailing newlines and carriage returns.
-func trimNewline(s string) string {
-	for len(s) > 0 && (s[len(s)-1] == '\n' || s[len(s)-1] == '\r') {
-		s = s[:len(s)-1]
-	}
-	return s
+	return git.GetGitConfig(path, "remote.origin.url") != ""
 }
 
 // boolLabel renders a bool as yes or no.

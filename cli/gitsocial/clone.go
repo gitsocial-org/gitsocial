@@ -131,10 +131,10 @@ func cloneDir(remoteURL string) (string, error) {
 func ensureLocalS3Alias(repoDir string) error {
 	// --local scope only: the injected environment config must not mask an
 	// unset local value, and a user's custom alias must never be overwritten.
-	if _, err := git.ExecGit(repoDir, []string{"config", "--local", "--get", s3AliasKey}); err == nil {
+	if _, err := git.LocalConfigValue(repoDir, s3AliasKey); err == nil {
 		return nil
 	}
-	if _, err := git.ExecGit(repoDir, []string{"config", "--local", s3AliasKey, s3AliasValue}); err != nil {
+	if err := git.SetLocalConfig(repoDir, s3AliasKey, s3AliasValue); err != nil {
 		return fmt.Errorf("set %s in %s: %w", s3AliasKey, repoDir, err)
 	}
 	return nil
@@ -152,10 +152,10 @@ func ensureUpstreamRemote(repoDir, remoteURL string) {
 	if err != nil || url == "" {
 		return
 	}
-	if _, err := git.ExecGit(repoDir, []string{"config", "--local", "--get", "remote.upstream.url"}); err == nil {
+	if _, err := git.LocalConfigValue(repoDir, "remote.upstream.url"); err == nil {
 		return
 	}
-	_, _ = git.ExecGit(repoDir, []string{"config", "--local", "remote.upstream.url", url})
+	_ = git.SetLocalConfig(repoDir, "remote.upstream.url", url)
 }
 
 // ensureWorkspaceS3Alias best-effort applies the local alias when the current

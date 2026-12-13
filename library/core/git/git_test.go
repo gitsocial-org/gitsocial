@@ -1389,3 +1389,64 @@ func TestGetCommits_authorTime(t *testing.T) {
 		t.Errorf("GetCommitRange = %v, want one commit at the author time %v", ranged, want)
 	}
 }
+
+// TestGetGitConfig_equalsConfigGet checks that GetGitConfig gives what git config --get gives with its trailing newlines cut, for a key of each scope and value shape, and nothing for a key that no scope sets.
+func TestGetGitConfig_equalsConfigGet(t *testing.T) {
+	dir := initTestRepo(t)
+	include := filepath.Join(t.TempDir(), "included")
+	if err := os.WriteFile(include, []byte("[remote \"inc\"]\n\turl = https://example.invalid/inc/r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "remote.env.url")
+	t.Setenv("GIT_CONFIG_VALUE_0", "https://example.invalid/env/r")
+	for _, args := range [][]string{
+		{"remote", "add", "origin", "https://user:tok@example.invalid/o/r.git"},
+		{"remote", "add", "short", "short:o/r"},
+		{"config", "url.https://example.invalid/.insteadOf", "short:"},
+		{"remote", "set-url", "--push", "origin", "https://example.invalid/pushurl/r.git"},
+		{"remote", "add", "space", "/path with space/repo"},
+		{"config", "remote.empty.url", ""},
+		{"config", "include.path", include},
+		{"config", "--add", "multi.key", "one"},
+		{"config", "--add", "multi.key", "two"},
+		{"config", "spaced.key", "  a value with spaces  "},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	for _, key := range []string{"remote.origin.url", "remote.short.url", "remote.space.url", "remote.empty.url", "remote.inc.url", "remote.env.url", "remote.ghost.url", "multi.key", "spaced.key"} {
+		old := ""
+		if out, err := ExecGit(dir, []string{"config", "--get", key}); err == nil {
+			old = strings.TrimRight(out.Stdout, "\r\n")
+		}
+		if got := GetGitConfig(dir, key); got != old {
+			t.Errorf("%s: git config --get = %q, GetGitConfig = %q", key, old, got)
+		}
+	}
+}
+
+// TestLocalConfig_readAndSet checks that LocalConfigValue reads the local config alone, with an error for a key of another scope, and that SetLocalConfig writes it there.
+func TestLocalConfig_readAndSet(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	include := filepath.Join(t.TempDir(), "included")
+	if err := os.WriteFile(include, []byte("[other]\n\tkey = included\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ExecGit(dir, []string{"config", "include.path", include})
+	if got, err := LocalConfigValue(dir, "other.key"); err == nil || got != "" {
+		t.Errorf("LocalConfigValue() of an included key = %q, %v, want an error", got, err)
+	}
+	if err := SetLocalConfig(dir, "other.key", "a value with spaces"); err != nil {
+		t.Fatalf("SetLocalConfig() error = %v", err)
+	}
+	if got, err := LocalConfigValue(dir, "other.key"); err != nil || got != "a value with spaces" {
+		t.Errorf("LocalConfigValue() = %q, %v, want the local value", got, err)
+	}
+	notRepo := t.TempDir()
+	if err := SetLocalConfig(notRepo, "other.key", "v"); err == nil || err.Error() != "git config --local other.key v: fatal: --local can only be used inside a git repository" {
+		t.Errorf("SetLocalConfig() outside a repository = %v", err)
+	}
+}

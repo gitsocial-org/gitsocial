@@ -54,6 +54,21 @@ func GetGitConfig(workdir, key string) string {
 	return strings.TrimSpace(result.Stdout)
 }
 
+// LocalConfigValue reads a key of the local config of a repository alone, and an error when the local config does not set the key.
+func LocalConfigValue(workdir, key string) (string, error) {
+	result, err := ExecGit(workdir, []string{"config", "--local", "--get", key})
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(result.Stdout), nil
+}
+
+// SetLocalConfig sets a key in the local config of a repository.
+func SetLocalConfig(workdir, key, value string) error {
+	_, err := ExecGit(workdir, []string{"config", "--local", key, value})
+	return err
+}
+
 // GetCommitSignerKey extracts the signing key fingerprint from a commit.
 // For SSH: returns the key fingerprint. For GPG: returns the key ID.
 func GetCommitSignerKey(workdir, hash string) (format string, key string, err error) {

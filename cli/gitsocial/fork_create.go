@@ -384,7 +384,7 @@ func wireForkRemotes(repoDir, destURL string) error {
 	// A filtered clone records its promisor remote by name; the rename does
 	// not follow it, and origin is about to be a different repository.
 	if promisor := git.GetGitConfig(repoDir, "extensions.partialClone"); promisor == "origin" {
-		if _, err := git.ExecGit(repoDir, []string{"config", "--local", "extensions.partialClone", "upstream"}); err != nil {
+		if err := git.SetLocalConfig(repoDir, "extensions.partialClone", "upstream"); err != nil {
 			return fmt.Errorf("repoint the promisor remote: %w", err)
 		}
 	}
@@ -404,12 +404,12 @@ func wireForkRemotes(repoDir, destURL string) error {
 // objects at all (--full opts out).
 func recordThinRelationship(repoDir, upstreamURL string, thin bool) error {
 	if thin {
-		if _, err := git.ExecGit(repoDir, []string{"config", "--local", "remote.origin.gitsocial-thin", "true"}); err != nil {
+		if err := git.SetLocalConfig(repoDir, "remote.origin.gitsocial-thin", "true"); err != nil {
 			return fmt.Errorf("record the thin push relationship: %w", err)
 		}
 	}
 	// A push publishes the upstream in the bucket, so it is stored with no user information.
-	if _, err := git.ExecGit(repoDir, []string{"config", "--local", "remote.origin.gitsocial-upstream", protocol.WithoutUserInformation(upstreamURL)}); err != nil {
+	if err := git.SetLocalConfig(repoDir, "remote.origin.gitsocial-upstream", protocol.WithoutUserInformation(upstreamURL)); err != nil {
 		return fmt.Errorf("record the fork's upstream: %w", err)
 	}
 	return nil
