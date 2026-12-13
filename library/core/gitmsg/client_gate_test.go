@@ -33,9 +33,9 @@ func clientCacheSQL() []string {
 	return []string{"AfterCursor", "CanonicalBranch", "DB", "EditRowids", "EscapeLike", "EventStateMatch", "ExecLocked", "HasProposedColumn", "HashPrefixMatch", "ItemCandidates", "LiveBranch", "LiveFirstOrder", "LiveItemBranch", "QueryLocked", "ReadStateJoin", "RebuildCSVLinkingTable", "RegisterSchema", "ResolvedSelect", "ScanResolved", "StateIn", "UpsertVirtualCommit"}
 }
 
-// clientMessageParsers are the functions of core/protocol that parse the text of a commit message or of a part of it.
+// clientMessageParsers are the functions of core/protocol that read the header, a section or the trailers of a commit message.
 func clientMessageParsers() []string {
-	return []string{"ExtractCleanContent", "ExtractTrailers", "HeaderLineStart", "ParseHeader", "ParseMessage", "ParseRefSection", "SplitSubjectBody", "UnquoteContent"}
+	return []string{"ExtractCleanContent", "ExtractTrailers", "HeaderLineStart", "ParseHeader", "ParseMessage", "ParseRefSection", "UnquoteContent"}
 }
 
 // clientDotImportRefused are the packages that a client must not import with a dot, because the gate then cannot see their calls.
@@ -65,13 +65,9 @@ func clientCeilings() map[string]int {
 		"cli/gitsocial/fork_create.go program in a variable":               1,
 		"cli/gitsocial/pager.go program in a variable":                     1,
 		"library/tui/tuicore/component_form_base.go program in a variable": 1,
-		"cli/gitsocial/pm.go message parse":                                3,
-		"cli/gitsocial/review.go message parse":                            1,
+		"cli/gitsocial/pm.go message parse":                                1,
 		"library/tui/app.go message parse":                                 1,
-		"library/tui/tuicore/util_links.go message parse":                  2,
-		"library/tui/tuimemo/view_memo_history.go message parse":           2,
-		"library/tui/tuipm/view_issue_detail.go message parse":             2,
-		"library/tui/tuisocial/util_adapters.go message parse":             1,
+		"library/tui/tuipm/view_issue_detail.go message parse":             1,
 		"library/core/site/assets/gs-app.js JS copies":                     2,
 		"library/core/site/assets/gs-core.js JS copies":                    38,
 		"library/core/site/assets/gs-render.js JS copies":                  11,
@@ -322,7 +318,7 @@ func TestLibrary_clientsUseTheLibrary_samples(t *testing.T) {
 	for _, name := range []string{"AfterCursor", "CanonicalBranch", "DB", "EditRowids", "EscapeLike", "EventStateMatch", "ExecLocked", "HasProposedColumn", "HashPrefixMatch", "ItemCandidates", "LiveBranch", "LiveFirstOrder", "LiveItemBranch", "QueryLocked", "ReadStateJoin", "RebuildCSVLinkingTable", "RegisterSchema", "ResolvedSelect", "ScanResolved", "StateIn", "UpsertVirtualCommit"} {
 		one["_ = cache."+name] = kindSQL
 	}
-	for _, name := range []string{"ExtractCleanContent", "ExtractTrailers", "HeaderLineStart", "ParseHeader", "ParseMessage", "ParseRefSection", "SplitSubjectBody", "UnquoteContent"} {
+	for _, name := range []string{"ExtractCleanContent", "ExtractTrailers", "HeaderLineStart", "ParseHeader", "ParseMessage", "ParseRefSection", "UnquoteContent"} {
 		one["_ = protocol."+name+"(msg)"] = kindMessageParse
 	}
 	for body, kind := range one {
@@ -333,7 +329,7 @@ func TestLibrary_clientsUseTheLibrary_samples(t *testing.T) {
 	if got := goCounts(`var db *sql.DB; db.Exec("DELETE FROM x")`); got[kindSQL] != 2 {
 		t.Errorf("a handle and its method count %v, want 2 SQL", got)
 	}
-	free := `git.RemoteURL(dir, "origin"); exec.Command("open", dir); exec.Command("sh", "-c", "git status"); cache.GetStats(dir); cache.AnyItemCandidates("", msg); protocol.ParseRef(msg); protocol.NormalizeURL(msg); protocol.ParseRepo(msg); protocol.FindRefs(msg)`
+	free := `git.RemoteURL(dir, "origin"); exec.Command("open", dir); exec.Command("sh", "-c", "git status"); cache.GetStats(dir); cache.AnyItemCandidates("", msg); protocol.ParseRef(msg); protocol.NormalizeURL(msg); protocol.ParseRepo(msg); protocol.FindRefs(msg); protocol.SplitSubjectBody(msg)`
 	if got := goCounts(free); len(got) != 0 {
 		t.Errorf("the gate counts a named reader or another program: %v", got)
 	}
