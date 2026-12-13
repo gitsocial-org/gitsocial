@@ -409,6 +409,10 @@ for (const c of FIX.typeGlyphs) eq(GS.typeGlyph({ header: { type: c.type, state:
 for (const c of FIX.safeLines) eq(GS.safeLine(c.in, c.limit), c.out, "safe line: " + JSON.stringify(c.in));
 for (const [kind, phrase] of Object.entries(FIX.newItemPhrases)) eq(GS.newItemPhrase(kind), phrase, "new item phrase: " + kind);
 
+console.log("=== parity invariant: a Git LFS pointer (git.IsLFSPointer) ===");
+if (!FIX.lfsPointers || !FIX.lfsPointers.length) { fail++; console.log("FAIL no lfsPointers cases in parity fixtures"); }
+for (const c of FIX.lfsPointers || []) eq(GS.isLFSPointer(Buffer.from(c.text, "utf8")), c.expect, "lfs pointer: " + c.name);
+
 console.log("=== parity invariant: a reference section only after the header (protocol.ParseMessage) ===");
 {
   const up = "https://example.com/up#commit:" + "a".repeat(12) + "@gitmsg/social";

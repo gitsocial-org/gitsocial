@@ -406,6 +406,10 @@ type parityFixtures struct {
 	TreeIcons      []parityTreeIconCase                  `json:"treeIcons"`
 	MarkdownLinks  parityMarkdownLinks                   `json:"markdownLinks"`
 	TypeGlyphs     []struct{ Type, State, Glyph string } `json:"typeGlyphs"`
+	LFSPointers    []struct {
+		Name, Text string
+		Expect     bool
+	} `json:"lfsPointers"`
 }
 
 // parityRouteTitleCase is one route, the site title and the subject of its item, and the <title> its page and the app give it.
