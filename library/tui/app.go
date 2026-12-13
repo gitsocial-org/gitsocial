@@ -617,9 +617,6 @@ func (m *Model) handleImportMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case importCountedMsg:
 		return true, m.handleImportCounted(msg)
 
-	case pushAllRemotesMsg:
-		return true, m.showPushAllRemotesConfirm()
-
 	case startImportMsg:
 		if m.isImporting || m.isFetching {
 			return true, nil
@@ -724,6 +721,9 @@ func (m *Model) handlePushMsg(msg tea.Msg) (bool, tea.Cmd) {
 
 	case pushRemotePickMsg:
 		return true, m.handlePushRemotePick(msg)
+
+	case pushAllRemotesMsg:
+		return true, m.showPushAllRemotesConfirm()
 
 	case tuisocial.PushCompletedMsg:
 		m.isPushing = false
