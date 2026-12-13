@@ -652,7 +652,6 @@ func TestFlows(t *testing.T) {
 		}
 		assertContains(t, rendered(ih), "Fork crash on start")
 	})
-	// The priority label keeps a label on the issue through its move to Done; a second move of one issue waits for the next second.
 	t.Run("BoardMoves", func(t *testing.T) {
 		iso := SetupFixture(t)
 		flow := []resolve.Column{
@@ -661,10 +660,6 @@ func TestFlows(t *testing.T) {
 		}
 		if err := pm.SetBoardConfig(gitmsg.ReadWorkspace(iso.Workdir), resolve.Board{ID: "triage", Name: "Triage", Columns: flow}); err != nil {
 			t.Fatalf("SetBoardConfig: %v", err)
-		}
-		labels := []pm.Label{{Scope: "priority", Value: "high"}}
-		if res := pm.UpdateIssue(gitmsg.ReadWorkspace(iso.Workdir), iso.IssueID, pm.UpdateIssueOptions{Labels: &labels}); !res.Success {
-			t.Fatalf("UpdateIssue: %s", res.Error.Message)
 		}
 		ih := New(t, iso.Workdir, iso.CacheDir)
 		ih.Navigate("/pm/board")
@@ -683,6 +678,9 @@ func TestFlows(t *testing.T) {
 		out = rendered(ih)
 		assertContains(t, out, "Review (0")
 		assertContains(t, out, "Done (2)")
+		if moved := pm.GetIssue(gitmsg.ReadWorkspace(iso.Workdir), iso.IssueID); !moved.Success || moved.Data.State != pm.StateClosed || len(moved.Data.Labels) != 0 {
+			t.Errorf("the issue in Done: %+v, want closed with no label", moved.Data)
+		}
 		ih.SendKey("<")
 		out = rendered(ih)
 		assertContains(t, out, "Review (1")
