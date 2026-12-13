@@ -134,6 +134,9 @@ eq(GS.swimlaneOrder(groups.issues, "author"), ["Ada", "Bob", "Carol"], "swimlane
 eq(GS.itemChips(byShortPM.get(BL).header, "pm").some((c) => /overdue/.test(c.class || "")), true, "itemChips marks an open item past its due date overdue through GSR.overdue");
 eq(linked.get(byShortPM.get(EP)).related, pmRef(BL), "pmLinkHeaders gives the other side of a related link");
 eq(GS.itemChips({ type: "issue", state: "closed", due: "2000-01-01" }, "pm").some((c) => /overdue/.test(c.class || "")), false, "itemChips reads the state: a closed item past its due date is not overdue");
+const expiredChips = (header, ext) => GS.itemChips(header, ext).filter((c) => c.label === "expired").map((c) => c.kind + " " + c.class);
+eq([expiredChips({ type: "memo", labels: "kind/fact,expires/2020-01-01" }, "memo"), expiredChips({ type: "memo", labels: "expires/2999-12-31" }, "memo"), expiredChips({ type: "memo" }, "memo"), expiredChips({ type: "issue", state: "open", labels: "expires/2020-01-01" }, "pm"), expiredChips({ labels: "expires/2020-01-01" }, "memo")],
+  [["date chip-due overdue"], [], [], [], ["date chip-due overdue"]], "itemChips marks a memo expired through GSR.expired: no chip before the date, with no label or on an issue, and a chip on a memo with no type");
 const GONE = "c30000000009", TL = "c40000000009";
 const withGone = GS.resolveItems([
   commit(EP, 100, pm({ type: "issue", state: "open" }), "Epic", "Ada", "ada@example.com"),

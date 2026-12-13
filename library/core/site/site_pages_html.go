@@ -1060,7 +1060,7 @@ func siteTipPart(key string, h map[string]string) sitePageBit {
 	return sitePageBit{Text: val[:min(len(val), 12)], Href: "../index.html#commit:" + val + "@" + sitePageTipBranch(key, h)}
 }
 
-// siteItemChips lists an item's chip row in kind order: the sprint dates first; the issue count, none at zero, and the asset count; the branch pair, the tip pair, stacked and the relations; the due date; priority, assignees, reviewers and labels; origin and bot. subjects names a reference target by its short hash and types its type, more is the page a card's "+n" chip opens, "" on a page, which shows every chip, and issues the member issues of a milestone or sprint entry. Mirrors itemChips in gs-core.js.
+// siteItemChips lists an item's chip row in kind order: the sprint dates first; the issue count, none at zero, and the asset count; the branch pair, the tip pair, stacked and the relations; the due date and the expired mark of a memo; priority, assignees, reviewers and labels; origin and bot. subjects names a reference target by its short hash and types its type, more is the page a card's "+n" chip opens, "" on a page, which shows every chip, and issues the member issues of a milestone or sprint entry. Mirrors itemChips in gs-core.js.
 func siteItemChips(it *sitePageItem, subjects, types map[string]string, more string, issues int) []sitePageChip {
 	h := sitePageWithLinks(sitePageItemHeader(it), it.PM.Links)
 	t := pageItemType(it)
@@ -1096,12 +1096,16 @@ func siteItemChips(it *sitePageItem, subjects, types map[string]string, more str
 			chips = append(chips, siteRelationChips(rel.Word, rel.Icon, val, rel.Capped, subjects, types, more)...)
 		}
 	}
+	today := time.Now().UTC().Format(time.DateOnly)
 	if due := h["due"]; due != "" {
 		class := "chip-due"
-		if resolve.Overdue(h["state"], due, time.Now().UTC().Format(time.DateOnly)) {
+		if resolve.Overdue(h["state"], due, today) {
 			class += " overdue"
 		}
 		chips = append(chips, sitePageChip{Kind: "date", Class: class, Label: "due " + due})
+	}
+	if t == "memo" && resolve.Expired(resolve.Labels(h["labels"]), today) {
+		chips = append(chips, sitePageChip{Kind: "date", Class: "chip-due overdue", Label: "expired"})
 	}
 	labels := sitePageListBits(h["labels"], sitePageTextBit)
 	for _, l := range labels {

@@ -822,6 +822,36 @@
         { "kind": "reference", "class": "", "word": "blocked by", "glyph": "☐", "text": "abc123def456", "href": "https://example.com/upstream#commit:abc123def456@gitmsg/pm", "rel": "noopener" },
         { "kind": "reference", "class": "", "word": "related", "glyph": "☐", "text": "#commit:aaaaaaaaaaaa@gitmsg/pm, see the thread" }
       ]
+    },
+    {
+      "name": "a memo with no type past its expires date has the expired chip after its due date and before its priority and its labels",
+      "ext": "memo",
+      "header": { "labels": "priority/high,expires/2020-01-01", "due": "2999-12-31" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "date", "class": "chip-due", "text": "due 2999-12-31" },
+        { "kind": "date", "class": "chip-due overdue", "text": "expired" },
+        { "kind": "facet", "class": "chip-priority prio-high", "text": "high", "href": "#/search/label%3Apriority%2Fhigh" },
+        { "kind": "facet", "class": "chip-label", "text": "expires/2020-01-01", "href": "#/search/label%3Aexpires%2F2020-01-01" }
+      ]
+    },
+    {
+      "name": "a memo before its expires date has no expired chip",
+      "ext": "memo",
+      "header": { "type": "memo", "labels": "expires/2999-12-31" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "facet", "class": "chip-label", "text": "expires/2999-12-31", "href": "#/search/label%3Aexpires%2F2999-12-31" }
+      ]
+    },
+    {
+      "name": "an issue past an expires label has no expired chip",
+      "ext": "pm",
+      "header": { "type": "issue", "state": "open", "labels": "expires/2020-01-01" },
+      "expectRows": [],
+      "expectChips": [
+        { "kind": "facet", "class": "chip-label", "text": "expires/2020-01-01", "href": "#/search/label%3Aexpires%2F2020-01-01" }
+      ]
     }
   ],
   "countChips": [
@@ -837,6 +867,7 @@
     { "name": "a milestone is the reference kind, with the milestone glyph", "source": "row", "ext": "pm", "header": { "type": "issue", "milestone": "#commit:dddddddddddd@gitmsg/pm" }, "kind": "reference", "class": "chip chip-ref", "glyph": "◇", "label": "◇ dddddddddddd" },
     { "name": "a reviewer is the facet kind, with the reviewer glyph", "source": "row", "ext": "review", "header": { "type": "pull-request", "reviewers": "bob@example.com" }, "kind": "facet", "class": "chip chip-facet", "glyph": "✎", "label": "✎ bob" },
     { "name": "a past due date on an open issue is the date kind, with the overdue tint and no glyph", "source": "row", "ext": "pm", "header": { "type": "issue", "state": "open", "due": "2020-01-01" }, "kind": "date", "class": "chip chip-date chip-due overdue", "glyph": "", "label": "due 2020-01-01" },
+    { "name": "an expired memo is the date kind, with the overdue tint and no glyph", "source": "row", "ext": "memo", "header": { "type": "memo", "labels": "expires/2020-01-01" }, "kind": "date", "class": "chip chip-date chip-due overdue", "glyph": "", "label": "expired" },
     { "name": "an origin is the provenance kind, with the origin glyph", "source": "row", "ext": "pm", "header": { "type": "issue", "origin-platform": "github" }, "kind": "provenance", "class": "chip chip-prov chip-origin", "glyph": "↗", "label": "↗ github" }
   ],
   "treeIcons": [

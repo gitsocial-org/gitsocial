@@ -3036,9 +3036,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return chips;
   }
 
+  // utcToday returns the UTC date of today in the form YYYY-MM-DD.
+  function utcToday() { return new Date().toISOString().slice(0, 10); }
+
   // dueOverdue reports through GSR.overdue that an item is overdue today, the UTC date.
   function dueOverdue(h) {
-    return GSR.overdue(h.state, String(h.due || ""), new Date().toISOString().slice(0, 10));
+    return GSR.overdue(h.state, String(h.due || ""), utcToday());
   }
 
   // tipPart describes one side of a pull request's tip pair: a hash by its short, linked to its commit on the branch of this repository it points into, read through prSide, else the value as written, "?" when absent. Mirrors siteTipPart in site_pages_html.go.
@@ -3049,7 +3052,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { label: val.slice(0, 12), href: commitRef(val, side.url ? "" : side.name) };
   }
 
-  // itemChips lists an item's chip row as {kind, class, word, icon, label, href, rel, title, parts} descriptors, in kind order: the sprint dates first; the issue and asset counts; the branch pair, the tip pair head first as the branch pair, stacked and the relations; the due date; priority, assignees, reviewers and labels; origin, bot and the fork mark. opts.subject names a reference target and opts.type its type, opts.more is the page a card's "+n" chip opens, opts.issues the member issues of a milestone or sprint card, none at zero, and opts.fork the repository of a fork pull request. Mirrors siteItemChips in site_pages_html.go.
+  // itemChips lists an item's chip row as {kind, class, word, icon, label, href, rel, title, parts} descriptors, in kind order: the sprint dates first; the issue and asset counts; the branch pair, the tip pair head first as the branch pair, stacked and the relations; the due date and the expired mark of a memo; priority, assignees, reviewers and labels; origin, bot and the fork mark. opts.subject names a reference target and opts.type its type, opts.more is the page a card's "+n" chip opens, opts.issues the member issues of a milestone or sprint card, none at zero, and opts.fork the repository of a fork pull request. Mirrors siteItemChips in site_pages_html.go.
   function itemChips(header, ext, opts) {
     const h = header || {};
     const o = opts || {};
@@ -3073,6 +3076,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     }
     for (const rel of ITEM_REFS) if (h[rel[0]]) chips.push(...relationChips(rel, h[rel[0]], o.subject, o.more, o.type));
     if (h.due) chips.push({ kind: "date", class: "chip-due" + (dueOverdue(h) ? " overdue" : ""), label: "due " + h.due });
+    if (type === "memo" && GSR.expired(GSR.labels(h.labels), utcToday())) chips.push({ kind: "date", class: "chip-due overdue", label: "expired" });
     const labels = itemLabels(h);
     const labelName = (l) => (l.scope ? l.scope + "/" + l.value : l.value);
     const emails = (key) => (h[key] || "").split(",").map((s) => s.trim()).filter(Boolean);

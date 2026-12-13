@@ -100,7 +100,7 @@ Labels are the core `<scope>/<value>` field ([GITMSG.md §1.7](../specs/GITMSG.m
 
 - Versions follow [GITMSG.md §1.5](../specs/GITMSG.md#15-versioning) and labels [§1.7](../specs/GITMSG.md#17-labels).
 - A memo message with no `type` is a memo, and a message of another type on the memo branch is not listed.
-- A memo is expired from the day after the date of its `expires/` label, by the UTC date. The first ten characters after the prefix are the date, the prefix is in lower case, and a value that is no date never expires. The TUI marks an expired memo with the same rule.
+- A memo is expired from the day after the date of its `expires/` label, by the UTC date. The first ten characters after the prefix are the date, the prefix is in lower case, and a value that is no date never expires. The TUI and the site mark an expired memo with the same rule.
 - `memo list` sorts by tier, then by `priority/` rank, then newest first. It excludes these memos:
 
   | Excluded | Show them with |
@@ -122,7 +122,7 @@ These are the rules of the code of this area; each row names its test. [ARCHITEC
 
 | Rule | Test |
 |---|---|
-| A memo is expired from the day after the date of its `expires/` label: the first ten characters after the prefix, which is in lower case, are a date of the calendar before the UTC date of today; a value that is no date never expires; the CLI and the TUI read the UTC date one time and give it to the SQL filter of `GetMemos` and to the TUI badge | `TestCorpus/expired.json`, `unit_resolve.js`, `TestCacheEqualsResolve_memo`, `TestListMemos_filtersExpired`, `TestMemoToCard_expiredBadge` |
+| A memo is expired from the day after the date of its `expires/` label: the first ten characters after the prefix, which is in lower case, are a date of the calendar before the UTC date of today; a value that is no date never expires; the CLI and the TUI read the UTC date one time and give it to the SQL filter of `GetMemos` and to the TUI badge, and the site gives it the `expired` chip on the UTC date of the build or of the browser | `TestCorpus/expired.json`, `unit_resolve.js`, `TestCacheEqualsResolve_memo`, `TestListMemos_filtersExpired`, `TestMemoToCard_expiredBadge`, `TestParityItemPageMeta`, `unit_parity.js`, `unit_resolve_adapters.js` |
 | `CreateMemo` and `EditMemo` refuse a subject that the caller gives and that is empty or only space characters with `INVALID_ARGUMENT` and `memo subject cannot be empty`, and write no commit; an edit that gives no subject writes also for a memo of another writer with an empty subject | `TestMemoWriters_refuseAnEmptySubject` |
 | `memo edit` and `memo retract` of a session memo write to the session repository of the memo, from another session and with no session ID, and create no session repository | `TestEditMemo_sessionOfAnotherSession` |
 | With no `MEMO_SESSION_ID`, the session ID is the UTC date of the command and a hash of the identity of the workspace, so two `memo create` of one workspace on one UTC day write to one session and `memo list` shows both; another workspace or the next UTC day has another session | `TestResolveSessionID_oneForEachWorkspaceAndDay`, `TestListMemos_twoCreatesInOneSession`, `TestMemoList_twoCreatesInTheSessionOfTheDay` |
