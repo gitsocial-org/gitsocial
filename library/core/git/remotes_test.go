@@ -405,3 +405,22 @@ func TestRefTips_patternsInRefOrder(t *testing.T) {
 		t.Error("RefTips() outside a repository gives no error")
 	}
 }
+
+// TestRemoteTrackingBranches_namesOfTheRemote checks the names under one remote in the order of the ref names, with HEAD and a name with a slash, none for a remote with no ref, and the error outside a repository.
+func TestRemoteTrackingBranches_namesOfTheRemote(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	for _, ref := range []string{"refs/remotes/origin/main", "refs/remotes/origin/feat/x", "refs/remotes/origin-two/other", "refs/remotes/other/main"} {
+		ExecGit(dir, []string{"update-ref", ref, "HEAD"})
+	}
+	ExecGit(dir, []string{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"})
+	if got, err := RemoteTrackingBranches(dir, "origin"); err != nil || strings.Join(got, ",") != "HEAD,feat/x,main" {
+		t.Errorf("RemoteTrackingBranches() = %v, %v, want HEAD, feat/x and main", got, err)
+	}
+	if got, err := RemoteTrackingBranches(dir, "ghost"); err != nil || len(got) != 0 {
+		t.Errorf("RemoteTrackingBranches() of a remote with no ref = %v, %v", got, err)
+	}
+	if _, err := RemoteTrackingBranches(t.TempDir(), "origin"); err == nil || !strings.HasPrefix(err.Error(), "git for-each-ref --format=%(refname:strip=3) refs/remotes/origin: fatal: not a git repository") {
+		t.Errorf("RemoteTrackingBranches() outside a repository = %v", err)
+	}
+}

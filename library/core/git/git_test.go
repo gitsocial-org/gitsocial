@@ -1499,10 +1499,14 @@ func TestNamedCalls_gitArguments(t *testing.T) {
 		call func()
 		want []string
 	}{
-		"Clone":            {func() { _ = Clone(ctx, "/w", "https://example.invalid/o/r", "/w/r", false) }, []string{"clone", "https://example.invalid/o/r", "/w/r"}},
-		"AddRemote":        {func() { _ = AddRemote("/w", "s3", "s3://h/b/p") }, []string{"remote", "add", "s3", "s3://h/b/p"}},
-		"GetCurrentBranch": {func() { _, _ = GetCurrentBranch("/w") }, []string{"rev-parse", "--abbrev-ref", "HEAD"}},
-		"WriteRefFrom":     {func() { _ = WriteRefFrom("/w", "refs/heads/b", "new", "old") }, []string{"update-ref", "refs/heads/b", "new", "old"}},
+		"Clone":                  {func() { _ = Clone(ctx, "/w", "https://example.invalid/o/r", "/w/r", false) }, []string{"clone", "https://example.invalid/o/r", "/w/r"}},
+		"AddRemote":              {func() { _ = AddRemote("/w", "s3", "s3://h/b/p") }, []string{"remote", "add", "s3", "s3://h/b/p"}},
+		"GetCurrentBranch":       {func() { _, _ = GetCurrentBranch("/w") }, []string{"rev-parse", "--abbrev-ref", "HEAD"}},
+		"WriteRefFrom":           {func() { _ = WriteRefFrom("/w", "refs/heads/b", "new", "old") }, []string{"update-ref", "refs/heads/b", "new", "old"}},
+		"RemoteTrackingBranches": {func() { _, _ = RemoteTrackingBranches("/w", "origin") }, []string{"for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin"}},
+		"CreateBranch":           {func() { _ = CreateBranch("/w", "b", "origin/b") }, []string{"branch", "b", "origin/b"}},
+		"FastForward":            {func() { _ = FastForward("/w", "origin/b") }, []string{"merge", "--ff-only", "origin/b"}},
+		"IsAncestor":             {func() { _ = IsAncestor("/w", "a", "b") }, []string{"merge-base", "--is-ancestor", "a", "b"}},
 	} {
 		gotDir, gotArgs = "", nil
 		c.call()
@@ -1561,6 +1565,92 @@ func TestWriteRefFrom_equalsUpdateRef(t *testing.T) {
 		}
 		if old == stale[:12] && !strings.Contains(results["WriteRefFrom"], "tip "+head+", error git update-ref") {
 			t.Errorf("a stale old value gives %s, want the tip %s and an error", results["WriteRefFrom"], head)
+		}
+	}
+}
+
+// TestCreateBranch_upstreamOfARemoteStart checks that a branch at a remote-tracking branch gets the branch config of git branch, that a local start gets none, and the error of a branch that exists.
+func TestCreateBranch_upstreamOfARemoteStart(t *testing.T) {
+	t.Parallel()
+	raw, named := initTestRepo(t), initTestRepo(t)
+	for _, dir := range []string{raw, named} {
+		ExecGit(dir, []string{"update-ref", "refs/remotes/origin/feat/x", "HEAD"})
+		ExecGit(dir, []string{"config", "remote.origin.url", "/path/of/origin"})
+		ExecGit(dir, []string{"config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"})
+	}
+	ExecGit(raw, []string{"branch", "feat/x", "origin/feat/x"})
+	ExecGit(raw, []string{"branch", "local", "main"})
+	if err := CreateBranch(named, "feat/x", "origin/feat/x"); err != nil {
+		t.Fatalf("CreateBranch() error = %v", err)
+	}
+	if err := CreateBranch(named, "local", "main"); err != nil {
+		t.Fatalf("CreateBranch() of a local start error = %v", err)
+	}
+	config := func(dir string) string {
+		out, _ := ExecGit(dir, []string{"config", "--get-regexp", "^branch\\."})
+		return out.Stdout
+	}
+	if got, want := config(named), config(raw); got != want || want != "branch.feat/x.remote origin\nbranch.feat/x.merge refs/heads/feat/x" {
+		t.Errorf("branch config = %q, git branch gives %q", got, want)
+	}
+	if err := CreateBranch(named, "local", "main"); err == nil || err.Error() != "git branch local main: fatal: a branch named 'local' already exists" {
+		t.Errorf("CreateBranch() of a branch that exists = %v", err)
+	}
+}
+
+// TestFastForward_movesTheWorkTree checks that the checked-out branch, the index and the work tree move to the target, and that a branch with a local commit stays with an error.
+func TestFastForward_movesTheWorkTree(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	start, _ := ReadRef(dir, "HEAD")
+	ExecGit(dir, []string{"checkout", "-q", "-b", "next"})
+	if err := os.WriteFile(filepath.Join(dir, "f"), []byte("f\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ExecGit(dir, []string{"add", "f"})
+	ExecGit(dir, []string{"commit", "-q", "-m", "f"})
+	next, _ := ReadRef(dir, "refs/heads/next")
+	ExecGit(dir, []string{"checkout", "-q", "main"})
+	if err := FastForward(dir, "next"); err != nil {
+		t.Fatalf("FastForward() error = %v", err)
+	}
+	status, _ := ExecGit(dir, []string{"status", "--porcelain"})
+	if tip, _ := ReadRef(dir, "refs/heads/main"); tip != next || status.Stdout != "" {
+		t.Errorf("main = %q, status %q, want %q and a clean work tree", tip, status.Stdout, next)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "f")); err != nil {
+		t.Errorf("the work tree has no file of the target: %v", err)
+	}
+	ExecGit(dir, []string{"update-ref", "refs/heads/old", start})
+	ExecGit(dir, []string{"commit", "-q", "--allow-empty", "-m", "local"})
+	local, _ := ReadRef(dir, "refs/heads/main")
+	ExecGit(dir, []string{"checkout", "-q", "-b", "side", "old"})
+	ExecGit(dir, []string{"commit", "-q", "--allow-empty", "-m", "side"})
+	ExecGit(dir, []string{"checkout", "-q", "main"})
+	if err := FastForward(dir, "side"); err == nil || !strings.HasPrefix(err.Error(), "git merge --ff-only side: ") {
+		t.Errorf("FastForward() of a diverged branch = %v, want the error of git", err)
+	}
+	if tip, _ := ReadRef(dir, "refs/heads/main"); tip != local {
+		t.Errorf("main = %q after a refused fast-forward, want %q", tip, local)
+	}
+}
+
+// TestIsAncestor_eachFailureIsNo checks that an ancestor gives true, and that a descendant, a missing object and a directory that is no repository give false.
+func TestIsAncestor_eachFailureIsNo(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	head, _ := ReadRef(dir, "HEAD")
+	child, _ := CreateCommitTree(dir, "child", "HEAD")
+	if !IsAncestor(dir, head, child) {
+		t.Error("IsAncestor() of the parent = false")
+	}
+	for _, pair := range [][3]string{
+		{dir, child, head},
+		{dir, "0123456789abcdef0123456789abcdef01234567", child},
+		{t.TempDir(), head, child},
+	} {
+		if IsAncestor(pair[0], pair[1], pair[2]) {
+			t.Errorf("IsAncestor(%s, %s) = true, want false", pair[1], pair[2])
 		}
 	}
 }

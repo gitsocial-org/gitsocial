@@ -430,6 +430,24 @@ func WriteRefFrom(workdir, ref, value, old string) error {
 	return err
 }
 
+// CreateBranch creates a branch at start; a start that is a remote-tracking branch also sets the upstream of the branch.
+func CreateBranch(workdir, branch, start string) error {
+	_, err := ExecGit(workdir, []string{"branch", branch, start})
+	return err
+}
+
+// FastForward moves the checked-out branch, the index and the work tree to rev; a branch that cannot fast-forward is an error.
+func FastForward(workdir, rev string) error {
+	_, err := ExecGit(workdir, []string{"merge", "--ff-only", rev})
+	return err
+}
+
+// IsAncestor reports whether ancestor is an ancestor of descendant; each failure of git, also a missing object, gives false.
+func IsAncestor(workdir, ancestor, descendant string) bool {
+	_, err := ExecGit(workdir, []string{"merge-base", "--is-ancestor", ancestor, descendant})
+	return err == nil
+}
+
 // GetCurrentBranch returns the name of the current branch.
 func GetCurrentBranch(workdir string) (string, error) {
 	return execGitSimple(workdir, []string{"rev-parse", "--abbrev-ref", "HEAD"})

@@ -202,6 +202,15 @@ func RefTips(workdir string, patterns ...string) (string, error) {
 	return result.Stdout, nil
 }
 
+// RemoteTrackingBranches returns the name of each ref under refs/remotes/<remote>, HEAD and a name with a slash included, in the order of the ref names, for a remote name with no slash.
+func RemoteTrackingBranches(workdir, remote string) ([]string, error) {
+	result, err := ExecGit(workdir, []string{"for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/" + remote})
+	if err != nil {
+		return nil, err
+	}
+	return strings.Fields(result.Stdout), nil
+}
+
 // BranchDiverged reports whether a branch and its remote-tracking branch each hold commits the other lacks.
 func BranchDiverged(workdir, remoteName, branch string) (bool, error) {
 	result, err := ExecGit(workdir, []string{

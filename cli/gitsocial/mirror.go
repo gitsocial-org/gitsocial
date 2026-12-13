@@ -719,7 +719,7 @@ func applyMirrorSiteConfig(cmd *cobra.Command, cfg *Config, f *mirrorFlags) (str
 // branch is skipped with a warning, never overwritten. gitmsg/* branches are
 // excluded (the fetch already fast-forwards them with merge handling).
 func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error {
-	out, err := git.ExecGit(cfg.WorkDir, []string{"for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin"})
+	branches, err := git.RemoteTrackingBranches(cfg.WorkDir, "origin")
 	if err != nil {
 		return fmt.Errorf("list remote-tracking branches: %w", err)
 	}
@@ -731,7 +731,7 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 		defaultBranch = current
 	}
 	created, updated := 0, 0
-	for _, branch := range strings.Fields(out.Stdout) {
+	for _, branch := range branches {
 		if branch == "HEAD" || strings.HasPrefix(branch, "gitmsg/") {
 			continue
 		}
@@ -745,7 +745,7 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 		localTip, err := git.ReadRef(cfg.WorkDir, "refs/heads/"+branch)
 		if err != nil {
 			// The checked-out branch always has a local ref, so this is safe.
-			if _, err := git.ExecGit(cfg.WorkDir, []string{"branch", branch, "origin/" + branch}); err == nil {
+			if err := git.CreateBranch(cfg.WorkDir, branch, "origin/"+branch); err == nil {
 				created++
 			}
 			continue
@@ -756,14 +756,14 @@ func syncMirrorBranches(cmd *cobra.Command, cfg *Config, defaultOnly bool) error
 		if branch == current {
 			// Fast-forwarding the checked-out branch must move the worktree
 			// with it; --ff-only aborts safely on divergence or dirty overlap.
-			if _, err := git.ExecGit(cfg.WorkDir, []string{"merge", "--ff-only", "origin/" + branch}); err == nil {
+			if err := git.FastForward(cfg.WorkDir, "origin/"+branch); err == nil {
 				updated++
 			} else {
 				fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not fast-forward checked-out branch %s; the bucket keeps its previous tip\n", branch)
 			}
 			continue
 		}
-		if _, err := git.ExecGit(cfg.WorkDir, []string{"merge-base", "--is-ancestor", localTip, remoteTip}); err != nil {
+		if !git.IsAncestor(cfg.WorkDir, localTip, remoteTip) {
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: branch %s has local commits not on origin; skipped (not overwritten)\n", branch)
 			continue
 		}
