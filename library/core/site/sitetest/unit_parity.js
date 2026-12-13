@@ -100,6 +100,19 @@ for (const c of FIX.rowHeads) {
   eq(chipList(GS.rowChips(c.header, c.ext, subject, c.retracted === true)), chipList(c.expectChips), c.name + ": row chips");
 }
 
+console.log("=== parity invariant: the chips of the meta line and of the chip row of a head ===");
+if (!(FIX.pageHeadSlots || []).length || !(FIX.rowHeadSlots || []).length) { fail++; console.log("FAIL no head slot cases in parity fixtures"); }
+for (const c of FIX.pageHeadSlots || []) {
+  const s = GS.pageHeadChips(c.header, c.ext, c.head, c.retracted === true);
+  eq(chipList(s.pills), chipList(c.expectMeta), "page " + c.name + ": meta line chips");
+  eq(chipList(s.identity), chipList(c.expectRow), "page " + c.name + ": chip row chips");
+}
+for (const c of FIX.rowHeadSlots || []) {
+  const s = GS.rowHeadChips(c.header, c.ext, c.head, c.retracted === true);
+  eq(chipList(s.lead ? [s.lead] : []), chipList(c.expectMeta), "row " + c.name + ": meta line chips");
+  eq(chipList(s.tail), chipList(c.expectRow), "row " + c.name + ": chip row chips");
+}
+
 console.log("=== parity invariant: the asset count a release row carries ===");
 for (const c of FIX.treeIcons) {
   const key = GS.iconName(c.name, c.kind);
@@ -326,6 +339,14 @@ console.log("=== parity invariant: the row text of a body-only item ===");
 for (const c of FIX.rowText) {
   eq(GS.subjectBody(GS.cleanContent(c.message))[0], c.expect, c.name + ": row text");
 }
+
+console.log("=== parity invariant: the link reference definitions and comments a raw content drops ===");
+if (!(FIX.linkRefDefs || []).length) { fail++; console.log("FAIL no linkRefDefs cases in parity fixtures"); }
+for (const c of FIX.linkRefDefs || []) eq(GS.stripLinkRefDefs(c.content), c.expect, "link ref defs: " + c.name);
+
+console.log("=== parity invariant: the favicon href of a site config (sitePageIcons) ===");
+if (!(FIX.faviconHrefs || []).length) { fail++; console.log("FAIL no faviconHrefs cases in parity fixtures"); }
+for (const c of FIX.faviconHrefs || []) eq(GS.siteFaviconHref(c.base, c.favicon), c.expect, "favicon href: " + c.name);
 
 console.log("=== parity invariant: the refs and mentions free text carries ===");
 for (const c of FIX.refTokens) {

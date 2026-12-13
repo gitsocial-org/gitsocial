@@ -410,6 +410,21 @@ type parityFixtures struct {
 		Name, Text string
 		Expect     bool
 	} `json:"lfsPointers"`
+	LinkRefDefs   []struct{ Name, Content, Expect string }       `json:"linkRefDefs"`
+	PageHeadSlots []parityHeadSlotsCase                          `json:"pageHeadSlots"`
+	RowHeadSlots  []parityHeadSlotsCase                          `json:"rowHeadSlots"`
+	FaviconHrefs  []struct{ Name, Base, Favicon, Expect string } `json:"faviconHrefs"`
+}
+
+// parityHeadSlotsCase pins how a head splits its chips: the chips of the meta line, then the chips that lead the chip row.
+type parityHeadSlotsCase struct {
+	Name       string            `json:"name"`
+	Ext        string            `json:"ext"`
+	Header     map[string]string `json:"header"`
+	Retracted  bool              `json:"retracted"`
+	Head       string            `json:"head"`
+	ExpectMeta []parityChip      `json:"expectMeta"`
+	ExpectRow  []parityChip      `json:"expectRow"`
 }
 
 // parityRouteTitleCase is one route, the site title and the subject of its item, and the <title> its page and the app give it.
@@ -1299,6 +1314,77 @@ func TestParityRowHead(t *testing.T) {
 				t.Errorf("chips = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// parityChipStrings formats fixture chips as "class|label" bits, the form of parityChipList.
+func parityChipStrings(chips []parityChip) []string {
+	out := make([]string, 0, len(chips))
+	for _, c := range chips {
+		out = append(out, c.Class+"|"+c.Label)
+	}
+	return out
+}
+
+// TestParityHeadSlots asserts sitePageHeadChips and siteRowHeadChips split the head chips into the meta line and the chip row as pageHeadChips and rowHeadChips do in unit_parity.js.
+func TestParityHeadSlots(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.PageHeadSlots) == 0 || len(f.RowHeadSlots) == 0 {
+		t.Fatal("no head slot cases in parity fixtures")
+	}
+	item := func(c parityHeadSlotsCase) *sitePageItem {
+		msg := &sitePageMsg{Ext: c.Ext, Header: &protocol.Header{Ext: c.Ext, Fields: c.Header}}
+		return &sitePageItem{Msg: msg, Resolved: msg, Retracted: c.Retracted}
+	}
+	check := func(t *testing.T, c parityHeadSlotsCase, meta, row []sitePageChip) {
+		if got, want := parityChipList(meta), parityChipStrings(c.ExpectMeta); !slices.Equal(got, want) {
+			t.Errorf("meta line chips = %v, want %v", got, want)
+		}
+		if got, want := parityChipList(row), parityChipStrings(c.ExpectRow); !slices.Equal(got, want) {
+			t.Errorf("chip row chips = %v, want %v", got, want)
+		}
+	}
+	for _, c := range f.PageHeadSlots {
+		t.Run("page/"+c.Name, func(t *testing.T) {
+			pills, identity := sitePageHeadChips(item(c), c.Head)
+			check(t, c, pills, identity)
+		})
+	}
+	for _, c := range f.RowHeadSlots {
+		t.Run("row/"+c.Name, func(t *testing.T) {
+			lead, tail := siteRowHeadChips(item(c), c.Head)
+			var meta []sitePageChip
+			if lead != nil {
+				meta = []sitePageChip{*lead}
+			}
+			check(t, c, meta, tail)
+		})
+	}
+}
+
+// TestParityLinkRefDefs asserts siteStripLinkRefDefs gives the text that stripLinkRefDefs gives in unit_parity.js.
+func TestParityLinkRefDefs(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.LinkRefDefs) == 0 {
+		t.Fatal("no link reference definition cases in parity fixtures")
+	}
+	for _, c := range f.LinkRefDefs {
+		if got := siteStripLinkRefDefs(c.Content); got != c.Expect {
+			t.Errorf("%s: siteStripLinkRefDefs(%q) = %q, want %q", c.Name, c.Content, got, c.Expect)
+		}
+	}
+}
+
+// TestParityFaviconHref asserts the sidebar icon of sitePageIcons, which reads NormalizeSiteImage, is the href that siteFaviconHref gives in unit_parity.js.
+func TestParityFaviconHref(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.FaviconHrefs) == 0 {
+		t.Fatal("no favicon href cases in parity fixtures")
+	}
+	for _, c := range f.FaviconHrefs {
+		if _, got := sitePageIcons(c.Favicon, c.Base); string(got) != c.Expect {
+			t.Errorf("%s: sitePageIcons(%q, %q) = %q, want %q", c.Name, c.Favicon, c.Base, got, c.Expect)
+		}
 	}
 }
 
