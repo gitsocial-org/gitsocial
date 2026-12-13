@@ -252,18 +252,6 @@ func (v *timelineView) IsInputActive() bool {
 	return false
 }
 
-// UpdateItem updates an item in the list by ID.
-func (v *timelineView) UpdateItem(item tuicore.DisplayItem) {
-	items := v.cardlist.Items()
-	for i, existing := range items {
-		if existing.ItemID() == item.ItemID() {
-			items[i] = item
-			v.cardlist.SetItems(items)
-			return
-		}
-	}
-}
-
 // RemoveItem removes an item from the list by ID.
 func (v *timelineView) RemoveItem(itemID string) {
 	items := v.cardlist.Items()

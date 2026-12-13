@@ -97,9 +97,8 @@ type (
 		SelectedDisplayItem() (tuicore.DisplayItem, bool)
 	}
 
-	// displayItemUpdater provides universal item update support.
-	displayItemUpdater interface {
-		UpdateItem(item tuicore.DisplayItem)
+	// displayItemRemover removes an item from a view by its ID.
+	displayItemRemover interface {
 		RemoveItem(itemID string)
 	}
 )
@@ -822,20 +821,11 @@ func (h *Host) SetDisplayItems(items []tuicore.DisplayItem) {
 	}
 }
 
-// UpdateDisplayItem propagates an item update to all views (extension-agnostic).
-func (h *Host) UpdateDisplayItem(item tuicore.DisplayItem) {
-	for _, view := range h.views {
-		if updater, ok := view.(displayItemUpdater); ok {
-			updater.UpdateItem(item)
-		}
-	}
-}
-
 // RemoveDisplayItem propagates an item removal to all views.
 func (h *Host) RemoveDisplayItem(itemID string) {
 	for _, view := range h.views {
-		if updater, ok := view.(displayItemUpdater); ok {
-			updater.RemoveItem(itemID)
+		if remover, ok := view.(displayItemRemover); ok {
+			remover.RemoveItem(itemID)
 		}
 	}
 }

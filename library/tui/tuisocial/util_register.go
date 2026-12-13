@@ -19,7 +19,6 @@ import (
 // socialHost provides social-specific item operations using universal DisplayItem interface.
 type socialHost interface {
 	SetDisplayItems([]tuicore.DisplayItem)
-	UpdateDisplayItem(tuicore.DisplayItem)
 	RemoveDisplayItem(string)
 	ViewAt(string) tuicore.View
 	IsInputActive() bool
