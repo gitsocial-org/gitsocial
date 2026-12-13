@@ -239,21 +239,47 @@ func TestInsertCommits_withEditsAndCanonical(t *testing.T) {
 	}
 }
 
+// TestInsertCommits_withEditsCanonicalMissing holds that an edit of a canonical with no row writes its own row and no version row.
 func TestInsertCommits_withEditsCanonicalMissing(t *testing.T) {
 	setupTestDB(t)
-
-	// Insert edit commit with edits ref pointing to nonexistent canonical
-	// The version record should NOT be created
-	InsertCommits([]Commit{
+	err := InsertCommits([]Commit{
 		{Hash: "ccdd44556677", RepoURL: "https://github.com/user/repo", Branch: "main",
 			Message:   "Edited\n\nGitMsg: ext=\"social\"; type=\"post\"; edits=\"#commit:aabb00112233\"; v=\"0.1.0\"",
 			Timestamp: time.Date(2025, 10, 21, 13, 0, 0, 0, time.UTC)},
 	})
-
-	// No version record should exist since canonical doesn't exist
-	if v, _ := GetCanonical(protocol.CommitKey{RepoURL: "https://github.com/user/repo", Hash: "ccdd44556677"}); v != nil {
-		t.Errorf("GetCanonical() of the edit = %+v, want nil when the canonical is not in the cache", v)
+	if err != nil {
+		t.Fatalf("InsertCommits() error = %v", err)
 	}
+	commits := tableRows(t, `SELECT repo_url || ' ' || hash || ' ' || branch || ' edits=' || COALESCE(edits, '') || ' edit=' || is_edit_commit || ' virtual=' || is_virtual || ' has_edits=' || has_edits || ' retracted=' || is_retracted || ' resolved=' || COALESCE(resolved_message, '') FROM core_commits ORDER BY repo_url, hash, branch`)
+	want := []string{"https://github.com/user/repo ccdd44556677 main edits=#commit:aabb00112233 edit=1 virtual=0 has_edits=0 retracted=0 resolved="}
+	if !reflect.DeepEqual(commits, want) {
+		t.Errorf("core_commits = %q, want %q", commits, want)
+	}
+	if versions := tableRows(t, `SELECT edit_hash || ' ' || canonical_hash FROM core_commits_version`); len(versions) != 0 {
+		t.Errorf("core_commits_version = %q, want no row when the canonical is not in the cache", versions)
+	}
+}
+
+// tableRows returns the text of each row of a query that selects one text column.
+func tableRows(t *testing.T, query string) []string {
+	t.Helper()
+	rows, err := DB().Query(query)
+	if err != nil {
+		t.Fatalf("query %q: %v", query, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows: %v", err)
+	}
+	return out
 }
 
 func TestInsertCommits_withNonGitMsgMessage(t *testing.T) {
