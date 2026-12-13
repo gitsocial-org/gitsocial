@@ -128,3 +128,49 @@ func TestPostEditForm_failedReadGoesBack(t *testing.T) {
 	}
 	assertContains(t, h.Rendered(), "post not found")
 }
+
+// TestCommentForm_targetShowsTheNewCount: after a comment on a post and a reply to a comment through the form, the detail and the timeline show the new comment count of each target.
+func TestCommentForm_targetShowsTheNewCount(t *testing.T) {
+	f := SetupFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.Navigate("/social/timeline")
+	h.NavigateTo(tuicore.LocDetail(f.PostID))
+	assertCardCount(t, h, "detail before", f.EditedContent, "↩ 1")
+	h.SendKey("c")
+	h.SendKeys(strings.Split("First new comment", "")...)
+	submitForm(h)
+	if h.CurrentPath() != "/social/detail" {
+		t.Fatalf("after the comment: path = %q, want /social/detail", h.CurrentPath())
+	}
+	assertCardCount(t, h, "detail after the comment", f.EditedContent, "↩ 2")
+	h.SendKey("esc")
+	assertCardCount(t, h, "timeline after the comment", f.EditedContent, "↩ 2")
+	h.NavigateTo(tuicore.LocDetail(f.PostID))
+	h.SendKey("j")
+	h.SendKey("c")
+	h.SendKeys(strings.Split("A reply", "")...)
+	submitForm(h)
+	if h.CurrentPath() != "/social/detail" {
+		t.Fatalf("after the reply: path = %q, want /social/detail", h.CurrentPath())
+	}
+	assertCardCount(t, h, "detail after the reply", f.CommentContent, "↩ 1")
+	assertCardCount(t, h, "detail after the reply", f.EditedContent, "↩ 3")
+	h.SendKey("esc")
+	assertCardCount(t, h, "timeline after the reply", f.CommentContent, "↩ 1")
+	assertCardCount(t, h, "timeline after the reply", f.EditedContent, "↩ 3")
+}
+
+// assertCardCount checks the header line above the first line with the content for the count.
+func assertCardCount(t *testing.T, h *Harness, name, content, count string) {
+	t.Helper()
+	lines := strings.Split(rendered(h), "\n")
+	for i := 1; i < len(lines); i++ {
+		if strings.Contains(lines[i], content) {
+			if !strings.Contains(lines[i-1], "· "+count+" ·") {
+				t.Errorf("%s: header of %q = %q, want %q", name, content, strings.TrimSpace(lines[i-1]), count)
+			}
+			return
+		}
+	}
+	t.Errorf("%s: no line with %q:\n%s", name, content, rendered(h))
+}

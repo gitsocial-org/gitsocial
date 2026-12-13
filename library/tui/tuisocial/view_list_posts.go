@@ -305,11 +305,6 @@ func (v *listPostsView) GetItemCount() int {
 	return len(v.cardlist.Items())
 }
 
-// DisplayItems returns all list items.
-func (v *listPostsView) DisplayItems() []tuicore.DisplayItem {
-	return v.cardlist.Items()
-}
-
 // SetDisplayItems replaces all list items.
 func (v *listPostsView) SetDisplayItems(items []tuicore.DisplayItem) {
 	v.cardlist.SetItems(items)

@@ -91,12 +91,6 @@ type repoRemovedMsg struct {
 	Err     error
 }
 
-// commentCreatedMsg is sent when a comment is created
-type commentCreatedMsg struct {
-	Workspace gitmsg.Workspace // the value of the write
-	Post      social.Post
-}
-
 // retractStartedMsg is sent when retraction begins
 type retractStartedMsg struct{}
 

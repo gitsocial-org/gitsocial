@@ -18,7 +18,6 @@ import (
 
 // socialHost provides social-specific item operations using universal DisplayItem interface.
 type socialHost interface {
-	DisplayItems() []tuicore.DisplayItem
 	SetDisplayItems([]tuicore.DisplayItem)
 	UpdateDisplayItem(tuicore.DisplayItem)
 	RemoveDisplayItem(string)
@@ -219,8 +218,6 @@ func handleSocialMessages(msg tea.Msg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		return handlePushCompleted(msg, ctx)
 	case TimelineLoadedMsg:
 		return handleTimelineLoaded(msg, ctx)
-	case commentCreatedMsg:
-		return handleCommentCreated(msg, ctx)
 	case commitCreatedMsg:
 		return handleCommitCreated(msg, ctx)
 	case retractStartedMsg:
@@ -235,8 +232,6 @@ func handleSocialMessages(msg tea.Msg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 		return handleRepoRemoved(msg, ctx)
 	case listCreatedMsg:
 		return handleListCreated(msg, ctx)
-	case tuicore.InteractionCountsRefreshedMsg:
-		return handleInteractionCountsRefreshed(msg, ctx)
 	case tuicore.ClickMsg:
 		return handleClick(msg, ctx)
 	case clickResolvedMsg:
@@ -506,34 +501,6 @@ func handleTimelineLoaded(msg TimelineLoadedMsg, ctx tuicore.AppContext) (bool, 
 	return true, ctx.Host().Update(msg)
 }
 
-// handleCommentCreated puts the new comment at the top of the list, opens it and recounts its targets.
-func handleCommentCreated(msg commentCreatedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
-	if sh, ok := ctx.Host().(socialHost); ok {
-		state := ctx.Host().State()
-		post := msg.Post
-		post.Display.UserEmail = msg.Workspace.Email
-		post.Display.ShowEmail = state.ShowEmailOnCards
-		newItem := tuicore.NewItem(post.ID, "social", string(post.Type), post.Timestamp, post)
-		items := append([]tuicore.DisplayItem{newItem}, sh.DisplayItems()...)
-		sh.SetDisplayItems(items)
-	}
-	cmds := []tea.Cmd{
-		func() tea.Msg {
-			return tuicore.NavigateMsg{
-				Location: tuicore.LocDetail(msg.Post.ID),
-				Action:   tuicore.NavPush,
-			}
-		},
-	}
-	if msg.Post.OriginalPostID != "" {
-		cmds = append(cmds, refreshInteractionCounts(msg.Post.OriginalPostID))
-	}
-	if msg.Post.ParentCommentID != "" && msg.Post.ParentCommentID != msg.Post.OriginalPostID {
-		cmds = append(cmds, refreshInteractionCounts(msg.Post.ParentCommentID))
-	}
-	return true, tea.Batch(cmds...)
-}
-
 // handleRetractStarted marks the host busy for the duration of the retraction.
 func handleRetractStarted(_ retractStartedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
 	ctx.Host().SetRetracting(true)
@@ -617,34 +584,4 @@ func handleListCreated(msg listCreatedMsg, ctx tuicore.AppContext) (bool, tea.Cm
 	msgCmd := ctx.Host().SetMessageWithTimeout("Created list: "+name+" ("+msg.List.ID+")", tuicore.MessageTypeSuccess, 5*time.Second)
 	cmd := ctx.Host().Update(msg)
 	return true, tea.Batch(cmd, msgCmd, ctx.LoadLists())
-}
-
-// handleInteractionCountsRefreshed forwards fresh counts to the views that display them.
-func handleInteractionCountsRefreshed(msg tuicore.InteractionCountsRefreshedMsg, ctx tuicore.AppContext) (bool, tea.Cmd) {
-	if msg.Err != nil {
-		return true, nil // a background recount failure stays quiet; the counts refresh again on the next write
-	}
-	// Forward to views to update their display
-	return true, ctx.Host().Update(msg)
-}
-
-// refreshInteractionCounts recounts a post's comments, reposts and quotes in the background.
-func refreshInteractionCounts(postID string) tea.Cmd {
-	return func() tea.Msg {
-		parsed := protocol.ParseRef(postID)
-		if parsed.Value == "" {
-			return tuicore.InteractionCountsRefreshedMsg{
-				PostID: postID,
-				Err:    fmt.Errorf("invalid ref: %s", postID),
-			}
-		}
-		counts, err := social.RefreshInteractionCounts(protocol.CommitKey{RepoURL: parsed.Repository, Hash: parsed.Value})
-		return tuicore.InteractionCountsRefreshedMsg{
-			PostID:   postID,
-			Comments: counts.Comments,
-			Reposts:  counts.Reposts,
-			Quotes:   counts.Quotes,
-			Err:      err,
-		}
-	}
 }

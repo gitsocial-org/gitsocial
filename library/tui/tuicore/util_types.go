@@ -196,15 +196,6 @@ type SourceNavigateMsg struct {
 	MakeLocation func(id string) Location // Builds the detail location from an item ID
 }
 
-// InteractionCountsRefreshedMsg is sent when interaction counts are refreshed
-type InteractionCountsRefreshedMsg struct {
-	PostID   string
-	Comments int
-	Reposts  int
-	Quotes   int
-	Err      error
-}
-
 // UnreadCountMsg is sent with unread notification count
 type UnreadCountMsg struct {
 	Count int

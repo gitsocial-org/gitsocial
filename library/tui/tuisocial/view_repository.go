@@ -691,11 +691,6 @@ func (v *repositoryView) GetItemCount() int {
 	return len(v.cardlist.Items())
 }
 
-// DisplayItems returns all repository items.
-func (v *repositoryView) DisplayItems() []tuicore.DisplayItem {
-	return v.cardlist.Items()
-}
-
 // SetDisplayItems replaces all repository items.
 func (v *repositoryView) SetDisplayItems(items []tuicore.DisplayItem) {
 	v.cardlist.SetItems(items)

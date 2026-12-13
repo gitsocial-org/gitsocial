@@ -93,7 +93,6 @@ type (
 
 	// displayItemsProvider provides universal item access.
 	displayItemsProvider interface {
-		DisplayItems() []tuicore.DisplayItem
 		SetDisplayItems([]tuicore.DisplayItem)
 		SelectedDisplayItem() (tuicore.DisplayItem, bool)
 	}
@@ -813,16 +812,6 @@ func (h *Host) SearchInList() tea.Cmd {
 }
 
 // Cross-view data methods
-
-// DisplayItems returns all items from the current view.
-func (h *Host) DisplayItems() []tuicore.DisplayItem {
-	if view := h.resolveView(); view != nil {
-		if provider, ok := view.(displayItemsProvider); ok {
-			return provider.DisplayItems()
-		}
-	}
-	return nil
-}
 
 // SetDisplayItems updates items in the current view (extension-agnostic).
 func (h *Host) SetDisplayItems(items []tuicore.DisplayItem) {

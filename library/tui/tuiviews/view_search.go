@@ -424,11 +424,6 @@ func (v *SearchView) GetDisplayItemAt(index int) (tuicore.DisplayItem, bool) {
 	return nil, false
 }
 
-// DisplayItems returns all search result items (extension-agnostic).
-func (v *SearchView) DisplayItems() []tuicore.DisplayItem {
-	return v.results.Items()
-}
-
 // SetDisplayItems replaces all search result items (extension-agnostic).
 func (v *SearchView) SetDisplayItems(items []tuicore.DisplayItem) {
 	v.results.SetItems(items)

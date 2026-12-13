@@ -1060,14 +1060,6 @@ func (v *postView) SelectedDisplayItem() (tuicore.DisplayItem, bool) {
 	return tuicore.NewItem(selected.ID, "social", string(selected.Type), selected.Timestamp, selected), true
 }
 
-// DisplayItems returns a single-element slice with the main post.
-func (v *postView) DisplayItems() []tuicore.DisplayItem {
-	if v.post.ID == "" {
-		return nil
-	}
-	return []tuicore.DisplayItem{tuicore.NewItem(v.post.ID, "social", string(v.post.Type), v.post.Timestamp, v.post)}
-}
-
 // SetDisplayItems is a no-op for detail views.
 func (v *postView) SetDisplayItems(_ []tuicore.DisplayItem) {}
 

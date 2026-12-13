@@ -275,11 +275,6 @@ func (v *timelineView) RemoveItem(itemID string) {
 	}
 }
 
-// DisplayItems returns all timeline items.
-func (v *timelineView) DisplayItems() []tuicore.DisplayItem {
-	return v.cardlist.Items()
-}
-
 // SetDisplayItems replaces all timeline items (extension-agnostic).
 func (v *timelineView) SetDisplayItems(items []tuicore.DisplayItem) {
 	v.cardlist.ReloadItems(items)
