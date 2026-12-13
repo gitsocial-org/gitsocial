@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# scripts_gen_grammars.sh - regenerate site/grammars/prism-<lang>.js from the
+# scripts_gen_grammars.sh - regenerate assets/grammars/prism-<lang>.js from the
 # vendored PrismJS 1.30.0 minified components under prismcomp/. Committed
 # generated output: run only when bumping the Prism version (update prismcomp/
-# first, from the same cdnjs 1.30.0 build that produced site/prism.js) or adding
+# first, from the same cdnjs 1.30.0 build that produced assets/prism.js) or adding
 # a language.
 #
-#   bash library/core/objstore/scripts_gen_grammars.sh
+#   bash library/core/site/scripts_gen_grammars.sh
 #
 # Each grammar ships as its own file so the reader lazy-loads only the languages
 # a visitor actually opens (gs-render.js ensureGrammar); base grammars already in
-# site/prism.js (go/js/ts/json/yaml/bash/markdown/markup/css/diff/clike) are not
+# assets/prism.js (go/js/ts/json/yaml/bash/markdown/markup/css/diff/clike) are not
 # emitted here. Dependency chains (e.g. cpp->c) are ordered by the reader.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 src="$here/prismcomp"
-dst="$here/site/grammars"
+dst="$here/assets/grammars"
 mkdir -p "$dst"
 for f in "$src"/prism-*.min.js; do
 	base="$(basename "$f" .min.js)"
