@@ -123,7 +123,7 @@ Examples:
 			}
 
 			for _, name := range args {
-				if _, err := git.ExecGit(cfg.WorkDir, []string{"remote", "get-url", name}); err != nil {
+				if _, err := git.ReadRemoteURL(cfg.WorkDir, name); err != nil {
 					PrintError(cmd, fmt.Sprintf("remote %q does not exist", name))
 					return exit(ExitError)
 				}
@@ -177,7 +177,7 @@ Examples:
 			if isS3 {
 				remoteURL = identity
 			}
-			if _, err := git.ExecGit(cfg.WorkDir, []string{"remote", "add", name, remoteURL}); err != nil {
+			if err := git.AddRemote(cfg.WorkDir, name, remoteURL); err != nil {
 				PrintError(cmd, fmt.Sprintf("add remote %q: %v", name, err))
 				return exit(ExitError)
 			}

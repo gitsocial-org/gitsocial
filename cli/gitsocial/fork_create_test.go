@@ -283,3 +283,25 @@ func TestStatus_thinUpstreamWithNoUserInformation(t *testing.T) {
 		}
 	}
 }
+
+// TestWireForkRemotes_linesAndPromisor checks that the promisor remote follows the rename, and the error line of a rename and of a config write that fail.
+func TestWireForkRemotes_linesAndPromisor(t *testing.T) {
+	dir := initForkUpstream(t)
+	runGit(t, dir, "remote", "add", "origin", "https://example.invalid/up.git")
+	runGit(t, dir, "config", "extensions.partialClone", "origin")
+	if err := wireForkRemotes(dir, "https://example.invalid/fork.git"); err != nil {
+		t.Fatalf("wireForkRemotes() error = %v", err)
+	}
+	for key, want := range map[string]string{"extensions.partialClone": "upstream", "remote.upstream.url": "https://example.invalid/up.git", "remote.origin.url": "https://example.invalid/fork.git"} {
+		if got := gitConfigValue(t, dir, key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
+	}
+	if err := wireForkRemotes(dir, "https://example.invalid/fork.git"); err == nil || err.Error() != "rename origin to upstream: git remote rename origin upstream: error: remote upstream already exists." {
+		t.Errorf("wireForkRemotes() with an upstream = %v", err)
+	}
+	notRepo := t.TempDir()
+	if err := recordThinRelationship(notRepo, "https://example.invalid/up.git", true); err == nil || err.Error() != "record the thin push relationship: git config --local remote.origin.gitsocial-thin true: fatal: --local can only be used inside a git repository" {
+		t.Errorf("recordThinRelationship() outside a repository = %v", err)
+	}
+}

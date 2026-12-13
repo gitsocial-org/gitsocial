@@ -586,3 +586,45 @@ func TestConfigSet_refusesTheSiteObject(t *testing.T) {
 		t.Errorf("site after the refused set = %s, want %s", after, before)
 	}
 }
+
+// TestCLI_remoteDefault_lineOfEachRemote checks the error line of a remote that does not exist, and that a remote whose URL has a space is a remote.
+func TestCLI_remoteDefault_lineOfEachRemote(t *testing.T) {
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "add", "space", "/path with space/repo")
+	if _, stderr, code := runInProcess(t, dir, t.TempDir(), "remote", "default", "ghost"); code != 1 || stderr != "error: remote \"ghost\" does not exist\n" {
+		t.Errorf("remote default ghost = exit %d, stderr %q", code, stderr)
+	}
+	if _, stderr, code := runInProcess(t, dir, t.TempDir(), "remote", "default", "space"); code != 0 {
+		t.Errorf("remote default space = exit %d, stderr %q, want exit 0", code, stderr)
+	}
+}
+
+// TestRemoteAdd_lineOfARemoteThatExists checks the error line of remote add for a name that exists, with no user information of the URL.
+func TestRemoteAdd_lineOfARemoteThatExists(t *testing.T) {
+	dir := initCLITestRepo(t)
+	_, stderr, code := runInProcess(t, dir, t.TempDir(), "remote", "add", "origin", "https://user:tok@example.invalid/x.git")
+	if want := "error: add remote \"origin\": git remote add origin https://example.invalid/x.git: error: remote origin already exists.\n"; code != 1 || stderr != want {
+		t.Errorf("remote add origin = exit %d, stderr %q, want exit 1, stderr %q", code, stderr, want)
+	}
+	if _, stderr, code := runInProcess(t, dir, t.TempDir(), "remote", "add", "other", "https://example.invalid/y.git"); code != 0 || gitOutput(t, dir, "config", "remote.other.url") != "https://example.invalid/y.git" {
+		t.Errorf("remote add other = exit %d, stderr %q, want the remote added", code, stderr)
+	}
+}
+
+// TestStatus_repositoryOfTheOrigin checks the repository of status: the origin with no user information, a URL with a space, and no origin.
+func TestStatus_repositoryOfTheOrigin(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://user:tok@example.invalid/o/r.git": "https://example.invalid/o/r.git",
+		"/path with space/repo":                    "/path with space/repo",
+		"":                                         "(no remote)",
+	} {
+		dir := initCLITestRepo(t)
+		runGit(t, dir, "remote", "remove", "origin")
+		if url != "" {
+			runGit(t, dir, "remote", "add", "origin", url)
+		}
+		if got := getRemoteURL(dir); got != want {
+			t.Errorf("origin %q: getRemoteURL() = %q, want %q", url, got, want)
+		}
+	}
+}

@@ -2,7 +2,10 @@
 package git
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 func TestListRemotes(t *testing.T) {
@@ -288,5 +291,61 @@ func TestAdvertisesFilter(t *testing.T) {
 		if got := advertisesFilter(tt.advertisement); got != tt.want {
 			t.Errorf("%s: advertisesFilter() = %v, want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// TestReadRemoteURL_getURLOfEachRemote checks the URL of a remote with user information, an insteadOf rule and a space, and the error of a remote that is not configured.
+func TestReadRemoteURL_getURLOfEachRemote(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	ExecGit(dir, []string{"remote", "add", "user", "https://user:tok@example.invalid/u/r.git"})
+	ExecGit(dir, []string{"remote", "add", "short", "short:o/r"})
+	ExecGit(dir, []string{"config", "url.https://example.invalid/.insteadOf", "short:"})
+	ExecGit(dir, []string{"remote", "add", "space", "/path with space/repo"})
+	for name, want := range map[string]string{"user": "https://user:tok@example.invalid/u/r.git", "short": "https://example.invalid/o/r", "space": "/path with space/repo"} {
+		if got, err := ReadRemoteURL(dir, name); err != nil || got != want {
+			t.Errorf("ReadRemoteURL(%s) = %q, %v, want %q", name, got, err, want)
+		}
+	}
+	if got, err := ReadRemoteURL(dir, "ghost"); err == nil || got != "" {
+		t.Errorf("ReadRemoteURL(ghost) = %q, %v, want an error", got, err)
+	}
+}
+
+// TestRemoteWriters_addRenameRemove checks that a remote is added, renamed and removed, and the error of each for a name that exists or does not exist.
+func TestRemoteWriters_addRenameRemove(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	if err := AddRemote(dir, "origin", "https://example.invalid/a.git"); err != nil || RemoteURL(dir, "origin") != "https://example.invalid/a.git" {
+		t.Fatalf("AddRemote() = %v, URL %q", err, RemoteURL(dir, "origin"))
+	}
+	if err := AddRemote(dir, "origin", "https://user:tok@example.invalid/b.git"); err == nil || err.Error() != "git remote add origin https://example.invalid/b.git: error: remote origin already exists." {
+		t.Errorf("AddRemote() of a configured name = %v", err)
+	}
+	if err := RenameRemote(dir, "origin", "upstream"); err != nil || RemoteURL(dir, "upstream") != "https://example.invalid/a.git" || RemoteURL(dir, "origin") != "" {
+		t.Errorf("RenameRemote() = %v, remotes %v", err, RemoteURL(dir, "upstream"))
+	}
+	if err := RenameRemote(dir, "origin", "other"); err == nil || err.Error() != "git remote rename origin other: error: No such remote: 'origin'" {
+		t.Errorf("RenameRemote() of a missing name = %v", err)
+	}
+	if err := RemoveRemote(dir, "upstream"); err != nil || RemoteURL(dir, "upstream") != "" {
+		t.Errorf("RemoveRemote() = %v", err)
+	}
+	if err := RemoveRemote(dir, "upstream"); err == nil || err.Error() != "git remote remove upstream: error: No such remote: 'upstream'" {
+		t.Errorf("RemoveRemote() of a missing name = %v", err)
+	}
+}
+
+// TestEnsureRemote_addRepointKeep checks that EnsureRemote adds a missing remote, re-points one with another URL and keeps a matching one.
+func TestEnsureRemote_addRepointKeep(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	for _, url := range []string{"https://example.invalid/a.git", "https://example.invalid/a.git", "https://example.invalid/b.git"} {
+		if err := EnsureRemote(dir, "origin", protocol.Address(url)); err != nil || RemoteURL(dir, "origin") != url {
+			t.Errorf("EnsureRemote(%s) = %v, URL %q", url, err, RemoteURL(dir, "origin"))
+		}
+	}
+	if err := EnsureRemote(t.TempDir(), "origin", "https://example.invalid/a.git"); err == nil || !strings.HasPrefix(err.Error(), "add remote origin: git remote add origin https://example.invalid/a.git: fatal: not a git repository") {
+		t.Errorf("EnsureRemote() outside a repository = %v", err)
 	}
 }

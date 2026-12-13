@@ -44,8 +44,8 @@ keys to:
 // the credentials-file key (the identity's endpoint host).
 func resolveCredentialHost(workdir, arg string) (string, error) {
 	target := arg
-	if out, err := git.ExecGit(workdir, []string{"remote", "get-url", arg}); err == nil {
-		target = strings.TrimSpace(out.Stdout)
+	if url, err := git.ReadRemoteURL(workdir, arg); err == nil {
+		target = url
 	}
 	if strings.HasPrefix(target, "s3://") {
 		host, _, _, err := objstore.ParseS3URL(target)

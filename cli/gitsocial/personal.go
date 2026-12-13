@@ -45,10 +45,10 @@ func newPersonalInitCmd() *cobra.Command {
 				return exit(ExitError)
 			}
 			if remote != "" {
-				if _, err := git.ExecGit(path, []string{"remote", "remove", "origin"}); err != nil {
+				if err := git.RemoveRemote(path, "origin"); err != nil {
 					_ = err // ignore — likely "no such remote"
 				}
-				if _, err := git.ExecGit(path, []string{"remote", "add", "origin", remote}); err != nil {
+				if err := git.AddRemote(path, "origin", remote); err != nil {
 					PrintError(cmd, fmt.Sprintf("attach remote: %s", err))
 					return exit(ExitError)
 				}

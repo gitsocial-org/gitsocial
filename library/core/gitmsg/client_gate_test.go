@@ -54,14 +54,11 @@ func clientSkipped() map[string]string {
 func clientCeilings() map[string]int {
 	return map[string]int{
 		"cli/gitsocial/clone.go raw git":                                   5,
-		"cli/gitsocial/credentials.go raw git":                             1,
-		"cli/gitsocial/fork_create.go raw git":                             5,
+		"cli/gitsocial/fork_create.go raw git":                             3,
 		"cli/gitsocial/id.go raw git":                                      1,
 		"cli/gitsocial/mirror.go raw git":                                  9,
-		"cli/gitsocial/personal.go raw git":                                5,
-		"cli/gitsocial/remote.go raw git":                                  2,
+		"cli/gitsocial/personal.go raw git":                                3,
 		"cli/gitsocial/serve.go raw git":                                   1,
-		"cli/gitsocial/status.go raw git":                                  1,
 		"cli/gitsocial/fork_create.go program in a variable":               1,
 		"cli/gitsocial/pager.go program in a variable":                     1,
 		"library/tui/tuicore/component_form_base.go program in a variable": 1,

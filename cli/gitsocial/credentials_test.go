@@ -106,3 +106,18 @@ func TestCLI_credentials_removeOfARemote(t *testing.T) {
 		}
 	}
 }
+
+// TestCLI_credentials_remoteThatIsNotS3 checks the error line of set for a remote that is no s3 remote, also for a URL with a space.
+func TestCLI_credentials_remoteThatIsNotS3(t *testing.T) {
+	credentialsConfigHome(t)
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "add", "space", "/path with space/repo")
+	for arg, want := range map[string]string{
+		"origin": "error: remote \"origin\" is https://github.com/test/cli-repo.git, not an s3 remote\n",
+		"space":  "error: remote \"space\" is /path with space/repo, not an s3 remote\n",
+	} {
+		if _, stderr, code := runInProcessStdin(t, dir, t.TempDir(), "k\ns\n", "config", "credentials", "set", arg); code != 1 || stderr != want {
+			t.Errorf("credentials set %s = exit %d, stderr %q, want exit 1, stderr %q", arg, code, stderr, want)
+		}
+	}
+}

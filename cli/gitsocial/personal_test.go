@@ -57,3 +57,42 @@ func TestPersonalSync_localAheadConfig(t *testing.T) {
 		t.Errorf("remote %s = %q, want the local tip %q", ref, pushed.Stdout, local.Stdout)
 	}
 }
+
+// TestPersonalInit_replacesTheOrigin checks that init with a remote adds the origin, and that a second init replaces it.
+func TestPersonalInit_replacesTheOrigin(t *testing.T) {
+	personal := filepath.Join(t.TempDir(), "personal")
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", personal)
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	for _, remote := range []string{"https://example.invalid/first.git", "https://example.invalid/second.git"} {
+		if stdout, stderr, code := runInProcess(t, dir, cacheDir, "personal", "init", "--remote", remote); code != 0 {
+			t.Fatalf("personal init --remote %s: exit %d\n%s%s", remote, code, stdout, stderr)
+		}
+		if got := gitOutput(t, personal, "config", "remote.origin.url"); got != remote {
+			t.Errorf("after init --remote %s, remote.origin.url = %q", remote, got)
+		}
+	}
+}
+
+// TestPersonalSync_lineOfEachFailure checks the error line of sync with no origin and of a push of the state refs that fails, and the remote line of status with no origin.
+func TestPersonalSync_lineOfEachFailure(t *testing.T) {
+	personal := filepath.Join(t.TempDir(), "personal")
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", personal)
+	dir, cacheDir := initCLITestRepo(t), t.TempDir()
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "personal", "init"); code != 0 {
+		t.Fatalf("personal init: exit %d\n%s", code, stderr)
+	}
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "personal", "sync"); code != 1 || stderr != "error: personal repo has no origin remote: run gitsocial personal init --remote <url>\n" {
+		t.Errorf("personal sync with no origin = exit %d, stderr %q", code, stderr)
+	}
+	if stdout, _, _ := runInProcess(t, dir, cacheDir, "personal", "status"); !strings.Contains(stdout, "remote:      (none") {
+		t.Errorf("personal status with no origin = %q, want the remote line of no origin", stdout)
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	if _, stderr, code := runInProcess(t, dir, cacheDir, "personal", "init", "--remote", missing); code != 0 {
+		t.Fatalf("personal init --remote: exit %d\n%s", code, stderr)
+	}
+	_, stderr, code := runInProcess(t, dir, cacheDir, "personal", "sync", "--push-only")
+	if want := "error: push gitmsg refs: git push origin refs/gitmsg/*:refs/gitmsg/*: fatal: '" + missing + "' does not appear to be a git repository\n"; code != 1 || !strings.HasPrefix(stderr, want) {
+		t.Errorf("personal sync --push-only to a missing remote = exit %d, stderr %q, want exit 1, stderr starting %q", code, stderr, want)
+	}
+}

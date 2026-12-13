@@ -378,7 +378,7 @@ func forkWebURL(repoURL string) string {
 // wireForkRemotes renames the clone's origin to upstream and points origin at
 // the fork, so origin is yours and upstream is the source.
 func wireForkRemotes(repoDir, destURL string) error {
-	if _, err := git.ExecGit(repoDir, []string{"remote", "rename", "origin", "upstream"}); err != nil {
+	if err := git.RenameRemote(repoDir, "origin", "upstream"); err != nil {
 		return fmt.Errorf("rename origin to upstream: %w", err)
 	}
 	// A filtered clone records its promisor remote by name; the rename does
@@ -388,7 +388,7 @@ func wireForkRemotes(repoDir, destURL string) error {
 			return fmt.Errorf("repoint the promisor remote: %w", err)
 		}
 	}
-	if _, err := git.ExecGit(repoDir, []string{"remote", "add", "origin", destURL}); err != nil {
+	if err := git.AddRemote(repoDir, "origin", destURL); err != nil {
 		return fmt.Errorf("add origin %s: %w", protocol.WithoutUserInformation(destURL), err)
 	}
 	if strings.HasPrefix(destURL, "s3://") {

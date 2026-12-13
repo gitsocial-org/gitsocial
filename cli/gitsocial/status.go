@@ -92,11 +92,11 @@ func getStatusData(cfg *Config, ws gitmsg.Workspace) statusData {
 
 // getRemoteURL returns the origin remote URL or a placeholder if not set.
 func getRemoteURL(workdir string) string {
-	result, err := git.ExecGit(workdir, []string{"remote", "get-url", "origin"})
+	url, err := git.ReadRemoteURL(workdir, "origin")
 	if err != nil {
 		return "(no remote)"
 	}
-	return protocol.WithoutUserInformation(result.Stdout)
+	return protocol.WithoutUserInformation(url)
 }
 
 // getThinStatus reports the resolved push remote's thin fork relationship, so
