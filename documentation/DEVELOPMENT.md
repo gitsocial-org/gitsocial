@@ -174,6 +174,7 @@ Internal helpers                      return error
 - A runnable CLI command declares what it needs with `Annotations: needs(...)`: nothing, a repository, or the items of the workspace; the root hook checks it, and for the items it syncs the workspace.
 - A CLI flag with a set of values checks its value with `enumFlag`, and a date flag reads its value with `dateFlag`, before the command does its work.
 - With `--json`, a CLI command prints its result with `PrintJSON` or its error with `PrintError`, one document on stdout; a warning or a hint goes to stderr.
+- A client (the CLI, the TUI and the site scripts) calls a named reader or writer of the library. `TestLibrary_clientsUseTheLibrary` holds the count of each raw git call, program, SQL access, message parse and declared script copy of a file, and a count goes down only; a parse by hand and a copy with no comment pass.
 - A TUI view implements the `View` interface (`Update`, `Render`), with examples in `library/tui/tuicore/`.
 
 ### The workspace value
