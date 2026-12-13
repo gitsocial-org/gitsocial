@@ -2,7 +2,6 @@
 package main
 
 import (
-	"database/sql"
 	"errors"
 
 	"github.com/spf13/cobra"
@@ -33,7 +32,7 @@ repository, read as show reads it.`,
 
 			ws := cfg.Workspace
 			key, others, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), ref, false, cache.AnyItemCandidates)
-			if errors.Is(err, sql.ErrNoRows) {
+			if errors.Is(err, cache.ErrNotFound) {
 				PrintError(cmd, "no edit history for "+ref)
 				return exit(ExitError)
 			}

@@ -166,10 +166,10 @@ func upsertBranchObservations(rows []branchObservation) error {
 	})
 }
 
-// getBranchObservation reads one observation, returning sql.ErrNoRows when none was recorded.
+// getBranchObservation reads one observation, returning cache.ErrNotFound when none was recorded.
 func getBranchObservation(repoURL protocol.RepoID, branch string) (*branchObservation, error) {
 	if repoURL == "" || branch == "" {
-		return nil, sql.ErrNoRows
+		return nil, cache.ErrNotFound
 	}
 	return cache.QueryLocked(func(db *sql.DB) (*branchObservation, error) {
 		row := db.QueryRow(`

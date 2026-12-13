@@ -2,7 +2,6 @@
 package tuireview
 
 import (
-	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
@@ -175,7 +174,7 @@ func reviewNotificationCardRenderer(data any, resolver tuicore.ItemResolver) tui
 func itemOfID(id string) (*review.ReviewItem, error) {
 	key, ok := resolve.RefKey(id, "")
 	if !ok {
-		return nil, sql.ErrNoRows
+		return nil, cache.ErrNotFound
 	}
 	return review.GetReviewItem(protocol.CommitKey{RepoURL: key.RepoURL, Hash: key.Hash})
 }

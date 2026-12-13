@@ -58,7 +58,7 @@ func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, err
 		var versions []MessageVersion
 		for _, e := range edits {
 			v, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ? AND c.branch = ?`, e.EditRepoURL, e.EditHash, e.EditBranch)
-			if err == sql.ErrNoRows {
+			if err == cache.ErrNotFound {
 				continue
 			}
 			if err != nil {
@@ -69,7 +69,7 @@ func GetHistory(ref string, workspaceURL protocol.RepoID) ([]MessageVersion, err
 		}
 		original, err := readHistoryVersion(db, historyColumns+`WHERE c.repo_url = ? AND c.hash = ?
 			ORDER BY `+cache.LiveFirstOrder("c")+`, c.branch LIMIT 1`, canonical.RepoURL, canonical.Hash)
-		if err == sql.ErrNoRows {
+		if err == cache.ErrNotFound {
 			return numbered(versions), nil
 		}
 		if err != nil {

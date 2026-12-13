@@ -356,7 +356,7 @@ func GetListPosts(ws gitmsg.Workspace, listID string, options *GetPostsOptions) 
 // GetPost reads the post that a reference from a user names, by gitmsg.UserRef, as its first version; a reference of no post is NOT_FOUND.
 func GetPost(ws gitmsg.Workspace, ref string) Result[Post] {
 	item, err := GetSocialItemByRef(ws, cache.ResolveRefToCanonical(ref))
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return failure[Post]("NOT_FOUND", "post not found: "+ref)
 	}
 	if err != nil {

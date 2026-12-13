@@ -1077,7 +1077,7 @@ func chainItem(db *sql.DB, ws gitmsg.Workspace, key protocol.CommitKey) (*Social
 	row := db.QueryRow(baseDirectSelect+` WHERE c.repo_url = ? AND c.hash = ? AND c.branch = `+cache.LiveBranch("?", "?"),
 		ws.RepoURL, key.RepoURL, key.Hash, key.RepoURL, key.Hash)
 	item, err := scanResolvedRow(row)
-	if err == sql.ErrNoRows {
+	if err == cache.ErrNotFound {
 		return nil, nil
 	}
 	return item, err
@@ -1093,7 +1093,7 @@ func RefreshInteractionCounts(key protocol.CommitKey) (Interactions, error) {
 			LEFT JOIN core_commits c ON c.repo_url = i.repo_url AND c.hash = i.hash AND c.branch = i.branch
 			WHERE i.repo_url = ? AND i.hash = ?
 			ORDER BY c.repo_url IS NULL, `+cache.LiveFirstOrder("c")+`, i.branch LIMIT 1`, key.RepoURL, key.Hash).Scan(&counts.Comments, &counts.Reposts, &counts.Quotes)
-		if err == sql.ErrNoRows {
+		if err == cache.ErrNotFound {
 			return Interactions{}, nil
 		}
 		return counts, err

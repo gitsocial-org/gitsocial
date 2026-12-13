@@ -3,6 +3,7 @@ package cache
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,16 @@ func setupTestDB(t *testing.T) {
 		t.Fatalf("Open() error = %v", err)
 	}
 	t.Cleanup(func() { Reset() })
+}
+
+// TestErrNotFound_isNoRows checks that the "not found" of a reader is the value sql.ErrNoRows, so == and errors.Is of a wrap in each direction match, with the text of database/sql.
+func TestErrNotFound_isNoRows(t *testing.T) {
+	if ErrNotFound != sql.ErrNoRows || !errors.Is(fmt.Errorf("read: %w", sql.ErrNoRows), ErrNotFound) || !errors.Is(fmt.Errorf("read: %w", ErrNotFound), sql.ErrNoRows) {
+		t.Error("ErrNotFound and sql.ErrNoRows are not one error for errors.Is")
+	}
+	if ErrNotFound.Error() != "sql: no rows in result set" {
+		t.Errorf("ErrNotFound text = %q, want the text of sql.ErrNoRows", ErrNotFound.Error())
+	}
 }
 
 func TestOpen(t *testing.T) {

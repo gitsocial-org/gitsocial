@@ -317,7 +317,7 @@ func GetSingleMemo(ws gitmsg.Workspace, memoRef string, inheritedURLs []protocol
 
 // notFoundMessage returns the message for a missing memo, or the lookup error itself, such as an ambiguous hash prefix.
 func notFoundMessage(missing string, err error) string {
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return missing
 	}
 	return err.Error()

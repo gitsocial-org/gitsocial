@@ -27,6 +27,9 @@ import (
 
 var ErrNotOpen = errors.New("cache: database not open")
 
+// ErrNotFound is the error of a reader that finds no row; it is sql.ErrNoRows, the one name outside the cache.
+var ErrNotFound = sql.ErrNoRows
+
 var errLockBusy = errors.New("cache: lock held by another process")
 
 // errCacheHeld refuses a reseed or a clear while another process holds the pool lock.

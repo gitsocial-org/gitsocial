@@ -190,14 +190,14 @@ func pmItemByRef(ws gitmsg.Workspace, refStr, itemType string, write bool) (*PMI
 		return nil, err
 	}
 	if itemType != "" && item.Type != itemType {
-		return nil, sql.ErrNoRows
+		return nil, cache.ErrNotFound
 	}
 	return item, nil
 }
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
 func notFoundMessage(kind, ref string, err error) string {
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return kind + " not found: " + ref
 	}
 	return err.Error()
@@ -210,7 +210,7 @@ func ResolveHeaderRef(ws gitmsg.Workspace, ref, field string, itemType ItemType,
 	}
 	return protocol.HeaderRef(ref, ws.RepoURL, func(ref string) (string, error) {
 		item, err := pmItemByRef(ws, ref, string(itemType), true)
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, cache.ErrNotFound) {
 			return "", fmt.Errorf("%s: no %s %s", field, itemType, ref)
 		}
 		if err != nil {

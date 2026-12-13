@@ -3,7 +3,6 @@ package gitmsg
 
 import (
 	"cmp"
-	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,7 +34,7 @@ func UserRefGroups(ws Workspace) [][]protocol.RepoID {
 func UserRef(groups [][]protocol.RepoID, text string, write bool, candidates func(repo protocol.RepoID, prefix string) (live, stale []protocol.CommitKey, err error)) (protocol.CommitKey, []protocol.CommitKey, error) {
 	repo, prefix, ok := userRefParts(text)
 	if !ok {
-		return protocol.CommitKey{}, nil, sql.ErrNoRows
+		return protocol.CommitKey{}, nil, cache.ErrNotFound
 	}
 	if len(prefix) < 12 {
 		live, stale, err := candidates(repo, prefix)
@@ -55,7 +54,7 @@ func UserRef(groups [][]protocol.RepoID, text string, write bool, candidates fun
 	}
 	matches := canonicalKeys(live)
 	if len(matches) == 0 {
-		return protocol.CommitKey{}, nil, sql.ErrNoRows
+		return protocol.CommitKey{}, nil, cache.ErrNotFound
 	}
 	rank := func(key protocol.CommitKey) (int, int) {
 		for g, group := range groups {
@@ -107,7 +106,7 @@ func prefixItemHash(prefix string, live, stale []protocol.CommitKey) (string, er
 		}
 	}
 	if len(items) == 0 {
-		return "", sql.ErrNoRows
+		return "", cache.ErrNotFound
 	}
 	if len(items) > 1 {
 		name := func(i int) string {

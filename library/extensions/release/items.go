@@ -115,7 +115,7 @@ func releaseItemByRef(ws gitmsg.Workspace, refStr string, write bool) (*ReleaseI
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
 func notFoundMessage(ref string, err error) string {
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return "release not found: " + ref
 	}
 	return err.Error()
@@ -286,7 +286,7 @@ func GetReleaseItemByTagOrVersion(repoURL protocol.RepoID, value string) (*Relea
 	if matches := textMatches(items, value); len(matches) > 0 {
 		return &matches[0], nil
 	}
-	return nil, sql.ErrNoRows
+	return nil, cache.ErrNotFound
 }
 
 // textMatches returns the releases that a text names, in the order of the items: each with the text as its tag, else each whose version (resolve.VersionOf) is the text by the same rule.

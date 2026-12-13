@@ -2,7 +2,6 @@
 package review
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -113,7 +112,7 @@ func resolvePRRefs(ws gitmsg.Workspace, opts *CreatePROptions, stored CreatePROp
 		}
 		resolved, err := protocol.HeaderRef(ref, repoURL, func(ref string) (string, error) {
 			item, err := reviewItemByRef(ws, ref, true)
-			if errors.Is(err, sql.ErrNoRows) || (err == nil && item.Type != string(ItemTypePullRequest)) {
+			if errors.Is(err, cache.ErrNotFound) || (err == nil && item.Type != string(ItemTypePullRequest)) {
 				return "", fmt.Errorf("depends-on: no pull request %s", ref)
 			}
 			if err != nil {
@@ -186,7 +185,7 @@ func GetPRDetail(ws gitmsg.Workspace, prRef string) Result[PullRequest] {
 
 // notFoundMessage names an ambiguous hash prefix, and the ref itself otherwise.
 func notFoundMessage(kind, ref string, err error) string {
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return kind + " not found: " + ref
 	}
 	return err.Error()

@@ -45,7 +45,7 @@ type PRVersion struct {
 func GetPRVersions(ws gitmsg.Workspace, prRef string) Result[[]PRVersion] {
 	// The item's own row answers where the pull request lives; no branch is guessed.
 	item, err := GetReviewItemByRef(ws, prRef)
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, cache.ErrNotFound) {
 		return result.Err[[]PRVersion]("NOT_FOUND", notFoundMessage("pull request", prRef, err))
 	}
 	if err != nil {

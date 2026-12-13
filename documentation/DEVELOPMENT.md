@@ -166,6 +166,7 @@ Internal helpers                      return error
 ```
 
 - Convert to `Result[T]` at the API boundary. A reader that decides on a code names its constant: the CLI gives exit code 2 for `result.InvalidArgument`, the TUI and `memo` read the codes of `social`, and the import reads the code of `pm`; the CLI and the TUI show the text of the error.
+- A reader that finds no row gives `cache.ErrNotFound`, the value of `sql.ErrNoRows`; outside `core/cache`, no file names `sql.ErrNoRows` (`TestLibrary_oneNotFound`).
 - A batch operation that continues on failure logs the failure instead of returning it.
 - An intentionally ignored error carries a comment.
 - A git call with standard input (`execGitWithStdin`) and a transfer (`git.ExecGitTransferContext`) start a real process and do not go through the executor seam of `core/git`. `core/objstore` and `core/site` start git with their own `exec.Command`.

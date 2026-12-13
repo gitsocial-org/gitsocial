@@ -2,7 +2,6 @@
 package main
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,7 +39,7 @@ Examples:
 			ws := cfg.Workspace
 
 			key, others, err := gitmsg.UserRef(gitmsg.UserRefGroups(ws), ref, false, cache.AnyItemCandidates)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			if err != nil && !errors.Is(err, cache.ErrNotFound) {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}

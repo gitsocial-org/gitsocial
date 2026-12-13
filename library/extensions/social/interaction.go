@@ -27,7 +27,7 @@ func resolveItem(ws gitmsg.Workspace, itemID string) (*SocialItem, error) {
 	if err == nil {
 		return item, nil
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
+	if !errors.Is(err, cache.ErrNotFound) {
 		return nil, err
 	}
 	branch := gitmsg.GetExtBranch(ws.Dir, "social")
