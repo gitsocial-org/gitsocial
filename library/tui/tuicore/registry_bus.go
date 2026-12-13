@@ -43,7 +43,6 @@ type HostContext interface {
 	// State flags
 	SetFetchStatus(fetchTime time.Time, newItems int)
 	SetFetchingInfo(repos, lists int)
-	SetSaving(bool)
 	SetRetracting(bool)
 	// View operations
 	Update(msg tea.Msg) tea.Cmd

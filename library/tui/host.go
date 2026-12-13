@@ -895,11 +895,6 @@ func (h *Host) SetImportProgress(phase, detail string) {
 	h.state.ImportDetail = detail
 }
 
-// SetSaving sets the saving state.
-func (h *Host) SetSaving(saving bool) {
-	h.state.Saving = saving
-}
-
 // SetRetracting sets the retracting state.
 func (h *Host) SetRetracting(retracting bool) {
 	h.state.Retracting = retracting

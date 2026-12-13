@@ -36,7 +36,6 @@ func (c *stubContext) RefreshCacheSize() tea.Cmd             { return nil }
 func (c *stubContext) FetchRepo(string) tea.Cmd              { return nil }
 func (c *stubContext) SetFetchStatus(time.Time, int)         {}
 func (c *stubContext) SetFetchingInfo(int, int)              {}
-func (c *stubContext) SetSaving(bool)                        {}
 func (c *stubContext) SetRetracting(bool)                    {}
 func (c *stubContext) Update(tea.Msg) tea.Cmd                { return nil }
 func (c *stubContext) ActivateView() tea.Cmd                 { return nil }

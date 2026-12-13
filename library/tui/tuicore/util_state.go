@@ -64,7 +64,6 @@ type State struct {
 	Syncing    bool
 	Fetching   bool
 	Pushing    bool
-	Saving     bool
 	Retracting bool
 	Importing  bool
 
@@ -200,8 +199,6 @@ func (w *viewWrapper) Render(content, footer string) string {
 		footer = renderPushingFooter(w.state.PushRemote)
 	case w.state.Importing:
 		footer = renderImportingFooter(w.state.ImportRepoURL, w.state.ImportPhase, w.state.ImportDetail)
-	case w.state.Saving:
-		footer = renderSavingFooter()
 	case w.state.Retracting:
 		footer = renderRetractingFooter()
 	case w.state.Message != "":

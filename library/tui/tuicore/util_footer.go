@@ -129,11 +129,6 @@ func renderPushingFooter(remote string) string {
 	return KeyStyle.Render(content)
 }
 
-// renderSavingFooter renders the saving progress message.
-func renderSavingFooter() string {
-	return KeyStyle.Render("Saving...")
-}
-
 // renderRetractingFooter renders the retracting progress message.
 func renderRetractingFooter() string {
 	return KeyStyle.Render("Retracting...")
