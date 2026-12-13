@@ -3,6 +3,7 @@ package tuikeydoc
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -57,7 +58,7 @@ func TestDomainToExtensionName(t *testing.T) {
 
 // TestComponentKeys_nonEmpty asserts that each shared navigation table that Generate writes has rows, each with a key and a label.
 func TestComponentKeys_nonEmpty(t *testing.T) {
-	for name, keys := range map[string][]KeyDoc{"CardList": CardListKeys, "SectionList": SectionListKeys, "VersionPicker": VersionPickerKeys} {
+	for name, keys := range map[string][]KeyDoc{"CardList": CardListKeys, "SectionList": SectionListKeys, "VersionPicker": VersionPickerKeys, "NavPanel": NavPanelKeys} {
 		if len(keys) == 0 {
 			t.Errorf("%s keys are empty", name)
 		}
@@ -114,5 +115,20 @@ func TestViewActionOnReservedLetter(t *testing.T) {
 	}
 	if viewActionOnReservedLetter(KeyDoc{Key: "q", Label: "quit"}) {
 		t.Error("q is not an extension letter")
+	}
+}
+
+// TestGenerate_navPanelSection asserts that the shared navigation names each key of the navigation panel.
+func TestGenerate_navPanelSection(t *testing.T) {
+	doc := Generate(nil)
+	section, _, _ := strings.Cut(doc, "## Global Keys")
+	_, panel, found := strings.Cut(section, "### Navigation Panel")
+	if !found {
+		t.Fatal("the shared navigation has no Navigation Panel section")
+	}
+	for _, key := range []string{"`j / down`", "`k / up`", "`home`", "`end`", "`1-9`", "`enter`", "`esc / tab`"} {
+		if !strings.Contains(panel, "| "+key+" |") {
+			t.Errorf("the Navigation Panel section has no row for %s", key)
+		}
 	}
 }

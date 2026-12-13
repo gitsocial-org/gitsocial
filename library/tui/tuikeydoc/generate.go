@@ -28,12 +28,19 @@ func writeSharedNavigation(b *strings.Builder) {
 	writeComponentTable(b, "CardList", CardListKeys, componentUsedBy("CardList"))
 	writeComponentTable(b, "SectionList", SectionListKeys, componentUsedBy("SectionList"))
 	writeComponentTable(b, "VersionPicker", VersionPickerKeys, componentUsedBy("VersionPicker"))
+	writeKeyTable(b, "Navigation Panel (after `tab`)", NavPanelKeys)
+	b.WriteString("A move of the cursor shows the view of its item in the content panel, and the focus stays in the navigation panel.\n\n")
 	b.WriteString("---\n\n")
 }
 
 // writeComponentTable writes a single component's key table.
 func writeComponentTable(b *strings.Builder, name string, keys []KeyDoc, usedBy string) {
-	fmt.Fprintf(b, "### %s (used by: %s)\n\n", name, usedBy)
+	writeKeyTable(b, fmt.Sprintf("%s (used by: %s)", name, usedBy), keys)
+}
+
+// writeKeyTable writes a heading and its table of keys.
+func writeKeyTable(b *strings.Builder, heading string, keys []KeyDoc) {
+	fmt.Fprintf(b, "### %s\n\n", heading)
 	b.WriteString("| Key | Action |\n")
 	b.WriteString("|-----|--------|\n")
 	for _, k := range keys {

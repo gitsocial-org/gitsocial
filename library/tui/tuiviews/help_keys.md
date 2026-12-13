@@ -54,6 +54,20 @@
 | `left` | Previous version |
 | `right` | Next version |
 
+### Navigation Panel (after `tab`)
+
+| Key | Action |
+|-----|--------|
+| `j / down` | Move down, from the last item back to the first |
+| `k / up` | Move up, from the first item back to the last |
+| `home` | Jump to Search |
+| `end` | Jump to Error Log |
+| `1-9` | Jump to the n-th section, on its first item |
+| `enter` | Open the item under the cursor |
+| `esc / tab` | Put the cursor back on the shown view and focus the content |
+
+A move of the cursor shows the view of its item in the content panel, and the focus stays in the navigation panel.
+
 ---
 
 ## Global Keys

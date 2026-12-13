@@ -50,6 +50,17 @@ var VersionPickerKeys = []KeyDoc{
 	{Key: "right", Label: "Next version"},
 }
 
+// NavPanelKeys defines the keys of the navigation panel while it has the focus.
+var NavPanelKeys = []KeyDoc{
+	{Key: "j / down", Label: "Move down, from the last item back to the first"},
+	{Key: "k / up", Label: "Move up, from the first item back to the last"},
+	{Key: "home", Label: "Jump to Search"},
+	{Key: "end", Label: "Jump to Error Log"},
+	{Key: "1-9", Label: "Jump to the n-th section, on its first item"},
+	{Key: "enter", Label: "Open the item under the cursor"},
+	{Key: "esc / tab", Label: "Put the cursor back on the shown view and focus the content"},
+}
+
 // domainOrder defines the output order of domains.
 var domainOrder = []string{"social", "pm", "review", "release", "memo", "core"}
 
