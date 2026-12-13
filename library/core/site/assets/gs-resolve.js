@@ -1008,12 +1008,36 @@
     return metadata.split("\n").filter((l) => l.startsWith(">")).map((l) => (l.startsWith("> ") ? l.slice(2) : l.slice(1))).join("\n");
   }
 
+  // TRAILER_RE matches one git trailer line of protocol.ExtractTrailers: a key, a colon, one or more of tab, newline, form feed, carriage return or space, and a value.
+  const TRAILER_RE = /^(Fixes|Closes|Resolves|Implements|Refs):[\t\n\f\r ]+([^\n]+)$/;
+
+  // splitTrailers returns the git trailers of the footer of a message, the lines after its last blank line, as protocol.ExtractTrailers reads them, and the text with each trailer line taken out.
+  function splitTrailers(message) {
+    const s = String(message == null ? "" : message);
+    let end = s.length;
+    while (end > 0 && " \t\r\n".includes(s[end - 1])) end--;
+    const lines = s.slice(0, end).split("\n");
+    let blank = -1;
+    for (let i = lines.length - 1; i >= 0; i--) if (goTrim(lines[i]) === "") { blank = i; break; }
+    if (blank < 0 || blank >= lines.length - 1) return { text: s, trailers: [] };
+    const trailers = [], rest = [];
+    for (const line of lines.slice(blank + 1)) {
+      const m = TRAILER_RE.exec(line);
+      if (m) trailers.push({ key: m[1], value: goTrim(m[2]) }); else rest.push(line);
+    }
+    if (!trailers.length) return { text: s, trailers: [] };
+    return { text: lines.slice(0, blank).concat(rest.length ? [""].concat(rest) : []).join("\n"), trailers };
+  }
+
+  // extractTrailers returns the git trailers of the footer of a message as protocol.ExtractTrailers does, each as key and value.
+  function extractTrailers(message) { return splitTrailers(message).trailers; }
+
   const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, defaultType, labels,
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
     compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch,
-    parseMessage, messageHeader, extractCleanContent, unquoteContent };
+    parseMessage, messageHeader, extractCleanContent, unquoteContent, splitTrailers, extractTrailers };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;
 })();

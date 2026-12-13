@@ -1766,28 +1766,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // renderCommitBody renders a commit body as markdown with hard breaks and no relative image resolution.
   function renderCommitBody(body) {
-    const { text, trailers } = splitTrailers(body || "");
+    const { text, trailers } = GSR.splitTrailers(body || "");
     const node = renderMarkdown(text, { hardBreaks: true });
     if (trailers.length) node.append(el("div", { class: "card-chips" }, trailers.flatMap(trailerChips)));
     return node;
-  }
-
-  // TRAILER_RE matches one git trailer of a message footer, the keys that core/protocol ExtractTrailers reads.
-  const TRAILER_RE = /^(Fixes|Closes|Resolves|Implements|Refs):\s+(.+)$/;
-
-  // splitTrailers takes the git trailers off a message's footer, the lines after its last blank line, as {key, value}; the rest of the footer stays text. Mirrors ExtractTrailers in core/protocol/trailers.go.
-  function splitTrailers(body) {
-    const lines = body.replace(/[ \t\r\n]+$/, "").split("\n");
-    let blank = -1;
-    for (let i = lines.length - 1; i >= 0; i--) if (!lines[i].trim()) { blank = i; break; }
-    if (blank < 0 || blank >= lines.length - 1) return { text: body, trailers: [] };
-    const trailers = [], rest = [];
-    for (const line of lines.slice(blank + 1)) {
-      const m = TRAILER_RE.exec(line);
-      if (m) trailers.push({ key: m[1], value: m[2].trim() }); else rest.push(line);
-    }
-    if (!trailers.length) return { text: body, trailers: [] };
-    return { text: lines.slice(0, blank).concat(rest.length ? [""].concat(rest) : []).join("\n"), trailers };
   }
 
   // trailerChips renders one git trailer as reference chips, the key in lower case first: a ref is the chip of a header relation, and any other value one chip with the issue glyph, a URL linked to itself.

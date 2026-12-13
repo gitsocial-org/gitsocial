@@ -1,4 +1,4 @@
-// resolve_corpus.js - the corpus of core/resolve and of the message parser of core/protocol for the unit suites: its cases, the dispatch from fn to GSR and canonical JSON
+// resolve_corpus.js - the corpus of core/resolve and of the message parser and the trailer rule of core/protocol for the unit suites: its cases, the dispatch from fn to GSR and canonical JSON
 const fs = require("fs");
 const path = require("path");
 
@@ -150,6 +150,7 @@ function adapters(GSR) {
     ParseMessage: (i) => GSR.parseMessage(i.message),
     ExtractCleanContent: (i) => GSR.extractCleanContent(i.message),
     UnquoteContent: (i) => GSR.unquoteContent(i.metadata),
+    ExtractTrailers: (i) => GSR.extractTrailers(i.message),
   };
 }
 

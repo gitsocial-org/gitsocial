@@ -485,6 +485,16 @@ func corpusProtocolAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return protocol.UnquoteContent(in.Metadata), err
 		},
+		"ExtractTrailers": func(raw json.RawMessage) (any, error) {
+			var in input
+			err := json.Unmarshal(raw, &in)
+			trailers := protocol.ExtractTrailers(in.Message)
+			out := make([]map[string]string, 0, len(trailers))
+			for _, t := range trailers {
+				out = append(out, map[string]string{"key": t.Key, "value": t.Value})
+			}
+			return out, err
+		},
 	}
 }
 
@@ -951,7 +961,7 @@ func TestCorpus_coversEachFunction(t *testing.T) {
 	if len(exported) == 0 {
 		t.Fatal("no exported names in the package")
 	}
-	exported = append(exported, "ParseMessage", "ExtractCleanContent", "UnquoteContent")
+	exported = append(exported, "ParseMessage", "ExtractCleanContent", "UnquoteContent", "ExtractTrailers")
 	adapters := corpusAdapters()
 	var cased []string
 	for _, path := range corpusFiles(t) {

@@ -120,6 +120,13 @@ GS.setRefContext(null);
 
 const trailers = findClass(GS.renderCommitBody("Fix the walk\n\nCloses: #commit:" + H("a") + "@gitmsg/pm\nRefs: https://example.com/9"), "chip-trailer");
 eq(trailers.map((c) => c.className + "|" + textOf(c) + "@" + c.getAttribute("href")), ["chip chip-ref chip-trailer|closes ☐ " + H("a") + "@#commit:" + H("a") + "@gitmsg/pm", "chip chip-ref chip-trailer|refs ☐ https://example.com/9@https://example.com/9"], "a git trailer is a reference chip with the issue glyph");
+const GSR = require("../assets/gs-resolve.js"), TA = "#commit:" + H("a") + "@gitmsg/pm", TB = "#commit:" + H("b") + "@gitmsg/pm";
+eq(GSR.splitTrailers("Fix the walk\n\nBody\n\nSigned-off-by: Ada <ada@example.com>\nCloses: " + TA), { text: "Fix the walk\n\nBody\n\nSigned-off-by: Ada <ada@example.com>", trailers: [{ key: "Closes", value: TA }] }, "the text of GSR.splitTrailers keeps a footer line that is no trailer and loses the trailer line");
+eq(GSR.splitTrailers("Fix the walk\n\nBody\n\nCloses:\nRefs: " + TB).text, "Fix the walk\n\nBody\n\nCloses:", "a key with no value stays in the text");
+eq(GSR.splitTrailers("Fix the walk\n\nBody\n\nSee the plan"), { text: "Fix the walk\n\nBody\n\nSee the plan", trailers: [] }, "a message with no trailer is its own text");
+const signed = GS.renderCommitBody("Fix the walk\n\nBody\n\nSigned-off-by: Ada <ada@example.com>\nCloses: " + TA);
+eq([findClass(signed, "chip-trailer").length, textOf(signed).includes("Signed-off-by: Ada"), textOf(signed).includes("Closes:")], [1, true, false], "the body shows a chip for the trailer, and its text keeps the other footer line");
+eq(findClass(GS.renderCommitBody("Fix the walk\r\n\r\nCloses: " + TA + "\r\nRefs: " + TB + "\r\n"), "chip-trailer").length, 2, "a CRLF message shows a chip for each trailer of GSR.splitTrailers");
 const tile = findClass(GS.boardBody([item("a", { type: "issue", state: "open", labels: "priority/high,kind/bug", assignees: "ada@example.com" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "board-card-labels")[0];
 eq(findClass(tile, "chip").map((c) => c.className + "|" + textOf(c) + "@" + c.getAttribute("href")), ["chip chip-facet chip-priority prio-high|high@#/search/label%3Apriority%2Fhigh", "chip chip-facet chip-assignee|☛ ada@#/search/assignee%3Aada%40example.com", "chip chip-facet chip-label|kind/bug@#/search/label%3Akind%2Fbug"], "a board tile labels itself with the facet chips, each linked to its search");
 
