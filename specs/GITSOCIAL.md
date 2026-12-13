@@ -4,6 +4,8 @@ GitSocial is a social networking extension for the GitMsg protocol.
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
+The terms writer and reader are those of [GITMSG.md](GITMSG.md).
+
 ## 1. Messages
 
 ### 1.1. Types
@@ -50,7 +52,7 @@ Lists define repositories to follow. Posts from repositories in lists appear in 
 
 Repository entries use `<url>#branch:<branch>` format. `#branch:*` follows all branches [[GITMSG.md §2.1](GITMSG.md#21-all-branch-following)].
 
-For each entry, implementations MUST read the named branch and the repository's `gitmsg/social` branch. On those branches, a commit without a `GitMsg:` trailer is a `post`, and a commit with a `GitMsg:` trailer whose `ext` is `social` is a social message.
+For each entry, a reader MUST read the named branch and the repository's `gitmsg/social` branch. On those branches, a commit without a `GitMsg:` trailer is a `post`, and a commit with a `GitMsg:` trailer whose `ext` is `social` is a social message.
 
 ## 3. Configuration
 

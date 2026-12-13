@@ -6,6 +6,8 @@ A message is a commit that carries its metadata in a `GitMsg:` trailer [[§1](#1
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
+This document names an implementation by its role in an operation. A writer is an implementation that creates a message, writes a ref under `refs/gitmsg/`, or stores an artifact that a message names; the checks that it makes before the write are part of that role. A reader is an implementation that fetches messages and refs, validates them, resolves them, stores them, or shows them to a user. One implementation can have the two roles, and a requirement binds it only in the role that the requirement names.
+
 ## 1. Messages
 
 Messages are immutable Git commits. A message is a commit with a `GitMsg:` trailer, and a regular commit is a commit without one. The social extension reads a regular commit as a `post` [[GITSOCIAL.md §1.1](GITSOCIAL.md#11-types)].
@@ -48,7 +50,7 @@ Extensions SHOULD include semantic reference fields in the `GitMsg:` trailer for
 
 Reference sections use `GitMsg-Ref:` trailers. Referenced content MUST appear as continuation lines [[§1.4](#14-trailer-block-structure)].
 
-References use `<type>:<value>` format, and `commit` and `file` references can have an `@<branch>` suffix. On a `file` reference the branch suffix is REQUIRED. On a `commit` reference the branch suffix is OPTIONAL: it represents the branch context at time of reference (historical, can become stale), and it is a hint, not a part of the identity of the commit. A writer SHOULD add it when the target is on a different branch than the message. Implementations MUST support both remote and local references:
+References use `<type>:<value>` format, and `commit` and `file` references can have an `@<branch>` suffix. On a `file` reference the branch suffix is REQUIRED. On a `commit` reference the branch suffix is OPTIONAL: it represents the branch context at time of reference (historical, can become stale), and it is a hint, not a part of the identity of the commit. A writer SHOULD add it when the target is on a different branch than the message. A reference is remote or local:
 - Remote: `<repository-url>#<type>:<value>[@<branch>]` (e.g., `https://github.com/user/repo#commit:abc123456789@main`)
 - Local: `#<type>:<value>[@<branch>]` (e.g., `#commit:abc123456789@main`)
 
@@ -56,7 +58,7 @@ A local reference MUST be resolved in the repository that contains the message.
 
 Repository URLs MAY use the `s3` scheme and MUST use the form `s3://<endpoint-host>/<bucket>/<prefix>` (e.g., `s3://s3.example.com/bucket/repo`).
 
-Implementations MUST support the following core reference types:
+A reader MUST recognize the following core reference types:
 - `commit:<hash>[@<branch>]` - Git commit, with its branch context if present (hash MUST be exactly 12 characters)
 - `branch:<name>` - Git branch (no branch suffix)
 - `tag:<name>` - Git tag (no branch suffix)
@@ -115,7 +117,7 @@ Messages MAY be edited or retracted using the `edits` field. The original is the
 - An edit MAY omit the origin fields; the origin of the message stays that of its original [[§1.9](#19-origin)]
 - The latest edit by the author timestamp of its commit is the current version; tie-breaker: commit hash lexicographically descending
 - An edit whose original is not in the repository has no effect, and it is not a message of its own
-- `retracted="true"` marks a message as retracted, and implementations SHOULD hide a retracted message from normal views
+- `retracted="true"` marks a message as retracted, and a reader SHOULD hide a retracted message from normal views
 - Retracted messages MAY omit the `type` field
 
 ```
@@ -126,7 +128,7 @@ GitMsg: ext="social"; type="post"; edits="#commit:abc123456789@main"; v="0.1.0"
 GitMsg: ext="social"; edits="#commit:abc123456789@main"; retracted="true"; v="0.1.0"
 ```
 
-Implementations MUST resolve references by locating the original commit, finding all same-repository edits (those whose repository equals the original's), and returning the latest (or retracted state).
+A reader MUST resolve a reference by locating the original commit, finding all same-repository edits (those whose repository equals the original's), and returning the latest (or retracted state).
 
 #### Proposals
 
@@ -165,8 +167,8 @@ Mentions reference a person within message content using the syntax `@<email>` w
 
 Mentions MAY appear in subject lines and message bodies of any extension's messages.
 
-- Implementations MUST recognize `@<email>` patterns in message bodies and subject lines
-- `@@<email>` is an escaped mention and MUST NOT be treated as a mention; implementations SHOULD render it as literal `@<email>`
+- A reader MUST recognize `@<email>` patterns in message bodies and subject lines
+- `@@<email>` is an escaped mention and MUST NOT be treated as a mention; a reader SHOULD render it as literal `@<email>`
 
 ### 1.7. Labels
 
@@ -180,14 +182,14 @@ Messages MAY use `vocab/<name>` labels to declare a formal taxonomy, with `<name
 
 ### 1.8. Commit Trailers
 
-Regular commits (without `GitMsg:` trailers) MAY use git trailers to reference GitMsg messages. Implementations MUST recognize these trailer keys:
+Regular commits (without `GitMsg:` trailers) MAY use git trailers to reference GitMsg messages. A reader MUST recognize these trailer keys:
 
 - `Fixes:`, `Closes:`, `Resolves:`, `Implements:` — closing references
 - `Refs:` — non-closing reference
 
-Trailer values MUST be a GitMsg reference, a URL, or an opaque external identifier (e.g., `PROJ-123`). Each reference MUST use a separate trailer line. Implementations SHOULD scan for trailers containing GitMsg references during fetch and surface them in the referenced message's activity.
+Trailer values MUST be a GitMsg reference, a URL, or an opaque external identifier (e.g., `PROJ-123`). Each reference MUST use a separate trailer line. A reader SHOULD scan for trailers containing GitMsg references during fetch and surface them in the referenced message's activity.
 
-Closing trailers MUST NOT trigger state changes. Only structured GitMsg messages (e.g., pull requests with `closes` field) control message state. Implementations MAY ignore unresolvable external identifiers.
+Closing trailers MUST NOT trigger state changes. Only structured GitMsg messages (e.g., pull requests with `closes` field) control message state. A reader MAY ignore unresolvable external identifiers.
 
 ### 1.9. Origin
 
@@ -200,7 +202,7 @@ Available origin fields:
 - `origin-time`: Creation timestamp on the source platform in RFC 3339 format
 - `origin-url`: URL of the content on the source platform
 
-All origin fields are OPTIONAL and independent. Implementations SHOULD include `origin-url` when available for traceability. The origin of a message is the origin of its original. Origin fields on an edit give the author and the time of that edit on the source platform.
+All origin fields are OPTIONAL and independent. A writer SHOULD include `origin-url` when available for traceability. The origin of a message is the origin of its original. Origin fields on an edit give the author and the time of that edit on the source platform.
 
 ```
 GitMsg: ext="pm"; type="issue"; origin-author-email="alice@example.com"; origin-author-name="Alice Smith"; origin-platform="github"; origin-time="2025-01-06T10:30:00Z"; origin-url="https://github.com/user/repo/issues/42"; state="open"; v="0.1.0"
@@ -237,7 +239,7 @@ To delete a list, a writer MUST add a commit with an empty message to the metada
 
 ### 2.1. All-Branch Following
 
-Member references MAY use `#branch:*` to follow all branches. When fetching a `*` repository, implementations MUST store each commit with its actual refname rather than a single hardcoded branch.
+Member references MAY use `#branch:*` to follow all branches. When fetching a `*` repository, a reader MUST store each commit with its actual refname rather than a single hardcoded branch.
 
 ```
 https://github.com/user/repo#branch:*
@@ -249,7 +251,7 @@ Extensions define message types and operations. A message declares its extension
 
 ### 3.1. Core Configuration
 
-Core protocol configuration MUST be stored at `refs/gitmsg/core/config` as JSON. Implementations MAY store arbitrary keys.
+Core protocol configuration MUST be stored at `refs/gitmsg/core/config` as JSON. A writer MAY store arbitrary keys.
 
 A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`. The commit message of the ref MUST be the repository URL of the fork. `<hash>` is a 12-character hexadecimal key that the writer derives from the URL. The ref name is only a key, and the commit message carries the URL. To remove a fork, a writer MUST add a commit with an empty message to its ref, as for a list member [[§2](#2-lists)].
 
@@ -257,9 +259,9 @@ A registered fork is a repository with a ref at `refs/gitmsg/core/forks/<hash>`.
 
 A binding is the `(signing key, author email)` pair of a commit. An attestation source is an external authority that attests bindings. A signed commit is "verified" when a source attests its binding. Verification is a property of the binding, not of an individual commit: once a `(key, email)` binding is verified, every signed commit matching that binding is verified.
 
-Implementations MUST NOT reject unsigned commits; unsigned commits are unverified. Implementations MAY consult any number of attestation sources; sources attest the binding independently. A binding is verified when at least one source attests it, and an implementation MUST NOT treat a negative response from one source as evidence against another.
+A reader MUST NOT reject unsigned commits; unsigned commits are unverified. A reader MAY consult any number of attestation sources; sources attest the binding independently. A binding is verified when at least one source attests it, and a reader MUST NOT treat a negative response from one source as evidence against another.
 
-This protocol defines one attestation source: the domain-owner well-known endpoint. For commits whose author email is on a domain the user controls, implementations MAY fetch `https://<domain>/.well-known/gitmsg-id.json`. The response MUST be a JSON document of the form:
+This protocol defines one attestation source: the domain-owner well-known endpoint. For commits whose author email is on a domain the user controls, a reader MAY fetch `https://<domain>/.well-known/gitmsg-id.json`. The response MUST be a JSON document of the form:
 
 ```json
 {
@@ -274,23 +276,23 @@ This protocol defines one attestation source: the domain-owner well-known endpoi
 
 Each entry MUST contain `key`; `repo` is OPTIONAL.
 
-A document fetched from host `<host>` attests bindings at `<host>` only. Implementations MUST NOT treat such a document as attesting a binding at any other domain. The binding is verified when the document contains an entry whose `<local-part>` matches the local part of the author email and whose `key` matches the commit's signing key.
+A document fetched from host `<host>` attests bindings at `<host>` only. A reader MUST NOT treat such a document as attesting a binding at any other domain. The binding is verified when the document contains an entry whose `<local-part>` matches the local part of the author email and whose `key` matches the commit's signing key.
 
-If the email's exact host has no document, implementations MAY apply a single mail-subdomain fallback: for an email at `<prefix>.<parent>` where `<prefix>` is one of `mail`, `email`, `smtp`, `imap`, `pop`, or `mx`, the document at `<parent>` MAY also attest the binding at `<prefix>.<parent>`. Implementations MUST NOT walk more than one level up, and MUST NOT apply the fallback when `<parent>` contains no dot (which would attempt fetches against TLDs).
+If the email's exact host has no document, a reader MAY apply a single mail-subdomain fallback: for an email at `<prefix>.<parent>` where `<prefix>` is one of `mail`, `email`, `smtp`, `imap`, `pop`, or `mx`, the document at `<parent>` MAY also attest the binding at `<prefix>.<parent>`. A reader MUST NOT walk more than one level up, and MUST NOT apply the fallback when `<parent>` contains no dot (which would attempt fetches against TLDs).
 
-Implementations MAY consult additional attestation sources, such as forge-published key/UID mappings or forge commit-verification APIs. The conventions of those services are defined by their providers and are out of scope for this specification.
+A reader MAY consult additional attestation sources, such as forge-published key/UID mappings or forge commit-verification APIs. The conventions of those services are defined by their providers and are out of scope for this specification.
 
 ### 3.3. Extension Requirements
 
 - An extension MUST store its lists and its configuration under `refs/gitmsg/<extension-name>/`. Its messages are on its content branch [[§3.4](#34-content-branch)]
 - An extension MUST store its configuration at `refs/gitmsg/<extension-name>/config` as JSON
-- Implementations SHOULD handle unknown extensions gracefully
+- A reader SHOULD handle unknown extensions gracefully
 
 The name of a first-party extension (`social`, `pm`, `review`, `release`, `memo`) MUST use the form `<name>`. The name of a third-party extension MUST use the form `<vendor>/<name>`. `<vendor>` MUST NOT be `core`, `social`, `pm`, `review`, `release` or `memo`.
 
 ### 3.4. Content Branch
 
-Messages with a `GitMsg:` trailer MUST be stored on the `gitmsg/<extension-name>` branch, the content branch of the extension. Implementations MUST only scan that branch for the extension's messages.
+Messages with a `GitMsg:` trailer MUST be stored on the `gitmsg/<extension-name>` branch, the content branch of the extension. A reader MUST ignore a message of the extension that is on another branch.
 
 Exception: `social` messages MAY be stored on any branch [[GITSOCIAL.md §2](GITSOCIAL.md#2-lists) and [§3](GITSOCIAL.md#3-configuration)].
 

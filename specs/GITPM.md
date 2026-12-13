@@ -4,6 +4,8 @@ Work tracking extension for GitMsg (name: `pm`, version: `0.1.0`).
 
 The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "MAY", and "OPTIONAL" in this document are to be interpreted as described in BCP 14 (RFC 2119, RFC 8174) when, and only when, they appear in all capitals, as shown here.
 
+The terms writer and reader are those of [GITMSG.md](GITMSG.md).
+
 ## 1. Messages
 
 ### 1.1. Types
@@ -70,7 +72,7 @@ Issues MAY declare dependency and informational relationships using `blocks`, `b
 
 - `blocks` and `blocked-by` are directional inverses: if A declares `blocks=B`, then B is implicitly blocked by A
 - `related` is bidirectional and informational — no workflow constraint
-- Closing a blocked issue SHOULD NOT be prevented, but implementations MAY warn the user
+- Closing a blocked issue SHOULD NOT be prevented, but a writer MAY warn the user
 
 ### 1.7. Hierarchy References
 
@@ -81,7 +83,7 @@ Closing or retracting an issue SHOULD NOT automatically cascade to children. Chi
 
 ### 1.8. Comments
 
-Implementations MUST use GitSocial for comments on issues, milestones and sprints. The `original` field references the issue, milestone or sprint commit:
+A comment on an issue, a milestone or a sprint is a GitSocial comment. Its `original` field references the issue, milestone or sprint commit:
 
 ```
 Love this idea, I'll start on it.
