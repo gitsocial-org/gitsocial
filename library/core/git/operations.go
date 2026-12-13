@@ -36,6 +36,15 @@ func GetRootDir(workdir string) (string, error) {
 	return strings.TrimSpace(result.Stdout), nil
 }
 
+// AbsoluteGitDir returns the absolute git directory of workdir, which is the own directory of a linked worktree and not the common one.
+func AbsoluteGitDir(workdir string) (string, error) {
+	result, err := ExecGit(workdir, []string{"rev-parse", "--absolute-git-dir"})
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(result.Stdout), nil
+}
+
 // GetUserName returns the configured git user name.
 func GetUserName(workdir string) string {
 	result, err := ExecGit(workdir, []string{"config", "user.name"})

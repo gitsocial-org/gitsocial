@@ -1507,6 +1507,7 @@ func TestNamedCalls_gitArguments(t *testing.T) {
 		"CreateBranch":           {func() { _ = CreateBranch("/w", "b", "origin/b") }, []string{"branch", "b", "origin/b"}},
 		"FastForward":            {func() { _ = FastForward("/w", "origin/b") }, []string{"merge", "--ff-only", "origin/b"}},
 		"IsAncestor":             {func() { _ = IsAncestor("/w", "a", "b") }, []string{"merge-base", "--is-ancestor", "a", "b"}},
+		"AbsoluteGitDir":         {func() { _, _ = AbsoluteGitDir("/w") }, []string{"rev-parse", "--absolute-git-dir"}},
 	} {
 		gotDir, gotArgs = "", nil
 		c.call()
@@ -1652,5 +1653,40 @@ func TestIsAncestor_eachFailureIsNo(t *testing.T) {
 		if IsAncestor(pair[0], pair[1], pair[2]) {
 			t.Errorf("IsAncestor(%s, %s) = true, want false", pair[1], pair[2])
 		}
+	}
+}
+
+// TestAbsoluteGitDir_ownDirOfEachShape checks the git directory of a work tree, of its subdirectory, of a linked worktree and of a bare repository, and the error outside a repository.
+func TestAbsoluteGitDir_ownDirOfEachShape(t *testing.T) {
+	t.Parallel()
+	repo := initTestRepo(t)
+	sub := filepath.Join(repo, "sub")
+	linked := filepath.Join(t.TempDir(), "linked")
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ExecGit(repo, []string{"worktree", "add", "-q", "-b", "side", linked})
+	ExecGit(repo, []string{"init", "-q", "--bare", bare})
+	resolve := func(path string) string {
+		t.Helper()
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resolved
+	}
+	for dir, want := range map[string]string{
+		repo:   filepath.Join(repo, ".git"),
+		sub:    filepath.Join(repo, ".git"),
+		linked: filepath.Join(repo, ".git", "worktrees", "linked"),
+		bare:   bare,
+	} {
+		if got, err := AbsoluteGitDir(dir); err != nil || got != resolve(want) {
+			t.Errorf("AbsoluteGitDir(%s) = %q, %v, want %q", dir, got, err, resolve(want))
+		}
+	}
+	if _, err := AbsoluteGitDir(t.TempDir()); err == nil || !strings.HasPrefix(err.Error(), "git rev-parse --absolute-git-dir: fatal: not a git repository") {
+		t.Errorf("AbsoluteGitDir() outside a repository = %v", err)
 	}
 }

@@ -938,11 +938,11 @@ func printMirrorReport(out io.Writer, wsDir, publicURL string, noSite bool) {
 // lock whose PID is no longer alive is taken over; a live one is a clear
 // error. The returned release removes the lock.
 func acquireMirrorLock(wsDir string) (func(), error) {
-	out, err := git.ExecGit(wsDir, []string{"rev-parse", "--absolute-git-dir"})
+	gitDir, err := git.AbsoluteGitDir(wsDir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve git dir: %w", err)
 	}
-	lockPath := filepath.Join(strings.TrimSpace(out.Stdout), "gitsocial-mirror.lock")
+	lockPath := filepath.Join(gitDir, "gitsocial-mirror.lock")
 	for attempt := 0; attempt < 2; attempt++ {
 		file, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if err == nil {
