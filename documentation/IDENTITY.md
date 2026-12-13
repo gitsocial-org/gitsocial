@@ -6,7 +6,7 @@ GitSocial verifies a signed commit when an enabled source attests its signing ke
 
 ## Sources
 
-A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author.
+A binding is the pair of a signing key and an author email, and one enabled source that attests a binding is enough to verify it. The verification applies to the pair: each commit that has that key and that email is verified and shows a ⚿ badge adjacent to the author. Known limit: the site shows no badge, because the page and the app read no signer key and no binding.
 
 Each source is independent: a negative result from one source has no effect on a different source. An unsigned commit is not verified, and GitSocial does not reject it.
 
