@@ -122,6 +122,8 @@ var jsonGateSkips = map[string]string{
 	"release artifacts latest": "reaches a bucket",
 	"pm issue adopt":           "needs an issue of another repository in the cache",
 	"review pr adopt":          "needs a pull request of another repository in the cache",
+	"proposal accept":          "needs a proposal of another repository in the cache, TestProposal_jsonOutcome",
+	"proposal decline":         "needs a proposal of another repository in the cache, TestProposal_jsonOutcome",
 	"__git-remote-s3":          "speaks the helper protocol to git",
 	"notify-wait":              "shows a desktop message",
 }

@@ -203,7 +203,7 @@ gitsocial personal status
 
 ### gitsocial fork
 
-Registers other repositories as forks of this one. Issues and pull requests of a fork appear here, and when you change one, GitSocial adopts it into this repository. An edit to an item of a different repository stays a proposal until its owner accepts it.
+Registers other repositories as forks of this one. Issues and pull requests of a fork appear here, and when you change one, GitSocial adopts it into this repository. An edit to an item of a different repository stays a proposal until its owner accepts it with [`gitsocial proposal accept`](#gitsocial-proposal).
 
 ```
 gitsocial fork add <url>
@@ -294,6 +294,20 @@ gitsocial history <ref>       # the edit history of any message
 `<ref>` names an item as for `show`: a hash, a prefix, `#commit:<hash>` or a reference with a repository ([Refs and keys](ARCHITECTURE.md#refs-and-keys)).
 
 Each version of the item has the number and the label of the TUI history: the first version is 1, and the label is `current`, `original` or `v<n>`. An edit of another repository is a proposal: its line starts with `Proposal`, has no number and shows the reference with its repository. With `--json`, `Number` and `Label` give the number and the label of each row, a proposal has no `Number` and the label `proposal`, `IsProposal` marks a proposal and `RepoURL` names the repository of each row. For a pull request, the numbers are those of `review pr show --versions`, which `review pr diff --from` and `--to` take, and `history` prints no line on stderr ([REVIEW.md](REVIEW.md#versions)).
+
+### gitsocial proposal
+
+```
+gitsocial proposal accept <ref>    # write an edit of this repository with the changes of the proposal
+gitsocial proposal decline <ref>   # write a decline ref; no item changes
+```
+
+`<ref>` is the reference of the proposal with its repository, as the `Proposal` line of `gitsocial history <item>` shows it, such as `https://github.com/alice/fork#commit:def456789abc@gitmsg/pm`. The commands call the accept and the decline of the TUI history ([Schema](ARCHITECTURE.md#schema)). A proposal of a registered fork is in `history` after `gitsocial fetch`; a reference that the cache does not hold gives `ref is not an edit of any canonical` from `accept` and `ref is not a cross-repo proposal` from `decline`.
+
+- A success prints `✓ Proposal accepted: <item>` or `✓ Proposal declined: <item>`, with the reference of the item. With `--json`, it prints the outcome: `Ext`, `CanonicalRef`, and for an accept `MirrorRepoURL`, `MirrorHash` and `MirrorBranch` of the new edit.
+- An error is the text of the library. `INVALID_ARGUMENT` is exit code 2, such as `issue subject cannot be empty` for a proposal with an empty subject. Each other code is exit code 1, such as `this proposal has already been accepted`, `ref is not a cross-repo proposal` of `decline` for the reference of an item, and `proposal ref must be a fully-qualified commit ref` for a hash with no repository.
+- A declined proposal can still be accepted. An accepted proposal cannot be declined.
+- `history` shows no state of a proposal, so its `Proposal` line is the same after an accept or a decline; a second accept gives `this proposal has already been accepted`.
 
 ### gitsocial notifications
 
@@ -423,7 +437,7 @@ A flag with a set of values, such as `--state`, `--strategy` or `--tier`, refuse
 | Each return of a `RunE` or a `PreRunE` is nil or an exit error, through the functions that it calls | `TestLibrary_runEReturnsAnExitError` |
 | A failed library result is one error line with its text, or the JSON error with `--json`, and the exit code of its code, in `social`, `fetch`, `explore`, `related` and `log` also; `failResult` prints it | `TestCLI_failedResultOfEachCommand`, `TestLibrary_oneFailedResultPrinter` |
 | An error of the root hook, such as a cache directory that does not open, is exit code 1 with one error line, or the JSON error with `--json` | `TestCLI_rootHookError` |
-| With `--json`, each command prints one JSON document on stdout and nothing else. Each runnable command has a success row, with exit code 0 and no `{"error"}`, or a reason in the list of commands with no success row: `tui`, `serve`, `mirror`, the `import` commands, `id resolve`, `id verify`, `remote put`, `release artifacts push`, `release artifacts latest`, `pm issue adopt`, `review pr adopt` and the hidden commands. Each runnable command also runs with an unknown flag and with filler arguments | `TestCommandTree_oneJSONDocument`, `TestPRMerge_oneJSONDocument` |
+| With `--json`, each command prints one JSON document on stdout and nothing else. Each runnable command has a success row, with exit code 0 and no `{"error"}`, or a reason in the list of commands with no success row: `tui`, `serve`, `mirror`, the `import` commands, `id resolve`, `id verify`, `remote put`, `release artifacts push`, `release artifacts latest`, `pm issue adopt`, `review pr adopt`, `proposal accept`, `proposal decline` and the hidden commands. Each runnable command also runs with an unknown flag and with filler arguments | `TestCommandTree_oneJSONDocument`, `TestPRMerge_oneJSONDocument` |
 | `id verify` is exit code 1 when its result has an error, with `Unverified:` and the error, or the `error` key with `--json`: a commit that git cannot read, a commit with no signature or one whose signer key git cannot read, and a signed commit with no author email. A signed commit with no binding is the result `Unverified` with exit code 0 | `TestIDVerify_errorKeyHasExitCode1`, `TestIDVerify_bindingErrorHasExitCode1` |
 | With `--json`, a failed step gives its reason: a push to a remote that refuses it on stderr, a done step of `remote add` before the error, and the plan of `mirror --dry-run` as one document | `TestPush_failedRemoteReason`, `TestRemoteAdd_doneStepsBeforeTheError`, `TestMirror_dryRunJSON` |
 | With `--json`, a warning of the text output is a `gitsocial:` line on stderr: the unpushed head of `pr create` and `--full` of `fork create` | `TestCLI_warningsWithJSON` |

@@ -36,7 +36,8 @@ func newForkAddCmd() *cobra.Command {
 Use a fork when another repo is a true fork of yours (or yours of theirs) and
 you want to collaborate on shared items: PRs against your code, comments on
 your issues, and cross-repo edits. A fork's edits to your items are proposals
-you accept (or not) from the item's history view.
+you accept or decline with gitsocial proposal, or from the item's history
+view in the TUI.
 
 Forks vs. lists: for a soft fork or packaging fork (you keep your own issues
 and just follow an upstream for awareness), use a list instead:

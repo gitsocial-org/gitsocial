@@ -193,6 +193,7 @@ func buildRootCmd() *cobra.Command {
 		newMirrorCmd(),
 		newServeCmd(),
 		newForkCmd(),
+		newProposalCmd(),
 		newIDCmd(),
 		newPersonalCmd(),
 		newGitRemoteS3Cmd(),
