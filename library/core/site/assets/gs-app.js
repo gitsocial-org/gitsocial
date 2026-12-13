@@ -346,7 +346,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 
   // onGlobalKey handles the `/` shortcut: focus the item search from anywhere
   // (navigating to #/search first when elsewhere), unless the user is typing in a
-  // field. Mirrors the TUI's global `/` to Search.
+  // field. The TUI also opens Search on `/`.
   function onGlobalKey(ev) {
     if (ev.key !== "/" || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (isTypingTarget(ev.target)) return;

@@ -962,7 +962,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return state;
   }
 
-  // walkedCommits returns a newest-first copy of a walk state's accumulated commits.
+  // walkedCommits returns the accumulated commits of a walk state in a new array, newest first.
   function walkedCommits(state) {
     return state.commits.slice().sort((a, b) => b.authorTime - a.authorTime);
   }
