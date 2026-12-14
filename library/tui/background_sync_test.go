@@ -17,7 +17,7 @@ import (
 )
 
 // historyLine is the line of the background sync in the nav panel.
-var historyLine = regexp.MustCompile(`History \d+ %`)
+var historyLine = regexp.MustCompile(`Syncing \d+ %`)
 
 // syncModel returns a headless model of a new repository at 120x40.
 func syncModel(t *testing.T) Model {
@@ -49,9 +49,9 @@ func TestBackgroundSync_indicator(t *testing.T) {
 			want string
 		}{
 			{tuicore.WorkspaceInitializedMsg{}, ""},
-			{bgSyncProgressMsg{Processed: 0, Total: 100}, "History 0 %"},
-			{bgSyncProgressMsg{Processed: 45, Total: 100}, "History 45 %"},
-			{bgSyncProgressMsg{Processed: 2, Total: 3}, "History 66 %"},
+			{bgSyncProgressMsg{Processed: 0, Total: 100}, "Syncing 0 %"},
+			{bgSyncProgressMsg{Processed: 45, Total: 100}, "Syncing 45 %"},
+			{bgSyncProgressMsg{Processed: 2, Total: 3}, "Syncing 66 %"},
 			{bgSyncCompletedMsg{Err: end}, ""},
 			{bgIdentityDoneMsg{}, ""},
 		}

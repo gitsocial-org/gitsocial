@@ -724,7 +724,7 @@ func (p *NavPanel) contentLines(top, dm, bottom, cursorBuf *strings.Builder, cur
 
 	// The line of the background sync is directly above the path, and only while the sync runs.
 	if p.historySync {
-		contentLines = append(contentLines, dimStyle.Width(innerWidth).Render(fmt.Sprintf("History %d %%", p.historyPct)))
+		contentLines = append(contentLines, dimStyle.Width(innerWidth).Render(fmt.Sprintf("Syncing %d %%", p.historyPct)))
 	}
 
 	// Directory path with background (similar to footer)
