@@ -80,6 +80,7 @@ A change is done when each of these lines is true; a review checks them in order
 - The quick tier is green on the branch and the full tier before the fast-forward to `main`.
 - Each client that the feature affects is updated in the same branch, so the CLI, the TUI and the site get a feature at the same time.
 - The guide says what the reader types or sees, the reference table carries the values, and a spec change goes into `specs/` first.
+- A known limit that the change closes is deleted from its document, and a failure mode that the change accepts gets one sentence there.
 - A change that needs a [design note](#design-notes) has its note, its one review and its triage recorded, and the note is deleted at merge.
 - Each ratcheted number (a prose count, a lint ceiling, an import edge, a coverage floor) has moved toward its target or has not changed.
 - A consolidation is done when the old function is deleted and a source gate refuses a second one; a step that adds the new function without the delete does not merge alone.
@@ -94,10 +95,17 @@ One set of rules for every session.
 - Before a change, read the part that [Rules by area](#rules-by-area) names for its area, in full.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
 - A gate starts only after the agent of the worktree has ended.
+- An agent does not run `scripts/check.sh`, `scripts/site-test.sh` or Chrome. It runs the [stages](TESTING.md#stages) by hand: the build, the vet, the source gates (`go test -count=1 -run 'TestLibrary_' ./library/core/gitmsg/`), the tests of each package that it changes, then one run of all tests, the lint, the import check and the prose check.
+- An agent and a gate have a home, a config, a cache directory and a git config of their own, and each binary of an agent has its own name and its own `--cache-dir`. No command goes to a real remote, a real bucket, a forge or a network host; the remote of a fixture is a local directory.
+- Keep the log of each test run and each gate, and search it for `FAIL`, `panic` and `not ok`. An exit code is not sufficient.
+- An agent changes no output and no stored value that the brief does not name. At a place that needs a decision that the brief does not give, it stops, leaves the place compiling in the simplest correct form and reports it.
+- An agent stops a process by its id and does not use a bare `git stash`. It ends with a clean tree and no process of its own.
+- A commit of an agent has the author of the commits of `main` and no attribution line.
+- The report of an agent gives each commit and the tree state, each rule with its test and the log of its first failure, each output or stored value that changes, each place where the agent stopped, and each changed file that it did not read in full. A statement with no command and no full read behind it has the mark "(not checked)".
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
 - A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
 - A branch that changes only `specs/` merges on a green prose check, a green `scripts/spec-links.sh` and one review, because no test reads the text of a spec. A change in `documentation/` needs the quick tier, because tests and `scripts/import-graph.sh` read it.
-- A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first.
+- A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first; if the test does not fail, the finding is false, and nothing changes for it.
 - A fix from a review has the same test first, also when the session writes the fix.
 - An equality test reads the result of the real reader, and it has no list of accepted differences.
 - A fold of two functions starts with an equality test of the two on the same rows. If the test fails, the two functions stay, and the guide records the inputs.
@@ -143,6 +151,8 @@ Inside `core` the packages form a stack, and each imports only what is below it:
 - Create a type for a single use.
 - Add package-level mutable state outside the seams below. New state takes a new row and a reason.
 - Skip error handling.
+- Name a local test repository, or a real tag, hash, email or token, in code or in a commit; use a placeholder.
+- Name a path under `.local/` or a scratch path in code, a comment, a commit or a document other than this one.
 
 | Package | Mutable package-level state |
 |---|---|
