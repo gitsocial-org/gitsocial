@@ -230,13 +230,13 @@ func SyncWorkspaceQuick(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) error {
 	return err
 }
 
-// SyncProgress is reported by SyncWorkspaceContinue after each chunk.
+// SyncProgress is reported by SyncWorkspaceContinue with zero before the first chunk and after each chunk.
 type SyncProgress struct {
 	Processed int
 	Total     int
 }
 
-// SyncWorkspaceContinue processes every missing commit in chunks, calling onProgress after each one, and finalizes the sync.
+// SyncWorkspaceContinue processes every missing commit in chunks, calling onProgress with zero before the first and after each one, and finalizes the sync.
 func SyncWorkspaceContinue(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, onProgress func(SyncProgress)) error {
 	_, _, err := syncWorkspaceHomes(ws, procs, 0, onProgress)
 	return err
@@ -294,6 +294,10 @@ func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit in
 			return true, 0, oerr
 		}
 		commits = append(originals, commits...)
+	}
+	// A report of zero before the first chunk lets a reader show the sync before a chunk ends.
+	if onProgress != nil && len(commits) > 0 {
+		onProgress(SyncProgress{Processed: 0, Total: len(commits)})
 	}
 	for start := 0; start < len(commits); start += ingestChunkSize {
 		end := min(start+ingestChunkSize, len(commits))

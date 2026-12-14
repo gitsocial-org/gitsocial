@@ -67,13 +67,6 @@ type State struct {
 	Retracting bool
 	Importing  bool
 
-	// BackgroundSyncing is true while the post-startup background goroutine
-	// is still running history continuation and/or identity backfill. Distinct
-	// from Syncing (which gates the timeline render); this lets the footer
-	// show a subtle indicator that work is still happening after the timeline
-	// has appeared.
-	BackgroundSyncing bool
-
 	// Fetch info (for progress display)
 	FetchRepos int
 	FetchLists int
@@ -203,8 +196,6 @@ func (w *viewWrapper) Render(content, footer string) string {
 		footer = renderRetractingFooter()
 	case w.state.Message != "":
 		footer = RenderMessageFooter(w.state.Message, w.state.MessageType)
-	case w.state.BackgroundSyncing:
-		footer = renderBackgroundSyncFooter()
 	}
 	if footer != "" {
 		// Render the footer at the full frame inner width (between borders),

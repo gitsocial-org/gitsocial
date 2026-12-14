@@ -1276,7 +1276,7 @@ func TestWorkspaceSync_quickThenContinueEqualsFull(t *testing.T) {
 	}
 }
 
-// TestSyncWorkspaceContinue_chunkSize: the background pass ingests more than firstPageLimit commits in one chunk, with one progress report.
+// TestSyncWorkspaceContinue_chunkSize: the background pass ingests more than firstPageLimit commits in one chunk, with a progress report of zero before it and one after it; a pass with no commit to ingest reports nothing.
 func TestSyncWorkspaceContinue_chunkSize(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping integration test")
@@ -1292,7 +1292,15 @@ func TestSyncWorkspaceContinue_chunkSize(t *testing.T) {
 	if err := SyncWorkspaceContinue(gitmsg.ReadWorkspace(dir), procs, func(p SyncProgress) { progress = append(progress, p) }); err != nil {
 		t.Fatalf("SyncWorkspaceContinue() error = %v", err)
 	}
-	if !slices.Equal(chunks, []int{151}) || !slices.Equal(progress, []SyncProgress{{Processed: 151, Total: 151}}) {
-		t.Errorf("chunks = %v, progress = %v; want one chunk of 151 and one report", chunks, progress)
+	if !slices.Equal(chunks, []int{151}) || !slices.Equal(progress, []SyncProgress{{Processed: 0, Total: 151}, {Processed: 151, Total: 151}}) {
+		t.Errorf("chunks = %v, progress = %v; want one chunk of 151, a report of 0 before it and one after it", chunks, progress)
+	}
+	mustGit(t, dir, "branch", "-q", "opens-the-gate")
+	progress = nil
+	if err := SyncWorkspaceContinue(gitmsg.ReadWorkspace(dir), procs, func(p SyncProgress) { progress = append(progress, p) }); err != nil {
+		t.Fatalf("second SyncWorkspaceContinue() error = %v", err)
+	}
+	if len(progress) != 0 {
+		t.Errorf("progress of a pass with no commit = %v, want none", progress)
 	}
 }

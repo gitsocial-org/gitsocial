@@ -34,6 +34,8 @@ type NavPanel struct {
 	unreadCount   int
 	unpushedCount int
 	errorLogCount int
+	historySync   bool // the background sync of the history runs
+	historyPct    int  // the percent of the background sync
 	zonePrefix    string
 	// Cached flat items
 	cachedItems      []tuinav.NavItem
@@ -388,6 +390,13 @@ func (p *NavPanel) SetErrorLogCount(count int) {
 	p.viewDirty = true
 }
 
+// SetHistorySync sets whether the background sync of the history runs, and its percent.
+func (p *NavPanel) SetHistorySync(running bool, percent int) {
+	p.historySync = running
+	p.historyPct = percent
+	p.viewDirty = true
+}
+
 // Registry returns the navigation registry.
 func (p *NavPanel) Registry() *tuinav.NavRegistry {
 	return p.registry
@@ -678,6 +687,9 @@ func (p *NavPanel) contentLines(top, dm, bottom, cursorBuf *strings.Builder, cur
 	bottomLines := strings.Split(strings.TrimSuffix(bottom.String(), "\n"), "\n")
 	innerHeight := p.height - 2
 	footerHeight := 2 // separator + directory path line
+	if p.historySync {
+		footerHeight++
+	}
 
 	topCount := len(topLines)
 	dmCount := len(dmLines)
@@ -709,6 +721,11 @@ func (p *NavPanel) contentLines(top, dm, bottom, cursorBuf *strings.Builder, cur
 
 	// Separator before directory path
 	contentLines = append(contentLines, Dim.Render(" "+strings.Repeat("─", innerWidth-2)+" "))
+
+	// The line of the background sync is directly above the path, and only while the sync runs.
+	if p.historySync {
+		contentLines = append(contentLines, dimStyle.Width(innerWidth).Render(fmt.Sprintf("History %d %%", p.historyPct)))
+	}
 
 	// Directory path with background (similar to footer)
 	footerStyle := lipgloss.NewStyle().

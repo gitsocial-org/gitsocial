@@ -78,13 +78,6 @@ func renderSyncingFooter() string {
 	return KeyStyle.Render("Syncing workspace...")
 }
 
-// renderBackgroundSyncFooter renders a dim indicator while the post-startup
-// background goroutine continues processing older commits and verifying
-// identity bindings. The timeline is already interactive at this point.
-func renderBackgroundSyncFooter() string {
-	return dimStyle.Render("Background sync in progress...")
-}
-
 // RenderLoadingFooter renders a subtle loading indicator.
 func RenderLoadingFooter() string {
 	return dimStyle.Render("Loading...")

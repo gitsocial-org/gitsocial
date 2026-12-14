@@ -441,6 +441,9 @@ type bgSyncCompletedMsg struct {
 	Err error
 }
 
+// bgIdentityDoneMsg signals that the identity backfill after the history sync has finished.
+type bgIdentityDoneMsg struct{}
+
 // initWorkspace syncs the workspace to cache at startup. The quick pass
 // (one page of each stable branch + the originals of its edits) runs synchronously so
 // the UI has data to render. The remaining history is processed in a
@@ -462,8 +465,9 @@ func (m Model) initWorkspace() tea.Cmd {
 					// Channel full — drop progress update; final completion still arrives.
 				}
 			})
-			client.BackfillWorkspaceIdentity(ws)
 			ch <- bgSyncCompletedMsg{Err: err}
+			client.BackfillWorkspaceIdentity(ws)
+			ch <- bgIdentityDoneMsg{}
 		}()
 		return tuicore.WorkspaceInitializedMsg{Err: quickErr}
 	}
@@ -834,15 +838,24 @@ func (m *Model) handleSyncMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, m.handleWorkspaceInitialized(msg.Err)
 
 	case bgSyncProgressMsg:
-		// A chunk of older commits landed; re-query card lists against the larger cache.
-		return true, tea.Batch(m.host.RefreshView(), drainBgSyncCmd(m.bgSyncCh))
+		percent := 0
+		if msg.Total > 0 {
+			percent = msg.Processed * 100 / msg.Total
+		}
+		m.nav.SetHistorySync(true, percent)
+		// A chunk starts no reload: a reader during the sync keeps the WAL from its checkpoint.
+		return true, drainBgSyncCmd(m.bgSyncCh)
 
 	case bgSyncCompletedMsg:
-		// History sync and identity backfill are done, so badges populate on this refresh.
-		m.host.State().BackgroundSyncing = false
+		// The history sync is done, so one reload shows the full history; the identity backfill runs after it.
+		m.nav.SetHistorySync(false, 0)
 		if msg.Err != nil {
-			return true, tea.Batch(m.host.RefreshView(), m.reportSyncError("History sync failed", msg.Err))
+			return true, tea.Batch(m.host.RefreshView(), m.reportSyncError("History sync failed", msg.Err), drainBgSyncCmd(m.bgSyncCh))
 		}
+		return true, tea.Batch(m.host.RefreshView(), drainBgSyncCmd(m.bgSyncCh))
+
+	case bgIdentityDoneMsg:
+		// The identity backfill is done, so the verification marks show on this refresh.
 		return true, m.host.RefreshView()
 
 	case localSyncDoneMsg:
@@ -857,8 +870,6 @@ func (m *Model) handleSyncMsg(msg tea.Msg) (bool, tea.Cmd) {
 // handleWorkspaceInitialized renders the quick pass and keeps draining the background sync.
 func (m *Model) handleWorkspaceInitialized(err error) tea.Cmd {
 	m.host.SetSyncing(false)
-	// The quick pass is done; the footer flags the background half instead of going silent.
-	m.host.State().BackgroundSyncing = true
 	cmds := []tea.Cmd{
 		m.host.RefreshView(),
 		m.loadInitialStatus(),
