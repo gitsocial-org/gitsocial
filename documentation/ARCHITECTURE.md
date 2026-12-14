@@ -459,6 +459,7 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Gate | the names, tips and symrefs of the walked refs, in `core_sync_tips` | `TestWorkspaceSync_gateEqualsWalkSet` |
 | Stable branches | the default branch and the `gitmsg/*` branches; the sync reads only the commits after their last tips | `TestWorkspaceSync_rewindTakesTheFullPath` |
 | Full comparison | on a first build, a tip from older code, a stable branch that lost a commit, or a new set of stable branches; it reads each row | `TestWorkspaceSync_rewindTakesTheFullPath`, `TestSyncTip_oldFormatTriggersSync` |
+| Quick pass | the start of the TUI stores the newest 100 commits of each stable branch (`firstPageLimit`, one page of the timeline), each commit of the code branches, and each original of this repository that an edit of them names, under its home; it writes no tip and no stale mark, and the background pass reads the rest in chunks of 10,000 commits (`ingestChunkSize`) | `TestSyncWorkspaceQuick_takesTheFirstPagesOnly`, `TestSyncWorkspaceQuick_readsTheOriginalsOfItsEdits`, `TestWorkspaceSync_quickThenContinueEqualsFull`, `TestSyncWorkspaceContinue_chunkSize` |
 | Tip | advances only when each commit has its home row | `TestWorkspaceSync_tipNeedsFullState` |
 | Finalize | the stale marks and the tip are written only if no walked ref moved during the sync | `TestWorkspaceSync_refChangeDuringSyncSkipsFinalize` |
 | Origin sync | ingests with the sync functions in `Options.WorkspaceSyncs`; with none, the gate stays open for the caller | `TestSyncWorkspaceOrigin_runsTheWorkspaceSyncs` |
@@ -495,6 +496,8 @@ The workspace sync stores each commit under one branch, its home, and the home i
 | Limit of `log` | the limit counts the entries that pass the filters: each read of git takes the commits after the read before, so the entries are those of a filter of all the history cut at the limit, and each commit is read at most one time; an error or a timeout of git is an error of the log, and a commit that does not parse does not end the read | `TestGetLogs_filterBeforeTheLimit`, `TestGetLogs_onePassForNoMatch`, `TestGetLogs_equalsFilterThenLimit`, `TestGetLogs_gitErrorIsAnError`, `TestGetLogs_droppedRecordKeepsReading` |
 
 A reader of the default branch of a directory does not see a default branch that only `origin` has, so the push, the site, the form, the code view and `mirror` can take another branch than the home order. A name counts only when it is equal to the name of a branch, so a branch whose name differs from `main`, from `master` or from the target of the `HEAD` of `origin` only by case, or that only a loose spelling of git finds, is no default branch, also on a file system that ignores case.
+
+Known limit of the quick pass: until the background pass ends, the rows after the first page can have gaps, and a branch whose commit order is not its time order can lack a row of the first page.
 
 Known limit of `log`: a filter that matches fewer entries than the limit reads all the history one time.
 

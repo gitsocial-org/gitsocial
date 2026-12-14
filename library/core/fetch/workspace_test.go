@@ -5,9 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1098,5 +1100,199 @@ func TestWorkspaceClone_costOfTheCheck(t *testing.T) {
 		if count != tc.want || got != tc.wantClone {
 			t.Errorf("%s: WorkspaceClone() = %q with %d git processes, want %q with %d", tc.name, got, count, tc.wantClone, tc.want)
 		}
+	}
+}
+
+// itemMessage formats a GitMsg message of an extension, with an edits field when edits is not empty.
+func itemMessage(t *testing.T, ext, itemType, content, edits string) string {
+	t.Helper()
+	fields := map[string]string{"type": itemType}
+	if edits != "" {
+		fields["edits"] = edits
+	}
+	msg, err := protocol.FormatMessage(content, protocol.Header{Ext: ext, V: "0.1.0", Fields: fields}, nil)
+	if err != nil {
+		t.Fatalf("FormatMessage() error = %v", err)
+	}
+	return msg
+}
+
+// importCommits appends one commit for each message to a branch with git fast-import, one second apart from start, and returns their short hashes, oldest first.
+func importCommits(t *testing.T, dir, branch string, start time.Time, messages []string) []string {
+	t.Helper()
+	var stream strings.Builder
+	_, exists := git.ExecGit(dir, []string{"rev-parse", "--verify", "--quiet", "refs/heads/" + branch})
+	for i, msg := range messages {
+		fmt.Fprintf(&stream, "commit refs/heads/%s\ncommitter T <t@t.com> %d +0000\ndata %d\n%s\n", branch, start.Unix()+int64(i), len(msg), msg)
+		if i == 0 && exists == nil {
+			fmt.Fprintf(&stream, "from refs/heads/%s^0\n", branch)
+		}
+	}
+	cmd := exec.Command("git", "fast-import", "--quiet")
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(stream.String())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git fast-import: %v\n%s", err, out)
+	}
+	return strings.Fields(mustGit(t, dir, "rev-list", "--reverse", "--abbrev-commit", "--abbrev=12", fmt.Sprintf("--max-count=%d", len(messages)), "refs/heads/"+branch))
+}
+
+// postMessages returns n post messages of the social extension.
+func postMessages(t *testing.T, n int) []string {
+	t.Helper()
+	messages := make([]string, n)
+	for i := range messages {
+		messages[i] = itemMessage(t, "social", "post", fmt.Sprintf("post %d", i), "")
+	}
+	return messages
+}
+
+// firstPageFixture makes a workspace with 150 posts on gitmsg/social and 120 issues on gitmsg/pm, whose newest four are edits: of the oldest issue, of the oldest post, of an issue of the first page and, by the URL of another repository, of the second post.
+func firstPageFixture(t *testing.T) (dir string, posts, issues []string) {
+	t.Helper()
+	dir = initWorkspace(t)
+	start := time.Now().Add(-48 * time.Hour)
+	posts = importCommits(t, dir, "gitmsg/social", start, postMessages(t, 150))
+	messages := make([]string, 116)
+	for i := range messages {
+		messages[i] = itemMessage(t, "pm", "issue", fmt.Sprintf("issue %d", i), "")
+	}
+	issues = importCommits(t, dir, "gitmsg/pm", start.Add(time.Hour), messages)
+	edits := []string{
+		itemMessage(t, "pm", "issue", "issue 0 edited", "#commit:"+issues[0]+"@gitmsg/pm"),
+		itemMessage(t, "pm", "issue", "post 0 edited", "#commit:"+posts[0]+"@gitmsg/social"),
+		itemMessage(t, "pm", "issue", "issue 60 edited", "#commit:"+issues[60]+"@gitmsg/pm"),
+		itemMessage(t, "pm", "issue", "post 1 of another repository edited", "https://example.com/other/repo#commit:"+posts[1]+"@gitmsg/social"),
+	}
+	issues = append(issues, importCommits(t, dir, "gitmsg/pm", start.Add(2*time.Hour), edits)...)
+	return dir, posts, issues
+}
+
+// branchRows returns the sorted hashes of the rows of a repository under a branch.
+func branchRows(t *testing.T, repoURL, branch string) []string {
+	t.Helper()
+	var hashes []string
+	for hash, b := range rowBranches(t, repoURL, false) {
+		if b == branch {
+			hashes = append(hashes, hash)
+		}
+	}
+	slices.Sort(hashes)
+	return hashes
+}
+
+// sorted returns a sorted copy of hashes.
+func sorted(hashes []string) []string {
+	out := slices.Clone(hashes)
+	slices.Sort(out)
+	return out
+}
+
+// TestSyncWorkspaceQuick_takesTheFirstPagesOnly: the quick pass stores the newest firstPageLimit commits of a stable branch, and writes no tip and no stale mark.
+func TestSyncWorkspaceQuick_takesTheFirstPagesOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := initWorkspace(t)
+	posts := importCommits(t, dir, "gitmsg/social", time.Now().Add(-48*time.Hour), postMessages(t, 150))
+	ws := gitmsg.ReadWorkspace(dir)
+	if err := SyncWorkspaceQuick(ws, nil); err != nil {
+		t.Fatalf("SyncWorkspaceQuick() error = %v", err)
+	}
+	if got, want := branchRows(t, string(ws.RepoURL), "gitmsg/social"), sorted(posts[50:]); !slices.Equal(got, want) {
+		t.Errorf("rows of gitmsg/social = %d, want the newest %d", len(got), len(want))
+	}
+	if tip, _ := cache.GetSyncTip(workspaceTipKey(ws.RepoURL)); tip != "" {
+		t.Errorf("the quick pass wrote the tip %q", tip)
+	}
+	if stale := rowBranches(t, string(ws.RepoURL), true); len(stale) != 0 {
+		t.Errorf("the quick pass marked %d rows stale", len(stale))
+	}
+}
+
+// TestSyncWorkspaceQuick_readsTheOriginalsOfItsEdits: the quick pass stores the first page of each branch and each original of this repository that an edit of the page names, under its home, and no other row.
+func TestSyncWorkspaceQuick_readsTheOriginalsOfItsEdits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, posts, issues := firstPageFixture(t)
+	ws := gitmsg.ReadWorkspace(dir)
+	if err := SyncWorkspaceQuick(ws, nil); err != nil {
+		t.Fatalf("SyncWorkspaceQuick() error = %v", err)
+	}
+	repo := string(ws.RepoURL)
+	if got, want := branchRows(t, repo, "gitmsg/social"), sorted(append([]string{posts[0]}, posts[50:]...)); !slices.Equal(got, want) {
+		t.Errorf("rows of gitmsg/social:\n  %v\nwant the first page and the edited post %s:\n  %v", got, posts[0], want)
+	}
+	if got, want := branchRows(t, repo, "gitmsg/pm"), sorted(append([]string{issues[0]}, issues[20:]...)); !slices.Equal(got, want) {
+		t.Errorf("rows of gitmsg/pm:\n  %v\nwant the first page and the edited issue %s:\n  %v", got, issues[0], want)
+	}
+	for _, original := range []struct{ hash, branch string }{{issues[0], "gitmsg/pm"}, {posts[0], "gitmsg/social"}} {
+		if state := readCacheState(t, repo, original.branch, []string{original.hash}); !state.Edited {
+			t.Errorf("original %s has no edit after the quick pass", original.hash)
+		}
+	}
+}
+
+// allRows returns each row of a repository with the state of its readers: the commit of cache.GetCommit, and the resolved state and the history of the row.
+func allRows(t *testing.T, repoURL string) []string {
+	t.Helper()
+	var rows []string
+	for _, stale := range []bool{false, true} {
+		for hash, branch := range rowBranches(t, repoURL, stale) {
+			commit, err := cache.GetCommit(protocol.CommitKey{RepoURL: protocol.RepoID(repoURL), Hash: hash})
+			if err != nil {
+				t.Fatalf("GetCommit(%s) error = %v", hash, err)
+			}
+			commit.RepoURL = ""
+			rows = append(rows, fmt.Sprintf("%s@%s stale=%v %s %s", hash, branch, stale, mustJSON(t, commit), mustJSON(t, readCacheState(t, repoURL, branch, []string{hash}))))
+		}
+	}
+	slices.Sort(rows)
+	return rows
+}
+
+// TestWorkspaceSync_quickThenContinueEqualsFull: the rows after the quick and the background pass equal those of one full sync of an equal repository.
+func TestWorkspaceSync_quickThenContinueEqualsFull(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir, _, _ := firstPageFixture(t)
+	full := testutil.CopyRepo(t, dir)
+	ws := gitmsg.ReadWorkspace(dir)
+	if err := SyncWorkspaceQuick(ws, nil); err != nil {
+		t.Fatalf("SyncWorkspaceQuick() error = %v", err)
+	}
+	if err := SyncWorkspaceContinue(ws, nil, nil); err != nil {
+		t.Fatalf("SyncWorkspaceContinue() error = %v", err)
+	}
+	syncLocal(t, full)
+	got, want := allRows(t, string(ws.RepoURL)), allRows(t, string(gitmsg.ReadWorkspace(full).RepoURL))
+	if len(got) != 271 || !slices.Equal(got, want) {
+		t.Errorf("rows after the quick and the background pass (%d):\n  %s\none full sync (%d):\n  %s", len(got), strings.Join(got, "\n  "), len(want), strings.Join(want, "\n  "))
+	}
+}
+
+// TestSyncWorkspaceContinue_chunkSize: the background pass ingests more than firstPageLimit commits in one chunk, with one progress report.
+func TestSyncWorkspaceContinue_chunkSize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping integration test")
+	}
+	testutil.OpenTempCache(t, sharedCacheDir)
+	dir := initWorkspace(t)
+	importCommits(t, dir, "gitmsg/social", time.Now().Add(-48*time.Hour), postMessages(t, 150))
+	var chunks []int
+	procs := []WorkspaceSyncFunc{func(_ gitmsg.Workspace, commits []git.Commit, _ protocol.RepoID, _ string) {
+		chunks = append(chunks, len(commits))
+	}}
+	var progress []SyncProgress
+	if err := SyncWorkspaceContinue(gitmsg.ReadWorkspace(dir), procs, func(p SyncProgress) { progress = append(progress, p) }); err != nil {
+		t.Fatalf("SyncWorkspaceContinue() error = %v", err)
+	}
+	if !slices.Equal(chunks, []int{151}) || !slices.Equal(progress, []SyncProgress{{Processed: 151, Total: 151}}) {
+		t.Errorf("chunks = %v, progress = %v; want one chunk of 151 and one report", chunks, progress)
 	}
 }

@@ -12,10 +12,14 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/log"
+	"github.com/gitsocial-org/gitsocial/library/core/resolve"
 )
 
-// quickPassLimit is how many recent commits per branch the quick pass loads before the background pass takes the rest.
-const quickPassLimit = 10000
+// firstPageLimit is how many recent commits of each stable branch the quick pass loads: one page of the timeline.
+const firstPageLimit = 100
+
+// ingestChunkSize is how many commits one ingest of the sync takes, with one progress report after each.
+const ingestChunkSize = 10000
 
 // noWalkLimit is how many missing commits of a branch are read by hash, and how many hashes one read takes; above it the branch is walked as a range.
 const noWalkLimit = 500
@@ -220,9 +224,9 @@ func BackfillWorkspaceIdentity(ws gitmsg.Workspace) {
 	backfillRepoSignerKeys(ws.Dir, ws.RepoURL)
 }
 
-// SyncWorkspaceQuick processes the most recent quickPassLimit missing commits of each branch and returns, for callers that need a view to render.
+// SyncWorkspaceQuick processes the most recent firstPageLimit commits of each stable branch, with the originals of their edits, and returns, for callers that need a view to render.
 func SyncWorkspaceQuick(ws gitmsg.Workspace, procs []WorkspaceSyncFunc) error {
-	_, _, err := syncWorkspaceHomes(ws, procs, quickPassLimit, nil)
+	_, _, err := syncWorkspaceHomes(ws, procs, firstPageLimit, nil)
 	return err
 }
 
@@ -283,8 +287,16 @@ func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit in
 		}
 		commits = append(commits, read...)
 	}
-	for start := 0; start < len(commits); start += quickPassLimit {
-		end := min(start+quickPassLimit, len(commits))
+	// The quick pass reads the originals of its edits, so no edit of the first page is an orphan.
+	if limit > 0 {
+		originals, oerr := readEditOriginals(ctx, branches, codeLists, lists, commits)
+		if oerr != nil {
+			return true, 0, oerr
+		}
+		commits = append(originals, commits...)
+	}
+	for start := 0; start < len(commits); start += ingestChunkSize {
+		end := min(start+ingestChunkSize, len(commits))
 		if err := ingestCommits(ctx.ws, ctx.defaultBranch, commits[start:end], ctx.procs); err != nil {
 			log.Warn("workspace sync insert failed", "error", err)
 		}
@@ -296,6 +308,65 @@ func syncWorkspaceHomes(ws gitmsg.Workspace, procs []WorkspaceSyncFunc, limit in
 		finalizeWorkspaceSync(ctx, branches, lists, missing)
 	}
 	return true, len(commits), nil
+}
+
+// readEditOriginals reads each original of this repository that an edit of the quick pass names and the window does not have, under its home branch, so the first page shows each edited item.
+func readEditOriginals(ctx *workspaceSyncContext, branches []homeBranch, codeLists, window [][]string, commits []git.Commit) ([]git.Commit, error) {
+	inWindow := make(map[string]bool)
+	for _, hashes := range window {
+		for _, hash := range hashes {
+			inWindow[hash] = true
+		}
+	}
+	wanted := make(map[string]bool)
+	for _, c := range commits {
+		msg := protocol.ParseMessage(c.Message)
+		if msg == nil {
+			continue
+		}
+		if ref, ok := resolve.RefKey(msg.Header.Fields["edits"], ctx.repoURL); ok && ref.RepoURL == ctx.repoURL && !inWindow[ref.Hash] {
+			wanted[ref.Hash] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return nil, nil
+	}
+	full, err := stableHashes(ctx.ws, ctx.stable, ctx.since, 0)
+	if err != nil {
+		return nil, err
+	}
+	var byHash []string
+	homeOf := make(map[string]string)
+	// The home of an original is the branch whose full list has it; an original in no list is skipped.
+	for i, hashes := range append(full, codeLists...) {
+		var found []string
+		for _, hash := range hashes {
+			if wanted[hash] {
+				found = append(found, hash)
+				delete(wanted, hash)
+			}
+		}
+		missing, err := cache.FilterUnfetchedCommits(ctx.repoURL, branches[i].name, found)
+		if err != nil {
+			return nil, err
+		}
+		for _, hash := range missing {
+			byHash = append(byHash, hash)
+			homeOf[hash] = branches[i].name
+		}
+	}
+	var originals []git.Commit
+	for start := 0; start < len(byHash); start += noWalkLimit {
+		read, rerr := git.GetCommits(ctx.ws.Dir, &git.GetCommitsOptions{Hashes: byHash[start:min(start+noWalkLimit, len(byHash))]})
+		if rerr != nil {
+			log.Debug("workspace sync read of originals failed", "error", rerr)
+		}
+		for k := range read {
+			read[k].Refname = localRefPrefix + homeOf[read[k].Hash]
+		}
+		originals = append(originals, read...)
+	}
+	return originals, nil
 }
 
 // walkHomeCommits reads the missing commits of one branch as a range walk and gives each the branch as its refname.

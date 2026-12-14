@@ -442,7 +442,7 @@ type bgSyncCompletedMsg struct {
 }
 
 // initWorkspace syncs the workspace to cache at startup. The quick pass
-// (most-recent quickPassLimit commits + extension refs) runs synchronously so
+// (one page of each stable branch + the originals of its edits) runs synchronously so
 // the UI has data to render. The remaining history is processed in a
 // background goroutine, followed by identity backfill (signer-key extraction
 // + binding verification — slow on a fresh cache because of forge HTTPS).
