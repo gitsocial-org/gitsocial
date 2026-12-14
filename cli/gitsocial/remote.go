@@ -123,7 +123,7 @@ Examples:
 			}
 
 			for _, name := range args {
-				if _, err := git.ReadRemoteURL(cfg.WorkDir, name); err != nil {
+				if git.RemoteURL(cfg.WorkDir, name) == "" {
 					PrintError(cmd, fmt.Sprintf("remote %q does not exist", name))
 					return exit(ExitError)
 				}

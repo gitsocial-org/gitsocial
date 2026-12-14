@@ -29,17 +29,25 @@ func TestResolveCacheDir(t *testing.T) {
 	}
 }
 
-// TestEnsureWorkspaceS3Alias_onlyForAnS3Origin checks that a workspace with an s3 origin gets the helper alias and one with another origin gets none.
+// TestEnsureWorkspaceS3Alias_onlyForAnS3Origin checks that a workspace whose origin has an s3 fetch URL as git gives it, also by insteadOf and as the first of two url values, gets the helper alias, and one with another origin gets none.
 func TestEnsureWorkspaceS3Alias_onlyForAnS3Origin(t *testing.T) {
 	for _, tt := range []struct {
 		origin string
+		more   []string
 		want   bool
 	}{
-		{"s3://s3.example.com/bucket/repo", true},
-		{"https://example.com/owner/repo", false},
+		{"s3://s3.example.com/bucket/repo", nil, true},
+		{"https://example.com/owner/repo", nil, false},
+		{"bucket:repo", []string{"config", "url.s3://s3.example.com/bucket/.insteadOf", "bucket:"}, true},
+		{"s3://s3.example.com/bucket/repo", []string{"config", "--add", "remote.origin.url", "https://example.com/owner/repo"}, true},
+		{"https://example.com/owner/repo", []string{"config", "--add", "remote.origin.url", "s3://s3.example.com/bucket/repo"}, false},
 	} {
 		dir := t.TempDir()
-		for _, args := range [][]string{{"init", "-q"}, {"remote", "add", "origin", tt.origin}} {
+		steps := [][]string{{"init", "-q"}, {"remote", "add", "origin", tt.origin}}
+		if tt.more != nil {
+			steps = append(steps, tt.more)
+		}
+		for _, args := range steps {
 			if _, err := git.ExecGit(dir, args); err != nil {
 				t.Fatalf("git %v: %v", args, err)
 			}
@@ -47,7 +55,7 @@ func TestEnsureWorkspaceS3Alias_onlyForAnS3Origin(t *testing.T) {
 		ensureWorkspaceS3Alias(gitmsg.ReadWorkspace(dir))
 		_, err := git.ExecGit(dir, []string{"config", "--local", "--get", s3AliasKey})
 		if got := err == nil; got != tt.want {
-			t.Errorf("origin %s: alias set = %v, want %v", tt.origin, got, tt.want)
+			t.Errorf("origin %s %v: alias set = %v, want %v", tt.origin, tt.more, got, tt.want)
 		}
 	}
 }

@@ -317,13 +317,9 @@ func sessionLastUsed(repoDir string) time.Time {
 	return time.Time{}
 }
 
-// hasRemote checks whether the bare repo at path has an origin remote configured.
+// hasRemote reports whether the bare repo at repoDir has an origin remote with a URL.
 func hasRemote(repoDir string) bool {
-	out, err := git.ExecGit(repoDir, []string{"config", "--get", "remote.origin.url"})
-	if err != nil {
-		return false
-	}
-	return out.Stdout != ""
+	return git.RemoteURL(repoDir, "origin") != ""
 }
 
 // FormatAge produces a short age of a session timestamp at the time of the value.

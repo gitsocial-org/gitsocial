@@ -48,9 +48,7 @@ func TestPushTags_noTagsSkipsEmptyRemote(t *testing.T) {
 	}
 }
 
-// TestPushTags_environmentRemote: a remote the environment alone defines, as
-// the serve's remote is, gets its tags; git remote get-url does not see such a
-// remote, so the step must not take that answer for "no remote".
+// TestPushTags_environmentRemote: a remote that only the environment defines, as serve defines its remote, gets its tags, because git.RemoteURL reads the config of each scope.
 func TestPushTags_environmentRemote(t *testing.T) {
 	remote := t.TempDir()
 	if err := git.EnsureBareRepo(remote); err != nil {

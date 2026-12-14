@@ -7,10 +7,12 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 )
 
-// literalPlaces gives, for each of the texts, each <package>/<file>:<function> of the non-test Go files of the library and the CLI that has it as a string literal.
-func literalPlaces(t *testing.T, texts ...string) map[string][]string {
+// literalPlaces gives, for each of the texts, each <package>/<file>:<function> of the non-test Go files of the library and the CLI that has it as a string literal, and for each of the names each one that has it as an identifier.
+func literalPlaces(t *testing.T, names []string, texts ...string) map[string][]string {
 	t.Helper()
 	places := map[string][]string{}
 	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
@@ -25,6 +27,9 @@ func literalPlaces(t *testing.T, texts ...string) map[string][]string {
 						places[text] = append(places[text], f.pkg+"/"+f.name+":"+owner)
 					}
 				}
+				if id, ok := n.(*ast.Ident); ok && slices.Contains(names, id.Name) {
+					places[id.Name] = append(places[id.Name], f.pkg+"/"+f.name+":"+owner)
+				}
 				return true
 			})
 		}
@@ -34,7 +39,7 @@ func literalPlaces(t *testing.T, texts ...string) map[string][]string {
 
 // TestLibrary_oneGitDirReader: in the non-test source of the library and the CLI, only git.AbsoluteGitDir has the literal --absolute-git-dir, only git.IsRepository has --git-dir, and only the LFS store reader git.commonGitDir and gitmsg.readRoot have --git-common-dir.
 func TestLibrary_oneGitDirReader(t *testing.T) {
-	places := literalPlaces(t, "--absolute-git-dir", "--git-dir", "--git-common-dir")
+	places := literalPlaces(t, nil, "--absolute-git-dir", "--git-dir", "--git-common-dir")
 	for flag, c := range map[string]struct {
 		want []string
 		hint string
@@ -52,7 +57,31 @@ func TestLibrary_oneGitDirReader(t *testing.T) {
 // TestLibrary_oneAncestorCheck: in the non-test source of the library and the CLI, only git.IsAncestor and the git process of core/objstore/helper_push.go have the literal --is-ancestor.
 func TestLibrary_oneAncestorCheck(t *testing.T) {
 	want := []string{gitPkg + "/operations.go:IsAncestor", "library/core/objstore/helper_push.go:isAncestor"}
-	if got := literalPlaces(t, "--is-ancestor")["--is-ancestor"]; !slices.Equal(got, want) {
+	if got := literalPlaces(t, nil, "--is-ancestor")["--is-ancestor"]; !slices.Equal(got, want) {
 		t.Errorf("--is-ancestor is at %v, want only %v: check an ancestor with git.IsAncestor", got, want)
+	}
+}
+
+// TestLibrary_oneRemoteReader: in the non-test source of the library and the CLI, git.ParseRemotes reads the remotes: no literal get-url or -v, the .url suffix only in ParseRemotes, the serve remote and the git process of core/objstore, no remote.origin.url, remote.upstream.url only in two reads of one fixed key, the pattern of the remote keys only in git.RemoteKeysPattern, and the names RemoteKeysPattern and ParseRemotes only in git.ListRemotes and gitmsg.readRemotesAndEmail; a key that Sprintf joins passes.
+func TestLibrary_oneRemoteReader(t *testing.T) {
+	places := literalPlaces(t, []string{"RemoteKeysPattern", "ParseRemotes"}, "get-url", "-v", ".url", "remote.origin.url", "remote.upstream.url", git.RemoteKeysPattern)
+	for text, c := range map[string]struct {
+		want []string
+		hint string
+	}{
+		"get-url":             {nil, "read the URL of a remote with git.RemoteURL"},
+		"-v":                  {nil, "list the remotes with git.ListRemotes"},
+		".url":                {[]string{"cli/gitsocial/serve.go:serveConfigPairs", gitPkg + "/remotes.go:ParseRemotes", "library/core/objstore/thin.go:ensureUpstreamLocal", "library/core/objstore/thin.go:ensureUpstreamLocal"}, "read the URL of a remote with git.RemoteURL"},
+		"remote.origin.url":   {nil, "read the URL of origin with git.RemoteURL"},
+		"remote.upstream.url": {[]string{"cli/gitsocial/clone.go:ensureUpstreamRemote", "cli/gitsocial/clone.go:ensureUpstreamRemote", "library/core/storage/repo.go:FitFilter"}, "read the URL of upstream with git.RemoteURL"},
+		git.RemoteKeysPattern: {[]string{gitPkg + "/remotes.go:"}, "read the remote keys with git.RemoteKeysPattern"},
+		"RemoteKeysPattern":   {[]string{gitPkg + "/remotes.go:", gitPkg + "/remotes.go:ListRemotes", "library/core/gitmsg/workspace.go:readRemotesAndEmail"}, "list the remotes with git.ListRemotes"},
+		"ParseRemotes":        {[]string{gitPkg + "/remotes.go:ListRemotes", gitPkg + "/remotes.go:ParseRemotes", "library/core/gitmsg/workspace.go:readRemotesAndEmail"}, "list the remotes with git.ListRemotes"},
+	} {
+		got := places[text]
+		slices.Sort(got)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s is at %v, want only %v: %s", text, got, c.want, c.hint)
+		}
 	}
 }

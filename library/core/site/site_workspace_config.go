@@ -147,7 +147,7 @@ func SetRemoteSiteOverride(ws gitmsg.Workspace, remote, key, value string) (stri
 	if name == "" {
 		return "", fmt.Errorf("%q is not overridable per remote: use url, publish or pages", key)
 	}
-	if _, err := git.ExecGit(ws.Dir, []string{"remote", "get-url", remote}); err != nil {
+	if git.RemoteURL(ws.Dir, remote) == "" {
 		return "", fmt.Errorf("remote %q does not exist", remote)
 	}
 	stored, err := normalizeSiteValue(key, value)

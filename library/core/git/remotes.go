@@ -450,15 +450,6 @@ func RemoteURL(workdir, name string) string {
 	return ""
 }
 
-// ReadRemoteURL returns the URL that git remote get-url gives for a remote, also with a space or a tab, and the remote name for an empty or absent url; an error for no remote and for a remote that only the environment defines.
-func ReadRemoteURL(workdir, name string) (string, error) {
-	result, err := ExecGit(workdir, []string{"remote", "get-url", name})
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(result.Stdout), nil
-}
-
 // AddRemote adds a remote with its URL; a name that is configured is an error.
 func AddRemote(workdir, name, url string) error {
 	_, err := ExecGit(workdir, []string{"remote", "add", name, url})
@@ -477,21 +468,18 @@ func RemoveRemote(workdir, name string) error {
 	return err
 }
 
-// EnsureRemote points the named remote at address: it adds a missing remote, re-points one whose URL differs and leaves a matching one alone.
+// EnsureRemote points the named remote at address: it leaves a remote with that URL alone, else adds the remote, else re-points the section that git has, and gives the error of the add when the two fail.
 func EnsureRemote(workdir, name string, address protocol.Address) error {
 	url := string(address)
-	current, err := ReadRemoteURL(workdir, name)
-	if err != nil {
-		if err := AddRemote(workdir, name, url); err != nil {
-			return fmt.Errorf("add remote %s: %w", name, err)
-		}
+	if RemoteURL(workdir, name) == url {
 		return nil
 	}
-	if current == url {
+	addErr := AddRemote(workdir, name, url)
+	if addErr == nil {
 		return nil
 	}
 	if _, err := ExecGit(workdir, []string{"remote", "set-url", name, url}); err != nil {
-		return fmt.Errorf("set remote %s url: %w", name, err)
+		return fmt.Errorf("add remote %s: %w", name, addErr)
 	}
 	return nil
 }

@@ -92,8 +92,8 @@ func getStatusData(cfg *Config, ws gitmsg.Workspace) statusData {
 
 // getRemoteURL returns the origin remote URL or a placeholder if not set.
 func getRemoteURL(workdir string) string {
-	url, err := git.ReadRemoteURL(workdir, "origin")
-	if err != nil {
+	url := git.RemoteURL(workdir, "origin")
+	if url == "" {
 		return "(no remote)"
 	}
 	return protocol.WithoutUserInformation(url)
