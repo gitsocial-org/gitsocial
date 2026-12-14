@@ -213,7 +213,7 @@ func inferTypeFromFilters(params Params) string {
 func queryCount(q searchQuery) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
 		tables := availableTables(db)
-		whereClause, args := buildWhere(q, db, tables)
+		whereClause, args := buildWhere(q, tables)
 		query := "SELECT COUNT(*) " + buildFrom(tables, tableExists(db, "social_interactions")) + whereClause
 		var count int
 		err := db.QueryRow(query, args...).Scan(&count)
@@ -227,7 +227,7 @@ func queryItems(q searchQuery) ([]Item, error) {
 		tables := availableTables(db)
 		hasInteractions := tableExists(db, "social_interactions")
 		selectClause := buildSelect(tables, hasInteractions)
-		whereClause, args := buildWhere(q, db, tables)
+		whereClause, args := buildWhere(q, tables)
 		query := selectClause + whereClause + " ORDER BY r.effective_timestamp DESC, r.hash DESC"
 		if q.SQLLimit > 0 {
 			query += " LIMIT ?"
@@ -380,7 +380,7 @@ func scoreAndFilter(items []Item, params Params, parsed parsedQuery) []ScoredIte
 			score = 10.0 // SQL accepted us via mention branch; keep for ranking
 		}
 		if score == 0 {
-			score = 1.0 // SQL accepted us via FTS/LIKE; keep for ranking
+			score = 1.0 // SQL accepted us via FTS; keep for ranking
 		}
 
 		results = append(results, ScoredItem{

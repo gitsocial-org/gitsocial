@@ -284,7 +284,7 @@ func coalesceInt(has map[string]bool, aliasCols [][2]string) string {
 }
 
 // buildWhere constructs WHERE clause and args for search queries.
-func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interface{}) {
+func buildWhere(q searchQuery, tables []extTable) (string, []interface{}) {
 	var args []interface{}
 	var where []string
 
@@ -351,27 +351,14 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 		args = append(args, q.Until.Format(time.RFC3339))
 	}
 
-	// Text search: use FTS5 index when available, fall back to LIKE
+	// The free words and the author filter match core_fts, the FTS5 index of the cache schema.
 	if q.TextSearch != "" {
-		if ftsAvailable(db) {
-			where = append(where, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
-			args = append(args, ftsQuery(q.TextSearch))
-		} else {
-			where = append(where, "(r.effective_message LIKE '%' || ? || '%' COLLATE NOCASE OR r.effective_author_name LIKE '%' || ? || '%' COLLATE NOCASE OR r.effective_author_email LIKE '%' || ? || '%' COLLATE NOCASE)")
-			args = append(args, q.TextSearch, q.TextSearch, q.TextSearch)
-		}
+		where = append(where, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
+		args = append(args, ftsQuery(q.TextSearch))
 	}
 	if q.AuthorFilter != "" {
-		// Author search via FTS5 column-restricted MATCH ('author:term').
-		// FTS5 has the author column already indexed; the LIKE fallback only
-		// runs when FTS5 isn't compiled in (e.g., minimal SQLite builds).
-		if ftsAvailable(db) {
-			where = append(where, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
-			args = append(args, "author:("+ftsQuery(q.AuthorFilter)+")")
-		} else {
-			where = append(where, "(r.effective_author_name LIKE '%' || ? || '%' COLLATE NOCASE OR r.effective_author_email LIKE '%' || ? || '%' COLLATE NOCASE)")
-			args = append(args, q.AuthorFilter, q.AuthorFilter)
-		}
+		where = append(where, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
+		args = append(args, "author:("+ftsQuery(q.AuthorFilter)+")")
 	}
 	if q.HashPrefix != "" {
 		cond, condArgs := cache.HashPrefixMatch("r.hash", q.HashPrefix)
@@ -382,18 +369,12 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 	// whose message mentions the hash (cherry-pick / revert / trailer / prose).
 	// Each term contributes a (self OR mention) pair; pairs across terms are OR'd.
 	if len(q.HashTerms) > 0 {
-		var orClauses []string
+		orClauses := make([]string, 0, 2*len(q.HashTerms))
 		for _, h := range q.HashTerms {
 			cond, condArgs := cache.HashPrefixMatch("r.hash", h)
-			orClauses = append(orClauses, cond)
+			orClauses = append(orClauses, cond, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
 			args = append(args, condArgs...)
-			if ftsAvailable(db) {
-				orClauses = append(orClauses, "r.rowid IN (SELECT rowid FROM core_fts WHERE core_fts MATCH ?)")
-				args = append(args, ftsQuery(h))
-			} else {
-				orClauses = append(orClauses, "r.effective_message LIKE '%' || ? || '%' COLLATE NOCASE")
-				args = append(args, h)
-			}
+			args = append(args, ftsQuery(h))
 		}
 		where = append(where, "("+strings.Join(orClauses, " OR ")+")")
 	}
@@ -479,16 +460,6 @@ func buildWhere(q searchQuery, db *sql.DB, tables []extTable) (string, []interfa
 	where = append(where, "(r.stale_since IS NULL OR r.is_virtual = 1)")
 
 	return " WHERE " + strings.Join(where, " AND "), args
-}
-
-// ftsAvailable checks whether the core_fts FTS5 table exists.
-func ftsAvailable(db *sql.DB) bool {
-	if db == nil {
-		return false
-	}
-	var count int
-	err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='core_fts'").Scan(&count)
-	return err == nil && count > 0
 }
 
 // ftsQuery converts a text search string to an FTS5 MATCH query.
