@@ -431,6 +431,53 @@ func TestOpen_staleLockFile(t *testing.T) {
 	}
 }
 
+// TestOpen_addsTheMergeIndexToAnOpenedCache: a cache of the present version with no idx_core_commits_merged gets it at the next open, with its rows and its version and with no reseed.
+func TestOpen_addsTheMergeIndexToAnOpenedCache(t *testing.T) {
+	Reset()
+	defer Reset()
+	dir := t.TempDir()
+	if err := Open(dir); err != nil {
+		t.Fatalf("first Open() error = %v", err)
+	}
+	if _, err := DB().Exec(`INSERT INTO core_commits (repo_url, hash, branch, message, timestamp, action)
+		VALUES ('https://example.com/repo', 'abc123456789', 'gitmsg/review', 'merge', '2026-01-01T00:00:00Z', 'merged')`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	Reset()
+	dbPath := filepath.Join(dir, "cache.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open the file: %v", err)
+	}
+	if _, err := db.Exec(`DROP INDEX idx_core_commits_merged`); err != nil {
+		t.Fatalf("drop the index: %v", err)
+	}
+	db.Close()
+	index := `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_core_commits_merged'`
+	if n := probeCount(t, dbPath, index); n != 0 {
+		t.Fatalf("index after the drop = %d, want 0", n)
+	}
+	output := &bytes.Buffer{}
+	log.Init(log.Config{Level: log.LevelInfo, Output: output})
+	defer log.Init(log.Config{Level: log.LevelInfo})
+	if err := Open(dir); err != nil {
+		t.Fatalf("second Open() error = %v", err)
+	}
+	Reset()
+	if strings.Contains(output.String(), "deleting and recreating") {
+		t.Errorf("the second open reseeded the cache:\n%s", output)
+	}
+	if n := probeCount(t, dbPath, index); n != 1 {
+		t.Errorf("index after the second open = %d, want 1", n)
+	}
+	if n := probeCount(t, dbPath, `SELECT COUNT(*) FROM core_commits`); n != 1 {
+		t.Errorf("rows after the second open = %d, want 1", n)
+	}
+	if got := probeUserVersion(t, dbPath); got != schemaVersion {
+		t.Errorf("user_version = %d, want %d", got, schemaVersion)
+	}
+}
+
 // TestSchemaVersion_number names the schema version, so a change of it is a change of this test: a new version reseeds each cache of an older one.
 func TestSchemaVersion_number(t *testing.T) {
 	if schemaVersion != 14 {

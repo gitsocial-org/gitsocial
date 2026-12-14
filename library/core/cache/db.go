@@ -139,6 +139,9 @@ CREATE INDEX IF NOT EXISTS idx_core_commits_eff_author
     ON core_commits(repo_url, effective_author_email, effective_timestamp DESC);
 CREATE INDEX IF NOT EXISTS idx_core_commits_actor_timestamp
     ON core_commits(actor_timestamp DESC);
+-- The merge filter of the timeline searches the merges of a repository by actor time.
+CREATE INDEX IF NOT EXISTS idx_core_commits_merged
+    ON core_commits(repo_url, actor_timestamp) WHERE action = 'merged';
 -- DetectExtension and the search hash filter look a hash up without a
 -- repo_url, so the primary key does not serve them. The index serves
 -- hash = ? and a range on a prefix (HashPrefixMatch), not LIKE: the LIKE

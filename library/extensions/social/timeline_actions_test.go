@@ -3,11 +3,14 @@ package social
 
 import (
 	"database/sql"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
 const actionsWorkspace = "https://github.com/ws/actions"
@@ -168,6 +171,75 @@ func TestTimeline_mergeHidesCloseByTheActor(t *testing.T) {
 	want := []string{"de0000000001 merged", "d00000000001 ", "a55000000001 "}
 	if got := timelineActions(t); !sameEntries(got, want) {
 		t.Fatalf("timeline = %v, want %v", got, want)
+	}
+}
+
+// seedMergePlan caches in each repository an issue, a pull request, its merge, the close of the issue and twenty posts.
+func seedMergePlan(t *testing.T, repos ...protocol.RepoID) {
+	t.Helper()
+	commits := make([]cache.Commit, 0, 24*len(repos))
+	for r, repo := range repos {
+		at := func(c cache.Commit) cache.Commit {
+			c.RepoURL = repo
+			return c
+		}
+		issue, pr := fmt.Sprintf("a5500000%04d", r), fmt.Sprintf("d0000000%04d", r)
+		prHeader := `ext="review"; type="pull-request"; closes="#commit:` + issue + `@gitmsg/pm"`
+		commits = append(commits,
+			at(actionsCommit(issue, "gitmsg/pm", "a@example.com", 0, "Issue", `ext="pm"; type="issue"; state="open"`)),
+			at(actionsCommit(pr, "gitmsg/review", "a@example.com", 3, "Add the fix", prHeader+`; state="open"`)),
+			at(actionsCommit(fmt.Sprintf("de0000000%03d", r), "gitmsg/review", "a@example.com", 100, "Add the fix", prHeader+`; edits="#commit:`+pr+`@gitmsg/review"; state="merged"`)),
+			at(actionsCommit(fmt.Sprintf("ed0000000%03d", r), "gitmsg/pm", "a@example.com", 101, "Issue", `ext="pm"; type="issue"; edits="#commit:`+issue+`@gitmsg/pm"; state="closed"`)),
+		)
+		for i := range 20 {
+			commits = append(commits, at(actionsCommit(fmt.Sprintf("f%02d0000000%02d", r, i), "gitmsg/social", "b@example.com", 200+i, "Post", `ext="social"; type="post"`)))
+		}
+	}
+	if err := cache.InsertCommits(commits); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+}
+
+// TestTimeline_mergeFilterUsesTheMergeIndex: in the plan of the page and of the count of the timeline, the search of the merge of each source uses idx_core_commits_merged, with no statistics and after ANALYZE.
+func TestTimeline_mergeFilterUsesTheMergeIndex(t *testing.T) {
+	const forkURL, memberURL = "https://github.com/fork/actions", "https://github.com/member/actions"
+	cases := []struct {
+		name    string
+		ws      gitmsg.Workspace
+		listIDs []string
+	}{
+		{"workspace", gitmsg.Workspace{RepoURL: actionsWorkspace}, nil},
+		{"lists, workspace and fork", gitmsg.Workspace{RepoURL: actionsWorkspace, CommonDir: "/ws/.git", Forks: []protocol.RepoID{forkURL}}, []string{"team"}},
+	}
+	for _, c := range cases {
+		for _, analyze := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/analyze=%v", c.name, analyze), func(t *testing.T) {
+				setupTestDB(t)
+				seedMergePlan(t, actionsWorkspace, forkURL, memberURL)
+				if err := cache.AddRepositoryToList("/ws/.git", "team", memberURL, "gitmsg/social"); err != nil {
+					t.Fatalf("add the list member: %v", err)
+				}
+				if analyze {
+					if err := cache.RunAnalyze(); err != nil {
+						t.Fatalf("RunAnalyze() error = %v", err)
+					}
+				}
+				wheres, whereArgs := timelineWheres(c.ws, c.listIDs, "")
+				page, pageArgs := timelineQuery(wheres, whereArgs, c.ws.RepoURL, 101)
+				count, countArgs := timelineCountQuery(wheres, whereArgs)
+				for name, plan := range map[string][]string{"page": queryPlan(t, page, pageArgs...), "count": queryPlan(t, count, countArgs...)} {
+					uses := 0
+					for _, line := range plan {
+						if strings.Contains(line, "idx_core_commits_merged") {
+							uses++
+						}
+					}
+					if uses != len(wheres) {
+						t.Errorf("%s plan: %d searches by idx_core_commits_merged, want one for each of the %d sources\n%s", name, uses, len(wheres), strings.Join(plan, "\n"))
+					}
+				}
+			})
+		}
 	}
 }
 

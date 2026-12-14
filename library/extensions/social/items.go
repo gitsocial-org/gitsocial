@@ -664,26 +664,30 @@ func getTimeline(ws gitmsg.Workspace, listIDs []string, followerURL protocol.Rep
 	return queryTimeline(wheres, whereArgs, followerURL, limit)
 }
 
+// timelineQuery returns the text and the args of the read of the union of the timeline sources, newest first.
+func timelineQuery(wheres []string, whereArgs [][]interface{}, followerURL protocol.RepoID, limit int) (string, []interface{}) {
+	unions := make([]string, 0, len(wheres))
+	var args []interface{}
+	for i, where := range wheres {
+		unions = append(unions, baseSelectFromView+where)
+		args = append(args, followerURL)
+		args = append(args, whereArgs[i]...)
+	}
+	query := strings.Join(unions, " UNION ") + " ORDER BY timestamp DESC, hash DESC"
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+	}
+	return query, args
+}
+
 // queryTimeline reads the union of the timeline sources, newest first; followerURL carries the FollowsYou mark.
 func queryTimeline(wheres []string, whereArgs [][]interface{}, followerURL protocol.RepoID, limit int) ([]SocialItem, error) {
 	return cache.QueryLocked(func(db *sql.DB) ([]SocialItem, error) {
 		if len(wheres) == 0 {
 			return nil, nil
 		}
-		unions := make([]string, 0, len(wheres))
-		var args []interface{}
-		for i, where := range wheres {
-			unions = append(unions, baseSelectFromView+where)
-			args = append(args, followerURL)
-			args = append(args, whereArgs[i]...)
-		}
-
-		query := strings.Join(unions, " UNION ") + " ORDER BY timestamp DESC, hash DESC"
-		if limit > 0 {
-			query += " LIMIT ?"
-			args = append(args, limit)
-		}
-
+		query, args := timelineQuery(wheres, whereArgs, followerURL, limit)
 		rows, err := db.Query(query, args...)
 		if err != nil {
 			return nil, err
@@ -699,20 +703,24 @@ func getTimelineCount(ws gitmsg.Workspace, listIDs []string) (int, error) {
 	return countTimeline(timelineWheres(ws, listIDs, ""))
 }
 
+// timelineCountQuery returns the text and the args of the count of the rows in the union of the timeline sources.
+func timelineCountQuery(wheres []string, whereArgs [][]interface{}) (string, []interface{}) {
+	unions := make([]string, 0, len(wheres))
+	var args []interface{}
+	for i, where := range wheres {
+		unions = append(unions, "SELECT v.repo_url, v.hash, v.branch FROM social_items_resolved v"+where)
+		args = append(args, whereArgs[i]...)
+	}
+	return "SELECT COUNT(*) FROM (" + strings.Join(unions, " UNION ") + ")", args
+}
+
 // countTimeline returns the number of rows in the union of the timeline sources.
 func countTimeline(wheres []string, whereArgs [][]interface{}) (int, error) {
 	return cache.QueryLocked(func(db *sql.DB) (int, error) {
 		if len(wheres) == 0 {
 			return 0, nil
 		}
-		unions := make([]string, 0, len(wheres))
-		var args []interface{}
-		for i, where := range wheres {
-			unions = append(unions, "SELECT v.repo_url, v.hash, v.branch FROM social_items_resolved v"+where)
-			args = append(args, whereArgs[i]...)
-		}
-
-		query := "SELECT COUNT(*) FROM (" + strings.Join(unions, " UNION ") + ")"
+		query, args := timelineCountQuery(wheres, whereArgs)
 		var count int
 		err := db.QueryRow(query, args...).Scan(&count)
 		return count, err

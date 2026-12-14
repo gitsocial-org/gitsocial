@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -184,6 +186,77 @@ func TestRunAnalyze(t *testing.T) {
 	setupTestDB(t)
 	if err := RunAnalyze(); err != nil {
 		t.Errorf("RunAnalyze() error = %v", err)
+	}
+}
+
+// TestMergeIndex_onlyMerges: idx_core_commits_merged holds the rows with the action merged only, and a row enters and leaves it with its action.
+func TestMergeIndex_onlyMerges(t *testing.T) {
+	setupTestDB(t)
+	exec := func(query string, args ...interface{}) {
+		t.Helper()
+		if err := ExecLocked(func(db *sql.DB) error {
+			_, err := db.Exec(query, args...)
+			return err
+		}); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	for i, action := range []interface{}{"merged", "closed", nil, "merged", "approved"} {
+		exec(`INSERT INTO core_commits (repo_url, hash, branch, message, timestamp, action) VALUES ('https://example.com/repo', ?, 'main', 'm', ?, ?)`,
+			fmt.Sprintf("abc12345678%d", i), fmt.Sprintf("2026-01-01T00:00:0%dZ", i), action)
+	}
+	const count = `SELECT COUNT(*) FROM core_commits WHERE repo_url = 'https://example.com/repo' AND action = 'merged'`
+	const query = `SELECT actor_timestamp FROM core_commits WHERE repo_url = 'https://example.com/repo' AND action = 'merged' ORDER BY actor_timestamp`
+	if plan := strings.Join(planOf(t, count), "\n"); !strings.Contains(plan, "COVERING INDEX idx_core_commits_merged") {
+		t.Fatalf("count plan = %s, want the covering index idx_core_commits_merged", plan)
+	}
+	if plan := strings.Join(planOf(t, query), "\n"); !strings.Contains(plan, "INDEX idx_core_commits_merged") {
+		t.Fatalf("list plan = %s, want the index idx_core_commits_merged", plan)
+	}
+	merges := func() []string {
+		t.Helper()
+		got, err := QueryLocked(func(db *sql.DB) ([]string, error) {
+			var out []string
+			var check string
+			if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&check); err != nil || check != "ok" {
+				return nil, fmt.Errorf("integrity_check = %q, %v", check, err)
+			}
+			var n int
+			if err := db.QueryRow(count).Scan(&n); err != nil {
+				return nil, err
+			}
+			rows, err := db.Query(query)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var ts string
+				if err := rows.Scan(&ts); err != nil {
+					return nil, err
+				}
+				out = append(out, ts)
+			}
+			if n != len(out) {
+				return nil, fmt.Errorf("index count = %d, rows = %d", n, len(out))
+			}
+			return out, rows.Err()
+		})
+		if err != nil {
+			t.Fatalf("read the index: %v", err)
+		}
+		return got
+	}
+	if got, want := merges(), []string{"2026-01-01T00:00:00Z", "2026-01-01T00:00:03Z"}; !slices.Equal(got, want) {
+		t.Errorf("merges = %v, want %v", got, want)
+	}
+	exec(`UPDATE core_commits SET action = 'merged' WHERE hash = 'abc123456781'`)
+	if got, want := merges(), []string{"2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", "2026-01-01T00:00:03Z"}; !slices.Equal(got, want) {
+		t.Errorf("merges after a close became a merge = %v, want %v", got, want)
+	}
+	exec(`UPDATE core_commits SET action = NULL WHERE hash = 'abc123456780'`)
+	if got, want := merges(), []string{"2026-01-01T00:00:01Z", "2026-01-01T00:00:03Z"}; !slices.Equal(got, want) {
+		t.Errorf("merges after a merge lost its action = %v, want %v", got, want)
 	}
 }
 
