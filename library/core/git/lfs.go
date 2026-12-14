@@ -33,7 +33,7 @@ func FormatLFSPointer(oid string, size int64) []byte {
 
 // StoreLFSObject writes content to the LFS object store of the common git directory, the store that git-lfs reads.
 func StoreLFSObject(workdir, oid string, data []byte) error {
-	gitDir, err := lfsGitDir(workdir, "--git-common-dir")
+	gitDir, err := commonGitDir(workdir)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func StoreLFSObject(workdir, oid string, data []byte) error {
 
 // ReadLFSObject reads content from the LFS object store of the common git directory, else of the git directory of a linked worktree, where older code stored it.
 func ReadLFSObject(workdir, oid string) ([]byte, error) {
-	gitDir, err := lfsGitDir(workdir, "--git-common-dir")
+	gitDir, err := commonGitDir(workdir)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func ReadLFSObject(workdir, oid string) ([]byte, error) {
 	if err == nil {
 		return data, nil
 	}
-	if ownDir, dirErr := lfsGitDir(workdir, "--git-dir"); dirErr == nil && ownDir != gitDir {
+	if ownDir, dirErr := AbsoluteGitDir(workdir); dirErr == nil && ownDir != gitDir {
 		if old, oldErr := os.ReadFile(lfsObjectPath(ownDir, oid)); oldErr == nil {
 			return old, nil
 		}
@@ -68,9 +68,9 @@ func ReadLFSObject(workdir, oid string) ([]byte, error) {
 	return nil, fmt.Errorf("read lfs object: %w", err)
 }
 
-// lfsGitDir returns the absolute directory that rev-parse gives for a flag of a git directory.
-func lfsGitDir(workdir, flag string) (string, error) {
-	gitDir, err := execGitSimple(workdir, []string{"rev-parse", "--path-format=absolute", flag})
+// commonGitDir returns the absolute common git directory of workdir, the one directory of each work tree of the repository.
+func commonGitDir(workdir string) (string, error) {
+	gitDir, err := execGitSimple(workdir, []string{"rev-parse", "--path-format=absolute", "--git-common-dir"})
 	if err != nil {
 		return "", fmt.Errorf("resolve git dir: %w", err)
 	}

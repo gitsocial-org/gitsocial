@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -532,5 +533,33 @@ func TestPushLFS_deadlineGivesTheTimeout(t *testing.T) {
 	err := PushLFS(ctx, t.TempDir(), "backup", []string{"refs/gitmsg/release/1.0.0/artifacts"})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("PushLFS() error = %v, want the deadline", err)
+	}
+}
+
+// TestAbsoluteGitDir_equalsTheLFSRead checks that AbsoluteGitDir gives what git rev-parse --path-format=absolute --git-dir gives, the read of the old place of an LFS object, in a work tree, a subdirectory, a linked worktree, the .git directory, a bare repository and a work tree through a symlink, and that both fail outside a repository.
+func TestAbsoluteGitDir_equalsTheLFSRead(t *testing.T) {
+	t.Parallel()
+	repo := initTestRepo(t)
+	sub := filepath.Join(repo, "sub")
+	if err := os.Mkdir(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bare := filepath.Join(t.TempDir(), "bare.git")
+	if _, err := ExecGit(repo, []string{"init", "-q", "--bare", bare}); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{repo, sub, linkedWorktree(t, repo), filepath.Join(repo, ".git"), bare, link, t.TempDir()} {
+		out, gitErr := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-dir").Output()
+		want := ""
+		if gitErr == nil {
+			want = strings.TrimSpace(string(out))
+		}
+		if got, err := AbsoluteGitDir(dir); got != want || (err == nil) != (gitErr == nil) {
+			t.Errorf("%s: AbsoluteGitDir() = %q, %v, git rev-parse --path-format=absolute --git-dir gives %q, %v", dir, got, err, want, gitErr)
+		}
 	}
 }
