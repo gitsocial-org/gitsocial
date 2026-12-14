@@ -686,9 +686,7 @@ func MergeBranches(workdir, base, head string) (string, error) {
 
 // MergeBranchesNamed is MergeBranches with headName for the head branch in the merge commit subject and in the conflict error.
 func MergeBranchesNamed(workdir, base, head, headName string) (string, error) {
-	// Check if fast-forward is possible
-	_, err := ExecGit(workdir, []string{"merge-base", "--is-ancestor", "refs/heads/" + base, "refs/heads/" + head})
-	if err == nil {
+	if IsAncestor(workdir, "refs/heads/"+base, "refs/heads/"+head) {
 		headHash, err := execGitSimple(workdir, []string{"rev-parse", "refs/heads/" + head})
 		if err != nil {
 			return "", fmt.Errorf("resolve head branch: %w", err)

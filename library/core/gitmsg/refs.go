@@ -168,7 +168,7 @@ func applyStateRefs(workdir, remote string) {
 			continue
 		}
 		if localTip != "" {
-			if _, err := git.ExecGit(workdir, []string{"merge-base", "--is-ancestor", remoteTip, localTip}); err == nil {
+			if git.IsAncestor(workdir, remoteTip, localTip) {
 				continue
 			}
 		}

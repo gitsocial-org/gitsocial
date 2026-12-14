@@ -48,3 +48,11 @@ func TestLibrary_oneGitDirReader(t *testing.T) {
 		}
 	}
 }
+
+// TestLibrary_oneAncestorCheck: in the non-test source of the library and the CLI, only git.IsAncestor and the git process of core/objstore/helper_push.go have the literal --is-ancestor.
+func TestLibrary_oneAncestorCheck(t *testing.T) {
+	want := []string{gitPkg + "/operations.go:IsAncestor", "library/core/objstore/helper_push.go:isAncestor"}
+	if got := literalPlaces(t, "--is-ancestor")["--is-ancestor"]; !slices.Equal(got, want) {
+		t.Errorf("--is-ancestor is at %v, want only %v: check an ancestor with git.IsAncestor", got, want)
+	}
+}

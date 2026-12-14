@@ -87,8 +87,7 @@ func HeadTipBehind(ws gitmsg.Workspace, branchTip, tip string) bool {
 	if branchTip == "" || tip == "" || branchTip == tip {
 		return false
 	}
-	_, err := git.ExecGit(ws.Dir, []string{"merge-base", "--is-ancestor", branchTip, tip})
-	return err == nil
+	return git.IsAncestor(ws.Dir, branchTip, tip)
 }
 
 // findRemoteForURL returns the git remote whose URL has the identity, or a remote with no name.

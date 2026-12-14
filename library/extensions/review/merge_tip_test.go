@@ -446,3 +446,27 @@ func TestMergePR_temporaryBranchExists(t *testing.T) {
 		}
 	})
 }
+
+// TestHeadTipBehind_behindEqualAndMissing checks that a branch tip that is an ancestor of the head-tip is behind, and that an equal tip, a tip ahead, a diverged tip, a head-tip commit that the object store does not have and an empty value are not.
+func TestHeadTipBehind_behindEqualAndMissing(t *testing.T) {
+	dir := initTestRepo(t)
+	base, _ := git.ReadRef(dir, "HEAD")
+	ahead, _ := git.CreateCommitTree(dir, "ahead", base)
+	side, _ := git.CreateCommitTree(dir, "side", base)
+	ws := gitmsg.ReadWorkspace(dir)
+	for _, c := range []struct {
+		branchTip, tip string
+		want           bool
+	}{
+		{base, ahead, true},
+		{base, base, false},
+		{ahead, base, false},
+		{ahead, side, false},
+		{base, "0123456789ab", false},
+		{"", ahead, false},
+	} {
+		if got := HeadTipBehind(ws, c.branchTip, c.tip); got != c.want {
+			t.Errorf("HeadTipBehind(%s, %s) = %v, want %v", c.branchTip, c.tip, got, c.want)
+		}
+	}
+}
