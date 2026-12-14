@@ -398,7 +398,7 @@ func PushSiteEnabled(workdir string) bool {
 	return strings.TrimSpace(result.Stdout) != "false"
 }
 
-// RemoteURL returns the URL of the named remote, or "" when it isn't configured.
+// RemoteURL returns the fetch URL that git remote -v lists for a remote, also for a remote that only the environment defines; "" for no remote, for an empty or absent url and for a URL with a space or a tab.
 func RemoteURL(workdir, name string) string {
 	remotes, err := ListRemotes(workdir)
 	if err != nil {
@@ -412,7 +412,7 @@ func RemoteURL(workdir, name string) string {
 	return ""
 }
 
-// ReadRemoteURL returns the URL that git remote get-url gives for a remote, and an error when the remote is not configured.
+// ReadRemoteURL returns the URL that git remote get-url gives for a remote, also with a space or a tab, and the remote name for an empty or absent url; an error for no remote and for a remote that only the environment defines.
 func ReadRemoteURL(workdir, name string) (string, error) {
 	result, err := ExecGit(workdir, []string{"remote", "get-url", name})
 	if err != nil {

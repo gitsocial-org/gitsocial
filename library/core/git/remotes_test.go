@@ -424,3 +424,51 @@ func TestRemoteTrackingBranches_namesOfTheRemote(t *testing.T) {
 		t.Errorf("RemoteTrackingBranches() outside a repository = %v", err)
 	}
 }
+
+// TestRemoteURL_andReadRemoteURL_differOnThreeInputs holds the result of the two readers of a remote URL on each shape of a remote: they differ on an address with a space or a tab, on an empty or absent url and on a remote that only the environment defines.
+func TestRemoteURL_andReadRemoteURL_differOnThreeInputs(t *testing.T) {
+	dir := initTestRepo(t)
+	for _, args := range [][]string{
+		{"remote", "add", "plain", "https://example.invalid/o/r.git"},
+		{"remote", "add", "short", "short:o/r"},
+		{"config", "url.https://example.invalid/.insteadOf", "short:"},
+		{"remote", "add", "pushurl", "https://example.invalid/fetch.git"},
+		{"config", "remote.pushurl.pushurl", "s3://bucket/push"},
+		{"remote", "add", "two", "https://example.invalid/first.git"},
+		{"config", "--add", "remote.two.url", "https://example.invalid/second.git"},
+		{"remote", "add", "space", "/path with space/repo"},
+		{"remote", "add", "tab", "/path\twith tab/repo"},
+		{"config", "remote.empty.url", ""},
+		{"config", "remote.empty.fetch", "+refs/heads/*:refs/remotes/empty/*"},
+		{"config", "remote.nourl.fetch", "+refs/heads/*:refs/remotes/nourl/*"},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "remote.envonly.url")
+	t.Setenv("GIT_CONFIG_VALUE_0", "s3://bucket/prefix")
+	for _, c := range []struct {
+		name, remoteURL, readURL string
+		readErr                  bool
+	}{
+		{"plain", "https://example.invalid/o/r.git", "https://example.invalid/o/r.git", false},
+		{"short", "https://example.invalid/o/r", "https://example.invalid/o/r", false},
+		{"pushurl", "https://example.invalid/fetch.git", "https://example.invalid/fetch.git", false},
+		{"two", "https://example.invalid/first.git", "https://example.invalid/first.git", false},
+		{"ghost", "", "", true},
+		{"space", "", "/path with space/repo", false},
+		{"tab", "", "/path\twith tab/repo", false},
+		{"empty", "", "empty", false},
+		{"nourl", "", "nourl", false},
+		{"envonly", "s3://bucket/prefix", "", true},
+	} {
+		if got := RemoteURL(dir, c.name); got != c.remoteURL {
+			t.Errorf("RemoteURL(%s) = %q, want %q", c.name, got, c.remoteURL)
+		}
+		if got, err := ReadRemoteURL(dir, c.name); got != c.readURL || (err != nil) != c.readErr {
+			t.Errorf("ReadRemoteURL(%s) = %q, %v, want %q and an error %v", c.name, got, err, c.readURL, c.readErr)
+		}
+	}
+}
