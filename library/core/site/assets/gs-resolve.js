@@ -928,6 +928,56 @@
     return q;
   }
 
+  // WORD_RE matches a letter or a number, MARK_RE a mark of U+0300 to U+036F, MARKS_RE each such mark.
+  const WORD_RE = /[\p{L}\p{N}]/u, MARK_RE = /^[\u0300-\u036f]$/, MARKS_RE = /[\u0300-\u036f]/g;
+
+  // searchWords returns the words of a text by the rule of the search index: a run of letters and numbers, each code point in lower case and the final sigma as the sigma; a mark of U+0300 to U+036F is dropped and does not end a word, and each other character ends a word.
+  function searchWords(text) {
+    const s = String(text == null ? "" : text), words = [];
+    let word = "";
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      // An ASCII character takes a short path: a letter or a digit is a word character, and A to Z go to lower case.
+      if (c < 128) {
+        if ((c >= 97 && c <= 122) || (c >= 48 && c <= 57)) word += s[i];
+        else if (c >= 65 && c <= 90) word += String.fromCharCode(c + 32);
+        else if (word) { words.push(word); word = ""; }
+        continue;
+      }
+      const cp = String.fromCodePoint(s.codePointAt(i));
+      i += cp.length - 1;
+      if (MARK_RE.test(cp)) continue;
+      if (WORD_RE.test(cp)) word += cp.toLowerCase().replace(MARKS_RE, "").replace("\u03c2", "\u03c3");
+      else if (word) { words.push(word); word = ""; }
+    }
+    if (word) words.push(word);
+    return words;
+  }
+
+  // hasPhrase tells if the words of a column hold the words of a phrase as adjacent words in order, the last one as the start of a word.
+  function hasPhrase(column, phrase) {
+    const last = phrase.length - 1;
+    for (let i = 0; i + last < column.length; i++) {
+      let k = 0;
+      while (k < last && column[i + k] === phrase[k]) k++;
+      if (k === last && column[i + last].startsWith(phrase[last])) return true;
+    }
+    return false;
+  }
+
+  // matchWords tells if each word of a query, split at each space character of Go's unicode.IsSpace, matches in one column: the column has the words of the query word (searchWords) as adjacent words in order, the last one as the start of a word; a query word with no word is ignored, and a query with no word matches nothing.
+  function matchWords(query, columns) {
+    const words = (columns || []).map(searchWords);
+    let matched = false;
+    for (const part of String(query == null ? "" : query).split(GO_SPLIT_RE)) {
+      const phrase = searchWords(part);
+      if (!phrase.length) continue;
+      if (!words.some((column) => hasPhrase(column, phrase))) return false;
+      matched = true;
+    }
+    return matched;
+  }
+
   // isKeyStart tells if a code unit is in [a-zA-Z_], the first character of a key of the field pattern of protocol.ParseHeader.
   function isKeyStart(c) { return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95; }
 
@@ -1048,7 +1098,7 @@
     threadMaxDepth, threads, interactionCounts, orderThread, timeline,
     isCanceled, itemState, isOpen, hierarchy, links, linkFields, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
-    compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch,
+    compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch, searchWords, matchWords,
     parseMessage, messageHeader, extractCleanContent, unquoteContent, splitTrailers, extractTrailers };
   root.GSR = GSR;
   if (typeof module !== "undefined" && module.exports) module.exports = GSR;

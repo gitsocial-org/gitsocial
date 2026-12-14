@@ -1,7 +1,8 @@
-// search.go - The grammar of a search query: its terms, its filters and the dates of its bounds
+// search.go - The grammar of a search query: its terms, its filters and the dates of its bounds, and the word rule of the search index
 package resolve
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -18,6 +19,59 @@ type SearchQuery struct {
 	Tokens []SearchToken `json:"tokens"`
 	After  string        `json:"after"`
 	Before string        `json:"before"`
+}
+
+// SearchWords returns the words of a text by the rule of the search index: a run of letters and numbers, each code point in lower case and the final sigma as the sigma; a mark of U+0300 to U+036F is dropped and does not end a word, and each other character ends a word.
+func SearchWords(text string) []string {
+	words := []string{}
+	var word []rune
+	for _, r := range text {
+		switch {
+		case r >= 0x300 && r <= 0x36f:
+		case unicode.IsLetter(r) || unicode.IsNumber(r):
+			if r = unicode.ToLower(r); r == 'ς' {
+				r = 'σ'
+			}
+			word = append(word, r)
+		case len(word) > 0:
+			words, word = append(words, string(word)), nil
+		}
+	}
+	if len(word) > 0 {
+		words = append(words, string(word))
+	}
+	return words
+}
+
+// MatchWords tells if each word of a query, split at each space character, matches in one column: the column has the words of the query word (SearchWords) as adjacent words in order, the last one as the start of a word; a query word with no word is ignored, and a query with no word matches nothing.
+func MatchWords(query string, columns []string) bool {
+	words := make([][]string, len(columns))
+	for i, column := range columns {
+		words[i] = SearchWords(column)
+	}
+	matched := false
+	for _, part := range strings.Fields(query) {
+		phrase := SearchWords(part)
+		if len(phrase) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(words, func(column []string) bool { return hasPhrase(column, phrase) }) {
+			return false
+		}
+		matched = true
+	}
+	return matched
+}
+
+// hasPhrase tells if the words of a column hold the words of a phrase as adjacent words in order, the last one as the start of a word.
+func hasPhrase(column, phrase []string) bool {
+	last := len(phrase) - 1
+	for i := 0; i+last < len(column); i++ {
+		if slices.Equal(column[i:i+last], phrase[:last]) && strings.HasPrefix(column[i+last], phrase[last]) {
+			return true
+		}
+	}
+	return false
 }
 
 // searchKey returns the filter key of a prefix of a search token, "" for a prefix that names no filter; a prefix is compared in its case.

@@ -148,6 +148,8 @@ function adapters(GSR) {
     Lists: (i) => GSR.lists(i.tips),
     Forks: (i) => GSR.forks(i.tips),
     ParseSearch: (i) => GSR.parseSearch(i.query),
+    SearchWords: (i) => GSR.searchWords(i.text),
+    MatchWords: (i) => GSR.matchWords(i.query, i.columns),
     ParseMessage: (i) => GSR.parseMessage(i.message),
     ExtractCleanContent: (i) => GSR.extractCleanContent(i.message),
     UnquoteContent: (i) => GSR.unquoteContent(i.metadata),

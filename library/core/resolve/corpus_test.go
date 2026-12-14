@@ -623,6 +623,21 @@ func corpusReleaseAdapters() map[string]func(json.RawMessage) (any, error) {
 			err := json.Unmarshal(raw, &in)
 			return ParseSearch(in.Query), err
 		},
+		"SearchWords": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Text string `json:"text"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return SearchWords(in.Text), err
+		},
+		"MatchWords": func(raw json.RawMessage) (any, error) {
+			var in struct {
+				Query   string   `json:"query"`
+				Columns []string `json:"columns"`
+			}
+			err := json.Unmarshal(raw, &in)
+			return MatchWords(in.Query, in.Columns), err
+		},
 	}
 }
 
