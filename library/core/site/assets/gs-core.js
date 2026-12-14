@@ -4001,12 +4001,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return (latest && latest.subject) || "";
   }
 
-  // searchableText builds the lowercased haystack an item is matched against.
+  // searchableText returns the two columns that the free words of a query match by GSR.matchWords: the content with the header fields, and the author text.
   function searchableText(item) {
-    const parts = [item.content || itemSubject(item), item.author || ""];
+    const parts = [item.content || itemSubject(item)];
     const h = item.header || {};
     for (const k of SEARCH_HEADER_KEYS) if (h[k]) parts.push(h[k]);
-    return parts.join("\n").toLowerCase();
+    return [parts.join("\n"), authorText(item)];
   }
 
   // FACET_FIELDS are the pivots the in-bucket search exposes.
@@ -4031,11 +4031,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   function facetState(item, ext) { return (ext === "pm" || ext === "review") ? GSR.itemState(item.header && item.header.state) : ""; }
   // itemLabelStrings returns an item's raw label strings (Label-facet values).
   function itemLabelStrings(item) { return GSR.labels(item.header && item.header.labels); }
-  // authorBlob is the lowercased name and emails an author: substring matches against, the origin email included.
-  function authorBlob(item) {
-    const gitEmail = (item.commit && item.commit.authorEmail) || "";
-    const effEmail = effectiveAuthorEmail(item.commit, item.header) || "";
-    return ((item.author || "") + " " + effEmail + " " + gitEmail).toLowerCase();
+  // authorText is the text that author: and @ match, the author column of the cache index: the shown name, a space and the shown email.
+  function authorText(item) {
+    const shown = GSR.displayAuthor(resolveEntry(item.commit, item.header));
+    return shown.name + " " + shown.email;
   }
 
   // TYPE_GLYPH maps a gitmsg item type to the TUI's compact leading glyph; issues vary by state and resolve in typeGlyph.
@@ -4113,8 +4112,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     if (!chip.size && !typed.length) return true;
     if (field === "author") {
       if (chip.has(item.author)) return true;
-      const blob = authorBlob(item);
-      return typed.some((a) => blob.indexOf(a) !== -1);
+      const text = [authorText(item)];
+      return typed.some((a) => GSR.matchWords(a, text));
     }
     // A typed state matches each spelling of the canceled state (GSR.isCanceled).
     const key = (v) => (field === "state" && GSR.isCanceled(v) ? "canceled" : String(v).toLowerCase());
@@ -4124,14 +4123,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // facetSelected marks a chip active when its value is in the clicked set or is picked out by a typed token.
   function facetSelected(field, value, chip, typed) {
     if (chip.has(value)) return true;
-    if (field === "author") { const v = value.toLowerCase(); return typed.some((a) => v.indexOf(a) !== -1); }
+    if (field === "author") return typed.some((a) => GSR.matchWords(a, [value]));
     return typed.indexOf(String(value).toLowerCase()) !== -1;
   }
 
-  // searchRelevance ranks a matched item: a hash-prefix hit first, then a subject match, then a body-only match.
+  // searchRelevance ranks a matched item: a hash-prefix hit first, then a subject that the words match (GSR.matchWords), then a body-only match.
   function searchRelevance(item, terms, hashes) {
     if (hashes.length && itemMatchesHash(item, hashes)) return 2;
-    if (terms && itemSubject(item).toLowerCase().indexOf(terms) !== -1) return 1;
+    if (terms && GSR.matchWords(terms, [itemSubject(item)])) return 1;
     return 0;
   }
 
@@ -4147,7 +4146,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     for (const spec of SEARCH_GROUPS) {
       for (const it of (perExt[spec.ext] || [])) {
         if (spec.type && laneType(it, spec.ext) !== spec.type) continue;
-        if (terms && searchableText(it).indexOf(terms) === -1) continue;
+        if (terms && !GSR.matchWords(terms, searchableText(it))) continue;
         if (hashes.length && !itemMatchesHash(it, hashes)) continue;
         if (!matchesEmailFacets(it, typed)) continue;
         if (dateFrom !== null || dateTo !== null) {

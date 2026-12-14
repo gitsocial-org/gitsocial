@@ -6,7 +6,7 @@ let pass = 0, fail = 0;
 function eq(a, b, msg) { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; } else { fail++; console.log("FAIL", msg, "got", JSON.stringify(a), "want", JSON.stringify(b)); } }
 function ok(c, msg) { if (c) { pass++; } else { fail++; console.log("FAIL", msg); } }
 const H = (s) => (s.repeat(12)).slice(0, 12);
-const mk = (short, t, header, content, author) => ({ commit: { hash: (short + "0".repeat(40)).slice(0, 40), short }, header: header || {}, content: content || "", effectiveTime: t, author: author || "" });
+const mk = (short, t, header, content, author) => ({ commit: { hash: (short + "0".repeat(40)).slice(0, 40), short, authorName: author || "" }, header: header || {}, content: content || "", effectiveTime: t, author: author || "" });
 const ref = (h) => "#commit:" + h + "@gitmsg/pm";
 
 console.log("=== board columns + matching ===");
@@ -110,8 +110,8 @@ eq(GS.searchItems("", perExt), { query: "", total: 0, groups: [] }, "empty query
 eq(GS.searchItems("DARK", perExt).total, GS.searchItems("dark", perExt).total, "case-insensitive");
 // feedback excluded from review group (type filter to pull-request)
 ok(GS.searchItems("nit", perExt).total === 0, "feedback item not surfaced (type-filtered)");
-// searchableText includes subject+author+labels
-ok(GS.searchableText(perExt.pm[0]).indexOf("fix dark mode toggle") !== -1 && GS.searchableText(perExt.pm[0]).indexOf("ada") !== -1 && GS.searchableText(perExt.pm[0]).indexOf("kind/bug") !== -1, "searchableText spans subject+author+labels, lowercased");
+// searchableText gives the two columns of a match: the content with the header fields, and the author
+eq(GS.searchableText(perExt.pm[0]), ["Fix dark mode toggle\nkind/bug\nissue\nopen", "Ada "], "searchableText gives the content with the labels, type and state fields, then the shown author and the shown email");
 // author: facet on the ORIGIN email of imported content — the Analytics page
 // deep-links `author:<origin-email>`, but imported items carry the importer's
 // git email on the commit and the upstream author only in origin-* header
@@ -129,7 +129,7 @@ eq(importedItem.author, "Uma Upstream", "resolved author is the origin (upstream
 const importedExt = { pm: [importedItem], review: [], social: [], release: [], memo: [] };
 eq(GS.searchItemsFaceted("author:uma@example.com", importedExt, null).total, 1, "author:<origin-email> matches imported content (analytics deep-link)");
 eq(GS.searchItemsFaceted("author:Uma", importedExt, null).total, 1, "author:<origin-name substring> matches too");
-eq(GS.searchItemsFaceted("author:importer@localhost", importedExt, null).total, 1, "author:<git-commit-email> still matches (committer identity kept in the blob)");
+eq(GS.searchItemsFaceted("author:importer@localhost", importedExt, null).total, 0, "author:<git-commit-email> of an importer matches nothing: the author text is the shown author, as in the cache");
 eq(GS.searchItemsFaceted("author:nobody@example.com", importedExt, null).total, 0, "author: with an unrelated email matches nothing");
 // assignee: and reviewer: match a part of an email in the header field, without case, as core/search does.
 const assignedExt = {
@@ -141,6 +141,29 @@ eq(GS.searchItemsFaceted("assignee:bob", assignedExt, null).total, 1, "assignee:
 eq(GS.searchItemsFaceted("assignee:carol", assignedExt, null).total, 0, "a reviewer is not an assignee");
 eq(GS.searchItemsFaceted("reviewer:carol", assignedExt, null).total, 1, "reviewer:<part> finds the pull request");
 eq(GS.searchItemsFaceted("reviewer:carol type:issue", assignedExt, null).total, 0, "an email facet narrows with the other facets");
+// The free words, author: and @ match by GSR.matchWords, the rule of the cache search.
+const withEmail = (item, email) => Object.assign(item, { commit: Object.assign(item.commit, { authorName: item.author, authorEmail: email }) });
+const wordsExt = {
+  pm: [withEmail(mk(H("1"), 1, { type: "issue", state: "open" }, "Fix the login", "Alice"), "alice@example.test"),
+    withEmail(mk(H("2"), 2, { type: "issue", state: "open" }, "Crash on start\nfix the login page later", "Bob"), "bob@example.test")],
+  review: [], social: [], release: [], memo: [],
+};
+const found = (q) => GS.searchItemsFaceted(q, wordsExt, null).flat.map((f) => f.item.commit.short).sort();
+eq([found("author:lice"), found("@lice")], [[], []], "author:lice and @lice find no item of Alice: a part inside a word is no match");
+eq([found("author:ali"), found("@ali")], [[H("1")], [H("1")]], "author:ali and @ali find the item of Alice: the start of a word");
+ok(found("login fix").includes(H("1")), "login fix finds fix the login: each word in any order");
+eq(found("ogin"), [], "ogin finds nothing: a part inside a word is no match");
+eq(found("bob@example.test"), [H("2")], "a free word that is the shown email of the author finds the item");
+eq([found("alice login"), found("login-alice")], [[H("1")], []], "two words match in two columns, and one phrase does not go across the content and the author");
+const authorChips = (q) => GS.searchItemsFaceted(q, wordsExt, null).facets.author.map((c) => c.value + (c.selected ? " selected" : ""));
+eq([authorChips("author:lice"), authorChips("author:ali")], [["Alice", "Bob"], ["Alice selected", "Bob"]], "the author chip of Alice is selected for author:ali and not for author:lice");
+eq(GS.searchItemsFaceted("login fix", wordsExt, null).flat.map((f) => f.item.commit.short), [H("1"), H("2")], "the item with the two words in its subject ranks above a newer item with them in its body, for words in another order");
+// The author text is the shown name and email, as in the index: an item with no name has no label in it.
+const noName = (short, email, label) => Object.assign(mk(short, 3, { type: "issue", state: "open" }, "Some issue", label), { commit: { hash: (short + "0".repeat(40)).slice(0, 40), short, authorName: "", authorEmail: email } });
+const noNameExt = { pm: [noName(H("3"), "alice@example.test", "alice@example.test"), noName(H("4"), "", "unknown")], review: [], social: [], release: [], memo: [] };
+const foundNoName = (q) => GS.searchItemsFaceted(q, noNameExt, null).flat.map((f) => f.item.commit.short);
+eq([foundNoName("author:test-alice"), foundNoName("author:alice")], [[], [H("3")]], "an item with an email and no name: author:test-alice finds nothing, because the email is in the author text one time");
+eq(foundNoName("author:unknown"), [], "an item with no name and no email: author:unknown finds nothing, because the label is not in the author text");
 
 console.log("=== route parsing (board / search / tags) ===");
 eq(GS.parseRoute("#/board"), { type: "board" }, "#/board route");
@@ -170,7 +193,7 @@ eq(GS.boardColumnsFrom({ columns: [{ name: "X", filter: "state:open", wip: -1 }]
 
 console.log("=== B4 search: hash / date filters + relevance ===");
 const H40 = (h) => (h + "0".repeat(40)).slice(0, 40);
-const mkH = (short, t, header, content, author, hash) => ({ commit: { hash: hash || H40(short), short }, header: header || {}, content: content || "", effectiveTime: t, author: author || "" });
+const mkH = (short, t, header, content, author, hash) => ({ commit: { hash: hash || H40(short), short, authorName: author || "" }, header: header || {}, content: content || "", effectiveTime: t, author: author || "" });
 const DT = (s) => Date.parse(s + "T12:00:00Z") / 1000;
 const searchExt = {
   pm: [
