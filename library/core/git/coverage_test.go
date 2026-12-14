@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -819,8 +820,8 @@ func TestParseFileDiff_shortHeader(t *testing.T) {
 func TestListRemotes_error(t *testing.T) {
 	dir := initTestRepo(t)
 	restore := SetExecutor(mockExecutor(func(args []string) (*ExecResult, error, bool) {
-		if len(args) >= 2 && args[0] == "remote" && args[1] == "-v" {
-			return nil, errMock, true
+		if slices.Contains(args, "^("+RemoteKeysPattern+")$") {
+			return nil, &GitError{Op: "mock", Err: ErrGitExec, Code: 128}, true
 		}
 		return nil, nil, false
 	}))

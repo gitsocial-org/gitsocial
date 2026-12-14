@@ -355,7 +355,7 @@ func TestGetAll_opensNoWorkspace(t *testing.T) {
 	var reads []string
 	restore := git.SetExecutor(func(ctx context.Context, dir string, args []string) (*git.ExecResult, error) {
 		joined := strings.Join(args, " ")
-		if strings.Contains(joined, "user.email") || strings.Contains(joined, `user\.email`) || strings.Contains(joined, "refs/gitmsg/core/forks/") || joined == "remote -v" || strings.Contains(joined, "--show-toplevel") {
+		if strings.Contains(joined, "user.email") || strings.Contains(joined, `user\.email`) || strings.Contains(joined, "refs/gitmsg/core/forks/") || strings.Contains(joined, git.RemoteKeysPattern) || strings.Contains(joined, "--show-toplevel") {
 			mu.Lock()
 			reads = append(reads, joined)
 			mu.Unlock()

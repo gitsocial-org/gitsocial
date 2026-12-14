@@ -96,68 +96,34 @@ func localRoot(dir, cdup string) string {
 	return root
 }
 
-// readRemotesAndEmail gives, from one git config read, the first fetch URL of the remote origin, else of the first remote by name, with url.<base>.insteadOf applied, user.email, and whether core.bare is set, a key that git writes in each repository; an empty url clears the list of its remote, as in git.
+// readRemotesAndEmail gives, from one git config read, the fetch URL of the remote origin by the rule of git.ParseRemotes, else of the first remote by name, user.email, and whether core.bare is set, a key that git writes in each repository.
 func readRemotesAndEmail(dir string) (protocol.Address, string, bool) {
-	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(remote\..+\.url|url\..+\.insteadof|user\.email|core\.bare)$`})
+	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(` + git.RemoteKeysPattern + `|user\.email|core\.bare)$`})
 	if err != nil {
 		return "", "", false
 	}
-	remotes := map[string]string{}
-	var rewrites [][2]string
 	var email string
 	var repoConfig bool
 	for _, entry := range strings.Split(result.Stdout, "\x00") {
 		key, value, _ := strings.Cut(strings.TrimPrefix(entry, "\n"), "\n")
-		switch {
-		case key == "core.bare":
+		switch key {
+		case "core.bare":
 			repoConfig = true
-		case key == "user.email":
+		case "user.email":
 			email = strings.TrimSpace(value)
-		case strings.HasPrefix(key, "remote.") && strings.HasSuffix(key, ".url"):
-			name := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".url")
-			if _, ok := remotes[name]; value == "" {
-				delete(remotes, name)
-			} else if !ok {
-				remotes[name] = value
-			}
-		case strings.HasPrefix(key, "url.") && strings.HasSuffix(key, ".insteadof"):
-			rewrites = append(rewrites, [2]string{strings.TrimSuffix(strings.TrimPrefix(key, "url."), ".insteadof"), value})
 		}
 	}
-	name := "origin"
-	if _, ok := remotes[name]; !ok {
-		names := make([]string, 0, len(remotes))
-		for n := range remotes {
-			names = append(names, n)
-		}
-		if len(names) == 0 {
-			return "", email, repoConfig
-		}
-		name = slices.Min(names)
+	remotes := git.ParseRemotes(result.Stdout)
+	if len(remotes) == 0 {
+		return "", email, repoConfig
 	}
-	return protocol.Address(rewriteURL(remotes[name], rewrites)), email, repoConfig
-}
-
-// rewriteURL applies the longest url.<base>.insteadOf prefix that matches, on a tie that of the base with the first line, as git does for a fetch URL.
-func rewriteURL(address string, rewrites [][2]string) string {
-	firstLine := map[string]int{}
-	for i, r := range rewrites {
-		if _, ok := firstLine[r[0]]; !ok {
-			firstLine[r[0]] = i
+	address := remotes[0].URL
+	for _, r := range remotes {
+		if r.Name == "origin" {
+			address = r.URL
 		}
 	}
-	rewrites = slices.Clone(rewrites)
-	slices.SortStableFunc(rewrites, func(a, b [2]string) int { return firstLine[a[0]] - firstLine[b[0]] })
-	best := -1
-	for i, r := range rewrites {
-		if strings.HasPrefix(address, r[1]) && (best < 0 || len(r[1]) > len(rewrites[best][1])) {
-			best = i
-		}
-	}
-	if best < 0 {
-		return address
-	}
-	return rewrites[best][0] + strings.TrimPrefix(address, rewrites[best][1])
+	return protocol.Address(address), email, repoConfig
 }
 
 // utcDate gives the UTC date of t as YYYY-MM-DD.

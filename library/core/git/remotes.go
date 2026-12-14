@@ -3,8 +3,8 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -36,33 +36,71 @@ func FetchRemote(workdir, remoteName string, opts *FetchOptions) error {
 	return err
 }
 
-// ListRemotes returns all configured remotes with their URLs.
+// RemoteKeysPattern matches the config keys of the remote URLs and of the url.<base>.insteadOf rules, the keys that ParseRemotes reads.
+const RemoteKeysPattern = `remote\..+\.url|url\..+\.insteadof`
+
+// ListRemotes returns each remote of the config with its fetch URL by the rule of ParseRemotes, sorted by name; a config with no remote, also of a directory that is no repository, gives an empty list.
 func ListRemotes(workdir string) ([]Remote, error) {
-	result, err := ExecGit(workdir, []string{"remote", "-v"})
+	result, err := ExecGit(workdir, []string{"config", "-z", "--get-regexp", "^(" + RemoteKeysPattern + ")$"})
+	var gitErr *GitError
+	if errors.As(err, &gitErr) && gitErr.Code == 1 {
+		return []Remote{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
+	return ParseRemotes(result.Stdout), nil
+}
 
-	if result.Stdout == "" {
-		return []Remote{}, nil
-	}
-
-	remotes := make(map[string]string)
-	lines := strings.Split(result.Stdout, "\n")
-	pattern := regexp.MustCompile(`^([^\t\s]+)\s+([^\t\s]+)\s+\(fetch\)`)
-
-	for _, line := range lines {
-		matches := pattern.FindStringSubmatch(line)
-		if len(matches) >= 3 {
-			remotes[matches[1]] = matches[2]
+// ParseRemotes gives, from the output of git config -z --get-regexp, each remote with its first url after the last empty one and url.<base>.insteadOf applied, sorted by name, as git gives the fetch URL; a name that starts with a slash, an insteadOf key with no value and each other key are ignored.
+func ParseRemotes(configOutput string) []Remote {
+	urls := map[string]string{}
+	var rewrites [][2]string
+	for _, entry := range strings.Split(configOutput, "\x00") {
+		key, value, hasValue := strings.Cut(strings.TrimPrefix(entry, "\n"), "\n")
+		name, isURL := strings.CutSuffix(strings.TrimPrefix(key, "remote."), ".url")
+		base, isRewrite := strings.CutSuffix(strings.TrimPrefix(key, "url."), ".insteadof")
+		switch {
+		case strings.HasPrefix(name, "/") || (isRewrite && !hasValue):
+			continue
+		case strings.HasPrefix(key, "remote.") && isURL:
+			if _, ok := urls[name]; value == "" {
+				delete(urls, name)
+			} else if !ok {
+				urls[name] = value
+			}
+		case strings.HasPrefix(key, "url.") && isRewrite:
+			rewrites = append(rewrites, [2]string{base, value})
 		}
 	}
-
-	result2 := make([]Remote, 0, len(remotes))
-	for name, url := range remotes {
-		result2 = append(result2, Remote{Name: name, URL: url})
+	remotes := make([]Remote, 0, len(urls))
+	for name, url := range urls {
+		remotes = append(remotes, Remote{Name: name, URL: rewriteURL(url, rewrites)})
 	}
-	return result2, nil
+	slices.SortFunc(remotes, func(a, b Remote) int { return strings.Compare(a.Name, b.Name) })
+	return remotes
+}
+
+// rewriteURL applies the longest url.<base>.insteadOf prefix that matches, on a tie that of the base with the first line, as git does for a fetch URL.
+func rewriteURL(address string, rewrites [][2]string) string {
+	firstLine := map[string]int{}
+	for i, r := range rewrites {
+		if _, ok := firstLine[r[0]]; !ok {
+			firstLine[r[0]] = i
+		}
+	}
+	rewrites = slices.Clone(rewrites)
+	slices.SortStableFunc(rewrites, func(a, b [2]string) int { return firstLine[a[0]] - firstLine[b[0]] })
+	best := -1
+	for i, r := range rewrites {
+		if strings.HasPrefix(address, r[1]) && (best < 0 || len(r[1]) > len(rewrites[best][1])) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return address
+	}
+	return rewrites[best][0] + strings.TrimPrefix(address, rewrites[best][1])
 }
 
 // GetRemoteDefaultBranch detects the default branch of a remote repository.
@@ -398,7 +436,7 @@ func PushSiteEnabled(workdir string) bool {
 	return strings.TrimSpace(result.Stdout) != "false"
 }
 
-// RemoteURL returns the fetch URL that git remote -v lists for a remote, also for a remote that only the environment defines; "" for no remote, for an empty or absent url and for a URL with a space or a tab.
+// RemoteURL returns the fetch URL of a remote in ListRemotes, "" for no remote and for an empty or absent url.
 func RemoteURL(workdir, name string) string {
 	remotes, err := ListRemotes(workdir)
 	if err != nil {

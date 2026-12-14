@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -291,19 +292,26 @@ func TestReadWorkspace_addressAndEmailEqualThePresentReaders(t *testing.T) {
 	}
 }
 
-// remoteVURL gives the fetch URL that git remote -v lists for origin, else for the first remote, as the reader before the batched read did.
+// remoteVURL gives the fetch URL that git remote -v lists for origin, else for the first remote by name, as the reader before the batched read did.
 func remoteVURL(t *testing.T, dir string) string {
 	t.Helper()
-	remotes, err := git.ListRemotes(dir)
-	if err != nil || len(remotes) == 0 {
-		return ""
+	out, err := git.ExecGit(dir, []string{"remote", "-v"})
+	if err != nil {
+		t.Fatalf("git remote -v: %v", err)
 	}
-	for _, r := range remotes {
-		if r.Name == "origin" {
-			return r.URL
+	urls := map[string]string{}
+	for _, line := range strings.Split(out.Stdout, "\n") {
+		if fields := strings.Fields(line); len(fields) == 3 && fields[2] == "(fetch)" {
+			urls[fields[0]] = fields[1]
 		}
 	}
-	return remotes[0].URL
+	if url, ok := urls["origin"]; ok {
+		return url
+	}
+	if len(urls) == 0 {
+		return ""
+	}
+	return urls[slices.Min(slices.Collect(maps.Keys(urls)))]
 }
 
 func TestReadWorkspace_firstRemoteByNameWithNoOrigin(t *testing.T) {

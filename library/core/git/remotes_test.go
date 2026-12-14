@@ -3,7 +3,9 @@ package git
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -425,8 +427,8 @@ func TestRemoteTrackingBranches_namesOfTheRemote(t *testing.T) {
 	}
 }
 
-// TestRemoteURL_andReadRemoteURL_differOnThreeInputs holds the result of the two readers of a remote URL on each shape of a remote: they differ on an address with a space or a tab, on an empty or absent url and on a remote that only the environment defines.
-func TestRemoteURL_andReadRemoteURL_differOnThreeInputs(t *testing.T) {
+// TestRemoteURL_andReadRemoteURL_differOnTwoInputs holds the result of the two readers of a remote URL on each shape of a remote: they differ on an empty or absent url and on a remote that only the environment defines.
+func TestRemoteURL_andReadRemoteURL_differOnTwoInputs(t *testing.T) {
 	dir := initTestRepo(t)
 	for _, args := range [][]string{
 		{"remote", "add", "plain", "https://example.invalid/o/r.git"},
@@ -458,8 +460,8 @@ func TestRemoteURL_andReadRemoteURL_differOnThreeInputs(t *testing.T) {
 		{"pushurl", "https://example.invalid/fetch.git", "https://example.invalid/fetch.git", false},
 		{"two", "https://example.invalid/first.git", "https://example.invalid/first.git", false},
 		{"ghost", "", "", true},
-		{"space", "", "/path with space/repo", false},
-		{"tab", "", "/path\twith tab/repo", false},
+		{"space", "/path with space/repo", "/path with space/repo", false},
+		{"tab", "/path\twith tab/repo", "/path\twith tab/repo", false},
 		{"empty", "", "empty", false},
 		{"nourl", "", "nourl", false},
 		{"envonly", "s3://bucket/prefix", "", true},
@@ -471,4 +473,143 @@ func TestRemoteURL_andReadRemoteURL_differOnThreeInputs(t *testing.T) {
 			t.Errorf("ReadRemoteURL(%s) = %q, %v, want %q and an error %v", c.name, got, err, c.readURL, c.readErr)
 		}
 	}
+}
+
+// remoteRows gives the names of the remotes of TestRemoteURL_equalsGit that have a url, and the names that have none.
+func remoteRows() ([]string, []string) {
+	return []string{"plain", "tie", "short", "longer", "pushinsteadof", "pushurl", "two", "emptyfirst", "space", "tab", "dot.name", "x.url", "a.url.b", "Capital", "capital", "user", "envover", "envonly", "inc"},
+		[]string{"ghost", "pushonly", "emptylast", "empty", "nourl", "envcleared", "CAPITAL", "/abs"}
+}
+
+// checkRemotesEqualGit checks that RemoteURL of each name with a url equals git ls-remote --get-url, that each other name gives "", and that ListRemotes has each name with a url one time, sorted, with that URL.
+func checkRemotesEqualGit(t *testing.T, dir string, withURL, without []string) {
+	t.Helper()
+	for _, name := range withURL {
+		out, err := ExecGit(dir, []string{"ls-remote", "--get-url", name})
+		if err != nil || out.Stdout == name {
+			t.Fatalf("git ls-remote --get-url %s = %v, %v, want a URL", name, out, err)
+		}
+		if got := RemoteURL(dir, name); got != out.Stdout {
+			t.Errorf("RemoteURL(%s) = %q, git ls-remote --get-url gives %q", name, got, out.Stdout)
+		}
+	}
+	for _, name := range without {
+		if got := RemoteURL(dir, name); got != "" {
+			t.Errorf("RemoteURL(%s) = %q, want none", name, got)
+		}
+	}
+	remotes, err := ListRemotes(dir)
+	if err != nil {
+		t.Fatalf("ListRemotes() error = %v", err)
+	}
+	names := make([]string, 0, len(remotes))
+	for _, r := range remotes {
+		names = append(names, r.Name)
+		if out, err := ExecGit(dir, []string{"ls-remote", "--get-url", r.Name}); err != nil || r.URL != out.Stdout {
+			t.Errorf("ListRemotes() URL of %s = %q, git ls-remote --get-url gives %v, %v", r.Name, r.URL, out, err)
+		}
+	}
+	if want := slices.Sorted(slices.Values(withURL)); !slices.Equal(names, want) {
+		t.Errorf("ListRemotes() names = %v, want %v", names, want)
+	}
+}
+
+// TestRemoteURL_equalsGit holds RemoteURL and ListRemotes to git ls-remote --get-url on each shape of a remote of the local config, an include and the environment, and an empty list with no error for a repository with no remote and a directory that is no repository.
+func TestRemoteURL_equalsGit(t *testing.T) {
+	for _, dir := range []string{initTestRepo(t), t.TempDir()} {
+		if remotes, err := ListRemotes(dir); err != nil || len(remotes) != 0 {
+			t.Errorf("ListRemotes(%s) = %v, %v, want an empty list and no error", dir, remotes, err)
+		}
+	}
+	dir := initTestRepo(t)
+	included := filepath.Join(t.TempDir(), "included")
+	if err := os.WriteFile(included, []byte("[remote \"inc\"]\n\turl = inc:o/r\n[url \"https://inc.example.invalid/\"]\n\tinsteadOf = inc:\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	config, err := os.OpenFile(filepath.Join(dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = config.WriteString("[url \"https://a.example.invalid/\"]\n\tinsteadOf = zzz:\n[url \"https://b.example.invalid/\"]\n\tinsteadOf = tie:\n[url \"https://a.example.invalid/\"]\n\tinsteadOf = tie:\n")
+	config.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"remote", "add", "plain", "https://example.invalid/o/r.git"},
+		{"remote", "add", "tie", "tie:o/r"},
+		{"config", "url.https://short.example.invalid/.insteadOf", "ex:"},
+		{"config", "url.https://long.example.invalid/.insteadOf", "ex:long/"},
+		{"remote", "add", "short", "ex:o/r"},
+		{"remote", "add", "longer", "ex:long/r"},
+		{"config", "url.https://push.example.invalid/.pushInsteadOf", "po:"},
+		{"remote", "add", "pushinsteadof", "po:o/r"},
+		{"remote", "add", "pushurl", "https://example.invalid/fetch.git"},
+		{"config", "remote.pushurl.pushurl", "s3://bucket/push"},
+		{"config", "remote.pushonly.pushurl", "s3://bucket/push"},
+		{"remote", "add", "two", "https://example.invalid/first.git"},
+		{"config", "--add", "remote.two.url", "https://example.invalid/second.git"},
+		{"config", "remote.emptyfirst.url", ""},
+		{"config", "--add", "remote.emptyfirst.url", "https://example.invalid/after.git"},
+		{"remote", "add", "emptylast", "https://example.invalid/before.git"},
+		{"config", "--add", "remote.emptylast.url", ""},
+		{"config", "remote.empty.url", ""},
+		{"config", "remote.nourl.fetch", "+refs/heads/*:refs/remotes/nourl/*"},
+		{"remote", "add", "space", "/path with space/repo"},
+		{"remote", "add", "tab", "/path\twith tab/repo"},
+		{"remote", "add", "dot.name", "https://example.invalid/dot.git"},
+		{"remote", "add", "x.url", "https://example.invalid/x.git"},
+		{"remote", "add", "a.url.b", "https://example.invalid/a.git"},
+		{"remote", "add", "Capital", "https://example.invalid/upper.git"},
+		{"remote", "add", "capital", "https://example.invalid/lower.git"},
+		{"remote", "add", "user", "https://user:tok@example.invalid/u/r.git"},
+		{"remote", "add", "envover", "https://example.invalid/config.git"},
+		{"remote", "add", "envcleared", "https://example.invalid/cleared.git"},
+		{"config", "remote./abs.url", "https://example.invalid/abs.git"},
+		{"config", "include.path", included},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "3")
+	t.Setenv("GIT_CONFIG_KEY_0", "remote.envonly.url")
+	t.Setenv("GIT_CONFIG_VALUE_0", "s3://bucket/env")
+	t.Setenv("GIT_CONFIG_KEY_1", "remote.envover.url")
+	t.Setenv("GIT_CONFIG_VALUE_1", "https://example.invalid/env.git")
+	t.Setenv("GIT_CONFIG_KEY_2", "remote.envcleared.url")
+	t.Setenv("GIT_CONFIG_VALUE_2", "")
+	withURL, without := remoteRows()
+	checkRemotesEqualGit(t, dir, withURL, without)
+}
+
+// TestParseRemotes_insteadOfWithNoValue: an insteadOf key with no value, for which git stops, is no rule, so the URL of a remote stays.
+func TestParseRemotes_insteadOfWithNoValue(t *testing.T) {
+	got := ParseRemotes("url.https://base.example.invalid/.insteadof\x00remote.plain.url\nhttps://example.invalid/o/r.git\x00")
+	if want := []Remote{{Name: "plain", URL: "https://example.invalid/o/r.git"}}; !slices.Equal(got, want) {
+		t.Errorf("ParseRemotes() = %v, want %v", got, want)
+	}
+}
+
+// TestRemoteURL_equalsGitWithTheGlobalConfig holds RemoteURL and ListRemotes to git ls-remote --get-url for a remote of the global config, the same name in the global and the local config, an insteadOf rule of the global config, and the global remotes of a directory that is no repository.
+func TestRemoteURL_equalsGitWithTheGlobalConfig(t *testing.T) {
+	global := filepath.Join(t.TempDir(), "global")
+	if err := os.WriteFile(global, []byte("[remote \"gonly\"]\n\turl = https://example.invalid/global.git\n[remote \"both\"]\n\turl = https://example.invalid/global-both.git\n[url \"https://g.example.invalid/\"]\n\tinsteadOf = g:\n[remote \"grewrite\"]\n\turl = g:o/r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	restore := SetExecutor(func(ctx context.Context, workdir string, args []string) (*ExecResult, error) {
+		return DefaultExec(withCallEnv(ctx, "GIT_CONFIG_GLOBAL="+global), workdir, args)
+	})
+	defer restore()
+	dir := initTestRepo(t)
+	for _, args := range [][]string{{"remote", "add", "both", "https://example.invalid/local-both.git"}, {"remote", "add", "lrewrite", "g:x/y"}} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	checkRemotesEqualGit(t, dir, []string{"gonly", "both", "grewrite", "lrewrite"}, []string{"ghost"})
+	if got := RemoteURL(dir, "both"); got != "https://example.invalid/global-both.git" {
+		t.Errorf("RemoteURL(both) = %q, want the value of the global config", got)
+	}
+	checkRemotesEqualGit(t, t.TempDir(), []string{"gonly", "both", "grewrite"}, []string{"lrewrite"})
 }
