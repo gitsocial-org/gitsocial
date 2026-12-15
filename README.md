@@ -6,7 +6,7 @@
 
 GitSocial stores issues, pull requests, reviews, releases, discussions and AI agent memory as git commits using the [GitMsg](specs/GITMSG.md) protocol, so every clone carries the full project. A project needs no forge to host it: any S3-compatible bucket can be its git remote and its static site.
 
-[GitSocial.org](https://gitsocial.org) is an example: it is static files in this project's own bucket. Plain `git clone https://gitsocial.org` clones this repository, and `git log --glob='*/gitmsg/*'` reads its history.
+[GitSocial.org](https://gitsocial.org) is an example, just static files in a bucket: `git clone https://gitsocial.org` gets the repository, and `git log --remotes=origin/gitmsg` shows its issues, posts and releases.
 
 ## Why GitSocial
 
@@ -16,7 +16,7 @@ GitSocial stores issues, pull requests, reviews, releases, discussions and AI ag
 - **Keep AI agent memory in git.** Store conventions and lessons as commits with `gitsocial memo`, organized across session, personal, project, inherited and external tiers and portable across any model, harness or platform.
 - **Verify identity with keys and domains.** Your identity is tied to a signing key and a domain you control, not to a host account that someone else can close.
 
-See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for the full design and comparison with GitHub, GitLab, Radicle, Fossil, git-bug and others.
+See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for the details behind each point and a comparison with GitHub, GitLab, Radicle, Fossil, git-bug and others.
 
 ## Install
 
