@@ -36,5 +36,8 @@ if [ -n "${GITSOCIAL_SKIP_GATE:-}" ]; then
 	exit 0
 fi
 
+# the GIT_DIR and the -c settings of the push are not for the tests
+unset $(git rev-parse --local-env-vars)
+
 printf 'pre-push: scripts/check.sh --quick (up to about 90 s warm; GITSOCIAL_SKIP_GATE=1 to skip)\n'
 exec "$root/scripts/check.sh" --quick </dev/null
