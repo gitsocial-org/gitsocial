@@ -95,7 +95,7 @@ One set of rules for every session.
 - Before a change, read the part that [Rules by area](#rules-by-area) names for its area, in full.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
 - A gate starts only after the agent of the worktree has ended.
-- An agent does not run `scripts/check.sh`, `scripts/site-test.sh` or Chrome. It runs the [stages](TESTING.md#stages) by hand: the build, the vet, the source gates (`go test -count=1 -run 'TestLibrary_' ./library/core/gitmsg/`), the tests of each package that it changes, then one run of all tests, the lint, the import check and the prose check.
+- An agent does not run `scripts/check.sh`, `scripts/site-test.sh` or Chrome. It runs the [stages](TESTING.md#stages) by hand: the build, the vet, the source gates (`go test -count=1 -run 'TestLibrary_' ./library/core/gitmsg/`), the tests of each package that it changes, the lint, the import check and the prose check. The quick tier runs all tests after the agent ends.
 - An agent and a gate have a home, a config, a cache directory and a git config of their own, and each binary of an agent has its own name and its own `--cache-dir`. No command goes to a real remote, a real bucket, a forge or a network host; the remote of a fixture is a local directory.
 - Keep the log of each test run and each gate, and search it for `FAIL`, `panic` and `not ok`. An exit code is not sufficient.
 - An agent changes no output and no stored value that the brief does not name. At a place that needs a decision that the brief does not give, it stops, leaves the place compiling in the simplest correct form and reports it.
