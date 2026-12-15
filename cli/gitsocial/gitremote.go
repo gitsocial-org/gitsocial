@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -40,10 +41,7 @@ a command to run by hand.`,
 			// The hook is the only path from a plain git push to the site.
 			cfg := GetConfig(cmd)
 			hook := func(out objstore.PushOutcome) {
-				workdir := cfg.WorkDir
-				if filepath.Base(out.GitDir) == ".git" {
-					workdir = filepath.Dir(out.GitDir)
-				}
+				workdir := hookDir(out.GitDir, cfg.WorkDir)
 				// gitsocial.pushSite=false, from the config or from push --no-site as git -c, stops only the site hook.
 				if !git.PushSiteEnabled(workdir) {
 					return
@@ -54,6 +52,30 @@ a command to run by hand.`,
 			return failError(cmd, objstore.RunHelper(name, url, objstore.HelperEnvFromOS(), cmd.InOrStdin(), cmd.OutOrStdout(), hook))
 		},
 	}
+}
+
+// hookDir returns the directory of the pushed repository from the git directory that git gives the helper: the work tree of a .git directory or of a linked worktree, else the git directory.
+func hookDir(gitDir, workDir string) string {
+	if gitDir == "" {
+		return workDir
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(workDir, gitDir)
+	}
+	if filepath.Base(gitDir) == ".git" {
+		return filepath.Dir(gitDir)
+	}
+	// The git directory of a linked worktree has a gitdir file that names the .git file of the worktree.
+	if data, err := os.ReadFile(filepath.Join(gitDir, "gitdir")); err == nil {
+		dotGit := strings.TrimSpace(string(data))
+		if !filepath.IsAbs(dotGit) {
+			dotGit = filepath.Join(gitDir, dotGit)
+		}
+		if filepath.Base(dotGit) == ".git" {
+			return filepath.Dir(dotGit)
+		}
+	}
+	return gitDir
 }
 
 // hookWorkspace reads the workspace of the pushed repository without the GIT_DIR that git exports to the helper, which would point each git command of the read at the pushed repository from another directory.
