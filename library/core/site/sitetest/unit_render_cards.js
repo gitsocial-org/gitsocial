@@ -267,6 +267,18 @@ const mergedCard = GS.timelineCard(merged);
 eq([parts(mergedCard), textOf(elems(mergedCard)[2]).indexOf("closes")], [["avatar", "type-glyph", "meta", "card-chips", "card-head"], -1], "a merge names the issues it closes in its chip row, off its actor line");
 eq(findClass(mergedCard, "chip-ref").map((c) => textOf(c) + "@" + c.getAttribute("href")), ["closes ☐ " + H("a") + "@#commit:" + H("a") + "@gitmsg/pm"], "each closed issue is a reference chip to the issue");
 
+const fullRow = { edits: "#commit:" + H("t") + "@gitmsg/pm", type: "issue", state: "closed", labels: "priority/high,kind/bug", assignees: "bob@example.com", milestone: "#commit:" + H("b") + "@gitmsg/pm" };
+const rowCounts = { comments: 2, reposts: 1, quotes: 0 };
+const actionRow = chipText(findClass(GS.timelineCard(action(fullRow, "Fix the parser"), rowCounts), "card-chips")[0]);
+eq(actionRow, chipText(findClass(GS.timelineCard(Object.assign(item("t", fullRow, "Fix the parser"), { _ext: "pm" }), rowCounts), "card-chips")[0]), "an action card has the chip row of the card of its item");
+eq(["↩ 2", "↻ 1", "high", "☛ bob", "kind/bug"].filter((c) => actionRow.indexOf(c) === -1), [], "the row holds the counts, the priority, the assignee and the label");
+const manyRefs = Object.assign({}, fullRow, { related: ["a", "b", "c", "d"].map((c) => "#commit:" + H(c) + "@gitmsg/pm").join(",") });
+eq(findClass(GS.timelineCard(action(manyRefs, "Fix the parser")), "chip-ref").filter((c) => textOf(c) === "+1").map((c) => c.getAttribute("href")), ["#commit:" + sha40("t") + "@gitmsg/pm"], "the +n chip of an action card opens the item, not the edit");
+const reviewed = item("t", { type: "pull-request", state: "open", head: "feature", base: "trunk", labels: "kind/bug", reviewers: "bob@example.com" }, "A PR");
+const reviewRow = chipText(findClass(GS.timelineCard(Object.assign({}, review, { _target: reviewed }), rowCounts), "card-chips")[0]);
+eq(reviewRow, chipText(findClass(GS.prCard(reviewed, rowCounts), "card-chips")[0]), "a review entry has the chip row of the card of its pull request");
+eq(["↩ 2", "⎇ feature → trunk", "✎ bob", "kind/bug"].filter((c) => reviewRow.indexOf(c) === -1), [], "the row holds the counts, the branches, the reviewer and the label");
+
 console.log("=== a timeline entry shows its body as an excerpt ===");
 const withBody = () => Object.assign(item("x", { type: "issue", state: "open" }, "Fix it\n\nThe parser drops a line"), { _ext: "pm" });
 const excerpts = findClass(GS.timelineCard(withBody()), "excerpt");

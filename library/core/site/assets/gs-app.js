@@ -173,7 +173,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         let lastRedraw = null;
         const redraw = () => { if (lastRedraw) lastRedraw(); };
         const list = autoScrollListView(first,
-          (items, box) => { lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, it.commit.short)), LIST_EMPTY.timeline)); lastRedraw(); },
+          (items, box) => { lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, (it._target || it).commit.short)), LIST_EMPTY.timeline)); lastRedraw(); },
           async () => { const next = await loadTimelineWindow(ctx, true); next.hydrated.then(redraw); return next; });
         setView([cardsHeading("timeline", list[0]), ...list]);
         ctx.viewSettled = first.hydrated.then(redraw);

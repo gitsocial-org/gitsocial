@@ -904,19 +904,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // ACTION_VERBS words each action whose name is not its verb.
   const ACTION_VERBS = { "changes-requested": "requested changes", ready: "marked ready", "review-requested": "requested a review" };
 
-  // actionCard renders a timeline action as a card: the glyph of the item, the actor line with the verb and the hash of the edit, the issues a merge closes as chips, then the subject of the item and its text as the excerpt.
-  function actionCard(item) {
+  // actionCard renders a timeline action as a card: the glyph of the item, the actor line with the verb and the hash of the edit, the chip row of the card of the item, that of the pull request for a review, then the subject of the item and its text as the excerpt.
+  function actionCard(item, counts) {
     const target = item._target;
-    const head = cardHead(commitRef(target.commit.hash, item._branch), item._subject || "(untitled)");
+    const ref = commitRef(target.commit.hash, item._branch);
+    const head = cardHead(ref, item._subject || "(untitled)");
     const row = metaRow(item, item._branch, ACTION_VERBS[item._action] || item._action);
-    const closes = item._action === "merged" && item.header.closes ? cardChips({ closes: item.header.closes }, item._ext, commitRef(target.commit.hash, item._branch)) : [];
-    const text = isBodyOnly(item, item._ext) ? item.content : subjectBody(item.content)[1];
-    return card({ avatar: itemAvatar(item), glyph: typeGlyphEl(target, item._ext), parts: [row, chipRow(closes), head, excerptBlock(text)], variant: "action", nav: { hash: target.commit.hash, branch: item._branch } });
+    const review = isBodyOnly(item, item._ext);
+    const chips = chipRow(cardChips(review ? target.header : item.header, item._ext, ref), counts);
+    const text = review ? item.content : subjectBody(item.content)[1];
+    return card({ avatar: itemAvatar(item), glyph: typeGlyphEl(target, item._ext), parts: [row, chips, head, excerptBlock(text)], variant: "action", nav: { hash: target.commit.hash, branch: item._branch } });
   }
 
   // timelineCard dispatches a merged-timeline item to the card for its extension.
   function timelineCard(item, counts) {
-    if (item._action) return actionCard(item);
+    if (item._action) return actionCard(item, counts);
     if (item._ext === "release") return releaseCard(item, counts);
     if (item._ext === "code") return commitCard(item.commit, item._branch || "", { chip: true });
     return item._ext === "pm" ? issueCard(item, 0, counts) : item._ext === "review" ? prCard(item, counts) : socialCard(item, counts);
