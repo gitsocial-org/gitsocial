@@ -676,16 +676,57 @@ var selectionMarks = strings.NewReplacer("▏", " ", "▶", " ", "▸", " ", "�
 // positionInTitle is the position of the selected row in a title, such as "· 2/4".
 var positionInTitle = regexp.MustCompile(`· \d+/(\d+)`)
 
-// sessionAge is the age of a memo session, which the clock gives.
-var sessionAge = regexp.MustCompile(`· \d+[smhd]\b`)
+// sessionAge is the age of a memo session, which the clock gives, with the rest of its line and the padding that its width gives before the border.
+var sessionAge = regexp.MustCompile(`(?m)· \d+[smhd]\b([^│\n]*?) *(│|$)`)
 
 // withoutSelection removes the selection marks and the position of the selected row, the memory line of the cache view, which is that of the process, and the age of a session.
 func withoutSelection(frame, row string) string {
 	if row == "cache" {
 		frame = strings.Join(withoutLinesOf(strings.Split(frame, "\n"), []string{"Memory"}), "\n")
 	}
-	frame = sessionAge.ReplaceAllString(frame, "· age")
+	frame = sessionAge.ReplaceAllString(frame, "· age$1$2")
 	return positionInTitle.ReplaceAllString(selectionMarks.Replace(frame), "· $1")
+}
+
+// TestWithoutSelection_ageOfASessionAndItsPadding renders a session at two ages of different widths: less the age and its padding, the frames are equal and keep the rest of the row.
+func TestWithoutSelection_ageOfASessionAndItsPadding(t *testing.T) {
+	f := getFixture(t)
+	ws := gitmsg.ReadWorkspace(f.Workdir)
+	if res := memo.InitSession(ws, "aged-session"); !res.Success {
+		t.Fatalf("InitSession: %s", res.Error.Message)
+	}
+	t.Cleanup(func() { memo.GCSession("aged-session") })
+	sessions := memo.ListSessions(ws)
+	i := slices.IndexFunc(sessions.Data, func(s memo.SessionInfo) bool { return s.ID == "aged-session" })
+	if i < 0 {
+		t.Fatalf("no aged-session in %+v", sessions)
+	}
+	frameAt := func(age time.Duration) string {
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(sessions.Data[i].Path, at, at); err != nil {
+			t.Fatalf("set the age of the session: %v", err)
+		}
+		h := New(t, f.Workdir, f.CacheDir)
+		h.SetSize(120, 60)
+		h.NavigateTo(tuicore.Location{Path: "/memo/session"})
+		lines := strings.Split(frameOfTheView(h.Rendered()), "\n")
+		if j := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "aged-session") }); j >= 0 {
+			return lines[j]
+		}
+		t.Fatalf("no row of aged-session:\n%s", strings.Join(lines, "\n"))
+		return ""
+	}
+	short, long := frameAt(150*time.Minute), frameAt(1230*time.Minute)
+	if !strings.Contains(short, "0 memos · 2h") || !strings.Contains(long, "0 memos · 20h") {
+		t.Fatalf("the rows do not show the ages 2h and 20h:\n%s\n%s", short, long)
+	}
+	got, want := withoutSelection(long, "sessions"), withoutSelection(short, "sessions")
+	if got != want {
+		t.Errorf("the rows less the age differ\n20h: %q\n2h:  %q", got, want)
+	}
+	if !strings.Contains(got, "aged-session") || !strings.Contains(got, "0 memos · age") {
+		t.Errorf("the row less the age lost the rest of the row: %q", got)
+	}
 }
 
 // routesWithNoReturnRow names each route with a Refresh that has no row of the return table, with the reason.
