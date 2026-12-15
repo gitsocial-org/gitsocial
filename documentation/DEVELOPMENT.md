@@ -60,7 +60,7 @@ A branch that changes `core/objstore`, `core/site`, `core/gitmsg` or `core/cache
   - the accepted failure modes and their repair
   - what is out of scope
   - the status: the last gate that passed and what is open; the branch keeps it current, so a session that resumes reads one paragraph
-- After the quick tier passes: one medium review of the branch against the note. Triage each finding by cause before you fix any of them: fix it, accept it and record it in the commit body, or defer it to an issue. No second full review.
+- After the agent of the branch ends: one medium review of the branch against the note. Triage each finding by cause before you fix any of them: fix it, accept it and record it in the commit body, or defer it to an issue. No second full review.
 - On merge, delete the note; each invariant remains as its test, a row in the reference tables of the owning doc, and a one-line comment where the code enforces it.
 
 A change to the appearance of the site needs no note; it follows the rules in [STATIC-SITE.md](STATIC-SITE.md#design). A change of only an error text that no code or test compares, a log line, a comment or a test file in one of the four packages needs no design note.
@@ -77,7 +77,7 @@ Go back to the note, not to another fix, when one of these is true:
 A change is done when each of these lines is true; a review checks them in order.
 
 - The prose, help text and comments follow [STYLE.md](STYLE.md); each comment is one line, and the reason for the change is in the commit body.
-- The quick tier is green on the branch and the full tier before the fast-forward to `main`.
+- The full tier is green on the branch before the fast-forward to `main`; it runs each test of the quick tier, so a session runs no quick tier before it.
 - Each client that the feature affects is updated in the same branch, so the CLI, the TUI and the site get a feature at the same time.
 - The guide says what the reader types or sees, the reference table carries the values, and a spec change goes into `specs/` first.
 - A known limit that the change closes is deleted from its document, and a failure mode that the change accepts gets one sentence there.
@@ -95,7 +95,7 @@ One set of rules for every session.
 - Before a change, read the part that [Rules by area](#rules-by-area) names for its area, in full.
 - One agent at a time, and one reader per file: the brief carries the decisions and the facts from the files the author of the note read, and names the files the agent can skip.
 - A gate starts only after the agent of the worktree has ended.
-- An agent does not run `scripts/check.sh`, `scripts/site-test.sh` or Chrome. It runs the [stages](TESTING.md#stages) by hand: the build, the vet, the source gates (`go test -count=1 -run 'TestLibrary_' ./library/core/gitmsg/`), the tests of each package that it changes, the lint, the import check and the prose check. The quick tier runs all tests after the agent ends.
+- An agent does not run `scripts/check.sh`, `scripts/site-test.sh` or Chrome. It runs the [stages](TESTING.md#stages) by hand: the build, the vet, the source gates (`go test -count=1 -run 'TestLibrary_' ./library/core/gitmsg/`), the tests of each package that it changes, the lint, the import check and the prose check. The full tier runs all tests after the agent ends and the review.
 - An agent and a gate have a home, a config, a cache directory and a git config of their own, and each binary of an agent has its own name and its own `--cache-dir`. No command goes to a real remote, a real bucket, a forge or a network host; the remote of a fixture is a local directory.
 - Keep the log of each test run and each gate, and search it for `FAIL`, `panic` and `not ok`. An exit code is not sufficient.
 - An agent changes no output and no stored value that the brief does not name. At a place that needs a decision that the brief does not give, it stops, leaves the place compiling in the simplest correct form and reports it.
@@ -103,7 +103,7 @@ One set of rules for every session.
 - A commit of an agent has the author of the commits of `main` and no attribution line.
 - The report of an agent gives each commit and the tree state, each rule with its test and the log of its first failure, each output or stored value that changes, each place where the agent stopped, and each changed file that it did not read in full. A statement with no command and no full read behind it has the mark "(not checked)".
 - A change that needs a [design note](#design-notes) gets the note first, then one medium review, findings triaged by cause.
-- A mechanical change merges on a green quick tier and one review; the tiers are in [Test and lint](#test-and-lint).
+- Each branch that changes code merges on a green full tier, a mechanical change too, which needs one review and no design note; the tiers are in [Test and lint](#test-and-lint).
 - A branch that changes only `specs/` merges on a green prose check, a green `scripts/spec-links.sh` and one review, because no test reads the text of a spec. A change in `documentation/` needs the quick tier, because tests and `scripts/import-graph.sh` read it.
 - A finding of a review or a survey is a hypothesis until a test fails for it. Write the test against the old code first; if the test does not fail, the finding is false, and nothing changes for it.
 - A fix from a review has the same test first, also when the session writes the fix.
