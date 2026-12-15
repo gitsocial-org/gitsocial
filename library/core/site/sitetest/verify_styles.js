@@ -275,12 +275,15 @@ async function checkNavFooter(bin) {
   }
 }
 
+// CHROME_TIMEOUT stops a Chrome that hangs, in milliseconds; a capture takes a few seconds.
+const CHROME_TIMEOUT = 60000;
+
 // capture runs one route in one theme and returns the probe's record.
 function capture(bin, hash, flags) {
   const args = ["--headless", "--disable-gpu", "--hide-scrollbars",
     "--window-size=" + WIDTH + "," + HEIGHT, "--virtual-time-budget=" + BUDGET,
     ...flags, "--dump-dom", BASE + "?probe=1" + hash];
-  const dom = execFileSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  const dom = execFileSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], timeout: CHROME_TIMEOUT });
   const m = /data-gs-styles="([^"]*)"/.exec(dom);
   if (!m) return null;
   const unescaped = m[1].replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&");
