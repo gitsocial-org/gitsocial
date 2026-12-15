@@ -90,6 +90,44 @@ func TestBranchesEnterReplacesLocation(t *testing.T) {
 	}
 }
 
+// TestBranchesRefresh_keepsTheCursorOnTheBranch: a reload that moves the selected branch to another row keeps the cursor on that branch, and a reload with no such branch keeps the index, clamped.
+func TestBranchesRefresh_keepsTheCursorOnTheBranch(t *testing.T) {
+	view := loadedBranchesView()
+	selected := func() string {
+		if view.cursor == 0 {
+			return "All branches"
+		}
+		return view.branches[view.cursor-1].Name
+	}
+	reload := func(names ...string) {
+		branches := make([]cache.BranchSummary, 0, len(names))
+		for _, name := range names {
+			branches = append(branches, cache.BranchSummary{Name: name, Commits: 1})
+		}
+		view.Update(branchesLoadedMsg{Default: "main", Branches: branches}, &tuicore.State{})
+	}
+	view.cursor = 3
+	reload("gitmsg/social", "feature/dark", "main")
+	if got := selected(); view.cursor != 1 || got != "gitmsg/social" {
+		t.Errorf("after a reorder the cursor is on row %d, %q, want row 1, gitmsg/social", view.cursor, got)
+	}
+	view.cursor = 0
+	reload("main", "gitmsg/social", "feature/dark")
+	if got := selected(); got != "All branches" {
+		t.Errorf("after a reorder the first row gives %q, want All branches", got)
+	}
+	view.cursor = 2
+	reload("main", "feature/dark", "gitmsg/pm")
+	if got := selected(); view.cursor != 2 || got != "feature/dark" {
+		t.Errorf("with the branch gone the cursor is on row %d, %q, want the index 2", view.cursor, got)
+	}
+	view.cursor = 3
+	reload("main")
+	if view.cursor != 1 {
+		t.Errorf("with the branch gone and fewer rows the cursor is on row %d, want the last row 1", view.cursor)
+	}
+}
+
 // TestBranchesActivate_workspaceByIdentity checks that the branches of the identity of an origin with .git are the branches of the workspace.
 func TestBranchesActivate_workspaceByIdentity(t *testing.T) {
 	dir := t.TempDir()

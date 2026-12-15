@@ -3,6 +3,7 @@ package tuisocial
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -113,11 +114,23 @@ func (v *branchesView) Update(msg tea.Msg, state *tuicore.State) tea.Cmd {
 			state.SetMessage(msg.Err.Error(), tuicore.MessageTypeError)
 			return nil
 		}
+		selected := v.selectedBranch()
 		v.branches = msg.Branches
 		v.defaultBranch = msg.Default
 		v.cursor = min(v.cursor, v.rowCount()-1)
+		if i := slices.IndexFunc(v.branches, func(b cache.BranchSummary) bool { return b.Name == selected }); selected != "" && i >= 0 {
+			v.cursor = i + 1
+		}
 	}
 	return nil
+}
+
+// selectedBranch returns the name of the branch under the cursor, empty on the all-branches row.
+func (v *branchesView) selectedBranch() string {
+	if v.cursor > 0 && v.cursor <= len(v.branches) {
+		return v.branches[v.cursor-1].Name
+	}
+	return ""
 }
 
 // rowCount returns the number of rows: the all-branches row and one per branch.
@@ -180,11 +193,7 @@ func (v *branchesView) openCode() tea.Cmd {
 	if v.loading {
 		return nil
 	}
-	branch := ""
-	if v.cursor > 0 && v.cursor <= len(v.branches) {
-		branch = v.branches[v.cursor-1].Name
-	}
-	url := v.url
+	branch, url := v.selectedBranch(), v.url
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{Location: tuicore.LocRepoCode(url, branch, "", 0, 0), Action: tuicore.NavPush}
 	}
@@ -195,11 +204,7 @@ func (v *branchesView) openSelected() tea.Cmd {
 	if v.loading {
 		return nil
 	}
-	branch := ""
-	if v.cursor > 0 && v.cursor <= len(v.branches) {
-		branch = v.branches[v.cursor-1].Name
-	}
-	url := v.url
+	branch, url := v.selectedBranch(), v.url
 	return func() tea.Msg {
 		return tuicore.NavigateMsg{Location: tuicore.LocRepository(url, branch), Action: tuicore.NavReplace}
 	}

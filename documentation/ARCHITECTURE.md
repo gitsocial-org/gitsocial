@@ -760,6 +760,7 @@ A fetch, a push and an import, also when they end with an error, the retraction 
 | the post thread | the post by its ID, else the index, clamped |
 | the milestone, sprint, issue, pull request and release lists | the item by its ID with the loaded pages, else the first row |
 | the timeline, the posts of a list and the posts of a repository | the item by its ID with the loaded pages, else the first row |
+| the branches | the branch by its name, else the index, clamped |
 | a history | the version by its ID, with its detail open; a gone version gives the list |
 | the pull request diff | the row by its anchor, a feedback row by its feedback and its line, else the code line; with equal tips of the pull request the diff reads only its feedback again, and after a new tip it reads the diff again and keeps the open files and the cursor of the files that stay |
 | each other view | the index, clamped |
@@ -769,6 +770,7 @@ A fetch, a push and an import, also when they end with an error, the retraction 
 | `RefreshView` calls `Refresh` or nothing, never `Activate` | `TestRefreshView_neverActivates` |
 | The local sync after a navigation shows a commit that another process wrote after the start | `TestNavigation_localSyncShowsACommitOfAnotherProcess` |
 | A return to the timeline and to the posts of a list, a fetch and the end of the fetch of an added repository load again as many rows as the view had loaded, at least one page, so the selection stays on its item past the first page; the reload of the timeline after the fetch of an added repository is the `Refresh` of the timeline view | `TestListCursor_pastTheFirstPage`, `TestTimelineRefresh_marksTheUnpushedHead` |
+| A reload of the branches that moves the selected branch to another row, such as a new commit of a `gitmsg/*` branch, keeps the cursor on that branch; with the branch gone the cursor keeps its index, clamped | `TestBranchesRefresh_keepsTheCursorOnTheBranch`, `TestViews_dataChangeKeepsTheState` |
 | After a data change and a return, each view with a `Refresh` shows what a new model shows at that location, such as the files of a new head in the pull request diff and the last fetch time of a repository; the test excludes the selection mark and the position of the selected row, because a refresh keeps the selected item, the memory line of the cache view and the age of a session | `TestViews_returnAfterADataChangeEqualsAFirst` |
 | The details of an issue, a milestone, a sprint, a release, a memo and a pull request, the post thread, the pull request diff, the analytics, a history in its list and in the detail of a version, the board, the milestone, sprint, issue, pull request and release lists, the forks with the add form open, the branches, the tags, the lists with the create form open, the repositories of a list with the add form open, explore, the lists of a repository, the cache, the inherits and the sessions with their form open, Config, Settings, Site, Identity with its lookup open and the pm config show the new data after a fetch and keep their state; the pull request diff after a new head keeps its open files and its cursor; the commit diff keeps its state | `TestViews_dataChangeKeepsTheState` |
 | A new item above the selected item keeps the selection on the item, and a gone item gives the clamped index | `TestReplaceSections_keepsTheSelectedItem`, `TestViews_dataChangeKeepsTheState` |
@@ -797,7 +799,7 @@ Known limits:
 - A form reads its choices and its item at the navigation, before the local sync that follows the navigation ends. So an item that another process wrote just before, such as a milestone that the CLI made, is not a choice, and an edit form shows the version of the cache at that time, until the form is opened again.
 - A view with no `Refresh` stays as it is after a data change until the next navigation.
 - Each return to the timeline and to the notifications loads them again, one query each. A reload of the timeline and of the posts of a list reads each row that the view had loaded, so after many pages each return and each fetch reads that count of rows.
-- A plain list (the board, the branches, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
+- A plain list (the board, explore, the list views, the forks, the inherits and the sessions) keeps its cursor by its index, so a new row above the cursor moves the cursor to another item.
 
 ### Locations
 
