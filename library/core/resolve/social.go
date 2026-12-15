@@ -4,6 +4,7 @@ package resolve
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -183,6 +184,7 @@ func Timeline(entries []Entry, items []Item, repoURL protocol.RepoID) []Timeline
 			}
 		}
 	}
+	times, groups := mergeIndex(merges)
 	var out []TimelineEntry
 	for i, it := range items {
 		if it.Retracted {
@@ -194,8 +196,8 @@ func Timeline(entries []Entry, items []Item, repoURL protocol.RepoID) []Timeline
 			if k > 0 && action == "" {
 				continue
 			}
-			if action == "closed" && slices.ContainsFunc(merges, func(m Entry) bool {
-				return mergeHidesClose(entries[v], m, protocol.CommitKey{RepoURL: repoURL, Hash: hash})
+			if action == "closed" && slices.ContainsFunc(mergeCandidates(entries[v], times, groups), func(m int) bool {
+				return mergeHidesClose(entries[v], merges[m], protocol.CommitKey{RepoURL: repoURL, Hash: hash})
 			}) {
 				continue
 			}
@@ -203,6 +205,31 @@ func Timeline(entries []Entry, items []Item, repoURL protocol.RepoID) []Timeline
 		}
 	}
 	return out
+}
+
+// mergeIndex returns the actor time of each merge and the indexes of the merges of each key of a person (Actor, PersonKey), each group in the order of the actor time.
+func mergeIndex(merges []Entry) ([]int64, map[string][]int) {
+	times := make([]int64, len(merges))
+	groups := map[string][]int{}
+	for i, m := range merges {
+		merger, mergedAt := Actor(m)
+		times[i] = mergedAt
+		key := PersonKey(merger.Email)
+		groups[key] = append(groups[key], i)
+	}
+	for _, group := range groups {
+		slices.SortStableFunc(group, func(a, b int) int { return cmp.Compare(times[a], times[b]) })
+	}
+	return times, groups
+}
+
+// mergeCandidates returns the merges that can hide a close (mergeHidesClose): those of the key of the person of its actor with an actor time 0 to 60 seconds before the close.
+func mergeCandidates(closed Entry, times []int64, groups map[string][]int) []int {
+	closer, closedAt := Actor(closed)
+	group := groups[PersonKey(closer.Email)]
+	from := sort.Search(len(group), func(i int) bool { return times[group[i]] >= closedAt-60 })
+	to := sort.Search(len(group), func(i int) bool { return times[group[i]] > closedAt })
+	return group[from:to]
 }
 
 // mergeHidesClose reports whether a merge hides the close of an item: the same key of the email of the actor (Actor, PersonKey), the close at most 60 seconds after the merge by the time of the actor and not before it, and a closes reference of the merge that names the item.

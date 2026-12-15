@@ -18,6 +18,7 @@ const DEFAULT = [
   "unit_one_reader.js",
   "unit_versions_feedback.js",
   "unit_timeline_hydration.js",
+  "unit_timeline_merges.js",
   "unit_pm_search.js",
   "unit_graph_order.js",
   "unit_lists_config_analytics.cjs",

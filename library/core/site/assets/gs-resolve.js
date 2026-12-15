@@ -423,6 +423,7 @@
     list = list || [];
     const merges = [];
     for (const it of list) it.versions.forEach((v, k) => { if (it.actions[k] === "merged") merges.push(entries[v]); });
+    const { times, groups } = mergeIndex(merges);
     const out = [];
     list.forEach((it, i) => {
       if (it.retracted) return;
@@ -430,11 +431,31 @@
       it.versions.forEach((v, k) => {
         const act = it.actions[k] || "";
         if (k > 0 && !act) return;
-        if (act === "closed" && merges.some((m) => mergeHidesClose(entries[v], m, hash, repoURL))) return;
+        if (act === "closed" && mergeCandidates(entries[v], times, groups).some((m) => mergeHidesClose(entries[v], merges[m], hash, repoURL))) return;
         out.push({ item: i, version: k, action: act });
       });
     });
     return out;
+  }
+
+  // mergeIndex returns the actor time of each merge and the indexes of the merges of each key of a person (actor, personKey), each group in the order of the actor time.
+  function mergeIndex(merges) {
+    const times = [], groups = new Map();
+    merges.forEach((m, i) => {
+      const merger = actor(m), key = personKey(merger.email);
+      times.push(merger.time);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(i);
+    });
+    for (const group of groups.values()) group.sort((a, b) => times[a] - times[b]);
+    return { times, groups };
+  }
+
+  // mergeCandidates returns the merges that can hide a close (mergeHidesClose): those of the key of the person of its actor with an actor time 0 to 60 seconds before the close.
+  function mergeCandidates(closed, times, groups) {
+    const closer = actor(closed), group = groups.get(personKey(closer.email)) || [];
+    const search = (pred) => { let lo = 0, hi = group.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (pred(times[group[mid]])) hi = mid; else lo = mid + 1; } return lo; };
+    return group.slice(search((t) => t >= closer.time - 60), search((t) => t > closer.time));
   }
 
   // isCanceled tells if a state is the canceled state; the prefix cancel matches both spellings.
@@ -1095,7 +1116,7 @@
   function extractTrailers(message) { return splitTrailers(message).trailers; }
 
   const GSR = { withoutUserInformation, fixedFields, laterVersion, personKey, samePerson, hasPerson, isVerdict, latestVerdicts, action, actions, historyLabels, refTarget, refKey, branchTarget, branchLabel, fields, items, displayAuthor, displayTime, actor, parseTime, adopted, refSection, editor, defaultType, labels,
-    threadMaxDepth, threads, interactionCounts, orderThread, timeline,
+    threadMaxDepth, threads, interactionCounts, orderThread, timeline, mergeIndex, mergeCandidates,
     isCanceled, itemState, isOpen, hierarchy, links, linkFields, members, labelValue, dueDate, overdue, frameworks, resolveBoard, boardColumn, swimlaneFields, laneValue, laneOrder,
     refTargets, canReview, reviewSummary, isDraft, pullRequestRef, feedback, anchor, diffLineKeys, suggestion,
     compareStrings, itemType, versionOf, versionLabel, latestRelease, assetURL, tagBase, compareTags, tagOrder, expired, stateRef, stateLive, lists, forks, parseSearch, searchWords, matchWords,
