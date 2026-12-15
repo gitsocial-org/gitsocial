@@ -5,7 +5,6 @@
 # Skip once: GITSOCIAL_SKIP_GATE=1 git push
 set -o pipefail
 
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 zero=0000000000000000000000000000000000000000
 
 # pushed ranges for the commit checks: remote..local per ref, a new branch as local --not --remotes
@@ -38,6 +37,9 @@ fi
 
 # the GIT_DIR and the -c settings of the push are not for the tests
 unset $(git rev-parse --local-env-vars)
+
+# the gate is that of the work tree that pushes; an absolute core.hooksPath names the hook of another one
+root="$(git rev-parse --show-toplevel)" || exit 1
 
 printf 'pre-push: scripts/check.sh --quick (up to about 90 s warm; GITSOCIAL_SKIP_GATE=1 to skip)\n'
 exec "$root/scripts/check.sh" --quick </dev/null
