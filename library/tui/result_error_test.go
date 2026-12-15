@@ -59,6 +59,30 @@ func TestResultWithAnError_refreshesTheView(t *testing.T) {
 	}
 }
 
+// TestFetchWithAnError_showsTheNewItems: a fetch with new items and an error shows the summary of the new items and the count of the errors as a warning, and a fetch with an error and nothing new shows the count only.
+func TestFetchWithAnError_showsTheNewItems(t *testing.T) {
+	testutil.OpenTempCache(t, "")
+	zone.NewGlobal()
+	workdir := t.TempDir()
+	if err := git.Init(workdir, "main"); err != nil {
+		t.Fatalf("git.Init() error = %v", err)
+	}
+	failed := fetch.Stats{Items: 3, Errors: []fetch.Error{{Repository: "https://example.com/team/fork", Error: "access denied"}}}
+	for _, row := range []struct {
+		msg  tuisocial.FetchCompletedMsg
+		want string
+	}{
+		{tuisocial.FetchCompletedMsg{Stats: failed, Breakdown: map[string]int{"social": 2, "pm": 1}}, "Fetched 2 discussions, 1 PM (1 errors)"},
+		{tuisocial.FetchCompletedMsg{Stats: fetch.Stats{Errors: failed.Errors}}, "Fetch complete (1 errors)"},
+	} {
+		m := NewModel(workdir, t.TempDir())
+		m.Update(row.msg)
+		if got, kind := m.host.State().Message, m.host.State().MessageType; got != row.want || kind != tuicore.MessageTypeWarning {
+			t.Errorf("status line = %q of type %d, want %q as a warning", got, kind, row.want)
+		}
+	}
+}
+
 // TestAutoFetch_logsARepeatedErrorOnce: an automatic fetch logs the error of a repository only when it differs from the cycle before, and a fetch that the user starts logs each error.
 func TestAutoFetch_logsARepeatedErrorOnce(t *testing.T) {
 	testutil.OpenTempCache(t, "")

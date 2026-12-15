@@ -371,6 +371,9 @@ func handleFetchCompleted(msg FetchCompletedMsg, ctx tuicore.AppContext) (bool, 
 	var msgCmd tea.Cmd
 	if errCount := len(msg.Stats.Errors); errCount > 0 {
 		warnMsg := fmt.Sprintf("Fetch complete (%d errors)", errCount)
+		if summary := formatFetchSummary(msg.Breakdown); summary != "" {
+			warnMsg = fmt.Sprintf("%s (%d errors)", summary, errCount)
+		}
 		ctx.Host().SetMessage(warnMsg, tuicore.MessageTypeWarning)
 		for _, fetchErr := range msg.Stats.Errors {
 			if !msg.Auto || previous[fetchErr.Repository] != fetchErr.Error {
