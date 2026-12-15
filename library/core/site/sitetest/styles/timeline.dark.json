@@ -335,6 +335,17 @@
       "margin": "0px",
       "fontSize": "12.8px",
       "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
+      "color": "rgb(230, 233, 237)",
+      "backgroundColor": "srgb(0.54 0.34 0.9 / 0.2)",
+      "borderLeftColor": "rgb(230, 233, 237)",
+      "borderRadius": "999px"
+    },
+    {
+      "shape": "",
+      "padding": "0.8px 9.6px",
+      "margin": "0px",
+      "fontSize": "12.8px",
+      "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
       "color": "rgb(31, 157, 85)",
       "backgroundColor": "srgb(0.9 0.91 0.93 / 0.14)",
       "borderLeftColor": "rgb(31, 157, 85)",

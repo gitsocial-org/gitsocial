@@ -46,7 +46,7 @@
     var out = {};
     for (var i = 0; i < SELECTORS.length; i++) {
       var sel = SELECTORS[i];
-      var els = Array.prototype.slice.call(document.querySelectorAll(sel), 0, 40);
+      var els = Array.prototype.slice.call(document.querySelectorAll(sel), 0, 80);
       if (!els.length) continue;
       var seen = {};
       for (var e = 0; e < els.length; e++) {
