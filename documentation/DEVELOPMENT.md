@@ -215,6 +215,8 @@ A function below a command works on one value, `gitmsg.Workspace`: the directory
 | The common git directory is that of `git rev-parse --path-format=absolute --git-common-dir`, one for a work tree, a subdirectory, a linked worktree, the `.git` directory and each spelling of a bare repository; a directory that is no repository gives its absolute clean path | `TestReadWorkspace_commonGitDir` |
 | A repository is the workspace or a fork by its identity, or by the `NormalizeURL` of its address | `TestIsWorkspaceOrFork_equalsEachFormOfItsCallers` |
 | An import returns the value with the forks that it registers, read at its end | `TestRun_returnsTheValueAfterTheForks`, `TestRun_returnsTheValueReadAtItsEnd` |
+| A `core/git` call works in its directory: each git process that it starts has none of `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES` and `GIT_NAMESPACE` of the environment, and the root hook of the CLI removes them from the process for each command but the remote helper | `TestGitEnv_removesTheRedirectVariables`, `TestCLI_personalSettingWithARelativeGitDir`, `TestCLI_personalSettingWithAnAbsoluteGitDir`, `TestS3Helper_readsThePersonalSettings`, `TestCLI_siteGitUsesTheDirectoryWithAnAbsoluteGitDir` |
+| Outside `core/git`, `core/objstore` and `core/site`, no file sets or removes a redirect variable, or has a literal that starts with one and `=`; `git.UnsetRedirectEnv` removes them | `TestLibrary_redirectEnvOnlyInGit` |
 
 ## Directory Structure
 

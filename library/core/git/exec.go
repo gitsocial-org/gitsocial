@@ -18,11 +18,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
 
-// gitRedirectEnv are the variables that point git at a repository other than
-// the one the caller named. An ambient value overrides cmd.Dir, so under
-// `go test` one of these in the environment retargets every
-// invocation: a test that builds a temp repo would then commit into whatever
-// repo the variable names.
+// gitRedirectEnv are the variables that point git at a repository other than the directory of a call; each child git starts with none of them, removed and not blank, because git refuses an empty GIT_DIR.
 var gitRedirectEnv = []string{
 	"GIT_DIR=",
 	"GIT_WORK_TREE=",
@@ -33,35 +29,23 @@ var gitRedirectEnv = []string{
 	"GIT_NAMESPACE=",
 }
 
-// testIsolationEnv neutralizes the host's git environment when running under
-// `go test`: it drops the repo-redirecting variables (they must be removed, not
-// blanked — git rejects an empty GIT_DIR rather than ignoring it) and points
-// global/system config at /dev/null, so tests don't inherit per-machine state
-// like signing keys, aliases, or includeIf overrides. Outside tests the
-// environment passes through unchanged. (Credential-helper dialog suppression
-// is handled separately by GCM_INTERACTIVE=Never on every invocation.)
-func testIsolationEnv(env []string) []string {
-	if !testing.Testing() {
-		return env
-	}
-	kept := make([]string, 0, len(env)+2)
-	for _, entry := range env {
+// gitEnv returns the environment of a child git: environ with no redirect variable and no prompt, under go test no global or system config, then the entries of the call and the s3 helper alias.
+func gitEnv(environ []string, underTest bool, extra ...string) []string {
+	env := make([]string, 0, len(environ)+len(extra)+4)
+	for _, entry := range environ {
 		if !hasAnyPrefix(entry, gitRedirectEnv) {
-			kept = append(kept, entry)
+			env = append(env, entry)
 		}
 	}
-	return append(kept,
-		"GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_CONFIG_SYSTEM=/dev/null",
-	)
+	// GCM_INTERACTIVE=Never keeps Git Credential Manager from a sign-in dialog; a cached token still works.
+	env = append(env, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never")
+	if underTest {
+		env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+	}
+	return envWithS3HelperAlias(append(env, extra...))
 }
 
-// UnsetRedirectEnv removes the repo-redirecting variables from this process's
-// own environment. ExecGit strips them per command, but a test that spawns git
-// itself inherits os.Environ() untouched, and git exports GIT_DIR to every hook
-// it runs: a suite run from the pre-push gate would then build its fixtures
-// inside the repository being pushed. Tests call this from TestMain; one that
-// wants a redirect sets it explicitly with t.Setenv.
+// UnsetRedirectEnv removes the redirect variables from the environment of the process, for the git processes that it starts outside this package; the CLI root hook and each TestMain call it.
 func UnsetRedirectEnv() {
 	for _, prefix := range gitRedirectEnv {
 		os.Unsetenv(strings.TrimSuffix(prefix, "="))
@@ -165,14 +149,7 @@ func DefaultExec(ctx context.Context, workdir string, args []string) (*ExecResul
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = workdir
 	callEnv, _ := ctx.Value(callEnvKey{}).([]string)
-	cmd.Env = envWithS3HelperAlias(append(testIsolationEnv(append(os.Environ(),
-		"GIT_TERMINAL_PROMPT=0",
-		// Git Credential Manager: don't pop GUI dialogs for fresh auth — cached
-		// tokens still work, so private-repo fetches the user already
-		// authenticated to keep functioning. Prevents surprise sign-in dialogs
-		// when gitsocial fetches external repos the user has no creds for.
-		"GCM_INTERACTIVE=Never",
-	)), callEnv...))
+	cmd.Env = gitEnv(os.Environ(), testing.Testing(), callEnv...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -228,10 +205,7 @@ func ExecGitTransferContext(ctx context.Context, workdir string, args []string, 
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = workdir
-	cmd.Env = envWithS3HelperAlias(append(testIsolationEnv(append(os.Environ(),
-		"GIT_TERMINAL_PROMPT=0",
-		"GCM_INTERACTIVE=Never",
-	)), extraEnv...))
+	cmd.Env = gitEnv(os.Environ(), testing.Testing(), extraEnv...)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -293,10 +267,7 @@ func execGitWithStdin(workdir string, args []string, stdin string) (string, erro
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = workdir
-	cmd.Env = envWithS3HelperAlias(testIsolationEnv(append(os.Environ(),
-		"GIT_TERMINAL_PROMPT=0",
-		"GCM_INTERACTIVE=Never",
-	)))
+	cmd.Env = gitEnv(os.Environ(), testing.Testing())
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

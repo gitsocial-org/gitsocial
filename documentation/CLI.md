@@ -13,7 +13,7 @@ gitsocial [--json] <command> [subcommand] [args] [flags]
 `--help` on a command shows all its flags. Global flags:
 
 - `--json` - JSON output: stdout holds one JSON document, the result of the command or `{"error": "<text>"}`, and a warning or a hint goes to stderr
-- `--workdir, -C <path>` - run in another directory
+- `--workdir, -C <path>` - run in another directory; `gitsocial` does not obey `GIT_DIR`, `GIT_WORK_TREE` and the other variables that point git at another repository, so `-C` names the repository
 - `--cache-dir <path>` - cache directory (default `$GITSOCIAL_CACHE_DIR`, else `~/.cache/gitsocial`); each git process of the command gets it in `GITSOCIAL_CACHE_DIR`, so the remote helper uses the same cache; the memo sessions are in its `memo/session` when `MEMO_SESSION_DIR` is not set
 - `--help`, `--version`
 
@@ -38,6 +38,9 @@ Each command needs a repository, the items of the workspace, or nothing. Outside
 | In a clone that plain git made, with a new cache, `status`, `social status`, `notifications` and `notifications count` show the items of the workspace | `TestCLI_workspaceReadersOfAPlainClone` |
 | `search`, `explore` and `social timeline` with a list sync the workspace one time | `TestCLI_oneSyncForAList` |
 | A memo command outside a repository reads no inherit refs | `TestCLI_memoOutsideARepository` |
+| With `GIT_DIR=.git`, or an absolute `GIT_DIR` of another repository, `settings get` and `settings set` use the personal repository, and the other repository gets no config ref | `TestCLI_personalSettingWithARelativeGitDir`, `TestCLI_personalSettingWithAnAbsoluteGitDir` |
+
+Known limits of the redirect variables: a `gitsocial` command in a pre-commit hook of `git commit -a` reads the index of the repository, not the temporary index of the commit, and a command in a pre-receive hook does not see the objects of the push, which git keeps in quarantine until the hook ends.
 
 Known limit: a command that needs the items and did not sync before costs one workspace sync more, about 18 ms on a repository of 30,000 commits and 301 branches with a warm cache, and the first command on a new cache pays the full sync.
 

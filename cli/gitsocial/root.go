@@ -33,6 +33,10 @@ func newRootCmd() *cobra.Command {
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			// The config is in the context first, so an error of the hook has the JSON form with --json.
 			cmd.SetContext(WithConfig(context.Background(), cfg))
+			// -C names the repository of each git process; the helper keeps the GIT_DIR that git gives it, for its own git calls.
+			if cmd.Name() != "__git-remote-s3" {
+				git.UnsetRedirectEnv()
+			}
 			if cfg.WorkDir == "" {
 				wd, err := os.Getwd()
 				if err != nil {

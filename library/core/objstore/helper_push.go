@@ -1,7 +1,6 @@
 // helper_push.go - push side of the s3:// remote helper: the object transfer, the ref CAS and the post-push maintenance
 //
-// Git runs here through os/exec rather than core/git: the helper is a child of
-// git with GIT_DIR set, and objstore stays free of a core/git import.
+// Git runs here through os/exec with the GIT_DIR that git gives the helper; a core/git call removes it and takes a directory.
 package objstore
 
 import (

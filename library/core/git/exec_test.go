@@ -4,16 +4,14 @@ package git
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gitsocial-org/gitsocial/library/core/log"
 )
 
-// An ambient GIT_DIR/GIT_WORK_TREE overrides cmd.Dir, so without the test-time
-// strip in testIsolationEnv every git call in the suite lands in whatever repo
-// those name — a test building a temp repo would commit into the developer's
-// checkout instead.
+// TestExecGitIgnoresAmbientGitDir: a commit goes to the directory of the call, not to the repository of an ambient GIT_DIR and GIT_WORK_TREE.
 func TestExecGitIgnoresAmbientGitDir(t *testing.T) {
 	bystander := initTestRepo(t)
 	target := initTestRepo(t)
@@ -34,8 +32,7 @@ func TestExecGitIgnoresAmbientGitDir(t *testing.T) {
 	}
 }
 
-// WriteRef is the other half of the redirect risk: it names a ref rather than a
-// path, so an ambient GIT_DIR sends the write to the wrong repository.
+// TestWriteRefIgnoresAmbientGitDir: a ref write goes to the directory of the call, not to the repository of an ambient GIT_DIR.
 func TestWriteRefIgnoresAmbientGitDir(t *testing.T) {
 	bystander := initTestRepo(t)
 	target := initTestRepo(t)
@@ -71,6 +68,27 @@ func TestDefaultExec_noUserInformationInTheLog(t *testing.T) {
 		}
 		if text := out.String() + err.Error(); strings.Contains(text, "tok") || strings.Count(text, clean) != 3 {
 			t.Errorf("the log and the error = %q, want %s three times with no user information", text, clean)
+		}
+	}
+}
+
+// TestGitEnv_removesTheRedirectVariables: the environment of a child git has no redirect variable in the product and under go test, the global and system config at /dev/null only under go test, and the entries of the call after the removal.
+func TestGitEnv_removesTheRedirectVariables(t *testing.T) {
+	environ := []string{"HOME=/home/u", "GIT_DIR=.git", "GIT_WORK_TREE=/w", "GIT_COMMON_DIR=/c", "GIT_INDEX_FILE=/i", "GIT_OBJECT_DIRECTORY=/o", "GIT_ALTERNATE_OBJECT_DIRECTORIES=/a", "GIT_NAMESPACE=n", "GIT_DIRECTORY_X=kept"}
+	for _, underTest := range []bool{false, true} {
+		env := gitEnv(environ, underTest, "GIT_DIR=/call")
+		for _, entry := range env {
+			if hasAnyPrefix(entry, gitRedirectEnv) && entry != "GIT_DIR=/call" {
+				t.Errorf("underTest=%v: the environment has %s, want no redirect variable of the parent", underTest, entry)
+			}
+		}
+		for _, want := range []string{"HOME=/home/u", "GIT_DIRECTORY_X=kept", "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never", "GIT_DIR=/call"} {
+			if !slices.Contains(env, want) {
+				t.Errorf("underTest=%v: the environment has no %s", underTest, want)
+			}
+		}
+		if got := slices.Contains(env, "GIT_CONFIG_GLOBAL=/dev/null") && slices.Contains(env, "GIT_CONFIG_SYSTEM=/dev/null"); got != underTest {
+			t.Errorf("underTest=%v: the global and system config at /dev/null = %v", underTest, got)
 		}
 	}
 }
