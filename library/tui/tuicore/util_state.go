@@ -125,6 +125,30 @@ type State struct {
 	DetailSource *SourceContext
 }
 
+// Push opens a location with the list that it came from, or nil; the history keeps the source of the present location.
+func (s *State) Push(loc Location, source *SourceContext) {
+	s.Router.push(loc, source)
+	s.DetailSource = source
+}
+
+// Replace opens a location in the place of the present one, with the list that it came from, or nil.
+func (s *State) Replace(loc Location, source *SourceContext) {
+	s.Router.replaceWith(loc, source)
+	s.DetailSource = source
+}
+
+// Back returns to the previous location, else to the timeline, and restores its saved source; with none, the source stays for the list of the detail to select its item.
+func (s *State) Back() {
+	source, ok := s.Router.back()
+	if !ok {
+		s.Router.replaceWith(LocTimeline, nil)
+		return
+	}
+	if source != nil {
+		s.DetailSource = source
+	}
+}
+
 // InnerWidth returns the content width inside the frame (borders + padding).
 func (s *State) InnerWidth() int {
 	return s.Width - 2 - ContentPaddingLeft - ContentPaddingRight

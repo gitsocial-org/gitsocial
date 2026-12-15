@@ -15,10 +15,12 @@ type Location struct {
 	Params map[string]string // e.g., {"postID": "abc123"}
 }
 
-// Router manages navigation state with browser-like history
+// Router manages navigation state with browser-like history; State.Push, State.Replace and State.Back change the history
 type Router struct {
 	location Location
+	source   *SourceContext // the source list of the present location
 	history  []Location
+	sources  []*SourceContext // the source list of each history entry
 }
 
 // NewRouter creates a router with initial location.
@@ -34,25 +36,34 @@ func (r *Router) Location() Location {
 	return r.location
 }
 
-// Push navigates to a new location, adding current to history.
-func (r *Router) Push(loc Location) {
+// push navigates to a location with its source list, and adds the present location and its source to the history.
+func (r *Router) push(loc Location, source *SourceContext) {
 	r.history = append(r.history, r.location)
+	r.sources = append(r.sources, r.source)
 	r.location = loc
+	r.source = source
 }
 
-// Replace navigates without adding to history.
+// Replace navigates without adding to history and keeps the source list, as left and right in a detail do.
 func (r *Router) Replace(loc Location) {
 	r.location = loc
 }
 
-// Back returns to previous location, returns false if no history.
-func (r *Router) Back() bool {
+// replaceWith navigates without adding to history, with a new source list.
+func (r *Router) replaceWith(loc Location, source *SourceContext) {
+	r.location = loc
+	r.source = source
+}
+
+// back returns to the previous location and gives its saved source list; false if no history.
+func (r *Router) back() (*SourceContext, bool) {
 	if len(r.history) == 0 {
-		return false
+		return nil, false
 	}
-	r.location = r.history[len(r.history)-1]
-	r.history = r.history[:len(r.history)-1]
-	return true
+	last := len(r.history) - 1
+	r.location, r.source = r.history[last], r.sources[last]
+	r.history, r.sources = r.history[:last], r.sources[:last]
+	return r.source, true
 }
 
 // Common locations

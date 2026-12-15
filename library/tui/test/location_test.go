@@ -349,6 +349,93 @@ func TestViews_openFromAListStartsTheDetail(t *testing.T) {
 	}
 }
 
+// seedRightPosts writes two more posts, so the timeline has a next item after its first row.
+func seedRightPosts(t *testing.T, f *Fixture) {
+	t.Helper()
+	ws := gitmsg.ReadWorkspace(f.Workdir)
+	for _, text := range []string{"Second post of the source test", "Third post of the source test"} {
+		if !social.CreatePost(ws, text, nil).Success {
+			t.Fatalf("seed: post")
+		}
+	}
+}
+
+// secondRowFrames returns the frame of the timeline with its second row selected and the frame of the detail of that row.
+func secondRowFrames(t *testing.T, f *Fixture) (list, detail string) {
+	t.Helper()
+	h := New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocTimeline)
+	h.SendKeys("down")
+	list = frameOfTheView(h.Rendered())
+	h.SendKeys("enter")
+	return list, frameOfTheView(h.Rendered())
+}
+
+// assertFrame fails when the frame of the view differs from want.
+func assertFrame(t *testing.T, h *Harness, what, want string) {
+	t.Helper()
+	if got := frameOfTheView(h.Rendered()); got != want {
+		t.Errorf("%s differs\nlines that it adds:\n%s\nlines that it drops:\n%s",
+			what, strings.Join(changedLines(want, got), "\n"), strings.Join(changedLines(got, want), "\n"))
+	}
+}
+
+// TestViews_rightAfterAPushedViewMovesInTheList opens a detail from the timeline, opens a view from the detail and returns: right shows the next item of the timeline, and the return to the timeline selects it.
+func TestViews_rightAfterAPushedViewMovesInTheList(t *testing.T) {
+	f := SetupFixture(t)
+	seedRightPosts(t, f)
+	wantList, wantDetail := secondRowFrames(t, f)
+	for _, row := range []struct{ key, path string }{{"d", "/diff"}, {"c", "/social/post-form"}} {
+		t.Run(row.path, func(t *testing.T) {
+			h := New(t, f.Workdir, f.CacheDir)
+			h.NavigateTo(tuicore.LocTimeline)
+			h.SendKeys("enter", row.key)
+			if got := h.CurrentPath(); got != row.path {
+				t.Fatalf("%s in the detail opened %s, want %s", row.key, got, row.path)
+			}
+			h.SendKeys("esc", "right")
+			assertFrame(t, h, "the detail after right", wantDetail)
+			h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+			assertFrame(t, h, "the timeline after the return", wantList)
+		})
+	}
+}
+
+// TestViews_rightAfterANestedListMovesInTheFirstList opens a detail from the timeline, a list from the detail and a detail from that list, and returns two times: right moves in the timeline.
+func TestViews_rightAfterANestedListMovesInTheFirstList(t *testing.T) {
+	f := SetupFixture(t)
+	seedRightPosts(t, f)
+	_, wantDetail := secondRowFrames(t, f)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocTimeline)
+	h.SendKeys("enter")
+	h.NavigateTo(tuicore.Location{Path: "/pm/issues"})
+	h.SendKeys("enter")
+	if got := h.CurrentPath(); got != "/pm/issue" {
+		t.Fatalf("enter in the issue list opened %s", got)
+	}
+	h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+	h.sendMsg(tuicore.NavigateMsg{Action: tuicore.NavBack})
+	h.SendKeys("right")
+	assertFrame(t, h, "the detail after right", wantDetail)
+}
+
+// TestViews_pushWithNoSourceHasNoLeftOrRight opens a detail from the timeline, then another post with no source: right does not move into the timeline.
+func TestViews_pushWithNoSourceHasNoLeftOrRight(t *testing.T) {
+	f := SetupFixture(t)
+	seedRightPosts(t, f)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.NavigateTo(tuicore.LocTimeline)
+	h.SendKeys("enter")
+	h.NavigateTo(tuicore.LocDetail(f.PostID))
+	want := frameOfTheView(h.Rendered())
+	h.SendKeys("right")
+	assertFrame(t, h, "the detail with no source after right", want)
+	if got := h.model.Router().Location(); got.Param("postID") != f.PostID {
+		t.Errorf("right moved to %v", got)
+	}
+}
+
 // confirmKey returns the key that opens a confirm in a detail view.
 func confirmKey(name string) string {
 	if name == "pull request" {

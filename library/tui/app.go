@@ -1066,27 +1066,28 @@ func (m *Model) buildHandlerContext() *tuicore.HandlerContext {
 		Navigate: func(ctx tuicore.Context) tea.Cmd {
 			m.showNav()
 			m.setFocus(FocusContent)
+			state := m.host.State()
 			switch ctx {
 			case tuicore.Timeline:
-				m.router.Replace(tuicore.LocTimeline)
+				state.Replace(tuicore.LocTimeline, nil)
 			case tuicore.Search:
-				m.router.Push(tuicore.LocSearch)
+				state.Push(tuicore.LocSearch, nil)
 			case tuicore.Notifications:
-				m.router.Push(tuicore.LocNotifications)
+				state.Push(tuicore.LocNotifications, nil)
 			case tuicore.PMBoard:
-				m.router.Push(tuicore.LocPMBoard)
+				state.Push(tuicore.LocPMBoard, nil)
 			case tuicore.ReleaseList:
-				m.router.Push(tuicore.LocReleaseList)
+				state.Push(tuicore.LocReleaseList, nil)
 			case tuicore.ReviewPRs:
-				m.router.Push(tuicore.LocReviewPRs)
+				state.Push(tuicore.LocReviewPRs, nil)
 			case tuicore.MemoList:
-				m.router.Push(tuicore.LocMemoProject)
+				state.Push(tuicore.LocMemoProject, nil)
 			case tuicore.Analytics:
-				m.router.Push(tuicore.LocAnalytics)
+				state.Push(tuicore.LocAnalytics, nil)
 			case tuicore.Help:
-				m.router.Push(tuicore.LocHelp)
+				state.Push(tuicore.LocHelp, nil)
 			case tuicore.ErrorLog:
-				m.router.Push(tuicore.LocErrorLog)
+				state.Push(tuicore.LocErrorLog, nil)
 			}
 			return m.host.ActivateView()
 		},
@@ -1168,27 +1169,23 @@ func (m *Model) handleNavigate(msg tuicore.NavigateMsg) tea.Cmd {
 	if ext := filepath.Ext(msg.Location.Path); ext != "" {
 		return nil
 	}
-	switch msg.Action {
-	case tuicore.NavPush:
-		m.router.Push(msg.Location)
-	case tuicore.NavReplace:
-		m.router.Replace(msg.Location)
-	case tuicore.NavBack:
-		if !m.router.Back() {
-			// No history, go to timeline
-			m.router.Replace(tuicore.LocTimeline)
-		}
-	}
-	// Store source context when navigating to detail
+	var source *tuicore.SourceContext
 	if msg.SourcePath != "" {
-		m.host.State().DetailSource = &tuicore.SourceContext{
+		source = &tuicore.SourceContext{
 			Path:        msg.SourcePath,
 			Index:       msg.SourceIndex,
 			Total:       msg.SourceTotal,
 			SearchQuery: msg.SearchQuery,
 		}
-	} else if msg.Action != tuicore.NavBack {
-		m.host.State().DetailSource = nil
+	}
+	state := m.host.State()
+	switch msg.Action {
+	case tuicore.NavPush:
+		state.Push(msg.Location, source)
+	case tuicore.NavReplace:
+		state.Replace(msg.Location, source)
+	case tuicore.NavBack:
+		state.Back()
 	}
 	// Focus content after navigation, unless caller asked to keep focus (nav preview)
 	if !msg.KeepFocus {

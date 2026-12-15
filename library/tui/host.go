@@ -576,27 +576,25 @@ func (h *Host) GetSelectedList() *tuicore.SelectedList {
 
 // GoBack navigates to the previous view in history.
 func (h *Host) GoBack() tea.Cmd {
-	if !h.state.Router.Back() {
-		h.state.Router.Replace(tuicore.LocTimeline)
-	}
+	h.state.Back()
 	return h.ActivateView()
 }
 
 // OpenRepository navigates to a repository view.
 func (h *Host) OpenRepository(url protocol.RepoID, branch string) tea.Cmd {
-	h.state.Router.Push(tuicore.LocRepository(url, branch))
+	h.state.Push(tuicore.LocRepository(url, branch), nil)
 	return h.ActivateView()
 }
 
 // OpenMyRepo navigates to the workspace repository view.
 func (h *Host) OpenMyRepo() tea.Cmd {
-	h.state.Router.Push(tuicore.LocMyRepo)
+	h.state.Push(tuicore.LocMyRepo, nil)
 	return h.ActivateView()
 }
 
 // OpenLists navigates to the lists view.
 func (h *Host) OpenLists() tea.Cmd {
-	h.state.Router.Push(tuicore.LocLists)
+	h.state.Push(tuicore.LocLists, nil)
 	return h.ActivateView()
 }
 

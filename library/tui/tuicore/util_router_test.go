@@ -38,7 +38,7 @@ func TestRouter_Push(t *testing.T) {
 		t.Errorf("initial path = %q", r.Location().Path)
 	}
 
-	r.Push(Location{Path: "/second"})
+	r.push(Location{Path: "/second"}, nil)
 	if r.Location().Path != "/second" {
 		t.Errorf("after push path = %q", r.Location().Path)
 	}
@@ -46,31 +46,31 @@ func TestRouter_Push(t *testing.T) {
 
 func TestRouter_Back(t *testing.T) {
 	r := NewRouter(Location{Path: "/start"})
-	r.Push(Location{Path: "/second"})
-	r.Push(Location{Path: "/third"})
+	r.push(Location{Path: "/second"}, nil)
+	r.push(Location{Path: "/third"}, nil)
 
-	if !r.Back() {
-		t.Error("Back() should return true")
+	if _, ok := r.back(); !ok {
+		t.Error("back() should return true")
 	}
 	if r.Location().Path != "/second" {
 		t.Errorf("after first back = %q, want /second", r.Location().Path)
 	}
 
-	if !r.Back() {
-		t.Error("Back() should return true")
+	if _, ok := r.back(); !ok {
+		t.Error("back() should return true")
 	}
 	if r.Location().Path != "/start" {
 		t.Errorf("after second back = %q, want /start", r.Location().Path)
 	}
 
-	if r.Back() {
-		t.Error("Back() should return false when no history")
+	if _, ok := r.back(); ok {
+		t.Error("back() should return false when no history")
 	}
 }
 
 func TestRouter_Replace(t *testing.T) {
 	r := NewRouter(Location{Path: "/start"})
-	r.Push(Location{Path: "/second"})
+	r.push(Location{Path: "/second"}, nil)
 	r.Replace(Location{Path: "/replaced"})
 
 	if r.Location().Path != "/replaced" {
@@ -78,7 +78,7 @@ func TestRouter_Replace(t *testing.T) {
 	}
 
 	// Back should go to /start, not /second
-	r.Back()
+	r.back()
 	if r.Location().Path != "/start" {
 		t.Errorf("after back = %q, want /start", r.Location().Path)
 	}
@@ -86,11 +86,53 @@ func TestRouter_Replace(t *testing.T) {
 
 func TestRouter_Back_empty(t *testing.T) {
 	r := NewRouter(Location{Path: "/start"})
-	if r.Back() {
-		t.Error("Back() should return false with no history")
+	if _, ok := r.back(); ok {
+		t.Error("back() should return false with no history")
 	}
 	if r.Location().Path != "/start" {
 		t.Errorf("path should not change, got %q", r.Location().Path)
+	}
+}
+
+// TestState_backRestoresTheSourceOfTheEntry: a push saves the source of the present location with the history entry, and a back restores it; an entry with no source keeps the present one.
+func TestState_backRestoresTheSourceOfTheEntry(t *testing.T) {
+	s := &State{Router: NewRouter(LocTimeline)}
+	timeline := &SourceContext{Path: LocTimeline.Path, Index: 2, Total: 9}
+	s.Push(LocDetail("a"), timeline)
+	s.Router.Replace(LocDetail("b"))
+	if s.DetailSource != timeline {
+		t.Fatalf("a replace of left or right changed the source to %v", s.DetailSource)
+	}
+	s.Push(LocCommitDiff("c"), nil)
+	if s.DetailSource != nil {
+		t.Fatalf("a push with no source has the source %v", s.DetailSource)
+	}
+	s.Back()
+	if s.DetailSource != timeline || s.Router.Location().Param("postID") != "b" {
+		t.Fatalf("back to the detail: source %v at %v, want the timeline at b", s.DetailSource, s.Router.Location())
+	}
+	issues := &SourceContext{Path: "/pm/issues", Index: 1, Total: 3}
+	s.Push(Location{Path: "/pm/issues"}, nil)
+	s.Push(LocPMIssueDetail("i"), issues)
+	s.Back()
+	if s.DetailSource != issues {
+		t.Fatalf("back to a list with no saved source: source %v, want the issues of the detail", s.DetailSource)
+	}
+	s.Push(LocPMIssueDetail("j"), &SourceContext{Path: "/pm/issues", Index: 2, Total: 3})
+	s.Back()
+	s.Back()
+	if s.DetailSource != timeline || s.Router.Location().Param("postID") != "b" {
+		t.Fatalf("back to the first detail: source %v at %v, want the timeline at b", s.DetailSource, s.Router.Location())
+	}
+	s.Replace(LocTimeline, nil)
+	s.Push(LocDetail("d"), nil)
+	s.Back()
+	if s.DetailSource != nil {
+		t.Fatalf("a replace with no source left the source %v in the history", s.DetailSource)
+	}
+	s.Back()
+	if !s.Router.Location().Is(LocTimeline.Path) {
+		t.Fatalf("back with no history is at %v, want the timeline", s.Router.Location())
 	}
 }
 

@@ -203,7 +203,7 @@ func TestHost_resultOfAViewThatIsNotActive(t *testing.T) {
 	host.AddView("/load", view)
 	host.AddView("/form", form)
 	cmd := host.ActivateView()
-	host.state.Router.Push(tuicore.Location{Path: "/form"})
+	host.state.Push(tuicore.Location{Path: "/form"}, nil)
 	host.ActivateView()
 	for _, msg := range resultsOf(cmd) {
 		host.Update(msg)
