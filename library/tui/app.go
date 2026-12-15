@@ -1847,13 +1847,14 @@ func (m *Model) beginImport() tea.Cmd {
 		var mapping *importpkg.MappingFile
 		var mapped importpkg.ItemCounts
 		if countErr == nil {
+			ws := gitmsg.ReadWorkspace(workdir)
 			var mapErr error
-			mapping, mapErr = importpkg.ReadMapping(cacheDir, repoURL, "")
+			mapping, mapErr = importpkg.ReadMapping(ws, cacheDir, repoURL, "")
 			if mapErr != nil {
 				countErr = mapErr
 			} else {
 				if len(mapping.Items) == 0 {
-					importpkg.RebuildMapping(gitmsg.ReadWorkspace(workdir), mapping)
+					importpkg.RebuildMapping(ws, mapping)
 				}
 				mapped = importpkg.CountMapped(mapping, counts)
 			}

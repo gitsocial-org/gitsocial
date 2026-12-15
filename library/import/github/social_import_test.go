@@ -98,7 +98,7 @@ func TestImportDiscussions_RepliesNestUnderTheirComment(t *testing.T) {
 		t.Fatalf("Errors = %+v, want none", stats.Errors)
 	}
 
-	mapping, err := importpkg.ReadMapping(cacheDir, "https://github.com/acme/widgets", "")
+	mapping, err := importpkg.ReadMapping(gitmsg.ReadWorkspace(workdir), cacheDir, "https://github.com/acme/widgets", "")
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}
@@ -225,7 +225,7 @@ func TestImportDiscussions_ReimportAddsNewComments(t *testing.T) {
 		t.Errorf("gitmsg/social commits = %d, want %d", got, before+1)
 	}
 
-	mapping, err := importpkg.ReadMapping(cacheDir, "https://github.com/acme/widgets", "")
+	mapping, err := importpkg.ReadMapping(gitmsg.ReadWorkspace(workdir), cacheDir, "https://github.com/acme/widgets", "")
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}
@@ -261,7 +261,7 @@ func TestImportDiscussions_CommentsInOneSecondStaySeparate(t *testing.T) {
 	if stats.Comments != 2 {
 		t.Fatalf("Comments = %d, want 2 (both comments of that second)", stats.Comments)
 	}
-	mapping, err := importpkg.ReadMapping(cacheDir, "https://github.com/acme/widgets", "")
+	mapping, err := importpkg.ReadMapping(gitmsg.ReadWorkspace(workdir), cacheDir, "https://github.com/acme/widgets", "")
 	if err != nil {
 		t.Fatalf("ReadMapping() error = %v", err)
 	}

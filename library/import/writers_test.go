@@ -49,9 +49,9 @@ func editCounts(t *testing.T, dir, branch string) map[string]int {
 // mappedHash returns the hash that the mapping holds for an item.
 func mappedHash(t *testing.T, opts Options, kind, id string) string {
 	t.Helper()
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	hash := mapping.GetHash(MappingKey("github", kind, id))
 	if len(hash) < 12 {
@@ -537,7 +537,7 @@ func TestImportUpdate_mergedWithNoRecordIsTriedAgain(t *testing.T) {
 			t.Errorf("%s: errors = %q, want an error: %v", when, errs, wantError)
 		}
 		stored := ""
-		if m, err := ReadMapping(opts.CacheDir, opts.RepoURL, ""); err == nil {
+		if m, err := readMappingFile(opts.CacheDir, opts.RepoURL, ""); err == nil {
 			stored = m.GetUpdatedAt(MappingKey("github", "pr", "1"))
 		}
 		if (stored != "") != (wantState == review.PRStateMerged) {
@@ -644,9 +644,9 @@ func TestImport_noUpdatedAtForAZeroTime(t *testing.T) {
 	if _, _, err := Run(a, nextRun(opts)); err != nil {
 		t.Fatalf("update Run() error = %v", err)
 	}
-	m, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	m, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	for _, k := range [][2]string{{"issue", "1"}, {"milestone", "v1.0"}, {"pr", "7"}, {"release", "v1.0.0"}, {"post", "9"}} {
 		if got := m.GetUpdatedAt(MappingKey("github", k[0], k[1])); got != "" {

@@ -151,9 +151,9 @@ func rowsOnlyIn(a, b []string) []string {
 // importBranches returns the branches of the items in the mapping of a run.
 func importBranches(t *testing.T, opts Options) []string {
 	t.Helper()
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	var out []string
 	for _, item := range mapping.Items {

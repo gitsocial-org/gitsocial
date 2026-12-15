@@ -296,9 +296,9 @@ func TestRun_CreatesItems(t *testing.T) {
 		t.Errorf("releases = %+v", releases.Data)
 	}
 
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	for _, key := range []string{
 		MappingKey("github", "milestone", "v1.0"),
@@ -462,8 +462,12 @@ func TestRun_SkipsAlreadyImported(t *testing.T) {
 
 func TestRun_ResumesFromPartialMapping(t *testing.T) {
 	opts := newRunOptions(t)
+	seeds, err := git.FastImportCommits(opts.Workspace.Dir, "gitmsg/pm", []string{"Seed"}, []time.Time{fakeCreatedAt})
+	if err != nil {
+		t.Fatalf("FastImportCommits() error = %v", err)
+	}
 	seeded := &MappingFile{Items: map[string]MappedItem{
-		MappingKey("github", "issue", "1"): {Hash: "abcdef123456", Branch: "gitmsg/pm", Type: "issue"},
+		MappingKey("github", "issue", "1"): {Hash: seeds[0], Branch: "gitmsg/pm", Type: "issue"},
 	}}
 	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, opts.CacheDir, opts.RepoURL, "", seeded); err != nil {
 		t.Fatalf("WriteMapping() error = %v", err)
@@ -495,15 +499,144 @@ func TestRun_ResumesFromPartialMapping(t *testing.T) {
 		}
 	}
 	// The pre-existing entry survives, alongside the newly imported ones.
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
-	if mapping.GetHash(MappingKey("github", "issue", "1")) != "abcdef123456" {
+	if mapping.GetHash(MappingKey("github", "issue", "1")) != seeds[0] {
 		t.Errorf("seeded mapping entry was overwritten: %+v", mapping.Items)
 	}
 	if !mapping.IsMapped(MappingKey("github", "issue", "2")) {
 		t.Error("mapping is missing the newly imported issue 2")
+	}
+}
+
+// TestRun_mappingOfAnotherWorkspace: a mapping that an import into another workspace wrote does not skip an item whose commit this workspace does not have, so the run imports it, and a sub-issue gets its parent.
+func TestRun_mappingOfAnotherWorkspace(t *testing.T) {
+	first := newRunOptions(t)
+	first.Extensions = []string{"pm"}
+	root := ImportIssue{ExternalID: "1", Number: 1, Title: "Root", State: "open", CreatedAt: fakeCreatedAt}
+	if _, _, err := Run(&fakeAdapter{pmPlan: &PMPlan{Issues: []ImportIssue{root}}}, first); err != nil {
+		t.Fatalf("first Run() error = %v", err)
+	}
+	second := newRunOptions(t)
+	second.CacheDir, second.Extensions, second.Update = first.CacheDir, first.Extensions, true
+	child := ImportIssue{ExternalID: "2", Number: 2, Title: "Child", State: "open", ParentID: "1", CreatedAt: fakeCreatedAt}
+	stats, _, err := Run(&fakeAdapter{pmPlan: &PMPlan{Issues: []ImportIssue{root, child}}}, second)
+	if err != nil {
+		t.Fatalf("second Run() error = %v", err)
+	}
+	if stats.Issues != 2 || len(stats.Errors) != 0 {
+		t.Fatalf("stats = %+v, want 2 issues and no error", stats)
+	}
+	mapping, err := readMappingFile(second.CacheDir, second.RepoURL, "")
+	if err != nil {
+		t.Fatalf("readMappingFile() error = %v", err)
+	}
+	rootHash, childHash := mapping.GetHash(MappingKey("github", "issue", "1")), mapping.GetHash(MappingKey("github", "issue", "2"))
+	if !git.CommitExists(second.Workspace.Dir, rootHash) {
+		t.Errorf("the mapping names %s for the root issue, want a commit of the second workspace", rootHash)
+	}
+	got, err := pm.GetPMItem(protocol.CommitKey{RepoURL: second.Workspace.RepoURL, Hash: childHash})
+	if err != nil {
+		t.Fatalf("GetPMItem(child) error = %v", err)
+	}
+	if got.ParentHash != "" || got.RootHash != rootHash {
+		t.Errorf("child parent = %q, root = %q, want the root %q", got.ParentHash, got.RootHash, rootHash)
+	}
+}
+
+// TestRun_keepsAnEntryOnItsBranch: an entry whose commit is on its branch or on the origin tracking ref of its branch, by its short or its full hash, stays and its item is not imported again; an entry whose commit is not on its branch, or whose branch the workspace does not have, goes and its item is imported; a second run imports nothing.
+func TestRun_keepsAnEntryOnItsBranch(t *testing.T) {
+	opts := newRunOptions(t)
+	opts.Extensions = []string{"pm"}
+	seeds, err := git.FastImportCommits(opts.Workspace.Dir, "gitmsg/pm", []string{"Seed one", "Seed two"}, []time.Time{fakeCreatedAt, fakeCreatedAt})
+	if err != nil {
+		t.Fatalf("FastImportCommits() error = %v", err)
+	}
+	full, err := git.ExecGit(opts.Workspace.Dir, []string{"rev-parse", seeds[1]})
+	if err != nil {
+		t.Fatalf("rev-parse error = %v", err)
+	}
+	fullHash := strings.TrimSpace(full.Stdout)
+	tracked, err := git.FastImportCommits(opts.Workspace.Dir, "gitmsg/tracked", []string{"Seed three"}, []time.Time{fakeCreatedAt})
+	if err != nil {
+		t.Fatalf("FastImportCommits() error = %v", err)
+	}
+	for _, args := range [][]string{{"update-ref", "refs/remotes/origin/gitmsg/tracked", tracked[0]}, {"update-ref", "-d", "refs/heads/gitmsg/tracked"}} {
+		if _, err := git.ExecGit(opts.Workspace.Dir, args); err != nil {
+			t.Fatalf("git %v error = %v", args, err)
+		}
+	}
+	seeded := &MappingFile{Items: map[string]MappedItem{
+		MappingKey("github", "milestone", "v1.0"):    {Hash: tracked[0], Branch: "gitmsg/tracked", Type: "milestone"},
+		MappingKey("github", "issue", "1"):           {Hash: fullHash, Branch: "gitmsg/pm", Type: "issue"},
+		MappingKey("github", "issue", "2"):           {Hash: "0123456789ab", Branch: "gitmsg/pm", Type: "issue"},
+		MappingKey("github", "issue-comment", "100"): {Hash: seeds[1], Branch: "gitmsg/gone", Type: "issue-comment"},
+	}}
+	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, opts.CacheDir, opts.RepoURL, "", seeded); err != nil {
+		t.Fatalf("WriteMapping() error = %v", err)
+	}
+	stats, _, err := Run(newFakeAdapter(), opts)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if stats.Milestones != 0 || stats.Issues != 1 || stats.Comments != 1 || len(stats.Errors) != 0 {
+		t.Errorf("stats = %+v, want issue 2 and comment 100 imported and no error", stats)
+	}
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
+	if err != nil {
+		t.Fatalf("readMappingFile() error = %v", err)
+	}
+	if mapping.GetHash(MappingKey("github", "milestone", "v1.0")) != tracked[0] || mapping.GetHash(MappingKey("github", "issue", "1")) != fullHash {
+		t.Errorf("mapping = %+v, want the entries on their branch kept", mapping.Items)
+	}
+	if h := mapping.GetHash(MappingKey("github", "issue", "2")); h == "0123456789ab" || !git.CommitExists(opts.Workspace.Dir, h) {
+		t.Errorf("issue 2 maps to %q, want the commit of this run", h)
+	}
+	if item := mapping.Items[MappingKey("github", "issue-comment", "100")]; item.Branch == "gitmsg/gone" {
+		t.Errorf("comment 100 = %+v, want the commit of this run", item)
+	}
+	again, _, err := Run(newFakeAdapter(), opts)
+	if err != nil {
+		t.Fatalf("second Run() error = %v", err)
+	}
+	if again.Total() != 0 {
+		t.Errorf("second run stats = %+v, want nothing imported", again)
+	}
+}
+
+// TestRun_dryRunCountsAfterTheMappingCheck: a dry run over the mapping of another workspace counts each item as new and gives one note with the count of the entries that it dropped.
+func TestRun_dryRunCountsAfterTheMappingCheck(t *testing.T) {
+	first := newRunOptions(t)
+	if _, _, err := Run(newFakeAdapter(), first); err != nil {
+		t.Fatalf("first Run() error = %v", err)
+	}
+	second := newRunOptions(t)
+	second.CacheDir, second.DryRun, second.Counts = first.CacheDir, true, &ItemCounts{}
+	var notes []string
+	second.OnProgress = func(ev ProgressEvent) {
+		if ev.Phase == PhaseCount && ev.Detail != "" {
+			notes = append(notes, ev.Detail)
+		}
+	}
+	stats, _, err := Run(newFakeAdapter(), second)
+	if err != nil {
+		t.Fatalf("dry Run() error = %v", err)
+	}
+	if stats.Milestones != 1 || stats.Issues != 2 || stats.Releases != 1 || stats.PRs != 1 || stats.Posts != 1 {
+		t.Errorf("dry-run stats = %+v, want each item counted as new", stats)
+	}
+	if want := []string{"Dropped 8 entries of the mapping whose commit is not in the workspace"}; !slices.Equal(notes, want) {
+		t.Errorf("notes = %q, want %q", notes, want)
+	}
+	mapping, err := ReadMapping(second.Workspace, second.CacheDir, second.RepoURL, "")
+	if err != nil {
+		t.Fatalf("ReadMapping() error = %v", err)
+	}
+	found := ItemCounts{Issues: 2, PRs: 1, Releases: 1, Discussions: 1}
+	if got := CountMapped(mapping, found); got != (ItemCounts{}) || mapping.Dropped != 8 {
+		t.Errorf("imported counts of the plan = %+v with %d dropped, want none imported and 8 dropped", got, mapping.Dropped)
 	}
 }
 
@@ -521,9 +654,9 @@ func TestRun_SocialMappingRecordsConfiguredBranch(t *testing.T) {
 	if n := len(branchCommits(t, opts.Workspace.Dir, "gitmsg/custom-social")); n != 3 {
 		t.Errorf("configured social branch commits = %d, want 3", n)
 	}
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	for key, item := range mapping.Items {
 		if item.Type != "post" && item.Type != "comment" && item.Type != "issue-comment" && item.Type != "discussion-comment" {
@@ -609,9 +742,9 @@ func TestRun_ClosedStatesResolveOnTheCanonicalItem(t *testing.T) {
 		t.Errorf("milestone State = %q, want closed", milestones.Data[0].State)
 	}
 
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	closedPR := review.GetPR(gitmsg.Workspace{}, protocol.CreateRef(protocol.RefTypeCommit, mapping.GetHash(MappingKey("github", "pr", "7")), repoURL, ""))
 	if !closedPR.Success {
@@ -672,9 +805,9 @@ func TestRun_ImportsIssueParents(t *testing.T) {
 	if len(stats.Errors) != 0 {
 		t.Fatalf("Errors = %+v, want none", stats.Errors)
 	}
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	mapping, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	repoURL := gitmsg.ReadWorkspace(opts.Workspace.Dir).RepoURL
 	item := func(id string) *pm.PMItem {
@@ -851,9 +984,9 @@ func TestRun_fixedTimeOfTheValue(t *testing.T) {
 	if len(edits) != 2 || !edits[0].Equal(fixed.Add(time.Second)) || !edits[1].Equal(fixed.Add(2*time.Second)) {
 		t.Errorf("the edits have the author times %v, want %v and %v", edits, fixed.Add(time.Second), fixed.Add(2*time.Second))
 	}
-	m, err := ReadMapping(opts.CacheDir, opts.RepoURL, "")
+	m, err := readMappingFile(opts.CacheDir, opts.RepoURL, "")
 	if err != nil {
-		t.Fatalf("ReadMapping() error = %v", err)
+		t.Fatalf("readMappingFile() error = %v", err)
 	}
 	if issue := pm.GetIssue(opts.Workspace, "#commit:"+m.GetHash(MappingKey("github", "issue", "2"))[:12]); issue.Data.Subject != "Closed renamed" || issue.Data.State != pm.StateClosed {
 		t.Errorf("issue 2 = %q %q, want the renamed closed issue", issue.Data.Subject, issue.Data.State)

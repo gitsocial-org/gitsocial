@@ -107,9 +107,12 @@ func Run(adapter SourceAdapter, opts Options) (Stats, gitmsg.Workspace, error) {
 			log.Warn("workspace sync before the import failed", "error", err)
 		}
 	}
-	mapping, err := ReadMapping(opts.CacheDir, opts.RepoURL, opts.MapFile)
+	mapping, err := ReadMapping(ws, opts.CacheDir, opts.RepoURL, opts.MapFile)
 	if err != nil {
 		return Stats{}, ws, err
+	}
+	if mapping.Dropped > 0 {
+		progress("", PhaseCount, Stats{}, 0, 0, fmt.Sprintf("Dropped %s of the mapping whose commit is not in the workspace", formatCountWithLabel(mapping.Dropped, "entry", "entries")))
 	}
 	if len(mapping.Items) == 0 && opts.Mapping != nil && len(opts.Mapping.Items) > 0 {
 		mapping = opts.Mapping

@@ -230,7 +230,7 @@ func runImport(cmd *cobra.Command, args []string, label string, extensions []str
 		fmt.Fprintf(cmd.OutOrStdout(), "Counting items...\n")
 	}
 	counts, _ := adapter.CountItems(fetchOpts)
-	mapping, err := importpkg.ReadMapping(cfg.CacheDir, repoURL, f.mapFile)
+	mapping, err := importpkg.ReadMapping(ws, cfg.CacheDir, repoURL, f.mapFile)
 	if err != nil {
 		return err
 	}

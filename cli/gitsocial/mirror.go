@@ -606,11 +606,11 @@ func runMirrorImport(cmd *cobra.Command, cfg *Config, forgeURL string, f *mirror
 		State:    "all",
 	}
 	counts, _ := adapter.CountItems(fetchOpts)
-	mapping, err := importpkg.ReadMapping(cfg.CacheDir, repoURL, "")
+	ws := cfg.Workspace
+	mapping, err := importpkg.ReadMapping(ws, cfg.CacheDir, repoURL, "")
 	if err != nil {
 		return importpkg.Stats{}, err
 	}
-	ws := cfg.Workspace
 	if len(mapping.Items) == 0 {
 		importpkg.RebuildMapping(ws, mapping)
 	}

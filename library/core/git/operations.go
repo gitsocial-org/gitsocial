@@ -598,6 +598,23 @@ func GetCommitHashes(workdir string, refs, exclude []string, limit int) ([]strin
 	return strings.Fields(result.Stdout), nil
 }
 
+// BranchCommitHashes returns the 12-character hash of each commit that refs/heads/<branch> or refs/remotes/origin/<branch> reaches, with one git process; a branch that neither ref has gives an empty set.
+func BranchCommitHashes(workdir, branch string) (map[string]bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	result, err := ExecGitContext(ctx, workdir, []string{"rev-list", "--ignore-missing", "refs/heads/" + branch, "refs/remotes/origin/" + branch})
+	if err != nil {
+		return nil, fmt.Errorf("rev-list %s: %w", branch, err)
+	}
+	hashes := make(map[string]bool)
+	for _, h := range strings.Fields(result.Stdout) {
+		if len(h) >= 12 {
+			hashes[h[:12]] = true
+		}
+	}
+	return hashes, nil
+}
+
 // GetCommitGraph returns each commit that refs reach and exclude does not, newest first, as its full hash, its abbreviated hash and its parents; the revisions go through stdin.
 func GetCommitGraph(workdir string, refs, exclude []string) ([][]string, error) {
 	if len(refs) == 0 {

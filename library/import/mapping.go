@@ -11,6 +11,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/log"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 )
@@ -26,6 +27,7 @@ type MappingFile struct {
 	RepoURL    protocol.RepoID       `json:"repo_url"`
 	ImportedAt time.Time             `json:"imported_at"`
 	Items      map[string]MappedItem `json:"items"`
+	Dropped    int                   `json:"-"` // the entries that ReadMapping dropped because their commit is not on their branch in the workspace
 }
 
 // MappedItem is a single imported item's mapping.
@@ -41,8 +43,43 @@ func MappingKey(platform, itemType, externalID string) string {
 	return fmt.Sprintf("%s:%s:%s", platform, itemType, externalID)
 }
 
-// ReadMapping returns the mapping file of repoURL, empty when there is none; a file that does not parse or has a newer schema is an error, because an empty mapping imports each item again.
-func ReadMapping(cacheDir string, repoURL protocol.RepoID, mapFile string) (*MappingFile, error) {
+// ReadMapping returns the mapping file of repoURL with each entry whose commit is not on its branch in the workspace dropped, so a mapping of another workspace of the same forge repository skips no item that this workspace does not have.
+func ReadMapping(ws gitmsg.Workspace, cacheDir string, repoURL protocol.RepoID, mapFile string) (*MappingFile, error) {
+	m, err := readMappingFile(cacheDir, repoURL, mapFile)
+	if err != nil {
+		return nil, err
+	}
+	m.Dropped = dropAbsentEntries(ws, m)
+	return m, nil
+}
+
+// dropAbsentEntries removes each entry whose hash is not on its branch in the workspace, with one git process for each branch, and returns the count; an entry with no hash or no branch, or of a branch that git cannot read, stays.
+func dropAbsentEntries(ws gitmsg.Workspace, m *MappingFile) int {
+	onBranch := map[string]map[string]bool{}
+	for _, item := range m.Items {
+		if _, read := onBranch[item.Branch]; read || item.Branch == "" {
+			continue
+		}
+		hashes, err := git.BranchCommitHashes(ws.Dir, item.Branch)
+		if err != nil {
+			log.Warn("read the commits of a branch of the import mapping", "branch", item.Branch, "error", err)
+		}
+		onBranch[item.Branch] = hashes
+	}
+	dropped := 0
+	for key, item := range m.Items {
+		hashes := onBranch[item.Branch]
+		if item.Hash == "" || hashes == nil || hashes[shortSHA(item.Hash)] {
+			continue
+		}
+		delete(m.Items, key)
+		dropped++
+	}
+	return dropped
+}
+
+// readMappingFile returns the mapping file of repoURL as it is on disk, empty when there is none; a file that does not parse or has a newer schema is an error, because an empty mapping imports each item again.
+func readMappingFile(cacheDir string, repoURL protocol.RepoID, mapFile string) (*MappingFile, error) {
 	path := ResolveMappingPath(cacheDir, repoURL, mapFile)
 	data, err := os.ReadFile(path)
 	if err != nil {

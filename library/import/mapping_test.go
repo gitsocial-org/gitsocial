@@ -70,7 +70,7 @@ func TestMappingFile_GetHash(t *testing.T) {
 func TestReadWriteMapping(t *testing.T) {
 	dir := t.TempDir()
 	repoURL := "https://github.com/test/repo"
-	m, err := ReadMapping(dir, protocol.RepoID(repoURL), "")
+	m, err := readMappingFile(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("ReadMapping: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestReadWriteMapping(t *testing.T) {
 	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, dir, protocol.RepoID(repoURL), "", m); err != nil {
 		t.Fatalf("WriteMapping: %v", err)
 	}
-	loaded, err := ReadMapping(dir, protocol.RepoID(repoURL), "")
+	loaded, err := readMappingFile(dir, protocol.RepoID(repoURL), "")
 	if err != nil {
 		t.Fatalf("ReadMapping after write: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestReadMapping_InvalidJSON(t *testing.T) {
 	path := filepath.Join(dir, "imports", "test.json")
 	os.MkdirAll(filepath.Dir(path), 0755)
 	os.WriteFile(path, []byte("not json"), 0644)
-	if _, err := ReadMapping(dir, "", path); err == nil {
+	if _, err := readMappingFile(dir, "", path); err == nil {
 		t.Fatal("ReadMapping should fail for invalid JSON (a silent empty would re-import everything)")
 	}
 }
@@ -113,7 +113,7 @@ func TestReadMapping_NewerSchema(t *testing.T) {
 	path := filepath.Join(dir, "imports", "test.json")
 	os.MkdirAll(filepath.Dir(path), 0755)
 	os.WriteFile(path, []byte(`{"version": 999, "items": {}}`), 0644)
-	if _, err := ReadMapping(dir, "", path); err == nil {
+	if _, err := readMappingFile(dir, "", path); err == nil {
 		t.Fatal("ReadMapping should reject a mapping written by a newer schema")
 	}
 }
@@ -204,7 +204,7 @@ func TestParseRefComponents_refKey(t *testing.T) {
 func TestWriteMapping_stampsTheTimeOfTheValue(t *testing.T) {
 	dir := t.TempDir()
 	const repoURL = "https://github.com/test/stamp"
-	m, err := ReadMapping(dir, repoURL, "")
+	m, err := readMappingFile(dir, repoURL, "")
 	if err != nil {
 		t.Fatalf("ReadMapping: %v", err)
 	}
@@ -212,7 +212,7 @@ func TestWriteMapping_stampsTheTimeOfTheValue(t *testing.T) {
 	if err := WriteMapping(ws, dir, repoURL, "", m); err != nil {
 		t.Fatalf("WriteMapping: %v", err)
 	}
-	loaded, err := ReadMapping(dir, repoURL, "")
+	loaded, err := readMappingFile(dir, repoURL, "")
 	if err != nil || !loaded.ImportedAt.Equal(ws.Now) {
 		t.Errorf("ImportedAt = %v, %v, want %v", loaded.ImportedAt, err, ws.Now)
 	}
@@ -302,7 +302,7 @@ func TestReadMapping_repositoryOfTheCall(t *testing.T) {
 	if err := WriteMapping(gitmsg.Workspace{Now: time.Now()}, dir, repo, "", m); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := ReadMapping(dir, repo, "")
+	loaded, err := readMappingFile(dir, repo, "")
 	if err != nil {
 		t.Fatal(err)
 	}
