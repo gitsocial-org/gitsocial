@@ -183,11 +183,12 @@ func (v *listPostsView) navigateToSelected() tea.Cmd {
 	}
 }
 
-// Refresh reloads the list's posts in place, preserving the focused row by ID.
+// Refresh reloads the loaded rows of the list in place, preserving the focused row by ID.
 func (v *listPostsView) Refresh(_ *tuicore.State) tea.Cmd {
 	if id, ok := v.cardlist.SelectedID(); ok {
 		v.restoreID = id
 	}
+	v.pag.ResetForRefresh(len(v.cardlist.Items()))
 	return v.loadListPosts(v.list.ID)
 }
 

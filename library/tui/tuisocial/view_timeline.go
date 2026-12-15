@@ -107,8 +107,9 @@ func (v *timelineView) Activate(_ *tuicore.State) tea.Cmd {
 	return v.loadPosts()
 }
 
-// Refresh reloads timeline data; ReloadItems preserves the cursor by ID.
+// Refresh reloads the loaded rows of the timeline; ReloadItems preserves the cursor by ID.
 func (v *timelineView) Refresh(state *tuicore.State) tea.Cmd {
+	v.pag.ResetForRefresh(len(v.cardlist.Items()))
 	return v.loadPosts()
 }
 

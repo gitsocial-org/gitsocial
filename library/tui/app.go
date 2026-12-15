@@ -204,8 +204,13 @@ func (m *Model) LoadUnreadCount() tea.Cmd { return m.loadInitialUnreadCount() }
 // LoadUnpushedCount returns a command to reload unpushed count.
 func (m *Model) LoadUnpushedCount() tea.Cmd { return m.loadInitialUnpushedCount() }
 
-// RefreshTimeline returns a command to refresh the timeline.
-func (m *Model) RefreshTimeline() tea.Cmd { return m.refreshTimeline() }
+// RefreshTimeline returns the Refresh of the timeline view, the one reload of the timeline.
+func (m *Model) RefreshTimeline() tea.Cmd {
+	if refresher, ok := m.host.ViewAt(tuicore.LocTimeline.Path).(tuicore.ViewRefresher); ok {
+		return refresher.Refresh(m.host.State())
+	}
+	return nil
+}
 
 // RefreshCacheSize returns a command to recalculate and update the cache size.
 func (m *Model) RefreshCacheSize() tea.Cmd { return m.loadInitialCacheSize() }
@@ -1616,28 +1621,6 @@ func (m Model) handleAutoFetchTick() tea.Cmd {
 	}
 	// The next tick comes after the base interval, not after eff: the fetch that starts now can reset the streak.
 	return tea.Batch(m.autoFetchCmd(), scheduleAutoFetch(max(base, time.Second)))
-}
-
-// refreshTimeline reloads timeline posts from the database. The total count
-// is dispatched as a separate message so the page render isn't blocked on
-// COUNT(*).
-func (m Model) refreshTimeline() tea.Cmd {
-	workdir := m.workdir
-	pageCmd := func() tea.Msg {
-		ws := gitmsg.ReadWorkspace(workdir)
-		result := social.GetTimelinePosts(ws, &social.GetPostsOptions{Limit: tuicore.PageSize + 1})
-		if !result.Success {
-			return tuisocial.TimelineLoadedMsg{Err: fmt.Errorf("%s", result.Error.Text())}
-		}
-		posts, hasMore := tuicore.TrimPage(result.Data, tuicore.PageSize)
-		tuisocial.MarkUnpushedHeads(ws, posts)
-		return tuisocial.TimelineLoadedMsg{Workspace: ws, Posts: posts, HasMore: hasMore}
-	}
-	countCmd := func() tea.Msg {
-		ws := gitmsg.ReadWorkspace(workdir)
-		return tuisocial.TimelineCountLoadedMsg{Total: social.CountTimeline(ws)}
-	}
-	return tea.Batch(pageCmd, countCmd)
 }
 
 // fetchAddedRepo fetches a repository that was just added to a list (full history).
