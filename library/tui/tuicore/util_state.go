@@ -104,6 +104,10 @@ type State struct {
 	// UI preferences
 	ShowEmailOnCards bool
 
+	// The wrap and the split layout of the diff views for the run; fullscreen does not stay
+	DiffWrap  bool
+	DiffSplit bool
+
 	// Error log (session-level warnings and errors for the error log panel)
 	ErrorLog []logEntry
 

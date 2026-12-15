@@ -45,7 +45,7 @@ func (v *CommitDiffView) IsInputActive() bool { return v.core.IsInputActive() }
 
 // Activate loads diff data for the commit.
 func (v *CommitDiffView) Activate(state *tuicore.State) tea.Cmd {
-	v.core.Reset()
+	v.core.Reset(state)
 	v.subject = ""
 	v.loadErr = nil
 	commit := state.Router.Location().Param("commit")

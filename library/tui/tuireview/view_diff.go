@@ -41,7 +41,7 @@ func (v *diffView) IsInputActive() bool { return v.core.IsInputActive() }
 
 // Activate loads diff data for the pull request.
 func (v *diffView) Activate(state *tuicore.State) tea.Cmd {
-	v.core.Reset()
+	v.core.Reset(state)
 	v.pr = nil
 	v.headCommit = ""
 	v.diffError = ""

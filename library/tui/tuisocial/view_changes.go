@@ -69,7 +69,7 @@ func (v *changesView) Bindings() []tuicore.Binding {
 
 // Activate reads the status of the workspace.
 func (v *changesView) Activate(state *tuicore.State) tea.Cmd {
-	v.core.Reset()
+	v.core.Reset(state)
 	v.entries, v.cursor, v.keepPath = nil, 0, ""
 	return v.load()
 }

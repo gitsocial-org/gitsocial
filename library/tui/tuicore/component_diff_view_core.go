@@ -117,8 +117,8 @@ func (c *DiffViewCore) FilePath(fileIdx int) string {
 	return fd.OldPath
 }
 
-// Reset clears all view state for a fresh Activate.
-func (c *DiffViewCore) Reset() {
+// Reset clears all view state for a fresh Activate and takes the wrap and the layout of the run from the state.
+func (c *DiffViewCore) Reset(state *State) {
 	c.loaded = false
 	c.diffs = nil
 	c.stats = git.DiffStats{}
@@ -135,6 +135,11 @@ func (c *DiffViewCore) Reset() {
 	c.searchInput.SetValue("")
 	c.matchPositions = nil
 	c.matchIndex = 0
+	c.state.Wrap = state.DiffWrap
+	c.mode = 0
+	if state.DiffSplit {
+		c.mode = 1
+	}
 }
 
 // LoadDiffs replaces the diffs and rebuilds the plan.
@@ -291,11 +296,11 @@ func (c *DiffViewCore) handleKey(msg tea.KeyPressMsg, state *State) tea.Cmd {
 			return ConsumedCmd
 		}
 	}
-	return c.handleSharedKey(key)
+	return c.handleSharedKey(key, state)
 }
 
 // handleSharedKey applies the navigation, fold, wrap, mode and search keys every diff view answers to.
-func (c *DiffViewCore) handleSharedKey(key string) tea.Cmd {
+func (c *DiffViewCore) handleSharedKey(key string, state *State) tea.Cmd {
 	switch key {
 	case "j", "down":
 		c.moveCursor(1)
@@ -342,7 +347,9 @@ func (c *DiffViewCore) handleSharedKey(key string) tea.Cmd {
 			c.moveCursorToFile(c.selectedFile)
 		}
 	case "v":
-		return c.cycleMode()
+		cmd := c.cycleMode()
+		state.DiffSplit = c.mode != 0
+		return cmd
 	case "]":
 		c.jumpToNextHunk()
 	case "[":
@@ -353,6 +360,7 @@ func (c *DiffViewCore) handleSharedKey(key string) tea.Cmd {
 		c.toggleFoldAtCursor()
 	case "w":
 		c.state.Wrap = !c.state.Wrap
+		state.DiffWrap = c.state.Wrap
 		if c.state.Wrap {
 			c.state.ScrollH = 0
 		}
