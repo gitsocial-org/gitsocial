@@ -66,6 +66,7 @@ func (h *Harness) SendKeys(keys ...string)
 func (h *Harness) Navigate(path string)
 func (h *Harness) NavigateTo(loc tuicore.Location)
 func (h *Harness) SetSize(w, h int)
+func (h *Harness) SetNavigationSync(v bool)
 func (h *Harness) DrainCmds()
 
 func (h *Harness) Rendered() string
@@ -76,6 +77,8 @@ func (h *Harness) BindingsForContext(ctx tuicore.Context) []tuicore.Binding
 ```
 
 Every `SendKey` and `Navigate` drains the commands it produces. Key names: `enter`, `esc`, `tab`, `shift+tab`, the arrows, `ctrl+c`, `ctrl+d`, `ctrl+u`, `space`, `backspace`, `home`, `end`, `pgup`, `pgdown`; every other string is sent as runes.
+
+The harness starts with the local sync after a navigation off, because with it each navigation of a test runs a workspace read and a sync. A test that needs the sync calls `SetNavigationSync(true)`; then the sync runs after each navigation, with no time limit.
 
 Assertions: `stripANSI`, `rendered(h)`, `assertContains(t, output, substr)`, `assertRendersItem(t, h, loc, want...)`, `assertNotEmpty`, `assertMaxWidth(t, output, maxCols)`, `assertFitsTerminal(t, h)`, `assertFrameFits(t, frame, cols, lines)`, and `navColumn(frame)` for the item rows of the navigation panel.
 
@@ -121,6 +124,7 @@ The cache is filled with `client.SyncWorkspace`, workspace first and fork second
 | `golden_test.go` | `TestGoldenWidth_rejectsNavOneColumnTooWide` | a navigation row one column too wide fails the check |
 | `golden_test.go` | `TestGoldenTime_labelHoldsForALongRun` | the fixture keeps one relative-time label for the full run |
 | `navigation_test.go` | `TestNavigation/GlobalKeys` (`S`, `P`, `R`, `V`, `M`), `Back`, `SiteEditToggle`, `MultiLevelBack`, `Detail`, `Search`, `Help`, `Notifications` | the global jump keys open their routes; `esc` goes back, and `/`, `?` and `@` open search, help and notifications |
+| `navigation_test.go` | `TestNavigation_localSyncShowsACommitOfAnotherProcess`, `TestNavigation_harnessStartsNoLocalSync` | on an isolated fixture, a post that git writes after the start shows in the timeline after the next navigation with the navigation sync on, and does not show with the default of the harness |
 | `sequence_test.go` | `TestSequence/*`: AllExtensions, BrowseAndReturn, IssuesFlow, SettingsAndBack, QuickJumpOverridesHistory, the `*OpensForm` and `*Navigates` flows per item type, PostRetractShowsConfirm, SearchFlow, PRDiffNavigates, MultipleViewRenders, PushConfirmNamesRemote | multi-step flows; full tier only |
 | `flows_test.go` | `TestFlows/*`: `PRDetail{OpenAndMerged,CommitsAndSuggestion,StackActions,MergeCloseRetract}`, `ReviewDiffKeys`, `Post{ThreadKeys,TitlesAndSources,RetractAccept}`, `ListPickerCreateAndDelete`, `ListReposAddAndRemove`, `IssueDetail{CardRows,CloseAndRetract,AdoptForkIssue}`, `Board{Moves,FiltersAndScroll}`, `Forks{RemoveAndAdd,SortSearchAndRemove}`, `Cache{ConfirmsDismissed,DeleteAndClear}`, `NavPanel{WalkAndCommit,JumpsAndFold}`, `NotificationOpensEditedIssue`, `ReleaseArtifactExportFails`, `DiffFullscreenHidesNav`, `RefLinksResolve`, `FetchModeChoiceAndBusyKeys`, `PushRemotePicker` | the key sequences of one view: its panes, modes, searches, sorts, filters, forms and confirms, with the result each key leaves on the screen; a flow that writes runs on an isolated copy, and one that adds a repository uses a `file://` URL so that nothing goes to the network; full tier only |
 | `form_test.go` | `TestMilestoneFormCreates`, `TestSprintFormCreates`, `TestPMFormDates_fieldMessage`, `TestPostEditForm_failedReadGoesBack`, `TestCommentForm_targetShowsTheNewCount` | a submitted create form opens the detail view of the new item, on an isolated fixture; a date that is not valid keeps the form open with its message; the edit form of a post that cannot be read shows the error and goes back; a comment and a reply show the new count of each target in the post view and the timeline |

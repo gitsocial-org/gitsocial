@@ -41,6 +41,7 @@ func New(t *testing.T, workdir, cacheDir string) *Harness {
 	zoneOnce.Do(func() { zone.NewGlobal() })
 	model := tui.NewModel(workdir, cacheDir)
 	model.SetHeadless(true)
+	model.SetNavigationSync(false)
 	h := &Harness{
 		model:   model,
 		t:       t,
@@ -56,6 +57,9 @@ func New(t *testing.T, workdir, cacheDir string) *Harness {
 	h.processCmds(cmd, 0)
 	return h
 }
+
+// SetNavigationSync turns the local sync after each navigation on or off.
+func (h *Harness) SetNavigationSync(v bool) { h.model.SetNavigationSync(v) }
 
 // SetSize updates the terminal dimensions.
 func (h *Harness) SetSize(w, h2 int) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
+	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/extensions/social"
 	"github.com/gitsocial-org/gitsocial/library/tui/tuicore"
@@ -157,5 +158,48 @@ func TestPostView_movedRoot(t *testing.T) {
 	}
 	if strings.Contains(out, "post not found in thread") {
 		t.Errorf("thread view did not find the moved root:\n%s", out)
+	}
+}
+
+// commitOutsidePost writes a post on the social branch with git alone, so the cache does not have it.
+func commitOutsidePost(t *testing.T, workdir, content string) {
+	t.Helper()
+	message, err := social.PostMessage(content, social.CreatePostOptions{})
+	if err != nil {
+		t.Fatalf("PostMessage() error = %v", err)
+	}
+	if _, err := git.CreateCommitOnBranch(workdir, "gitmsg/social", message); err != nil {
+		t.Fatalf("CreateCommitOnBranch() error = %v", err)
+	}
+}
+
+// TestNavigation_localSyncShowsACommitOfAnotherProcess: with the navigation sync on, a post that another process commits after the start shows after the next navigation.
+func TestNavigation_localSyncShowsACommitOfAnotherProcess(t *testing.T) {
+	f := SetupFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.SetNavigationSync(true)
+	h.Navigate("/settings")
+	const content = "Written by another process"
+	commitOutsidePost(t, f.Workdir, content)
+	h.Navigate("/social/timeline")
+	if out := rendered(h); !strings.Contains(out, content) {
+		t.Errorf("timeline after the navigation is missing %q:\n%s", content, out)
+	}
+}
+
+// TestNavigation_harnessStartsNoLocalSync: with the harness default, a post that another process commits does not show after a navigation.
+func TestNavigation_harnessStartsNoLocalSync(t *testing.T) {
+	f := SetupFixture(t)
+	h := New(t, f.Workdir, f.CacheDir)
+	h.Navigate("/settings")
+	const content = "Written by another process"
+	commitOutsidePost(t, f.Workdir, content)
+	h.Navigate("/social/timeline")
+	out := renderedAfterLoad(h, []string{fixtureInheritedMemoSubj})
+	if !strings.Contains(out, fixtureInheritedMemoSubj) {
+		t.Fatalf("timeline did not load %q:\n%s", fixtureInheritedMemoSubj, out)
+	}
+	if strings.Contains(out, content) {
+		t.Errorf("timeline shows %q with the navigation sync off:\n%s", content, out)
 	}
 }

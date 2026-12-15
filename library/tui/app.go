@@ -116,6 +116,9 @@ type Model struct {
 	// lastLocalSync throttles the on-navigation local workspace sync so rapid
 	// view switching doesn't spawn a sync goroutine per keystroke.
 	lastLocalSync time.Time
+
+	// navigationSync runs the local sync after a navigation
+	navigationSync bool
 }
 
 // localSyncThrottle is the minimum gap between on-navigation local syncs.
@@ -128,7 +131,7 @@ type localSyncDoneMsg struct{ changed bool }
 // workspace sync to pick up commits made outside the TUI, or nil when throttled
 // or busy. Tip-gated, so it's a cheap no-op when nothing has moved.
 func (m *Model) maybeLocalSync() tea.Cmd {
-	if m.isFetching || m.isImporting {
+	if !m.navigationSync || m.isFetching || m.isImporting {
 		return nil
 	}
 	now := time.Now()
@@ -164,6 +167,9 @@ func (m *Model) CacheDir() string { return m.cacheDir }
 
 // SetHeadless enables headless mode, skipping terminal-dependent commands.
 func (m *Model) SetHeadless(v bool) { m.headless = v }
+
+// SetNavigationSync turns the local sync after a navigation on or off; a new model has it on.
+func (m *Model) SetNavigationSync(v bool) { m.navigationSync = v }
 
 // IsFetching returns true if currently fetching.
 func (m *Model) IsFetching() bool { return m.isFetching }
@@ -337,15 +343,16 @@ func NewModel(workdir, cacheDir string) Model {
 	nav := tuicore.NewNavPanel(workdir, navRegistry, r)
 
 	return Model{
-		workdir:  workdir,
-		cacheDir: cacheDir,
-		router:   r,
-		nav:      nav,
-		host:     host,
-		focus:    FocusContent,
-		registry: registry,
-		vc:       &viewCache{},
-		bgSyncCh: make(chan tea.Msg, 32),
+		workdir:        workdir,
+		cacheDir:       cacheDir,
+		router:         r,
+		nav:            nav,
+		host:           host,
+		focus:          FocusContent,
+		registry:       registry,
+		vc:             &viewCache{},
+		bgSyncCh:       make(chan tea.Msg, 32),
+		navigationSync: true,
 	}
 }
 
