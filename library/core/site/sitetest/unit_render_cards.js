@@ -447,6 +447,16 @@ async function rest() {
   global.fetch = realFetch;
   eq(listCards.map((c) => parts(c)), [["type-glyph", "card-head", "meta"]], "a list card is the glyph alone in its mark column, with no avatar");
 
+  console.log("=== an item card is an article, and a card that leads to something else is a div ===");
+  global.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
+  const configCards = findClass((await GS.configView(GS.newContext("http://bucket.test/repo/")))[0], "config-ext");
+  global.fetch = realFetch;
+  const boardTiles = findClass(GS.boardBody([item("a", { type: "issue", state: "open" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "board-card");
+  const itemCards = shapes.map((s) => [s[0], s[1]]).concat([["a repost", repost], ["a timeline action", closed], ["a review entry", GS.timelineCard(review)], ["a feedback", fbCard]]);
+  eq(itemCards.filter(([, node]) => node.tagName !== "ARTICLE").map(([name]) => name), [], "a post, a comment, an issue, a pull request, a release, a memo, a commit, a milestone, a sprint, an action and a feedback are an article");
+  const linkCards = [["a branch", branchCards], ["a tag", tagCards], ["a list", listCards], ["a configuration block", configCards], ["a board tile", boardTiles]];
+  eq(linkCards.filter(([, nodes]) => !nodes.length || nodes.some((n) => n.tagName !== "DIV")).map(([name]) => name), [], "a branch, a tag, a list, a configuration block and a board tile are a div");
+
   console.log("=== the state filter bar ===");
   const many = Array.from({ length: 150 }, (_, i) => item("h", { type: "pull-request", state: i < 40 ? "merged" : "open" }, "PR " + i));
   const filtered = GS.filteredListView(many, (it) => GS.prCard(it), "prs", GS.PR_STATES, "No pull requests in this repository.")[0];

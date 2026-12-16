@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -2147,8 +2148,35 @@ func TestSitePages_threadReplyShape(t *testing.T) {
 			t.Errorf("an author line carries a reply-to or suggestion bit: %s", meta)
 		}
 	}
-	if !strings.Contains(page, `<div class="comment-row"><div class="thread-rail"><span class="rail-guide"></span></div><div class="card comment">`) {
+	if !strings.Contains(page, `<div class="comment-row"><div class="thread-rail"><span class="rail-guide"></span></div><article class="card comment">`) {
 		t.Errorf("the nested reply sits under its parent's rail:\n%s", page)
+	}
+}
+
+// TestSitePages_itemCardIsAnArticle asserts a list entry, a reply and a retracted reply are each an article, as the item cards of the app are.
+func TestSitePages_itemCardIsAnArticle(t *testing.T) {
+	issue := pagesTestRoot("pm", "a", "Fix the walk", map[string]string{"type": "issue", "state": "closed"})
+	ref := "#commit:" + issue.Msg.Short + "@gitmsg/pm"
+	answer := pagesTestRoot("social", "b", "Done", map[string]string{"type": "comment", "original": ref})
+	gone := pagesTestRoot("social", "c", "Gone", map[string]string{"type": "comment", "original": ref})
+	gone.Retracted = true
+	issue.Replies = []*sitePageItem{answer, gone}
+	row, err := renderSitePage("entries", []sitePageListEntry{buildSiteListEntry(issue, nil, nil, siteEntryCounts{}, nil)})
+	if err != nil {
+		t.Fatalf("render entries: %v", err)
+	}
+	cards := regexp.MustCompile(`<(\w+) class="card[ "]`)
+	for name, c := range map[string]struct {
+		html  string
+		count int
+	}{"entry": {string(row), 1}, "replies": {pagesTestRender(t, issue, sitePageLists[0], map[string]string{issue.Msg.Short: "Fix the walk"}), 2}} {
+		var elements []string
+		for _, m := range cards.FindAllStringSubmatch(c.html, -1) {
+			elements = append(elements, m[1])
+		}
+		if want := slices.Repeat([]string{"article"}, c.count); !slices.Equal(elements, want) || strings.Count(c.html, "</article>") != c.count {
+			t.Errorf("%s: card elements = %q, want %q, each closed by </article>:\n%s", name, elements, want, c.html)
+		}
 	}
 }
 

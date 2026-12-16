@@ -173,7 +173,7 @@
   ],
   ".thread": [
     {
-      "shape": "div.thread-head > div.card.comment",
+      "shape": "div.thread-head > article.card.comment",
       "padding": "0px",
       "margin": "19.2px 0px 0px",
       "fontSize": "15.2px",

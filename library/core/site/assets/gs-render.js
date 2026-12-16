@@ -590,10 +590,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return pairs.map(([icon, n, cls]) => ({ kind: "count", class: cls || "", icon, label: String(n) }));
   }
 
-  // card builds a .card from an ordered part list, with an optional id, variant classes and click-through; an avatar key, then a glyph key, lead it in the mark column, the glyph empty when it is null.
+  // card builds a .card from an ordered part list, with an optional id, variant classes and click-through; an avatar key, then a glyph key, lead it in the mark column, the glyph empty when it is null. An item card is an article; element "div" makes a card that leads to something else.
   function card(spec) {
     const cls = "card" + (spec.variant ? " " + spec.variant : "");
-    const node = el("div", spec.id ? { class: cls, id: spec.id } : { class: cls }, []);
+    const node = el(spec.element || "article", spec.id ? { class: cls, id: spec.id } : { class: cls }, []);
     if (spec.avatar) node.append(spec.avatar);
     if ("glyph" in spec) node.append(spec.glyph || el("span", { class: "type-glyph" }, []));
     for (const part of spec.parts) if (part) node.append(part);
@@ -3176,6 +3176,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const facets = itemChips(item.header, "pm").filter((c) => c.kind === "facet");
     const labelRow = facets.length ? el("div", { class: "board-card-labels" }, facets.map(chipEl)) : null;
     return card({
+      element: "div",
       variant: "board-card",
       parts: [el("div", { class: "card-head" }, [titleLine]), labelRow],
       nav: { hash: item.commit.hash, branch: "gitmsg/pm" },
@@ -3779,7 +3780,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const name = (l.meta && l.meta.name) || l.name;
       const meta = [l.count + (l.count === 1 ? " member" : " members")];
       if (l.meta && l.meta.version) meta.push("v" + l.meta.version);
-      const node = card({ glyph: listGlyphEl(), parts: [
+      const node = card({ element: "div", glyph: listGlyphEl(), parts: [
         cardHead("#list:" + l.id, name, [el("span", { class: "chip" }, [l.ext])]),
         el("div", { class: "meta" }, [meta.join(" · ")]),
       ] });
@@ -3853,7 +3854,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     wrap.append(el("div", { class: "config-head" }, ["Site"]));
     const dl = el("dl", {}, []);
     for (const [k, v] of rows) { dl.append(el("dt", {}, [k])); dl.append(el("dd", {}, [v])); }
-    wrap.append(card({ variant: "config-ext", parts: [dl] }));
+    wrap.append(card({ element: "div", variant: "config-ext", parts: [dl] }));
     return wrap;
   }
 
@@ -3870,7 +3871,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         detail = el("dl", {}, []);
         for (const k of Object.keys(cfg).sort()) { detail.append(el("dt", {}, [k])); detail.append(el("dd", {}, [String(cfg[k])])); }
       }
-      wrap.append(card({ variant: "config-ext", parts: [el("div", { class: "config-ext-head mono" }, [ext]), detail] }));
+      wrap.append(card({ element: "div", variant: "config-ext", parts: [el("div", { class: "config-ext-head mono" }, [ext]), detail] }));
     }
     return wrap;
   }
@@ -4025,7 +4026,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const head = el("div", { class: "card-head" }, [el("a", { class: "subject mono", href: "#branch:" + b.name }, [b.name])]);
       if (b.isDefault) head.append(el("span", { class: "chip" }, ["default"]));
       if (defaultBranch && b.name !== defaultBranch) head.append(el("a", { class: "hash compare-link", href: compareRef(defaultBranch, b.name) }, ["compare"]));
-      nodes.push(cardLinkNav(card({ glyph: el("span", { class: "type-glyph tg-branch", title: "branch" }, ["⎇"]), parts: [head] }), "#branch:" + b.name));
+      nodes.push(cardLinkNav(card({ element: "div", glyph: el("span", { class: "type-glyph tg-branch", title: "branch" }, ["⎇"]), parts: [head] }), "#branch:" + b.name));
     }
     return nodes;
   }
@@ -4058,7 +4059,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         const count = complete && typeof e.count === "number" ? e.count + (e.count === 1 ? " commit" : " commits") : null;
         parts.unshift(authorLine({ name: e.author, email: e.email }, [timeEl(e.time), count]));
       }
-      return cardLinkNav(card({ avatar: e ? authorAvatar(e.author, e.email) : null, glyph: tagGlyphEl(), parts }), "#tag:" + t.name);
+      return cardLinkNav(card({ element: "div", avatar: e ? authorAvatar(e.author, e.email) : null, glyph: tagGlyphEl(), parts }), "#tag:" + t.name);
     };
     let shown = TAGS_PAGE;
     const windowOf = () => ({ items: tags.slice(0, shown), truncated: tags.length > shown });

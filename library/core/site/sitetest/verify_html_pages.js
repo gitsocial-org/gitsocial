@@ -109,8 +109,8 @@ const REPLY_TEXT = "Congrats, this is huge!";
   ok("thread root has a page", !!thread);
   ok("thread inlines direct replies", !!thread && thread.includes(REPLY_TEXT) && thread.includes("What about generation-mode buckets?"));
   ok("thread inlines nested replies in order", !!thread && thread.indexOf("Thanks, appreciate it!") > thread.indexOf(REPLY_TEXT) && thread.includes("Seconded, well earned."));
-  ok("a nested reply sits on its parent's rail, with no reply-to bit", !!thread && /<div class="comment-row"><div class="thread-rail"><span class="rail-guide"><\/span><\/div><div class="card comment">/.test(thread) && !/reply to /.test(thread));
-  const replies = thread ? thread.split('<div class="card comment">').slice(1) : [];
+  ok("a nested reply sits on its parent's rail, with no reply-to bit", !!thread && /<div class="comment-row"><div class="thread-rail"><span class="rail-guide"><\/span><\/div><article class="card comment">/.test(thread) && !/reply to /.test(thread));
+  const replies = thread ? thread.split('<article class="card comment">').slice(1) : [];
   // AV is the avatar every card with an author line leads with: one of twelve hue classes, the author in its title.
   const AV = /<span class="avatar av-(?:\d|1[01])" title="[^"]+">[^<]+<\/span>/.source;
   const replyRe = new RegExp("^\n" + AV + /<span class="type-glyph tg-comment" title="comment">↩<\/span><span class="meta"><(?:a|span) class="author"[^\n]*<\/span>\n<div class="body body-clamp">/.source);
@@ -135,7 +135,7 @@ const REPLY_TEXT = "Congrats, this is huge!";
   ok("PR page exists", !!pr);
   ok("PR page inlines line-anchored feedback", !!pr && pr.includes("This wording is clearer, nice.") && pr.includes("notes.txt:2"));
   ok("PR page shows range anchors and the suggestion as a state chip", !!pr && pr.includes("notes.txt:4-5") && /<span class="chip state chip-suggestion">suggestion<\/span>/.test(pr) && !/<span class="meta">[^\n]*suggestion/.test(pr));
-  ok("PR page renders feedback as the app's card variant", !!pr && /<div class="card feedback verdict-approved">/.test(pr) && /<div class="card feedback verdict-changes-requested">/.test(pr));
+  ok("PR page renders feedback as the app's card variant", !!pr && /<article class="card feedback verdict-approved">/.test(pr) && /<article class="card feedback verdict-changes-requested">/.test(pr));
   ok("PR page carries the verdict and the anchor as chips of a chip row before the text", !!pr && /<div class="card-chips"><span class="chip state verdict-approved">approved/.test(pr) && /class="chip state verdict-changes-requested">changes requested/.test(pr) && /<a class="chip chip-ref" href="\.\.\/index\.html#file:notes\.txt@[^"]+:L2">notes\.txt:2<\/a>/.test(pr));
   ok("PR page links head → base to the branch logs", !!pr && /<a href="\.\.\/index\.html#branch:feature\/notes-expand">feature\/notes-expand<\/a> → <a href="\.\.\/index\.html#branch:main">main<\/a>/.test(pr), pr && pr.slice(pr.indexOf('<div class="detail-meta">'), pr.indexOf('<div class="detail-meta">') + 400));
   ok("PR page carries the Files changed section with its file row", !!pr && /<div class="diff-section"><div class="diff-head"><span class="subject">Files changed \(\d+\)<\/span><\/div>/.test(pr) && /<span class="diff-status s-modified">M<\/span><span class="mono diff-path">notes\.txt<\/span><span class="diff-counts mono"><span class="cnt-add">\+\d+<\/span><span class="cnt-del">-\d+<\/span><\/span>/.test(pr) && /<div class="diff-line add">/.test(pr), pr && pr.slice(pr.indexOf('class="diff-section"'), pr.indexOf('class="diff-section"') + 400));
@@ -162,7 +162,7 @@ const REPLY_TEXT = "Congrats, this is huge!";
   ok("issues list links item pages", /href="\.\.\/i\/[0-9a-f]{12}\.html"/.test(issues.text));
   // Rows lead with the avatar and the app's own glyph, then the author line,
   // which ends on the worded state only for a state other than open, then the chip row when there is one, then the head.
-  const issueRows = issues.text.split('<div class="card"').slice(1).filter((r) => r.includes('title="issue · '));
+  const issueRows = issues.text.split('<article class="card"').slice(1).filter((r) => r.includes('title="issue · '));
   const openRows = issueRows.filter((r) => r.includes('title="issue · open"')), closedRows = issueRows.filter((r) => r.includes('title="issue · closed"'));
   const openRe = new RegExp("^[^>]*>" + AV + /<span class="type-glyph tg-open" title="issue · open">☐<\/span><span class="meta"><(?:a|span) class="author"(?:(?!class="marker")[^\n])*\n(?:<div class="card-chips">[^\n]*\n)?<div class="card-head"><a class="subject"/.source);
   const closedRe = new RegExp("^[^>]*>" + AV + /<span class="type-glyph tg-closed" title="issue · closed">☑<\/span><span class="meta"><(?:a|span) class="author"[^\n]* · <span class="marker">closed<\/span><\/span>\n(?:<div class="card-chips">[^\n]*\n)?<div class="card-head"><a class="subject"/.source);
@@ -183,8 +183,8 @@ const REPLY_TEXT = "Congrats, this is huge!";
   // page, and the href is just a link back to the app.
   const commits = await get(TD + "commits/index.html");
   ok("commits/index.html served", commits.status === 200);
-  ok("commits page reads without JS (heading + card rows)", /<h1>Commits<\/h1>/.test(commits.text) && /<div class="card" id="c-/.test(commits.text));
-  ok("commits rows carry a citable anchor, the author's avatar and no glyph, an app link and indexable meta", /<div class="card" id="c-[0-9a-f]{12}"><span class="avatar av-(?:\d|1[01])" title="Ada Lovelace">AL<\/span><span class="meta"><span class="author"[^>]*>Ada Lovelace<\/span> · <span class="reltime" title="[^"]+">\d{4}-\d{2}-\d{2}<\/span> · <a class="hash" href="[^"]*">[0-9a-f]{12}<\/a><\/span>\s*<div class="card-head"><a class="subject" href="\.\.\/index\.html#commit:[0-9a-f]{12}@main">[^<]+<\/a><\/div>\s*<\/div>/.test(commits.text), commits.text.slice(commits.text.indexOf('<div class="card"'), commits.text.indexOf('<div class="card"') + 300));
+  ok("commits page reads without JS (heading + card rows)", /<h1>Commits<\/h1>/.test(commits.text) && /<article class="card" id="c-/.test(commits.text));
+  ok("commits rows carry a citable anchor, the author's avatar and no glyph, an app link and indexable meta", /<article class="card" id="c-[0-9a-f]{12}"><span class="avatar av-(?:\d|1[01])" title="Ada Lovelace">AL<\/span><span class="meta"><span class="author"[^>]*>Ada Lovelace<\/span> · <span class="reltime" title="[^"]+">\d{4}-\d{2}-\d{2}<\/span> · <a class="hash" href="[^"]*">[0-9a-f]{12}<\/a><\/span>\s*<div class="card-head"><a class="subject" href="\.\.\/index\.html#commit:[0-9a-f]{12}@main">[^<]+<\/a><\/div>\s*<\/article>/.test(commits.text), commits.text.slice(commits.text.indexOf('<article class="card"'), commits.text.indexOf('<article class="card"') + 300));
   ok("commits page lists the default branch's commits", commits.text.includes("Add python and rust sources") && commits.text.includes("Initial commit: README"));
   ok("a commit row with a body shows the excerpt its index entry carries, under the clamp", /<a class="subject" href="[^"]*">Extend notes<\/a><\/div>\n<div class="excerpt"><div class="body body-clamp">A third line, so the notes count to three\.<\/div><\/div>/.test(commits.text), commits.text.slice(commits.text.indexOf("Extend notes") - 200, commits.text.indexOf("Extend notes") + 200));
   // Only the DEFAULT branch: the feature branch's commit is in the code corpus

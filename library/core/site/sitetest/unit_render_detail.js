@@ -121,6 +121,7 @@ async function main() {
   eq(findClass(issue, "pm-member").map((m) => textOf(findTag(m, "a")[0])), ["A child task"], "the child issue is listed by subject");
   ok(issueText.indexOf("Comments (1)") !== -1, "the thread section counts the comments", issueText);
   ok(issueText.indexOf("A comment on the issue") !== -1, "the comment body renders", issueText);
+  eq(findClass(issue, "comment").map((n) => n.tagName), ["ARTICLE"], "the card of a thread comment is an article");
 
   console.log("=== a milestone lists its members ===");
   const milestone = (await GS.itemDetail(ctx, sha("d2"), "gitmsg/pm"))[0];

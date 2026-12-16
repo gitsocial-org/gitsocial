@@ -191,10 +191,10 @@ const sitePageTemplateText = `{{define "head"}}<!DOCTYPE html>
 {{end}}{{define "avatar"}}{{with .Avatar}}<span class="avatar {{.Class}}" title="{{.Title}}">{{if .Image}}<img src="{{.Image}}" alt="{{.Initials}}" loading="lazy">{{else}}{{.Initials}}{{end}}</span>{{end}}{{end}}{{define "glyph"}}{{if .Glyph}}<span class="type-glyph{{if .GlyphClass}} {{.GlyphClass}}{{end}}"{{if .GlyphTitle}} title="{{.GlyphTitle}}"{{end}}>{{.Glyph}}</span>{{end}}{{end}}{{define "hometoggle"}}<summary class="home-toggle" aria-label="Show all"><span class="gs-icon chevron"><svg fill="none" viewBox="0 0 16 16" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m3.5 6 4.5 4.5L12.5 6"/></svg></span></summary>
 {{end}}{{define "filerow"}}<a class="home-row" href="{{.Href}}">{{.Icon}}<span class="home-row-subject">{{.Name}}</span></a>
 {{end}}{{define "cardlead"}}{{template "avatar" .}}{{template "glyph" .}}{{with .Meta}}<span class="meta">{{template "bits" .}}</span>
-{{end}}{{template "chiprow" .Chips}}{{end}}{{define "entries"}}{{range .}}<div class="card"{{if .ID}} id="{{.ID}}"{{end}}>{{template "cardlead" .}}{{if .BodyOnly}}{{if .Text}}<div class="body body-clamp">{{.Text}}</div>
+{{end}}{{template "chiprow" .Chips}}{{end}}{{define "entries"}}{{range .}}<article class="card"{{if .ID}} id="{{.ID}}"{{end}}>{{template "cardlead" .}}{{if .BodyOnly}}{{if .Text}}<div class="body body-clamp">{{.Text}}</div>
 {{end}}{{else}}<div class="card-head"><a class="subject" href="{{.Href}}">{{.Title}}</a></div>
 {{if .Excerpt}}<div class="excerpt"><div class="body body-clamp">{{.Excerpt}}</div></div>
-{{end}}{{end}}</div>
+{{end}}{{end}}</article>
 {{end}}{{end}}{{define "item"}}{{template "head" .Chrome}}{{template "sidebar" .Chrome}}
 
 {{if .Heading}}{{template "detailhead" .}}
@@ -203,9 +203,9 @@ const sitePageTemplateText = `{{define "head"}}<!DOCTYPE html>
 {{if .Tomb}}<p class="tomb meta">{{.Tomb}}</p>
 {{else}}{{template "rows" .Rows}}{{template "body" .Body}}{{end}}{{with .Quote}}<div class="{{.Variant}}"><div class="reply-quote-head meta">{{template "avatar" .}}{{template "glyph" .}}{{template "bits" .Meta}}</div><div class="body reply-quote-body body-clamp">{{template "paras" .Paras}}</div></div>
 {{end}}{{with .Assets}}{{template "assets" .}}{{end}}{{with .Diff}}{{template "diff" .}}{{end}}{{if .Replies}}<div class="thread"><div class="thread-head">Comments ({{len .Replies}})</div>
-{{range .Replies}}{{if .Depth}}<div class="comment-row"><div class="thread-rail">{{range $i := .Rail}}<span class="rail-guide"></span>{{end}}</div>{{end}}<div class="card {{.Variant}}">
+{{range .Replies}}{{if .Depth}}<div class="comment-row"><div class="thread-rail">{{range $i := .Rail}}<span class="rail-guide"></span>{{end}}</div>{{end}}<article class="card {{.Variant}}">
 {{if .Tomb}}<p class="tomb meta">{{.Tomb}}</p>
-{{else}}{{template "cardlead" .}}<div class="body body-clamp">{{template "paras" .Paras}}</div>{{end}}</div>{{if .Depth}}</div>{{end}}
+{{else}}{{template "cardlead" .}}<div class="body body-clamp">{{template "paras" .Paras}}</div>{{end}}</article>{{if .Depth}}</div>{{end}}
 {{end}}</div>
 {{end}}{{if .Omitted}}<p class="notice">{{.Omitted}} more replies not shown.</p>
 {{end}}<footer><a href="{{.Chrome.Base}}{{.ListDir}}/index.html">← {{.ListLabel}}</a> <a href="{{.Chrome.Base}}index.html">home</a></footer>

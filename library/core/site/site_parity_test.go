@@ -880,7 +880,7 @@ func TestParityAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(string(row), `<div class="card">`+lead) {
+	if !strings.HasPrefix(string(row), `<article class="card">`+lead) {
 		t.Errorf("a list row leads with the avatar, then the glyph: %s", row)
 	}
 	comment := &sitePageMsg{Ext: "social", SHA: strings.Repeat("a", 40), Short: strings.Repeat("a", 12), Author: "Ada Lovelace", Email: "ada@example.com", Message: "A comment", Header: &protocol.Header{Ext: "social", Fields: map[string]string{"type": "comment"}}}
