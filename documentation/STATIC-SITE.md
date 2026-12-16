@@ -192,7 +192,7 @@ go test -tags sitetest -run TestSiteShapeGoldens ./library/core/site/ -update   
 ```
 
 - The harness is `library/core/site/sitetest/`. The gate runs the `unit_*` suites, which need no fixture, no server and no Chrome, in each tier. The `verify_*` suites run at release, and no test in `go test ./...` covers the browser side.
-- Every suite but `verify_styles.js` runs under a DOM shim. `verify_styles.js` drives a real Chrome, compares computed styles and structure on the routes of its `ROUTES` table in both themes to `sitetest/styles/`, and checks that the main routes fit a 390 px viewport.
+- Every suite but `verify_styles.js` and `verify_place.js` runs under a DOM shim. `verify_place.js` drives a real Chrome through the place in a list on the bucket `place-demo`, at 1280 and 390 px. `verify_styles.js` drives a real Chrome, compares computed styles and structure on the routes of its `ROUTES` table in both themes to `sitetest/styles/`, and checks that the main routes fit a 390 px viewport.
 - `shapes.sh` builds six repository-shape fixtures: a non-`main` default branch, an `.mdx` docs site, an empty repository, code only, a 6,000-file tree, binary and LFS objects. `TestSiteShapeGoldens` compares their screenshots at 1280 and 390 px to `sitetest/goldens/`.
 - The runner lists each suite: `runner.js` fails before it runs a suite when a `unit_*` or `verify_*` file of `sitetest` is not in its list, so each suite runs in a tier.
 - Two source gates hold the forms of a hand reader of a message value: `TestLibrary_siteReadsThroughResolve` for the page, with an empty list, and `unit_one_reader.js` for each `.js`, `.mjs` and `.html` file of `assets/` and its directories other than `gs-resolve.js`. Known limit: the item route of `pageURLForHash` in `gs-upgrade.js` captures the hash by its own regexp, because the page entry runs before `gs-resolve.js` loads; it is the one listed line. Each rule names a form by its tokens: a time parse, a regexp that captures a hash or a branch name, a cut of `#commit:` or `#branch:`, a compare of the `ref` of a section, a read of the `type` of a raw header, a compare of a state with a canceled spelling or its `cancel` prefix, the `Metadata` of a section outside `UnquoteContent`, two git trailer keys joined by `|` in the app; a form that no rule names passes. A regexp for a bare hash, such as a tip or an object name, and the repository part of a reference as written for a link have no rule. The corpus of `core/resolve`, not the gates, holds that the Go reader and its twin in `gs-resolve.js` give equal results.
@@ -260,6 +260,12 @@ The app keeps these keys in the localStorage of the browser, and works without t
 | `gs-notify-probe` | a test write, removed at once, that tells if the storage takes a write |
 | `gs-notify-seen:<base>` | `["<hash12>",...]`: the items of the newest window of each lane, then the older seen items, 500 at most, one per site base |
 
+The app keeps this key in the sessionStorage of the tab, and works without it.
+
+| Key | Content |
+|---|---|
+| `gs-place:<base>` | `{"<list>":{"row":"<hash>","top":<px>,"rows":<n>,"y":<px>}}`: for each list, the row at the top of the window, empty at the top of the page, its distance from the top, the rows loaded and the scroll offset of the page, which a restore uses when the row is gone |
+
 ### Invariants
 
 The shell and the pages:
@@ -325,6 +331,16 @@ The shell and the pages:
 - The sidebar of a generated page is the app's, read from the shell: a destination with a page links the page, and every other, from Search to Configuration, links its route in the shell, which needs JavaScript.
 - The nav of `index.html`, the chrome of `gs-upgrade.js` and the nav of a generated page show the same group, glyph and label for each row (`TestShellNav_copiesAreEqual`); the rows of the issues, the milestones, the sprints and the pull requests show the glyph of `protocol.TypeGlyph` for an open item (`TestShellNav_glyphsOfTheTypes`).
 - On a narrow screen, the sidebar of a generated page is a bar with a hamburger, and the hamburger opens the links with no script.
+
+The place in a list:
+
+- The app keeps the place of the timeline, the issues, the pull requests, the milestones, the sprints, the releases and the memos for the tab: the row at the top of the window, its distance from the top and the number of rows loaded. It writes the place while the reader scrolls a drawn list, and stops at the start of a navigation, before the spinner.
+- Back, Forward, a reload and the "←" list link of an item load as many rows as before and put the row at the same distance, within 2 px, with more than one window loaded. The app puts it back after each redraw of the list until the reader uses the wheel, a touch, a key or a press (`verify_place.js`). A place at the top of the page stays at the top, so new cards show. The redraw of the timeline after the full index and the second drawing of the milestones and the sprints draw as many rows and keep the row at the top of the window where it was.
+- A click on the sidebar or on another link, and a first visit that is no reload and no Back, such as a typed address or a link of a generated page, delete the place of the list and open it at its top (`verify_place.js`, `unit_place.js`).
+- An item that is gone gives the stored pixels, and a storage that refuses keeps no place and opens each list as with no place (`unit_place.js`).
+- Each card of a list has the hash of its own commit in `data-row`, and an action the hash of its edit (`unit_place.js`).
+- The app sets `history.scrollRestoration` to `manual` while a list is shown and to `auto` on each other route, so the board, the search, the commits and the files keep the scroll of the browser (`verify_place.js`).
+- Known limits: there is one place for each list and tab, not one for each step of the history. The filter of a list is lost after a reload, so the place can then be in another list. A browser with no Navigation API opens the list at its top for a Back within one second of a click on a control that is no link, and restores the place also for an address that the reader types in the hash.
 
 Commits pages:
 

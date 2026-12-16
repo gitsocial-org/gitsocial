@@ -42,7 +42,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
         switchFocus = key !== current;
         location.hash = route;
       });
-      if (takeFocus && key === current) setTimeout(() => btn.focus(), 0);
+      if (takeFocus && key === current) setTimeout(() => btn.focus({ preventScroll: true }), 0);
       return btn;
     }));
   }
@@ -696,10 +696,147 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return node;
   }
 
-  // renderList maps items to cards, or renders an empty notice.
+  // renderList maps items to cards, each with the hash of its own commit in data-row, or renders an empty notice.
   function renderList(items, mapItem, emptyText) {
     if (!items.length) return [el("div", { class: "empty" }, [emptyText])];
-    return items.map(mapItem);
+    return items.map((it) => {
+      const node = mapItem(it);
+      if (node && node.setAttribute && it && it.commit && it.commit.hash) node.setAttribute("data-row", it.commit.hash);
+      return node;
+    });
+  }
+
+  // PLACE_TABS are the lists whose place in the page the app keeps for the tab.
+  const PLACE_TABS = ["timeline", "issues", "prs", "milestones", "sprints", "releases", "memos"];
+
+  // placeStore returns the session storage of the tab, or null when the browser refuses it.
+  function placeStore() {
+    try { return typeof sessionStorage !== "undefined" ? sessionStorage : null; } catch (e) { return null; }
+  }
+
+  // readPlaces returns the places of the lists of one site, {} when the storage refuses or holds no object.
+  function readPlaces(base) {
+    try {
+      const all = JSON.parse(placeStore().getItem("gs-place:" + base) || "{}");
+      return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+    } catch (e) { return {}; }
+  }
+
+  // writePlace keeps the place of one list, or deletes it for null; a storage that refuses keeps nothing.
+  function writePlace(base, tab, place) {
+    try {
+      const all = readPlaces(base);
+      if (place) all[tab] = place; else delete all[tab];
+      placeStore().setItem("gs-place:" + base, JSON.stringify(all));
+    } catch (e) { /* the place is not kept */ }
+  }
+
+  // placeOf gives the place of a list from its rows in order, each with its key and its top and bottom in the window: the first row in view and its distance from the top, or no row at the top of the page.
+  function placeOf(rows, y, loaded) {
+    const at = y > 0 ? rows.find((r) => r.bottom > 0) : null;
+    return { row: at ? at.key : "", top: at ? Math.round(at.top) : 0, rows: loaded, y: Math.round(y) };
+  }
+
+  // placeY gives the scroll offset that restores a place: the top for a place at the top, the row at its distance when it is drawn, else the stored pixels.
+  function placeY(place, rowTop, y) {
+    if (!place.row) return 0;
+    if (rowTop === null) return Number(place.y) || 0;
+    return Math.max(0, Math.round(y + rowTop - (Number(place.top) || 0)));
+  }
+
+  // placed is the list of the route: its site and tab, the place to put back until the reader scrolls, the rows to draw, drawn after its first drawing, and on while its place is kept.
+  let placed = null;
+
+  // placeSaving is set while a write of the place waits for the next frame.
+  let placeSaving = false;
+
+  // listRows returns the rows of the shown list, without the rows inside a card.
+  function listRows() {
+    const view = typeof document !== "undefined" ? document.getElementById("view") : null;
+    if (!view || !view.querySelectorAll) return [];
+    return Array.from(view.querySelectorAll("[data-row]")).filter((n) => !(n.parentNode && n.parentNode.closest && n.parentNode.closest("[data-row]")));
+  }
+
+  // pageY reads the scroll offset of the page, which scrolls in the window on each width.
+  function pageY() { return (typeof window !== "undefined" && window.scrollY) || 0; }
+
+  // rowBox reads the box of a row in the window.
+  function rowBox(n) { return n.getBoundingClientRect ? n.getBoundingClientRect() : { top: 0, bottom: 0 }; }
+
+  // measurePlace gives the place of the shown list.
+  function measurePlace() {
+    const rows = listRows();
+    return placeOf(rows.map((n) => { const b = rowBox(n); return { key: n.getAttribute("data-row"), top: b.top, bottom: b.bottom }; }), pageY(), rows.length);
+  }
+
+  // putPlace scrolls the page so the row of a place is at its distance.
+  function putPlace(place) {
+    if (typeof window === "undefined" || typeof window.scrollTo !== "function") return;
+    const row = place.row ? listRows().find((n) => n.getAttribute("data-row") === place.row) : null;
+    window.scrollTo(0, placeY(place, row ? rowBox(row).top : null, pageY()));
+  }
+
+  // setRestoration sets whether the browser restores the scroll of the history entry, auto or manual.
+  function setRestoration(mode) {
+    try { if (typeof history !== "undefined" && "scrollRestoration" in history) history.scrollRestoration = mode; } catch (e) { /* no history */ }
+  }
+
+  // beginPlace starts a route before its spinner: it stops keeping the place of the list before, and for a list reads the place to restore or deletes it; first is true for the first route of the page.
+  function beginPlace(base, tab, restore, first) {
+    stopPlace();
+    placed = null;
+    if (!PLACE_TABS.includes(tab)) { setRestoration("auto"); return; }
+    const kept = restore ? readPlaces(base)[tab] : null;
+    if (!restore) writePlace(base, tab, null);
+    const target = kept && typeof kept === "object" && typeof kept.row === "string" ? kept : null;
+    placed = { base, tab, target, rows: target ? Number(target.rows) || 0 : 0, on: false, drawn: false, toTop: !target && !first };
+  }
+
+  // stopPlace stops keeping the place of the shown list, at the start of a navigation.
+  function stopPlace() { if (placed) { placed.on = false; placed.target = null; } }
+
+  // placeRows gives the rows a list draws first: the rows of its place, or of the shown list that it replaces.
+  function placeRows(tab) {
+    if (!placed || placed.tab !== tab) return 0;
+    return Math.max(placed.rows, placed.on ? listRows().length : 0);
+  }
+
+  // showPlace starts to keep the place of a drawn list, and puts back the place to restore; a list with none goes to the top, because the browser can go back to its old offset.
+  function showPlace() {
+    if (!placed) return;
+    setRestoration("manual");
+    placed.on = placed.drawn = true;
+    if (placed.target) putPlace(placed.target);
+    else if (placed.toTop) putPlace({ row: "" });
+  }
+
+  // keepPlace redraws the shown list with the row at the top of the window where it was, or at the top of the page.
+  function keepPlace(redraw) {
+    const before = placed && placed.on && !placed.target ? measurePlace() : null;
+    redraw();
+    const after = placed && placed.on ? placed.target || before : null;
+    if (after) putPlace(after);
+  }
+
+  // savePlace keeps the place of the shown list while the reader scrolls it, at most one write a frame.
+  function savePlace() {
+    if (!placed || !placed.on || placed.target || placeSaving) return;
+    placeSaving = true;
+    const write = () => { placeSaving = false; if (placed && placed.on && !placed.target) writePlace(placed.base, placed.tab, measurePlace()); };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(write); else setTimeout(write, 16);
+  }
+
+  // readerScrolls ends a restore when the reader takes the scroll, with a wheel, a touch, a key or a press; a popstate that started no route keeps the place again.
+  function readerScrolls() { if (placed) { placed.target = null; placed.on = placed.drawn; } }
+
+  // wirePlace listens for the scroll and the input of the reader, and puts a restored place back after each change of the size of the view.
+  function wirePlace() {
+    if (typeof window === "undefined" || !window.addEventListener) return;
+    window.addEventListener("scroll", savePlace, { passive: true });
+    for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) window.addEventListener(type, readerScrolls, { passive: true, capture: true });
+    window.addEventListener("popstate", stopPlace);
+    const view = document.getElementById("view");
+    if (view && typeof ResizeObserver === "function") new ResizeObserver(() => { if (placed && placed.on && placed.target) putPlace(placed.target); }).observe(view);
   }
 
   // pagedListView renders a walk-backed list with a "Load more" control while the walk is truncated.
@@ -2990,10 +3127,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // LIST_WINDOW is the rows one window of a client-paginated list adds.
   const LIST_WINDOW = 100;
 
-  // windowedRows draws the first LIST_WINDOW rows into box, with a Load more (n) button under them for the next window; hydrate, when given, fills the bodies of the drawn rows and redraws them, and the first fill's promise is returned.
-  function windowedRows(box, items, rowFn, emptyText, hydrate) {
+  // windowedRows draws the first LIST_WINDOW rows into box, or rows rounded up to whole windows, with a Load more (n) button under them for the next window; hydrate, when given, fills the bodies of the drawn rows and redraws them, and the first fill's promise is returned.
+  function windowedRows(box, items, rowFn, emptyText, hydrate, rows) {
     const gen = box.__window = (box.__window || 0) + 1;
-    let shown = LIST_WINDOW;
+    let shown = Math.max(1, Math.ceil((rows || 0) / LIST_WINDOW)) * LIST_WINDOW;
     // draw paints the shown rows and the control for the rest.
     const draw = () => {
       box.replaceChildren(...renderList(items.slice(0, shown), rowFn, emptyText));
@@ -3024,12 +3161,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const outer = el("div", {}, []);
     outer.append(cardsHeading(tab, outer, bar, tab === "issues" ? issuesSwitch("list") : null), listBox);
     const chips = [];
-    // render applies the selected state filter.
+    let rows = placeRows(tab);
+    // render applies the selected state filter; the first render draws the rows of the place of the list.
     function render() {
       const sel = filterState[tab] || "all";
       const chosen = states.find((s) => s.key === sel);
       const shown = !chosen || sel === "all" ? items : items.filter((it) => stateMatch(chosen)(GSR.itemState(it.header && it.header.state)));
-      const filled = windowedRows(listBox, shown, cardFn, items.length ? "Nothing matches this filter." : emptyText, hydrate);
+      const filled = windowedRows(listBox, shown, cardFn, items.length ? "Nothing matches this filter." : emptyText, hydrate, rows);
+      rows = 0;
       if (!outer.__hydrated) outer.__hydrated = filled;
       for (const c of chips) c.classList.toggle("active", c._key === sel);
     }
@@ -5003,6 +5142,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView });
+  Object.assign(NS, { shareURL, LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView, readPlaces, writePlace, placeOf, placeY, beginPlace, placeRows, showPlace, keepPlace, wirePlace });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();

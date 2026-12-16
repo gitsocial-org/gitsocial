@@ -33,6 +33,7 @@ const DEFAULT = [
   "unit_fetch_abort.js",
   "unit_nav_counts.js",
   "unit_issues_view.js",
+  "unit_place.js",
   "unit_notify_permission.js",
   "unit_notify_filter.js",
   "unit_notify_seen.js",
@@ -65,6 +66,7 @@ const DEFAULT = [
   "verify_request_budget.js",
   "verify_object_store.js",
   "verify_styles.js",
+  "verify_place.js",
 ];
 
 // runSuite spawns one suite under node with the given origin and returns its

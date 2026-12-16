@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, beginPlace, placeRows, showPlace, keepPlace, wirePlace, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -73,6 +73,42 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     if (t && t.scrollIntoView) t.scrollIntoView();
   }
 
+  // CLICK_ROUTE_MS is how long after a click a route counts as the result of that click.
+  const CLICK_ROUTE_MS = 1000;
+
+  // navClick is the address, the time and the kind of the last click: the list link of an item, or another click.
+  let navClick = null;
+
+  // traversed tells if the last navigation that the browser reported is a Back or Forward, null when it has no Navigation API.
+  let traversed = null;
+
+  // noteClick keeps the last click, so the next route can tell the list link from the sidebar and the other links.
+  function noteClick(ev) {
+    const a = ev && ev.target && ev.target.closest ? ev.target.closest("a") : null;
+    navClick = { list: !!(a && a.classList.contains("back")), href: a ? a.getAttribute("href") : null, at: Date.now() };
+  }
+
+  // watchTraversal follows the navigations of the Navigation API, where the browser has one, to see a Back or Forward.
+  function watchTraversal() {
+    const nav = typeof navigation !== "undefined" ? navigation : null;
+    if (!nav || typeof nav.addEventListener !== "function") return;
+    traversed = false;
+    nav.addEventListener("navigate", (e) => { if (e.navigationType !== "replace") traversed = e.navigationType === "traverse"; });
+  }
+
+  // pageNavigation gives the type of the load of the page: navigate, reload or back_forward, "" when the browser does not say.
+  function pageNavigation() {
+    try { const e = performance.getEntriesByType("navigation")[0]; return (e && e.type) || ""; } catch (e) { return ""; }
+  }
+
+  // restoresPlace tells if a list route puts back its place: after a traversal of the history it does, after a click only for the list link, as a first route after a reload or Back, and as a later route when the browser does not report a traversal.
+  function restoresPlace(click, first, kind) {
+    if (kind === "traverse") return true;
+    if (click) return click.list;
+    if (first) return kind === "reload" || kind === "back_forward";
+    return kind === "";
+  }
+
   // route renders the hash route into #view; entry is the page entry gs-upgrade.js describes, given only to the first route.
   async function route(ctx, entryHash, entry) {
     // Claim the current route generation. Every paint below goes through the
@@ -114,6 +150,13 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     else if (r.type === "config") activeTab = "config";
     highlightNav(activeTab);
     revokeObjectUrls();
+    const click = navClick && Date.now() - navClick.at < CLICK_ROUTE_MS && (navClick.href === null || navClick.href === hashAtEntry) ? navClick : null;
+    const kind = myGen === 1 ? pageNavigation() : traversed === null ? "" : traversed ? "traverse" : "push";
+    navClick = null;
+    if (traversed) traversed = false;
+    // The place of the list before stops before the spinner moves the page.
+    beginPlace(ctx.base, r.type === "index" ? r.tab : "", restoresPlace(click, myGen === 1, kind), myGen === 1);
+    const placeShown = () => { if (myGen === routeGen) showPlace(); };
     let subject = "";
     // An adopted served page stays as the view until the route's data replaces it.
     const adopted = !!(entry && entry.adopted);
@@ -168,26 +211,29 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         // The bodies are the same bargain: one bucket read per item, so the window
         // paints from the metadata index alone and they redraw the same cards when
         // they land, with ctx.viewSettled holding a page entry's reveal until then.
-        const first = await loadTimelineWindow(ctx, false);
+        const first = await loadTimelineWindow(ctx, false, placeRows("timeline"));
         let counts = null;
-        let lastRedraw = null, listBox = null;
+        let lastRedraw = null, listBox = null, drawn = "";
         const redraw = () => { if (lastRedraw) lastRedraw(); };
-        const drawBody = (items, box) => { listBox = box; lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, (it._target || it).commit.short)), LIST_EMPTY.timeline)); lastRedraw(); };
+        const rowsOf = (items) => items.map((it) => it.commit.hash + (it.versions || []).length).join();
+        const drawBody = (items, box) => { listBox = box; drawn = rowsOf(items); lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, (it._target || it).commit.short)), LIST_EMPTY.timeline)); lastRedraw(); };
         const list = autoScrollListView(first, drawBody,
           async () => { const next = await loadTimelineWindow(ctx, true); next.hydrated.then(redraw); return next; });
         setView([cardsHeading("timeline", list[0]), ...list]);
+        placeShown();
         ctx.viewSettled = first.hydrated.then(redraw);
         loadInteractionCounts(ctx).then((c) => { counts = c; redraw(); }).catch(() => {});
         // The first window comes from the newest shards; the window after the full index has the actions whose first version is older.
-        completeTimeline(ctx).then((win) => { if (!win || myGen !== routeGen) return; drawBody(win.items, listBox); win.hydrated.then(redraw); }).catch(() => {});
+        completeTimeline(ctx).then((win) => { if (!win || myGen !== routeGen || rowsOf(win.items) === drawn) return; keepPlace(() => drawBody(win.items, listBox)); win.hydrated.then(redraw); }).catch(() => {});
       } else if (r.type === "index" && r.tab === "memos") {
         // The counts load behind the first paint, as on the timeline, and redraw the cards when they land.
-        const first = await loadExtItemsWindow(ctx, "memo", false);
+        const first = await loadExtItemsWindow(ctx, "memo", false, placeRows("memos"));
         let counts = null, redraw = null;
         const list = pagedListView(first,
           (items, box) => { redraw = () => box.replaceChildren(...renderList(items.filter((i) => laneType(i, "memo") === "memo"), (it) => memoCard(it, countsFor(counts, it.commit.short)), LIST_EMPTY.memos)); redraw(); },
           () => loadExtItemsWindow(ctx, "memo", true));
         setView([cardsHeading("memos", list[0]), ...list]);
+        placeShown();
         loadInteractionCounts(ctx).then((c) => { counts = c; if (redraw) redraw(); }).catch(() => {});
       } else if (r.type === "index" && r.tab === "issues") {
         // Full pm set (metadata-only, cheap and refreshed on every push) so the
@@ -196,6 +242,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         const view = issuesBody(pm, counts, hydrateList);
         ctx.viewSettled = view[0].__hydrated;
         setView(view);
+        placeShown();
       } else if (r.type === "index" && (r.tab === "milestones" || r.tab === "sprints")) {
         // The excerpts fill after the paint, as on the issues list; the counts redraw the cards when they land.
         const body = r.tab === "milestones" ? milestonesBody : sprintsBody;
@@ -203,7 +250,9 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         const view = body(pm, null, hydrateList);
         ctx.viewSettled = view[0].__hydrated;
         setView(view);
-        loadInteractionCounts(ctx).then((c) => setView(body(pm, c, hydrateList))).catch(() => {});
+        placeShown();
+        // The second build draws as many rows as the first, and keeps the row at the top of the window.
+        loadInteractionCounts(ctx).then((c) => { if (myGen === routeGen) keepPlace(() => setView(body(pm, c, hydrateList))); }).catch(() => {});
       } else if (r.type === "index" && r.tab === "prs") {
         // The fork area's pull requests join the repository's own, newest first.
         const [all, forks, counts] = await Promise.all([loadExtItemsAll(ctx, "review"), loadForkPulls(ctx), loadInteractionCounts(ctx)]);
@@ -211,9 +260,10 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         const view = filteredListView(pulls, (it) => prCard(it, countsFor(counts, it.commit.short)), "prs", PR_STATES, LIST_EMPTY.prs, hydrateList);
         ctx.viewSettled = view[0].__hydrated;
         setView(view);
+        placeShown();
       } else if (r.type === "index" && r.tab === "releases") {
         const relsOf = (items) => items.filter((i) => laneType(i, "release") === "release");
-        const first = await loadExtItemsWindow(ctx, "release", false);
+        const first = await loadExtItemsWindow(ctx, "release", false, placeRows("releases"));
         let counts = null, redraw = null;
         // The total-count line (the branches/tags treatment) fills in once the
         // full metadata index is resident; the windowed list never waits on it,
@@ -227,6 +277,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
           (items, box) => { redraw = () => box.replaceChildren(...renderList(relsOf(items), (it) => releaseCard(it, countsFor(counts, it.commit.short)), LIST_EMPTY.releases)); redraw(); },
           () => loadExtItemsWindow(ctx, "release", true));
         setView([cardsHeading("releases", list[0], count), ...list]);
+        placeShown();
         loadInteractionCounts(ctx).then((c) => { counts = c; if (redraw) redraw(); }).catch(() => {});
       } else if (r.type === "commit") {
         // A branchless route resolves by hash through the item indexes and the fork area first, so an item opens as an item and a code commit as its page.
@@ -612,13 +663,16 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
     // A grant shows the items after the seen mark; a browser with no mark only sets it.
     wireNotifyBell(() => { notifier.run(); poll(); });
     const run = () => route(ctx);
+    wirePlace();
+    watchTraversal();
+    if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", noteClick, true);
     window.addEventListener("hashchange", run);
     if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("keydown", onGlobalKey);
     // The first route waits for the customization; a route that started meanwhile already painted the hash.
     Promise.race([applying, new Promise((resolve) => setTimeout(resolve, CUSTOMIZATION_WAIT_MS))]).then(() => { if (routeGen === 0) route(ctx, entryHash, pageEntry()); });
   }
 
-  Object.assign(NS, { route, init, applySiteCustomization, applyAccent, applyFavicon, startNotifier, startFreshnessWatch, wireNotifyBell, notifyWorker });
+  Object.assign(NS, { route, init, restoresPlace, applySiteCustomization, applyAccent, applyFavicon, startNotifier, startFreshnessWatch, wireNotifyBell, notifyWorker });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();
 if (typeof document !== "undefined") (typeof globalThis !== "undefined" ? globalThis : this).GS.init();

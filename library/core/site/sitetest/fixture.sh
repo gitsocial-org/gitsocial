@@ -24,7 +24,7 @@ stampfile="$out/.stamp"
 # negative assertion would pass against content nothing under test produced.
 stamp=$(fixture_stamp "$here/fixture.sh")
 
-if [ -f "$marker" ] && [ "$(cat "$stampfile" 2>/dev/null)" = "$stamp" ] && [ -d "$served/interrupted-demo" ] && [ -d "$served/extended-demo" ] && [ -d "$served/sparse-demo" ] && [ -d "$served/merged-demo" ] && [ -d "$served/packed-demo/objects/pack" ] && [ -d "$served/refdelta-demo/objects/pack" ]; then
+if [ -f "$marker" ] && [ "$(cat "$stampfile" 2>/dev/null)" = "$stamp" ] && [ -d "$served/interrupted-demo" ] && [ -d "$served/extended-demo" ] && [ -d "$served/sparse-demo" ] && [ -d "$served/merged-demo" ] && [ -d "$served/packed-demo/objects/pack" ] && [ -d "$served/refdelta-demo/objects/pack" ] && [ -d "$served/place-demo" ]; then
 	echo "fixture present: $served"
 	exit 0
 fi
@@ -483,8 +483,29 @@ for off in $(git verify-pack -v "$R/objects/pack/$refname.idx" | awk 'NF>=7 {pri
 done
 [ "$refdeltas" -gt 0 ] && [ "$otherdeltas" -eq 0 ] || { echo "refdelta-demo carries $refdeltas REF_DELTA and $otherdeltas other delta entries; the reader's REF_DELTA path would go untested" >&2; exit 1; }
 
+# ---- place-demo: more posts than one timeline window, so a return to the timeline loads two windows (verify_place.js).
+W="$out/place-demo"
+mkdir -p "$W"
+git init -q -b main "$W"
+ident "Ada Lovelace" "ada@example.com"
+printf 'place-demo\n' >"$W/README.md"
+gcommit "Initial commit"
+gg social init >/dev/null
+for i in $(seq 1 70); do
+	gg social post "Place post number $i." >/dev/null
+done
+gg remote add "s3://$HOST/place-demo" >/dev/null
+gg config site set publish true >/dev/null
+gg config site set pages true >/dev/null
+gg config site set objectStore false >/dev/null
+gg config site set url "http://127.0.0.1:$port/place-demo/" >/dev/null
+git -C "$W" push -q origin main
+git -C "$W" push -q origin 'refs/heads/gitmsg/*:refs/heads/gitmsg/*'
+git -C "$W" push -q origin 'refs/gitmsg/*:refs/gitmsg/*'
+gg push --site-only >/dev/null
+
 # Written last, so only a fixture that built all the way through is reusable.
 printf '%s\n' "$stamp" >"$stampfile"
 
 echo "fixture built: $served"
-echo "  buckets: thread-demo, other-demo, interrupted-demo, healed-demo, partial-demo, extended-demo, sparse-demo, merged-demo, packed-demo, refdelta-demo"
+echo "  buckets: thread-demo, other-demo, interrupted-demo, healed-demo, partial-demo, extended-demo, sparse-demo, merged-demo, packed-demo, refdelta-demo, place-demo"
