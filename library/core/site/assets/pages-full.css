@@ -126,9 +126,15 @@
   .notice.notice-warn { color: var(--warn); }
   .view-modes { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; margin-bottom: var(--sp-3); }
   .body-modes { margin: var(--sp-3) 0 var(--sp-1); }
+  .heading-modes { margin: 0; }
+  @media (max-width: 720px) {
+    .heading-modes { order: -1; }
+    .page-actions:has(.heading-modes) > :is(.filter-bar, .board-controls) { order: 1; }
+  }
   .view-toggle { padding: var(--sp-1) var(--sp-3); }
+  .view-toggle:focus-visible { outline-offset: -2px; }
   .view-toggle:hover { background: var(--chip); }
-  .view-toggle.active { color: var(--text); background: var(--chip); font-weight: 700; }
+  .view-toggle.active { color: var(--text); background: var(--chip-hover); font-weight: 700; }
   .chip.caveat { background: var(--warn-t2); color: var(--text); }
   .assets-head, .thread-head, .contrib-head, .version-history-head,
   .review-summary-head, .diff-offscreen-head, .pm-members-head, .pm-subissues-head,
@@ -489,6 +495,7 @@
   .heading-row { align-items: center; }
   .heading-row .filter-bar, .heading-row .view-count, .heading-row .page-actions, .heading-row .meta-strip, .heading-row .board-controls { margin: 0; }
   .heading-row .page-actions { align-items: center; }
+  .board-view > .heading-row { margin-bottom: var(--sp-3); }
   .detail-topbar .page-actions, .detail-topbar .view-modes { margin: 0; }
   .detail-meta { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin: 0.1rem 0; }
   .detail > .card-head, :where(#gs-page) > .card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }

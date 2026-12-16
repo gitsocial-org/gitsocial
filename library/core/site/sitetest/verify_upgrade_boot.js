@@ -849,7 +849,7 @@ async function main() {
     setHash("#commit:" + short + "@gitmsg/pm");
     await GS.route(tctx);
     ok("a navigation to an item titles it as its page", global.document.title === GS.headSubject(issue.header, "pm", GS.itemSubject(issue)) + " · " + siteName, "title=" + global.document.title);
-    setHash("#/board");
+    setHash("#/analytics");
     await GS.route(tctx);
     ok("a navigation to a route with no page takes the site name", global.document.title === siteName, "title=" + global.document.title);
     delete global.window.__gsPageEntry;

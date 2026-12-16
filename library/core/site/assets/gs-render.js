@@ -9,7 +9,42 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
-    return el("a", { class: "back", href: "#/" + tab }, ["← " + LIST_HEADINGS[tab]]);
+    return el("a", { class: "back", href: tab === "issues" ? issuesRoute() : "#/" + tab }, ["← " + LIST_HEADINGS[tab]]);
+  }
+
+  // ISSUES_VIEW_KEY is the localStorage key of the issue view that the List and Board buttons keep: list or board.
+  const ISSUES_VIEW_KEY = "issues-view";
+
+  // issuesRoute gives the route of the kept issue view: the board after a choice of Board, else the list, also when the storage refuses.
+  function issuesRoute() {
+    try { return localStorage.getItem(ISSUES_VIEW_KEY) === "board" ? "#/board" : "#/issues"; } catch (e) { return "#/issues"; }
+  }
+
+  // applyIssuesView points the Issues link of the sidebar at the kept issue view.
+  function applyIssuesView() {
+    if (typeof document === "undefined" || !document.querySelectorAll) return;
+    for (const a of document.querySelectorAll("#nav a[data-nav]")) if (a.getAttribute("data-nav") === "issues") a.setAttribute("href", issuesRoute());
+  }
+
+  // switchFocus tells the next issuesSwitch to take the focus, because a click replaces the button that had it.
+  let switchFocus = false;
+
+  // issuesSwitch renders the List and Board buttons of the issue heading; a click keeps the choice and opens its view.
+  function issuesSwitch(current) {
+    const views = [["list", "List", "#/issues"], ["board", "Board", "#/board"]];
+    const takeFocus = switchFocus;
+    switchFocus = false;
+    return el("div", { class: "view-modes heading-modes", role: "group", "aria-label": "View" }, views.map(([key, label, route]) => {
+      const btn = el("button", { class: "view-toggle" + (key === current ? " active" : ""), type: "button", "aria-pressed": key === current ? "true" : "false" }, [label]);
+      btn.addEventListener("click", () => {
+        try { localStorage.setItem(ISSUES_VIEW_KEY, key); } catch (e) { /* private mode */ }
+        applyIssuesView();
+        switchFocus = key !== current;
+        location.hash = route;
+      });
+      if (takeFocus && key === current) setTimeout(() => btn.focus(), 0);
+      return btn;
+    }));
   }
 
   // ---- Rendering (browser only; never invoked from Node) ----
@@ -937,10 +972,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return item._ext === "pm" ? issueCard(item, 0, counts) : item._ext === "review" ? prCard(item, counts) : socialCard(item, counts);
   }
 
-  // cardsHeading renders a card list's heading line: the h1, then right and the compact toggle of the list.
-  function cardsHeading(tab, list, right) {
+  // cardsHeading renders a card list's heading line: the h1, then right, the compact toggle of the list and last.
+  function cardsHeading(tab, list, right, last) {
     const btn = compactToggle(list);
-    return headingRow(tab, right ? el("div", { class: "page-actions" }, [right, btn]) : btn);
+    return headingRow(tab, right ? el("div", { class: "page-actions" }, [right, btn, last].filter(Boolean)) : btn);
   }
 
   // compactToggle renders the glyph button that switches a list between excerpts and compact cards; one preference under the cards key covers every list.
@@ -2990,7 +3025,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const bar = el("div", { class: "filter-bar" }, []);
     const listBox = el("div", {}, []);
     const outer = el("div", {}, []);
-    outer.append(cardsHeading(tab, outer, bar), listBox);
+    outer.append(cardsHeading(tab, outer, bar, tab === "issues" ? issuesSwitch("list") : null), listBox);
     const chips = [];
     // render applies the selected state filter.
     function render() {
@@ -3257,7 +3292,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const outer = el("div", { class: "board-view" }, []);
     // The group-by chips ride the heading line, as the filters of every list view do; the chips say what they group by.
     const controls = el("div", { class: "board-controls" }, []);
-    outer.append(headingRow("board", controls));
+    outer.append(headingRow("issues", el("div", { class: "page-actions" }, [controls, issuesSwitch("board")])));
     const body = el("div", {}, []);
     outer.append(body);
     let field = GSR.swimlaneFields().indexOf(board.defaultSwimlane) >= 0 ? board.defaultSwimlane : "";
@@ -3970,7 +4005,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
   // LIST_HEADINGS is each list route's heading, the nav label verbatim.
-  const LIST_HEADINGS = { issues: "Issues", milestones: "Milestones", sprints: "Sprints", prs: "Pull Requests", timeline: "Timeline", releases: "Releases", memos: "Memos", commits: "Commits", branches: "Branches", tags: "Tags", analytics: "Analytics", lists: "Lists", configuration: "Configuration", compare: "Compare", graph: "Commit graph", board: "Board" };
+  const LIST_HEADINGS = { issues: "Issues", milestones: "Milestones", sprints: "Sprints", prs: "Pull Requests", timeline: "Timeline", releases: "Releases", memos: "Memos", commits: "Commits", branches: "Branches", tags: "Tags", analytics: "Analytics", lists: "Lists", configuration: "Configuration", compare: "Compare", graph: "Commit graph" };
 
   // LIST_EMPTY is each list route's empty sentence, the one the page layer renders too.
   const LIST_EMPTY = {
@@ -3991,6 +4026,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function routeTitle(r, site, subject) {
     if (r.type === "commit" && subject) return subject + " · " + site;
     if (r.type === "index" && PAGE_LIST_TABS[r.tab]) return LIST_HEADINGS[r.tab] + " · " + site;
+    if (r.type === "board") return LIST_HEADINGS.issues + " · " + site;
     if (r.type === "commits") return LIST_HEADINGS.commits + (r.page ? " · page " + r.page : "") + " · " + site;
     return site;
   }
@@ -4970,6 +5006,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff });
+  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff, listLink, applyIssuesView });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();

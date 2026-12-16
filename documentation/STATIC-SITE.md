@@ -254,6 +254,7 @@ The app keeps these keys in the localStorage of the browser, and works without t
 | `navCollapsed` | `1` for a collapsed sidebar, else `0` |
 | `layout` | `wide` or `fixed` |
 | `cards` | `compact` or `excerpts`, the choice of the glyph button of a list heading |
+| `issues-view` | `list` or `board`, the choice of the List and Board buttons of the issues |
 | `diffview` | `split`, else the unified diff |
 | `gs-notify-email` | the email of the reader, one per origin |
 | `gs-notify-probe` | a test write, removed at once, that tells if the storage takes a write |
@@ -316,9 +317,11 @@ The shell and the pages:
 - The sections of an item detail are in the order of its page, whatever the order their reads finish in: for a pull request, the body, then Reviews, then Files changed, then Comments.
 - Only the app shows sidebar counts: branches and tags come from `refs.json`, and commits and the item counts from `counts.json` alone, with the pages on or off (`TestSiteCounts_equalWithAndWithoutPages`, `unit_nav_counts.js`). A site with no `counts.json` shows no item count and no commit count. Known limit: a site shows no item counts until its first push with a binary that writes `counts.json`.
 - An item count is the open work, the rows that its list shows first: Issues, Pull Requests, Milestones and Sprints show their Open filter first, and a sprint is open when it is planned, active or open (`itemCounts` in `parity_fixtures.json`). A push changes the counts (`TestSiteCounts_followAPush`), and an item index that is not complete writes no counts (`TestSiteCounts_notFromAPartialIndex`). The sidebar of a generated page carries no count.
+- The sidebar has the group Work, with Issues, Pull Requests, Milestones and Sprints, and the group Repository, with Code, Commits, Branches, Graph and Tags. The app hides Milestones and Sprints when the framework lacks them; a generated page shows them.
+- The issues have one page with two views, the list at `#/issues` and the board at `#/board`, each with the heading Issues, Issues marked in the sidebar, and the List and Board buttons last on the heading line. A click on a button keeps the choice under `issues-view`, and the Issues link of the sidebar and the "← Issues" link of an issue then open that view; with no choice, or with a storage that refuses, they open the list. A link to `#/issues` or `#/board` opens as sent and changes no choice (`unit_issues_view.js`). The generated page `issues/index.html` is the list. Known limit: on a generated page, before the app starts, the Issues link opens the list also for a reader who chose the board.
 - On the code route the file tree sits under Code in the sidebar, and a click on Code hides it or shows it again for the visit. The « control collapses the sidebar, » brings it back, and the content starts under that handle.
 - The sidebar of a generated page is the app's, read from the shell: a destination with a page links the page, and every other, from Search to Configuration, links its route in the shell, which needs JavaScript.
-- The nav of `index.html`, the chrome of `gs-upgrade.js` and the nav of a generated page show the same glyph and label for each row (`TestShellNav_copiesAreEqual`); the rows of the issues, the milestones, the sprints and the pull requests show the glyph of `protocol.TypeGlyph` for an open item (`TestShellNav_glyphsOfTheTypes`).
+- The nav of `index.html`, the chrome of `gs-upgrade.js` and the nav of a generated page show the same group, glyph and label for each row (`TestShellNav_copiesAreEqual`); the rows of the issues, the milestones, the sprints and the pull requests show the glyph of `protocol.TypeGlyph` for an open item (`TestShellNav_glyphsOfTheTypes`).
 - On a narrow screen, the sidebar of a generated page is a bar with a hamburger, and the hamburger opens the links with no script.
 
 Commits pages:

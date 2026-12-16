@@ -2041,7 +2041,7 @@ func TestSitePageSidebar_mirrorsTheShell(t *testing.T) {
 	for _, item := range sitePagesShellNav {
 		labels = append(labels, item.Label)
 	}
-	want := "Search Home Timeline Lists Board Issues Milestones Sprints Pull Requests Code Commits Branches Graph Tags Releases Memos Analytics Configuration"
+	want := "Search Home Timeline Lists Issues Pull Requests Milestones Sprints Code Commits Branches Graph Tags Releases Memos Analytics Configuration"
 	if got := strings.Join(labels, " "); got != want {
 		t.Fatalf("shell nav = %q, want %q", got, want)
 	}
@@ -2053,15 +2053,15 @@ func TestSitePageSidebar_mirrorsTheShell(t *testing.T) {
 			links[l.Label] = l
 		}
 	}
-	if got := strings.Join(sections, ","); got != ",Social,PM,Repository," {
+	if got := strings.Join(sections, ","); got != ",Social,Work,Repository," {
 		t.Errorf("sections = %q, want the shell's four", got)
 	}
 	cases := map[string]sitePageNavLink{
-		"Home":   {Href: "../index.html", Label: "Home", Glyph: "⌂"},
-		"Issues": {Href: "../issues/index.html", Label: "Issues", Glyph: "☐", Current: true},
-		"Code":   {Href: "../f/index.html", Label: "Code", Glyph: "❯"},
-		"Board":  {Href: "../index.html#/board", Label: "Board", Glyph: "▦", App: true},
-		"Search": {Href: "../index.html#/search", Label: "Search", Glyph: "⌕", App: true},
+		"Home":    {Href: "../index.html", Label: "Home", Glyph: "⌂"},
+		"Issues":  {Href: "../issues/index.html", Label: "Issues", Glyph: "☐", Current: true},
+		"Code":    {Href: "../f/index.html", Label: "Code", Glyph: "❯"},
+		"Search":  {Href: "../index.html#/search", Label: "Search", Glyph: "⌕", App: true},
+		"Sprints": {Href: "../index.html#/sprints", Label: "Sprints", Glyph: "◷", App: true},
 	}
 	for label, want := range cases {
 		if got := links[label]; got != want {

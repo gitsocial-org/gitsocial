@@ -660,8 +660,7 @@
     "lists": "Lists",
     "configuration": "Configuration",
     "compare": "Compare",
-    "graph": "Commit graph",
-    "board": "Board"
+    "graph": "Commit graph"
   },
   "routeTitles": [
     { "name": "an issue", "route": "commit:aaaaaaaaaaaa@gitmsg/pm", "ext": "pm", "header": { "type": "issue" }, "firstLine": "Fix the walk", "site": "Demo", "expect": "Fix the walk · Demo" },
@@ -674,7 +673,7 @@
     { "name": "the commits head", "route": "/commits", "site": "Demo", "expect": "Commits · Demo" },
     { "name": "a sealed commits page", "route": "/commits/3", "site": "Demo", "expect": "Commits · page 3 · Demo" },
     { "name": "the front page", "route": "/", "site": "Demo", "expect": "Demo" },
-    { "name": "a route with no page", "route": "/board", "site": "Demo", "expect": "Demo" }
+    { "name": "a route with no page", "route": "/graph", "site": "Demo", "expect": "Demo" }
   ],
   "rowText": [
     { "name": "a plain line", "message": "Great point from upstream, quoting for the thread.\n\nGitMsg: ext=\"social\"; type=\"quote\"; original=\"#commit:aaaaaaaaaaaa@gitmsg/social\"; v=\"0.1.0\"", "expect": "Great point from upstream, quoting for the thread." },

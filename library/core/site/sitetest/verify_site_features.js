@@ -46,6 +46,9 @@ async function main() {
   await route("#/board", true);
   const colHeads = findClass(viewNode, "board-col-name").map(textOf);
   ok("board renders columns from config (minimal default)", colHeads.some((h) => h.startsWith("Open")) && colHeads.some((h) => h.startsWith("Closed")), colHeads.join(" | "));
+  const boardHead = findClass(viewNode, "heading-row")[0];
+  const boardSwitch = findClass(viewNode, "view-toggle").map((b) => textOf(b) + "=" + b.getAttribute("aria-pressed")).join(",");
+  ok("the board has the heading Issues and the Board button pressed", !!boardHead && textOf(boardHead).indexOf("Issues") === 0 && boardSwitch === "List=false,Board=true", boardSwitch);
 
   // ---- board group-by swimlane control ----
   const groupBy = findClass(viewNode, "filter-chip").map(textOf);

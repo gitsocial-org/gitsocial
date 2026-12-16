@@ -32,6 +32,7 @@ const DEFAULT = [
   "unit_pack_probe.js",
   "unit_fetch_abort.js",
   "unit_nav_counts.js",
+  "unit_issues_view.js",
   "unit_notify_permission.js",
   "unit_notify_filter.js",
   "unit_notify_seen.js",
