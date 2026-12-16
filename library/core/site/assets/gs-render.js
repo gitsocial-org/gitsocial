@@ -5,7 +5,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
   const GSR = root.GSR;
-  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, resolveEntry, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
+  const { COMMIT_VIEW, CONCURRENCY, DETAIL_WALK_CAP, activityBuckets, anchorFeedback, buildBoard, buildHunks, buildIssueHierarchy, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, commitTree, diffLines, diffTrees, authorLabel, effectiveAuthor, effectiveAuthorEmail, resolveEntry, embeddedRefs, subjectText, feedbackVerdict, feedbackAnchorLabel, fileDiff, findItemDeep, findForkPull, hydrateForkPull, headFor, flattenThread, getObject, getContentObject, getTree, groupPM, groupThread, hasItemPage, isComment, headBranchName, hunkLineKeys, hydrateItems, iconColorClass, iconName, intraLine, isBinary, isLFSPointer, isBodyOnly, facetType, laneType, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter, itemSubject, stripLinkRefDefs, listBranches, listTags, orderedTags, parseTagger, peelTag, tagsByCommit, listMemberRef, loadTagRange, tagRangeWindow, tagRangeFiles, loadAnalyticsData, loadSiteStats, loadBranchLogWindow, loadCommitsPage, loadCompareCommitsWindow, loadGraphWindow, assignGraphLanes, loadExtConfig, loadExtItemsAll, loadExtItemsUpTo, loadForks, loadForkPulls, loadListDetail, loadListsSummary, loadSearchWindow, manifestFor, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, countsFor, fullSearchBytes, resolveMergeBase, prSide, parseCommit, parseInline, parseMarkdown, parentRef, parentQuote, pmLinkHeaders, pmProgress, prFeedback, feedbackPullRequest, quotedRefFor, refBranch, refRepoUrl, refTip, releaseAssets, itemBodyBlocks, HOME_ROWS, compactCount, loadNavCounts, loadFilePages, filePageHref, headSubject, releaseVersionChip, pageHeadChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, resolveAncestors, resolvePath, resolveShortSha, reviewSummary, reviewTrusted, searchItemsFaceted, stateCounts, typeGlyph, topItemAuthors, walkHistory, parseRoute, SWIMLANE_LABELS, swimlaneOrder, groupBySwimlane, swimlaneLabel } = NS;
 
   // listLink links a detail page to the list its item lives in, named, as the pre-rendered pages do in their footer; the browser's own Back is the return trip.
   function listLink(tab) {
@@ -1241,14 +1241,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const subjectEl = bodyOnly ? null : el("h1", { class: "subject" }, []);
     const headEl = subjectEl ? el("div", { class: "card-head" }, [subjectEl]) : null;
     if (headEl) wrap.append(headEl);
-    // The meta block is a direct child of the page, where the serif rule of the author reaches it.
+    // The meta block is a direct child of the page, where the serif rule of the author reaches it; the comment of a comment page has the mark of its own box.
+    const own = kind.focus ? el("div", { class: "detail-focus" }, []) : wrap;
+    if (kind.focus) wrap.append(own);
     let metaSlot = el("div", { class: "detail-meta" }, []);
-    wrap.append(metaSlot);
+    own.append(metaSlot);
     // The field rows come before the body, so the reader has every fact of the item before its first paragraph.
     const dl = el("dl", {}, []);
-    wrap.append(dl);
+    own.append(dl);
     const bodyPane = el("div", {}, []);
-    wrap.append(bodyPane);
+    own.append(bodyPane);
     // paint repaints the subject, meta, header fields and body for the selected version.
     function paint() {
       const v = versions[sel.idx];
@@ -2851,43 +2853,37 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("div", { class: "comment-row" }, [rail, commentCard(item, branch, clamp, nav)]);
   }
 
-  // threadSection renders a comment thread as a flat chronological list with rail guides, or null.
-  function threadSection(thread) {
+  // threadSection renders a comment thread as a flat chronological list with rail guides under its heading, or null.
+  function threadSection(thread, heading) {
     const flat = flattenThread(thread);
     if (!flat.length) return null;
     const wrap = el("div", { class: "thread" }, []);
-    wrap.append(el("div", { class: "thread-head" }, ["Comments (" + flat.length + ")"]));
+    wrap.append(el("div", { class: "thread-head" }, [heading + " (" + flat.length + ")"]));
     for (const row of flat) wrap.append(commentRow(row.comment, row.depth));
     return wrap;
   }
 
-  // itemThreadSection loads the same-repo comments up to DETAIL_WALK_CAP and groups them under the item.
+  // itemThreadSection loads the same-repo comments up to DETAIL_WALK_CAP, the retracted ones included, and groups them under the item: the Comments of an item, the Replies of a comment.
   async function itemThreadSection(ctx, item) {
-    const social = await loadExtItemsUpTo(ctx, "social", DETAIL_WALK_CAP);
+    const social = await loadExtItemsUpTo(ctx, "social", DETAIL_WALK_CAP, true);
     const comments = social.filter((i) => i.header && i.header.original);
-    const thread = groupThread(item.commit.short, comments);
+    const thread = groupThread(item, comments);
     await hydrateItems(ctx, flattenThread(thread).map((r) => r.comment));
-    return threadSection(thread);
+    return threadSection(thread, isComment(item) ? "Replies" : "Comments");
   }
 
-  // replyContextSection renders a reply's ancestor chain root-first above its permalink, or null.
+  // replyContextSection renders a reply's ancestor chain root-first above its permalink, a parent that cannot be found as the quote its carrier holds, or null.
   async function replyContextSection(ctx, item, branch) {
     if (!parentRef(item.header)) return null;
-    let chain = [], missing = null;
-    try {
-      const r = await resolveAncestors(ctx, item, branch);
-      chain = r.chain; missing = r.missing;
-    } catch (e) { missing = parentRef(item.header); }
-    const fallback = missing ? missingParentQuote(item, missing) : null;
-    if (!chain.length && !fallback) return null;
-    // Resolved ancestors come from the metadata index (body-less); fetch bodies.
-    await hydrateItems(ctx, chain.map((c) => c.item));
+    let chain;
+    try { chain = (await resolveAncestors(ctx, item, branch)).chain; } catch (e) { chain = [{ missing: parentRef(item.header), carrier: item }]; }
+    // Resolved ancestors come from the metadata index (body-less); fetch bodies, which hold the quotes of a carrier.
+    await hydrateItems(ctx, chain.map((c) => c.item || c.carrier));
+    let depth = 0;
+    const rows = chain.map((c) => (c.missing ? missingParentQuote(c.carrier, c.missing) : commentRow(c.item, Math.min(depth++, GSR.threadMaxDepth), c.branch, true, true))).filter(Boolean);
+    if (!rows.length) return null;
     const wrap = el("div", { class: "thread reply-context" }, []);
-    wrap.append(el("div", { class: "thread-head" }, ["In reply to"]));
-    if (fallback) wrap.append(fallback);
-    for (let i = 0; i < chain.length; i++) {
-      wrap.append(commentRow(chain[i].item, Math.min(i, GSR.threadMaxDepth), chain[i].branch, true, true));
-    }
+    wrap.append(el("div", { class: "thread-head" }, ["In reply to"]), ...rows);
     return wrap;
   }
 
@@ -2930,7 +2926,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const skip = cv.ext === "release" ? RELEASE_DETAIL_SKIP : [];
     // A feedback's file row links through the branches of its pull request.
     const pr = laneType(item, cv.ext) === "feedback" ? feedbackPullRequest(items, item) : null;
-    const nodes = detailView(item, { tab, branch, pr: pr ? pr.header : null }, skip, ctx);
+    const nodes = detailView(item, { tab, branch, pr: pr ? pr.header : null, focus: isComment(item) }, skip, ctx);
     const root = nodes[0];
     root.__subject = headSubject(item.header, cv.ext, itemSubject(item));
     root.__hasPage = hasItemPage(item, cv.ext);

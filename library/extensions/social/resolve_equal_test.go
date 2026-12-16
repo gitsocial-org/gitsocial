@@ -61,6 +61,7 @@ type equalState struct {
 	Parents  map[string]string
 	Chains   map[string][]string
 	Thread   map[string][]string
+	Replies  map[string][]string
 	Counts   map[string]resolve.Counts
 	Timeline []string
 }
@@ -95,10 +96,26 @@ func readEqualCounts(t *testing.T, repo string, hashes []string) map[string]reso
 	return out
 }
 
-// readEqualState reads the members and the shown parents of GetComments, the reply chain of each item in a thread, the members of the thread reader for each item in no thread, the counts and the timeline from the cache.
-func readEqualState(t *testing.T, repo string, hashes, branches []string, inThread []bool) equalState {
+// threadReplies returns the replies of the thread reader under a root, the rows below its depth.
+func threadReplies(t *testing.T, root string) []Post {
 	t.Helper()
-	s := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}}
+	thread := GetThread(gitmsg.Workspace{Dir: t.TempDir()}, root)
+	if !thread.Success {
+		t.Fatalf("GetThread(%s) failed: %s", root, thread.Error.Message)
+	}
+	var replies []Post
+	for _, p := range thread.Data {
+		if p.Depth > 0 {
+			replies = append(replies, p)
+		}
+	}
+	return replies
+}
+
+// readEqualState reads the members and the shown parents of GetComments, the reply chain and the replies of the thread reader of each live item in a thread, the members of the thread reader for each item in no thread, the counts and the timeline from the cache.
+func readEqualState(t *testing.T, repo string, hashes, branches []string, inThread, live []bool) equalState {
+	t.Helper()
+	s := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}, Replies: map[string][]string{}}
 	for i, hash := range hashes {
 		root := protocol.CreateRef(protocol.RefTypeCommit, hash, protocol.RepoID(repo), branches[i])
 		posts, err := GetComments(protocol.CommitKey{RepoURL: protocol.RepoID(repo), Hash: hash}, root)
@@ -112,18 +129,17 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 		shownParents(posts, s.Parents)
 		if inThread[i] {
 			s.Chains[hash] = parentChainHashes(t, repo, hash)
+			if live[i] {
+				for _, p := range threadReplies(t, root) {
+					s.Replies[hash] = append(s.Replies[hash], p.Display.CommitHash)
+				}
+				slices.Sort(s.Replies[hash])
+			}
 			continue
 		}
-		thread := GetThread(gitmsg.Workspace{Dir: t.TempDir()}, root)
-		if !thread.Success {
-			t.Fatalf("GetThread(%s) failed: %s", hash, thread.Error.Message)
-		}
-		var replies []Post
-		for _, p := range thread.Data {
-			if p.Depth > 0 {
-				replies = append(replies, p)
-				s.Thread[hash] = append(s.Thread[hash], p.Display.CommitHash)
-			}
+		replies := threadReplies(t, root)
+		for _, p := range replies {
+			s.Thread[hash] = append(s.Thread[hash], p.Display.CommitHash)
 		}
 		slices.Sort(s.Thread[hash])
 		threadParents := map[string]string{}
@@ -146,7 +162,7 @@ func readEqualState(t *testing.T, repo string, hashes, branches []string, inThre
 	return s
 }
 
-// TestCacheEqualsResolve_social: for each social case of the corpus, in each order of testutil.ArrivalOrders through the fetch path with the social processors, the counters of the incremental recount give resolve.InteractionCounts in the given order, and after the reconcile and the full recount of the close of a fetch GetComments and the thread reader give the live members of resolve.Threads and the parents it shows, the counters give resolve.InteractionCounts, and the timeline gives the entries of resolve.Timeline.
+// TestCacheEqualsResolve_social: for each social case of the corpus, in each order of testutil.ArrivalOrders through the fetch path with the social processors, the counters of the incremental recount give resolve.InteractionCounts in the given order, and after the reconcile and the full recount of the close of a fetch GetComments and the thread reader give the live members of resolve.Threads and the parents it shows, the thread reader of a comment gives the replies below it, the counters give resolve.InteractionCounts, and the timeline gives the entries of resolve.Timeline.
 func TestCacheEqualsResolve_social(t *testing.T) {
 	for _, c := range readEqualCases(t) {
 		repo := protocol.NormalizeURL(c.In.Repo)
@@ -163,12 +179,12 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 			}
 		}
 		items := resolve.Items(entries, repo)
-		want := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}, Counts: map[string]resolve.Counts{}}
+		want := equalState{Members: map[string][]string{}, Parents: map[string]string{}, Chains: map[string][]string{}, Thread: map[string][]string{}, Replies: map[string][]string{}, Counts: map[string]resolve.Counts{}}
 		hashes := make([]string, len(items))
 		itemBranches := make([]string, len(items))
-		inThread := make([]bool, len(items))
+		inThread, live := make([]bool, len(items)), make([]bool, len(items))
 		for i, it := range items {
-			hashes[i], itemBranches[i] = entries[it.Versions[0]].Hash, branches[it.Versions[0]]
+			hashes[i], itemBranches[i], live[i] = entries[it.Versions[0]].Hash, branches[it.Versions[0]], !it.Retracted
 		}
 		members := resolve.Threads(entries, items, repo)
 		// chainOf is the reply chain of an item, the root first: the chain of its root, the root, then its parents.
@@ -197,6 +213,45 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 			if m.Parent >= 0 && !items[m.Parent].Retracted {
 				want.Parents[hashes[i]] = hashes[m.Parent]
 			}
+		}
+		// The replies of a live comment are the live comments that name it and those below it in its thread; the thread reader also lists a comment whose reply-to chain of comments reaches it from another thread or through a cycle, the known limit.
+		isComment := func(i int) bool {
+			e := entries[items[i].Versions[0]]
+			return e.Ext == "social" && resolve.ItemType(e.Ext, e.Fields["type"]) == "comment"
+		}
+		replyTo := make([]int, len(items))
+		for i, it := range items {
+			replyTo[i] = slices.Index(hashes, resolve.RefTarget(entries[it.Versions[0]].Fields["reply-to"], repo))
+		}
+		below := func(k, j int) bool {
+			for p, n := members[j].Parent, 0; p >= 0 && n < len(items); p, n = members[p].Parent, n+1 {
+				if p == k {
+					return true
+				}
+			}
+			return false
+		}
+		reaches := func(k, j int) bool {
+			for p, n := replyTo[j], 0; p >= 0 && n < len(items) && j != k && isComment(j); p, n = replyTo[p], n+1 {
+				if p == k {
+					return true
+				}
+				if !isComment(p) {
+					return false
+				}
+			}
+			return false
+		}
+		for k, m := range members {
+			if m.Root < 0 || !live[k] {
+				continue
+			}
+			for j := range items {
+				if live[j] && (members[j].Root == k || (members[j].Root == m.Root && below(k, j)) || reaches(k, j)) {
+					want.Replies[hashes[k]] = append(want.Replies[hashes[k]], hashes[j])
+				}
+			}
+			slices.Sort(want.Replies[hashes[k]])
 		}
 		for root, members := range want.Members {
 			slices.Sort(members)
@@ -239,7 +294,7 @@ func TestCacheEqualsResolve_social(t *testing.T) {
 				if err := RecountAllInteractions(); err != nil {
 					t.Fatalf("RecountAllInteractions() error = %v", err)
 				}
-				got := readEqualState(t, string(repo), hashes, itemBranches, inThread)
+				got := readEqualState(t, string(repo), hashes, itemBranches, inThread, live)
 				if gotJSON, wantJSON := fmt.Sprintf("%v", got), fmt.Sprintf("%v", want); gotJSON != wantJSON {
 					t.Errorf("\ncache   %s\nresolve %s", gotJSON, wantJSON)
 				}

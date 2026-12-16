@@ -1466,14 +1466,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return (await loadExtItemsWindow(ctx, ext, false)).items;
   }
 
-  // loadExtItemsUpTo deepens an ext walk to budget visited commits, then returns the resolved items.
-  async function loadExtItemsUpTo(ctx, ext, budget) {
+  // loadExtItemsUpTo deepens an ext walk to budget visited commits, then returns the resolved items; withRetracted keeps a retracted item with its flag.
+  async function loadExtItemsUpTo(ctx, ext, budget, withRetracted) {
     const w = await extWalkState(ctx, ext);
     if (!w) return [];
     return withWalkLock(w, async () => {
       if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP);
       while (!extWalkExhausted(w) && w.state.visited.size < budget) await stepExtWalk(ctx, w, WALK_CAP);
-      return resolveItems(walkedCommits(w.state));
+      return resolveItems(walkedCommits(w.state), withRetracted);
     });
   }
 
@@ -3199,16 +3199,23 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // threadTime returns a comment's chronological sort key, origin time over git author time.
   function threadTime(item) { return item.effectiveTime || (item.commit && item.commit.authorTime) || 0; }
 
-  // groupThread builds the comment tree under an item through GSR.threads and GSR.orderThread: the comments whose original names it, each under the comment its reply-to names, siblings oldest first.
-  function groupThread(itemShort, comments) {
-    const others = comments.filter((c) => c.commit.hash.slice(0, 12) !== itemShort);
-    // The item is the first entry, so an original that names it finds it.
-    const entries = [{ hash: itemShort }].concat(others.map((c) => ({ hash: c.commit.hash, ext: (c.header || {}).ext || "" })));
-    const items = [{ versions: [0], fields: {} }].concat(others.map((c, i) => ({ versions: [i + 1], fields: c.header || {} })));
-    const members = GSR.threads(entries, items, "");
-    const mine = members.map((m, i) => i).filter((i) => members[i].root === 0);
+  // groupThread builds the comment tree that the page of an item shows through GSR.threads and GSR.orderThread, from comments with their retracted ones: the live comments whose original names it, each under the comment its reply-to names, siblings oldest first. For a comment it also holds the live comments below it in the thread of its root, with the depth from it; a reply under a retracted reply is at the first level.
+  function groupThread(item, comments) {
+    const short = item.commit.short, original = isComment(item) ? item.header.original : "";
+    // An original of another repository is in no lane, so a placeholder hash stands for it.
+    const far = original && !GSR.refTarget(original, "") ? "0".repeat(12) : "";
+    const root = far || GSR.refTarget(original, "") || short;
+    const others = comments.filter((c) => c.commit.hash.slice(0, 12) !== root);
+    if (root !== short && !others.some((c) => c.commit.short === short)) others.push(item);
+    // The root is the first entry, so an original that names it finds it.
+    const entries = [{ hash: root }].concat(others.map((c) => ({ hash: c.commit.hash, ext: (c.header || {}).ext || "" })));
+    const fieldsOf = (c) => (far && (c.header || {}).original === original ? Object.assign({}, c.header, { original: "#commit:" + far }) : c.header || {});
+    const all = GSR.threads(entries, [{ versions: [0], fields: {} }].concat(others.map((c, i) => ({ versions: [i + 1], fields: fieldsOf(c) }))), "");
+    const page = root === short ? 0 : 1 + others.findIndex((c) => c.commit.short === short);
+    const below = (i) => { for (let p = all[i].parent, n = 0; p >= 0 && n < all.length; p = all[p].parent, n++) if (p === page) return true; return false; };
+    const mine = all.map((m, i) => i).filter((i) => i > 0 && !others[i - 1].retracted && (all[i].root === page || (page > 0 && all[i].root === 0 && below(i))));
     const at = new Map(mine.map((i, k) => [i, k]));
-    const nodes = mine.map((i) => ({ hash: entries[i].hash, time: threadTime(others[i - 1]), parent: at.has(members[i].parent) ? at.get(members[i].parent) : -1 }));
+    const nodes = mine.map((i) => ({ hash: entries[i].hash, time: threadTime(others[i - 1]), parent: at.has(all[i].parent) ? at.get(all[i].parent) : -1 }));
     const tree = mine.map((i) => ({ comment: others[i - 1], depth: 0, replies: [] }));
     const roots = [];
     for (const p of GSR.orderThread(nodes)) {
@@ -3707,8 +3714,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return null;
   }
 
-  // ANCESTOR_CAP bounds the same-repo parent chain a commit permalink resolves and renders.
-  const ANCESTOR_CAP = 5;
+  // ANCESTOR_CAP bounds the same-repo parent chain a commit permalink resolves and renders, as getParentChain of the TUI does.
+  const ANCESTOR_CAP = 50;
 
   // refBranch gives the hint of the GSR.refKey of a commit reference, the branch after its hash, or "" when it carries none or names no commit.
   function refBranch(ref) {
@@ -3742,19 +3749,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return null;
   }
 
-  // resolveAncestors resolves an item's same-repo parent chain root-first up to ANCESTOR_CAP, reporting the first unresolvable ref.
+  // resolveAncestors resolves an item's same-repo parent chain root-first up to ANCESTOR_CAP parents, reporting the first unresolvable ref; a parent that cannot be found is a { missing, carrier } step, and the chain goes on at the original of the carrier.
   async function resolveAncestors(ctx, item, branch) {
     const chain = [];
-    let missing = null;
+    let missing = null, found = 0, carrier = item;
     const seen = new Set([item.commit.short]);
     let ref = parentRef(item.header);
-    while (ref && chain.length < ANCESTOR_CAP) {
-      const found = await findRefItem(ctx, GSR.refTarget(ref, ""), refBranch(ref) || branch);
-      if (!found) { missing = ref; break; }
-      if (seen.has(found.item.commit.short)) break;
-      seen.add(found.item.commit.short);
-      chain.push(found);
-      ref = parentRef(found.item.header);
+    while (ref && found < ANCESTOR_CAP) {
+      const hit = await findRefItem(ctx, GSR.refTarget(ref, ""), refBranch(ref) || branch);
+      if (!hit) {
+        missing = missing || ref;
+        chain.push({ missing: ref, carrier });
+        const original = carrier.header && carrier.header.original;
+        ref = original && original !== ref && !refRepoUrl(original) ? original : null;
+        continue;
+      }
+      if (seen.has(hit.item.commit.short)) break;
+      seen.add(hit.item.commit.short);
+      chain.push(hit);
+      found++;
+      carrier = hit.item;
+      ref = parentRef(hit.item.header);
     }
     chain.reverse();
     return { chain, missing };
@@ -4066,6 +4081,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // isBodyOnly reports whether an item renders whole rather than as subject plus body, mirroring site_pages_html.go sitePageBodyOnly.
   function isBodyOnly(item, ext) { return !!BODY_ONLY_TYPES[facetType(item, ext)]; }
+  // isComment tells if an item is a social comment.
+  function isComment(item) { return (item.header || {}).ext === "social" && laneType(item, "social") === "comment"; }
   // hasItemPage reports whether the push writes a page for an item of the extension, a root of buildSitePageThreads: a social comment that names what it answers, a feedback, a release or memo message of another type and a fork pull request have none.
   function hasItemPage(item, ext) {
     if (item.fork) return false;
@@ -4914,7 +4931,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     parseInline, parseMarkdown, parseList, isTableSeparator, cellAlign, splitTableRow, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter,
     splitLines, diffLines, buildHunks, diffTrees, commitTree, mergeBase, resolveMergeBase, fileDiff,
     intraLine, MAX_DIFF_LINES, DIFF_TREE_SCAN_CAP,
-    headFor, parseRefs, refRepoUrl, releaseAssets, releaseAssetLabel, itemBodyBlocks, headSubject, releaseVersionChip, headChips, pageHeadChips, rowChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, stateCounts, groupThread, flattenThread,
+    headFor, parseRefs, refRepoUrl, releaseAssets, releaseAssetLabel, itemBodyBlocks, headSubject, releaseVersionChip, headChips, pageHeadChips, rowChips, rowHeadChips, itemChips, refExt, relationChips, indexSubject, indexType, chipClass, chipLead, chipText, HEADER_REF_RE, searchHref, chipStateClass, stateCounts, isComment, groupThread, flattenThread,
     embeddedRefs, groupPM, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,

@@ -30,7 +30,7 @@ async function main() {
     JSON.stringify({ P1, C1, C2, C3, R1, R2, QUOTE, ISSUE }));
 
   // ---- Same-repo post thread P1 (true-depth reply tree) ----
-  const thread = GS.groupThread(P1, comments);
+  const thread = GS.groupThread(social.find((i) => i.commit.short === P1), comments);
   const topContents = thread.map((n) => n.comment.content);
   ok("P1 thread has 3 top-level nodes (C1,C2,C3; R2 nested under R1)", thread.length === 3, "got " + thread.length);
   ok("P1 top-level chronological C1<C2<C3", topContents[0].startsWith("Congrats") && topContents[1].startsWith("What about") && topContents[2].startsWith("Looking forward"), JSON.stringify(topContents));
@@ -43,10 +43,12 @@ async function main() {
   const flat = GS.flattenThread(thread);
   ok("P1 thread flattens to all 5 comments", flat.length === 5, "got " + flat.length);
   ok("P1 flatten depths (C1:0 R1:1 R2:2)", flat[0].depth === 0 && flat[1].comment.commit.short === R1 && flat[1].depth === 1 && flat[2].comment.commit.short === R2 && flat[2].depth === 2, JSON.stringify(flat.map((f) => ({ s: f.comment.commit.short, d: f.depth }))));
+  const c1Page = GS.flattenThread(GS.groupThread(social.find((i) => i.commit.short === C1), comments));
+  ok("the page of C1 lists R1 and R2 below it, the depth from C1", c1Page.map((f) => f.comment.commit.short + " " + f.depth).join() === R1 + " 0," + R2 + " 1", JSON.stringify(c1Page.map((f) => ({ s: f.comment.commit.short, d: f.depth }))));
   ok("C2,C3 have no replies", thread.find((n) => n.comment.commit.short === C2).replies.length === 0 && thread.find((n) => n.comment.commit.short === C3).replies.length === 0);
 
   // ---- Cross-branch issue thread (issue on gitmsg/pm, comments on gitmsg/social) ----
-  const issueThread = GS.groupThread(ISSUE, comments);
+  const issueThread = GS.groupThread(pm.find((i) => i.commit.short === ISSUE), comments);
   let issueTotal = 0; for (const n of issueThread) issueTotal += 1 + n.replies.length;
   ok("issue thread has 2 top-level comments", issueThread.length === 2 && issueTotal === 2, "nodes=" + issueThread.length + " total=" + issueTotal);
   ok("issue comments chronological", issueThread[0].comment.content.startsWith("I can build") && issueThread[1].comment.content.startsWith("Great, assign"), JSON.stringify(issueThread.map((n) => n.comment.content)));
@@ -77,7 +79,7 @@ async function main() {
   const ghostRef = "#commit:aaaaaaaaaaaa@gitmsg/social";
   const ghost = { commit: { short: "deadbeefdead", refs: [{ ref: ghostRef, author: "Ghost", quoted: "vanished parent text" }] }, header: { original: ghostRef } };
   const ganc = await GS.resolveAncestors(ctx, ghost, "gitmsg/social");
-  ok("unresolvable parent reported as missing", ganc.chain.length === 0 && ganc.missing === ghostRef, JSON.stringify(ganc));
+  ok("unresolvable parent reported as missing, as a step of the chain that its carrier quotes", ganc.chain.length === 1 && ganc.chain[0].missing === ghostRef && ganc.chain[0].carrier === ghost && ganc.missing === ghostRef, JSON.stringify(ganc.chain.map((c) => c.missing)));
   const q = GS.quotedRefFor(ghost.commit, ganc.missing);
   ok("quotedRefFor returns the commit's own excerpt for the missing ref", !!q && q.quoted === "vanished parent text" && q.author === "Ghost", JSON.stringify(q));
 

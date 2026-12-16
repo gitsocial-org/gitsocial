@@ -126,9 +126,6 @@ async function main() {
   console.log("=== the app tells the page entry which item has a generated page ===");
   const onIssue = (await GS.itemDetail(ctx, sha("f1"), "gitmsg/social"))[0];
   eq([issue.__hasPage, onIssue.__hasPage], [true, false], "an issue has a page, and a comment that names its original has none");
-  const pagesOn = { base: "http://bucket.test/repo/", siteCustomization: { pages: "true", url: "https://example.com" } };
-  eq([GS.shareURL(pagesOn, short("d1"), "gitmsg/pm", issue.__hasPage), GS.shareURL(pagesOn, short("f1"), "gitmsg/social", onIssue.__hasPage)],
-    ["https://example.com/i/" + short("d1") + ".html", "http://bucket.test/repo/#commit:" + short("f1") + "@gitmsg/social"], "the copied link of an item with a page is its page, and that of an item with no page is its route");
 
   console.log("=== a milestone lists its members ===");
   const milestone = (await GS.itemDetail(ctx, sha("d2"), "gitmsg/pm"))[0];
@@ -203,6 +200,52 @@ async function main() {
   await tick(60);
   const from = findClass(across, "reply-quote-source")[0];
   eq(from ? findTag(from, "a").map((a) => textOf(a) + "@" + a.getAttribute("href")) : null, ["https://example.com/upstream@https://example.com/upstream"], "the embedded block links the repository it quotes from");
+
+  const pagesOn = { base: "http://bucket.test/repo/", siteCustomization: { pages: "true", url: "https://example.com" } };
+  eq([GS.shareURL(pagesOn, short("d1"), "gitmsg/pm", issue.__hasPage), GS.shareURL(pagesOn, short("f1"), "gitmsg/social", onIssue.__hasPage)],
+    ["https://example.com/i/" + short("d1") + ".html", "http://bucket.test/repo/#commit:" + short("f1") + "@gitmsg/social"], "the copied link of an item with a page is its page, and that of an item with no page is its route");
+
+  console.log("=== the page of a comment shows its parents, the comment with a mark, and its replies ===");
+  const thread = [
+    ["b1", { type: "post" }, "A post with a thread"], ["b2", { type: "comment", original: ref("b1", "social") }, "Comment A"],
+    ["b3", { type: "comment", original: ref("b1", "social") }, "Comment B"], ["b4", { "reply-to": ref("b2", "social") }, "Reply A1"],
+    ["b5", { "reply-to": ref("b2", "social") }, "Reply A2"], ["b6", { "reply-to": ref("b4", "social") }, "Reply A11"],
+    ["b7", { "reply-to": ref("b5", "social") }, "Retracted reply"], ["b8", { "reply-to": ref("b7", "social") }, "Reply under the retracted one"],
+    ["b9", { "reply-to": ref("b3", "social") }, "Reply B1"], ["ba", { type: "comment", original: ref("b2", "social") }, "A comment on comment A"],
+    ["bb", { edits: ref("b7", "social"), original: ref("b1", "social"), retracted: "true" }, ""],
+    ["bc", { type: "comment", original: ref("d1", "pm"), "reply-to": ref("f1", "social") }, "A reply on the thread of the issue"],
+    ["bf", { type: "post" }, "A post with a long chain"],
+  ];
+  for (let i = 1; i <= 50; i++) thread.push(["7" + String(i).padStart(3, "0"), { type: "comment", original: ref("bf", "social"), "reply-to": i > 1 ? ref("7" + String(i - 1).padStart(3, "0"), "social") : "" }, "Chain reply " + i]);
+  let tip = "f1";
+  thread.forEach(([id, fields, message], i) => {
+    const own = Object.assign({ ext: "social" }, fields);
+    if (own["reply-to"] !== undefined && !own.type && !own.edits) Object.assign(own, { type: "comment", original: ref("b1", "social") });
+    if (own["reply-to"] === "") delete own["reply-to"];
+    commit(id, tip, 1750001000 + i * 10, message, own);
+    tip = id;
+  });
+  ctx.objects.set(sha("bd"), { type: "commit", body: enc.encode("tree " + sha("a1") + "\nparent " + sha(tip) + "\nauthor Ada <ada@example.com> 1750001500 +0000\n\nA reply to a vanished reply\n\nGitMsg: v=\"0.1.0\" ext=\"social\" type=\"comment\" original=\"" + ref("bf", "social") + "\" reply-to=\"" + ref("0dead", "social") + "\"\nGitMsg-Ref: ext=\"social\"; type=\"comment\"; author=\"Uma\"; email=\"uma@example.com\"; time=\"2026-01-02T03:04:05Z\"; ref=\"" + ref("0dead", "social") + "\"; v=\"0.1.0\"\n > the vanished reply\n") });
+  const threadCtx = Object.assign({}, ctx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({ "refs/heads/gitmsg/social": sha("bd"), "refs/heads/gitmsg/pm": sha("ca") }) });
+  const pageOf = async (id) => { const node = (await GS.itemDetail(threadCtx, sha(id), "gitmsg/social"))[0]; await tick(80); return node; };
+  // replyRows reads each row of the thread section: its text and its depth, the count of its rail guides.
+  const replyRows = (node) => { const sec = findClass(node, "thread").find((t) => !t._cls.has("reply-context")); return sec ? elems(sec).slice(1).map((r) => findClass(r, "rail-guide").length + " " + text(findClass(r, "markdown")[0])) : []; };
+  const headOf = (node) => { const sec = findClass(node, "thread").find((t) => !t._cls.has("reply-context")); return sec ? text(findClass(sec, "thread-head")[0]) : ""; };
+  const commentA = await pageOf("b2");
+  eq([headOf(commentA), replyRows(commentA)], ["Replies (5)", ["0 Reply A1", "1 Reply A11", "0 Reply A2", "0 Reply under the retracted one", "0 A comment on comment A"]],
+    "the page of a comment lists each reply below it in two branches with the depth from it, no retracted reply, no other comment, under Replies");
+  const focus = findClass(commentA, "detail-focus");
+  eq([focus.length, focus.length && text(focus[0]).indexOf("Comment A") !== -1, focus.length && findClass(focus[0], "thread").length], [1, true, 0], "the comment of the page has the mark, and its parents and replies do not");
+  eq(findClass(findClass(commentA, "reply-context")[0], "markdown").map(text), ["A post with a thread"], "its parent is above it");
+  eq(replyRows(await pageOf("b5")), ["0 Reply under the retracted one"], "a reply under a retracted reply stays on the page of the comment above them");
+  const post = await pageOf("b1");
+  eq([headOf(post), findClass(post, "detail-focus").length], ["Comments (7)", 0], "the page of a post keeps its heading and has no mark");
+  const onIssue2 = await pageOf("f1");
+  eq([headOf(onIssue2), replyRows(onIssue2), findClass(findClass(onIssue2, "reply-context")[0], "markdown").map(text)], ["Replies (1)", ["0 A reply on the thread of the issue"], ["Cache the walkThe second version of the body."]],
+    "the page of a comment on an issue lists its replies under the issue");
+  eq(findClass(findClass(await pageOf("7050"), "reply-context")[0], "card").length, 50, "the page of a deep reply shows each of its 50 parents up to the post");
+  const vanished = elems(findClass(await pageOf("bd"), "reply-context")[0]).slice(1).map((n) => (n._cls.has("reply-quote") ? "quote" : text(findClass(n, "markdown")[0])));
+  eq(vanished, ["A post with a long chain", "quote"], "a parent that cannot be found shows its quote under the root of the thread");
 
   console.log("=== an adopted copy's detail ===");
   const adopted = (await GS.itemDetail(ctx, sha("c9"), "gitmsg/pm"))[0];

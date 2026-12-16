@@ -235,28 +235,6 @@
       "borderTopWidth": "0px"
     }
   ],
-  ".detail > .detail-meta > .meta": [
-    {
-      "shape": "a.author > span.type-glyph > span.reltime > a.hash",
-      "padding": "0px",
-      "margin": "0px",
-      "fontSize": "12.8px",
-      "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
-      "color": "srgb(0.62 0.63 0.67)",
-      "backgroundColor": "rgba(0, 0, 0, 0)",
-      "borderLeftColor": "srgb(0.62 0.63 0.67)",
-      "borderRadius": "0px",
-      "lineHeight": "15.36px",
-      "whiteSpace": "normal",
-      "wordBreak": "normal",
-      "fontWeight": "400",
-      "fontStyle": "normal",
-      "display": "flex",
-      "cursor": "auto",
-      "opacity": "1",
-      "borderTopWidth": "0px"
-    }
-  ],
   ".detail > .detail-topbar": [
     {
       "shape": "a.back > div.page-actions",

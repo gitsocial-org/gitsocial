@@ -238,8 +238,8 @@ async function item8() {
   // row, not a subject: a post/comment detail has no heading (its first line is
   // prose the body renders), so the meta row is the item's first element.
   const kids = detail ? detail._children.filter((c) => c && c.nodeType === 1) : [];
-  const iThread = kids.indexOf(rc), iMeta = kids.findIndex((c) => c._cls && c._cls.has("detail-meta"));
-  ok("reply context renders above the commit", iThread >= 0 && iMeta > iThread, "thread=" + iThread + " meta=" + iMeta);
+  const iThread = kids.indexOf(rc), iMeta = kids.findIndex((c) => c._cls && c._cls.has("detail-focus") && findClass(c, "detail-meta").length === 1);
+  ok("reply context renders above the commit, which has the mark of the comment of the page", iThread >= 0 && iMeta > iThread, "thread=" + iThread + " meta=" + iMeta);
   ok("a comment detail promotes no first line to a heading", kids.every((c) => !(c._cls && c._cls.has("subject"))), "kids=" + kids.map((c) => c.className).join(","));
   // The context card IS the parent, which has a page of its own: clicking it
   // opens that page rather than doing nothing on the reply already on screen.

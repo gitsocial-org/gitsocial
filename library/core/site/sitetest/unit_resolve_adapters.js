@@ -64,8 +64,43 @@ const socialCommits = [
   commit("e50000000001", 170, social({ edits: orig("c50000000001"), original: orig(T), retracted: "true" }), "", "Ada", "ada@example.com"),
 ];
 const live = resolve(socialCommits);
-const flat = GS.flattenThread(GS.groupThread(T, live.filter((i) => i.header.original)));
+const flat = GS.flattenThread(GS.groupThread(live.find((i) => i.commit.short === T), live.filter((i) => i.header.original)));
 eq(flat.map((r) => r.comment.commit.short + " " + r.depth), [C1 + " 0", N1 + " 1", C2 + " 0"], "groupThread lists the comments of GSR.threads in the order of GSR.orderThread, a tie by hash, and no repost, quote or 7-character reference");
+
+const A = "a10000000002", B = "b10000000002", A1 = "a11000000002", A2 = "a12000000002", A11 = "a11100000002", R = "a12100000002", R1 = "a12110000002", B1 = "b11000000002", X = "a13000000002";
+const reply = (short, time, parent) => comment(short, time, { "reply-to": orig(parent) });
+const branchCommits = [
+  commit(T, 100, social({ type: "post" }), "Root", "Ada", "ada@example.com"),
+  comment(A, 110), comment(B, 120), reply(A1, 130, A), reply(A2, 140, A), reply(A11, 150, A1), reply(R, 160, A2), reply(R1, 170, R), reply(B1, 180, B),
+  commit(X, 185, social({ type: "comment", original: orig(A) }), "On the comment", "Ada", "ada@example.com"),
+  commit("e10000000002", 190, social({ edits: orig(R), original: orig(T), retracted: "true" }), "", "Ada", "ada@example.com"),
+];
+const branchItems = GS.resolveItems(branchCommits.slice().reverse(), true);
+const pageRows = (short, items) => GS.flattenThread(GS.groupThread(branchItems.find((i) => i.commit.short === short), items.filter((i) => i.header.original))).map((r) => r.comment.commit.short + " " + r.depth);
+eq(pageRows(A, branchItems), [A1 + " 0", A11 + " 1", A2 + " 0", R1 + " 0", X + " 0"], "the page of a comment lists each reply below it in two branches and each comment that names it, with the depth from it, no retracted reply and no other comment");
+eq(pageRows(A2, branchItems), [R1 + " 0"], "a reply under a retracted reply stays on the page of the comment above them");
+eq(pageRows(T, branchItems), [A + " 0", A1 + " 1", A11 + " 2", A2 + " 1", B + " 0", B1 + " 1", R1 + " 0"], "the page of a post lists its thread, a reply under a retracted reply at the first level");
+eq(pageRows(T, branchItems), pageRows(T, branchItems.filter((i) => !i.retracted)), "the page of a post lists the same thread with and without the retracted comments");
+
+const FAR = "https://other.test/repo#commit:f00000000002@gitmsg/social";
+const farItems = GS.resolveItems([comment(A, 110, { original: FAR }), comment(A1, 120, { original: FAR, "reply-to": orig(A) }), comment(A11, 130, { original: FAR, "reply-to": orig(A1) }), comment(B, 140, { original: FAR })].reverse(), true);
+eq(GS.flattenThread(GS.groupThread(farItems.find((i) => i.commit.short === A), farItems)).map((r) => r.comment.commit.short + " " + r.depth), [A1 + " 0", A11 + " 1"], "the page of a comment on an item of another repository lists its replies");
+
+// The page of each live comment of a thread of the corpus lists the replies of the rule, the set that the TUI reads (TestCacheEqualsResolve_social), except the known limit.
+for (const c of require("./resolve_corpus.js").loadCorpus().filter((k) => k.file === "threads.json")) {
+  const commits = c.in.commits.map((x) => GS.indexCommit({ sha: x.sha, author: x.author, email: x.email, ts: x.time, message: x.message }));
+  const entries = commits.map((x) => GS.resolveEntry(x, x.gitmsg));
+  const set = global.GSR.items(entries, ""), members = global.GSR.threads(entries, set, "");
+  const names = set.map((it) => commits[it.versions[0]].short);
+  const below = (k, j) => { for (let p = members[j].parent, n = 0; p >= 0 && n < set.length; p = members[p].parent, n++) if (p === k) return true; return false; };
+  const all = GS.resolveItems(commits.slice().reverse(), true);
+  set.forEach((it, k) => {
+    if (members[k].root < 0 || it.retracted) return;
+    const want = set.map((_, j) => j).filter((j) => !set[j].retracted && (members[j].root === k || (members[j].root === members[k].root && below(k, j)))).map((j) => names[j]).sort();
+    const got = GS.flattenThread(GS.groupThread(all.find((i) => i.commit.short === names[k]), all.filter((i) => i.header.original))).map((r) => r.comment.commit.short).sort();
+    eq(got, want, "the page of " + names[k] + " in the corpus case \"" + c.name + "\" lists the replies below it");
+  });
+}
 const tallies = GS.interactionTallies(GS.resolveItems(socialCommits.slice().reverse(), true), []);
 eq(tallies.get(T), { comments: 3, reposts: 1, quotes: 1, approved: 0, changesRequested: 0 }, "interactionTallies counts the live comments, reposts and quotes of GSR.interactionCounts");
 eq((tallies.get(C1) || {}).comments, 1, "a comment counts for each comment up its reply-to chain");
