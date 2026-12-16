@@ -332,7 +332,7 @@ const CHROME_TIMEOUT = 60000;
 
 // capture runs one route in one theme and returns the probe's record.
 function capture(bin, hash, flags) {
-  const args = ["--headless", "--disable-gpu", "--hide-scrollbars",
+  const args = ["--headless", "--disable-gpu", "--hide-scrollbars", cdp.KEYCHAIN,
     "--window-size=" + WIDTH + "," + HEIGHT, "--virtual-time-budget=" + BUDGET,
     ...flags, "--dump-dom", BASE + "?probe=1" + hash];
   const dom = execFileSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], timeout: CHROME_TIMEOUT });

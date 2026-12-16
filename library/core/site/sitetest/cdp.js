@@ -6,9 +6,12 @@ const os = require("os");
 const path = require("path");
 const { spawn } = require("child_process");
 
+// KEYCHAIN keeps Chrome off the macOS keychain: a gate has a home with none, and macOS then shows a dialog.
+const KEYCHAIN = "--use-mock-keychain";
+
 // FLAGS are the launch flags every capture shares; the viewport comes from CDP.
 const FLAGS = ["--remote-debugging-pipe", "--headless", "--disable-gpu", "--hide-scrollbars",
-  "--force-device-scale-factor=1", "--no-first-run", "--no-default-browser-check"];
+  "--force-device-scale-factor=1", "--no-first-run", "--no-default-browser-check", KEYCHAIN];
 
 // launch starts Chrome on the pipe transport and returns its message channel.
 function launch(bin, env) {
@@ -112,4 +115,4 @@ function quit(b) {
   });
 }
 
-module.exports = { launch, send, open, load, screenshot, evaluate, close, quit };
+module.exports = { KEYCHAIN, launch, send, open, load, screenshot, evaluate, close, quit };
