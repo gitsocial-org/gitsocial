@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pre-push - run the quick gate (scripts/check.sh --quick) before any push.
+# pre-push - run the quick gate (scripts/check.sh --quick) before any push, one time for the same content.
 #
 # Install once per clone: git config core.hooksPath scripts/hooks
 # Skip once: GITSOCIAL_SKIP_GATE=1 git push
@@ -41,5 +41,5 @@ unset $(git rev-parse --local-env-vars)
 # the gate is that of the work tree that pushes; an absolute core.hooksPath names the hook of another one
 root="$(git rev-parse --show-toplevel)" || exit 1
 
-printf 'pre-push: scripts/check.sh --quick (up to about 90 s warm; GITSOCIAL_SKIP_GATE=1 to skip)\n'
-exec "$root/scripts/check.sh" --quick </dev/null
+printf 'pre-push: scripts/check.sh --quick --if-changed (up to about 90 s warm; GITSOCIAL_SKIP_GATE=1 to skip)\n'
+exec "$root/scripts/check.sh" --quick --if-changed </dev/null

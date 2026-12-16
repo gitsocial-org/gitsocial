@@ -22,6 +22,8 @@ git config core.hooksPath scripts/hooks     # install the pre-push hook, once pe
 GITSOCIAL_SKIP_GATE=1 git push              # skip the gate once
 ```
 
+A gate of either tier that passes on a clean work tree records the tree of its commit and the Go version in `gitsocial-gate/` of the common git directory. For 24 hours, the hook then runs only stage 0 on the same content, also for a different remote, commit message or work tree of the clone. Other changes on the machine, such as a new linter, do not end the record; `scripts/check.sh` by hand always runs each stage.
+
 A missing `golangci-lint` fails unless `--skip-lint` is passed. A missing `node` fails stage 5, and no flag permits it. Install golangci-lint v2 or newer; a v1 binary refuses `.golangci.yml`, which is `version: "2"`.
 
 ```bash

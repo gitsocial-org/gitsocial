@@ -40,7 +40,7 @@ bin/gitsocial tui
 
 ### Test and lint
 
-`scripts/check.sh` is the gate, in two tiers: the quick tier (`--quick`) and the full tier. The pre-push hook runs the quick tier on each push that carries code; run the full tier before you merge to `main` and at release. [TESTING.md](TESTING.md#tiers) tells what each tier runs.
+`scripts/check.sh` is the gate, in two tiers: the quick tier (`--quick`) and the full tier. The pre-push hook runs the quick tier on each push that carries code, one time for the same content; run the full tier before you merge to `main` and at release. [TESTING.md](TESTING.md#tiers) tells what each tier runs.
 
 ```bash
 scripts/check.sh --quick                    # the push tier
