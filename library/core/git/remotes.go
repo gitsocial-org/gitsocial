@@ -515,6 +515,12 @@ func AddRemote(workdir, name, url string) error {
 	return err
 }
 
+// SetPushURL gives a remote a push URL of its own, in place of the push URLs that it has.
+func SetPushURL(workdir, name, url string) error {
+	_, err := ExecGit(workdir, []string{"remote", "set-url", "--push", name, url})
+	return err
+}
+
 // RenameRemote renames a remote with its config section and its tracking refs.
 func RenameRemote(workdir, oldName, newName string) error {
 	_, err := ExecGit(workdir, []string{"remote", "rename", oldName, newName})

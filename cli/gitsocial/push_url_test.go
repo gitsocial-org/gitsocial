@@ -104,6 +104,38 @@ func TestCLI_credentials_hostOfThePushURL(t *testing.T) {
 	}
 }
 
+// TestCLI_remoteAdd_push: remote add --push keeps the fetch URL as typed, also one that names a bucket, stores the push URL in its s3 form, sets the alias, and refuses an empty push URL, one that is not s3 or an s3 URL with no bucket before it writes.
+func TestCLI_remoteAdd_push(t *testing.T) {
+	const fetchURL, console = "https://bkt.s3.us-east-1.amazonaws.com/repo", "https://us-east-1.console.aws.amazon.com/s3/buckets/bkt"
+	dir := initCLITestRepo(t)
+	runGit(t, dir, "remote", "remove", "origin")
+	for _, row := range []struct {
+		push string
+		code int
+	}{{"https://example.invalid/push.git", ExitInvalidArgs}, {"", ExitInvalidArgs}, {"s3://", ExitError}} {
+		if _, stderr, code := runInProcess(t, dir, t.TempDir(), "remote", "add", fetchURL, "--push", row.push); code != row.code || stderr == "" {
+			t.Errorf("remote add --push %s = exit %d, stderr %q, want exit %d and an error", row.push, code, stderr, row.code)
+		}
+		if got := git.RemoteURL(dir, "origin"); got != "" {
+			t.Errorf("a refused --push %s stored the remote %q", row.push, got)
+		}
+	}
+	stdout, stderr, code := runInProcess(t, dir, t.TempDir(), "--json", "remote", "add", fetchURL, "--push", console)
+	var added map[string]any
+	if code != ExitSuccess || json.Unmarshal([]byte(stdout), &added) != nil || added["push"] != "s3://s3.us-east-1.amazonaws.com/bkt" {
+		t.Fatalf("remote add --push = exit %d, stdout %s, stderr %s, want the push URL in its s3 form", code, stdout, stderr)
+	}
+	if got := git.RemoteURL(dir, "origin"); got != fetchURL {
+		t.Errorf("the fetch URL = %q, want %q as typed", got, fetchURL)
+	}
+	if got := git.PushURL(dir, "origin"); got != added["push"] {
+		t.Errorf("the push URL = %q, want %v", got, added["push"])
+	}
+	if got := localAlias(dir); got != s3AliasValue {
+		t.Errorf("the alias = %q, want %q", got, s3AliasValue)
+	}
+}
+
 // localAlias returns the s3 helper alias of the local config of a repository, "" for none.
 func localAlias(dir string) string {
 	value, err := git.LocalConfigValue(dir, s3AliasKey)

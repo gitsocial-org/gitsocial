@@ -143,6 +143,7 @@ Examples:
 func newRemoteAddCmd() *cobra.Command {
 	var makeDefault bool
 	var enableSite bool
+	var pushURL string
 	cmd := &cobra.Command{
 		Use:         "add [name] <url>",
 		Annotations: needs(needsRepository),
@@ -152,6 +153,8 @@ normalized to s3://<endpoint-host>/<bucket>/<prefix> and the s3 helper
 alias is recorded, so plain git works there too. The name defaults to
 origin. The accepted URL shapes are in documentation/S3.md.
 
+--push gives the remote a second, s3:// URL that it pushes to. The first
+URL then stays as typed, and gives the identity and the fetches.
 --default appends the remote to git config gitsocial.pushRemote.
 --site sets site.publish in the core config, so a push to an s3 remote
 also rebuilds the browser static site.
@@ -160,7 +163,8 @@ Examples:
   gitsocial remote add s3://s3.us-east-1.amazonaws.com/my-bucket/repo
   gitsocial remote add https://us-east-1.console.aws.amazon.com/s3/buckets/my-bucket
   gitsocial remote add upstream s3://<endpoint-host>/<bucket>/repo
-  gitsocial remote add s3 s3://<endpoint-host>/<bucket>/repo --default --site`,
+  gitsocial remote add s3 s3://<endpoint-host>/<bucket>/repo --default --site
+  gitsocial remote add https://<bucket-domain> --push s3://<endpoint-host>/<bucket>/repo`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := GetConfig(cmd)
@@ -168,18 +172,33 @@ Examples:
 			if len(args) == 2 {
 				name, rawURL = args[0], args[1]
 			}
-			remoteURL := rawURL
-			identity, isS3, err := protocol.ResolveS3URL(rawURL)
+			withPush := cmd.Flags().Changed("push")
+			s3Arg := rawURL
+			if withPush {
+				s3Arg = pushURL
+			}
+			identity, isS3, err := protocol.ResolveS3URL(s3Arg)
 			if err != nil {
 				PrintError(cmd, err.Error())
 				return exit(ExitError)
 			}
-			if isS3 {
+			if withPush && !isS3 {
+				PrintError(cmd, fmt.Sprintf("--push %q is not an s3 URL: use s3://<endpoint-host>/<bucket>/<prefix>", protocol.WithoutUserInformation(pushURL)))
+				return exit(ExitInvalidArgs)
+			}
+			remoteURL := rawURL
+			if isS3 && !withPush {
 				remoteURL = identity
 			}
 			if err := git.AddRemote(cfg.WorkDir, name, remoteURL); err != nil {
 				PrintError(cmd, fmt.Sprintf("add remote %q: %v", name, err))
 				return exit(ExitError)
+			}
+			if withPush {
+				if err := git.SetPushURL(cfg.WorkDir, name, identity); err != nil {
+					PrintError(cmd, fmt.Sprintf("set the push URL of remote %q: %v", name, err))
+					return exit(ExitError)
+				}
 			}
 			if isS3 {
 				if err := ensureLocalS3Alias(cfg.WorkDir); err != nil {
@@ -203,8 +222,15 @@ Examples:
 				}
 				PrintError(cmd, err.Error())
 			}
-			step(fmt.Sprintf("Added remote %q → %s", name, protocol.WithoutUserInformation(remoteURL)))
+			line := fmt.Sprintf("Added remote %q → %s", name, protocol.WithoutUserInformation(remoteURL))
+			if withPush {
+				line += ", push → " + identity
+			}
+			step(line)
 			added := map[string]any{"status": "success", "message": done[0]}
+			if withPush {
+				added["push"] = identity
+			}
 			if makeDefault {
 				if err := git.AppendConfiguredPushRemote(cfg.WorkDir, name); err != nil {
 					printFailure(err)
@@ -227,6 +253,7 @@ Examples:
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&pushURL, "push", "", "The s3 URL to push to, when <url> is the public address")
 	cmd.Flags().BoolVar(&makeDefault, "default", false, "Append the remote to the default push targets")
 	cmd.Flags().BoolVar(&enableSite, "site", false, "Set site.publish so a push rebuilds the site")
 	return cmd

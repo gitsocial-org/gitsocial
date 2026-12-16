@@ -142,12 +142,12 @@ gitsocial clone <url> [directory]
 ### gitsocial remote
 
 ```
-gitsocial remote add [name] <url> [--default] [--site]    # --default adds it to gitsocial.pushRemote; --site sets site.publish
+gitsocial remote add [name] <url> [--push <s3-url>] [--default] [--site]    # --push sets a second URL to push to; --default adds it to gitsocial.pushRemote; --site sets site.publish
 gitsocial remote default [name...]                        # set the default push remotes, or print the current resolution
 gitsocial remote put <key> <file> [--remote <name>]       # upload one file to the bucket root, e.g. an installer
 ```
 
-`add` normalizes an s3 URL; the accepted forms are in [S3.md](S3.md#push). Any other URL is added as an ordinary git remote. With `--json`, `add` prints one document, with the default push remotes in `default` for `--default` and `site` for `--site`.
+`add` normalizes an s3 URL; the accepted forms are in [S3.md](S3.md#push). Any other URL is added as an ordinary git remote. With `--json`, `add` prints one document, with the push URL in `push` for `--push`, the default push remotes in `default` for `--default` and `site` for `--site`.
 
 ### gitsocial config
 
