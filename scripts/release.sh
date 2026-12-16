@@ -46,14 +46,14 @@
 #     GORELEASER_HOMEBREW_CASK_GITHUB_TOKEN write access to the homebrew-tap repo
 #     GORELEASER_SCOOP_GITHUB_TOKEN         write access to the scoop-bucket repo
 #   Bucket (R2) — either the env pair, or a stored credentials.json entry for the
-#   site remote's endpoint host (`gitsocial config credentials set site`):
+#   bucket remote's endpoint host (`gitsocial config credentials set origin`):
 #     GITSOCIAL_S3_ACCESS_KEY / GITSOCIAL_S3_SECRET_KEY
 #   Git mirror push tokens:
 #     GITLAB_PAT            push to gitlab.com/gitsocial-org/gitsocial
 #     CODEBERG_PAT          push to codeberg.org/GitSocial/GitSocial
 #
 # Optional env:
-#   GITSOCIAL_SITE_REMOTE  the s3 bucket remote name (default: site)
+#   GITSOCIAL_SITE_REMOTE  the s3 bucket remote name (default: origin)
 #   GITSOCIAL_ARTIFACT_BASE  base URL for the release record's artifact-url
 #                          (default: the bucket remote's effective site url;
 #                          set to https://gitsocial.org when the configured
@@ -94,7 +94,7 @@ fi
 GITHUB_REPO="gitsocial-org/gitsocial"
 GITLAB_URL_PATH="gitlab.com/gitsocial-org/gitsocial.git"
 CODEBERG_URL_PATH="codeberg.org/GitSocial/GitSocial.git"
-SITE_REMOTE="${GITSOCIAL_SITE_REMOTE:-site}"
+SITE_REMOTE="${GITSOCIAL_SITE_REMOTE:-origin}"
 
 # --- arg parsing ---
 DRY_RUN=false
@@ -167,7 +167,7 @@ preflight() {
            GORELEASER_SCOOP_GITHUB_TOKEN GITLAB_PAT CODEBERG_PAT; do
     require_env "$c"
   done
-  # R2 creds: env pair, or a stored credentials.json entry for the site remote.
+  # R2 creds: env pair, or a stored credentials.json entry for the bucket remote.
   if [ -z "${GITSOCIAL_S3_ACCESS_KEY:-}" ] || [ -z "${GITSOCIAL_S3_SECRET_KEY:-}" ]; then
     if ! "$GS_FOR_CHECK" config credentials list 2>/dev/null | grep -q .; then
       MISSING="$MISSING R2-credentials(GITSOCIAL_S3_ACCESS_KEY/SECRET_KEY-or-'gitsocial-config-credentials-set-$SITE_REMOTE')"
@@ -175,19 +175,18 @@ preflight() {
   fi
   [ -z "$MISSING" ] && info "credential set present" || fail "missing credentials:$MISSING"
 
-  # The site remote must exist (created in the runbook before the first release).
-  if git remote get-url "$SITE_REMOTE" >/dev/null 2>&1; then
-    info "bucket remote: $SITE_REMOTE"
-  else
-    fail "s3 bucket remote '$SITE_REMOTE' is not configured (set GITSOCIAL_SITE_REMOTE or add it)"
-  fi
+  # The bucket remote must push to s3 (created in the runbook before the first release).
+  case "$(git remote get-url --push "$SITE_REMOTE" 2>/dev/null)" in
+    s3://*) info "bucket remote: $SITE_REMOTE" ;;
+    *) fail "remote '$SITE_REMOTE' has no s3:// push URL (set it, or GITSOCIAL_SITE_REMOTE)" ;;
+  esac
 
   # Clean working tree.
   [ -z "$(git status --porcelain)" ] || fail "working tree is not clean (commit or stash first)"
 
-  # On up-to-date main (skip the network fetch under --dry-run). origin is the
-  # GitHub mirror: requiring main == origin/main guarantees the mirror already
-  # carries the released commit before anything ships.
+  # On up-to-date main (skip the network fetch under --dry-run): requiring
+  # main == origin/main guarantees that origin already carries the released
+  # commit before anything ships.
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [ "$branch" = "main" ] || fail "not on main (on $branch)"
   if $DRY_RUN; then
