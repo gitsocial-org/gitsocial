@@ -2136,13 +2136,13 @@ func TestSitePages_threadReplyShape(t *testing.T) {
 	answer.Depth = 1
 	pr.Replies = []*sitePageItem{fb, answer}
 	page := pagesTestRender(t, pr, sitePageLists[1], map[string]string{pr.Msg.Short: "Rework the walk"})
-	want := `</p>
+	want := `</span>
 <div class="card-chips"><span class="chip state verdict-changes-requested">changes requested</span> <span class="chip state chip-suggestion">suggestion</span> <a class="chip chip-ref" href="../index.html#file:notes.txt@feature:L4">notes.txt:4</a> </div>
 <div class="body body-clamp"><p>Use the shorter form</p>`
 	if !strings.Contains(page, want) {
 		t.Errorf("feedback reply shape missing:\nwant %s\ngot %s", want, page[strings.Index(page, `<div class="thread">`):])
 	}
-	for _, meta := range regexp.MustCompile(`<p class="meta">.*?</p>`).FindAllString(page, -1) {
+	for _, meta := range regexp.MustCompile(`<span class="meta">[^\n]*</span>\n`).FindAllString(page, -1) {
 		if strings.Contains(meta, "reply to") || strings.Contains(meta, "suggestion") {
 			t.Errorf("an author line carries a reply-to or suggestion bit: %s", meta)
 		}

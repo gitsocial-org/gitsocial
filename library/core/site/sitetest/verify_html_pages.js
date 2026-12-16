@@ -113,10 +113,10 @@ const REPLY_TEXT = "Congrats, this is huge!";
   const replies = thread ? thread.split('<div class="card comment">').slice(1) : [];
   // AV is the avatar every card with an author line leads with: one of twelve hue classes, the author in its title.
   const AV = /<span class="avatar av-(?:\d|1[01])" title="[^"]+">[^<]+<\/span>/.source;
-  const replyRe = new RegExp("^\n" + AV + /<span class="type-glyph tg-comment" title="comment">↩<\/span><p class="meta"><(?:a|span) class="author"[^\n]*<\/p>\n<div class="body body-clamp">/.source);
+  const replyRe = new RegExp("^\n" + AV + /<span class="type-glyph tg-comment" title="comment">↩<\/span><span class="meta"><(?:a|span) class="author"[^\n]*<\/span>\n<div class="body body-clamp">/.source);
   ok("a reply card leads with its avatar and its glyph, then its author line, then its body under the clamp", replies.length > 0 && replies.every((r) => replyRe.test(r)), replies[0] && replies[0].slice(0, 300));
   const threadPage = thread ? (/<link rel="canonical" href="[^"]*\/i\/([0-9a-f]{12})\.html">/.exec(thread) || [])[1] : "";
-  ok("a reply's author line reads author, date, hash, the hash opening the page of its root", !!threadPage && replies.length > 0 && replies.every((r) => new RegExp(/<p class="meta"><(?:a|span) class="author"[^>]*>[^<]*<\/(?:a|span)> · <span class="reltime" title="[^"]+">\d{4}-\d{2}-\d{2}<\/span> · <a class="hash" href="\.\.\/i\//.source + threadPage + /\.html">[0-9a-f]{12}<\/a>/.source).test(r)), replies[0] && replies[0].slice(0, 400));
+  ok("a reply's author line reads author, date, hash, the hash opening the page of its root", !!threadPage && replies.length > 0 && replies.every((r) => new RegExp(/<span class="meta"><(?:a|span) class="author"[^>]*>[^<]*<\/(?:a|span)> · <span class="reltime" title="[^"]+">\d{4}-\d{2}-\d{2}<\/span> · <a class="hash" href="\.\.\/i\//.source + threadPage + /\.html">[0-9a-f]{12}<\/a>/.source).test(r)), replies[0] && replies[0].slice(0, 400));
   // A post is the root of its own page, feed entry and OG card, and its first
   // line names it on every other surface, so it keeps that line as its heading.
   // The body-only rule is for replies and for a repost's absent content.
@@ -134,7 +134,7 @@ const REPLY_TEXT = "Congrats, this is huge!";
   const pr = pages.find((p) => p.includes("Expand notes with more lines"));
   ok("PR page exists", !!pr);
   ok("PR page inlines line-anchored feedback", !!pr && pr.includes("This wording is clearer, nice.") && pr.includes("notes.txt:2"));
-  ok("PR page shows range anchors and the suggestion as a state chip", !!pr && pr.includes("notes.txt:4-5") && /<span class="chip state chip-suggestion">suggestion<\/span>/.test(pr) && !/<p class="meta">[^\n]*suggestion/.test(pr));
+  ok("PR page shows range anchors and the suggestion as a state chip", !!pr && pr.includes("notes.txt:4-5") && /<span class="chip state chip-suggestion">suggestion<\/span>/.test(pr) && !/<span class="meta">[^\n]*suggestion/.test(pr));
   ok("PR page renders feedback as the app's card variant", !!pr && /<div class="card feedback verdict-approved">/.test(pr) && /<div class="card feedback verdict-changes-requested">/.test(pr));
   ok("PR page carries the verdict and the anchor as chips of a chip row before the text", !!pr && /<div class="card-chips"><span class="chip state verdict-approved">approved/.test(pr) && /class="chip state verdict-changes-requested">changes requested/.test(pr) && /<a class="chip chip-ref" href="\.\.\/index\.html#file:notes\.txt@[^"]+:L2">notes\.txt:2<\/a>/.test(pr));
   ok("PR page links head → base to the branch logs", !!pr && /<a href="\.\.\/index\.html#branch:feature\/notes-expand">feature\/notes-expand<\/a> → <a href="\.\.\/index\.html#branch:main">main<\/a>/.test(pr), pr && pr.slice(pr.indexOf('<div class="detail-meta">'), pr.indexOf('<div class="detail-meta">') + 400));

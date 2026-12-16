@@ -1178,7 +1178,7 @@ func TestParityFeedbackCard(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if meta := regexp.MustCompile(`<p class="meta">.*?</p>`).FindString(string(page)); strings.Contains(meta, "chip") {
+			if meta := regexp.MustCompile(`<span class="meta">[^\n]*</span>\n`).FindString(string(page)); strings.Contains(meta, "chip") {
 				t.Errorf("the author line carries a chip: %s", meta)
 			}
 		})

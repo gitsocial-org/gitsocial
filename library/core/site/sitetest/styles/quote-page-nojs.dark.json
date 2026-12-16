@@ -1,7 +1,7 @@
 {
   ".card": [
     {
-      "shape": "span.avatar > span.type-glyph > p.meta > div.body.body-clamp",
+      "shape": "span.avatar > span.type-glyph > span.meta > div.body.body-clamp",
       "padding": "14.4px 0px 14.4px 6.4px",
       "margin": "0px",
       "fontSize": "15.2px",
@@ -23,7 +23,7 @@
   ],
   ".card.comment": [
     {
-      "shape": "span.avatar > span.type-glyph > p.meta > div.body.body-clamp",
+      "shape": "span.avatar > span.type-glyph > span.meta > div.body.body-clamp",
       "padding": "14.4px 0px 14.4px 6.4px",
       "margin": "0px",
       "fontSize": "15.2px",

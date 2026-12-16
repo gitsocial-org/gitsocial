@@ -190,8 +190,8 @@ const sitePageTemplateText = `{{define "head"}}<!DOCTYPE html>
 {{end}}</div>
 {{end}}{{define "avatar"}}{{with .Avatar}}<span class="avatar {{.Class}}" title="{{.Title}}">{{if .Image}}<img src="{{.Image}}" alt="{{.Initials}}" loading="lazy">{{else}}{{.Initials}}{{end}}</span>{{end}}{{end}}{{define "glyph"}}{{if .Glyph}}<span class="type-glyph{{if .GlyphClass}} {{.GlyphClass}}{{end}}"{{if .GlyphTitle}} title="{{.GlyphTitle}}"{{end}}>{{.Glyph}}</span>{{end}}{{end}}{{define "hometoggle"}}<summary class="home-toggle" aria-label="Show all"><span class="gs-icon chevron"><svg fill="none" viewBox="0 0 16 16" aria-hidden="true"><path stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="m3.5 6 4.5 4.5L12.5 6"/></svg></span></summary>
 {{end}}{{define "filerow"}}<a class="home-row" href="{{.Href}}">{{.Icon}}<span class="home-row-subject">{{.Name}}</span></a>
-{{end}}{{define "entries"}}{{range .}}<div class="card"{{if .ID}} id="{{.ID}}"{{end}}>{{template "avatar" .}}{{template "glyph" .}}{{if or .Meta .BodyOnly}}<span class="meta">{{template "bits" .Meta}}{{if .Chip}} · <span class="marker">{{.Chip.Label}}</span>{{end}}</span>
-{{end}}{{template "chiprow" .Chips}}{{if .BodyOnly}}{{if .Text}}<div class="body body-clamp">{{.Text}}</div>
+{{end}}{{define "cardlead"}}{{template "avatar" .}}{{template "glyph" .}}{{with .Meta}}<span class="meta">{{template "bits" .}}</span>
+{{end}}{{template "chiprow" .Chips}}{{end}}{{define "entries"}}{{range .}}<div class="card"{{if .ID}} id="{{.ID}}"{{end}}>{{template "cardlead" .}}{{if .BodyOnly}}{{if .Text}}<div class="body body-clamp">{{.Text}}</div>
 {{end}}{{else}}<div class="card-head"><a class="subject" href="{{.Href}}">{{.Title}}</a></div>
 {{if .Excerpt}}<div class="excerpt"><div class="body body-clamp">{{.Excerpt}}</div></div>
 {{end}}{{end}}</div>
@@ -205,8 +205,7 @@ const sitePageTemplateText = `{{define "head"}}<!DOCTYPE html>
 {{end}}{{with .Assets}}{{template "assets" .}}{{end}}{{with .Diff}}{{template "diff" .}}{{end}}{{if .Replies}}<div class="thread"><div class="thread-head">Comments ({{len .Replies}})</div>
 {{range .Replies}}{{if .Depth}}<div class="comment-row"><div class="thread-rail">{{range $i := .Rail}}<span class="rail-guide"></span>{{end}}</div>{{end}}<div class="card {{.Variant}}">
 {{if .Tomb}}<p class="tomb meta">{{.Tomb}}</p>
-{{else}}{{template "avatar" .}}{{template "glyph" .}}<p class="meta">{{template "bits" .Meta}}</p>
-{{template "chiprow" .Chips}}<div class="body body-clamp">{{template "paras" .Paras}}</div>{{end}}</div>{{if .Depth}}</div>{{end}}
+{{else}}{{template "cardlead" .}}<div class="body body-clamp">{{template "paras" .Paras}}</div>{{end}}</div>{{if .Depth}}</div>{{end}}
 {{end}}</div>
 {{end}}{{if .Omitted}}<p class="notice">{{.Omitted}} more replies not shown.</p>
 {{end}}<footer><a href="{{.Chrome.Base}}{{.ListDir}}/index.html">← {{.ListLabel}}</a> <a href="{{.Chrome.Base}}index.html">home</a></footer>
@@ -421,15 +420,14 @@ type sitePageNavGroup struct {
 // sitePageListEntry is one row on a list or front page; ID, when set, is the row's own anchor.
 type sitePageListEntry struct {
 	ID         string
-	Avatar     *siteAvatar // nil on a row with no author line
-	Glyph      string      // leading type glyph ("" — this type has none)
-	GlyphClass string      // its tint class (tg-open/tg-closed/tg-merged, else tg-<class type>)
-	GlyphTitle string      // the glyph's title attribute (sitePageGlyphTitle)
-	Chip       *sitePageChip
+	Avatar     *siteAvatar    // nil on a row with no author line
+	Glyph      string         // leading type glyph ("" — this type has none)
+	GlyphClass string         // its tint class (tg-open/tg-closed/tg-merged, else tg-<class type>)
+	GlyphTitle string         // the glyph's title attribute (sitePageGlyphTitle)
 	Chips      []sitePageChip // the chip row before the title or the text: the identity chips, the reply count, then siteItemChips
 	Href       string
 	Title      string
-	BodyOnly   bool   // no head: the marker leads the meta row, and the text follows it (siteRowHead)
+	BodyOnly   bool   // no head: the text follows the meta row (siteRowHead)
 	Text       string // a body-only row's own text, the first line of its content (pageRowText)
 	Excerpt    string // a titled row's excerpt, under the clamp with no toggle, since the row links its page (pageRowExcerpt)
 	Meta       []sitePageBit
@@ -1684,13 +1682,13 @@ func sitePageSubjectOrPlaceholder(subject string) string {
 	return "(untitled)"
 }
 
-// siteRowHead resolves a row's head: a body-only type takes none, so the marker leads its meta row and its indexed first line stands as the card's text on both page passes (TestSitePages_incrementalEqualsFull). Mirrors socialCard in gs-render.js.
-func siteRowHead(it *sitePageItem) sitePageListEntry {
+// siteRowHead resolves a row's head and the pill its author line words: a body-only type takes no head, and its indexed first line stands as the card's text on both page passes (TestSitePages_incrementalEqualsFull). Mirrors socialCard in gs-render.js.
+func siteRowHead(it *sitePageItem) (sitePageListEntry, *sitePageChip) {
 	t := pageItemType(it)
 	if sitePageBodyOnly(t) {
 		text := pageRowText(it)
 		chip, identity := siteRowHeadChips(it, text)
-		return sitePageListEntry{BodyOnly: true, Chip: chip, Chips: identity, Text: text}
+		return sitePageListEntry{BodyOnly: true, Chips: identity, Text: text}, chip
 	}
 	subject, _ := protocol.SplitSubjectBody(pageItemBody(it))
 	head := siteHeadSubject(t, pageItemField(it, "tag"), pageItemField(it, "version"), subject)
@@ -1700,7 +1698,7 @@ func siteRowHead(it *sitePageItem) sitePageListEntry {
 	if lead := siteSubjectText(subject); t == "release" && lead != "" && lead != head && !it.Retracted {
 		excerpt = strings.TrimSpace(lead + "\n" + excerpt)
 	}
-	return sitePageListEntry{Chip: chip, Chips: identity, Title: head, Excerpt: excerpt}
+	return sitePageListEntry{Chips: identity, Title: head, Excerpt: excerpt}, chip
 }
 
 // siteEntryCounts are the count chips of one list entry: its replies, the reposts and quotes that name it, the latest verdict of each reviewer, its sub-issues and the member issues of a milestone or sprint.
@@ -1766,7 +1764,7 @@ func buildSiteListEntry(it *sitePageItem, subjects, types map[string]string, cou
 	}
 	state := pageItemField(it, "state")
 	glyph, glyphClass := sitePageGlyph(t, state)
-	row := siteRowHead(it)
+	row, chip := siteRowHead(it)
 	name, email := pageDisplayAuthor(it.Msg)
 	row.Avatar = sitePageAvatar(name, email, avatars)
 	row.Glyph, row.GlyphClass, row.GlyphTitle = glyph, glyphClass, sitePageGlyphTitle(t, state)
@@ -1788,9 +1786,9 @@ func buildSiteListEntry(it *sitePageItem, subjects, types map[string]string, cou
 	counts.Approved, counts.ChangesRequested = siteVerdicts(it.Replies)
 	row.Chips = append(row.Chips, siteCountChips(counts)...)
 	row.Chips = append(row.Chips, siteItemChips(it, subjects, types, href, counts.Issues)...)
-	// A state word stands in for the edited marker, as leadMeta in gs-render.js does.
-	if row.Chip != nil {
-		row.Meta = siteBitsWithout(meta, "edited")
+	// A state word stands in for the edited marker and ends the line, as leadMeta in gs-render.js does.
+	if chip != nil {
+		row.Meta = append(siteBitsWithout(meta, "edited"), sitePageBit{Class: "marker", Text: chip.Label})
 	}
 	return row
 }
