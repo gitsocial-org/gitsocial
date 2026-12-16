@@ -276,10 +276,11 @@ async function main() {
   // A synthetic imported commit: git author is the importer, origin-author is Ada.
   const impRaw = "Imported change\n\nGitMsg: ext=\"social\"; type=\"post\"; origin-author-name=\"Ada Origin\"; origin-author-email=\"ada@up.stream\"; v=\"0.1.0\"";
   const impCommit = { hash: "f".repeat(40), short: "ffffffffffff", authorName: "Importer Bot", authorEmail: "bot@ci", authorTime: 1000, content: "Imported change", rawMessage: impRaw, gitmsg: GS.parseGitmsg(impRaw), refs: [], parents: [] };
-  const authorText = textOf(GS.commitAuthorEl(impCommit));
-  ok("commitAuthorEl prefers origin author over the git committer/importer", authorText === "Ada Origin", authorText);
+  const cardAuthor = (c) => textOf(findClass(GS.commitCard(c, "main"), "author")[0]);
+  const authorText = cardAuthor(impCommit);
+  ok("a commit card prefers origin author over the git committer/importer", authorText === "Ada Origin", authorText);
   const plainCommit = { hash: "e".repeat(40), short: "eeeeeeeeeeee", authorName: "Ada Author", authorEmail: "ada@dev", authorTime: 1000, content: "Local change", rawMessage: "Local change", gitmsg: null, refs: [], parents: [] };
-  ok("commitAuthorEl uses the git author for a plain commit (never committer)", textOf(GS.commitAuthorEl(plainCommit)) === "Ada Author", textOf(GS.commitAuthorEl(plainCommit)));
+  ok("a commit card uses the git author for a plain commit (never committer)", cardAuthor(plainCommit) === "Ada Author", cardAuthor(plainCommit));
   await route("#/graph", true);
   const graphAuthors = findClass(viewNode, "graph-meta").map(textOf).join(" ");
   ok("graph rows render an author name (Ada authored the fixture commits)", /Ada/.test(graphAuthors), graphAuthors.slice(0, 80));

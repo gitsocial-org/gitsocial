@@ -1,0 +1,80 @@
+// site_asset_gates_test.go - Source gates on the scripts of the site app: one builder for each shared piece of markup
+package site
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// siteAssetScripts gives the text of each script at the top of assets, by name.
+func siteAssetScripts(t *testing.T) map[string]string {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join("assets", "*.js"))
+	if err != nil || len(names) == 0 {
+		t.Fatalf("list the scripts of assets: %v", err)
+	}
+	out := map[string]string{}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		out[filepath.Base(name)] = string(data)
+	}
+	return out
+}
+
+// siteAssetFuncSpan gives the start and end offsets of the declaration of a function in a script, from "function" to its closing brace at the same indent; -1 when it has none.
+func siteAssetFuncSpan(src, name string) (int, int) {
+	m := regexp.MustCompile(`(?m)^([ \t]*)function ` + name + `\(`).FindStringSubmatchIndex(src)
+	if m == nil {
+		return -1, -1
+	}
+	end := strings.Index(src[m[1]:], "\n"+src[m[2]:m[3]]+"}\n")
+	if end < 0 {
+		return -1, -1
+	}
+	return m[0], m[1] + end + len(src[m[2]:m[3]]) + 2
+}
+
+// siteAssetLine gives the line number of an offset in a script.
+func siteAssetLine(src string, at int) int {
+	return strings.Count(src[:at], "\n") + 1
+}
+
+// TestSiteAssets_oneAuthorLine: only authorLine calls authorEl and authorSpan, other than the call of authorSpan in authorEl, and no other code writes the class author, so each author line of the app has one builder.
+func TestSiteAssets_oneAuthorLine(t *testing.T) {
+	scripts := siteAssetScripts(t)
+	render := scripts["gs-render.js"]
+	if s, _ := siteAssetFuncSpan(render, "authorLine"); s < 0 {
+		t.Fatal("gs-render.js has no function authorLine")
+	}
+	call := regexp.MustCompile(`\bauthor(El|Span)\(`)
+	byHand := regexp.MustCompile("\\bauthorAttrs\\(|class: [\"'`](?:[^\"'`\n]*\\s)?author[\\s\"'`]")
+	inFunc := func(src, name string, at int) bool {
+		start, end := siteAssetFuncSpan(src, name)
+		return at >= start && at < end
+	}
+	for name, src := range scripts {
+		lineStart, lineEnd := siteAssetFuncSpan(src, "authorLine")
+		elStart, elEnd := siteAssetFuncSpan(src, "authorEl")
+		for _, m := range byHand.FindAllStringIndex(src, -1) {
+			if !inFunc(src, "authorAttrs", m[0]) && !inFunc(src, "authorSpan", m[0]) && !inFunc(src, "authorEl", m[0]) {
+				t.Errorf("%s:%d builds an author by hand; build the line with authorLine", name, siteAssetLine(src, m[0]))
+			}
+		}
+		for _, m := range call.FindAllStringSubmatchIndex(src, -1) {
+			at := m[0]
+			if strings.HasSuffix(src[:at], "function ") || (at > lineStart && at < lineEnd) {
+				continue
+			}
+			if src[m[2]:m[3]] == "Span" && at > elStart && at < elEnd {
+				continue
+			}
+			t.Errorf("%s:%d calls author%s outside authorLine; build the line with authorLine", name, siteAssetLine(src, at), src[m[2]:m[3]])
+		}
+	}
+}

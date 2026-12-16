@@ -73,6 +73,21 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("a", Object.assign(authorAttrs(label, email), { href: searchHref("author", email) }), [label]);
   }
 
+  // authorLine builds the one author line: the author ({name, email, plain}) or none, then each bit after " · " or after its own sep, as the bits of site_pages_html.go; box is the container, a span.meta by default.
+  function authorLine(author, bits, box) {
+    const line = box || el("span", { class: "meta" }, []);
+    let first = !author;
+    if (author) line.append(author.plain ? authorSpan(author.name, author.email) : authorEl(author.name, author.email));
+    for (const b of bits) {
+      if (!b) continue;
+      const sep = b.sep === undefined ? " · " : b.sep;
+      if (!first && sep) line.append(sep);
+      line.append(b.node === undefined ? b : b.node);
+      first = false;
+    }
+    return line;
+  }
+
   // AVATAR_HUES is the count of avatar hue classes, av-0 to av-11 (siteAvatarHues).
   const AVATAR_HUES = 12;
 
@@ -122,10 +137,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return el("span", { class: "edited", title: preciseTime(when) }, [editorName ? "edited by " + editorName : "edited"]);
   }
 
-  // commitAuthorEl renders a commit's author: origin provenance first, then the git author, never the committer.
-  function commitAuthorEl(c) {
+  // commitAuthor gives a commit's author for its author line: origin provenance first, then the git author, never the committer.
+  function commitAuthor(c) {
     const header = (c && c.gitmsg) || null;
-    return authorEl(effectiveAuthor(c, header), effectiveAuthorEmail(c, header));
+    return { name: effectiveAuthor(c, header), email: effectiveAuthorEmail(c, header) };
   }
 
   // el creates an element with attributes and appended children.
@@ -498,11 +513,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const h = item.header || {};
     const when = item.effectiveTime || c.authorTime;
     const author = authorLabel(item.author, c.authorName || c.authorEmail);
-    const row = el("span", { class: "meta" }, [authorEl(author, effectiveAuthorEmail(c, h)), verb ? " " + verb + " · " : " · ", timeEl(when)]);
-    row.append(" · ", el("a", { class: "hash", href: commitRef(c.hash, branch) }, [c.short]));
-    if (item.edited) row.append(" · ", editedBit(item.editorName, item.editedTime || when));
-    row.append(...adoptedBit(h.adopts));
-    return row;
+    return authorLine({ name: author, email: effectiveAuthorEmail(c, h) }, [
+      verb ? { sep: " " + verb + " · ", node: timeEl(when) } : timeEl(when),
+      el("a", { class: "hash", href: commitRef(c.hash, branch) }, [c.short]),
+      item.edited ? editedBit(item.editorName, item.editedTime || when) : null,
+      adoptedBit(h.adopts),
+    ]);
   }
 
   // markerBit words a lead chip, a state other than open or a marker, as a plain bit of the author line, like the edited marker.
@@ -517,12 +533,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return row;
   }
 
-  // adoptedBit gives the separator and the bit that names the repository of the GSR.refKey of the adopts field of an adopted copy, linked when browsable, none when it names no commit (sitePageAdoptedBit).
+  // adoptedBit gives the bit that names the repository of the GSR.refKey of the adopts field of an adopted copy, linked when browsable, null when it names no commit (sitePageAdoptedBit).
   function adoptedBit(adopts) {
     const key = GSR.refKey(adopts, "");
-    if (!key) return [];
+    if (!key) return null;
     const repo = key.repo;
-    return [" · ", /^https:\/\//.test(repo) ? el("a", { class: "adopted", href: repo }, ["adopted from " + repo]) : el("span", { class: "adopted" }, ["adopted from " + repo])];
+    return /^https:\/\//.test(repo) ? el("a", { class: "adopted", href: repo }, ["adopted from " + repo]) : el("span", { class: "adopted" }, ["adopted from " + repo]);
   }
 
   // stateChip renders a state pill; each state needs a solid background class for its white text.
@@ -819,13 +835,13 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const q = parentQuote(item);
     if (!q) return null;
     const box = el("div", { class: "reply-quote" + (dimmed ? " dimmed" : "") }, []);
-    const who = el("div", { class: "reply-quote-head meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, ""), authorEl(q.author || "unknown", q.email)].filter(Boolean));
     const at = GSR.parseTime(q.time);
-    if (at !== null) who.append(" · ", timeEl(at));
     const h = GSR.refTarget(q.ref, "");
     const sameRepo = !!h;
-    if (sameRepo) who.append(" · ", el("a", { class: "hash", href: commitRef(h, refBranch(q.ref)) }, [h.slice(0, 12)]));
-    box.append(who);
+    box.append(authorLine({ name: q.author || "unknown", email: q.email }, [
+      at !== null ? timeEl(at) : null,
+      sameRepo ? el("a", { class: "hash", href: commitRef(h, refBranch(q.ref)) }, [h.slice(0, 12)]) : null,
+    ], el("div", { class: "reply-quote-head meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, "")].filter(Boolean))));
     box.append(clampNode(el("div", { class: "body reply-quote-body" }, [q.quoted])));
     // Navigates to the parent, so propagation stops before the outer cardNav.
     if (sameRepo) {
@@ -956,11 +972,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const when = v.effectiveTime || (v.commit && v.commit.authorTime);
     const email = v.authorEmail != null ? v.authorEmail : effectiveAuthorEmail(v.commit, v.header);
     // The glyph follows the name after a space, as on the static page; the face is the column of the detailMeta block around the line.
-    const row = el("span", { class: "meta" }, [authorEl(v.author || "unknown", email), ...(glyph ? [" ", glyph] : []), " · ", timeEl(when), " · "]);
-    row.append(el("a", { class: "hash", href: commitRef(v.commit.hash, branch) }, [v.commit.short]));
-    if (v.edited) row.append(" · ", editedBit(v.editorName, when));
-    row.append(...adoptedBit(v.header && v.header.adopts));
-    return row;
+    return authorLine({ name: v.author || "unknown", email }, [
+      glyph ? { sep: " ", node: glyph } : null, timeEl(when),
+      el("a", { class: "hash", href: commitRef(v.commit.hash, branch) }, [v.commit.short]),
+      v.edited ? editedBit(v.editorName, when) : null,
+      adoptedBit(v.header && v.header.adopts),
+    ]);
   }
 
   // tagGlyphEl and listGlyphEl are the glyphs of a tag and a list, which have no header to derive one from.
@@ -1037,14 +1054,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     for (let i = total - 1; i >= 0; i--) {
       const v = versions[i];
       const when = v.effectiveTime || (v.commit && v.commit.authorTime);
-      const meta = el("span", { class: "version-row-meta" }, [
-        el("span", { class: "chip version-label" }, [labels[total - 1 - i].label]),
-        " ", authorEl(v.author || "unknown", effectiveAuthorEmail(v.commit, v.header)), " · ", timeEl(when), " · ",
-        el("span", { class: "hash mono" }, [v.commit.short]),
-      ]);
       const sc = versionRowStateChip(versions, i);
-      if (sc) meta.append(sc);
-      if (v.editorName) meta.append(" · ", editedBit(v.editorName, when));
+      const meta = authorLine({ name: v.author || "unknown", email: effectiveAuthorEmail(v.commit, v.header) }, [
+        timeEl(when), el("span", { class: "hash mono" }, [v.commit.short]),
+        sc ? { sep: "", node: sc } : null,
+        v.editorName ? editedBit(v.editorName, when) : null,
+      ], el("span", { class: "version-row-meta" }, [el("span", { class: "chip version-label" }, [labels[total - 1 - i].label]), " "]));
       const diffPane = el("div", { class: "version-diff-pane" }, []);
       if (i > 0) {
         const dBtn = el("button", { class: "version-diff-btn", type: "button", title: "diff to previous" }, ["diff"]);
@@ -1256,9 +1271,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     ]));
     wrap.append(el("h1", { class: "subject subject-commit" }, [subjectBody(c.content)[0]]));
     const header = c.gitmsg || null;
-    const meta = el("span", { class: "meta" }, [commitAuthorEl(c), " · ", timeEl(c.authorTime), " · "]);
-    meta.append(el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]));
-    for (const p of c.parents) meta.append(" · parent ", el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]));
+    const meta = authorLine(commitAuthor(c), [
+      timeEl(c.authorTime), el("a", { class: "hash", href: commitRef(c.hash, branch), title: c.hash }, [c.short]),
+      ...c.parents.map((p) => ({ sep: " · parent ", node: el("a", { class: "hash", href: commitRef(p, branch) }, [p.slice(0, 12)]) })),
+    ]);
     wrap.append(detailMeta(authorAvatar(effectiveAuthor(c, header), effectiveAuthorEmail(c, header)), meta, null));
     wrap.append(cb.pane);
     if (c.gitmsg) {
@@ -2402,8 +2418,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function feedbackCard(fb, atLine, pr, fork) {
     const h = fb.header || {};
     const verdict = feedbackVerdict(h);
-    const meta = el("span", { class: "meta" }, [authorEl(fb.author || "unknown", effectiveAuthorEmail(fb.commit, fb.header)), " · ",
-      timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
+    const meta = authorLine({ name: fb.author || "unknown", email: effectiveAuthorEmail(fb.commit, fb.header) }, [timeEl(fb.effectiveTime || (fb.commit && fb.commit.authorTime))]);
     const chips = feedbackChips(h, atLine, pr, fork);
     let body;
     const code = h.suggestion === "true" ? GSR.suggestion(fb.content) : null;
@@ -2774,10 +2789,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
 
   // quotedHead renders the head line of a quote box: the avatar and the glyph of the quoted item, its author and its time.
   function quotedHead(q) {
-    const who = el("div", { class: "meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, ""), authorEl(q.author || "unknown", q.email)].filter(Boolean));
     const at = GSR.parseTime(q.time);
-    if (at !== null) who.append(" · ", timeEl(at));
-    return who;
+    return authorLine({ name: q.author || "unknown", email: q.email }, [at !== null ? timeEl(at) : null], el("div", { class: "meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, "")].filter(Boolean)));
   }
 
   // commentCard renders one thread comment under the clamp; clamp gives the layout with a Raw toggle on the meta line, nav makes it clickable.
@@ -4060,9 +4073,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const parts = [head];
       const e = t.entry;
       if (e) {
-        const meta = el("span", { class: "meta" }, [authorEl(e.author, e.email), " · ", timeEl(e.time)]);
-        if (complete && typeof e.count === "number") meta.append(" · " + e.count + (e.count === 1 ? " commit" : " commits"));
-        parts.unshift(meta);
+        const count = complete && typeof e.count === "number" ? e.count + (e.count === 1 ? " commit" : " commits") : null;
+        parts.unshift(authorLine({ name: e.author, email: e.email }, [timeEl(e.time), count]));
       }
       return cardLinkNav(card({ avatar: e ? authorAvatar(e.author, e.email) : null, glyph: tagGlyphEl(), parts }), "#tag:" + t.name);
     };
@@ -4097,12 +4109,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const wrap = el("div", { class: "detail" }, []);
     wrap.append(el("div", { class: "detail-topbar" }, [listLink("tags")]));
     wrap.append(el("h1", { class: "subject mono" }, [name]));
-    const meta = el("span", { class: "meta" }, []);
     const tagger = parseTagger(peeled.tagger);
-    let avatar = null;
-    if (tagger) { avatar = authorAvatar(tagger.name, tagger.email); meta.append(authorEl(tagger.name, tagger.email), " ", tagGlyphEl(), " · ", timeEl(tagger.time)); }
-    else if (c) { avatar = authorAvatar(effectiveAuthor(c, c.gitmsg || null), effectiveAuthorEmail(c, c.gitmsg || null)); meta.append(commitAuthorEl(c), " ", tagGlyphEl(), " · ", timeEl(c.authorTime)); }
-    else meta.append(tagGlyphEl());
+    const who = tagger ? { name: tagger.name, email: tagger.email } : c ? commitAuthor(c) : null;
+    const avatar = who ? authorAvatar(who.name, who.email) : null;
+    const meta = authorLine(who, [{ sep: " ", node: tagGlyphEl() }, who ? timeEl(tagger ? tagger.time : c.authorTime) : null]);
     const signed = peeled.signed ? [{ kind: "provenance", class: "chip-signed", icon: "✓", label: "signed" }] : [];
     wrap.append(detailMeta(avatar, meta, chipRow([{ kind: "reference", icon: "•", label: peeled.commit.slice(0, 12), href: commitRef(peeled.commit, ""), title: "tagged commit " + peeled.commit }].concat(signed))));
     if (peeled.message) wrap.append(el("div", { class: "tag-annotation" }, [el("div", { class: "body" }, inlineText(peeled.message))]));
@@ -4172,10 +4182,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const o = opts || {};
     const ref = commitRef(o.refSha || c.hash, name);
     const head = cardHead(ref, subjectBody(c.content)[0] || "(no message)");
-    const meta = el("span", { class: "meta" }, [
-      commitAuthorEl(c), " · ", o.time || timeEl(c.authorTime), " · ",
-      el("a", { class: "hash", href: ref }, [c.short]),
-    ]);
+    const meta = authorLine(commitAuthor(c), [o.time || timeEl(c.authorTime), el("a", { class: "hash", href: ref }, [c.short])]);
     const chips = (o.chip && name ? [{ kind: "reference", icon: "⎇", label: name, href: "#branch:" + name }] : []).concat(tagChips(o.tags));
     const header = c.gitmsg || null;
     // A commit is the default thing of a repository, so its card carries no type glyph under the face.
@@ -4420,9 +4427,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     for (const chip of graphRefChips(c.hash, decor)) row.append(chip);
     row.append(el("a", { class: "hash mono", href: commitRef(c.hash, "") }, [c.short]));
     row.append(el("a", { class: "graph-subject", href: commitRef(c.hash, "") }, [subjectBody(c.content)[0] || "(no message)"]));
-    row.append(el("span", { class: "meta graph-meta" }, [
-      commitAuthorEl(c), " · ", timeEl(c.authorTime),
-    ]));
+    row.append(authorLine(commitAuthor(c), [timeEl(c.authorTime)], el("span", { class: "meta graph-meta" }, [])));
     return row;
   }
 
@@ -4570,7 +4575,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function homeHead(branch, latest) {
     const head = el("div", { class: "home-head" }, [el("a", { class: "chip", href: "#branch:" + branch }, ["⎇ " + branch])]);
     if (latest) {
-      const meta = el("span", { class: "meta" }, [authorSpan(authorLabel(latest.authorName, latest.authorEmail), latest.authorEmail), " · ", timeEl(latest.authorTime), " · ", el("span", { class: "hash" }, [latest.short])]);
+      const meta = authorLine({ name: authorLabel(latest.authorName, latest.authorEmail), email: latest.authorEmail, plain: true }, [timeEl(latest.authorTime), el("span", { class: "hash" }, [latest.short])]);
       head.append(" ", el("a", { class: "home-commit", href: commitRef(latest.hash, branch) }, [el("span", { class: "home-row-subject" }, [subjectBody(latest.content)[0]]), " ", meta]));
     }
     return head;
@@ -4984,6 +4989,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, commitAuthorEl, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff });
+  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();
