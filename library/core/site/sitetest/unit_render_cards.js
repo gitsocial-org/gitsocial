@@ -234,7 +234,7 @@ console.log("=== the sprint list is in the order of the CLI ===");
 console.log("=== a milestone, a sprint and a search hit show their excerpt ===");
 const groupBody = findClass(GS.milestonesBody([item("m", { type: "milestone", state: "open" }, "v1.0 Launch\n\nShip the reader")])[0], "card")[0];
 eq([parts(groupBody).slice(-2), textOf(findClass(groupBody, "excerpt")[0]).trim()], [["card-head", "excerpt"], "Ship the reader"], "a milestone card shows its body as the excerpt after its title");
-eq(findClass(GS.sprintsBody([item("n", { type: "sprint", state: "active" }, "Sprint 1")])[0], "nav-collapse").length, 1, "the sprints list carries the compact toggle");
+eq(findClass(GS.sprintsBody([item("n", { type: "sprint", state: "active" }, "Sprint 1")])[0], "cards-toggle").length, 1, "the sprints list carries the text button");
 const hollowGroup = item("h", { type: "milestone", state: "open" }, "");
 Object.assign(hollowGroup.commit, { subject: "v2.0", excerpt: "From the index" });
 eq(textOf(findClass(findClass(GS.milestonesBody([hollowGroup])[0], "card")[0], "excerpt")[0]).trim(), "From the index", "a card whose body has not loaded shows the excerpt of its index entry");
@@ -480,9 +480,9 @@ async function rest() {
   const none = GS.filteredListView([], (it) => GS.prCard(it), "prs", GS.PR_STATES, "No pull requests in this repository.")[0];
   eq(findClass(none, "empty").map(textOf), ["No pull requests in this repository."], "an empty list keeps the empty sentence");
   fire(findClass(filtered, "filter-chip")[0], "click");
-  eq(findClass(filtered, "nav-collapse").length, 1, "every filtered list carries the compact toggle");
+  eq(findClass(filtered, "cards-toggle").length, 1, "every filtered list carries the text button");
 
-  console.log("=== a list of excerpts fills its bodies and carries the compact toggle ===");
+  console.log("=== a list of excerpts fills its bodies and carries the text button ===");
   const hollow = [item("q", { type: "pull-request", state: "open" }, "")];
   hollow[0].commit.subject = "Hollow";
   const hydrated = [];
@@ -490,10 +490,12 @@ async function rest() {
   eq(findClass(excerptList, "excerpt").length, 0, "the first draw has no body to show");
   await excerptList.__hydrated;
   eq([hydrated, findClass(excerptList, "excerpt").length], [[1], 1], "the drawn rows are filled once and redrawn with their excerpt");
-  const compactBtn = findClass(excerptList, "nav-collapse")[0];
-  ok(!!compactBtn && textOf(compactBtn) === "≡", "the heading carries the compact toggle", compactBtn && textOf(compactBtn));
+  const compactBtn = findClass(excerptList, "cards-toggle")[0];
+  ok(!!compactBtn && textOf(compactBtn) === "↕", "the heading carries the text button", compactBtn && textOf(compactBtn));
   fire(compactBtn, "click");
-  ok(excerptList._cls.has("cards-compact") && global.localStorage.getItem("cards") === "compact", "the toggle compacts the list under the one cards preference");
+  ok(excerptList._cls.has("cards-full") && global.localStorage.getItem("cards") === "full", "the first click shows the full text of the list");
+  fire(compactBtn, "click");
+  ok(excerptList._cls.has("cards-compact") && !excerptList._cls.has("cards-full") && global.localStorage.getItem("cards") === "compact", "the second click compacts the list under the one cards preference");
   fire(compactBtn, "click");
   global.localStorage.removeItem("cards");
 

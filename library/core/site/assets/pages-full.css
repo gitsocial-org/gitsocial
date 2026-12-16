@@ -55,13 +55,13 @@
 
   /* == Controls == */
   /* Three button bases, bordered, pill and bare; a later component rule carries only its deviations. */
-  .diff-btn, .version-diff-btn, .gran-btn, .pref-btn, .share-link, .fs-btn, .copy-btn {
+  .diff-btn, .version-diff-btn, .gran-btn, .pref-btn, .share-link, .fs-btn, .copy-btn, .cards-toggle {
     background: var(--btn); border: 1px solid var(--line); border-radius: var(--r-ctl);
     padding: var(--pad-ctl); cursor: pointer; font-family: var(--mono); letter-spacing: var(--mono-ls);
     font-size: var(--fs-ui); color: var(--muted); line-height: 1.2;
   }
   .diff-btn:hover, .version-diff-btn:hover, .gran-btn:hover, .pref-btn:hover,
-  .share-link:hover, .fs-btn:hover, .copy-btn:hover { color: var(--text); background: var(--chip); }
+  .share-link:hover, .fs-btn:hover, .copy-btn:hover, .cards-toggle:hover { color: var(--text); background: var(--chip); }
   .pref-btn:hover, .share-link:hover { border-color: var(--link); }
   .filter-chip, .load-more, .board-lane-jump, .facet-chip {
     background: var(--btn); border: 1px solid var(--line); border-radius: var(--r-pill);
@@ -147,6 +147,7 @@
   .version-history-head, .review-summary-head, .diff-offscreen-head {
     margin: var(--sp-4) 0 var(--sp-3);
   }
+  .thread-head, .review-summary-head { display: flex; align-items: center; justify-content: space-between; }
   .chip.pm-sub-chip { background: var(--link-t2); color: var(--text); }
   .chip.chip-assignee { background: var(--link-t2); color: var(--text); }
   .chip.chip-priority { color: var(--text); }
@@ -429,8 +430,11 @@
   .body-clamp-toggle .gs-icon { width: 1.15rem; height: 1.15rem; color: inherit; }
   .body-clamp-toggle.open .gs-icon { transform: rotate(180deg); }
   .cards-compact .excerpt { display: none; }
-  .cards-compact .card > .body-clamp-wrap { max-height: calc(var(--lh-card) * 1em); overflow: hidden; margin-top: var(--sp-2); }
+  .cards-compact .card > .body-clamp-wrap { height: calc(var(--lh-card) * 1em); overflow: hidden; margin-top: var(--sp-2); }
   .cards-compact .card > .body-clamp-wrap * { margin-top: 0; padding-top: 0; }
+  .cards-compact .card > .body-clamp-wrap > .body-clamp-toggle, .cards-full .body-clamp-toggle { display: none; }
+  /* A body with no toggle after it is not measured yet; in a list of full text it is open, so a redraw keeps the height of the list. */
+  .cards-full .body-clamp:last-child { max-height: none; -webkit-mask-image: none; mask-image: none; }
   .meta { color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
   .card-head + .meta { display: flex; margin-top: var(--sp-1); }
   .meta + .card-head { margin-top: var(--sp-1); }

@@ -255,7 +255,7 @@
   ],
   ".thread-head": [
     {
-      "shape": "",
+      "shape": "span > button.cards-toggle",
       "padding": "0px",
       "margin": "14.4px 0px 9.6px",
       "fontSize": "12.8px",
@@ -269,7 +269,7 @@
       "wordBreak": "normal",
       "fontWeight": "400",
       "fontStyle": "normal",
-      "display": "block",
+      "display": "flex",
       "cursor": "auto",
       "opacity": "1",
       "borderTopWidth": "0px"

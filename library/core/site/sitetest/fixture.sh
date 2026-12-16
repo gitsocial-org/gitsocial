@@ -494,7 +494,9 @@ printf 'place-demo\n' >"$W/README.md"
 gcommit "Initial commit"
 gg social init >/dev/null
 for i in $(seq 1 70); do
-	gg social post "Place post number $i." >/dev/null
+	# Each tenth post is longer than the clamp, so the text button changes the height of its card.
+	case $i in *0) text=$(printf 'Place post number %s.\n' "$i"; printf '\nA paragraph of a long post.\n%.0s' 1 2 3 4 5 6 7 8) ;; *) text="Place post number $i." ;; esac
+	gg social post "$text" >/dev/null
 done
 gg remote add "s3://$HOST/place-demo" >/dev/null
 gg config site set publish true >/dev/null

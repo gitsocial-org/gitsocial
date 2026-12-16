@@ -219,7 +219,7 @@
   ],
   ".heading-row": [
     {
-      "shape": "h1 > button.nav-collapse",
+      "shape": "h1 > button.cards-toggle",
       "padding": "0px",
       "margin": "0px",
       "fontSize": "15.2px",

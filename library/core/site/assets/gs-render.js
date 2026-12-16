@@ -943,18 +943,22 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     entry.observer.observe(entry.node);
   }
 
-  // clampToggle gives an overflowing body its Show more toggle and stops watching it.
+  // clampToggle gives an overflowing body its Show more toggle and stops watching it; in a list of full text the body opens.
   function clampToggle(entry) {
     if (entry.observer) entry.observer.disconnect();
     const btn = entry.btn = foldToggle();
-    let expanded = false;
-    btn.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      expanded = !expanded;
-      if (expanded) entry.node.classList.remove("body-clamp"); else entry.node.classList.add("body-clamp");
-      setFoldOpen(btn, expanded);
-    });
+    btn.__setOpen = (open) => { entry.node.classList.toggle("body-clamp", !open); setFoldOpen(btn, open); };
+    btn.addEventListener("click", (ev) => { ev.stopPropagation(); btn.__setOpen(!btn.classList.contains("open")); });
     entry.wrap.append(btn);
+    if (entry.wrap.closest(".cards-full")) btn.__setOpen(true);
+  }
+
+  // CLAMP_LINES is the line count of .body-clamp in pages-full.css.
+  const CLAMP_LINES = 5;
+
+  // clampLimit gives the height over which a body is cut: its own under the clamp, and the height of the lines in a list of full text, where an unmeasured body is open.
+  function clampLimit(entry) {
+    return entry.wrap.closest(".cards-full") ? CLAMP_LINES * parseFloat(getComputedStyle(entry.node).lineHeight) : entry.node.clientHeight;
   }
 
   // measureClamps reads the size of every queued body, then writes, so the page lays out once per pass.
@@ -963,7 +967,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const batch = clampQueue.splice(0);
     const sizes = batch.map((e) => {
       const connected = e.node.isConnected !== false;
-      return { connected, height: e.node.clientHeight, scroll: e.node.scrollHeight };
+      return { connected, height: e.node.clientHeight, limit: connected ? clampLimit(e) : 0, scroll: e.node.scrollHeight };
     });
     const now = Date.now();
     batch.forEach((entry, i) => {
@@ -971,7 +975,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       entry.queued = false;
       if (!s.connected || !(s.height > 0)) {
         if (now < entry.deadline) queueClamp(entry); else watchClamp(entry);
-      } else if (s.scroll > s.height + 1) clampToggle(entry);
+      } else if (s.scroll > s.limit + 1) clampToggle(entry);
       else watchClamp(entry);
     });
     armClamp();
@@ -1109,30 +1113,49 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return item._ext === "pm" ? issueCard(item, 0, counts) : item._ext === "review" ? prCard(item, counts) : socialCard(item, counts);
   }
 
-  // cardsHeading renders a card list's heading line: the h1, then right, the compact toggle of the list and last.
+  // cardsHeading renders a card list's heading line: the h1, then right, the text button of the list and last.
   function cardsHeading(tab, list, right, last) {
-    const btn = compactToggle(list);
+    const btn = cardsToggle(list);
     return headingRow(tab, right ? el("div", { class: "page-actions" }, [right, btn, last].filter(Boolean)) : btn);
   }
 
-  // compactToggle renders the glyph button that switches a list between excerpts and compact cards; one preference under the cards key covers every list.
-  function compactToggle(list) {
-    const btn = el("button", { class: "nav-collapse", type: "button" }, []);
-    let compact = false;
-    try { compact = localStorage.getItem("cards") === "compact"; } catch (e) { /* private mode */ }
-    const apply = () => {
-      list.classList.toggle("cards-compact", compact);
-      const next = compact ? "Excerpts" : "Compact";
-      btn.textContent = compact ? "▤" : "≡";
+  // sectionHead renders the heading line of a section of cards on an item page: its text, then the text button of the section.
+  function sectionHead(cls, text, section) { return el("div", { class: cls }, [el("span", {}, [text]), cardsToggle(section, "comments")]); }
+
+  // CARD_LEVELS holds how much text a card shows, in the order of the clicks; the first is the default, and action names the click that leads to it.
+  const CARD_LEVELS = [
+    { key: "excerpts", action: "Show excerpts" },
+    { key: "full", action: "Show full text" },
+    { key: "compact", action: "Show one line" },
+  ];
+  // lastCardLevel holds the level of the last click of each setting, for a browser that keeps nothing.
+  const lastCardLevel = { cards: 0, comments: 0 };
+
+  // savedCardLevel reads the index of the level that the browser keeps for a setting: cards for the lists, comments for the sections of an item.
+  function savedCardLevel(setting) {
+    try { return Math.max(0, CARD_LEVELS.findIndex((l) => l.key === localStorage.getItem(setting))); } catch (e) { return lastCardLevel[setting]; }
+  }
+
+  // cardsToggle renders the glyph button that steps the cards of list through CARD_LEVELS; a click also sets each other button of the view with the same setting, cards when none is given.
+  function cardsToggle(list, setting = "cards") {
+    const btn = el("button", { class: "cards-toggle", type: "button" }, ["↕"]);
+    let level = 0;
+    btn.__setting = setting;
+    btn.__setLevel = (index) => {
+      level = index;
+      const key = CARD_LEVELS[level].key, next = CARD_LEVELS[(level + 1) % CARD_LEVELS.length].action;
+      list.classList.toggle("cards-compact", key === "compact");
+      list.classList.toggle("cards-full", key === "full");
+      for (const fold of list.querySelectorAll(".body-clamp-toggle")) fold.__setOpen(key === "full");
       btn.setAttribute("title", next);
       btn.setAttribute("aria-label", next);
     };
     btn.addEventListener("click", () => {
-      compact = !compact;
-      try { localStorage.setItem("cards", compact ? "compact" : "excerpts"); } catch (e) { /* private mode */ }
-      apply();
+      const next = lastCardLevel[setting] = (level + 1) % CARD_LEVELS.length;
+      try { localStorage.setItem(setting, CARD_LEVELS[next].key); } catch (e) { /* private mode */ }
+      for (const b of new Set([btn, ...document.getElementById("view").querySelectorAll(".cards-toggle")])) if (b.__setting === setting) b.__setLevel(next);
     });
-    apply();
+    btn.__setLevel(savedCardLevel(setting));
     return btn;
   }
 
@@ -2857,7 +2880,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const hasAny = summary.reviewers.length || summary.approved || summary.changesRequested || summary.pending;
     if (!hasAny) return null;
     const wrap = el("div", { class: "review-summary" }, []);
-    wrap.append(el("div", { class: "review-summary-head" }, ["Reviews"]));
+    const cards = (verdictFeedback || []).filter((fb) => fb.content || (fb.header && fb.header["review-state"])).map((fb) => feedbackCard(fb, false, pr, fork));
+    wrap.append(cards.length ? sectionHead("review-summary-head", "Reviews", wrap) : el("div", { class: "review-summary-head" }, ["Reviews"]));
     const strip = el("div", { class: "review-summary-line" }, [
       el("span", { class: "meta" }, [summary.approved + " approved · " + summary.changesRequested + " changes requested · " + summary.pending + " pending"]),
     ]);
@@ -2874,10 +2898,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       }
       wrap.append(chips);
     }
-    for (const fb of verdictFeedback || []) {
-      if (!fb.content && !(fb.header && fb.header["review-state"])) continue;
-      wrap.append(feedbackCard(fb, false, pr, fork));
-    }
+    wrap.append(...cards);
     return wrap;
   }
 
@@ -2995,7 +3016,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const flat = flattenThread(thread);
     if (!flat.length) return null;
     const wrap = el("div", { class: "thread" }, []);
-    wrap.append(el("div", { class: "thread-head" }, [heading + " (" + flat.length + ")"]));
+    wrap.append(sectionHead("thread-head", heading + " (" + flat.length + ")", wrap));
     for (const row of flat) wrap.append(commentRow(row.comment, row.depth));
     return wrap;
   }
@@ -3020,7 +3041,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const rows = chain.map((c) => (c.missing ? missingParentQuote(c.carrier, c.missing) : commentRow(c.item, Math.min(depth++, GSR.threadMaxDepth), c.branch, true, true))).filter(Boolean);
     if (!rows.length) return null;
     const wrap = el("div", { class: "thread reply-context" }, []);
-    wrap.append(el("div", { class: "thread-head" }, ["In reply to"]), ...rows);
+    wrap.append(sectionHead("thread-head", "In reply to", wrap), ...rows);
     return wrap;
   }
 
@@ -3153,7 +3174,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   // stateMatch returns the test of a state chip: its match, else the state of its key.
   function stateMatch(chip) { return chip.match || ((state) => state === chip.key); }
 
-  // filteredListView renders a state chip bar with exact counts and the compact toggle above a client-paginated list; hydrate, when given, fills the excerpts of the drawn cards.
+  // filteredListView renders a state chip bar with exact counts and the text button above a client-paginated list; hydrate, when given, fills the excerpts of the drawn cards.
   function filteredListView(items, cardFn, tab, states, emptyText, hydrate) {
     const counts = stateCounts(items);
     const bar = el("div", { class: "filter-bar" }, []);
@@ -3697,7 +3718,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       if (facetBox) nodes.push(facetBox);
       const groupBtn = el("button", { class: "facet-chip" + (grouped ? " selected" : ""), type: "button" }, ["Group by type"]);
       groupBtn.addEventListener("click", () => { grouped = !grouped; draw(); });
-      nodes.push(el("div", { class: "facet-row search-sort" }, [groupBtn, compactToggle(results)]));
+      nodes.push(el("div", { class: "facet-row search-sort" }, [groupBtn, cardsToggle(results)]));
       for (const n of searchResults(res, res.terms, grouped)) nodes.push(n);
       results.replaceChildren(...nodes);
       renderDeeper();
@@ -4402,7 +4423,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     wrap.append(el("h1", { class: "subject mono" }, [name]));
     const { defaultBranch } = await listBranches(ctx);
     if (defaultBranch && defaultBranch !== name) actions.append(el("a", { class: "action-link", href: compareRef(defaultBranch, name) }, ["⇄ compare with " + defaultBranch]));
-    actions.append(compactToggle(wrap));
+    actions.append(cardsToggle(wrap));
     if (!first.items.length) { wrap.append(el("div", { class: "empty" }, ["No commits on this branch."])); return [wrap]; }
     // The chips are decoration, so a failed tag read leaves the log bare.
     const tagMap = await tagsByCommit(ctx).catch(() => new Map());
@@ -4469,7 +4490,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const excludeFrom = mb || baseR.sha;
     const first = await loadCompareCommitsWindow(ctx, excludeFrom, headR.sha, false);
     const commitsWrap = el("div", { class: "compare-commits" }, []);
-    commitsWrap.append(el("div", { class: "diff-head" }, [el("span", { class: "subject" }, ["Commits"]), compactToggle(commitsWrap)]));
+    commitsWrap.append(el("div", { class: "diff-head" }, [el("span", { class: "subject" }, ["Commits"]), cardsToggle(commitsWrap)]));
     if (!first.items.length) commitsWrap.append(el("div", { class: "empty" }, ["No commits on head that base lacks (head is behind or level with base)."]));
     else for (const n of pagedListView(first, commitWindow(ctx, (c) => commitCard(c, headR.kind === "branch" ? headName : "")),
       () => loadCompareCommitsWindow(ctx, excludeFrom, headR.sha, true))) commitsWrap.append(n);

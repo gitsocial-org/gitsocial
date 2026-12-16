@@ -230,7 +230,7 @@ async function main() {
   const pageOf = async (id) => { const node = (await GS.itemDetail(threadCtx, sha(id), "gitmsg/social"))[0]; await tick(80); return node; };
   // replyRows reads each row of the thread section: its text and its depth, the count of its rail guides.
   const replyRows = (node) => { const sec = findClass(node, "thread").find((t) => !t._cls.has("reply-context")); return sec ? elems(sec).slice(1).map((r) => findClass(r, "rail-guide").length + " " + text(findClass(r, "markdown")[0])) : []; };
-  const headOf = (node) => { const sec = findClass(node, "thread").find((t) => !t._cls.has("reply-context")); return sec ? text(findClass(sec, "thread-head")[0]) : ""; };
+  const headOf = (node) => { const sec = findClass(node, "thread").find((t) => !t._cls.has("reply-context")); return sec ? text(elems(findClass(sec, "thread-head")[0])[0]) : ""; };
   const commentA = await pageOf("b2");
   eq([headOf(commentA), replyRows(commentA)], ["Replies (5)", ["0 Reply A1", "1 Reply A11", "0 Reply A2", "0 Reply under the retracted one", "0 A comment on comment A"]],
     "the page of a comment lists each reply below it in two branches with the depth from it, no retracted reply, no other comment, under Replies");
@@ -246,6 +246,49 @@ async function main() {
   eq(findClass(findClass(await pageOf("7050"), "reply-context")[0], "card").length, 50, "the page of a deep reply shows each of its 50 parents up to the post");
   const vanished = elems(findClass(await pageOf("bd"), "reply-context")[0]).slice(1).map((n) => (n._cls.has("reply-quote") ? "quote" : text(findClass(n, "markdown")[0])));
   eq(vanished, ["A post with a long chain", "quote"], "a parent that cannot be found shows its quote under the root of the thread");
+
+  console.log("=== the text button of the headings of a page ===");
+  const comments = await pageOf("b2");
+  GS.setView([comments]);
+  const buttons = () => findClass(comments, "cards-toggle");
+  const sections = () => findClass(comments, "thread").map((t) => ["cards-compact", "cards-full"].filter((c) => t._cls.has(c)).join());
+  const bodies = findClass(comments, "body-clamp");
+  // The shim has no layout, so each body gets the size of a text of more than five lines, but the last one, which the page measures later.
+  for (const b of bodies.slice(0, -1)) Object.assign(b, { scrollHeight: 800, clientHeight: 100 });
+  await tick(60);
+  const cut = () => bodies.map((b) => (b._cls.has("body-clamp") ? "cut" : "open"));
+  const all = (state) => bodies.map(() => state);
+  const read = () => buttons().map((b) => textOf(b) + " " + b.getAttribute("title"));
+  global.getComputedStyle = () => ({ lineHeight: "20px" });
+  eq([read(), cut()], [["↕ Show full text", "↕ Show full text"], all("cut")], "each section of a page has the button, and its texts start cut");
+  fire(findClass(comments, "body-clamp-toggle")[0], "click");
+  eq(cut(), ["open"].concat(all("cut").slice(1)), "the chevron of a card opens its card only");
+  fire(buttons()[1], "click");
+  eq([read(), sections(), cut().slice(0, -1), localStorage.getItem("comments")], [["↕ Show one line", "↕ Show one line"], ["cards-full", "cards-full"], all("open").slice(1), "full"], "one click opens each cut text of each section, an open one included, and the browser keeps the choice");
+  Object.assign(bodies[bodies.length - 1], { scrollHeight: 800, clientHeight: 100 });
+  await tick(60);
+  eq([cut(), findClass(comments, "body-clamp-toggle").map((b) => b.getAttribute("title"))], [all("open"), all("Show less")], "a text that the page measures after the click opens too");
+  fire(buttons()[0], "click");
+  eq([read(), sections(), cut(), localStorage.getItem("comments")], [["↕ Show excerpts", "↕ Show excerpts"], ["cards-compact", "cards-compact"], all("cut"), "compact"], "the next click shows one line of each text");
+  fire(buttons()[0], "click");
+  eq([read(), sections(), cut(), localStorage.getItem("comments")], [["↕ Show full text", "↕ Show full text"], ["", ""], all("cut"), "excerpts"], "the third click goes back to the excerpts");
+  const list = GS.cardsHeading("timeline", GS.el("div", {}, []));
+  fire(findClass(list, "cards-toggle")[0] || list, "click");
+  eq([localStorage.getItem("cards"), localStorage.getItem("comments"), sections()], ["full", "excerpts", ["", ""]], "the button of a list changes the choice of the lists and not that of the comments");
+  localStorage.removeItem("cards");
+  eq(localStorage.getItem("cards"), null, "no click on a section changed the choice of the lists");
+  localStorage.setItem("comments", "full");
+  eq(findClass(await pageOf("b1"), "thread").map((t) => t._cls.has("cards-full")), [true], "the next page opens with the kept choice");
+  localStorage.setItem("comments", "other");
+  eq(findClass(await pageOf("b1"), "cards-toggle").map((b) => b.getAttribute("title")), ["Show full text"], "a value that the app does not know gives the excerpts");
+  const kept = global.localStorage;
+  global.localStorage = { getItem() { throw new Error("refused"); }, setItem() { throw new Error("refused"); }, removeItem() { throw new Error("refused"); } };
+  fire(buttons()[0], "click");
+  eq(sections(), ["cards-full", "cards-full"], "the button works in a browser that keeps nothing");
+  eq(findClass(await pageOf("b1"), "cards-full").length, 1, "a section that comes later takes the level of the last click in such a browser");
+  global.localStorage = kept;
+  localStorage.removeItem("comments");
+  GS.setView([]);
 
   console.log("=== an adopted copy's detail ===");
   const adopted = (await GS.itemDetail(ctx, sha("c9"), "gitmsg/pm"))[0];
@@ -347,6 +390,13 @@ async function main() {
   const typelessPR = (await GS.itemDetail(rangeCtx, sha("bf"), "gitmsg/review"))[0];
   await tick(80);
   eq(findClass(typelessPR, "review-summary-line").map(text), ["1 approved · 0 changes requested · 1 pending"], "a pull request with no type has its Reviews section, with a declared reviewer with no review pending");
+  const reviews = findClass(typelessPR, "review-summary")[0];
+  eq([findClass(reviews, "feedback").length, findClass(reviews, "cards-toggle").length], [1, 1], "the Reviews section has the text button");
+  commit("5d", "b6", 1750001296, "Nobody answered", { ext: "review", type: "pull-request", state: "open", reviewers: "carol@example.com", base: "#branch:main", head: "#branch:feature" });
+  const askedCtx = Object.assign({}, prCtx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({ "refs/heads/gitmsg/review": sha("5d"), "refs/heads/main": sha("ab"), "refs/heads/feature": sha("ac") }) });
+  const asked = (await GS.itemDetail(askedCtx, sha("5d"), "gitmsg/review"))[0];
+  await tick(80);
+  eq(findClass(asked, "review-summary").map((r) => [findClass(r, "feedback").length, findClass(r, "cards-toggle").length]), [[0, 0]], "a Reviews section with no text has no text button");
   ok(text(typelessPR).indexOf("records no base or head tip") !== -1, "a pull request with no type has its Changes section", text(typelessPR));
   const FORK_REPO = "https://example.com/fork";
   commit("b5", "b6", 1750001294, "Fine from here", { ext: "review", type: "feedback", "pull-request": FORK_REPO + "#commit:" + short("5f") + "@gitmsg/review", "review-state": "approved" });

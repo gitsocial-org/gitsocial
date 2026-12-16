@@ -409,6 +409,23 @@ async function checkMarks(bin) {
   }
 }
 
+// checkOneLine asserts that the one-line level of the text button makes no comment higher than its excerpt.
+async function checkOneLine(bin, hash) {
+  const browser = cdp.launch(bin);
+  try {
+    const page = await cdp.open(browser, WIDTH, HEIGHT, "light");
+    await cdp.load(browser, page, BASE + hash, BUDGET);
+    const heights = () => cdp.evaluate(browser, page, '[...document.querySelectorAll("#view .card.comment")].map((c) => c.getBoundingClientRect().height)');
+    const excerpts = await heights();
+    const level = await cdp.evaluate(browser, page, 'const b = document.querySelector("#view .cards-toggle"); b.click(); b.click(); b.closest(".thread").className');
+    const lines = await heights();
+    await cdp.close(browser, page);
+    ok("text button: one line is not higher than the excerpt", /cards-compact/.test(level) && lines.length > 0 && lines.every((h, i) => h <= excerpts[i] + 0.5), JSON.stringify([level, excerpts, lines]));
+  } finally {
+    await cdp.quit(browser);
+  }
+}
+
 // CHROME_TIMEOUT stops a Chrome that hangs, in milliseconds; a capture takes a few seconds.
 const CHROME_TIMEOUT = 60000;
 
@@ -533,6 +550,7 @@ async function main() {
     if (detailShort) await checkPhoneWidth(bin, "i/" + detailShort + ".html");
     await checkNavFooter(bin);
     await checkProse(bin);
+    await checkOneLine(bin, "#commit:" + shorts["reply-detail"] + "@gitmsg/social");
     await checkLevel(bin);
     await checkMarks(bin);
   }

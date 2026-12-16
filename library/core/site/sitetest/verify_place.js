@@ -81,12 +81,31 @@ async function checkSize(b, width, height) {
     await cdp.evaluate(b, page, `document.querySelector("#view a.back").click()`);
     await checkPlace(b, page, key, size + ": the list link puts the row at its distance");
 
+    await cdp.evaluate(b, page, `document.querySelector("#view .cards-toggle").click()`);
+    ok(size + ": the text button opens each cut text and shows no chevron under it", await cdp.evaluate(b, page, `(function () { var f = document.querySelectorAll("#view .body-clamp-toggle"); return f.length > 1 && !document.querySelector("#view .body-clamp") && [].every.call(f, function (x) { return x.classList.contains("open") && x.offsetHeight === 0; }); })()`));
+    await wheel(b, page);
+    await wait(600);
+    await cdp.evaluate(b, page, `window.scrollBy(0, document.querySelector('#view [data-row="${key}"]').getBoundingClientRect().top - ${DISTANCE})`);
+    await wait(500);
+    ok(size + ": the item opens from the full text", await openItem(b, page, key));
+    await cdp.evaluate(b, page, "history.back()");
+    await checkPlace(b, page, key, size + ": Back puts the row at its distance in a list of full text");
+
     ok(size + ": the item opens for the sidebar", await openItem(b, page, key));
     await cdp.evaluate(b, page, `document.querySelector('#nav a[data-nav="timeline"]').click()`);
     await until(b, page, `document.querySelectorAll("#view [data-row]").length >= 50`);
     await wait(1500);
     const top = await cdp.evaluate(b, page, `({ y: Math.round(window.scrollY), rows: document.querySelectorAll("#view [data-row]").length })`);
     ok(size + ": a click on the sidebar opens the list at its top with one window", top.y < 2 && top.rows <= 50, JSON.stringify(top));
+
+    // Each frame counts the texts that are cut with no chevron, while the next window loads and the list is drawn again.
+    await cdp.evaluate(b, page, `(function () { window.__cut = 0; window.__frames = 0; (function look() { window.__frames++; var t = document.querySelectorAll("#view .body-clamp"); for (var i = 0; i < t.length; i++) if (t[i].scrollHeight > t[i].clientHeight + 1) { window.__cut++; break; } requestAnimationFrame(look); })(); })()`);
+    await wheel(b, page);
+    await cdp.evaluate(b, page, "window.scrollTo(0, document.documentElement.scrollHeight)");
+    const more = await until(b, page, `document.querySelectorAll("#view [data-row]").length > ${ROW}`);
+    await wait(1500);
+    const frames = await cdp.evaluate(b, page, `({ cut: window.__cut, frames: window.__frames, full: !!document.querySelector("#view .cards-full"), folds: document.querySelectorAll("#view .body-clamp-toggle").length })`);
+    ok(size + ": a list of full text cuts no text while it is drawn again", more && frames.full && frames.folds > 5 && frames.frames > 20 && frames.cut === 0, JSON.stringify(frames));
 
     for (const hash of ["#/board", "#/search", "#/commits", "#/code"]) {
       await cdp.evaluate(b, page, `location.hash = "${hash}"`);
