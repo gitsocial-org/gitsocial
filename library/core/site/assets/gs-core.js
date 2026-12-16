@@ -1466,18 +1466,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return (await loadExtItemsWindow(ctx, ext, false)).items;
   }
 
-  // loadExtItemsUpTo deepens an ext walk to budget visited commits, then returns the resolved items; withRetracted keeps a retracted item with its flag.
-  async function loadExtItemsUpTo(ctx, ext, budget, withRetracted) {
-    const w = await extWalkState(ctx, ext);
-    if (!w) return [];
-    return withWalkLock(w, async () => {
-      if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP);
-      while (!extWalkExhausted(w) && w.state.visited.size < budget) await stepExtWalk(ctx, w, WALK_CAP);
-      return resolveItems(walkedCommits(w.state), withRetracted);
-    });
-  }
-
-  // findItemDeep resolves one item by hash, deepening the walk a window at a time up to DETAIL_WALK_CAP; onProgress fires before each extra window.
+  // findItemDeep resolves one item by hash, deepening the walk a window at a time; DETAIL_WALK_CAP bounds the loose walk only, so each shard of an index is read until the item is found; onProgress fires before each extra window.
   async function findItemDeep(ctx, ext, hash, onProgress) {
     const w = await extWalkState(ctx, ext);
     if (!w) return { item: null, items: [] };
@@ -1499,7 +1488,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP);
       let items = resolved();
       let found = match(items);
-      while (!found && !extWalkExhausted(w) && w.state.visited.size < DETAIL_WALK_CAP) {
+      while (!found && !extWalkExhausted(w) && ((w.older && w.older.length) || w.state.visited.size < DETAIL_WALK_CAP)) {
         if (onProgress) onProgress(w.state.visited.size);
         await stepExtWalk(ctx, w, WALK_CAP);
         items = resolved();
@@ -3750,9 +3739,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const order = COMMIT_VIEW[hint] ? [hint] : [];
     for (const br of Object.keys(COMMIT_VIEW)) if (br !== order[0]) order.push(br);
     for (const br of order) {
-      const items = await loadExtItemsUpTo(ctx, COMMIT_VIEW[br].ext, DETAIL_WALK_CAP);
-      const it = items.find((i) => i.commit.short.startsWith(want));
-      if (it) return { item: it, branch: br };
+      const { item } = await findItemDeep(ctx, COMMIT_VIEW[br].ext, want);
+      if (item) return { item, branch: br };
     }
     return null;
   }
@@ -4930,7 +4918,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     effectiveTime, effectiveAuthor, effectiveAuthorEmail, authorLabel,
     feedbackVerdict, feedbackAnchorLabel, hunkLineKeys, anchorFeedback, prFeedback, feedbackPullRequest,
     reviewSummary, reviewTrusted,
-    loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
+    loadExtItems, loadExtItemsWindow, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, completeTimeline, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,

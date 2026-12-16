@@ -72,7 +72,7 @@ async function main() {
   // A detail page links the list its item lives in, by name; the browser's own Back is the return trip.
   const listLinkOf = () => { const a = findClass(viewNode, "back")[0]; return a ? textOf(a) + "@" + a.getAttribute("href") : "none"; };
   await route("#/board");
-  const pm = await GS.loadExtItemsUpTo(GS.newContext(BASE), "pm", 800);
+  const pm = await GS.loadExtItemsAll(GS.newContext(BASE), "pm");
   const issue = pm.find((i) => ((i.header && i.header.type) || "issue") === "issue");
   await route("#commit:" + issue.commit.hash + "@gitmsg/pm");
   ok("an issue opened from the board links the issues list by name", listLinkOf() === "← Issues@#/issues", listLinkOf());
