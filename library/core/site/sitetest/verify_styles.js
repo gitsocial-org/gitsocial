@@ -314,7 +314,7 @@ const PROSE_EXPR = `(function () {
   var gap = function (a, b) { return Math.round(get(b).getBoundingClientRect().top - get(a).getBoundingClientRect().bottom); };
   var code = function (id) { return getComputedStyle(get(id).firstChild).fontSize; };
   return { column: width("k"), p: width("p"), detailsP: width("dp"), listWithImage: width("u"), centered: width("c"), meta: width("meta"), notice: width("notice"), empty: width("empty"),
-    afterDetails: gap("d", "u"), afterCenter: gap("l", "n"), raw: code("r"), fence: code("k"), touch: matchMedia("(hover: none)").matches, buttons: getComputedStyle(get("b")).display };
+    afterDetails: gap("d", "u"), afterCenter: gap("l", "n"), raw: code("r"), fence: code("k"), fencePad: [getComputedStyle(get("k")).paddingTop, getComputedStyle(get("k")).paddingBottom], touch: matchMedia("(hover: none)").matches, buttons: getComputedStyle(get("b")).display };
 })()`;
 
 // checkProse asserts the measure, the gaps and the code size of the block shapes that a document can hold.
@@ -332,6 +332,7 @@ async function checkProse(bin) {
     ok("prose: the meta, notice and empty lines of a page take the column", [got.meta, got.notice, got.empty].every((w) => w === got.column), seen);
     ok("prose: a raw HTML block has a gap below it", got.afterDetails >= 12 && got.afterCenter >= 12, seen);
     ok("prose: raw pre code has the size of a fenced block", got.raw === got.fence, seen);
+    ok("prose: the text of a code block is in its vertical center", got.fencePad[0] === got.fencePad[1], seen);
     const phone = await cdp.open(browser, PHONE_WIDTH, PHONE_HEIGHT, "light");
     await cdp.send(browser, "Emulation.setTouchEmulationEnabled", { enabled: true }, phone.sessionId);
     await cdp.load(browser, phone, BASE + "?nojs=1", BUDGET);
