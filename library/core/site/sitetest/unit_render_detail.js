@@ -193,7 +193,7 @@ async function main() {
   const embCtx = Object.assign({}, ctx, { walks: {}, refMisses: new Set(), manifest: Promise.resolve({ "refs/heads/gitmsg/social": sha("f2"), "refs/heads/gitmsg/pm": sha("ca") }) });
   const across = (await GS.itemDetail(embCtx, sha("f2"), "gitmsg/social"))[0];
   await tick(60);
-  const from = findClass(across, "embedded-from")[0];
+  const from = findClass(across, "reply-quote-source")[0];
   eq(from ? findTag(from, "a").map((a) => textOf(a) + "@" + a.getAttribute("href")) : null, ["https://example.com/upstream@https://example.com/upstream"], "the embedded block links the repository it quotes from");
 
   console.log("=== an adopted copy's detail ===");

@@ -830,31 +830,27 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return text ? el("div", { class: "excerpt" }, [clampedBody(text)]) : null;
   }
 
-  // replyQuoteBlock renders the excerpt a reply answers from its own commit, else null.
-  function replyQuoteBlock(item, dimmed) {
-    const q = parentQuote(item);
-    if (!q) return null;
-    const box = el("div", { class: "reply-quote" + (dimmed ? " dimmed" : "") }, []);
+  // quoteBox renders the one quote box of a quoted item (buildSiteQuote): its head, the source line of an original it cannot open, and its text under the clamp; with no source line, an original of this repository has its hash in the head and opens with a click.
+  function quoteBox(q, dimmed, source) {
     const at = GSR.parseTime(q.time);
-    const h = GSR.refTarget(q.ref, "");
-    const sameRepo = !!h;
-    box.append(authorLine({ name: q.author || "unknown", email: q.email }, [
+    const h = source ? "" : GSR.refTarget(q.ref, "");
+    const box = el("div", { class: "reply-quote" + (dimmed ? " dimmed" : "") }, [authorLine({ name: q.author || "unknown", email: q.email }, [
       at !== null ? timeEl(at) : null,
-      sameRepo ? el("a", { class: "hash", href: commitRef(h, refBranch(q.ref)) }, [h.slice(0, 12)]) : null,
-    ], el("div", { class: "reply-quote-head meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, "")].filter(Boolean))));
-    box.append(clampNode(el("div", { class: "body reply-quote-body" }, [q.quoted])));
+      h ? el("a", { class: "hash", href: commitRef(h, refBranch(q.ref)) }, [h.slice(0, 12)]) : null,
+    ], el("div", { class: "reply-quote-head meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, "")].filter(Boolean)))]);
+    if (source) box.append(el("div", { class: "reply-quote-source meta" }, source));
+    if (q.quoted) box.append(clampNode(el("div", { class: "body reply-quote-body" }, [q.quoted])));
+    if (!h) return box;
     // Navigates to the parent, so propagation stops before the outer cardNav.
-    if (sameRepo) {
-      box.classList.add("clickable");
-      box.setAttribute("title", "Open what this replies to");
-      box.addEventListener("click", (ev) => {
-        if (ev.target && ev.target.closest && ev.target.closest("a, button")) return;
-        const sel = typeof window !== "undefined" && window.getSelection ? window.getSelection() : null;
-        if (sel && !sel.isCollapsed) return;
-        ev.stopPropagation();
-        location.hash = commitRef(h, refBranch(q.ref));
-      });
-    }
+    box.classList.add("clickable");
+    box.setAttribute("title", "Open what this replies to");
+    box.addEventListener("click", (ev) => {
+      if (ev.target && ev.target.closest && ev.target.closest("a, button")) return;
+      const sel = typeof window !== "undefined" && window.getSelection ? window.getSelection() : null;
+      if (sel && !sel.isCollapsed) return;
+      ev.stopPropagation();
+      location.hash = commitRef(h, refBranch(q.ref));
+    });
     return box;
   }
 
@@ -862,8 +858,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   function socialCard(item, counts) {
     const [subject, body] = subjectBody(item.content);
     const type = laneType(item, "social");
-    const quote = type === "comment" || type === "quote" || type === "repost"
-      ? replyQuoteBlock(item, type !== "repost") : null;
+    const parent = type === "comment" || type === "quote" || type === "repost" ? parentQuote(item) : null;
+    const quote = parent ? quoteBox(parent, type !== "repost") : null;
     // A comment, repost and quote render whole (BODY_ONLY_TYPES): their first line
     // opens a sentence under the thing they answer, and is never a title.
     if (isBodyOnly(item, "social")) {
@@ -2779,18 +2775,17 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return /^https:\/\//.test(url) ? el("a", { href: url, rel: "noopener" }, [url]) : url;
   }
 
-  // embeddedBlock renders the cross-repo context a commit embeds for one reference, its repository linked when browsable.
-  function embeddedBlock(e) {
-    const box = el("div", { class: "embedded" }, [quotedHead(e)]);
-    box.append(el("div", { class: "embedded-from meta" }, ["from ", repoUrlNode(e.url)]));
-    if (e.quoted) box.append(clampNode(el("div", { class: "embedded-quote" }, [e.quoted])));
-    return box;
+  // embeddedQuotes renders a quote box for each cross-repo reference an item embeds, its source line naming the repository.
+  function embeddedQuotes(item) {
+    return embeddedRefs(item.commit, item.header).map((e) => quoteBox(e, true, ["from ", repoUrlNode(e.url)]));
   }
 
-  // quotedHead renders the head line of a quote box: the avatar and the glyph of the quoted item, its author and its time.
-  function quotedHead(q) {
-    const at = GSR.parseTime(q.time);
-    return authorLine({ name: q.author || "unknown", email: q.email }, [at !== null ? timeEl(at) : null], el("div", { class: "meta" }, [authorAvatar(q.author, q.email), typeGlyphEl({ header: { type: q.type } }, "")].filter(Boolean)));
+  // missingParentQuote renders the quote box of the excerpt an item carries of a same-repo parent that cannot be found, its source line naming the reference, or null.
+  function missingParentQuote(item, ref) {
+    const q = quotedRefFor(item.commit, ref);
+    if (!q || !q.quoted) return null;
+    const h = GSR.refTarget(ref, "");
+    return quoteBox(q, true, ["in reply to ", h ? el("a", { href: commitRef(h, refBranch(ref)) }, [ref]) : ref]);
   }
 
   // commentCard renders one thread comment under the clamp; clamp gives the layout with a Raw toggle on the meta line, nav makes it clickable.
@@ -2808,7 +2803,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     } else {
       parts = [meta, clampNode(content)];
     }
-    for (const e of embeddedRefs(item.commit, item.header)) parts.push(embeddedBlock(e));
+    parts.push(...embeddedQuotes(item));
     return card({ avatar: itemAvatar(item), glyph: typeGlyphEl(item, "social"), variant: "comment", parts, nav: nav ? { hash: item.commit.hash, branch: target } : null });
   }
 
@@ -2839,19 +2834,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return threadSection(thread);
   }
 
-  // quotedFallbackBlock renders the item's quoted excerpt for an unresolvable same-repo parent, or null.
-  function quotedFallbackBlock(item, ref) {
-    const q = quotedRefFor(item.commit, ref);
-    if (!q || !q.quoted) return null;
-    const box = el("div", { class: "embedded" }, [quotedHead(q)]);
-    const h = GSR.refTarget(ref, "");
-    const from = el("div", { class: "embedded-from meta" }, ["in reply to "]);
-    from.append(h ? el("a", { href: commitRef(h, refBranch(ref)) }, [ref]) : ref);
-    box.append(from);
-    box.append(clampNode(el("div", { class: "embedded-quote" }, [q.quoted])));
-    return box;
-  }
-
   // replyContextSection renders a reply's ancestor chain root-first above its permalink, or null.
   async function replyContextSection(ctx, item, branch) {
     if (!parentRef(item.header)) return null;
@@ -2860,7 +2842,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
       const r = await resolveAncestors(ctx, item, branch);
       chain = r.chain; missing = r.missing;
     } catch (e) { missing = parentRef(item.header); }
-    const fallback = missing ? quotedFallbackBlock(item, missing) : null;
+    const fallback = missing ? missingParentQuote(item, missing) : null;
     if (!chain.length && !fallback) return null;
     // Resolved ancestors come from the metadata index (body-less); fetch bodies.
     await hydrateItems(ctx, chain.map((c) => c.item));
@@ -2915,7 +2897,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const nodes = detailView(item, { tab, branch, pr: pr ? pr.header : null }, skip, ctx);
     const root = nodes[0];
     root.__subject = headSubject(item.header, cv.ext, itemSubject(item));
-    for (const e of embeddedRefs(item.commit, item.header)) root.append(embeddedBlock(e));
+    root.append(...embeddedQuotes(item));
     if (cv.ext === "release") {
       const sec = releaseAssetsSection(item.header);
       if (sec) root.append(sec);
@@ -4989,6 +4971,6 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
   }
 
 
-  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff });
+  Object.assign(NS, { LIST_HEADINGS, LIST_EMPTY, routeTitle, headingRow, DIFF_FILE_CAP, PR_DIFF_NOTICE, isGeneratedFile, REF_LINK_RE, MENTION_RE, notificationText, safeLine, newItemPhrase, notifyPanel, notifyState, notifyStorage, readNotifyEmail, notifyRun, pickNotifyItems, notifyMessages, showNotifications, RELEASE_DETAIL_SKIP, trailerRows, FORK_DIFF_NOTICE, forkDiffSection, diffSection, diffStatusLabel, hunkHeadText, prDiffNotice, listHeading, analyticsView, mdSlug, authorEl, embeddedQuotes, missingParentQuote, authorAvatar, setAvatarKeys, avatarInitials, avatarHue, AVATAR_HUES, countHead, autoScrollListView, boardView, boardBody, branchLogView, branchesView, commitsView, compareView, enrichDetail, ensureGrammar, ensurePrism, feedbackCard, feedbackFileRef, highlightsSettled, setGrammarBase, setRefContext, chipEl, highlightTo, langForPath, langForFence, graphView, headTagLink, codeSidebarTarget, codeView, commitCard, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, icon, iconEl, issuesBody, milestonesBody, sprintsBody, MILESTONE_STATES, SPRINT_STATES, itemDetail, listDetailView, listMemberRow, listsView, memoCard, metaRow, mountTree, openFullscreen, pagedListView, prCard, PR_STATES, releaseCard, renderInline, renderList, renderMarkdown, relativeHref, renderCommitBody, revokeObjectUrls, sanitizeInert, searchIconEl, searchResultCard, searchView, setView, spinner, subjectBody, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, navFeaturesOff });
   if (typeof module !== "undefined" && module.exports) module.exports = NS;
 })();

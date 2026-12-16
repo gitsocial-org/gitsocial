@@ -458,5 +458,27 @@ console.log("=== parity invariant: a reference section only after the header (pr
   eq([incomplete.commit.refs.length, incomplete.quote, incomplete.adopted].join("|"), "0||", "a section with no author: no reference, no parent quote and no adopted author");
 }
 
+console.log("=== parity invariant: the three cases of the quote box (buildSiteQuote) ===");
+if (!FIX.quoteBoxes || FIX.quoteBoxes.length !== 3) { fail++; console.log("FAIL no three quoteBoxes cases in parity fixtures"); }
+for (const c of FIX.quoteBoxes || []) {
+  const commit = GS.parseCommit("0".repeat(40), Buffer.from("tree " + "0".repeat(40) + "\nauthor Ada <ada@example.com> 1750000000 +0000\n\n" + c.message, "utf8"));
+  const item = { commit, header: commit.gitmsg, content: commit.content, author: "Ada", effectiveTime: 1750000000, _ext: "social" };
+  const box = c.build === "card" ? findCls(GS.timelineCard(item), "reply-quote")[0] : c.build === "embedded" ? GS.embeddedQuotes(item)[0] : GS.missingParentQuote(item, item.header.original);
+  if (!box) { fail++; console.log("FAIL " + c.name + ": no quote box"); continue; }
+  const kids = box._children.filter((n) => n && n.nodeType === 1);
+  const head = kids[0];
+  const source = findCls(box, "reply-quote-source")[0];
+  const body = findCls(box, "reply-quote-body")[0];
+  eq(box.className.replace(/ clickable$/, ""), c.variant, c.name + ": the variant");
+  eq(box._cls.has("clickable") && (box._handlers.click || []).length === 1, c.click, c.name + ": a click opens the original");
+  eq(head && head.className, c.headClass, c.name + ": the head class");
+  eq(head && head._children.filter((n) => n && n.nodeType === 1).map((n) => String(n.className).split(" ")[0]).join(","), c.head.join(","), c.name + ": the head bits");
+  eq(source ? source.textContent : "", c.source, c.name + ": the source line");
+  const sourceLink = source && source._children.find((n) => n && n.tagName === "A");
+  eq(sourceLink ? sourceLink.getAttribute("href") : "", c.sourceHref, c.name + ": the link of the source line");
+  eq(body && body.className.replace(/ body-clamp$/, ""), c.bodyClass, c.name + ": the body class");
+  eq(body && body.textContent, c.body, c.name + ": the body");
+}
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

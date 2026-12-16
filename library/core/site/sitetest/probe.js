@@ -9,7 +9,7 @@
     ".heading-row", ".body-clamp-toggle",
     ".detail > .detail-topbar", ".detail > .detail-topbar > .page-actions",
     ".home-head", ".home-commit", ".home-row", ".home-toggle",
-    ".reply-quote", ".reply-quote-head", ".reply-quote-body", ".reply-context", ".embedded", ".embedded-from", ".embedded-quote",
+    ".reply-quote", ".reply-quote-head", ".reply-quote-body", ".reply-context", ".reply-quote-source",
     ".markdown", ".body", ".version-row-meta", ".graph-meta", ".graph-meta .author", ".nav-tree-list", ".board-more",
   ];
   var PROPS = ["padding", "margin", "fontSize", "fontFamily", "color", "backgroundColor", "borderLeftColor", "borderRadius",

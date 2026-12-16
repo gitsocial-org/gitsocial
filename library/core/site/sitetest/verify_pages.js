@@ -256,8 +256,8 @@ async function item8() {
   const origChip = findClass(viewNode, "chip-ref").find((c) => /other-demo#commit:/.test(c.getAttribute("title") || ""));
   ok("cross-repo original stays a chip with no link", !!origChip && origChip.tagName === "SPAN", origChip ? origChip.tagName : "no chip");
   ok("cross-repo quote keeps embedded block, no reply-context head", /from s3:\/\/fake\.example\.com\/other-demo/.test(textOf(viewNode)) && !/In reply to/.test(textOf(viewNode)), textOf(viewNode).slice(0, 120));
-  ok("the embedded quote of a page sits under the clamp", findClass(findClass(viewNode, "embedded")[0] || { _children: [] }, "body-clamp").length === 1);
-  const embHead = (findClass(viewNode, "embedded")[0] || { _children: [] })._children.filter((c) => c && c.nodeType === 1)[0];
+  ok("the embedded quote of a page sits under the clamp", findClass(findClass(viewNode, "reply-quote")[0] || { _children: [] }, "body-clamp").length === 1);
+  const embHead = (findClass(viewNode, "reply-quote")[0] || { _children: [] })._children.filter((c) => c && c.nodeType === 1)[0];
   const embHeadKids = embHead ? embHead._children.filter((c) => c && c.nodeType === 1).map((c) => String(c.className).split(" ")[0]) : [];
   ok("the embedded quote box leads with the avatar and the glyph of the quoted item, then its author line", !!embHead && embHead._cls.has("meta") && embHeadKids[0] === "avatar" && embHeadKids[1] === "type-glyph" && embHeadKids[2] === "author", embHeadKids.join(","));
   // A branchless commit route resolves by hash: an item opens as its detail, a code commit as the raw commit page.

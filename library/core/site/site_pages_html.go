@@ -1381,7 +1381,7 @@ func buildSiteReply(r, root *sitePageItem, link func(ref string) string, avatars
 	return s
 }
 
-// buildSiteQuote builds the quote box of a reply, a quote or a repost from the GitMsg-Ref of resolve.RefSection for what it answers, reply-to before original, its text by protocol.UnquoteContent and its time by resolve.ParseTime, its hash linking the page of a root in types; nil when the message quotes nothing. Mirrors replyQuoteBlock in gs-render.js.
+// buildSiteQuote builds the quote box of a reply, a quote or a repost from the GitMsg-Ref of resolve.RefSection for what it answers, reply-to before original, its text by protocol.UnquoteContent and its time by resolve.ParseTime, its hash linking the page of a root in types; nil when the message quotes nothing. Mirrors quoteBox in gs-render.js.
 func buildSiteQuote(it *sitePageItem, link func(ref string) string, types, avatars map[string]string) *sitePageReply {
 	t := pageItemType(it)
 	if t != "comment" && t != "quote" && t != "repost" {

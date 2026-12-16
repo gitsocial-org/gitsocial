@@ -78,3 +78,43 @@ func TestSiteAssets_oneAuthorLine(t *testing.T) {
 		}
 	}
 }
+
+// TestSiteAssets_oneQuoteBox: no class of the assets starts with "embedded", and only quoteBox writes the class reply-quote, so each quote box of the app has one builder and one look.
+func TestSiteAssets_oneQuoteBox(t *testing.T) {
+	names, err := filepath.Glob(filepath.Join("assets", "*.*"))
+	if err != nil {
+		t.Fatalf("list the assets: %v", err)
+	}
+	quotedClass := regexp.MustCompile("[\"'`](?:[\\w -]*\\s)?embedded[\\w-]*(?:\\s[\\w -]*)?[\"'`]")
+	selector := regexp.MustCompile(`\.embedded[\w-]*`)
+	for _, name := range names {
+		if ext := filepath.Ext(name); ext != ".js" && ext != ".css" && ext != ".html" {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		src := string(data)
+		found := quotedClass.FindAllStringIndex(src, -1)
+		if filepath.Ext(name) == ".css" {
+			found = append(found, selector.FindAllStringIndex(src, -1)...)
+		}
+		for _, m := range found {
+			t.Errorf("%s:%d names the class %s; a quote box is .reply-quote", filepath.Base(name), siteAssetLine(src, m[0]), src[m[0]:m[1]])
+		}
+	}
+	scripts := siteAssetScripts(t)
+	if s, _ := siteAssetFuncSpan(scripts["gs-render.js"], "quoteBox"); s < 0 {
+		t.Fatal("gs-render.js has no function quoteBox")
+	}
+	writes := regexp.MustCompile("[\"'`](?:[^\"'`\n]*\\s)?reply-quote[\\s\"'`]")
+	for name, src := range scripts {
+		start, end := siteAssetFuncSpan(src, "quoteBox")
+		for _, m := range writes.FindAllStringIndex(src, -1) {
+			if m[0] < start || m[0] > end {
+				t.Errorf("%s:%d writes the class reply-quote outside quoteBox; build the box with quoteBox", name, siteAssetLine(src, m[0]))
+			}
+		}
+	}
+}

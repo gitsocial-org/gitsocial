@@ -129,7 +129,7 @@
   ],
   ".thread": [
     {
-      "shape": "div.thread-head > div.embedded",
+      "shape": "div.thread-head > div.dimmed.reply-quote",
       "padding": "0px",
       "margin": "0px 0px 14.4px",
       "fontSize": "12.8px",
@@ -301,9 +301,75 @@
       "borderTopWidth": "0px"
     }
   ],
+  ".reply-quote": [
+    {
+      "shape": "div.meta.reply-quote-head > div.meta.reply-quote-source > div.body-clamp-wrap",
+      "padding": "6.4px 9.6px",
+      "margin": "9.6px 0px 0px",
+      "fontSize": "15.2px",
+      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
+      "color": "rgb(230, 233, 237)",
+      "backgroundColor": "srgb(0.9 0.91 0.93 / 0.14)",
+      "borderLeftColor": "srgb(0.9 0.91 0.93 / 0.18)",
+      "borderRadius": "10px",
+      "lineHeight": "18.24px",
+      "whiteSpace": "normal",
+      "wordBreak": "normal",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "display": "block",
+      "cursor": "auto",
+      "opacity": "1",
+      "borderTopWidth": "1px"
+    }
+  ],
+  ".reply-quote-head": [
+    {
+      "shape": "span.avatar > span.type-glyph > a.author > span.reltime",
+      "padding": "0px",
+      "margin": "0px 0px 3.2px",
+      "fontSize": "12.8px",
+      "fontFamily": "\"IBM Plex Mono\", \"SF Mono\", Consolas, monospace",
+      "color": "srgb(0.62 0.63 0.67)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderLeftColor": "srgb(0.62 0.63 0.67)",
+      "borderRadius": "0px",
+      "lineHeight": "15.36px",
+      "whiteSpace": "normal",
+      "wordBreak": "normal",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "display": "inline-flex",
+      "cursor": "auto",
+      "opacity": "1",
+      "borderTopWidth": "0px"
+    }
+  ],
+  ".reply-quote-body": [
+    {
+      "shape": "",
+      "padding": "0px",
+      "margin": "6.4px 0px 0px",
+      "fontSize": "15.2px",
+      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
+      "color": "srgb(0.62 0.63 0.67)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderLeftColor": "srgb(0.62 0.63 0.67)",
+      "borderRadius": "0px",
+      "lineHeight": "22.04px",
+      "whiteSpace": "pre-wrap",
+      "wordBreak": "break-word",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "display": "block",
+      "cursor": "auto",
+      "opacity": "1",
+      "borderTopWidth": "0px"
+    }
+  ],
   ".reply-context": [
     {
-      "shape": "div.thread-head > div.embedded",
+      "shape": "div.thread-head > div.dimmed.reply-quote",
       "padding": "0px",
       "margin": "0px 0px 14.4px",
       "fontSize": "12.8px",
@@ -323,29 +389,7 @@
       "borderTopWidth": "0px"
     }
   ],
-  ".embedded": [
-    {
-      "shape": "div.meta > div.embedded-from.meta > div.body-clamp-wrap",
-      "padding": "6.4px 9.6px",
-      "margin": "9.6px 0px 0px",
-      "fontSize": "12.8px",
-      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
-      "color": "rgb(230, 233, 237)",
-      "backgroundColor": "srgb(0.9 0.91 0.93 / 0.14)",
-      "borderLeftColor": "srgb(0.9 0.91 0.93 / 0.18)",
-      "borderRadius": "10px",
-      "lineHeight": "15.36px",
-      "whiteSpace": "normal",
-      "wordBreak": "normal",
-      "fontWeight": "400",
-      "fontStyle": "normal",
-      "display": "block",
-      "cursor": "auto",
-      "opacity": "1",
-      "borderTopWidth": "1px"
-    }
-  ],
-  ".embedded-from": [
+  ".reply-quote-source": [
     {
       "shape": "a",
       "padding": "0px",
@@ -367,28 +411,6 @@
       "borderTopWidth": "0px"
     }
   ],
-  ".embedded-quote": [
-    {
-      "shape": "",
-      "padding": "0px",
-      "margin": "3.2px 0px",
-      "fontSize": "12.8px",
-      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
-      "color": "srgb(0.62 0.63 0.67)",
-      "backgroundColor": "rgba(0, 0, 0, 0)",
-      "borderLeftColor": "srgb(0.62 0.63 0.67)",
-      "borderRadius": "0px",
-      "lineHeight": "18.56px",
-      "whiteSpace": "pre-wrap",
-      "wordBreak": "break-word",
-      "fontWeight": "400",
-      "fontStyle": "normal",
-      "display": "block",
-      "cursor": "auto",
-      "opacity": "1",
-      "borderTopWidth": "0px"
-    }
-  ],
   ".markdown": [
     {
       "shape": "p",
@@ -402,6 +424,28 @@
       "borderRadius": "0px",
       "lineHeight": "30.8px",
       "whiteSpace": "normal",
+      "wordBreak": "break-word",
+      "fontWeight": "400",
+      "fontStyle": "normal",
+      "display": "block",
+      "cursor": "auto",
+      "opacity": "1",
+      "borderTopWidth": "0px"
+    }
+  ],
+  ".body": [
+    {
+      "shape": "",
+      "padding": "0px",
+      "margin": "6.4px 0px 0px",
+      "fontSize": "15.2px",
+      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
+      "color": "srgb(0.62 0.63 0.67)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderLeftColor": "srgb(0.62 0.63 0.67)",
+      "borderRadius": "0px",
+      "lineHeight": "22.04px",
+      "whiteSpace": "pre-wrap",
       "wordBreak": "break-word",
       "fontWeight": "400",
       "fontStyle": "normal",

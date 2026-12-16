@@ -179,9 +179,7 @@
   /* A card is scanned, not read: it is sans at the medium size, and the detail page keeps the serif. */
   .card:not(.board-card) { font-family: var(--sans); font-size: var(--fs-md); }
   /* The text of a card has the leading of text that wraps; its meta line and chips keep the one-line leading. */
-  .card:not(.board-card) :is(.subject, .body, .markdown, .embedded-quote), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
-  /* A quoted excerpt reads at the card's size; the meta line and the chips are set like the sidebar, small mono, and only the author keeps the card's face. */
-  .card:not(.board-card) .embedded-quote { font-size: inherit; }
+  .card:not(.board-card) :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
   /* A card is a mark column and a content column. The marks, the avatar and the glyph under it, are one stack that
      spans every row, so no part of the content moves them and they move no part; the six rows are a ceiling, an unused
      row is zero high. Every part of the content auto-places down its column in source order. */
@@ -283,7 +281,7 @@
   .type-glyph.tg-closed { color: var(--closed); }
   .type-glyph.tg-merged { color: var(--merged); }
   /* A glyph in a card's mark column or in a quote box takes the text color, whatever the state: the shape carries the state. */
-  .card > .type-glyph, .reply-quote-head .type-glyph, .embedded .type-glyph { color: var(--text); }
+  .card > .type-glyph, .reply-quote-head .type-glyph { color: var(--text); }
   .chip {
     display: inline-block; background: var(--code-bg); border-radius: var(--r-pill);
     padding: 0.05rem var(--sp-3); font-size: var(--fs-ui); color: var(--muted);
@@ -773,16 +771,12 @@
   .detail-meta + .page-actions { margin-top: var(--sp-3); }
   .detail-meta .meta { flex: 1 1 auto; }
   .detail-meta .view-modes { margin: 0; flex: 0 0 auto; }
-  /* An item's excerpt of what it answers or quotes, carried by its own commit:
-     .reply-quote on a card, .embedded on a detail page and under a cross-repo
-     reference. One kind, so one marker; the excerpt is dimmed under a comment
-     or quote and full-strength under a repost, whose original is the item
-     rather than context for it. */
-  .embedded, .reply-quote {
+  /* The quote box: an item's excerpt of what it answers or quotes, carried by its own commit, with one look in a card, on a page and in the reply context. The excerpt is dimmed, other than under a repost, whose original is the item. */
+  .reply-quote {
     margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line);
-    background: var(--code-bg); border-radius: var(--r-panel);
+    background: var(--code-bg); border-radius: var(--r-panel); font-size: var(--fs-md);
   }
-  .embedded-from { font-style: italic; }
+  .reply-quote-source { font-style: italic; }
   /* The block is its own navigation target — it opens the PARENT, not the reply
      that carries it — so it takes the card's clickable treatment and says so on
      hover: the border lights and the ground tints the way a card's does, which
@@ -794,9 +788,10 @@
     border-color: color-mix(in srgb, var(--link) 55%, var(--line));
     background: color-mix(in srgb, var(--link) 8%, var(--code-bg));
   }
-  .reply-quote-head, .embedded > .meta:first-child { margin-bottom: var(--sp-1); }
+  .reply-quote-head { margin-bottom: var(--sp-1); }
   .reply-quote.dimmed .reply-quote-body { color: var(--muted); }
-  .embedded-quote { white-space: pre-wrap; word-break: break-word; color: var(--muted); margin: var(--sp-1) 0; font-size: var(--fs-ui); }
+  /* The text of the app is one block that keeps its line breaks, as a card body does; the text of a page is paragraphs. */
+  .body-clamp-wrap > .reply-quote-body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
   /* PM detail extras (milestone/sprint members, sub-issues, relations),
      progress bars, the kanban board, and the in-bucket item search. */
   /* Member rows: flex so the leading state chip sits in a fixed-width slot and

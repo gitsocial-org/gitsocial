@@ -414,6 +414,18 @@ type parityFixtures struct {
 	PageHeadSlots []parityHeadSlotsCase                          `json:"pageHeadSlots"`
 	RowHeadSlots  []parityHeadSlotsCase                          `json:"rowHeadSlots"`
 	FaviconHrefs  []struct{ Name, Base, Favicon, Expect string } `json:"faviconHrefs"`
+	QuoteBoxes    []parityQuoteBoxCase                           `json:"quoteBoxes"`
+}
+
+// parityQuoteBoxCase is one case of the quote box: the message that quotes, which builder of the app makes it, whether a page builds it, and its variant, head and body class.
+type parityQuoteBoxCase struct {
+	Name      string   `json:"name"`
+	Page      bool     `json:"page"`
+	Message   string   `json:"message"`
+	Variant   string   `json:"variant"`
+	HeadClass string   `json:"headClass"`
+	Head      []string `json:"head"`
+	BodyClass string   `json:"bodyClass"`
 }
 
 // parityHeadSlotsCase pins how a head splits its chips: the chips of the meta line, then the chips that lead the chip row.
@@ -1870,5 +1882,41 @@ func TestParityMarkdownLinks(t *testing.T) {
 				t.Errorf("siteMDHref(%q) = %q, want %q", c.Raw, got, want)
 			}
 		})
+	}
+}
+
+// TestParityQuoteBox asserts the page writes the variant, the head bits and the classes of the head and the body of each quote box case it builds, against the fixture unit_parity.js also asserts.
+func TestParityQuoteBox(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.QuoteBoxes) != 3 {
+		t.Fatalf("parity fixtures hold %d quote box cases, want 3", len(f.QuoteBoxes))
+	}
+	for _, c := range f.QuoteBoxes {
+		if !strings.Contains(sitePageTemplateText, `{{with .Quote}}<div class="{{.Variant}}"><div class="`+c.HeadClass+`">`) || !strings.Contains(sitePageTemplateText, `<div class="`+c.BodyClass+` body-clamp">`) {
+			t.Errorf("%s: the page template does not write the head class %q and the body class %q", c.Name, c.HeadClass, c.BodyClass)
+		}
+		if !c.Page {
+			continue
+		}
+		msg := protocol.ParseMessage(c.Message)
+		if msg == nil {
+			t.Fatalf("%s: the message has no header", c.Name)
+		}
+		q := buildSiteQuote(pagesTestRoot("social", "a", c.Message, msg.Header.Fields), parityRefAsHref, nil, nil)
+		if q == nil {
+			t.Errorf("%s: the page builds no quote box", c.Name)
+			continue
+		}
+		var head []string
+		if q.Avatar != nil {
+			head = append(head, "avatar")
+		}
+		if q.Glyph != "" {
+			head = append(head, "type-glyph")
+		}
+		head = append(head, parityBitClasses(q.Meta, len(q.Meta))...)
+		if q.Variant != c.Variant || strings.Join(head, ",") != strings.Join(c.Head, ",") {
+			t.Errorf("%s: the page quote box is %q with the head %q, want %q with %q", c.Name, q.Variant, head, c.Variant, c.Head)
+		}
 	}
 }
