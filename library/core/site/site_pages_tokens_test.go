@@ -250,3 +250,56 @@ func TestSitePagesNoComponentExclusion(t *testing.T) {
 		}
 	}
 }
+
+// sitePagesSheetBlocks are the blocks of pages-full.css in their fixed order.
+var sitePagesSheetBlocks = []string{"Fonts and base", "Controls", "Shell and sidebar", "Prose", "Card", "Quote box", "Item head", "Lists and search", "Board", "Code and diff", "Other views"}
+
+// sitePagesSheetMarkerRe matches the marker comment that starts a block.
+var sitePagesSheetMarkerRe = regexp.MustCompile(`/\* == (.+?) == \*/`)
+
+// sitePagesSheetOrderErrors lists each way a sheet breaks the fixed order of its blocks.
+func sitePagesSheetOrderErrors(css string) []string {
+	marks := sitePagesSheetMarkerRe.FindAllStringSubmatchIndex(css, -1)
+	if len(marks) == 0 {
+		return []string{"no block marker"}
+	}
+	var errs []string
+	if strings.TrimSpace(sitePagesStripCSSComments(css[:marks[0][0]])) != "" {
+		errs = append(errs, "a rule is before the first marker")
+	}
+	names := make([]string, len(marks))
+	for i, m := range marks {
+		names[i] = css[m[2]:m[3]]
+	}
+	if got, want := strings.Join(names, ", "), strings.Join(sitePagesSheetBlocks, ", "); got != want {
+		errs = append(errs, "the blocks are "+got+"; want "+want)
+	}
+	return errs
+}
+
+// TestSitePagesSheetOrder: the blocks of pages-full.css are in the fixed order of the guide, each one time, and no rule is before the first.
+func TestSitePagesSheetOrder(t *testing.T) {
+	data, err := siteFiles.ReadFile("assets/pages-full.css")
+	if err != nil {
+		t.Fatalf("read embedded assets/pages-full.css: %v", err)
+	}
+	css := string(data)
+	for _, e := range sitePagesSheetOrderErrors(css) {
+		t.Errorf("pages-full.css: %s", e)
+	}
+	card, quote, head := strings.Index(css, "/* == Card == */"), strings.Index(css, "/* == Quote box == */"), strings.Index(css, "/* == Item head == */")
+	if card < 0 || quote < card || head < quote {
+		t.Fatal("pages-full.css has no Card, Quote box and Item head blocks in that order")
+	}
+	broken := map[string]string{
+		"two exchanged blocks":      css[:card] + css[quote:head] + css[card:quote] + css[head:],
+		"a missing marker":          strings.Replace(css, "/* == Board == */", "", 1),
+		"a marker two times":        css + "\n  /* == Card == */\n",
+		"a rule before the markers": ".x { color: red; }\n" + css,
+	}
+	for name, mutated := range broken {
+		if len(sitePagesSheetOrderErrors(mutated)) == 0 {
+			t.Errorf("the gate passes %s", name)
+		}
+	}
+}

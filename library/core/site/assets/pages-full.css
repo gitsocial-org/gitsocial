@@ -1,18 +1,7 @@
-/* pages-full.css - everything above the shared base: the webfonts and the
-   app's whole component and view vocabulary. Loaded by the app shell
-   (index.html, and by gs-upgrade.js at page boot) and linked by every
-   pre-rendered page for the classes the two surfaces share (.chip, .card,
-   .markdown, …), so a generated page renders the app's own treatment by
-   construction. The design tokens, theme gates, reset and body/anchor base
-   live in pages-core.css — this sheet only consumes those vars and declares
-   none of its own. */
+/* pages-full.css - the fonts and the components of the app and the pages; the tokens are in pages-core.css. */
 
-  /* Webfonts (SIL OFL 1.1), shipped in the shell under fonts/. The ONLY
-     url() consumers in either sheet, and the reason they live here: this file
-     is always fetched from the prefix root, while pages-core.css is inlined
-     into pages at arbitrary depths where a relative URL would break. EB
-     Garamond is one variable file; IBM Plex Mono is four static weights, and
-     a browser only downloads the weights a page actually renders. */
+  /* == Fonts and base == */
+  /* Webfonts (SIL OFL 1.1) from the shell, so a page makes no external request; the only url() of the two sheets, because pages-core.css is inlined at each page depth. */
   @font-face {
     font-family: 'EB Garamond';
     font-style: normal;
@@ -34,20 +23,38 @@
     font-display: swap;
     src: url('fonts/ibm-plex-mono-bold.woff2') format('woff2');
   }
-
-  /* The tokens, theme gates, global reset and body/anchor base all live in
-     pages-core.css (shared with the pre-rendered pages, which inline it).
-     Only the app shell's flex frame is body-level styling of this sheet's
-     own. */
   body { min-height: 100vh; display: flex; flex-direction: column; }
-  /* One shared keyboard-focus ring for native controls. The component :focus
-     rules keep their border-color shifts but no longer suppress the outline.
-     (Browsers treat a focused text input as :focus-visible, so inputs show the
-     ring on click-focus too — accepted.) */
   :is(a, button, input):focus-visible { outline: 2px solid color-mix(in srgb, var(--link) 60%, transparent); outline-offset: 1px; }
-  /* Button system: three bases — bordered control, pill, and bare text — each
-     stated once; a component's own later rule carries only its deviations
-     (layout, a link color, an intentional size). */
+  .empty, .loading { color: var(--muted); padding: var(--sp-6) 0; text-align: center; }
+  /* The one loading icon, from font-size and currentColor; pages-core.css keeps its own boot copy. */
+  .spinner { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; }
+  .spinner::before {
+    content: ""; display: block; width: 100%; height: 100%;
+    border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
+    border-top-color: currentColor; border-radius: 50%;
+    animation: gs-spin 0.8s linear infinite;
+  }
+  .loading .spinner { font-size: 1.5em; }
+  @keyframes gs-spin { to { transform: rotate(360deg); } }
+  @keyframes gs-pulse { 50% { opacity: 0.35; } }
+  /* The gs-loading ring below keeps its turn under reduced motion, because its later rule wins; a move of this query changes the look. */
+  @media (prefers-reduced-motion: reduce) {
+    .spinner::before, html.gs-loading #view::before { animation: gs-pulse 1.2s ease-in-out infinite; }
+  }
+  /* Until the first view settles, gs-upgrade.js holds the content slot on the loading ring and hides what the app draws. */
+  html.gs-loading #view > * { display: none; }
+  html.gs-loading #view::before {
+    content: ""; display: block; width: 1.5em; height: 1.5em;
+    margin: var(--sp-6) auto; color: var(--muted);
+    border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
+    border-top-color: currentColor; border-radius: 50%;
+    animation: gs-spin 0.8s linear infinite;
+  }
+  .mono { font-family: var(--mono); letter-spacing: var(--mono-ls); }
+  .selectable { user-select: all; }
+
+  /* == Controls == */
+  /* Three button bases, bordered, pill and bare; a later component rule carries only its deviations. */
   .diff-btn, .version-diff-btn, .gran-btn, .pref-btn, .share-link, .fs-btn, .copy-btn {
     background: var(--btn); border: 1px solid var(--line); border-radius: var(--r-ctl);
     padding: var(--pad-ctl); cursor: pointer; font-family: var(--mono); letter-spacing: var(--mono-ls);
@@ -56,9 +63,6 @@
   .diff-btn:hover, .version-diff-btn:hover, .gran-btn:hover, .pref-btn:hover,
   .share-link:hover, .fs-btn:hover, .copy-btn:hover { color: var(--text); background: var(--chip); }
   .pref-btn:hover, .share-link:hover { border-color: var(--link); }
-  /* .facet-chip rides the pill base for the shared recipe (border, radius,
-     cursor, mono voice) and keeps only its deviations at its own rule below
-     (flex layout for the count, chip fill, tighter padding, text color). */
   .filter-chip, .load-more, .board-lane-jump, .facet-chip {
     background: var(--btn); border: 1px solid var(--line); border-radius: var(--r-pill);
     padding: 0.15rem var(--sp-3); cursor: pointer; font-family: var(--mono); letter-spacing: var(--mono-ls);
@@ -73,39 +77,107 @@
   }
   .view-toggle:hover, .board-col-toggle:hover, .board-col-hide:hover,
   .body-clamp-toggle:hover { color: var(--text); }
-  /* One input recipe (in-page search, tree filter, contributor filter): mono at
-     the UI scale on the panel surface, one shared link-tinted focus shift. */
   .search-input, .tree-search, .contrib-filter {
     border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel);
     color: var(--text); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui);
   }
   .search-input::placeholder, .tree-search::placeholder, .contrib-filter::placeholder { color: var(--muted); }
   .search-input:focus, .tree-search:focus, .contrib-filter:focus { border-color: color-mix(in srgb, var(--link) 50%, var(--line)); }
-  /* Callout base: one bordered, rounded message box. .err is the danger
-     variant; .notice is neutral-informational (muted) — a notice that really
-     warns takes .notice-warn explicitly. */
+  /* .err is the danger callout and .notice the neutral one; a notice that warns adds .notice-warn. */
   .err, .notice { border: 1px solid var(--line); border-radius: var(--r-panel); }
-  /* Two-panel shell echoing the TUI nav + content split. No header bar: the
-     theme control and the brand credit both live in the sidebar. */
+  /* The panel surface of the list-like components; a later component rule carries only its deviations. */
+  .tree-list, .blob, .blob-img, .diff-file, .asset-list, .contrib-list, .version-node {
+    border: 1px solid var(--line); border-radius: var(--r-panel);
+    overflow: hidden; background: var(--panel);
+  }
+  .chip.count.review-ok { color: var(--open); }
+  .chip.count.review-no { color: var(--danger); }
+  .chip {
+    display: inline-block; background: var(--code-bg); border-radius: var(--r-pill);
+    padding: 0.05rem var(--sp-3); font-size: var(--fs-ui); color: var(--muted);
+    font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 400;
+  }
+  a.chip:hover { background: var(--chip-hover); color: var(--text); text-decoration: none; }
+  a.chip.state:hover { color: #fff; }
+  .chip a { color: inherit; }
+  .chip a:hover { color: var(--text); text-decoration: none; }
+  .chip.state { color: #fff; }
+  .chip.open { background: var(--open); }
+  .chip.closed { background: var(--closed); }
+  .chip.merged { background: var(--merged); }
+  .chip.pre { background: var(--warn); }
+  /* Each state of a milestone or sprint has a solid fill: the white text of .chip.state is not legible on the base chip. */
+  .chip.active { background: #1f6feb; }
+  .chip.completed { background: var(--open); }
+  .chip.planned { background: #6b7280; }
+  .chip.canceled, .chip.unknown { background: #6e7681; }
+  .err {
+    color: var(--danger); border-color: var(--danger);
+    padding: var(--pad-panel); background: var(--danger-t1);
+  }
+  .share-link {
+    flex: 0 0 auto; max-width: 100%; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap;
+  }
+  .notice {
+    color: var(--muted);
+    padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); font-size: var(--fs-ui);
+  }
+  .notice.notice-warn { color: var(--warn); }
+  .view-modes { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; margin-bottom: var(--sp-3); }
+  .body-modes { margin: var(--sp-3) 0 var(--sp-1); }
+  .view-toggle { padding: var(--sp-1) var(--sp-3); }
+  .view-toggle:hover { background: var(--chip); }
+  .view-toggle.active { color: var(--text); background: var(--chip); font-weight: 700; }
+  .chip.caveat { background: var(--warn-t2); color: var(--text); }
+  .assets-head, .thread-head, .contrib-head, .version-history-head,
+  .review-summary-head, .diff-offscreen-head, .pm-members-head, .pm-subissues-head,
+  .board-col-head, .board-lane-head,
+  .facet-label, .search-group-head, .config-head, .view-count {
+    font-family: var(--mono); font-size: var(--fs-ui); color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .assets-head, .thread-head, .contrib-head,
+  .version-history-head, .review-summary-head, .diff-offscreen-head {
+    margin: var(--sp-4) 0 var(--sp-3);
+  }
+  .chip.pm-sub-chip { background: var(--link-t2); color: var(--text); }
+  .chip.chip-assignee { background: var(--link-t2); color: var(--text); }
+  .chip.chip-priority { color: var(--text); }
+  .chip.chip-priority.prio-critical { background: var(--danger-t3); }
+  .chip.chip-priority.prio-high { background: var(--danger-t2); }
+  .chip.chip-priority.prio-medium { background: var(--warn-t2); }
+  .chip.chip-retracted { background: var(--danger-t2); color: var(--text); }
+  .chip.chip-bot { color: var(--muted); }
+  .chip.chip-due { background: var(--warn-t2); color: var(--text); }
+  .chip.chip-due.overdue { background: color-mix(in srgb, var(--closed) 20%, transparent); }
+  .chip.board-wip-over { background: var(--danger-t2); color: var(--text); }
+  .chip.version-label { color: var(--text); font-family: var(--mono); letter-spacing: var(--mono-ls); }
+  .chip.verdict-approved { background: var(--open-t2); color: var(--text); }
+  .chip.verdict-changes-requested { background: var(--danger-t2); color: var(--text); }
+  .chip.verdict-commented, .chip.chip-suggestion { color: var(--text); }
+  .chip.chip-signed { background: var(--open-t2); color: var(--text); }
+  .chip.branch-tip { background: var(--link-t3); color: var(--link); }
+  .chip.branch-tip.default { background: var(--link); color: var(--bg); }
+  .chip.tag-tip { background: transparent; border: 1px solid color-mix(in srgb, var(--open) 60%, transparent); color: var(--open); text-decoration: none; }
+  .chip.merged-branch {
+    background: transparent; border: 1px dashed color-mix(in srgb, var(--merged) 60%, transparent);
+    color: color-mix(in srgb, var(--merged) 85%, var(--text)); text-decoration: none;
+  }
+
+  /* == Shell and sidebar == */
   .shell {
     flex: 1; width: 100%; max-width: var(--shell-max); margin: 0 auto;
     display: grid; grid-template-columns: var(--nav-w) 1fr; gap: var(--nav-gap);
     padding: var(--shell-pad) var(--shell-pad) var(--sp-6);
   }
-  /* Sidebar column: sticky to the viewport and independently scrollable while the
-     footer is pinned to the viewport bottom (position:fixed, below). The nav's own
-     bottom padding reserves the footer's height so the last links scroll fully
-     into view above it, never hidden behind it. 100dvh (with a 100vh fallback)
-     tracks mobile browser chrome. */
+  /* The bottom padding keeps the last links above the fixed footer; 100dvh follows the bar of a mobile browser, with 100vh as its fallback. */
   .nav {
     min-width: 0; display: flex; flex-direction: column;
     position: sticky; top: var(--shell-pad); align-self: start;
     height: calc(100vh - 2.5rem); height: calc(100dvh - 2.5rem);
     overflow-y: auto; padding-bottom: calc(var(--sp-6) + var(--sp-2));
   }
-  /* The sidebar header row (repo title, theme toggle, collapse control) is one
-     line; the row and the title itself are shared vocabulary in pages-core.css,
-     and only the app's own controls sit here. */
   .theme-icon, .nav-collapse {
     flex: 0 0 auto; background: transparent; border: none; cursor: pointer;
     color: var(--muted); padding: 0; line-height: 1; display: inline-flex;
@@ -116,7 +188,6 @@
   .theme-icon svg { width: 10px; height: 10px; display: block; }
   .nav-collapse { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-md); }
   #notify-bell, #width-toggle, #nav-collapse { position: relative; top: -1px; }
-  /* The notification panel opens under the sidebar header from the bell. */
   .notify-panel {
     display: flex; flex-direction: column; gap: var(--sp-2);
     padding: var(--pad-row); margin-bottom: var(--sp-3);
@@ -136,18 +207,10 @@
   body.nav-collapsed .nav { display: none; }
   body.nav-collapsed .shell { grid-template-columns: 1fr; }
   body.nav-collapsed .nav-handle { display: block; }
-  /* The fixed handle sits over the content's top-left corner, so the content starts under it. */
+  /* The content starts under the fixed handle. */
   body.nav-collapsed .content { padding-top: var(--sp-6); }
-  /* Layout width: fixed (max-width shell, the reading default) or full width
-     (code/diff-friendly), toggled in the sidebar header and persisted. */
   body.wide .shell { max-width: none; }
-  /* The nav list itself — groups, section labels, item rows, hover and active
-     states, item glyphs — is shared vocabulary in pages-core.css, so the
-     generated pages' sidebar IS this sidebar. Only the app's own additions
-     (the code search affordance, the memo disabled state) sit here. */
-  /* Code nav search magnifier: pinned to the item's right edge, muted like the
-     glyphs, brightening on hover. Clicking navigates to Code (if elsewhere) and
-     focuses the tree search input — no second search box. */
+  /* The nav list and its items are in pages-core.css, which the pages share. */
   .nav-search {
     flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center;
     justify-content: center; width: 1rem; height: 1rem; color: var(--muted); cursor: pointer;
@@ -161,333 +224,70 @@
   }
   /* On a desktop the content starts a step higher, so a view's title sits level with the repository's name in the sidebar. */
   .content { min-width: 0; margin-top: calc(var(--sp-3) * -1); }
-  /* Panel surface: the one bordered, rounded, panel-filled box every list-like
-     component shares; a component's own rule below carries only its deviations
-     (overflow mode, padding, margins). */
-  .tree-list, .blob, .blob-img, .diff-file, .asset-list, .contrib-list, .version-node {
-    border: 1px solid var(--line); border-radius: var(--r-panel);
-    overflow: hidden; background: var(--panel);
-  }
-  /* Cards / items. */
-  /* A card is a row of a feed: a hairline under it, no frame, no fill, as a post on Twitter or Bluesky. */
-  .card { border-bottom: 1px solid var(--line); padding: var(--sp-4) 0 var(--sp-4) var(--sp-2); margin: 0; }
-  /* A card that opens its item tints on hover, the tint of a sidebar item, and takes the pointer. */
-  .card.clickable { cursor: pointer; transition: background 0.12s ease; }
-  .card.clickable:hover { background: var(--chip); }
-  /* A card is scanned, not read: it is sans at the medium size, and the detail page keeps the serif. */
-  .card { font-family: var(--sans); font-size: var(--fs-md); }
-  /* The text of a card has the leading of text that wraps; its meta line and chips keep the one-line leading. */
-  .card :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
-  /* A card is a mark column and a content column. The marks, the avatar and the glyph under it, are one stack that
-     spans every row, so no part of the content moves them and they move no part; the six rows are a ceiling, an unused
-     row is zero high. Every part of the content auto-places down its column in source order. */
-  .card:has(> .avatar, > .type-glyph) {
-    display: grid; grid-template-columns: var(--sp-6) minmax(0, 1fr); grid-template-rows: repeat(6, auto);
-    column-gap: var(--sp-3); align-content: start;
-  }
-  .card > :not(.avatar, .type-glyph) { grid-column: 2; }
-  .card > .avatar, .card > .type-glyph { grid-column: 1; grid-row: 1 / -1; align-self: start; justify-self: center; }
-  .card > .avatar + .type-glyph { margin-top: calc(var(--sp-6) + var(--sp-1)); font-size: var(--fs-body); }
-  /* The mark column holds the glyph at its center. */
-  .card > .type-glyph { margin-right: 0; font-size: var(--fs-md); width: auto; text-align: center; }
-  /* An avatar is the author's initials in a circle of one of twelve hues, the initials in the text color of the theme. */
-  .avatar {
-    display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: 50%;
-    color: var(--text); font-family: var(--sans); font-weight: 400; letter-spacing: 0; line-height: 1; user-select: none;
-  }
-  /* One size everywhere, a quote box included. */
-  .avatar { width: var(--sp-6); height: var(--sp-6); font-size: var(--fs-md); }
-  .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
-  .avatar.av-0 { background: hsl(0 45% 40% / 0.5); }
-  .avatar.av-1 { background: hsl(30 45% 40% / 0.5); }
-  .avatar.av-2 { background: hsl(60 45% 40% / 0.5); }
-  .avatar.av-3 { background: hsl(90 45% 40% / 0.5); }
-  .avatar.av-4 { background: hsl(120 45% 40% / 0.5); }
-  .avatar.av-5 { background: hsl(150 45% 40% / 0.5); }
-  .avatar.av-6 { background: hsl(180 45% 40% / 0.5); }
-  .avatar.av-7 { background: hsl(210 45% 40% / 0.5); }
-  .avatar.av-8 { background: hsl(240 45% 40% / 0.5); }
-  .avatar.av-9 { background: hsl(270 45% 40% / 0.5); }
-  .avatar.av-10 { background: hsl(300 45% 40% / 0.5); }
-  .avatar.av-11 { background: hsl(330 45% 40% / 0.5); }
-  /* With the relative color syntax the twelve hues fan around the site's accent, 15° apart, so the faces share the site's palette, a little see-through so they sit in the page; the rules above are the fallback. */
-  .avatar.av-0 { background: oklch(from var(--link) 0.55 0.12 calc(h - 90) / 0.5); }
-  .avatar.av-1 { background: oklch(from var(--link) 0.55 0.12 calc(h - 75) / 0.5); }
-  .avatar.av-2 { background: oklch(from var(--link) 0.55 0.12 calc(h - 60) / 0.5); }
-  .avatar.av-3 { background: oklch(from var(--link) 0.55 0.12 calc(h - 45) / 0.5); }
-  .avatar.av-4 { background: oklch(from var(--link) 0.55 0.12 calc(h - 30) / 0.5); }
-  .avatar.av-5 { background: oklch(from var(--link) 0.55 0.12 calc(h - 15) / 0.5); }
-  .avatar.av-6 { background: oklch(from var(--link) 0.55 0.12 calc(h + 0) / 0.5); }
-  .avatar.av-7 { background: oklch(from var(--link) 0.55 0.12 calc(h + 15) / 0.5); }
-  .avatar.av-8 { background: oklch(from var(--link) 0.55 0.12 calc(h + 30) / 0.5); }
-  .avatar.av-9 { background: oklch(from var(--link) 0.55 0.12 calc(h + 45) / 0.5); }
-  .avatar.av-10 { background: oklch(from var(--link) 0.55 0.12 calc(h + 60) / 0.5); }
-  .avatar.av-11 { background: oklch(from var(--link) 0.55 0.12 calc(h + 75) / 0.5); }
-  /* A detail head is a card head at page scale. */
-  .card-head > h1.subject { font-size: var(--fs-h1); line-height: 1.1; text-wrap: balance; margin: var(--sp-2) 0 var(--sp-1); }
-  .card .body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
-  .card .body.dim { color: var(--muted); }
-  /* A card body holding RENDERED markdown lays itself out: its blocks carry
-     their own spacing, and hard breaks are <br> elements rather than newlines
-     the wrapper would have to preserve. */
-  .card .body.body-md { white-space: normal; }
-  /* A card is a row in a list, not a page: an image inside one is a badge or a
-     thumbnail, and is bounded so a single screenshot cannot own the timeline. */
-  .card .body-md img { max-height: 12rem; width: auto; }
-  /* A heading in a card reads at the body scale: the detail page keeps the page scale. */
-  .card .body-md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--fs-md); font-weight: 700; line-height: var(--lh-card); margin: 0.75em 0 0.25em; padding: 0; border: 0; }
-  /* Body clamp: a clamped body caps at five rendered lines (--lh-card em-steps)
-     with a theme-independent mask fade over lines three to five. JS removes the
-     class when the text fits and attaches the Show more toggle only when it overflows. */
-  .body-clamp {
-    max-height: calc(5 * var(--lh-card) * 1em); overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
-    mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
-  }
-  /* The fold mark of the front page opens a clamped text too; it turns when the text is open. The strip spans the text and lifts on hover. */
-  .body-clamp-toggle { display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-1) 0; line-height: 0; text-align: center; border-radius: var(--r-ctl); }
-  .body-clamp-toggle:hover { background: var(--chip); }
-  .body-clamp-toggle .gs-icon { width: 1.15rem; height: 1.15rem; color: inherit; }
-  .body-clamp-toggle.open .gs-icon { transform: rotate(180deg); }
-  /* Compact cards hide the excerpt; the author line, the chip row, the title and the quote box stay. */
-  .cards-compact .excerpt { display: none; }
-  /* A body-only card has no title, so its text is cut to its first line, with no top space inside the cut. */
-  .cards-compact .card > .body-clamp-wrap { max-height: calc(var(--lh-card) * 1em); overflow: hidden; margin-top: var(--sp-2); }
-  .cards-compact .card > .body-clamp-wrap * { margin-top: 0; padding-top: 0; }
-  /* The meta line is small mono, dimmed, like a sidebar item; the author stands out in the face of the card and the text color. */
-  .meta { color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
-  /* Beside a head the row is a block, so it sits one step from the subject instead of on a body-size line of its own. */
-  .card-head + .meta { display: flex; margin-top: var(--sp-1); }
-  .meta + .card-head { margin-top: var(--sp-1); }
-  /* The title follows the chip row of a card on a line of its own. The row keeps one chip line of height, and a head with no
-     row sits where it would after one, so the title starts level with or under the glyph; a card with no glyph keeps no space. */
-  .card > .card-chips { min-height: calc(var(--fs-ui) * var(--lh-body) + 0.1rem); }
-  .card > .card-chips + .card-head { margin-top: var(--sp-2); }
-  .card > .type-glyph ~ .meta + .card-head { margin-top: calc(var(--sp-5) + var(--sp-3)); }
-  /* The author of a card's author line, and of a quote box, reads in the text color. */
-  .meta .author { font-family: var(--sans); letter-spacing: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
-  /* On the front page's tip line the author is set like the rest of the line: the same mono, size and weight. */
-  .home-commit .author { font-family: inherit; letter-spacing: inherit; font-size: inherit; font-weight: 400; color: inherit; }
-  /* The interaction counts close a card: icon then number, no pill. */
-  /* The interaction counts lead the chip row as chips of icon and number; a review count keeps its verdict color. */
-  .chip.count.review-ok { color: var(--open); }
-  .chip.count.review-no { color: var(--danger); }
-  .hash { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--muted); }
-  /* Every type glyph is muted; outside a card, as on the board, an issue or a pull request takes the color of its state. */
-  .type-glyph { display: inline-block; width: 1.1em; margin-right: 0.3em; text-align: center; line-height: 1; vertical-align: middle; font-family: var(--mono); letter-spacing: var(--mono-ls); color: var(--muted); }
-  .type-glyph.tg-open { color: var(--open); }
-  .type-glyph.tg-closed { color: var(--closed); }
-  .type-glyph.tg-merged { color: var(--merged); }
-  /* A glyph in a card's mark column or in a quote box takes the text color, whatever the state: the shape carries the state. */
-  .card > .type-glyph, .reply-quote-head .type-glyph { color: var(--text); }
-  .chip {
-    display: inline-block; background: var(--code-bg); border-radius: var(--r-pill);
-    padding: 0.05rem var(--sp-3); font-size: var(--fs-ui); color: var(--muted);
-    font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 400;
-  }
-  /* In a card a chip is set like the meta line: the same face, size and weight; a hover tints it and never underlines it. */
-  .card .chip { font-weight: 400; }
-  a.chip:hover { background: var(--chip-hover); color: var(--text); text-decoration: none; }
-  a.chip.state:hover { color: #fff; }
-  /* A link inside a chip, such as a branch of the head to base flow, takes the chip's color and no underline. */
-  .chip a { color: inherit; }
-  .chip a:hover { color: var(--text); text-decoration: none; }
-  .chip.state { color: #fff; }
-  .chip.open { background: var(--open); }
-  .chip.closed { background: var(--closed); }
-  .chip.merged { background: var(--merged); }
-  .chip.pre { background: var(--warn); }
-  /* Milestone/sprint lifecycle state chips. Every state carries a solid fill so
-     the white .chip.state text stays legible (an unmapped state would fall back
-     to the translucent --chip background and vanish). Colors are chosen for
-     WCAG-AA contrast with white in both themes: active reuses the link blue,
-     completed the done green, planned a solid neutral grey, canceled/unknown a
-     muted slate. */
-  .chip.active { background: #1f6feb; }
-  .chip.completed { background: var(--open); }
-  .chip.planned { background: #6b7280; }
-  .chip.canceled, .chip.unknown { background: #6e7681; }
-  .empty, .loading { color: var(--muted); padding: var(--sp-6) 0; text-align: center; }
-  /* The one loading icon, from font-size and currentColor; pages-core.css keeps its own boot copy. */
-  .spinner { display: inline-block; width: 1em; height: 1em; vertical-align: -0.15em; }
-  .spinner::before {
-    content: ""; display: block; width: 100%; height: 100%;
-    border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
-    border-top-color: currentColor; border-radius: 50%;
-    animation: gs-spin 0.8s linear infinite;
-  }
-  .loading .spinner { font-size: 1.5em; }
-  @keyframes gs-spin { to { transform: rotate(360deg); } }
-  @keyframes gs-pulse { 50% { opacity: 0.35; } }
-  @media (prefers-reduced-motion: reduce) {
-    .spinner::before, html.gs-loading #view::before { animation: gs-pulse 1.2s ease-in-out infinite; }
-  }
-  /* Page-entry boot, second half (gs-upgrade.js). The boot reveals the chrome as
-     soon as THIS sheet governs the page, well before the first view's data has
-     been read, so the visitor gets the site's frame for most of the wait instead
-     of a blank page. `gs-loading` on <html> is what makes that safe: it holds the
-     content slot on the same loading treatment as `.loading` above and hides
-     whatever the app has rendered into it, so the slot goes from loading to the
-     finished view in one step rather than assembling itself in view. The boot
-     removes the class at that transition; the plain shell never sets it. */
-  html.gs-loading #view > * { display: none; }
-  html.gs-loading #view::before {
-    content: ""; display: block; width: 1.5em; height: 1.5em;
-    margin: var(--sp-6) auto; color: var(--muted);
-    border: 2px solid color-mix(in srgb, var(--muted) 35%, transparent);
-    border-top-color: currentColor; border-radius: 50%;
-    animation: gs-spin 0.8s linear infinite;
-  }
-  .err {
-    color: var(--danger); border-color: var(--danger);
-    padding: var(--pad-panel); background: var(--danger-t1);
-  }
-  /* Definition rows: the trailer list of the app, the same rows under the page mount, and a release's commit rows. */
-  .detail dl, dl.release-notes, :where(#gs-page) > dl { margin: var(--sp-3) 0 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); }
-  .detail dt, .release-notes dt, :where(#gs-page) > dl dt { color: var(--muted); font-size: var(--fs-ui); font-family: var(--mono); letter-spacing: var(--mono-ls); }
-  /* A trailer value and a release's commit row are metadata, so they read in their key's voice. */
-  .detail dd, .release-notes dd, :where(#gs-page) > dl dd { margin: 0; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); word-break: break-word; }
-  /* The reading surface is serif at the body size: the anchor item of a detail page, its subject, and a document. A card's text inside a detail page, a comment of the thread, stays a card. */
-  .detail .markdown:not(.card *), .detail > .body, :where(#gs-page) > p, :where(#gs-page) .readme, :where(#gs-page) .markdown:not(.card *) { font-family: var(--serif); font-size: var(--fs-body); line-height: var(--lh-prose); }
-  /* A list view's title is sans at weight 700, inset like the cards under it so it lines up with their avatars; a detail page's title is mono, and the title of an item on its own page is the one serif title. */
-  #view > h1, .heading-row > h1, :where(#gs-page) > h1 { font-family: var(--sans); font-weight: 700; padding-left: var(--sp-2); text-transform: uppercase; }
-  .detail > .subject { font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 700; }
-  .detail > .subject { font-size: var(--fs-h1); }
-  .detail h1.subject, :where(#gs-page) h1.subject { font-family: var(--serif); letter-spacing: 0; }
-  /* A card subject is the first line of the message, so it reads in the body font and the text color. */
-  .card .subject { font-size: var(--fs-md); font-weight: 400; color: inherit; }
-  /* A branch or tag name stays in the voice of a ref. */
-  .card .subject.mono { font-family: var(--mono); letter-spacing: var(--mono-ls); }
-  .back { display: inline-block; margin-bottom: var(--sp-4); color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); }
-  /* Detail top bar: the back link on the left, the page's controls on the right,
-     on one row so neither disturbs the meta line. A list heading line takes the same shape. */
-  .detail-topbar, .heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
-  .detail-topbar .back { margin-bottom: var(--sp-4); }
-  .heading-row { align-items: center; }
-  .heading-row .filter-bar, .heading-row .view-count, .heading-row .page-actions, .heading-row .meta-strip, .heading-row .board-controls { margin: 0; }
-  .heading-row .page-actions { align-items: center; }
-  .detail-topbar .page-actions, .detail-topbar .view-modes { margin: 0; }
-  .share-link {
-    flex: 0 0 auto; max-width: 100%; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap;
-  }
-  .mono { font-family: var(--mono); letter-spacing: var(--mono-ls); }
-  /* File browser: breadcrumb, tree listing, blob view. */
-  .breadcrumb { font-size: var(--fs-ui); margin-bottom: var(--sp-4); word-break: break-all; }
-  .breadcrumb a { color: var(--link); }
-  /* Rows use the code-block mono at the blob scale, no inter-row separators
-     (the outer .tree-list border stays), so the browser reads like the blob.
-     Compact vertical rhythm (trees.software density): ~1.6em line boxes. */
-  .tree-row {
-    display: flex; align-items: center; gap: var(--sp-3); line-height: 1.6;
-    padding: 0.12rem var(--sp-3); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); color: var(--text);
-  }
-  .tree-row:hover { background: var(--chip); text-decoration: none; }
-  .home-toggle::-webkit-details-marker { display: none; }
-  .tree-icon { width: 1.1rem; text-align: center; opacity: 0.85; }
-  /* File-type icons (vendored @pierre/vscode-icons, monochrome currentColor, so
-     they read on both themes via the inherited --muted color). Cloned from
-     cached templates; the render layer falls back to the text glyphs when
-     icons.js is absent. */
-  .tree-icon.gs-icon { width: 1.1rem; height: 1.1rem; opacity: 1; }
-  /* Per-filetype icon color: the monochrome Pierre SVGs inherit currentColor, so
-     tinting is just a color on the wrapper, switched per theme by the --i-* hue
-     tokens. Compound selectors keep specificity above the base .gs-icon --muted.
-     Uncolored keys (folders, unknown, symlink, and the monochrome types) carry
-     no i-* class and stay --muted. */
-  .gs-icon.i-cyan { color: var(--i-cyan); }
-  .gs-icon.i-yellow { color: var(--i-yellow); }
-  .gs-icon.i-orange { color: var(--i-orange); }
-  .gs-icon.i-indigo { color: var(--i-indigo); }
-  .gs-icon.i-green { color: var(--i-green); }
-  .gs-icon.i-blue { color: var(--i-blue); }
-  .gs-icon.i-red { color: var(--i-red); }
-  .gs-icon.i-vermilion { color: var(--i-vermilion); }
-  /* In-place hierarchical tree (Code view + directory routes): directory rows
-     expand children inline. Nesting reads from plain indentation alone (a
-     rail-free spacer sized by depth), no vertical guides. The chevron toggles
-     expansion; the directory name is a real anchor that navigates. */
-  .tree-dir { cursor: pointer; }
-  .tree-indent { flex: 0 0 auto; align-self: stretch; }
-  .tree-chevron-btn {
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 0.85rem; flex: 0 0 auto; color: var(--muted); cursor: pointer;
-  }
-  .tree-chevron-btn:hover { color: var(--text); }
-  .tree-name { color: inherit; }
-  .tree-name:hover { text-decoration: none; }
-  .tree-chevron { width: 0.85rem; height: 0.85rem; flex: 0 0 auto; opacity: 0.7; transform: rotate(-90deg); transition: transform 0.12s ease; }
-  .tree-chevron.open { transform: rotate(0); }
-  .tree-chevron-spacer { width: 0.85rem; flex: 0 0 auto; }
-  .tree-dir:focus-visible { outline: 1px solid var(--link); outline-offset: -1px; }
-  .tree-more { color: var(--muted); font-style: italic; }
-  /* In-place file/dir search (Code view): a subtle mono input above the tree,
-     matching the visual language. Matches highlight with the mark tint; a
-     truncation notice reuses the .notice look. */
-  .tree-search-wrap { margin-bottom: var(--sp-3); }
-  .tree-search { width: 100%; padding: var(--sp-2) var(--sp-3); }
-  .tree-row mark.tree-mark {
-    background: var(--warn-t3);
-    color: inherit; border-radius: 2px; padding: 0 1px;
-  }
-  /* Active row tint (current file/dir in the sidebar tree), matching the nav
-     active fill — a link-tinted background, no left border. */
-  .tree-active, .tree-active:hover { background: var(--link-t2); }
-  /* Code-context sidebar file tree: a compact repo tree nested under the Code
-     nav item so files stay navigable while the content pane shows a blob.
-     Smaller than the content tree to fit the 220px column; long names ellipsize
-     with the full name in a title attr. Hidden when empty, when the sidebar is
-     collapsed (the nav is hidden then), and on the narrow top-nav layout.
-     The tree scrolls in its own box, so a deep expansion cannot push the rows
-     below it under the viewport-pinned .nav-footer. */
+  /* The tree scrolls in its own box, so a deep tree cannot push rows under the fixed .nav-footer. */
   .nav-tree-slot { margin: 0.1rem 0 var(--sp-1) var(--sp-2); max-height: 18rem; overflow-x: hidden; overflow-y: auto; }
   .nav-tree-slot:empty { display: none; }
-  /* A click on Code, on the code route, hides the tree and turns the caret back. */
   .nav-tree-slot.nav-tree-hidden { display: none; }
   #nav a.nav-off { display: none; }
   #nav a[data-nav="code"].tree-open .nav-icon { transform: rotate(90deg); }
-  .nav-tree-list { border: none; background: transparent; }
-  .nav-tree-list .tree-row { padding: 0.06rem var(--sp-2); line-height: 1.4; font-size: var(--fs-ui); border-radius: var(--r-ctl); }
-  .nav-tree-list .tree-row .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bc-icon { margin-left: var(--sp-2); width: 0.95rem; height: 0.95rem; }
-  .diff-file-icon { width: 0.95rem; height: 0.95rem; }
-  .blob-meta { margin-bottom: var(--sp-3); }
-  .blob-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
-  .blob-head .breadcrumb { flex: 1 1 auto; margin-bottom: 0; }
-  .blob-head .view-modes, .blob-head .blob-meta { margin-bottom: 0; flex: 0 0 auto; }
-  .notice {
-    color: var(--muted);
-    padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); font-size: var(--fs-ui);
+  .update-pill { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 50; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--bg); background: var(--link); border: none; border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-4); cursor: pointer; box-shadow: 0 2px 10px color-mix(in srgb, var(--link) 40%, transparent); }
+  /* Fixed under the sidebar: its left is the centering margin of the shell plus its pad, and its 0.5rem overrides the --fs-dense of .nav-section. */
+  .nav-footer {
+    position: fixed; bottom: 0; z-index: 6;
+    left: calc(max(0px, (100vw - var(--shell-max)) / 2) + var(--shell-pad));
+    width: var(--nav-w);
+    padding: var(--sp-3); background: var(--bg);
+    border-top: 1px solid var(--line);
+    font-size: 0.5rem;
   }
-  .notice.notice-warn { color: var(--warn); }
-  /* Code leading, three deliberate tiers: .raw-body and the
-     diff surfaces share the diff standard 1.45; the blob viewer and a fenced
-     block read at 1.5 (code read as text earns the extra air); .tree-row sits at 1.6 (its
-     line box IS the row rhythm). Anything else is a bug, not a fourth tier. */
-  .blob {
-    overflow: auto;
-    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); line-height: 1.5;
+  body.wide .nav-footer { left: var(--shell-pad); }
+  body.nav-collapsed .nav-footer { display: none; }
+  /* The bar and the scrim show only at 720px or less. */
+  .mobile-bar { display: none; }
+  .nav-scrim { display: none; }
+  .mobile-title {
+    display: flex; align-items: center; min-width: 0;
+    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); line-height: 1; color: var(--muted);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .blob-row { display: flex; }
-  .blob-row.hl { background: var(--warn-t1); }
-  .blob-row .ln {
-    flex: 0 0 auto; min-width: 3rem; text-align: right; padding: 0 var(--sp-3);
-    color: var(--muted); user-select: none; border-right: 1px solid var(--line);
+  .mobile-title:hover { color: var(--text); text-decoration: none; }
+  @media (max-width: 720px) {
+    .content { margin-top: 0; }
+    .mobile-bar {
+      display: flex; align-items: center; gap: var(--sp-3);
+      position: sticky; top: 0; z-index: 7;
+      background: var(--bg); border-bottom: 1px solid var(--line);
+      padding: var(--sp-3);
+    }
+    .shell { grid-template-columns: 1fr; gap: var(--sp-3); padding-top: var(--sp-3); }
+    /* !important overrides the desktop collapse, so a stored collapse cannot hide the drawer. */
+    .nav {
+      position: fixed; top: 0; left: 0; bottom: 0; z-index: 9;
+      width: 82%; max-width: 300px; max-height: none; overflow-y: auto;
+      background: var(--bg); border-right: 1px solid var(--line);
+      padding: var(--sp-4); transform: translateX(-100%);
+      transition: transform 0.2s ease; display: flex !important;
+    }
+    /* In the drawer the footer is in flow: a fixed footer escapes the transform of the drawer. */
+    .nav-footer {
+      position: static; left: auto; width: auto; margin-top: auto; margin-bottom: calc(var(--sp-4) * -1);
+      padding: var(--sp-3) 0; z-index: auto;
+    }
+    .nav { padding-bottom: var(--sp-4); }
+    .nav-tree-slot { max-height: none; overflow-y: visible; }
+    body.nav-collapsed .nav-footer { display: flex; }
+    body.nav-open .nav { transform: translateX(0); }
+    body.nav-open .nav-scrim { display: block; position: fixed; inset: 0; z-index: 8; background: color-mix(in srgb, #000 45%, transparent); }
+    body.nav-collapsed .shell { grid-template-columns: 1fr; }
+    .nav-handle { display: none !important; }
+    body.nav-collapsed .content { padding-top: 0; }
+    #nav { flex-direction: column; }
   }
-  .blob-row .ln:hover { color: var(--text); text-decoration: none; }
-  .blob-row .lc { white-space: pre; padding: 0 var(--sp-3); }
-  .blob-img { padding: var(--sp-4); text-align: center; }
-  .blob-img img { max-width: 100%; height: auto; }
-  /* README / Markdown. */
+
+  /* == Prose == */
+  /* The reading surface is serif: an item on its own page and a document; a comment in a card stays a card. */
+  .detail .markdown:not(.card *), .detail > .body, :where(#gs-page) > p, :where(#gs-page) .readme, :where(#gs-page) .markdown:not(.card *) { font-family: var(--serif); font-size: var(--fs-body); line-height: var(--lh-prose); }
   .markdown { margin-top: var(--sp-4); word-break: break-word; }
-  /* In a card the rendered text starts under the author line with no blank line of its own, and ends at the card's edge. */
-  .card .markdown { margin-top: var(--sp-2); }
-  /* Inside a body box the text block adds no margin of its own: the clamp's clipping would keep it from merging with the box's. */
-  .card .body > .markdown { margin-top: 0; }
-  .card .markdown > :first-child { margin-top: 0; }
-  .card .markdown > :last-child { margin-bottom: 0; }
-  /* Prose spacing is in em, so it follows the text at page, card and phone size. A block has its space below it, and a
-     heading has about three times more above than below, so it belongs to the text that follows. */
   .markdown :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; text-wrap: balance; }
   .markdown h1 { font-size: var(--fs-h1); line-height: 1.1; margin: 1em 0 0.4em; padding-bottom: 0.15em; border-bottom: 1px solid var(--line); }
   .markdown h2 { font-size: var(--fs-h2); line-height: 1.15; margin: 0.9em 0 0.3em; padding-bottom: 0.1em; border-bottom: 1px solid var(--line); }
@@ -504,9 +304,7 @@
   .markdown li { margin: 0 0 0.35em; }
   .markdown li::marker { color: var(--muted); }
   .markdown ul > li::marker { font-size: 0.8em; }
-  /* A raw HTML block has the gap of a paragraph. */
   .markdown :is(details, center, div:not([class])) { margin-bottom: 0.75em; }
-  /* The measure holds the text blocks of a reading surface; code, tables, centered text and a paragraph with an image keep the column. */
   .markdown:not(.card *) :is(p:not(:has(img)), ul, ol, blockquote, .admonition):not([align="center"], [align="center"] *, center *),
   .detail > .body, :where(#gs-page) > p:not([class]) { max-width: var(--measure); }
   /* Mono at 0.78em has the x-height of the serif around it, and at 0.9em that of the sans of a card. */
@@ -515,23 +313,17 @@
     background: var(--code-bg); border: 1px solid var(--line);
     padding: 0 0.35em; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
   }
-  .card .markdown :not(pre) > code { font-size: 0.9em; }
   .markdown pre {
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel);
-    /* Tighter than --pad-panel on purpose, and a step less on top, where the
-       first line's own leading adds to it: code-only, so cards and the other
-       panel surfaces keep the shared pair. */
     padding: var(--sp-2) var(--sp-4) var(--sp-3); overflow: auto; margin: 0 0 var(--sp-5); font-size: var(--fs-md); line-height: 1.5;
   }
   .markdown pre code { background: none; border: none; padding: 0; font-size: inherit; }
-  .card .markdown pre { font-size: var(--fs-code); }
   .markdown img { max-width: 100%; height: auto; }
   .markdown div[align="center"], .markdown center, .markdown [align="center"] { text-align: center; }
   .markdown blockquote {
     margin: 0 0 0.75em; padding: var(--sp-1) var(--sp-4); color: var(--muted);
     border-left: 3px solid var(--line);
   }
-  /* ::: admonitions: a tinted panel per type, its label a small mono line. */
   .markdown .admonition {
     margin: 0 0 0.75em; padding: var(--sp-2) var(--sp-4) var(--sp-3);
     border-left: 3px solid var(--line); background: var(--panel);
@@ -561,30 +353,302 @@
   .markdown li.task { list-style: none; margin-left: -1.4em; }
   .markdown li.task input { margin-right: var(--sp-2); }
   .markdown ul ul, .markdown ol ol, .markdown ul ol, .markdown ol ul { margin: 0.35em 0 0.35em 1.4em; }
-  /* Rendered|Raw toggle for .md blob views, reusing the diff-mode toggle look. */
-  .view-modes { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; margin-bottom: var(--sp-3); }
-  .body-modes { margin: var(--sp-3) 0 var(--sp-1); }
-  /* Raw commit-message pane: the verbatim message (subject + body + GitMsg
-     trailer block) reads as a code block — mono at the code scale, panel
-     background, bordered, rounded. Kept pre-wrap (not pre + horizontal scroll):
-     the message is mostly prose that wants to wrap, and word-break folds the
-     long GitMsg trailer refs rather than forcing the pane to scroll
-     sideways (overflow-x stays as a safety valve for anything unbreakable). */
+  @media (max-width: 720px) {
+    .markdown pre { font-size: var(--fs-code); }
+  }
+
+  /* == Card == */
+  .card { border-bottom: 1px solid var(--line); padding: var(--sp-4) 0 var(--sp-4) var(--sp-2); margin: 0; }
+  .card.clickable { cursor: pointer; transition: background 0.12s ease; }
+  .card.clickable:hover { background: var(--chip); }
+  .card { font-family: var(--sans); font-size: var(--fs-md); }
+  .card :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
+  /* The marks span every row of the grid; an unused row of the six is zero high. */
+  .card:has(> .avatar, > .type-glyph) {
+    display: grid; grid-template-columns: var(--sp-6) minmax(0, 1fr); grid-template-rows: repeat(6, auto);
+    column-gap: var(--sp-3); align-content: start;
+  }
+  .card > :not(.avatar, .type-glyph) { grid-column: 2; }
+  .card > .avatar, .card > .type-glyph { grid-column: 1; grid-row: 1 / -1; align-self: start; justify-self: center; }
+  .card > .avatar + .type-glyph { margin-top: calc(var(--sp-6) + var(--sp-1)); font-size: var(--fs-body); }
+  .card > .type-glyph { margin-right: 0; font-size: var(--fs-md); width: auto; text-align: center; }
+  .avatar {
+    display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: 50%;
+    color: var(--text); font-family: var(--sans); font-weight: 400; letter-spacing: 0; line-height: 1; user-select: none;
+  }
+  .avatar { width: var(--sp-6); height: var(--sp-6); font-size: var(--fs-md); }
+  .avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  .avatar.av-0 { background: hsl(0 45% 40% / 0.5); }
+  .avatar.av-1 { background: hsl(30 45% 40% / 0.5); }
+  .avatar.av-2 { background: hsl(60 45% 40% / 0.5); }
+  .avatar.av-3 { background: hsl(90 45% 40% / 0.5); }
+  .avatar.av-4 { background: hsl(120 45% 40% / 0.5); }
+  .avatar.av-5 { background: hsl(150 45% 40% / 0.5); }
+  .avatar.av-6 { background: hsl(180 45% 40% / 0.5); }
+  .avatar.av-7 { background: hsl(210 45% 40% / 0.5); }
+  .avatar.av-8 { background: hsl(240 45% 40% / 0.5); }
+  .avatar.av-9 { background: hsl(270 45% 40% / 0.5); }
+  .avatar.av-10 { background: hsl(300 45% 40% / 0.5); }
+  .avatar.av-11 { background: hsl(330 45% 40% / 0.5); }
+  /* The relative color syntax fans the hues around the accent; the rules above are its fallback. */
+  .avatar.av-0 { background: oklch(from var(--link) 0.55 0.12 calc(h - 90) / 0.5); }
+  .avatar.av-1 { background: oklch(from var(--link) 0.55 0.12 calc(h - 75) / 0.5); }
+  .avatar.av-2 { background: oklch(from var(--link) 0.55 0.12 calc(h - 60) / 0.5); }
+  .avatar.av-3 { background: oklch(from var(--link) 0.55 0.12 calc(h - 45) / 0.5); }
+  .avatar.av-4 { background: oklch(from var(--link) 0.55 0.12 calc(h - 30) / 0.5); }
+  .avatar.av-5 { background: oklch(from var(--link) 0.55 0.12 calc(h - 15) / 0.5); }
+  .avatar.av-6 { background: oklch(from var(--link) 0.55 0.12 calc(h + 0) / 0.5); }
+  .avatar.av-7 { background: oklch(from var(--link) 0.55 0.12 calc(h + 15) / 0.5); }
+  .avatar.av-8 { background: oklch(from var(--link) 0.55 0.12 calc(h + 30) / 0.5); }
+  .avatar.av-9 { background: oklch(from var(--link) 0.55 0.12 calc(h + 45) / 0.5); }
+  .avatar.av-10 { background: oklch(from var(--link) 0.55 0.12 calc(h + 60) / 0.5); }
+  .avatar.av-11 { background: oklch(from var(--link) 0.55 0.12 calc(h + 75) / 0.5); }
+  .card .body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
+  .card .body.dim { color: var(--muted); }
+  .card .body.body-md { white-space: normal; }
+  .card .body-md img { max-height: 12rem; width: auto; }
+  .card .body-md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--fs-md); font-weight: 700; line-height: var(--lh-card); margin: 0.75em 0 0.25em; padding: 0; border: 0; }
+  /* JS removes .body-clamp when the text fits, and adds the toggle only when the text overflows. */
+  .body-clamp {
+    max-height: calc(5 * var(--lh-card) * 1em); overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
+    mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
+  }
+  .body-clamp-toggle { display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-1) 0; line-height: 0; text-align: center; border-radius: var(--r-ctl); }
+  .body-clamp-toggle:hover { background: var(--chip); }
+  .body-clamp-toggle .gs-icon { width: 1.15rem; height: 1.15rem; color: inherit; }
+  .body-clamp-toggle.open .gs-icon { transform: rotate(180deg); }
+  .cards-compact .excerpt { display: none; }
+  .cards-compact .card > .body-clamp-wrap { max-height: calc(var(--lh-card) * 1em); overflow: hidden; margin-top: var(--sp-2); }
+  .cards-compact .card > .body-clamp-wrap * { margin-top: 0; padding-top: 0; }
+  .meta { color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
+  .card-head + .meta { display: flex; margin-top: var(--sp-1); }
+  .meta + .card-head { margin-top: var(--sp-1); }
+  /* The chip row keeps one chip line of height, so the title starts level with or under the glyph. */
+  .card > .card-chips { min-height: calc(var(--fs-ui) * var(--lh-body) + 0.1rem); }
+  .card > .card-chips + .card-head { margin-top: var(--sp-2); }
+  .card > .type-glyph ~ .meta + .card-head { margin-top: calc(var(--sp-5) + var(--sp-3)); }
+  .meta .author { font-family: var(--sans); letter-spacing: 0; font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+  .hash { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--muted); }
+  .type-glyph { display: inline-block; width: 1.1em; margin-right: 0.3em; text-align: center; line-height: 1; vertical-align: middle; font-family: var(--mono); letter-spacing: var(--mono-ls); color: var(--muted); }
+  .type-glyph.tg-open { color: var(--open); }
+  .type-glyph.tg-closed { color: var(--closed); }
+  .type-glyph.tg-merged { color: var(--merged); }
+  .card > .type-glyph { color: var(--text); }
+  .card .chip { font-weight: 400; }
+  .card .subject { font-size: var(--fs-md); font-weight: 400; color: inherit; }
+  .card .subject.mono { font-family: var(--mono); letter-spacing: var(--mono-ls); }
+  .card .markdown { margin-top: var(--sp-2); }
+  /* No margin inside a body box: its clip keeps the margin from collapsing into the margin of the box. */
+  .card .body > .markdown { margin-top: 0; }
+  .card .markdown > :first-child { margin-top: 0; }
+  .card .markdown > :last-child { margin-bottom: 0; }
+  .card .markdown :not(pre) > code { font-size: 0.9em; }
+  .card .markdown pre { font-size: var(--fs-code); }
+  .card-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+  .card.feedback { border-left: 3px solid var(--muted); padding-left: var(--sp-3); }
+  .card.feedback.verdict-approved { border-left-color: var(--open); }
+  .card.feedback.verdict-changes-requested { border-left-color: var(--danger); }
+  a.author { color: inherit; }
+  span.author[title] { cursor: help; }
+
+  /* == Quote box == */
+  .reply-quote {
+    margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line);
+    background: var(--code-bg); border-radius: var(--r-panel); font-size: var(--fs-md);
+  }
+  .reply-quote-head .type-glyph { color: var(--text); }
+  .reply-quote-source { font-style: italic; }
+  /* A clickable box opens the original, not the reply that holds it, so it has its own hover. */
+  .reply-quote.clickable { cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
+  .reply-quote.clickable:hover {
+    border-color: color-mix(in srgb, var(--link) 55%, var(--line));
+    background: color-mix(in srgb, var(--link) 8%, var(--code-bg));
+  }
+  .reply-quote-head { margin-bottom: var(--sp-1); }
+  .reply-quote.dimmed .reply-quote-body { color: var(--muted); }
+  /* The text of the app is one block that keeps its line breaks; the text of a page is paragraphs. */
+  .body-clamp-wrap > .reply-quote-body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
+
+  /* == Item head == */
+  .card-head > h1.subject { font-size: var(--fs-h1); line-height: 1.1; text-wrap: balance; margin: var(--sp-2) 0 var(--sp-1); }
+  .detail dl, dl.release-notes, :where(#gs-page) > dl { margin: var(--sp-3) 0 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); }
+  .detail dt, .release-notes dt, :where(#gs-page) > dl dt { color: var(--muted); font-size: var(--fs-ui); font-family: var(--mono); letter-spacing: var(--mono-ls); }
+  .detail dd, .release-notes dd, :where(#gs-page) > dl dd { margin: 0; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); word-break: break-word; }
+  #view > h1, .heading-row > h1, :where(#gs-page) > h1 { font-family: var(--sans); font-weight: 700; padding-left: var(--sp-2); text-transform: uppercase; }
+  .detail > .subject { font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 700; }
+  .detail > .subject { font-size: var(--fs-h1); }
+  .detail h1.subject, :where(#gs-page) h1.subject { font-family: var(--serif); letter-spacing: 0; }
+  .back { display: inline-block; margin-bottom: var(--sp-4); color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); }
+  .detail-topbar, .heading-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+  .detail-topbar .back { margin-bottom: var(--sp-4); }
+  .heading-row { align-items: center; }
+  .heading-row .filter-bar, .heading-row .view-count, .heading-row .page-actions, .heading-row .meta-strip, .heading-row .board-controls { margin: 0; }
+  .heading-row .page-actions { align-items: center; }
+  .detail-topbar .page-actions, .detail-topbar .view-modes { margin: 0; }
+  .detail-meta { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin: 0.1rem 0; }
+  .detail > .card-head, :where(#gs-page) > .card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+  .detail > dl, :where(#gs-page) > dl { margin-bottom: var(--sp-3); }
+  .detail-meta:has(> .avatar) { margin-top: var(--sp-4); display: grid; grid-template-columns: var(--sp-6) minmax(0, 1fr); column-gap: var(--sp-2); row-gap: var(--sp-1); align-items: center; }
+  .detail-meta:has(> .avatar):has(> .card-chips) > .avatar { grid-row: 1 / 3; align-self: start; }
+  .detail-meta:has(> .avatar) > :not(.avatar) { grid-column: 2; }
+  .detail-meta:has(> .avatar) > .card-chips { margin-top: 0; }
+  .detail-meta .type-glyph { font-size: var(--fs-body); vertical-align: middle; position: relative; top: -0.1em; margin-right: 0; }
+  .detail-meta + .page-actions { margin-top: var(--sp-3); }
+  .detail-meta .meta { flex: 1 1 auto; }
+  .detail-meta .view-modes { margin: 0; flex: 0 0 auto; }
+
+  /* == Lists and search == */
+  .meta-strip { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; margin-bottom: var(--sp-3); }
+  .view-count { margin: 0.1rem 0 var(--sp-3); }
+  .view-count:empty { display: none; }
+  .filter-bar { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-4); }
+  .filter-chip.active { color: var(--text); background: var(--chip); border-color: var(--link); font-weight: 700; }
+  .load-more-wrap { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); }
+  .search-tier-note { max-width: 34rem; margin: 0 auto; text-align: center; line-height: 1.5; color: var(--muted); font-size: var(--fs-ui); }
+  .load-more { padding: var(--sp-2) var(--sp-5); }
+  .load-more:disabled { cursor: default; opacity: 0.6; }
+  .thread { margin-top: var(--sp-5); }
+  .reply-context { margin-top: 0; margin-bottom: var(--sp-4); font-size: var(--fs-ui); opacity: 0.82; }
+  .reply-context .card.comment { padding: var(--sp-3) 0 var(--sp-3) var(--sp-2); }
+  .comment-row { display: flex; align-items: stretch; }
+  .thread-rail { display: flex; flex: 0 0 auto; }
+  .rail-guide { width: 1.25rem; border-left: 2px solid var(--line); }
+  .comment-row > .card { flex: 1 1 auto; min-width: 0; }
+  .search-input { width: 100%; padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); }
+  .search-status { margin-bottom: var(--sp-3); }
+  .search-facets { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0.1rem 0 var(--sp-4); }
+  .facet-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+  .search-sort { margin: 0 0 var(--sp-3); }
+  .facet-label { flex: 0 0 auto; min-width: 4.2rem; }
+  .facet-chip { display: inline-flex; align-items: baseline; gap: var(--sp-2); color: var(--text); background: var(--chip); padding: 0.1rem var(--sp-3); }
+  .facet-chip:hover { border-color: var(--link); }
+  .facet-chip.selected { background: var(--link-t3); border-color: var(--link); }
+  .facet-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .facet-chip.selected .facet-count { color: var(--text); }
+  .facet-more { color: var(--link); padding: 0.1rem var(--sp-2); }
+  .search-group-head { margin: var(--sp-4) 0 var(--sp-3); }
+  .search-snippet { margin-top: var(--sp-2); white-space: normal; }
+  .search-help { text-align: left; padding: var(--sp-5) 0; }
+  .search-help-scope { margin-top: var(--sp-3); color: var(--muted); }
+  mark.search-mark { background: var(--warn-t3); color: var(--text); border-radius: 2px; padding: 0 1px; }
+  .page-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: baseline; margin: var(--sp-1) 0 var(--sp-4); }
+  .action-link { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--link); }
+  .compare-link { margin-left: var(--sp-3); font-size: var(--fs-ui); }
+
+  /* == Board == */
+  .board { display: flex; gap: var(--sp-4); overflow-x: auto; padding-bottom: var(--sp-3); align-items: flex-start; }
+  .board-col { flex: 1 1 15rem; min-width: 15rem; background: var(--chip); border-radius: var(--r-panel); padding: var(--sp-3); }
+  .board-col.board-col-collapsed { flex: 0 0 auto; min-width: 0; }
+  .board-col-collapsed .board-col-head { flex-direction: column; margin-bottom: 0; }
+  .board-col-collapsed .board-col-name { writing-mode: vertical-rl; }
+  .board-scroll { position: relative; }
+  .board-scroll::before, .board-scroll::after {
+    content: ""; position: absolute; top: 0; bottom: var(--sp-3); width: var(--sp-6);
+    pointer-events: none; opacity: 0; transition: opacity 0.12s ease;
+  }
+  .board-scroll::before { left: 0; background: linear-gradient(to right, var(--bg), transparent); }
+  .board-scroll::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
+  .board-scroll.board-clip-left::before { opacity: 1; }
+  .board-scroll.board-clip-right::after { opacity: 1; }
+  .board-col-head { margin-bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); }
+  .board-col-name { flex: 1 1 auto; white-space: nowrap; }
+  .board-col-toggle, .board-col-hide { flex: 0 0 auto; line-height: 1; padding: 0 0.1rem; }
+  .board-empty { color: var(--muted); text-align: center; padding: var(--sp-3) 0; font-size: var(--fs-ui); }
+  .tile { background: var(--chip); border: 1px solid var(--line); border-radius: var(--r-panel); padding: var(--sp-3); margin-bottom: var(--sp-3); font-family: var(--sans); font-size: var(--fs-ui); line-height: 1; cursor: pointer; }
+  .tile-title { display: inline; }
+  /* After .load-more: one button has both classes. */
+  .board-more {
+    display: inline-block; margin-top: 0.15rem; font-size: var(--fs-dense);
+    color: var(--link); padding: 0.1rem var(--sp-1);
+  }
+  .tile-labels { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+  .board-controls { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
+  .board-col-restore { border-style: dashed; }
+  .board-groupby-indicator { font-size: var(--fs-ui); color: var(--muted); margin: var(--sp-1) 0 var(--sp-3); }
+  .board-lane-index { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+  .board-lane { margin-bottom: var(--sp-4); scroll-margin-top: var(--sp-3); }
+  .board-lane-head {
+    padding: var(--sp-1) 0.1rem; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--line);
+    cursor: pointer; display: flex; align-items: center; gap: var(--sp-2);
+    position: sticky; top: 0; z-index: 2; background: var(--bg);
+  }
+  .board-lane-caret { flex: 0 0 auto; font-family: var(--mono); letter-spacing: var(--mono-ls); }
+
+  /* == Code and diff == */
+  .breadcrumb { font-size: var(--fs-ui); margin-bottom: var(--sp-4); word-break: break-all; }
+  .breadcrumb a { color: var(--link); }
+  .tree-row {
+    display: flex; align-items: center; gap: var(--sp-3); line-height: 1.6;
+    padding: 0.12rem var(--sp-3); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); color: var(--text);
+  }
+  .tree-row:hover { background: var(--chip); text-decoration: none; }
+  .tree-icon { width: 1.1rem; text-align: center; opacity: 0.85; }
+  .tree-icon.gs-icon { width: 1.1rem; height: 1.1rem; opacity: 1; }
+  /* Two classes, to win over the --muted of .gs-icon in pages-core.css. */
+  .gs-icon.i-cyan { color: var(--i-cyan); }
+  .gs-icon.i-yellow { color: var(--i-yellow); }
+  .gs-icon.i-orange { color: var(--i-orange); }
+  .gs-icon.i-indigo { color: var(--i-indigo); }
+  .gs-icon.i-green { color: var(--i-green); }
+  .gs-icon.i-blue { color: var(--i-blue); }
+  .gs-icon.i-red { color: var(--i-red); }
+  .gs-icon.i-vermilion { color: var(--i-vermilion); }
+  .tree-dir { cursor: pointer; }
+  .tree-indent { flex: 0 0 auto; align-self: stretch; }
+  .tree-chevron-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 0.85rem; flex: 0 0 auto; color: var(--muted); cursor: pointer;
+  }
+  .tree-chevron-btn:hover { color: var(--text); }
+  .tree-name { color: inherit; }
+  .tree-name:hover { text-decoration: none; }
+  .tree-chevron { width: 0.85rem; height: 0.85rem; flex: 0 0 auto; opacity: 0.7; transform: rotate(-90deg); transition: transform 0.12s ease; }
+  .tree-chevron.open { transform: rotate(0); }
+  .tree-chevron-spacer { width: 0.85rem; flex: 0 0 auto; }
+  .tree-dir:focus-visible { outline: 1px solid var(--link); outline-offset: -1px; }
+  .tree-more { color: var(--muted); font-style: italic; }
+  .tree-search-wrap { margin-bottom: var(--sp-3); }
+  .tree-search { width: 100%; padding: var(--sp-2) var(--sp-3); }
+  .tree-row mark.tree-mark {
+    background: var(--warn-t3);
+    color: inherit; border-radius: 2px; padding: 0 1px;
+  }
+  .tree-active, .tree-active:hover { background: var(--link-t2); }
+  /* After the panel base, which it overrides. */
+  .nav-tree-list { border: none; background: transparent; }
+  .nav-tree-list .tree-row { padding: 0.06rem var(--sp-2); line-height: 1.4; font-size: var(--fs-ui); border-radius: var(--r-ctl); }
+  .nav-tree-list .tree-row .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bc-icon { margin-left: var(--sp-2); width: 0.95rem; height: 0.95rem; }
+  .diff-file-icon { width: 0.95rem; height: 0.95rem; }
+  .blob-meta { margin-bottom: var(--sp-3); }
+  .blob-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
+  .blob-head .breadcrumb { flex: 1 1 auto; margin-bottom: 0; }
+  .blob-head .view-modes, .blob-head .blob-meta { margin-bottom: 0; flex: 0 0 auto; }
+  /* Three line heights for code: 1.45 for the raw body and the diff, 1.5 for the blob and a fenced block, 1.6 for a tree row. */
+  .blob {
+    overflow: auto;
+    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); line-height: 1.5;
+  }
+  .blob-row { display: flex; }
+  .blob-row.hl { background: var(--warn-t1); }
+  .blob-row .ln {
+    flex: 0 0 auto; min-width: 3rem; text-align: right; padding: 0 var(--sp-3);
+    color: var(--muted); user-select: none; border-right: 1px solid var(--line);
+  }
+  .blob-row .ln:hover { color: var(--text); text-decoration: none; }
+  .blob-row .lc { white-space: pre; padding: 0 var(--sp-3); }
+  .blob-img { padding: var(--sp-4); text-align: center; }
+  .blob-img img { max-width: 100%; height: auto; }
   .raw-body {
     white-space: pre-wrap; word-break: break-word; overflow-x: auto;
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); line-height: 1.45;
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel);
     padding: var(--pad-panel);
   }
-  .view-toggle { padding: var(--sp-1) var(--sp-3); }
-  .view-toggle:hover { background: var(--chip); }
-  .view-toggle.active { color: var(--text); background: var(--chip); font-weight: 700; }
-  /* Fullscreen affordance: copy and expand buttons on code/diff/fenced blocks, and the
-     full-viewport overlay it opens. */
   .fs-btn, .copy-btn { padding: 0.15rem var(--sp-2); line-height: 1; }
   .fs-wrap { position: relative; }
   .fs-wrap > .fs-btns { position: absolute; top: var(--sp-2); right: var(--sp-2); z-index: 2; display: flex; gap: var(--sp-1); }
-  /* The buttons never cover the code at rest: a pointer shows them, and a touch screen has them in a row above the block, but not in a card, whose text is cut by lines. */
   @media (hover: hover) {
     .fs-wrap > .fs-btns { opacity: 0; transition: opacity 0.12s ease; }
     .fs-wrap:is(:hover, :focus-within) > .fs-btns { opacity: 1; }
@@ -594,10 +658,6 @@
     .card .fs-btns { display: none; }
   }
   .fs-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
-  /* Floating close, and the copy of a code block before it: semi-transparent
-     circles in one fixed box at the content block's top-right corner, one step in from the viewport edge. The text-mixed
-     backing and currentColor glyph read over code on both themes; dimmed while
-     idle, full opacity on hover. */
   .fs-circles { position: fixed; top: var(--sp-1); right: var(--sp-1); z-index: 51; display: flex; gap: var(--sp-1); }
   .fs-close.circle, .fs-copy.circle {
     width: 2rem; height: 2rem; border-radius: 50%; border: none; padding: 0;
@@ -610,18 +670,12 @@
   .fs-close.circle:hover, .fs-copy.circle:hover { opacity: 1; }
   .fs-content { position: absolute; inset: 0; overflow: auto; padding: var(--shell-pad); }
   .fs-content .blob, .fs-content .diff-file-body, .fs-content pre.codeblock { max-width: 100%; }
-  .meta-strip { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; margin-bottom: var(--sp-3); }
-  /* Diff views: changed-file list, unified + split hunks. */
   .diff-section { margin-top: var(--sp-5); }
   .diff-head {
     display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
     padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line);
   }
   .diff-head .subject { font-size: var(--fs-h4); }
-  .chip.caveat { background: var(--warn-t2); color: var(--text); }
-  /* Diff bulk-control row: the expand/collapse toggle, the unified|split mode
-     toggle (one button each, label = the action a click performs), and
-     fullscreen cluster at the row's right edge. */
   .diff-controls { margin-left: auto; display: inline-flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
   .diff-file { margin-bottom: var(--sp-3); }
   .diff-file-head {
@@ -657,9 +711,7 @@
   }
   .dl-sign { flex: 0 0 auto; width: 1rem; text-align: center; user-select: none; color: var(--muted); }
   .dl-text { white-space: pre-wrap; word-break: break-word; padding-right: var(--sp-3); flex: 1 1 auto; }
-  /* Split view is one CSS grid (num/code/num/code) so the four columns align
-     and each row's two sides stay height-locked when one wraps. .ds-contents
-     groups a row's four cells yet lets them be direct grid items. */
+  /* One grid of four columns, so the two sides of a row keep one height; .ds-contents makes the cells grid items. */
   .diff-body.split { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
   .ds-contents { display: contents; }
   .ds-full { grid-column: 1 / -1; }
@@ -675,11 +727,9 @@
   .ds-num.add, .ds-code.add { background: var(--open-t1); }
   .ds-num.del, .ds-code.del { background: var(--danger-t1); }
   .ds-empty { background: color-mix(in srgb, var(--text) 4%, transparent); }
-  /* Word-level intra-line marks: stronger tint over the row's base add/del tint. */
   mark.dw, mark.aw { color: inherit; border-radius: 2px; padding: 0 1px; }
   mark.dw { background: var(--danger-t3); }
   mark.aw { background: var(--open-t3); }
-  /* Collapsed-context divider between hunks (spans all split columns via grid). */
   .diff-expand {
     display: flex; align-items: center; gap: var(--sp-3); cursor: pointer;
     grid-column: 1 / -1; font-size: var(--fs-ui); color: var(--link);
@@ -687,8 +737,6 @@
   }
   .diff-expand:hover { background: var(--link-t2); }
   .diff-expand-icon { opacity: 0.8; }
-  /* Prism tokens mapped onto the existing palette (subtle; this is a read
-     surface). Both themes inherit through the --link/--warn/--text tokens. */
   .token.comment, .token.prolog, .token.doctype, .token.cdata { color: var(--muted); font-style: italic; }
   .token.punctuation, .token.operator { color: color-mix(in srgb, var(--text) 75%, var(--bg)); }
   .token.keyword, .token.tag, .token.selector, .token.atrule, .token.important, .token.builtin { color: var(--link); }
@@ -700,28 +748,25 @@
   .token.bold { font-weight: 700; }
   .token.italic { font-style: italic; }
   .token.namespace { opacity: 0.7; }
-  /* M3: release assets, filters, threads, embedded context, pm groups, contributors. */
-  .selectable { user-select: all; }
+  .diff-feedback { grid-column: 1 / -1; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-6); background: var(--link-t1); border-top: 1px dashed var(--line); font-size: var(--fs-ui); }
+  .diff-feedback > .card { margin-bottom: 0; }
+  .suggestion { margin-top: var(--sp-2); }
+  .suggestion-head { font-size: var(--fs-ui); color: var(--muted); margin-bottom: var(--sp-1); }
+  pre.suggestion-code { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: var(--sp-3); overflow: auto; }
+  pre.suggestion-code code { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); }
+  .diff-offscreen { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-ui); }
+  .diff-offscreen > .card { margin-bottom: var(--sp-2); }
+  .compare-pickers { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3) var(--sp-4); margin: var(--sp-2) 0 var(--sp-4); }
+  .compare-field { display: flex; flex-direction: column; gap: 0.15rem; }
+  .compare-select { padding: var(--sp-1) var(--sp-2); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-ctl); }
+  .compare-dots { align-self: center; padding-bottom: var(--sp-2); }
+  .compare-commits { margin: var(--sp-4) 0; }
+
+  /* == Other views == */
+  /* After .meta .author, which it overrides. */
+  .home-commit .author { font-family: inherit; letter-spacing: inherit; font-size: inherit; font-weight: 400; color: inherit; }
+  .home-toggle::-webkit-details-marker { display: none; }
   .assets { margin-top: var(--sp-4); }
-  /* Section-label voice, family included, stated once for every uppercase
-     in-content label; the margins stay contextual on each label's own rule
-     (heads take the --sp-4 over --sp-3 rhythm, flex-row labels take none).
-     The sidebar's #nav .nav-section keeps its own denser voice. */
-  .assets-head, .thread-head, .contrib-head, .version-history-head,
-  .review-summary-head, .diff-offscreen-head, .pm-members-head, .pm-subissues-head,
-  .board-col-head, .board-lane-head,
-  .facet-label, .search-group-head, .config-head, .view-count {
-    font-family: var(--mono); font-size: var(--fs-ui); color: var(--muted);
-    text-transform: uppercase; letter-spacing: 0.05em;
-  }
-  /* Page total-count line (branches/tags/releases); hidden while a count that
-     fills in asynchronously (releases) is not yet known. */
-  .view-count { margin: 0.1rem 0 var(--sp-3); }
-  .view-count:empty { display: none; }
-  .assets-head, .thread-head, .contrib-head,
-  .version-history-head, .review-summary-head, .diff-offscreen-head {
-    margin: var(--sp-4) 0 var(--sp-3);
-  }
   .asset-list { margin-bottom: var(--sp-3); }
   .asset-row {
     display: flex; align-items: center; gap: var(--sp-3); padding: var(--pad-row);
@@ -730,173 +775,14 @@
   .asset-list .asset-row:first-child { border-top: none; }
   a.asset-row:hover { background: var(--chip); text-decoration: none; }
   .asset-signed { font-size: var(--fs-ui); margin-top: var(--sp-2); }
-  .filter-bar { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-4); }
-  .filter-chip.active { color: var(--text); background: var(--chip); border-color: var(--link); font-weight: 700; }
-  /* Load-more continuation control for walk-backed lists (timeline/issues/PRs/
-     releases/memos/branch log): a centered pill that walks the next history
-     window and appends its resolved items. */
-  .load-more-wrap { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); margin: var(--sp-4) 0 var(--sp-2); }
-  .search-tier-note { max-width: 34rem; margin: 0 auto; text-align: center; line-height: 1.5; color: var(--muted); font-size: var(--fs-ui); }
-  /* The list continuation keeps a larger hit area than the base pill. */
-  .load-more { padding: var(--sp-2) var(--sp-5); }
-  .load-more:disabled { cursor: default; opacity: 0.6; }
-  .thread { margin-top: var(--sp-5); }
-  /* Reply-context ("In reply to") block: the parent chain shown above a reply's
-     own post. De-emphasized so the anchor post stays visually primary — smaller
-     text, tighter padding, and a slight fade on the context cards. */
-  .reply-context { margin-top: 0; margin-bottom: var(--sp-4); font-size: var(--fs-ui); opacity: 0.82; }
-  .reply-context .card.comment { padding: var(--sp-3) 0 var(--sp-3) var(--sp-2); }
-  /* Thread hierarchy: a comment-row lays `depth` rail guides beside the card;
-     each rail-guide is a vertical connector line (one per reply level; indent is
-     capped in JS at GSR.threadMaxDepth). align-items:stretch runs the guides the
-     card's full height so they read as continuous connectors, like the TUI. */
-  .comment-row { display: flex; align-items: stretch; }
-  .thread-rail { display: flex; flex: 0 0 auto; }
-  .rail-guide { width: 1.25rem; border-left: 2px solid var(--line); }
-  .comment-row > .card { flex: 1 1 auto; min-width: 0; }
-  /* Detail meta line: author/time on the left, the small Rendered|Raw toggle
-     right-aligned on the same line (the blob-head pattern). */
-  .detail-meta { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin: 0.1rem 0; }
-  /* The head of a page holds the title and its state chips on one line; the field rows before the body keep a gap to it. */
-  .detail > .card-head, :where(#gs-page) > .card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
-  .detail > dl, :where(#gs-page) > dl { margin-bottom: var(--sp-3); }
-  /* With an avatar the block is a card's grid: the avatar as the column, the meta line and the chip row beside it; the avatar spans the chip row only when there is one. */
-  .detail-meta:has(> .avatar) { margin-top: var(--sp-4); display: grid; grid-template-columns: var(--sp-6) minmax(0, 1fr); column-gap: var(--sp-2); row-gap: var(--sp-1); align-items: center; }
-  .detail-meta:has(> .avatar):has(> .card-chips) > .avatar { grid-row: 1 / 3; align-self: start; }
-  .detail-meta:has(> .avatar) > :not(.avatar) { grid-column: 2; }
-  .detail-meta:has(> .avatar) > .card-chips { margin-top: 0; }
-  .detail-meta .type-glyph { font-size: var(--fs-body); vertical-align: middle; position: relative; top: -0.1em; margin-right: 0; }
-  .detail-meta + .page-actions { margin-top: var(--sp-3); }
-  .detail-meta .meta { flex: 1 1 auto; }
-  .detail-meta .view-modes { margin: 0; flex: 0 0 auto; }
-  /* The quote box: an item's excerpt of what it answers or quotes, carried by its own commit, with one look in a card, on a page and in the reply context. The excerpt is dimmed, other than under a repost, whose original is the item. */
-  .reply-quote {
-    margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line);
-    background: var(--code-bg); border-radius: var(--r-panel); font-size: var(--fs-md);
-  }
-  .reply-quote-source { font-style: italic; }
-  /* The block is its own navigation target — it opens the PARENT, not the reply
-     that carries it — so it takes the card's clickable treatment and says so on
-     hover: the border lights and the ground tints the way a card's does, which
-     is what a reader reads as "this goes somewhere else". Without it the
-     excerpt looks like part of the reply's own card, and a click reads as a
-     mis-navigation. */
-  .reply-quote.clickable { cursor: pointer; transition: border-color 0.12s ease, background 0.12s ease; }
-  .reply-quote.clickable:hover {
-    border-color: color-mix(in srgb, var(--link) 55%, var(--line));
-    background: color-mix(in srgb, var(--link) 8%, var(--code-bg));
-  }
-  .reply-quote-head { margin-bottom: var(--sp-1); }
-  .reply-quote.dimmed .reply-quote-body { color: var(--muted); }
-  /* The text of the app is one block that keeps its line breaks, as a card body does; the text of a page is paragraphs. */
-  .body-clamp-wrap > .reply-quote-body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
-  /* PM detail extras (milestone/sprint members, sub-issues, relations),
-     progress bars, the kanban board, and the in-bucket item search. */
-  /* Member rows: flex so the leading state chip sits in a fixed-width slot and
-     the subjects line up vertically no matter the chip label's width. */
   .pm-member { margin-top: var(--sp-2); font-size: var(--fs-ui); padding-left: var(--sp-1); display: flex; align-items: baseline; gap: var(--sp-3); }
   .pm-member > .chip.state { flex: 0 0 auto; min-width: 4.2rem; text-align: center; }
   .pm-members-head, .pm-subissues-head { margin: var(--sp-4) 0 var(--sp-2); }
   .pm-members, .pm-subissues { margin-top: var(--sp-3); }
-  /* Progress bar: a slim track with a fill in the closed color + "n closed of m" label. */
   .pm-progress { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 var(--sp-3); }
   .pm-bar { flex: 1 1 auto; height: 0.5rem; max-width: 16rem; background: var(--chip); border-radius: var(--r-pill); overflow: hidden; }
   .pm-bar-fill { height: 100%; background: var(--closed); border-radius: var(--r-pill); }
   .pm-progress-label { font-size: var(--fs-ui); color: var(--muted); flex: 0 0 auto; }
-  /* Issue detail relationship links (parent / milestone / sprint). */
-  .chip.pm-sub-chip { background: var(--link-t2); color: var(--text); }
-  /* Card enrichment chips (labels/assignees/priority/retracted) on issue/PR list
-     cards: a wrapping row below the content, mirroring the TUI card stats. */
-  .card-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
-  .chip.chip-assignee { background: var(--link-t2); color: var(--text); }
-  .chip.chip-priority { color: var(--text); }
-  .chip.chip-priority.prio-critical { background: var(--danger-t3); }
-  .chip.chip-priority.prio-high { background: var(--danger-t2); }
-  .chip.chip-priority.prio-medium { background: var(--warn-t2); }
-  .chip.chip-retracted { background: var(--danger-t2); color: var(--text); }
-  /* An automated author's mark: muted, because it tells a reader what to SKIM
-     past, and a loud chip on the majority of a mirrored repo's rows would be
-     the noise it is meant to label. */
-  .chip.chip-bot { color: var(--muted); }
-  .chip.chip-due { background: var(--warn-t2); color: var(--text); }
-  /* A due date in the past on an open item takes the closed tint. */
-  .chip.chip-due.overdue { background: color-mix(in srgb, var(--closed) 20%, transparent); }
-  /* Kanban board: horizontally scrolling columns, each a header + issue cards.
-     The row scrolls in its own box inside the fixed shell; the scroll box's
-     edge fades say that more columns sit past a clipped edge. */
-  .board { display: flex; gap: var(--sp-4); overflow-x: auto; padding-bottom: var(--sp-3); align-items: flex-start; }
-  /* Columns grow from the 15rem floor, so the space a collapsed or hidden
-     column frees goes to the expanded ones instead of staying blank. */
-  .board-col { flex: 1 1 15rem; min-width: 15rem; background: var(--chip); border-radius: var(--r-panel); padding: var(--sp-3); }
-  /* A collapsed column is an upright strip: caret, name set top to bottom, hide.
-     A column with no issues starts collapsed (boardColumnEl), so it keeps its
-     place and its count without an empty lane. */
-  .board-col.board-col-collapsed { flex: 0 0 auto; min-width: 0; }
-  .board-col-collapsed .board-col-head { flex-direction: column; margin-bottom: 0; }
-  .board-col-collapsed .board-col-name { writing-mode: vertical-rl; }
-  /* Edge fades on the scroll box, the .home-fade cue turned sideways: a quiet
-     gradient over a clipped edge, toggled from the scroll position in JS. The
-     fades stop above the row's scrollbar gutter. */
-  .board-scroll { position: relative; }
-  .board-scroll::before, .board-scroll::after {
-    content: ""; position: absolute; top: 0; bottom: var(--sp-3); width: var(--sp-6);
-    pointer-events: none; opacity: 0; transition: opacity 0.12s ease;
-  }
-  .board-scroll::before { left: 0; background: linear-gradient(to right, var(--bg), transparent); }
-  .board-scroll::after { right: 0; background: linear-gradient(to left, var(--bg), transparent); }
-  .board-scroll.board-clip-left::before { opacity: 1; }
-  .board-scroll.board-clip-right::after { opacity: 1; }
-  .board-col-head { margin-bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); }
-  .board-col-name { flex: 1 1 auto; white-space: nowrap; }
-  .board-col-toggle, .board-col-hide { flex: 0 0 auto; line-height: 1; padding: 0 0.1rem; }
-  .board-empty { color: var(--muted); text-align: center; padding: var(--sp-3) 0; font-size: var(--fs-ui); }
-  /* A board tile is not a card: a lane is a stack of boxes, not a feed. */
-  .tile { background: var(--chip); border: 1px solid var(--line); border-radius: var(--r-panel); padding: var(--sp-3); margin-bottom: var(--sp-3); font-family: var(--sans); font-size: var(--fs-ui); line-height: 1; cursor: pointer; }
-  /* Board card title line: glyph + subject as ONE flex child so a long subject
-     wraps its text under itself without the glyph splitting onto its own row in a
-     narrow column (G8). The glyph hugs the first line; the subject text flows. */
-  .tile-title { display: inline; }
-  .board-more {
-    display: inline-block; margin-top: 0.15rem; font-size: var(--fs-dense);
-    color: var(--link); padding: 0.1rem var(--sp-1);
-  }
-  .tile-labels { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
-  .chip.board-wip-over { background: var(--danger-t2); color: var(--text); }
-  /* Board group-by (swimlane) control + lane bands. The control is a labeled
-     chip row; each lane band carries a header and its own columns×issues grid. */
-  .board-controls { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
-  .board-col-restore { border-style: dashed; }
-  .board-groupby-indicator { font-size: var(--fs-ui); color: var(--muted); margin: var(--sp-1) 0 var(--sp-3); }
-  /* Lane index: a compact wrap of clickable lane labels that scroll to a lane, so
-     long lanes don't bury the ones after them. */
-  .board-lane-index { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
-  .board-lane { margin-bottom: var(--sp-4); scroll-margin-top: var(--sp-3); }
-  .board-lane-head {
-    padding: var(--sp-1) 0.1rem; margin-bottom: var(--sp-2); border-bottom: 1px solid var(--line);
-    cursor: pointer; display: flex; align-items: center; gap: var(--sp-2);
-    position: sticky; top: 0; z-index: 2; background: var(--bg);
-  }
-  .board-lane-caret { flex: 0 0 auto; font-family: var(--mono); letter-spacing: var(--mono-ls); }
-  /* In-bucket item search (#/search): input, grouped results, highlighted marks. */
-  .search-input { width: 100%; padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-3); }
-  .search-status { margin-bottom: var(--sp-3); }
-  .search-facets { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0.1rem 0 var(--sp-4); }
-  .facet-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
-  .search-sort { margin: 0 0 var(--sp-3); }
-  /* Freshness pill: fixed and unobtrusive; a click reloads for the new push. */
-  .update-pill { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 50; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--bg); background: var(--link); border: none; border-radius: var(--r-pill); padding: var(--sp-2) var(--sp-4); cursor: pointer; box-shadow: 0 2px 10px color-mix(in srgb, var(--link) 40%, transparent); }
-  .facet-label { flex: 0 0 auto; min-width: 4.2rem; }
-  .facet-chip { display: inline-flex; align-items: baseline; gap: var(--sp-2); color: var(--text); background: var(--chip); padding: 0.1rem var(--sp-3); }
-  .facet-chip:hover { border-color: var(--link); }
-  .facet-chip.selected { background: var(--link-t3); border-color: var(--link); }
-  .facet-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .facet-chip.selected .facet-count { color: var(--text); }
-  .facet-more { color: var(--link); padding: 0.1rem var(--sp-2); }
-  .search-group-head { margin: var(--sp-4) 0 var(--sp-3); }
-  .search-snippet { margin-top: var(--sp-2); white-space: normal; }
-  .search-help { text-align: left; padding: var(--sp-5) 0; }
-  .search-help-scope { margin-top: var(--sp-3); color: var(--muted); }
-  mark.search-mark { background: var(--warn-t3); color: var(--text); border-radius: 2px; padding: 0 1px; }
   .contrib { margin: var(--sp-3) 0 var(--sp-4); }
   .contrib-row {
     display: flex; align-items: center; justify-content: space-between;
@@ -906,18 +792,11 @@
   .contrib-name { word-break: break-word; }
   .contrib-meta { display: inline-flex; gap: var(--sp-3); align-items: center; }
   .contrib-pct { color: var(--muted); }
-  /* Top-authors heading row: label on the left, a live filter input on the same
-     line; the list scrolls once it grows past a few rows and reveals more on
-     scroll (infinite autoscroll window). */
   .contrib-head {
     display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap;
   }
   .contrib-filter { padding: var(--sp-1) var(--sp-3); min-width: 8rem; max-width: 14rem; }
   .contrib-scroll { max-height: 22rem; overflow-y: auto; }
-  /* Item version history picker (detail pages, N>1 versions). A compact list of
-     version rows; selecting one repaints the body pane, and a per-row "diff to
-     previous" toggle reveals that version's header deltas and message-body
-     diff. */
   .version-history { margin: var(--sp-4) 0; }
   .version-node { margin-bottom: var(--sp-2); }
   .version-row {
@@ -925,69 +804,18 @@
     cursor: pointer; font-size: var(--fs-ui);
   }
   .version-row:hover { background: var(--chip); }
-  /* Selection follows the active-state doctrine (#nav): link-tinted fill +
-     bolder text, no left-border indicator (which also shifted the row 3px). */
   .version-row.active { background: var(--link-t2); font-weight: 700; }
   .version-row-meta { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; color: var(--muted); flex: 1 1 auto; }
-  .chip.version-label { color: var(--text); font-family: var(--mono); letter-spacing: var(--mono-ls); }
   .version-diff-ctl { margin-left: auto; }
   .version-diff-pane:not(:empty) { border-top: 1px solid var(--line); }
   .version-diff { overflow: auto; }
-  /* Header deltas lead the diff pane: one "key from → to" row per changed
-     GitMsg field, which is where a close/merge lives (the body never moves). */
   .version-header-delta { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--pad-panel); }
   .version-delta-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-ui); }
   .version-delta-key, .version-delta-arrow, .version-delta-none { color: var(--muted); }
   .version-delta-val { word-break: break-all; }
-  /* PR review summary strip: count line + status chip, per-reviewer chips, and
-     verdict feedback bodies. */
   .review-summary { margin-top: var(--sp-5); }
   .review-summary-line { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-2); }
   .review-chips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-3); }
-  /* verdict-<state> tints a chip and colors a feedback card's left border. */
-  .chip.verdict-approved { background: var(--open-t2); color: var(--text); }
-  .chip.verdict-changes-requested { background: var(--danger-t2); color: var(--text); }
-  .chip.verdict-commented, .chip.chip-suggestion { color: var(--text); }
-  /* The signed-tag chip is a positive verdict: the approved tint, not the base chip. */
-  .chip.chip-signed { background: var(--open-t2); color: var(--text); }
-  /* The diff's feedback containers hold its dense size; the cards inherit it. */
-  .diff-feedback { grid-column: 1 / -1; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-6); background: var(--link-t1); border-top: 1px dashed var(--line); font-size: var(--fs-ui); }
-  /* The left border is a kind marker, the verdict, never selection; padding and radius come from .card. */
-  .card.feedback { border-left: 3px solid var(--muted); padding-left: var(--sp-3); }
-  .card.feedback.verdict-approved { border-left-color: var(--open); }
-  .card.feedback.verdict-changes-requested { border-left-color: var(--danger); }
-  .diff-feedback > .card { margin-bottom: 0; }
-  .suggestion { margin-top: var(--sp-2); }
-  .suggestion-head { font-size: var(--fs-ui); color: var(--muted); margin-bottom: var(--sp-1); }
-  pre.suggestion-code { background: var(--code-bg); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: var(--sp-3); overflow: auto; }
-  pre.suggestion-code code { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-code); }
-  .diff-offscreen { border-top: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-ui); }
-  .diff-offscreen > .card { margin-bottom: var(--sp-2); }
-  /* Sidebar footer: fixed to the viewport bottom, spanning the sidebar's own
-     width (--nav-w) at the sidebar's horizontal position. The shell is centered
-     (max-width --shell-max, margin auto) with --shell-pad inset, so the sidebar's
-     left edge from the viewport is the centering margin plus the pad; max() clamps
-     the margin to 0 when the viewport is narrower than the shell. Opaque bg over
-     the scrolling nav; the nav reserves matching bottom padding so links clear it.
-     Sits above the content (z-index) but the content column never underlaps it.
-     The mono uppercase treatment comes from the shared #nav .nav-section rule;
-     the 0.5rem here overrides its --fs-dense so the credit stays tiny. */
-  .nav-footer {
-    position: fixed; bottom: 0; z-index: 6;
-    left: calc(max(0px, (100vw - var(--shell-max)) / 2) + var(--shell-pad));
-    width: var(--nav-w);
-    padding: var(--sp-3); background: var(--bg);
-    border-top: 1px solid var(--line);
-    font-size: 0.5rem;
-  }
-  /* Full-width layout drops the shell max-width, so the sidebar's left edge is just
-     the shell pad from the viewport (no centering margin) — track it so the fixed
-     footer stays aligned under the sidebar in wide mode too, not shifted right. */
-  body.wide .nav-footer { left: var(--shell-pad); }
-  /* A collapsed desktop sidebar hides the nav, so its fixed footer must hide too. */
-  body.nav-collapsed .nav-footer { display: none; }
-  /* Analytics: per-extension item counts (stat grid) and the commits-per-month
-     activity bar row (CSS-only, no chart library). */
   .analytics-section { margin: var(--sp-5) 0; }
   .stat-grid { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-3); }
   .stat-cell {
@@ -1010,15 +838,11 @@
     border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--panel);
     padding: var(--sp-3) var(--sp-3) var(--sp-2); overflow-x: auto;
   }
-  /* Fixed ~12-periods-per-view: columns grow to fill when few, but never shrink
-     below 1/12 of the visible width, so a long history stays legible and scrolls
-     horizontally (the chart's overflow-x) instead of squishing. 33px = 11 * 3px gap. */
+  /* At least a twelfth of the width, so a long history scrolls; 33px is the 11 gaps of 3px. */
   .activity-col { flex: 1 0 calc((100% - 33px) / 12); min-width: 0; display: flex; flex-direction: column; align-items: center; height: 100%; }
   .activity-bar-wrap { flex: 1 1 auto; width: 100%; display: flex; align-items: flex-end; }
   .activity-bar { width: 100%; min-height: 2px; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--link) 55%, transparent); }
   .activity-label { width: 100%; text-align: center; font-size: var(--fs-dense); color: var(--muted); margin-top: var(--sp-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Stacked activity chart: a full-height bar per period, split into per-kind
-     color segments (bottom-up), with a granularity toggle and color legend. */
   .analytics-chart-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
   .activity-chart.stacked { align-items: flex-end; }
   .activity-stack { width: 100%; min-height: 2px; display: flex; flex-direction: column-reverse; border-radius: 2px 2px 0 0; overflow: hidden; }
@@ -1039,10 +863,6 @@
   .gran-toggle { display: inline-flex; gap: var(--sp-1); }
   .gran-btn { text-transform: capitalize; }
   .gran-btn.active { color: var(--text); background: var(--chip); border-color: var(--link); }
-  /* An author with a known email links to the author search in the color of its row; a plain one carries the email as a tooltip. */
-  a.author { color: inherit; }
-  span.author[title] { cursor: help; }
-  /* Configuration page: reader-preference control rows + read-only ext configs. */
   .config-section { margin: var(--sp-5) 0; }
   .config-head { margin-bottom: var(--sp-3); }
   .pref-row {
@@ -1054,108 +874,19 @@
   .pref-btn { color: var(--text); min-width: 6rem; }
   .config-ext { margin-bottom: var(--sp-3); }
   .config-ext-head { font-weight: 700; margin-bottom: var(--sp-2); }
-  /* Site config section: an accent color swatch and the favicon preview. */
   .config-swatch { display: inline-flex; align-items: center; gap: var(--sp-2); }
   .config-swatch-dot { width: 0.85rem; height: 0.85rem; border-radius: 3px; border: 1px solid var(--line); }
   .config-favicon { width: 1.1rem; height: 1.1rem; vertical-align: middle; border-radius: 3px; }
-  /* Mobile hamburger + slide-over drawer (base = desktop, hidden). The bar and
-     scrim only appear at <=720px; the drawer CSS lives in the media block. */
-  .mobile-bar { display: none; }
-  .nav-scrim { display: none; }
-  /* Mobile title links home (same route as the desktop repo-title) and centers on
-     the bar's cross axis so it sits level with the hamburger despite the smaller
-     font — display:flex + align-items:center pins the text box to the row center. */
-  .mobile-title {
-    display: flex; align-items: center; min-width: 0;
-    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); line-height: 1; color: var(--muted);
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  }
-  .mobile-title:hover { color: var(--text); text-decoration: none; }
-  @media (max-width: 720px) {
-    .content { margin-top: 0; }
-    .markdown pre { font-size: var(--fs-code); }
-    /* Compact top bar with the hamburger + repo title, sticky at the top. */
-    .mobile-bar {
-      display: flex; align-items: center; gap: var(--sp-3);
-      position: sticky; top: 0; z-index: 7;
-      background: var(--bg); border-bottom: 1px solid var(--line);
-      padding: var(--sp-3);
-    }
-    .shell { grid-template-columns: 1fr; gap: var(--sp-3); padding-top: var(--sp-3); }
-    /* The nav becomes an off-canvas drawer. display:flex !important overrides the
-       desktop body.nav-collapsed hide so a persisted desktop-collapse never traps
-       a mobile user; visibility is driven by the transform + body.nav-open. */
-    .nav {
-      position: fixed; top: 0; left: 0; bottom: 0; z-index: 9;
-      width: 82%; max-width: 300px; max-height: none; overflow-y: auto;
-      background: var(--bg); border-right: 1px solid var(--line);
-      padding: var(--sp-4); transform: translateX(-100%);
-      transition: transform 0.2s ease; display: flex !important;
-    }
-    /* In the drawer the footer is a normal block (position:static) so it moves
-       with the drawer's transform (a fixed footer would escape the off-canvas
-       transform and stay on screen while the drawer is closed). margin-top:auto
-       keeps it at the drawer's bottom; the nav's desktop bottom-padding reservation
-       is unneeded here. */
-    .nav-footer {
-      position: static; left: auto; width: auto; margin-top: auto; margin-bottom: calc(var(--sp-4) * -1);
-      padding: var(--sp-3) 0; z-index: auto;
-    }
-    .nav { padding-bottom: var(--sp-4); }
-    /* The drawer's footer is in flow, so the tree scrolls with the drawer. */
-    .nav-tree-slot { max-height: none; overflow-y: visible; }
-    body.nav-collapsed .nav-footer { display: flex; }
-    body.nav-open .nav { transform: translateX(0); }
-    body.nav-open .nav-scrim { display: block; position: fixed; inset: 0; z-index: 8; background: color-mix(in srgb, #000 45%, transparent); }
-    body.nav-collapsed .shell { grid-template-columns: 1fr; }
-    /* The desktop floating handle is never the mobile mechanism. */
-    .nav-handle { display: none !important; }
-    body.nav-collapsed .content { padding-top: 0; }
-    #nav { flex-direction: column; }
-  }
-
-  /* Page-level actions above a list (compare links, "browse files"). */
-  .page-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: baseline; margin: var(--sp-1) 0 var(--sp-4); }
-  .action-link { font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--link); }
-  .compare-link { margin-left: var(--sp-3); font-size: var(--fs-ui); }
-
-  /* Compare page: base/head pickers, then a PR-style commits + files diff. */
-  .compare-pickers { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-3) var(--sp-4); margin: var(--sp-2) 0 var(--sp-4); }
-  .compare-field { display: flex; flex-direction: column; gap: 0.15rem; }
-  .compare-select { padding: var(--sp-1) var(--sp-2); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-ctl); }
-  .compare-dots { align-self: center; padding-bottom: var(--sp-2); }
-  .compare-commits { margin: var(--sp-4) 0; }
-
-  /* Commit graph: SVG lane gutter beside a fixed-row-height text column. */
   .graph-scroll { overflow-x: auto; }
   .graph-body { display: flex; align-items: flex-start; gap: var(--sp-3); }
   .graph-gutter-wrap { flex: 0 0 auto; }
   .graph-gutter { display: block; }
-  /* The text column keeps a readable floor: a branchy window widens the gutter,
-     and the row must overflow into .graph-scroll instead of crushing the text. */
   .graph-text-col { flex: 1 1 auto; min-width: 22rem; }
   .graph-line { display: flex; align-items: center; overflow: hidden; border-bottom: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
   .graph-row-text { display: flex; align-items: baseline; flex-wrap: nowrap; gap: var(--sp-3); min-width: 0; width: 100%; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); }
-  /* The graph row is mono data, but its subject is a line of a message, so it reads in the sans, and its author stays at the row's size. */
   .graph-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--sans); letter-spacing: 0; }
+  /* After .meta .author, which it overrides. */
   .graph-meta .author { font-size: inherit; font-weight: 700; }
-  /* One fixed-height row must stay one line: a long branch name (dependabot/…)
-     gets a single-line ellipsis cap instead of wrapping over neighboring rows,
-     and chips shrink to a readable stub before they crush the subject (the
-     full name rides the title tooltip; a crowded row ends in a +N chip). */
   .graph-row-text .chip { flex: 0 1 auto; min-width: 3.5rem; max-width: 14rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Tag chips are exempt from the stub cap: tag names are short version labels
-     (and links to their tag page), so they render in full. */
   .graph-row-text .chip.tag-tip { flex: 0 0 auto; min-width: 0; max-width: none; }
   .graph-meta { flex: 0 0 auto; }
-  .chip.branch-tip { background: var(--link-t3); color: var(--link); }
-  .chip.branch-tip.default { background: var(--link); color: var(--bg); }
-  /* Tags get a solid border, no fill: filled chips are reserved for branches.
-     Rendered as links to the tag page; no underline, like .chip.merged-branch. */
-  .chip.tag-tip { background: transparent; border: 1px solid color-mix(in srgb, var(--open) 60%, transparent); color: var(--open); text-decoration: none; }
-  /* A merged-PR head branch is historical (the ref may be deleted): dashed
-     outline + dimmed, so it never reads as a live ref. */
-  .chip.merged-branch {
-    background: transparent; border: 1px dashed color-mix(in srgb, var(--merged) 60%, transparent);
-    color: color-mix(in srgb, var(--merged) 85%, var(--text)); text-decoration: none;
-  }

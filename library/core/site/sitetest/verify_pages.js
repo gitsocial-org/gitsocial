@@ -50,7 +50,7 @@ function item2() {
   ok("mobile top bar present", /id="mobile-bar"/.test(HTML) && /class="mobile-bar"/.test(HTML));
   ok("hamburger button present (aria-controls=nav)", /id="nav-hamburger"[^>]*aria-controls="nav"/.test(HTML));
   ok("nav scrim present", /id="nav-scrim"/.test(HTML));
-  const media = CSS.slice(CSS.lastIndexOf("@media (max-width: 720px)"));
+  const media = CSS.slice(CSS.indexOf("@media (max-width: 720px)", CSS.indexOf("/* == Shell and sidebar == */")));
   ok("drawer: nav is a fixed slide-over (transform)", /\.nav\s*\{[^}]*position:\s*fixed[^}]*transform:\s*translateX\(-100%\)/.test(media.replace(/\n/g, " ")));
   ok("drawer opens on body.nav-open", /body\.nav-open\s+\.nav\s*\{[^}]*translateX\(0\)/.test(media.replace(/\n/g, " ")));
   ok("nav forced display:flex (collapse can't trap mobile)", /\.nav\s*\{[^}]*display:\s*flex\s*!important/.test(media.replace(/\n/g, " ")));
