@@ -570,6 +570,7 @@
   "lists": [
     {"name": "a line separator in an item ends no read", "source": "- a\u2028b\n- c", "expect": "<ul><li>a b</li><li>c</li></ul>"},
     {"name": "a line that opens an element ends the list", "source": "- a\n<a href=\"https://example.com\">\ntext\n</a>", "expect": "<ul><li>a</li></ul><a><p>text</p></a>"},
+    {"name": "an underscore inside a word is text", "source": "- use foo_bar\n  and baz_qux, _not_ this", "expect": "<ul><li>use foo_bar and baz_qux, <em>not</em> this</li></ul>"},
     {"name": "an indented second line stays in its item", "source": "- first\n  second\n- next", "expect": "<ul><li>first second</li><li>next</li></ul>"},
     {"name": "a second line with no indent stays in its item", "source": "- first\nsecond\n- next", "expect": "<ul><li>first second</li><li>next</li></ul>"},
     {"name": "an item of three lines", "source": "1. one\n   two\n   three\n2. next", "expect": "<ol><li>one two three</li><li>next</li></ol>"},

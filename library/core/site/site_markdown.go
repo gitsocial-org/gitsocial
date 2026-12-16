@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
@@ -566,6 +567,23 @@ func siteMDIsPunct(c byte) bool {
 	return (c >= '!' && c <= '/') || (c >= ':' && c <= '@') || (c >= '[' && c <= '`') || (c >= '{' && c <= '~')
 }
 
+// siteMDEmphasisEnd returns the index of the mark that closes an emphasis, or -1; an underscore inside a word neither opens nor closes one. Mirrors emphasisEnd in gs-core.js.
+func siteMDEmphasisEnd(text string, open int, ch byte) int {
+	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+	if before, _ := utf8.DecodeLastRuneInString(text[:open]); ch == '_' && word(before) {
+		return -1
+	}
+	for i := open + 1; i < len(text); i++ {
+		if text[i] != ch {
+			continue
+		}
+		if after, _ := utf8.DecodeRuneInString(text[i+1:]); ch != '_' || !word(after) {
+			return i
+		}
+	}
+	return -1
+}
+
 // parseSiteMDInline tokenizes text into inline spans, capturing a raw-HTML subset verbatim for the sanitizer.
 func parseSiteMDInline(text string) []siteMDSpan {
 	var spans []siteMDSpan
@@ -664,10 +682,10 @@ func parseSiteMDInline(text string) []siteMDSpan {
 			}
 		}
 		if (ch == '*' || ch == '_') && i+1 < len(text) && text[i+1] != ch && text[i+1] != ' ' {
-			if end := strings.IndexByte(text[i+1:], ch); end >= 0 {
+			if end := siteMDEmphasisEnd(text, i, ch); end > i {
 				flush()
-				spans = append(spans, siteMDSpan{Kind: siteMDEm, Spans: parseSiteMDInline(text[i+1 : i+1+end])})
-				i += end + 2
+				spans = append(spans, siteMDSpan{Kind: siteMDEm, Spans: parseSiteMDInline(text[i+1 : end])})
+				i = end + 1
 				continue
 			}
 		}

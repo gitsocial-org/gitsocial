@@ -2194,6 +2194,15 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return href ? { href, next: end } : null;
   }
 
+  // emphasisEnd returns the index of the mark that closes an emphasis, or -1; an underscore inside a word neither opens nor closes one.
+  function emphasisEnd(text, open, ch) {
+    const word = (i) => /[\p{L}\p{N}]/u.test(text[i] || "");
+    if (ch === "_" && word(open - 1)) return -1;
+    let end = text.indexOf(ch, open + 1);
+    while (ch === "_" && end >= 0 && word(end + 1)) end = text.indexOf(ch, end + 1);
+    return end;
+  }
+
   // parseInline tokenizes a line into inline spans; markdown-native spans render through safe DOM builders, and only rawhtml spans reach the sanitizer.
   function parseInline(text, defs) {
     const spans = [];
@@ -2260,7 +2269,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         if (end > i) { flush(); spans.push({ type: "strike", spans: parseInline(text.slice(i + 2, end), defs) }); i = end + 2; continue; }
       }
       if ((ch === "*" || ch === "_") && text[i + 1] !== ch && text[i + 1] !== undefined && text[i + 1] !== " ") {
-        const end = text.indexOf(ch, i + 1);
+        const end = emphasisEnd(text, i, ch);
         if (end > i) { flush(); spans.push({ type: "em", spans: parseInline(text.slice(i + 1, end), defs) }); i = end + 1; continue; }
       }
       if (ch === "h" && /^https?:\/\//.test(text.slice(i))) {
