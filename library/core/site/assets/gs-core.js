@@ -1389,8 +1389,8 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // loadNextItemShard pulls the next-older pending shard onto an index-seeded walk, consumed newest to oldest.
   async function loadNextItemShard(ctx, w) {
     if (!w.older || !w.older.length) return false;
-    const key = w.older.shift();
-    const text = await fetchText(ctx.base, key);
+    const text = await fetchText(ctx.base, w.older[0]);
+    w.older.shift();
     if (!text) return true;
     let doc;
     try { doc = JSON.parse(text); } catch { return true; }
@@ -1445,14 +1445,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return prev.then(fn).finally(release);
   }
 
-  // loadExtItemsWindow returns a bounded, body-hydrated render window of an ext's resolved items, growing a cursor by WALK_CAP per call.
-  async function loadExtItemsWindow(ctx, ext, extend) {
+  // loadExtItemsWindow returns a bounded, body-hydrated render window of an ext's resolved items, growing a cursor by WALK_CAP per call; a first window takes at least rows.
+  async function loadExtItemsWindow(ctx, ext, extend, rows) {
     const w = await extWalkState(ctx, ext);
     if (!w) return { items: [], truncated: false };
     return withWalkLock(w, async () => {
       if (w.shown === undefined) w.shown = 0;
       if (extend) { w.shown += WALK_CAP; if (!extWalkExhausted(w)) await stepExtWalk(ctx, w, WALK_CAP); }
-      else { if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP); if (w.shown < WALK_CAP) w.shown = WALK_CAP; }
+      else { if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP); w.shown = Math.max(w.shown, Math.max(1, Math.ceil((rows || 0) / WALK_CAP)) * WALK_CAP); }
       while (!extWalkExhausted(w) && w.state.commits.length < w.shown) await stepExtWalk(ctx, w, WALK_CAP);
       const items = resolveItems(walkedCommits(w.state));
       const shown = items.slice(0, w.shown);
@@ -3635,11 +3635,11 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return { branch: defaultBranch, rows: rows.slice(from, to), page, sealed, total };
   }
 
-  // loadTimelineWindow is the autoscroll-paged merged timeline: merge every branch's metadata, take the newest shown, and hydrate that slice alone in the background.
+  // loadTimelineWindow is the autoscroll-paged merged timeline: merge every branch's metadata, take the newest shown, and hydrate that slice alone in the background; a first window takes rows, rounded up to whole windows.
   // The bodies come from each lane's bodies corpus, with one object read per item the corpus misses; the window is returned the moment the metadata merges and `hydrated` tells the caller when to redraw it.
-  async function loadTimelineWindow(ctx, extend) {
+  async function loadTimelineWindow(ctx, extend, rows) {
     const tl = ctx.timeline || (ctx.timeline = { shown: 0 });
-    tl.shown = extend ? tl.shown + TIMELINE_WINDOW : TIMELINE_WINDOW;
+    tl.shown = extend ? tl.shown + TIMELINE_WINDOW : Math.max(1, Math.ceil((rows || 0) / TIMELINE_WINDOW)) * TIMELINE_WINDOW;
     const need = tl.shown;
     let merged = [];
     let more = false;
@@ -3648,7 +3648,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       Promise.all(TIMELINE_SPECS.map(async (spec) => ({ spec, r: await resolveExtItems(ctx, spec.ext, need) }))),
       resolveCodeItems(ctx, need),
     ]);
-    for (const { r } of lanes) if (r.more) more = true;
+    more = tl.partial = lanes.some(({ r }) => r.more);
     merged.push(...timelineFeed(lanes.map(({ spec, r }) => ({ spec, items: r.items }))));
     if (code.more) more = true;
     for (const it of code.items) { it._ext = "code"; merged.push(it); }
@@ -3656,6 +3656,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     const windowItems = merged.slice(0, need);
     const hydrated = hydrateItems(ctx, windowItems).catch(() => { /* a body that fails to read leaves its card on the index subject */ });
     return { items: windowItems, truncated: more || merged.length > need, hydrated };
+  }
+
+  // completeTimeline loads the rest of the pm index one time for a context, after the interaction counts loaded the social and review indexes, and gives the window of the shown rows again; null when the shown window already has each index in full.
+  async function completeTimeline(ctx) {
+    if (ctx.timeline && !ctx.timeline.partial) return null;
+    ctx.timelineComplete = ctx.timelineComplete || loadInteractionCounts(ctx).then(() => loadExtItemsAll(ctx, "pm"));
+    try { await ctx.timelineComplete; } catch (e) { ctx.timelineComplete = null; throw e; }
+    return loadTimelineWindow(ctx, false, ctx.timeline ? ctx.timeline.shown : 0);
   }
 
   // NAV_COUNT_FORMAT shortens a sidebar count past a thousand to one decimal (12.3K), in one locale on every viewer.
@@ -4700,24 +4708,24 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // COUNTS_WALK_CAP bounds the loose-object walk one extension may do without a metadata index, so a view degrades to recent items instead of stalling.
   const COUNTS_WALK_CAP = WALK_CAP;
 
-  // loadExtItemsAll returns an extension's resolved items un-hydrated; looseCap bounds the walk when no index backs it, and withRetracted keeps a retracted item with its flag.
+  // loadExtItemsAll returns an extension's resolved items un-hydrated, with the walk locked for one step at a time, so another reader waits for one step only; looseCap bounds the walk when no index backs it, and withRetracted keeps a retracted item with its flag.
   async function loadExtItemsAll(ctx, ext, looseCap, withRetracted) {
     const cap = looseCap || COUNTS_WALK_CAP;
     const w = await extWalkState(ctx, ext);
     if (!w) return [];
-    return withWalkLock(w, async () => {
-      if (w.state.commits.length === 0) await stepExtWalk(ctx, w, WALK_CAP);
-      // Progress guard, plus the loose-walk cap: an index-backed state drains its shards regardless of the cap.
-      let guardN = w.state.commits.length, guardShards = (w.older || []).length, stall = 0;
-      while (!extWalkExhausted(w)) {
-        if (!(w.older && w.older.length) && w.state.visited.size >= cap) break;
-        await stepExtWalk(ctx, w, WALK_CAP);
-        const n = w.state.commits.length, s = (w.older || []).length;
-        if (n === guardN && s === guardShards) { if (++stall >= 2) break; } else stall = 0;
-        guardN = n; guardShards = s;
-      }
-      return resolveItems(walkedCommits(w.state), withRetracted);
-    });
+    // A step runs under the lock and tells if the walk goes on: the loose walk stops at its cap, and an index-backed state drains its shards.
+    let guardN = -1, guardShards = -1, stall = 0;
+    const step = async () => {
+      const first = w.state.commits.length === 0 && guardN < 0;
+      if (!first && (extWalkExhausted(w) || (!(w.older && w.older.length) && w.state.visited.size >= cap))) return false;
+      await stepExtWalk(ctx, w, WALK_CAP);
+      const n = w.state.commits.length, s = (w.older || []).length;
+      stall = n === guardN && s === guardShards ? stall + 1 : 0;
+      guardN = n; guardShards = s;
+      return stall < 2;
+    };
+    while (await withWalkLock(w, step)) { /* the next step takes the lock again */ }
+    return withWalkLock(w, async () => resolveItems(walkedCommits(w.state), withRetracted));
   }
 
   // loadExtItemsForCounts returns an extension's resolved items for the interaction tallies, at the default loose bound; withRetracted keeps a retracted item with its flag.
@@ -4924,7 +4932,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     reviewSummary, reviewTrusted,
     loadExtItems, loadExtItemsWindow, loadExtItemsUpTo, findItemDeep, loadBranchLogWindow, loadBranchLogIndexed, loadCompareCommitsWindow, loadGraphWindow, orderGraphWindow, assignGraphLanes, GRAPH_WINDOW,
     loadItemsIndex, loadOlderItemShards, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
-    loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
+    loadTimelineItems, loadTimelineWindow, completeTimeline, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
     manifestFor, refTip, parseRoute, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
     parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTags, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, peelTag, stripSignatureBlock, headBranchName,

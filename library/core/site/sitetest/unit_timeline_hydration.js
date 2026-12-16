@@ -14,11 +14,14 @@ const sha = (s) => (s.repeat(40)).slice(0, 40);
 // The stubbed bucket: a key to body map, with every request path logged.
 let served = {};
 let log = [];
+// held gives a promise for a key whose answer waits, or fails when the promise is rejected.
+const held = {};
 global.fetch = async (url) => {
   const key = String(url).slice(BASE.length);
   log.push(key);
   const body = served[key];
   if (body === undefined) return { status: 404, ok: false, headers: { get: () => null }, arrayBuffer: async () => new ArrayBuffer(0) };
+  if (held[key]) await held[key];
   const buf = Buffer.isBuffer(body) ? body : Buffer.from(body);
   return { status: 200, ok: true, headers: { get: () => null }, arrayBuffer: async () => buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
 };
@@ -155,6 +158,76 @@ async function main() {
   const rows = (items) => items.map((it) => it.commit.hash.slice(0, 1) + (it._action ? ":" + it._action : ""));
   eq(rows(tiedWindow.items), ["3", "2:closed", "1", "4"], "the timeline window orders the entries of one time by the hash of the row, an action entry by the hash of its edit");
   eq(rows(await GS.loadTimelineItems(GS.newContext(BASE))), ["3", "2:closed", "1", "4"], "the full timeline gives the same order");
+
+  console.log("=== after the full index, the timeline window equals that of a timeline with the full index from the start ===");
+  // Each lane has 60 items in its eager shards and the first version of one edited item in an older shard.
+  const hex = (n) => n.toString(16).padStart(6, "0").padEnd(40, "f");
+  const ISSUE = 'GitMsg: ext="pm" v="0.1.0" type="issue" state="open"';
+  const PULL = 'GitMsg: ext="review" v="0.1.0" type="pull-request" state="open"';
+  const entry = (s, header, subject, ts) => ({ sha: s, author: "Bob", email: "bob@example.com", ts, header, subject });
+  const sharded = (ext, tip, older, newer, head) => ({
+    [".gitsocial/site/items/" + ext + "/manifest.json"]: JSON.stringify({ version: 5, tip, complete: true, shards: [{ key: "shard-old.json" }, { key: "shard-new.json" }] }),
+    [".gitsocial/site/items/" + ext + "/shard-old.json"]: doc(tip, older),
+    [".gitsocial/site/items/" + ext + "/shard-new.json"]: doc(tip, newer),
+    [".gitsocial/site/items/" + ext + "/head.json"]: doc(tip, head),
+  });
+  const OLD_ISSUE = hex(0x1001), CLOSE = hex(0x1002), OLD_PULL = hex(0x2001), REQUEST = hex(0x2002);
+  const filler = (base, header, ts) => Array.from({ length: 60 }, (_, i) => entry(hex(base + i), header, "row " + i, ts + i));
+  served = Object.assign({ ".gitsocial/refs.json": JSON.stringify({ "refs/heads/gitmsg/pm": CLOSE, "refs/heads/gitmsg/review": REQUEST }) },
+    sharded("pm", CLOSE, [entry(OLD_ISSUE, ISSUE, "Old issue", 10)], filler(0x3000, ISSUE, 1000),
+      [entry(CLOSE, 'GitMsg: ext="pm" v="0.1.0" state="closed" edits="#commit:' + OLD_ISSUE.slice(0, 12) + '@gitmsg/pm"', "Old issue", 5000)]),
+    sharded("review", REQUEST, [entry(OLD_PULL, PULL, "Old pull request", 20)], filler(0x4000, PULL, 2000),
+      [entry(REQUEST, 'GitMsg: ext="review" v="0.1.0" reviewers="carol@example.com" edits="#commit:' + OLD_PULL.slice(0, 12) + '@gitmsg/review"', "Old pull request", 6000)]));
+  const tagged = (items) => items.map((it) => it.commit.hash.slice(2, 6) + (it._action ? ":" + it._action : ""));
+  const full = GS.newContext(BASE);
+  for (const ext of ["social", "pm", "review", "release"]) await GS.loadExtItemsAll(full, ext);
+  const want = tagged((await GS.loadTimelineWindow(full, false)).items);
+  ok(want.includes("1002:closed") && want.includes("2002:review-requested"), "the reference window has the two actions", want.slice(0, 3).join(","));
+  log = [];
+  const partial = GS.newContext(BASE);
+  const firstPaint = tagged((await GS.loadTimelineWindow(partial, false)).items);
+  ok(JSON.stringify(firstPaint) !== JSON.stringify(want), "the first window, from the newest shards, differs from the reference", firstPaint.slice(0, 3).join(","));
+  let completed = null;
+  try { completed = await GS.completeTimeline(partial); } catch (e) { completed = { error: e.message }; }
+  eq(completed && completed.items ? tagged(completed.items) : completed, want, "the window after the full index equals the reference, with the action of an issue and of a pull request");
+  try { await GS.completeTimeline(partial); } catch (e) { /* counted below */ }
+  eq(countOf(".gitsocial/site/items/pm/shard-old.json"), 1, "the rest of the pm index loads one time for a context");
+
+  eq(await GS.completeTimeline(partial), null, "a window with each index in full is not computed again");
+
+  console.log("=== an item opens while the completion loads the older shards ===");
+  const shardKey = (n) => ".gitsocial/site/items/pm/" + n + ".json";
+  const manifest = JSON.parse(served[shardKey("manifest")]);
+  served[shardKey("manifest")] = JSON.stringify(Object.assign(manifest, { shards: [{ key: "shard-oldest.json" }].concat(manifest.shards) }));
+  served[shardKey("shard-oldest")] = doc(CLOSE, [entry(hex(0x1000), ISSUE, "Oldest issue", 5)]);
+  const busy = GS.newContext(BASE);
+  await GS.loadTimelineWindow(busy, false);
+  await GS.loadInteractionCounts(busy);
+  let release;
+  held[shardKey("shard-oldest")] = new Promise((done) => { release = done; });
+  let open;
+  held[shardKey("shard-old")] = new Promise((done) => { open = done; });
+  const completing = GS.completeTimeline(busy);
+  await new Promise((done) => setTimeout(done, 20));
+  const opened = GS.findItemDeep(busy, "pm", hex(0x3000)).then((r) => (r.item ? "opened" : "missing"));
+  open();
+  eq(await Promise.race([opened, new Promise((done) => setTimeout(done, 200, "waits"))]), "opened", "a loaded item opens before the last shard arrives");
+  release();
+  await completing;
+
+  console.log("=== a completion that fails runs again on the next visit ===");
+  const broken = GS.newContext(BASE);
+  await GS.loadTimelineWindow(broken, false);
+  held[shardKey("shard-old")] = Promise.reject(new Error("offline"));
+  held[shardKey("shard-old")].catch(() => {});
+  const failure = await GS.completeTimeline(broken).then(() => "none", (e) => e.message);
+  delete held[shardKey("shard-old")];
+  const again = await GS.completeTimeline(broken).then((r) => tagged(r.items), (e) => e.message);
+  eq([failure !== "none", again], [true, want], "the next visit gives the complete window");
+
+  console.log("=== a window of a given number of rows loads that many rows, rounded up to a whole window ===");
+  const sized = await GS.loadTimelineWindow(GS.newContext(BASE), false, 73);
+  eq(sized.items.length, 100, "73 rows load two windows");
 
   console.log("\n" + pass + " passed, " + fail + " failed");
   process.exit(fail ? 1 : 0);

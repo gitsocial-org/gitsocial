@@ -6,7 +6,7 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
 (function () {
   const root = (typeof globalThis !== "undefined") ? globalThis : (typeof window !== "undefined" ? window : this);
   const NS = root.GS || (root.GS = {});
-  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
+  const { COMMIT_VIEW, LIST_EMPTY, deriveBase, findForkPull, findRefItem, repoTitle, loadExtItemsAll, loadExtItemsWindow, laneType, newestFirst, hydrateItems, loadForkPulls, loadInteractionCounts, loadFilePages, countsFor, manifestFor, loadSiteCustomization, siteFaviconHref, loadTimelineWindow, completeTimeline, mdSlug, newContext, objectStore, parseRoute, readRefMode, routeTitle, PR_STATES, analyticsView, autoScrollListView, boardView, branchLogView, branchesView, commitsView, compareView, highlightsSettled, loadAvatarManifest, setAvatarKeys, setGrammarBase, setRefContext, graphView, codeView, commitDetail, configView, el, filteredListView, focusSearchInput, focusTreeSearch, highlightNav, homeView, issuesBody, milestonesBody, sprintsBody, itemDetail, listDetailView, listsView, memoCard, pagedListView, prCard, releaseCard, renderList, revokeObjectUrls, searchIconEl, searchView, spinner, tagsView, tagDetail, timelineCard, cardsHeading, toggleCodeTree, treeOrBlob, updateCodeSidebar, updateNavCounts, applyNavFeatures, applyIssuesView, notifyPanel, notifyState, notifyStorage, readNotifyEmail, loadNotifyItems, notifyRun, pickNotifyItems, notifyMessages, showNotifications } = NS;
 
   // pendingTreeFocus defers focusing the file-tree search until after a Code
   // route renders (when the magnifier is clicked from a non-code view).
@@ -170,14 +170,16 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         // they land, with ctx.viewSettled holding a page entry's reveal until then.
         const first = await loadTimelineWindow(ctx, false);
         let counts = null;
-        let lastRedraw = null;
+        let lastRedraw = null, listBox = null;
         const redraw = () => { if (lastRedraw) lastRedraw(); };
-        const list = autoScrollListView(first,
-          (items, box) => { lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, (it._target || it).commit.short)), LIST_EMPTY.timeline)); lastRedraw(); },
+        const drawBody = (items, box) => { listBox = box; lastRedraw = () => box.replaceChildren(...renderList(items, (it) => timelineCard(it, countsFor(counts, (it._target || it).commit.short)), LIST_EMPTY.timeline)); lastRedraw(); };
+        const list = autoScrollListView(first, drawBody,
           async () => { const next = await loadTimelineWindow(ctx, true); next.hydrated.then(redraw); return next; });
         setView([cardsHeading("timeline", list[0]), ...list]);
         ctx.viewSettled = first.hydrated.then(redraw);
         loadInteractionCounts(ctx).then((c) => { counts = c; redraw(); }).catch(() => {});
+        // The first window comes from the newest shards; the window after the full index has the actions whose first version is older.
+        completeTimeline(ctx).then((win) => { if (!win || myGen !== routeGen) return; drawBody(win.items, listBox); win.hydrated.then(redraw); }).catch(() => {});
       } else if (r.type === "index" && r.tab === "memos") {
         // The counts load behind the first paint, as on the timeline, and redraw the cards when they land.
         const first = await loadExtItemsWindow(ctx, "memo", false);
