@@ -260,6 +260,17 @@ for (const c of FIX.frontMatter) {
   eq(GS.stripFrontMatter(c.source), c.expect, c.name);
 }
 
+console.log("=== parity invariant: the lines of a list item ===");
+// plainHTML writes a tree as its element names and its text, the code buttons left out.
+const plainHTML = (n) => {
+  if (n.nodeType === 3) return (n.nodeValue || "").replace(/\s+/g, " ");
+  const tag = n.tagName.toLowerCase(), inner = Array.from(n.childNodes).map(plainHTML).join("");
+  if (tag === "button") return "";
+  if (tag === "div" || tag === "span") return inner;
+  return "<" + tag + ">" + (tag === "input" || tag === "hr" ? "" : inner + "</" + tag + ">");
+};
+for (const c of FIX.lists) eq(plainHTML(GS.renderMarkdown(c.source)), c.expect, c.name);
+
 console.log("=== parity invariant: the ::: admonition component ===");
 for (const c of FIX.admonitions) {
   const root = GS.renderMarkdown(c.source);

@@ -2309,7 +2309,22 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return l && r ? "center" : r ? "right" : l ? "left" : "";
   }
 
-  // parseList consumes an indentation-delimited list and returns { block, next }; a blank line ends it.
+  // BULLET_RE matches the line of a list item.
+  const BULLET_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
+
+  // OPEN_TAG_RE matches a line that holds one open tag alone.
+  const OPEN_TAG_RE = /^<([a-zA-Z][\w-]*)((?:\s[^<>]*)?)>$/;
+
+  // continuesText reports whether a line stays in the text above it, a paragraph or a list item; the caller checks for a rule line.
+  function continuesText(line) {
+    const t = line.trim();
+    return t !== "" && !/^\s*```/.test(line) && !/^#{1,6}\s+/.test(line) && !BULLET_RE.test(line) && !/^\s*>/.test(line) && !breaksParagraph(t) && !ADMON_RE.test(t);
+  }
+
+  // startsTable reports whether the line at i heads a table.
+  function startsTable(lines, i) { return lines[i].includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1]); }
+
+  // parseList consumes an indentation-delimited list and returns { block, next }; a line that continues the text joins the last item, and a blank line ends the list.
   function parseList(lines, start, defs) {
     const base = indentWidth(lines[start]);
     const ordered = /^\s*\d+[.)]\s+/.test(lines[start]);
@@ -2319,7 +2334,12 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const line = lines[i];
       if (line.trim() === "") break;
       const m = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
-      if (!m) break;
+      if (!m) {
+        if (!continuesText(line) || isThematicBreak(line) || startsTable(lines, i) || OPEN_TAG_RE.test(line.trim())) break;
+        items[items.length - 1].text += "\n" + line.trim();
+        i++;
+        continue;
+      }
       const ind = indentWidth(line);
       if (ind < base) break;
       if (ind > base) {
@@ -2331,10 +2351,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       let content = m[2], task = null;
       const tm = /^\[([ xX])\]\s+(.*)$/.exec(content);
       if (tm) { task = tm[1].toLowerCase() === "x"; content = tm[2]; }
-      items.push({ spans: parseInline(content, defs), task, children: [] });
+      items.push({ text: content, task, children: [] });
       i++;
     }
-    return { block: { type: "list", ordered, items }, next: i };
+    return { block: { type: "list", ordered, items: items.map((it) => ({ spans: parseInline(it.text, defs), task: it.task, children: it.children })) }, next: i };
   }
 
   // isThematicBreak recognizes a rule line; parseMarkdown checks for a setext h2 first.
@@ -2468,7 +2488,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       }
       const closeM = /^<\/([a-zA-Z][\w-]*)\s*>$/.exec(t);
       if (closeM) { blocks.push({ type: "htmlclose", tag: closeM[1].toLowerCase() }); i++; continue; }
-      const openM = /^<([a-zA-Z][\w-]*)((?:\s[^<>]*)?)>$/.exec(t);
+      const openM = OPEN_TAG_RE.exec(t);
       if (openM && !/\/$/.test(openM[2]) && !VOID_HTML.has(openM[1].toLowerCase())) {
         blocks.push({ type: "htmlopen", tag: openM[1].toLowerCase(), open: t }); i++; continue;
       }
@@ -2481,7 +2501,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         blocks.push({ type: "blockquote", blocks: parseMarkdown(buf.join("\n")) });
         continue;
       }
-      if (line.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      if (startsTable(lines, i)) {
         const headers = splitTableRow(line).map((c) => parseInline(c, defs));
         const aligns = splitTableRow(lines[i + 1]).map(cellAlign);
         i += 2;
@@ -2491,7 +2511,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         continue;
       }
       if (isThematicBreak(line)) { blocks.push({ type: "thematic" }); i++; continue; }
-      if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) {
+      if (BULLET_RE.test(line)) {
         const lst = parseList(lines, i, defs);
         blocks.push(lst.block); i = lst.next;
         continue;
@@ -2499,10 +2519,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if (line.trim() === "") { i++; continue; }
       const para = [];
       let setext = 0;
-      while (i < lines.length && lines[i].trim() !== "" && !/^\s*```/.test(lines[i]) &&
-             !/^#{1,6}\s+/.test(lines[i]) && !/^\s*(?:[-*+]|\d+[.)])\s+/.test(lines[i]) &&
-             !/^\s*>/.test(lines[i]) && !breaksParagraph(lines[i].trim()) &&
-             !(para.length && ADMON_RE.test(lines[i].trim()))) {
+      while (i < lines.length && (continuesText(lines[i]) || (!para.length && ADMON_RE.test(lines[i].trim())))) {
         const su = para.length ? /^ {0,3}(=+|-+) *$/.exec(lines[i]) : null;
         if (su) { setext = su[1][0] === "=" ? 1 : 2; i++; break; }
         if (isThematicBreak(lines[i])) break;

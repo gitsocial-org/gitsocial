@@ -316,7 +316,7 @@ func parseSiteMarkdown(text string) []siteMDBlock {
 			blocks = append(blocks, siteMDBlock{Kind: siteMDQuote, Blocks: parseSiteMarkdown(strings.Join(buf, "\n"))})
 			continue
 		}
-		if strings.Contains(line, "|") && i+1 < len(lines) && siteMDIsTableSeparator(lines[i+1]) {
+		if siteMDStartsTable(lines, i) {
 			block := siteMDBlock{Kind: siteMDTable}
 			for _, cell := range siteMDSplitRow(line) {
 				block.Headers = append(block.Headers, parseSiteMDInline(cell))
@@ -351,10 +351,7 @@ func parseSiteMarkdown(text string) []siteMDBlock {
 		}
 		var para []string
 		setext := 0
-		for i < len(lines) && strings.TrimSpace(lines[i]) != "" && !siteMDFenceRE.MatchString(lines[i]) &&
-			!siteMDHeadingRE.MatchString(lines[i]) && !siteMDBulletRE.MatchString(lines[i]) &&
-			!siteMDQuoteRE.MatchString(lines[i]) && !siteMDBreaksParagraph(strings.TrimSpace(lines[i])) &&
-			(len(para) == 0 || !siteMDAdmonRE.MatchString(strings.TrimSpace(lines[i]))) {
+		for i < len(lines) && (siteMDContinuesText(lines[i]) || (len(para) == 0 && siteMDAdmonRE.MatchString(strings.TrimSpace(lines[i])))) {
 			if len(para) > 0 {
 				if su := siteMDSetextRE.FindStringSubmatch(lines[i]); su != nil {
 					setext = 2
@@ -410,10 +407,23 @@ func siteMDIndentWidth(line string) int {
 	return n
 }
 
-// parseSiteMDList consumes an indentation-delimited list and returns the block and the line after it; a blank line ends it.
+// siteMDContinuesText reports whether a line stays in the text above it, a paragraph or a list item; the caller checks for a rule line. Mirrors continuesText in gs-core.js.
+func siteMDContinuesText(line string) bool {
+	t := strings.TrimSpace(line)
+	return t != "" && !siteMDFenceRE.MatchString(line) && !siteMDHeadingRE.MatchString(line) && !siteMDBulletRE.MatchString(line) &&
+		!siteMDQuoteRE.MatchString(line) && !siteMDBreaksParagraph(t) && !siteMDAdmonRE.MatchString(t)
+}
+
+// siteMDStartsTable reports whether the line at i heads a table.
+func siteMDStartsTable(lines []string, i int) bool {
+	return strings.Contains(lines[i], "|") && i+1 < len(lines) && siteMDIsTableSeparator(lines[i+1])
+}
+
+// parseSiteMDList consumes an indentation-delimited list and returns the block and the line after it; a line that continues the text joins the last item, and a blank line ends the list.
 func parseSiteMDList(lines []string, start int) (siteMDBlock, int) {
 	base := siteMDIndentWidth(lines[start])
 	block := siteMDBlock{Kind: siteMDList, Ordered: siteMDOrderedRE.MatchString(lines[start])}
+	var texts []string
 	i := start
 	for i < len(lines) {
 		line := lines[i]
@@ -422,7 +432,12 @@ func parseSiteMDList(lines []string, start int) (siteMDBlock, int) {
 		}
 		m := siteMDItemRE.FindStringSubmatch(line)
 		if m == nil {
-			break
+			if !siteMDContinuesText(line) || siteMDIsThematicBreak(line) || siteMDStartsTable(lines, i) || siteMDOpenTagRE.MatchString(strings.TrimSpace(line)) {
+				break
+			}
+			texts[len(texts)-1] += "\n" + strings.TrimSpace(line)
+			i++
+			continue
 		}
 		ind := siteMDIndentWidth(line)
 		if ind < base {
@@ -442,9 +457,12 @@ func parseSiteMDList(lines []string, start int) (siteMDBlock, int) {
 		if tm := siteMDTaskRE.FindStringSubmatch(content); tm != nil {
 			item.Task, content = strings.ToLower(tm[1]), tm[2]
 		}
-		item.Spans = parseSiteMDInline(content)
+		texts = append(texts, content)
 		block.Items = append(block.Items, item)
 		i++
+	}
+	for k, text := range texts {
+		block.Items[k].Spans = parseSiteMDInline(text)
 	}
 	return block, i
 }

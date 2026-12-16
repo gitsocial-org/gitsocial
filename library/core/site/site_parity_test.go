@@ -251,6 +251,13 @@ type parityMDXStripCase struct {
 	Expect string `json:"expect"`
 }
 
+// parityListCase pins the elements and the text of one list, with no attributes and no white space between blocks.
+type parityListCase struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Expect string `json:"expect"`
+}
+
 // parityAdmonitionCase pins the ::: component one markdown source yields on both renderers.
 type parityAdmonitionCase struct {
 	Name          string `json:"name"`
@@ -399,6 +406,7 @@ type parityFixtures struct {
 	MarkdownPaths  []parityMarkdownPath                  `json:"markdownPaths"`
 	MDXStrip       []parityMDXStripCase                  `json:"mdxStrip"`
 	FrontMatter    []parityMDXStripCase                  `json:"frontMatter"`
+	Lists          []parityListCase                      `json:"lists"`
 	Admonitions    []parityAdmonitionCase                `json:"admonitions"`
 	ListEmpty      map[string]string                     `json:"listEmpty"`
 	ListHeadings   map[string]string                     `json:"listHeadings"`
@@ -1103,6 +1111,26 @@ func TestParityFrontMatter(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			if got := siteStripFrontMatter(c.Source); got != c.Expect {
 				t.Errorf("siteStripFrontMatter = %q, want %q", got, c.Expect)
+			}
+		})
+	}
+}
+
+// TestParityLists: a line that continues the text stays in its list item, and each other block ends the list.
+func TestParityLists(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.Lists) == 0 {
+		t.Fatal("no list cases in parity fixtures")
+	}
+	attrs := regexp.MustCompile(`<(/?\w+)[^>]*>`)
+	boxes := regexp.MustCompile(`</?(?:div|span)>`)
+	between := regexp.MustCompile(`\s*(</?(?:ul|ol|li|p|h2|pre|blockquote|hr|table|thead|tbody|tr|th|td)>)\s*`)
+	for _, c := range f.Lists {
+		t.Run(c.Name, func(t *testing.T) {
+			got := attrs.ReplaceAllString(renderSiteMarkdown(c.Source, siteMarkdownContext{}), "<$1>")
+			got = between.ReplaceAllString(boxes.ReplaceAllString(got, ""), "$1")
+			if got = strings.Join(strings.Fields(got), " "); got != c.Expect {
+				t.Errorf("got  %s\nwant %s", got, c.Expect)
 			}
 		})
 	}
