@@ -233,6 +233,9 @@ if (typeof module !== "undefined" && module.exports) { require("./gs-resolve.js"
         const view = COMMIT_VIEW[branch] ? await itemDetail(ctx, r.hash, branch, adopted ? () => {} : setView, (tab) => { if (myGen === routeGen) highlightNav(tab); }) : await commitDetail(ctx, r.hash, r.branch);
         subject = (view[0] && view[0].__subject) || "";
         setView(view);
+        // An item with no generated page gets back the hash URL of its route.
+        const hasPage = view[0] && view[0].__hasPage;
+        if (typeof hasPage === "boolean" && myGen === routeGen && typeof window !== "undefined" && typeof window.__gsOnItemPage === "function") window.__gsOnItemPage(hashAtEntry.replace(/^#/, ""), hasPage);
       } else if (r.type === "home") {
         setView(await homeView(ctx));
         if (r.anchor) scrollToAnchor(r.anchor, 10);

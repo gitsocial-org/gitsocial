@@ -1100,5 +1100,24 @@
     {"name": "an original of this repository", "build": "card", "page": true, "message": "A reply\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"#commit:bbbbbbbbbbbb@gitmsg/social\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"Uma\"; email=\"uma@example.com\"; time=\"2026-01-02T03:04:05Z\"; ref=\"#commit:bbbbbbbbbbbb@gitmsg/social\"; v=\"0.1.0\"\n > the quoted post", "variant": "reply-quote dimmed", "headClass": "reply-quote-head meta", "head": ["avatar", "type-glyph", "author", "reltime", "hash"], "click": true, "source": "", "sourceHref": "", "bodyClass": "body reply-quote-body", "body": "the quoted post"},
     {"name": "an original of another repository", "build": "embedded", "page": true, "message": "A reply\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"https://forge.example/up#commit:cccccccccccc@gitmsg/social\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"Uma\"; email=\"uma@example.com\"; time=\"2026-01-02T03:04:05Z\"; ref=\"https://forge.example/up#commit:cccccccccccc@gitmsg/social\"; v=\"0.1.0\"\n > the quoted post", "variant": "reply-quote dimmed", "headClass": "reply-quote-head meta", "head": ["avatar", "type-glyph", "author", "reltime"], "click": false, "source": "from https://forge.example/up", "sourceHref": "https://forge.example/up", "bodyClass": "body reply-quote-body", "body": "the quoted post"},
     {"name": "a parent that cannot be found", "build": "missing", "page": false, "message": "A reply\n\nGitMsg: ext=\"social\"; type=\"comment\"; original=\"#commit:bbbbbbbbbbbb@gitmsg/social\"; v=\"0.1.0\"\nGitMsg-Ref: ext=\"social\"; type=\"post\"; author=\"Uma\"; email=\"uma@example.com\"; time=\"2026-01-02T03:04:05Z\"; ref=\"#commit:bbbbbbbbbbbb@gitmsg/social\"; v=\"0.1.0\"\n > the quoted post", "variant": "reply-quote dimmed", "headClass": "reply-quote-head meta", "head": ["avatar", "type-glyph", "author", "reltime"], "click": false, "source": "in reply to #commit:bbbbbbbbbbbb@gitmsg/social", "sourceHref": "#commit:bbbbbbbbbbbb@gitmsg/social", "bodyClass": "body reply-quote-body", "body": "the quoted post"}
+  ],
+  "itemPages": [
+    {"name":"a post","ext":"social","fields":{"type":"post"},"expect":true},
+    {"name":"a social message with no type is a post","ext":"social","fields":{},"expect":true},
+    {"name":"a comment that names its original","ext":"social","fields":{"type":"comment","original":"#commit:aaaaaaaaaaaa@gitmsg/social"},"expect":false},
+    {"name":"a comment that names only its reply-to","ext":"social","fields":{"type":"comment","reply-to":"#commit:aaaaaaaaaaaa@gitmsg/social"},"expect":false},
+    {"name":"a comment that names nothing","ext":"social","fields":{"type":"comment"},"expect":true},
+    {"name":"a repost","ext":"social","fields":{"type":"repost","original":"#commit:aaaaaaaaaaaa@gitmsg/social"},"expect":true},
+    {"name":"a quote","ext":"social","fields":{"type":"quote","original":"#commit:aaaaaaaaaaaa@gitmsg/social"},"expect":true},
+    {"name":"an issue","ext":"pm","fields":{"type":"issue"},"expect":true},
+    {"name":"a milestone","ext":"pm","fields":{"type":"milestone"},"expect":true},
+    {"name":"a pull request","ext":"review","fields":{"type":"pull-request"},"expect":true},
+    {"name":"a review message with no type is a pull request","ext":"review","fields":{},"expect":true},
+    {"name":"a feedback","ext":"review","fields":{"type":"feedback","pull-request":"#commit:bbbbbbbbbbbb@gitmsg/review"},"expect":false},
+    {"name":"a release","ext":"release","fields":{"type":"release"},"expect":true},
+    {"name":"a release message with no type","ext":"release","fields":{},"expect":true},
+    {"name":"a release message of another type","ext":"release","fields":{"type":"note"},"expect":false},
+    {"name":"a memo","ext":"memo","fields":{"type":"memo"},"expect":true},
+    {"name":"a memo message of another type","ext":"memo","fields":{"type":"note"},"expect":false}
   ]
 }

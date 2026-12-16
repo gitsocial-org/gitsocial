@@ -423,6 +423,15 @@ type parityFixtures struct {
 	RowHeadSlots  []parityHeadSlotsCase                          `json:"rowHeadSlots"`
 	FaviconHrefs  []struct{ Name, Base, Favicon, Expect string } `json:"faviconHrefs"`
 	QuoteBoxes    []parityQuoteBoxCase                           `json:"quoteBoxes"`
+	ItemPages     []parityItemPageCase                           `json:"itemPages"`
+}
+
+// parityItemPageCase is one message of an extension and whether the push writes a page for it.
+type parityItemPageCase struct {
+	Name   string            `json:"name"`
+	Ext    string            `json:"ext"`
+	Fields map[string]string `json:"fields"`
+	Expect bool              `json:"expect"`
 }
 
 // parityQuoteBoxCase is one case of the quote box: the message that quotes, which builder of the app makes it, whether a page builds it, and its variant, head and body class.
@@ -1425,6 +1434,21 @@ func TestParityFaviconHref(t *testing.T) {
 	for _, c := range f.FaviconHrefs {
 		if _, got := sitePageIcons(c.Favicon, c.Base); string(got) != c.Expect {
 			t.Errorf("%s: sitePageIcons(%q, %q) = %q, want %q", c.Name, c.Favicon, c.Base, got, c.Expect)
+		}
+	}
+}
+
+// TestParityItemPages asserts that a message is a root of buildSitePageThreads, which gets a page, when hasItemPage in unit_parity.js says it has one.
+func TestParityItemPages(t *testing.T) {
+	f := loadParityFixtures(t)
+	if len(f.ItemPages) == 0 {
+		t.Fatal("no item page cases in parity fixtures")
+	}
+	for _, c := range f.ItemPages {
+		msg := sitePageMsg{Ext: c.Ext, SHA: strings.Repeat("c", 40), Short: strings.Repeat("c", 12), Header: &protocol.Header{Ext: c.Ext, Fields: c.Fields}}
+		roots := buildSitePageThreads(map[string][]sitePageMsg{c.Ext: {msg}})
+		if got := len(roots[c.Ext]) == 1; got != c.Expect {
+			t.Errorf("%s: has a page = %v, want %v", c.Name, got, c.Expect)
 		}
 	}
 }

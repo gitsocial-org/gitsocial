@@ -123,6 +123,13 @@ async function main() {
   ok(issueText.indexOf("A comment on the issue") !== -1, "the comment body renders", issueText);
   eq(findClass(issue, "comment").map((n) => n.tagName), ["ARTICLE"], "the card of a thread comment is an article");
 
+  console.log("=== the app tells the page entry which item has a generated page ===");
+  const onIssue = (await GS.itemDetail(ctx, sha("f1"), "gitmsg/social"))[0];
+  eq([issue.__hasPage, onIssue.__hasPage], [true, false], "an issue has a page, and a comment that names its original has none");
+  const pagesOn = { base: "http://bucket.test/repo/", siteCustomization: { pages: "true", url: "https://example.com" } };
+  eq([GS.shareURL(pagesOn, short("d1"), "gitmsg/pm", issue.__hasPage), GS.shareURL(pagesOn, short("f1"), "gitmsg/social", onIssue.__hasPage)],
+    ["https://example.com/i/" + short("d1") + ".html", "http://bucket.test/repo/#commit:" + short("f1") + "@gitmsg/social"], "the copied link of an item with a page is its page, and that of an item with no page is its route");
+
   console.log("=== a milestone lists its members ===");
   const milestone = (await GS.itemDetail(ctx, sha("d2"), "gitmsg/pm"))[0];
   await tick(60);

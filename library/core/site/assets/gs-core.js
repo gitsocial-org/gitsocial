@@ -4066,6 +4066,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
 
   // isBodyOnly reports whether an item renders whole rather than as subject plus body, mirroring site_pages_html.go sitePageBodyOnly.
   function isBodyOnly(item, ext) { return !!BODY_ONLY_TYPES[facetType(item, ext)]; }
+  // hasItemPage reports whether the push writes a page for an item of the extension, a root of buildSitePageThreads: a social comment that names what it answers, a feedback, a release or memo message of another type and a fork pull request have none.
+  function hasItemPage(item, ext) {
+    if (item.fork) return false;
+    const h = item.header || {}, type = laneType(item, ext);
+    if (ext === "social" && type === "comment") return !h.original && !h["reply-to"];
+    if (ext === "review" && type === "feedback") return false;
+    return (ext !== "release" && ext !== "memo") || type === ext;
+  }
   // facetState returns an item's State-facet value, or "" for a stateless extension.
   function facetState(item, ext) { return (ext === "pm" || ext === "review") ? GSR.itemState(item.header && item.header.state) : ""; }
   // itemLabelStrings returns an item's raw label strings (Label-facet values).
@@ -4910,7 +4918,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     embeddedRefs, groupPM, iconName, iconColorClass,
     ANCESTOR_CAP, refBranch, parentRef, parentQuote, quotedRefFor, resolveAncestors,
     CONCURRENCY, isBinary, isLFSPointer,
-    itemLabels, isBodyOnly, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
+    itemLabels, isBodyOnly, hasItemPage, facetType, laneType, stripLinkRefDefs, subjectText, buildBoard, boardColumnsFrom, loadSiteConfig, loadSiteCustomization, siteFaviconHref, AVATARS_DIR, avatarKey, loadAvatarManifest, loadInteractionCounts, countsFromLanes, interactionTallies, loadExtItemsForCounts, COUNTS_WALK_CAP, countsFor, pmLinkHeaders,
     SWIMLANE_LABELS, swimlaneValue, swimlaneOrder, groupBySwimlane, swimlaneLabel,
     buildIssueHierarchy, pmProgress, searchItems, searchItemsFaceted, searchFilters, itemMatchesHash, searchableText, itemSubject, typeGlyph, loadSearchWindow, fullSearchBytes,
     SEARCH_GROUPS,

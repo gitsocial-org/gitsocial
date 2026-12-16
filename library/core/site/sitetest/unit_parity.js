@@ -358,6 +358,8 @@ for (const c of FIX.linkRefDefs || []) eq(GS.stripLinkRefDefs(c.content), c.expe
 console.log("=== parity invariant: the favicon href of a site config (sitePageIcons) ===");
 if (!(FIX.faviconHrefs || []).length) { fail++; console.log("FAIL no faviconHrefs cases in parity fixtures"); }
 for (const c of FIX.faviconHrefs || []) eq(GS.siteFaviconHref(c.base, c.favicon), c.expect, "favicon href: " + c.name);
+if (!(FIX.itemPages || []).length) { fail++; console.log("FAIL no itemPages cases in parity fixtures"); }
+for (const c of FIX.itemPages || []) eq(typeof GS.hasItemPage === "function" && GS.hasItemPage({ header: c.fields }, c.ext), c.expect, "item page: " + c.name);
 
 console.log("=== parity invariant: the refs and mentions free text carries ===");
 for (const c of FIX.refTokens) {

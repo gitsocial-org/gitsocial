@@ -576,6 +576,52 @@ async function main() {
     ok("forward onto a page URL routes the app", routed === 4 && win.href() === base + "issues/index.html", "routed=" + routed + " href=" + win.href());
   }
 
+  console.log("\n--- an item with no page keeps its hash URL: a comment and a feedback, also after Back, Forward and a reload ---");
+  {
+    const postURL = base + "i/abcdef012345.html", POST = "commit:abcdef012345@gitmsg/social";
+    const COMMENT = "commit:c0ffee012345@gitmsg/social", FEEDBACK = "commit:fbfbfb012345@gitmsg/review";
+    const win = mkBrowser(postURL + "#" + POST);
+    UP._resetSync();
+    UP.wireNav(base);
+    UP.wireItemPages(base);
+    UP.syncURL(base);
+    win.navigate("#" + COMMENT);
+    // The route syncs before the app knows the type of the item; the app reports it after the load.
+    global.window.__gsOnItemPage(COMMENT, false);
+    ok("a comment opened from a post page takes the hash URL after its load", win.href() === base + "index.html#" + COMMENT, "href=" + win.href());
+    win.navigate("#" + POST);
+    global.window.__gsOnItemPage(POST, true);
+    ok("an item with a page keeps its page URL", win.href() === postURL, "href=" + win.href());
+    win.navigate("#" + COMMENT);
+    ok("a comment known to have no page has its hash URL from the first sync", win.href() === base + "index.html#" + COMMENT, "href=" + win.href());
+    win.navigate("#" + FEEDBACK);
+    ok("a feedback has the page URL only while it loads", win.href() === base + "i/fbfbfb012345.html", "href=" + win.href());
+    global.window.__gsOnItemPage(FEEDBACK, false);
+    ok("a feedback takes the hash URL after its load", win.href() === base + "index.html#" + FEEDBACK, "href=" + win.href());
+    win.back();
+    ok("back onto the comment keeps its hash URL", win.href() === base + "index.html#" + COMMENT && !win.reloaded(), "href=" + win.href());
+    win.forward();
+    ok("forward onto the feedback keeps its hash URL", win.href() === base + "index.html#" + FEEDBACK && !win.reloaded(), "href=" + win.href());
+    win.back(); win.back();
+    ok("back from the comment restores the post page", win.href() === postURL, "href=" + win.href());
+    win.navigate("#commit:c0ffee0@gitmsg/social");
+    global.window.__gsOnItemPage("commit:c0ffee0@gitmsg/social", false);
+    UP.syncURL(base);
+    ok("a route with a short hash keeps its hash URL after a later sync", win.href() === base + "index.html#commit:c0ffee0@gitmsg/social", "href=" + win.href());
+    win.navigate("#commit:abababab0123@gitmsg/social");
+    const clicked = base + "i/abababab0123.html#" + POST;
+    history.replaceState({}, "", clicked);
+    global.window.__gsOnItemPage("commit:abababab0123@gitmsg/social", false);
+    ok("a click whose hashchange is still to come keeps its URL", win.href() === clicked, "href=" + win.href());
+    const reload = mkBrowser(base + "index.html#" + COMMENT);
+    UP._resetSync();
+    UP.wireNav(base);
+    UP.wireItemPages(base);
+    UP.syncURL(base);
+    global.window.__gsOnItemPage(COMMENT, false);
+    ok("a reload of the comment address ends on the same address", reload.href() === base + "index.html#" + COMMENT, "href=" + reload.href());
+  }
+
   console.log("\n--- syncURL: type-list page → search normalizes; same-route no-dup ---");
   {
     const listURL = base + "issues/index.html";

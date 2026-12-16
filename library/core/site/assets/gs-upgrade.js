@@ -257,11 +257,14 @@
     });
   }
 
+  // noPageItems holds each route whose item the app found to have no generated page, such as a comment or a feedback.
+  var noPageItems = {};
+
   // pageURLForHash maps a hash fragment to the page URL it corresponds to, or null for an app-only route that keeps its hash.
   function pageURLForHash(base, frag) {
     if (frag === "" || frag === "/") return base + "index.html";
     var m = /^commit:([0-9a-f]{7,40})@gitmsg\/(pm|review|social|release|memo)$/.exec(frag);
-    if (m) return base + "i/" + m[1].slice(0, 12) + ".html";
+    if (m) return noPageItems[frag] ? null : base + "i/" + m[1].slice(0, 12) + ".html";
     if (frag === "/issues") return base + "issues/index.html";
     if (frag === "/prs") return base + "prs/index.html";
     if (frag === "/releases") return base + "releases/index.html";
@@ -411,6 +414,20 @@
     window.__gsOnFilePages = function () { syncURL(base); };
   }
 
+  // wireItemPages installs the hook gs-app calls after an item route loads its item: an item with no page gets back the hash URL that the sync before the load replaced.
+  function wireItemPages(base) {
+    window.__gsOnItemPage = function (route, hasPage) {
+      if (hasPage) return;
+      var pageURL = pageURLForHash(base, route);
+      noPageItems[route] = true;
+      // A URL that changed after the last sync is a click whose hashchange is still to come.
+      if (window.location.href !== lastHref) return;
+      if (!pageURL || pathRel(base, window.location.href) !== pathRel(base, pageURL)) return;
+      try { history.replaceState({ gs: 1 }, "", entryURLForHash(base, route, window.location.search)); } catch (e) { /* history off */ }
+      lastHref = window.location.href;
+    };
+  }
+
   // boot runs the takeover and restores the served page on any failure, re-throwing so the caller can report it.
   async function boot() {
     try {
@@ -520,6 +537,7 @@
     // Wire the URL reflection after gs-app: hashchange listeners fire in registration order, and the app must read the hash first.
     wireNav(base);
     wireFilePages(base);
+    wireItemPages(base);
     syncURL(base);
   }
 
@@ -535,9 +553,9 @@
       pageURLForHash: pageURLForHash, hashForPath: hashForPath,
       entryURLForHash: entryURLForHash, overrideQuery: overrideQuery,
       routeAnchor: routeAnchor, entryFor: entryFor,
-      syncURL: syncURL, wireNav: wireNav, wireFilePages: wireFilePages, boot: boot,
+      syncURL: syncURL, wireNav: wireNav, wireFilePages: wireFilePages, wireItemPages: wireItemPages, boot: boot,
       // _resetSync returns the module to its just-loaded state, so a suite can drive one boot after another.
-      _resetSync: function () { firstSync = true; servedRel = null; lastHref = ""; settled = false; undoChrome = null; entryHref = null; },
+      _resetSync: function () { firstSync = true; servedRel = null; lastHref = ""; settled = false; undoChrome = null; entryHref = null; noPageItems = {}; },
       // _setBootMaxMs shortens both give-up watchdogs so a suite need not wait them out; Node only.
       _setBootMaxMs: function (ms) { BOOT_MAX_MS = ms; APP_MAX_MS = ms; },
     };
