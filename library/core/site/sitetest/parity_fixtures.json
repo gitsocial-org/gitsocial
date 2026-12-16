@@ -568,6 +568,7 @@
     { "name": "a rule below the first line is not front matter", "source": "# Guide\n\n---\n\nProse.\n", "expect": "# Guide\n\n---\n\nProse.\n" }
   ],
   "lists": [
+    {"name": "a line separator in an item ends no read", "source": "- a\u2028b\n- c", "expect": "<ul><li>a b</li><li>c</li></ul>"},
     {"name": "a line that opens an element ends the list", "source": "- a\n<a href=\"https://example.com\">\ntext\n</a>", "expect": "<ul><li>a</li></ul><a><p>text</p></a>"},
     {"name": "an indented second line stays in its item", "source": "- first\n  second\n- next", "expect": "<ul><li>first second</li><li>next</li></ul>"},
     {"name": "a second line with no indent stays in its item", "source": "- first\nsecond\n- next", "expect": "<ul><li>first second</li><li>next</li></ul>"},

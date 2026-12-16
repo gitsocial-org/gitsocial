@@ -2333,7 +2333,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     while (i < lines.length) {
       const line = lines[i];
       if (line.trim() === "") break;
-      const m = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+      const m = /^(\s*)(?:[-*+]|\d+[.)])\s+([^]*)$/.exec(line);
       if (!m) {
         if (!continuesText(line) || isThematicBreak(line) || startsTable(lines, i) || OPEN_TAG_RE.test(line.trim())) break;
         items[items.length - 1].text += "\n" + line.trim();
@@ -2349,7 +2349,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
         continue;
       }
       let content = m[2], task = null;
-      const tm = /^\[([ xX])\]\s+(.*)$/.exec(content);
+      const tm = /^\[([ xX])\]\s+([^]*)$/.exec(content);
       if (tm) { task = tm[1].toLowerCase() === "x"; content = tm[2]; }
       items.push({ text: content, task, children: [] });
       i++;
