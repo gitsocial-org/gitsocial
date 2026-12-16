@@ -329,7 +329,7 @@ async function main() {
   ok("restoring brings the last column back", findClass(viewNode, "board-col").length === colsBefore, "cols=" + findClass(viewNode, "board-col").length);
   const firstToggle = findClass(viewNode, "board-col-toggle")[0];
   fire(firstToggle, "click"); await wait(30);
-  ok("collapsing a column slims it (board-col-collapsed) with no cards", findClass(viewNode, "board-col-collapsed").length === 1 && findClass(findClass(viewNode, "board-col-collapsed")[0], "board-card").length === 0, "collapsed=" + findClass(viewNode, "board-col-collapsed").length);
+  ok("collapsing a column slims it (board-col-collapsed) with no cards", findClass(viewNode, "board-col-collapsed").length === 1 && findClass(findClass(viewNode, "board-col-collapsed")[0], "tile").length === 0, "collapsed=" + findClass(viewNode, "board-col-collapsed").length);
   // Swimlanes: group by kind (fixture has multiple kinds), lane index present.
   const kindChip = findClass(viewNode, "filter-chip").find((c) => textOf(c) === "kind");
   fire(kindChip, "click"); await wait(30);
@@ -344,16 +344,16 @@ async function main() {
   const bb = GS.boardBody ? GS.boardBody(many, null) : null;
   if (bb) {
     const backlog = findClass(bb, "board-col")[0];
-    const cards = findClass(backlog, "board-card").length;
+    const cards = findClass(backlog, "tile").length;
     ok("a long column caps visible cards (≤7) with a 'show N more'", cards <= 7 && findClass(backlog, "board-more").length === 1, "cards=" + cards);
     const more = findClass(backlog, "board-more")[0];
     fire(more, "click"); await wait(10);
-    ok("'show more' expands the capped cell", findClass(bb, "board-card").filter((c) => true).length > cards || /show less/.test(textOf(findClass(bb, "board-more")[0] || { _children: [] })), textOf(findClass(bb, "board-more")[0] || { _children: [] }));
+    ok("'show more' expands the capped cell", findClass(bb, "tile").filter((c) => true).length > cards || /show less/.test(textOf(findClass(bb, "board-more")[0] || { _children: [] })), textOf(findClass(bb, "board-more")[0] || { _children: [] }));
   } else ok("boardBody exported for cap test", false, "boardBody not exported");
 
   // ---- a board card is its subject alone on one title line ----
-  const bcard = GS.boardBody ? findClass(GS.boardBody([{ commit: { hash: "c".repeat(40), short: "cc" }, header: { type: "issue", state: "open" }, content: "A very long issue subject that would wrap in a narrow board column", author: "Ada", effectiveTime: 1, versions: [] }], null), "board-card")[0] : null;
-  const titleLine = bcard && findClass(bcard, "board-card-title")[0];
+  const bcard = GS.boardBody ? findClass(GS.boardBody([{ commit: { hash: "c".repeat(40), short: "cc" }, header: { type: "issue", state: "open" }, content: "A very long issue subject that would wrap in a narrow board column", author: "Ada", effectiveTime: 1, versions: [] }], null), "tile")[0] : null;
+  const titleLine = bcard && findClass(bcard, "tile-title")[0];
   ok("board card wraps its subject in one title line", !!titleLine, "titleLine=" + !!titleLine);
   ok("the title line holds the subject alone, and the tile has no glyph", !!titleLine && findClass(titleLine, "subject").length === 1 && findClass(bcard, "type-glyph").length === 0);
 

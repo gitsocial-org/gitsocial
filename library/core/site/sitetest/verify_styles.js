@@ -33,7 +33,7 @@ const ROUTES = [
   { name: "memos", hash: "#/memos" },
   { name: "commits", hash: "#/commits" },
   { name: "lists", hash: "#/lists" },
-  { name: "board", hash: "#/board", expect: [".board-more"] },
+  { name: "board", hash: "#/board", expect: [".board-more", ".tile"] },
   { name: "pr-detail", subject: "Expand notes with more lines", branch: "gitmsg/review" },
   { name: "branch-missing", hash: "#branch:no-such-branch" },
   { name: "quote-detail", subject: UPSTREAM_QUOTE, branch: "gitmsg/social", expect: [".reply-quote", ".reply-quote-source", ".reply-quote-body"] },

@@ -3168,19 +3168,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     return out.filter(Boolean);
   }
 
-  // boardCard renders the compact issue card used in board columns, its labels the facet chips of its chip row, each linked to its search.
+  // boardCard renders the tile of an issue in a board column, its labels the facet chips of its chip row, each linked to its search; a tile is not a card.
   function boardCard(item) {
     const subject = itemSubject(item);
     // No glyph on a tile: everything on the board is an issue, and the lane carries the state.
-    const titleLine = el("span", { class: "board-card-title" }, [el("a", { class: "subject", href: commitRef(item.commit.hash, "gitmsg/pm") }, [subject || "(untitled)"])]);
+    const titleLine = el("span", { class: "tile-title" }, [el("a", { class: "subject", href: commitRef(item.commit.hash, "gitmsg/pm") }, [subject || "(untitled)"])]);
     const facets = itemChips(item.header, "pm").filter((c) => c.kind === "facet");
-    const labelRow = facets.length ? el("div", { class: "board-card-labels" }, facets.map(chipEl)) : null;
-    return card({
-      element: "div",
-      variant: "board-card",
-      parts: [el("div", { class: "card-head" }, [titleLine]), labelRow],
-      nav: { hash: item.commit.hash, branch: "gitmsg/pm" },
-    });
+    const labelRow = facets.length ? el("div", { class: "tile-labels" }, facets.map(chipEl)) : null;
+    const tile = el("div", { class: "tile" }, [el("div", { class: "card-head" }, [titleLine])]);
+    if (labelRow) tile.append(labelRow);
+    return cardNav(tile, item.commit.hash, "gitmsg/pm");
   }
 
   // BOARD_ITEM_CAP bounds the cards a column cell shows before "show N more".

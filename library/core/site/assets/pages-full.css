@@ -174,12 +174,10 @@
   /* A card that opens its item tints on hover, the tint of a sidebar item, and takes the pointer. */
   .card.clickable { cursor: pointer; transition: background 0.12s ease; }
   .card.clickable:hover { background: var(--chip); }
-  /* The board keeps its boxes: a lane is a stack of tiles, not a feed. */
-  .card.board-card { background: var(--chip); border: 1px solid var(--line); border-radius: var(--r-panel); padding: var(--sp-3); margin-bottom: var(--sp-3); }
   /* A card is scanned, not read: it is sans at the medium size, and the detail page keeps the serif. */
-  .card:not(.board-card) { font-family: var(--sans); font-size: var(--fs-md); }
+  .card { font-family: var(--sans); font-size: var(--fs-md); }
   /* The text of a card has the leading of text that wraps; its meta line and chips keep the one-line leading. */
-  .card:not(.board-card) :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
+  .card :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
   /* A card is a mark column and a content column. The marks, the avatar and the glyph under it, are one stack that
      spans every row, so no part of the content moves them and they move no part; the six rows are a ceiling, an unused
      row is zero high. Every part of the content auto-places down its column in source order. */
@@ -357,7 +355,7 @@
   .detail > .subject { font-size: var(--fs-h1); }
   .detail h1.subject, :where(#gs-page) h1.subject { font-family: var(--serif); letter-spacing: 0; }
   /* A card subject is the first line of the message, so it reads in the body font and the text color. */
-  .card:not(.board-card) .subject { font-size: var(--fs-md); font-weight: 400; color: inherit; }
+  .card .subject { font-size: var(--fs-md); font-weight: 400; color: inherit; }
   /* A branch or tag name stays in the voice of a ref. */
   .card .subject.mono { font-family: var(--mono); letter-spacing: var(--mono-ls); }
   .back { display: inline-block; margin-bottom: var(--sp-4); color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); }
@@ -852,18 +850,17 @@
   .board-col-name { flex: 1 1 auto; white-space: nowrap; }
   .board-col-toggle, .board-col-hide { flex: 0 0 auto; line-height: 1; padding: 0 0.1rem; }
   .board-empty { color: var(--muted); text-align: center; padding: var(--sp-3) 0; font-size: var(--fs-ui); }
-  /* A board card is a tile: the sans at the UI size, set tight so a wrapped title stays one compact block in the lane; its chips keep the small mono of the sidebar. */
-  .card.board-card { margin-bottom: var(--sp-3); padding: var(--sp-3); font-family: var(--sans); font-size: var(--fs-ui); line-height: 1; }
-  .card.board-card .subject { font-size: var(--fs-ui); font-weight: 400; }
+  /* A board tile is not a card: a lane is a stack of boxes, not a feed. */
+  .tile { background: var(--chip); border: 1px solid var(--line); border-radius: var(--r-panel); padding: var(--sp-3); margin-bottom: var(--sp-3); font-family: var(--sans); font-size: var(--fs-ui); line-height: 1; cursor: pointer; }
   /* Board card title line: glyph + subject as ONE flex child so a long subject
      wraps its text under itself without the glyph splitting onto its own row in a
      narrow column (G8). The glyph hugs the first line; the subject text flows. */
-  .board-card-title { display: inline; }
+  .tile-title { display: inline; }
   .board-more {
     display: inline-block; margin-top: 0.15rem; font-size: var(--fs-dense);
     color: var(--link); padding: 0.1rem var(--sp-1);
   }
-  .board-card-labels { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+  .tile-labels { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
   .chip.board-wip-over { background: var(--danger-t2); color: var(--text); }
   /* Board group-by (swimlane) control + lane bands. The control is a labeled
      chip row; each lane band carries a header and its own columns×issues grid. */

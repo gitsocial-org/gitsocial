@@ -2,7 +2,7 @@
 // child structure for a fixed selector list, in both themes, onto <html>.
 (function () {
   var SELECTORS = [
-    ".card", ".card.comment", ".card.board-card", ".card-head", ".card-chips",
+    ".card", ".card.comment", ".tile", ".card-head", ".card-chips",
     ".meta", ".meta .author", ".edited", ".marker", ".chip", ".chip.state", ".subject", ".thread", ".thread-head",
     ".card.feedback", ".avatar", ".type-glyph", ".empty", ".err", ".view-count", ".filter-chip",
     ".detail > .card-head", ".detail > .card-head > h1.subject", ".detail > .detail-meta > .meta",

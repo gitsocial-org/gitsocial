@@ -200,3 +200,53 @@ func TestSitePagesAccentCSS(t *testing.T) {
 		t.Error("no configured accent must mean no override style element")
 	}
 }
+
+// sitePagesNotRe matches a compound selector with a :not(), whose argument can hold one level of parentheses.
+var sitePagesNotRe = regexp.MustCompile(`([^\s,{}>+~]*):not\(((?:[^()]|\([^()]*\))*)\)`)
+
+// sitePagesExclusions lists each :not() that names a class, other than the marks of a card, which are parts of it, and .markdown:not(.card *), the text of a document.
+func sitePagesExclusions(css string) []string {
+	var found []string
+	for _, m := range sitePagesNotRe.FindAllStringSubmatch(css, -1) {
+		part := m[2] == ".avatar" || m[2] == ".avatar, .type-glyph"
+		document := m[1] == ".markdown" && m[2] == ".card *"
+		if (strings.Contains(m[2], ".") || strings.Contains(strings.ReplaceAll(m[2], "[class]", ""), "[class")) && !part && !document {
+			found = append(found, m[0])
+		}
+	}
+	return found
+}
+
+// TestSitePagesNoComponentExclusion: no selector of the two sheets excludes a class with :not(), other than a mark of a card and the text of a document; a variant is a class on the component.
+func TestSitePagesNoComponentExclusion(t *testing.T) {
+	for _, name := range []string{"pages-core.css", "pages-full.css"} {
+		for _, sel := range sitePagesExclusions(sitePagesTestReadCSS(t, name)) {
+			t.Errorf("%s: %s excludes a class from a component; give the component a variant class", name, sel)
+		}
+	}
+	full := sitePagesTestReadCSS(t, "pages-full.css")
+	back := map[string]string{
+		".card { font-family":                   ".card:not(.board-card) { font-family",
+		".card :is(.subject, .body, .markdown)": ".card:not(.board-card) :is(.subject, .body, .markdown)",
+		".card .subject {":                      ".card:not(.board-card) .subject {",
+		".card .subject.mono {":                 ".card:not(.board-card) .embedded-quote { font-size: inherit; }\n.card .subject.mono {",
+	}
+	for from, to := range back {
+		if !strings.Contains(full, from) {
+			t.Fatalf("pages-full.css has no %q to put the old form back at", from)
+		}
+		if len(sitePagesExclusions(strings.Replace(full, from, to, 1))) != 1 {
+			t.Errorf("the gate does not find %q", to)
+		}
+	}
+	for _, refused := range []string{".meta:not(.graph-meta) .author {", ".card .subject:not(.tile .subject) {", ".card-head:not(.tile *) {", ".body:not(.reply-quote-body) {", `.card:not([class~="tile"]) {`, ".card:not(:is(.tile)) {"} {
+		if len(sitePagesExclusions(refused)) != 1 {
+			t.Errorf("the gate does not find %q", refused)
+		}
+	}
+	for _, kept := range []string{".markdown:not(.card *) table {", ".card > :not(.avatar, .type-glyph) {", "button:not(:disabled) {", ".markdown p:not([class]) {"} {
+		if found := sitePagesExclusions(kept); len(found) != 0 {
+			t.Errorf("the gate refuses %q: %v", kept, found)
+		}
+	}
+}

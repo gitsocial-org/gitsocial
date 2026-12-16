@@ -127,7 +127,7 @@ eq(GSR.splitTrailers("Fix the walk\n\nBody\n\nSee the plan"), { text: "Fix the w
 const signed = GS.renderCommitBody("Fix the walk\n\nBody\n\nSigned-off-by: Ada <ada@example.com>\nCloses: " + TA);
 eq([findClass(signed, "chip-trailer").length, textOf(signed).includes("Signed-off-by: Ada"), textOf(signed).includes("Closes:")], [1, true, false], "the body shows a chip for the trailer, and its text keeps the other footer line");
 eq(findClass(GS.renderCommitBody("Fix the walk\r\n\r\nCloses: " + TA + "\r\nRefs: " + TB + "\r\n"), "chip-trailer").length, 2, "a CRLF message shows a chip for each trailer of GSR.splitTrailers");
-const tile = findClass(GS.boardBody([item("a", { type: "issue", state: "open", labels: "priority/high,kind/bug", assignees: "ada@example.com" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "board-card-labels")[0];
+const tile = findClass(GS.boardBody([item("a", { type: "issue", state: "open", labels: "priority/high,kind/bug", assignees: "ada@example.com" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "tile-labels")[0];
 eq(findClass(tile, "chip").map((c) => c.className + "|" + textOf(c) + "@" + c.getAttribute("href")), ["chip chip-facet chip-priority prio-high|high@#/search/label%3Apriority%2Fhigh", "chip chip-facet chip-assignee|☛ ada@#/search/assignee%3Aada%40example.com", "chip chip-facet chip-label|kind/bug@#/search/label%3Akind%2Fbug"], "a board tile labels itself with the facet chips, each linked to its search");
 
 console.log("=== a release row counts its assets in its chip row ===");
@@ -451,7 +451,7 @@ async function rest() {
   global.fetch = async () => ({ ok: false, status: 404, headers: { get: () => null }, text: async () => "", arrayBuffer: async () => new ArrayBuffer(0) });
   const configCards = findClass((await GS.configView(GS.newContext("http://bucket.test/repo/")))[0], "config-ext");
   global.fetch = realFetch;
-  const boardTiles = findClass(GS.boardBody([item("a", { type: "issue", state: "open" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "board-card");
+  const boardTiles = findClass(GS.boardBody([item("a", { type: "issue", state: "open" }, "Tile")], { columns: [{ name: "Open", filter: "state:open" }] }), "tile");
   const itemCards = shapes.map((s) => [s[0], s[1]]).concat([["a repost", repost], ["a timeline action", closed], ["a review entry", GS.timelineCard(review)], ["a feedback", fbCard]]);
   eq(itemCards.filter(([, node]) => node.tagName !== "ARTICLE").map(([name]) => name), [], "a post, a comment, an issue, a pull request, a release, a memo, a commit, a milestone, a sprint, an action and a feedback are an article");
   const linkCards = [["a branch", branchCards], ["a tag", tagCards], ["a list", listCards], ["a configuration block", configCards], ["a board tile", boardTiles]];
