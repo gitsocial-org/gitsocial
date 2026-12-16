@@ -333,7 +333,6 @@ func TestSortThreadTree_directChildren(t *testing.T) {
 	if len(result) != 2 {
 		t.Fatalf("sortThreadTree() = %d items, want 2", len(result))
 	}
-	// Depth 1 children are sorted by comments (desc), then timestamp (asc)
 	for _, r := range result {
 		if r.Depth != 1 {
 			t.Errorf("Direct children should have depth 1, got %d", r.Depth)
@@ -465,20 +464,25 @@ func TestNormalizedKey_empty(t *testing.T) {
 	}
 }
 
-func TestSortThreadTree_depth1SortByComments(t *testing.T) {
+// TestSortThreadTree_oldestFirstThenHashAtEachDepth: the replies of each depth go oldest first, then by hash, whatever their comment counts.
+func TestSortThreadTree_oldestFirstThenHashAtEachDepth(t *testing.T) {
 	now := time.Now()
+	root := "#commit:root00000001"
 	posts := []Post{
-		{ID: "root-id", Content: "Root"},
-		{ID: "child-1", OriginalPostID: "root-id", Timestamp: now.Add(-1 * time.Hour), Content: "Less popular", Interactions: Interactions{Comments: 1}},
-		{ID: "child-2", OriginalPostID: "root-id", Timestamp: now, Content: "Popular", Interactions: Interactions{Comments: 10}},
+		{ID: "#commit:bbbb00000001", OriginalPostID: root, Timestamp: now, Interactions: Interactions{Comments: 10}},
+		{ID: "#commit:aaaa00000002", OriginalPostID: root, Timestamp: now},
+		{ID: "#commit:aaaa00000001", OriginalPostID: root, Timestamp: now.Add(-time.Hour), Interactions: Interactions{Comments: 1}},
+		{ID: "#commit:cccc00000002", OriginalPostID: root, ParentCommentID: "#commit:bbbb00000001", Timestamp: now.Add(time.Hour)},
+		{ID: "#commit:cccc00000001", OriginalPostID: root, ParentCommentID: "#commit:bbbb00000001", Timestamp: now.Add(time.Hour)},
 	}
-
-	result := sortThreadTree("root-id", posts)
-	if len(result) != 2 {
-		t.Fatalf("len = %d, want 2", len(result))
+	result := sortThreadTree(root, posts)
+	got := make([]string, 0, len(result))
+	for _, p := range result {
+		got = append(got, p.ID+" "+strconv.Itoa(p.Depth))
 	}
-	if result[0].ID != "child-2" {
-		t.Error("Depth 1 should sort by comments descending first")
+	want := []string{"#commit:aaaa00000001 1", "#commit:aaaa00000002 1", "#commit:bbbb00000001 1", "#commit:cccc00000001 2", "#commit:cccc00000002 2"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("sortThreadTree() = %v, want %v", got, want)
 	}
 }
 

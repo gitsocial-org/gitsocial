@@ -16,6 +16,7 @@ import (
 	"github.com/gitsocial-org/gitsocial/library/core/cache"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
 	"github.com/gitsocial-org/gitsocial/library/core/notifications"
+	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/core/site"
 	"github.com/gitsocial-org/gitsocial/library/extensions/memo"
@@ -101,14 +102,24 @@ func stateRows(f *Fixture) []stateRow {
 		return res.Data.ID
 	}
 	firstComment := map[string]string{}
+	// commented seeds three comments and keeps the one that the thread shows first, oldest and then by hash, which is above the selected one.
 	commented := func(target func() string, prefix string) func(t *testing.T, f *Fixture) tuicore.Location {
 		return func(t *testing.T, f *Fixture) tuicore.Location {
+			var shown []social.Post
 			for i := 1; i <= 3; i++ {
-				id := comment(t, target(), fmt.Sprintf("%s comment %d", prefix, i))
-				if i == 1 {
-					firstComment[prefix] = id
+				res := social.GetPost(ws(), comment(t, target(), fmt.Sprintf("%s comment %d", prefix, i)))
+				if !res.Success {
+					t.Fatalf("GetPost: %s", res.Error.Message)
 				}
+				shown = append(shown, res.Data)
 			}
+			first := slices.MinFunc(shown, func(a, b social.Post) int {
+				if c := a.Timestamp.Compare(b.Timestamp); c != 0 {
+					return c
+				}
+				return strings.Compare(protocol.RefHash(a.ID), protocol.RefHash(b.ID))
+			})
+			firstComment[prefix] = first.ID
 			return tuicore.Location{}
 		}
 	}

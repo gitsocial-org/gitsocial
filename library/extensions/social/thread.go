@@ -82,7 +82,7 @@ func oneRowPerPost(posts []Post) []Post {
 	return out
 }
 
-// sortThreadTree organizes posts into a depth-first tree under rootID: a comment whose reply-to names no other post of the input, or whose reply-to chain comes back to it, has the root as its parent (resolve.Threads).
+// sortThreadTree organizes posts into a depth-first tree under rootID, oldest first and then by hash at each depth: a comment whose reply-to names no other post of the input, or whose reply-to chain comes back to it, has the root as its parent (resolve.Threads).
 func sortThreadTree(rootID string, posts []Post) []Post {
 	normalizedRootID := normalizedKey(rootID)
 	posts = oneRowPerPost(posts)
@@ -130,18 +130,12 @@ func sortThreadTree(rootID string, posts []Post) []Post {
 		if directChildren == nil {
 			return nil
 		}
-		if depth == 1 {
-			sort.Slice(directChildren, func(i, j int) bool {
-				if directChildren[i].Interactions.Comments != directChildren[j].Interactions.Comments {
-					return directChildren[i].Interactions.Comments > directChildren[j].Interactions.Comments
-				}
+		sort.Slice(directChildren, func(i, j int) bool {
+			if !directChildren[i].Timestamp.Equal(directChildren[j].Timestamp) {
 				return directChildren[i].Timestamp.Before(directChildren[j].Timestamp)
-			})
-		} else {
-			sort.Slice(directChildren, func(i, j int) bool {
-				return directChildren[i].Timestamp.Before(directChildren[j].Timestamp)
-			})
-		}
+			}
+			return normalizedKey(directChildren[i].ID).Hash < normalizedKey(directChildren[j].ID).Hash
+		})
 		var result []Post
 		for _, child := range directChildren {
 			childKey := normalizedKey(child.ID)
