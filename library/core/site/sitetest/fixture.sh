@@ -406,6 +406,8 @@ notes_revise() {
 W="$out/packed-demo"
 mkdir -p "$W/data"
 git init -q -b main "$W"
+# No background maintenance: its repack can run before the push, which then reuses chains of depth 1.
+git -C "$W" config maintenance.auto false
 ident "Ada Lovelace" "ada@example.com"
 printf '# packed-demo\n\nEvery git object here lives in a packfile.\n' >"$W/README.md"
 for i in $(seq 1 3000); do
