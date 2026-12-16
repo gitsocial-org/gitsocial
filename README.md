@@ -147,6 +147,14 @@ gitsocial push
 | [Testing](documentation/TESTING.md) | Test tiers, check stages, coverage, supported platforms |
 | [Signing](documentation/SIGNING.md) | macOS release code signing and notarization |
 
+## How GitSocial Is Built
+
+Almost all of the code is written by AI coding agents at this point (Claude Fable and Opus). The maintainers decide what gets built and how it should work.
+
+Changes to storage, sync or the protocol start with a written design and get a separate review. Every code branch has to pass the full test suite before it merges to `main`. 
+
+The [development guide](documentation/DEVELOPMENT.md) has the rules the agents work under, and the [specs](specs/GITMSG.md) are open, so you can check the work or write your own implementation.
+
 ## License
 
 [MIT](LICENSE)
