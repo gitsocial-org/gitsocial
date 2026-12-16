@@ -234,7 +234,8 @@ The app reads the artifacts under `.gitsocial/site/`, and the bucket's ref list 
 | `bodies/<ext>/` | message bodies, loaded on demand |
 | `items/code/` | one index of plain commits across code branches, with parent shas |
 | `bodies/code/` | the message of each commit in `items/code/`, which the commit lists of the app read for their excerpts |
-| `pages.json` | page-layer manifest: schema version, consumed tips, bootstrap cursor, list and commits partitions, the sidebar's item counts, the file pages with their keys |
+| `pages.json` | page-layer manifest: schema version, consumed tips, bootstrap cursor, list and commits partitions, the file pages with their keys |
+| `counts.json` | `{"v":1,"items":{"issues":8,"prs":1,...},"commits":4}`, the sidebar counts of the app: the open items of each list, and the commits of the default branch in the code index; written only from a complete item index, and with no `commits` when the code index is not complete |
 | `site-config.json` | the customization values, and `avatarManifest`, the digest of `avatars.json`, which only the push sets |
 | `avatars/<key>` | the picture of one author, as the forge served it, under the avatar key of the email; written by `gitsocial import avatars` and by the push from the avatar store; its `Cache-Control` is in [S3.md](S3.md#cache-policy) |
 | `avatars.json` | `{"v":1,"keys":[...]}`, the sorted avatar keys that `avatars/` holds; written after the pictures by the import and the push; no-cache |
@@ -313,8 +314,8 @@ The shell and the pages:
 - A fork pull request reads from the fork area only: its pack first, then the bucket packs for the base and the shared objects; the manifest alone paints the list.
 - The pack of a fork pull request holds each commit that its manifest entries list; a push uses the pack of the pass before only for the same head and the same set of commits, so a new edit builds a new pack. A manifest with no pack version, which an older binary wrote, gives no pack to use again, so the first pass after the upgrade builds each pack one time and uploads only a pack with new content. `TestForkPack_holdsEachListedCommit` and `TestForkPack_olderManifestBuildsEachPack` pin it.
 - The sections of an item detail are in the order of its page, whatever the order their reads finish in: for a pull request, the body, then Reviews, then Files changed, then Comments.
-- Only the app shows sidebar counts: branches and tags come from `refs.json`, and commits and the item counts from `pages.json`, which carries the item counts only after a complete pass.
-- An item count is the open work, the rows that its list shows first: Issues, Pull Requests, Milestones and Sprints show their Open filter first, and a sprint is open when it is planned, active or open. The sidebar of a generated page carries no count.
+- Only the app shows sidebar counts: branches and tags come from `refs.json`, and commits and the item counts from `counts.json` alone, with the pages on or off (`TestSiteCounts_equalWithAndWithoutPages`, `unit_nav_counts.js`). A site with no `counts.json` shows no item count and no commit count. Known limit: a site shows no item counts until its first push with a binary that writes `counts.json`.
+- An item count is the open work, the rows that its list shows first: Issues, Pull Requests, Milestones and Sprints show their Open filter first, and a sprint is open when it is planned, active or open (`itemCounts` in `parity_fixtures.json`). A push changes the counts (`TestSiteCounts_followAPush`), and an item index that is not complete writes no counts (`TestSiteCounts_notFromAPartialIndex`). The sidebar of a generated page carries no count.
 - On the code route the file tree sits under Code in the sidebar, and a click on Code hides it or shows it again for the visit. The « control collapses the sidebar, » brings it back, and the content starts under that handle.
 - The sidebar of a generated page is the app's, read from the shell: a destination with a page links the page, and every other, from Search to Configuration, links its route in the shell, which needs JavaScript.
 - The nav of `index.html`, the chrome of `gs-upgrade.js` and the nav of a generated page show the same glyph and label for each row (`TestShellNav_copiesAreEqual`); the rows of the issues, the milestones, the sprints and the pull requests show the glyph of `protocol.TypeGlyph` for an open item (`TestShellNav_glyphsOfTheTypes`).
@@ -402,6 +403,7 @@ Every ref-moving push to an s3 remote runs the site rebuild as its part of push 
 | `site-config.json`, `pm-config.json`, `tags.json` | each pass that is not skipped | the app | `publish` |
 | `items/<ext>/`, `bodies/<ext>/`, `items/code/`, `bodies/code/` | each pass; the manifest of each is written last | the app, the page layer | `publish` |
 | `pages.json` and the pages | each pass that is not skipped and has a complete item index | the app, the browser | `publish`, `pages` and `url` |
+| `counts.json` | each pass that is not skipped and has a complete item index, before the marker; with the pages on, only a page pass that finds a change | the sidebar of the app | `publish` |
 | `avatars/`, `avatars.json` | each pass, from the avatar store of its cache directory; `gitsocial import avatars` | the app, the page layer | `publish` for the push |
 | `stats.json` | each pass that is not skipped, from the local object database | the analytics of the app | `publish` |
 | `.gitsocial/forks/` | each pass | the app | `publish` and `forkPullRequests`; the `lock` key |

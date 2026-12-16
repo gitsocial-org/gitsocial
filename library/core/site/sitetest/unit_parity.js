@@ -246,7 +246,7 @@ console.log("=== parity invariant: the sidebar counts are the rows the app's lis
     releases: of("release").filter((it) => GS.laneType(it, "release") === "release").length,
     memos: of("memo").length,
   };
-  eq(JSON.stringify(got), JSON.stringify(FIX.itemCounts.expect), "the manifest's counts are the rows each list opens on");
+  eq(JSON.stringify(got), JSON.stringify(FIX.itemCounts.expect), "the counts of counts.json are the rows each list opens on");
 }
 
 console.log("=== parity invariant: which files render as prose, and the MDX strip ===");

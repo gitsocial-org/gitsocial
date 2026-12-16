@@ -31,7 +31,7 @@ const (
 	sitePagesManifestKey = ".gitsocial/site/pages.json"
 	// sitePagesVersion is the page layer's schema version; bump it when a page
 	// head or its sealed markup changes.
-	sitePagesVersion = 70
+	sitePagesVersion = 71
 	// sitePagesListSize is one list page's entry count.
 	sitePagesListSize = 100
 	// sitePagesFeedSize is the Atom feeds' entry count.
@@ -63,7 +63,6 @@ type sitePagesManifest struct {
 	Counts   map[string]int    `json:"counts,omitempty"`   // sealed list pages per type dir
 	Frontier map[string]string `json:"frontier,omitempty"` // per type dir: sha12 of the newest sealed list entry (sealing boundary)
 	Commits  *siteCommitsState `json:"commits,omitempty"`  // the commits list's published pagination (site_pages_commits.go)
-	Items    map[string]int    `json:"items,omitempty"`    // non-retracted top-level items per list, the app's sidebar counts
 	Files    *siteFilesState   `json:"files,omitempty"`    // the file layer's published document set (site_pages_files.go)
 	SiteHash string            `json:"siteHash,omitempty"` // hash of the site identity (title/url/description) stamped into every page
 }
@@ -216,6 +215,9 @@ func rebuildSitePages(client *objstore.Client, prefix string, refs map[string]st
 	}
 	url, on := sitePagesEffective(cfg, ok)
 	if !on {
+		if err := writeSiteIndexCounts(client, prefix, refs, defaultBranch); err != nil {
+			return false, "", err
+		}
 		complete, err := deleteSitePages(client, prefix)
 		if err != nil {
 			return false, "", err
@@ -542,9 +544,13 @@ func generateSitePages(client *objstore.Client, prefix string, site sitePageSite
 	}
 	manifest := &sitePagesManifest{Version: sitePagesVersion, Ext: tips, Commits: commits, Files: filesState, SiteHash: sitePageSiteHash(site)}
 	if complete {
-		manifest.Counts, manifest.Frontier, manifest.Items = counts, frontier, siteItemCounts(roots)
+		manifest.Counts, manifest.Frontier = counts, frontier
 	} else {
 		manifest.Cursor = &sitePagesCursor{Done: done}
+	}
+	// A pass that the page budget cuts has a complete item index, so its counts are true.
+	if err := putSiteCounts(client, prefix, manifests, roots, commits.Total, defaultBranch); err != nil {
+		return false, err
 	}
 	if err := putSitePagesManifest(client, prefix, manifest); err != nil {
 		return false, err
@@ -643,7 +649,10 @@ func incrementalSitePages(client *objstore.Client, prefix string, site sitePageS
 			return false, err
 		}
 	}
-	manifest := &sitePagesManifest{Version: sitePagesVersion, Ext: tips, Counts: counts, Frontier: frontier, Commits: commits, Files: filesState, Items: siteItemCounts(roots), SiteHash: sitePageSiteHash(site)}
+	if err := putSiteCounts(client, prefix, manifests, roots, commits.Total, defaultBranch); err != nil {
+		return false, err
+	}
+	manifest := &sitePagesManifest{Version: sitePagesVersion, Ext: tips, Counts: counts, Frontier: frontier, Commits: commits, Files: filesState, SiteHash: sitePageSiteHash(site)}
 	if err := putSitePagesManifest(client, prefix, manifest); err != nil {
 		return false, err
 	}

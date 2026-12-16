@@ -666,7 +666,7 @@ func TestSitePages_IncrementalDeltaPartition(t *testing.T) {
 	if manifest.Ext["social"] != tip {
 		t.Error("the manifest must record the consumed tip")
 	}
-	if manifest.Items == nil {
+	if _, found := readSiteCounts(t, client); !found {
 		t.Error("the incremental pass must write the sidebar counts")
 	}
 }
@@ -691,8 +691,8 @@ func TestSitePages_BootstrapCursorResume(t *testing.T) {
 	if manifest == nil || manifest.Cursor == nil || manifest.Cursor.Done["social"] != 3 {
 		t.Fatalf("cursor = %+v, want done social=3", manifest.Cursor)
 	}
-	if manifest.Items != nil {
-		t.Error("a bootstrap in flight must leave the sidebar counts absent")
+	if _, found := readSiteCounts(t, client); !found {
+		t.Error("a pass that the budget cuts must write the counts of its complete item index")
 	}
 	// The head list claims only what exists: the newest three.
 	head := getKey(t, client, "posts/index.html")
@@ -710,7 +710,7 @@ func TestSitePages_BootstrapCursorResume(t *testing.T) {
 	if manifest.Cursor != nil {
 		t.Error("completed bootstrap must clear the cursor")
 	}
-	if manifest.Items == nil {
+	if _, found := readSiteCounts(t, client); !found {
 		t.Error("a completed bootstrap must write the sidebar counts")
 	}
 	for i := 0; i < 8; i++ {

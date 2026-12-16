@@ -3537,7 +3537,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
   // COMMITS_PAGE_SIZE is one commits list page's row count and must match the page layer's sitePagesListSize.
   const COMMITS_PAGE_SIZE = 100;
 
-  // SITE_PAGES_KEY is the HTML page layer's manifest, which publishes the commits list's pagination and the sidebar's item counts.
+  // SITE_PAGES_KEY is the HTML page layer's manifest, which publishes the commits list's pagination and the file pages.
   const SITE_PAGES_KEY = ".gitsocial/site/pages.json";
 
   // loadPagesDoc reads the page layer's manifest once per context; null when the layer is off or the read fails.
@@ -3659,11 +3659,16 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return n < 1000 || !NAV_COUNT_FORMAT ? String(n) : NAV_COUNT_FORMAT.format(n);
   }
 
-  // loadNavCounts returns the sidebar counts by nav key, each from a source the route already pays for or one manifest read; a key without a source is absent.
+  // SITE_COUNTS_KEY is the counts document of the push: the open items of each list and the commits of the default branch.
+  const SITE_COUNTS_KEY = ".gitsocial/site/counts.json";
+
+  // loadNavCounts returns the sidebar counts by nav key, each from a source the route already pays for or one read of counts.json; a key without a source is absent.
   async function loadNavCounts(ctx) {
-    const [{ branches }, tags, doc, forks] = await Promise.all([listBranches(ctx), listTags(ctx), loadPagesDoc(ctx), loadForkPulls(ctx)]);
+    const counted = fetchText(ctx.base, SITE_COUNTS_KEY).then((text) => (text ? JSON.parse(text) : null)).catch(() => null);
+    const [{ branches }, tags, read, forks] = await Promise.all([listBranches(ctx), listTags(ctx), counted, loadForkPulls(ctx)]);
+    const doc = read && read.v === 1 ? read : null;
     const counts = { branches: branches.length, tags: tags.length };
-    if (doc && doc.commits) counts.commits = Math.max(0, doc.commits.total | 0);
+    if (doc && doc.commits !== undefined) counts.commits = Math.max(0, doc.commits | 0);
     for (const [key, n] of Object.entries((doc && doc.items) || {})) counts[key] = Math.max(0, n | 0);
     if (counts.prs !== undefined) counts.prs += forks.filter((it) => GSR.itemState(it.header && it.header.state) === "open").length;
     return counts;

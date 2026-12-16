@@ -545,6 +545,9 @@ func TestRepair_partialItemsRebuildSetsCursor(t *testing.T) {
 			t.Fatal("unexpected pending")
 		}
 		// An older-version manifest that is not complete takes the bootstrap in place of the upgrade.
+		if err := client.Delete(siteCountsKey); err != nil {
+			t.Fatalf("delete counts: %v", err)
+		}
 		stale, _ := readItemsManifest(client, "", "social")
 		stale.Version, stale.Complete = shardUnsaltedVersion, false
 		if err := putShardManifest(client, itemsCorpus, "", "social", stale); err != nil {
@@ -557,13 +560,13 @@ func TestRepair_partialItemsRebuildSetsCursor(t *testing.T) {
 			}
 		})
 		m, _ := readSitePagesManifest(client, "")
-		if m == nil || m.Cursor == nil || m.Items != nil {
-			t.Fatalf("pages manifest after a partial corpus = %+v, want a cursor and no counts", m)
+		if _, found := readSiteCounts(t, client); m == nil || m.Cursor == nil || found {
+			t.Fatalf("pages manifest after a partial corpus = %+v, want a cursor, and counts.json found %v, want none", m, found)
 		}
 		if pending, state := buildPages(t, client); pending || state != sitePagesStateOn {
 			t.Fatalf("after the backfill: pending=%v state=%q", pending, state)
 		}
-		if m, _ = readSitePagesManifest(client, ""); m == nil || m.Cursor != nil || m.Items == nil {
+		if m, _ = readSitePagesManifest(client, ""); m == nil || m.Cursor != nil || !keyExists(client, siteCountsKey) {
 			t.Errorf("pages manifest after the backfill = %+v, want no cursor and the counts", m)
 		}
 		if !keyExists(client, "posts/index.html") || !keyExists(client, "i/"+shas[0][:12]+".html") {
