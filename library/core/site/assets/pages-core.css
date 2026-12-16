@@ -353,8 +353,8 @@
      must beat pages-full.css's .meta (inline-flex). */
   #gs-page .meta { font-size: var(--fs-ui); color: var(--muted); display: block; }
   #gs-page .card .meta { margin-top: var(--sp-1); }
-  /* The author line of a glyph-led card sits level with the glyph. */
-  #gs-page .card > .type-glyph + .meta { margin: 0; }
+  /* The author line of a card with a mark sits level with the mark. */
+  #gs-page .card > :is(.avatar, .type-glyph) + .meta { margin: 0; }
   #gs-page .tomb { color: var(--muted); font-style: italic; }
   #gs-page .home-row:hover, #gs-page .home-commit:hover { text-decoration: none; }
   @media (max-width: 720px) {

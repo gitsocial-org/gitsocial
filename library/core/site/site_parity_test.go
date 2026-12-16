@@ -691,15 +691,16 @@ func TestParityRowGlyph(t *testing.T) {
 	}
 	for _, c := range f.RowGlyphs {
 		t.Run(c.Name, func(t *testing.T) {
-			msg := &sitePageMsg{Ext: c.Ext, SHA: strings.Repeat("f", 40), Short: strings.Repeat("f", 12), Message: "A row", Header: &protocol.Header{Ext: c.Ext, Fields: c.Header}}
-			it := &sitePageItem{Msg: msg, Resolved: msg}
-			itemType := pageItemType(it)
-			state := pageItemField(it, "state")
-			if _, class := sitePageGlyph(itemType, state); class != c.ExpectClass {
-				t.Errorf("glyph class = %q, want %q", class, c.ExpectClass)
+			msg := &sitePageMsg{Ext: c.Ext, SHA: strings.Repeat("f", 40), Short: strings.Repeat("f", 12), Subject: "A row", Message: "A row"}
+			if c.Header != nil {
+				msg.Header = &protocol.Header{Ext: c.Ext, Fields: c.Header}
 			}
-			if got := sitePageGlyphTitle(itemType, state); got != c.ExpectTitle {
-				t.Errorf("glyph title = %q, want %q", got, c.ExpectTitle)
+			row := buildSiteListEntry(&sitePageItem{Msg: msg, Resolved: msg}, nil, nil, siteEntryCounts{}, nil)
+			if row.GlyphClass != c.ExpectClass || (row.Glyph == "") != (c.ExpectClass == "") {
+				t.Errorf("glyph %q class = %q, want class %q", row.Glyph, row.GlyphClass, c.ExpectClass)
+			}
+			if row.GlyphTitle != c.ExpectTitle {
+				t.Errorf("glyph title = %q, want %q", row.GlyphTitle, c.ExpectTitle)
 			}
 		})
 	}

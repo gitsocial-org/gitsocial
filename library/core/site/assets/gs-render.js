@@ -881,9 +881,10 @@ if (typeof module !== "undefined" && module.exports) require("./gs-core.js");
     const title = opts.title || itemSubject(item) || "(untitled)";
     const chips = cardHeadChips(h, ext, title);
     const text = "excerpt" in opts ? opts.excerpt : cardBody(item);
+    // A commit with no header looks as on the commits page, with no glyph.
+    const mark = item.commit.gitmsg === null ? {} : { glyph: typeGlyphEl(item, ext) };
     return card({
-      avatar: itemAvatar(item),
-      glyph: typeGlyphEl(item, ext),
+      avatar: itemAvatar(item), ...mark,
       parts: [leadMeta(item, branch, chips.lead), chipRow(cardChips(h, ext, ref, opts.fork), counts, chips.tail.concat(opts.identity || [])), cardHead(ref, title), excerptBlock(text), opts.after],
       nav: { hash: item.commit.hash, branch },
     });

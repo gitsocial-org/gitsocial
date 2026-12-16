@@ -1767,7 +1767,10 @@ func buildSiteListEntry(it *sitePageItem, subjects, types map[string]string, cou
 	row, chip := siteRowHead(it)
 	name, email := pageDisplayAuthor(it.Msg)
 	row.Avatar = sitePageAvatar(name, email, avatars)
-	row.Glyph, row.GlyphClass, row.GlyphTitle = glyph, glyphClass, sitePageGlyphTitle(t, state)
+	// A commit with no header looks as on the commits page, with no glyph, as itemCard in gs-render.js builds it.
+	if it.Msg.Header != nil {
+		row.Glyph, row.GlyphClass, row.GlyphTitle = glyph, glyphClass, sitePageGlyphTitle(t, state)
+	}
 	row.Href, row.Meta = href, meta
 	// The sub-issue count and the interaction counts follow the identity chips, as issueCard and chipRow in gs-render.js do.
 	if counts.Sub > 0 {

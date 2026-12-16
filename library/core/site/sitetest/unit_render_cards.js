@@ -148,8 +148,11 @@ eq([GS.releaseVersionChip("v1.0.0", "release-1"), GS.releaseVersionChip("1.0.0",
 console.log("=== a row's type glyph takes its class from the item type ===");
 const FIX = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "parity_fixtures.json"), "utf8"));
 for (const c of FIX.rowGlyphs) {
-  const row = (c.ext === "memo" ? GS.memoCard : GS.timelineCard)(Object.assign(item("g", c.header, "A row"), { _ext: c.ext, _branch: "gitmsg/" + c.ext }));
+  const it = Object.assign(item("g", c.header || {}, "A row"), { _ext: c.ext, _branch: "gitmsg/" + c.ext });
+  it.commit.gitmsg = c.header && Object.assign({ ext: c.ext, v: "1" }, c.header);
+  const row = (c.ext === "memo" ? GS.memoCard : GS.timelineCard)(it);
   const g = findClass(row, "type-glyph")[0];
+  if (!c.expectClass) { eq(!!g, false, c.name); continue; }
   eq(Array.from(g._cls).filter((x) => x !== "type-glyph"), [c.expectClass], c.name + ": glyph class");
   eq(g.getAttribute("title"), c.expectTitle, c.name + ": glyph title");
 }
