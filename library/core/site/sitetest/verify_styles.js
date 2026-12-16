@@ -366,6 +366,49 @@ async function checkLevel(bin) {
   }
 }
 
+// MARKS_EXPR gives, by glyph, how far the center of its ink is from the center of its title, the middle of a capital and a small letter.
+const MARKS_EXPR = `(() => {
+  const canvas = document.createElement("canvas").getContext("2d");
+  const center = (e, text) => {
+    const style = getComputedStyle(e);
+    canvas.font = style.fontWeight + " " + style.fontSize + " " + style.fontFamily;
+    const ink = canvas.measureText(text), mark = document.createElement("span");
+    mark.style.cssText = "display:inline-block;width:0;height:0";
+    e.prepend(mark);
+    const base = mark.getBoundingClientRect().bottom;
+    mark.remove();
+    return base + (ink.actualBoundingBoxDescent - ink.actualBoundingBoxAscent) / 2;
+  };
+  const found = {};
+  for (const card of document.querySelectorAll(".card")) {
+    const glyph = card.querySelector(":scope > .type-glyph"), title = card.querySelector(".subject, .body");
+    if (!glyph || !glyph.textContent || !title) continue;
+    const off = center(glyph, glyph.textContent) - (center(title, "H") + center(title, "x")) / 2;
+    if (!(Math.abs(off) <= Math.abs(found[glyph.textContent]))) found[glyph.textContent] = +off.toFixed(1);
+  }
+  return found;
+})()`;
+
+// checkMarks asserts that each type glyph of a card is level with the title, in the app and on a page, at both widths.
+async function checkMarks(bin) {
+  const browser = cdp.launch(bin);
+  try {
+    for (const width of [WIDTH, PHONE_WIDTH]) {
+      const seen = {};
+      for (const at of ["#/timeline", "#/issues", "#/memos", "#/branches", "#/tags", "#/lists", "posts/index.html?nojs=1"]) {
+        const page = await cdp.open(browser, width, HEIGHT, "light");
+        await cdp.load(browser, page, BASE + at, BUDGET);
+        for (const [glyph, off] of Object.entries(await cdp.evaluate(browser, page, MARKS_EXPR))) if (!(Math.abs(off) <= Math.abs(seen[glyph]))) seen[glyph] = off;
+        await cdp.close(browser, page);
+      }
+      ok("marks: the glyphs at " + width + " px are found", Object.keys(seen).length >= 9, JSON.stringify(seen));
+      ok("marks: each glyph at " + width + " px is level with its title", Object.values(seen).every((off) => Math.abs(off) <= 1), JSON.stringify(seen));
+    }
+  } finally {
+    await cdp.quit(browser);
+  }
+}
+
 // CHROME_TIMEOUT stops a Chrome that hangs, in milliseconds; a capture takes a few seconds.
 const CHROME_TIMEOUT = 60000;
 
@@ -491,6 +534,7 @@ async function main() {
     await checkNavFooter(bin);
     await checkProse(bin);
     await checkLevel(bin);
+    await checkMarks(bin);
   }
   if (update) console.log("baselines written to " + DIR);
   console.log("\n" + pass + " passed, " + fail + " failed");

@@ -361,15 +361,21 @@
   .card.clickable:hover { background: var(--chip); }
   .card { font-family: var(--sans); font-size: var(--fs-md); }
   .card :is(.subject, .body, .markdown), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
-  /* The marks span every row of the grid; an unused row of the six is zero high. */
+  /* The avatar spans every row of the grid; an unused row of the six is zero high. */
   .card:has(> .avatar, > .type-glyph) {
     display: grid; grid-template-columns: var(--sp-6) minmax(0, 1fr); grid-template-rows: repeat(6, auto);
     column-gap: var(--sp-3); align-content: start;
   }
   .card > :not(.avatar, .type-glyph) { grid-column: 2; }
   .card > .avatar, .card > .type-glyph { grid-column: 1; grid-row: 1 / -1; align-self: start; justify-self: center; }
-  .card > .avatar + .type-glyph { margin-top: calc(var(--sp-6) + var(--sp-1)); font-size: var(--fs-body); }
-  .card > .type-glyph { margin-right: 0; font-size: var(--fs-md); width: auto; text-align: center; }
+  /* The box of a glyph is as high as a line of the title, so the glyph is level with the title at each size. */
+  .card > .type-glyph { margin-right: 0; font-size: var(--fs-md); line-height: calc(var(--fs-md) * var(--lh-card)); width: auto; text-align: center; }
+  /* Under an avatar the glyph starts in the row of the title, with the same margin less the drop of the mono font, so it follows a title that wrapped chips move down. */
+  .card > .avatar + .type-glyph { grid-row: 2 / -1; margin-top: calc(var(--sp-5) + var(--sp-3) - 0.1em); font-size: var(--fs-body); }
+  .card:has(> .card-chips) > .avatar + .type-glyph { grid-row: 3 / -1; margin-top: calc(var(--sp-2) - 0.1em); }
+  /* The fonts draw these shapes above the center of the line, and the list below it. */
+  .card > :is(.tg-post, .tg-comment, .tg-feedback, .tg-release, .tg-memo, .tg-tag) { position: relative; top: 0.06em; }
+  .card > .tg-list { position: relative; top: -0.1em; }
   .avatar {
     display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; border-radius: 50%;
     color: var(--text); font-family: var(--sans); font-weight: 400; letter-spacing: 0; line-height: 1; user-select: none;
