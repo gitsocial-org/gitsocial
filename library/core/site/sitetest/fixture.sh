@@ -120,6 +120,8 @@ gg social comment "$P1" "What about generation-mode buckets?" >/dev/null
 gg social comment "$P1" "Looking forward to trying it." >/dev/null
 R1=$(gg --json social comment "$C1" "Thanks, appreciate it!" | idof)
 gg social comment "$R1" "Seconded, well earned." >/dev/null
+# A comment on a code commit, a parent that the site cannot open, so the item page shows the quote the comment carries.
+gg social comment "#commit:$(git -C "$W" rev-parse --short=12 main)@main" "A reply to a code commit." >/dev/null
 
 # social: markdown + multi-line posts (richer render coverage).
 gg social post "# Release notes
@@ -152,6 +154,8 @@ gg pm issue create "Implement the fetch loop" -m "$MS" -s "$SP" -l "kind/feature
 gg pm issue create "Write the onboarding guide" -m "$MS" -l "kind/task" >/dev/null
 gg pm issue create "Ship v1.0" -m "$MS" -l "kind/feature,status/in-progress" >/dev/null
 gg pm issue close "$I1" >/dev/null
+# An eighth open issue, so the Open column of the board passes its cap of seven cards.
+gg pm issue create "Fill the open column of the board" >/dev/null
 
 # pm: an epic with two sub-issues and a grandchild; one sub closed.
 EPIC=$(gg --json pm issue create "Epic: Reader UX" -l "kind/story,status/in-progress" | idof)
@@ -187,7 +191,9 @@ gg memo create "Effective author rule" --scope project --labels "area/protocol,k
 # cross-repo quote of the upstream post.
 gg remote add "s3://$HOST/thread-demo" >/dev/null
 gg social fetch "s3://$HOST/other-demo" >/dev/null
-gg social quote "s3://$HOST/other-demo#commit:$UP@gitmsg/social" "Great point from upstream, quoting for the thread." >/dev/null
+QT=$(gg --json social quote "s3://$HOST/other-demo#commit:$UP@gitmsg/social" "Great point from upstream, quoting for the thread." | idof)
+# A reply on the quote, so its item page has a quote box and a thread.
+gg social comment "$QT" "Agreed, it holds here too." >/dev/null
 
 # a lightweight and an annotated tag, so the site's Tags page has both shapes
 # (the annotated tag must be peeled through its tag object to a commit), plus

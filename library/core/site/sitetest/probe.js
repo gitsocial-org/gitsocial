@@ -9,8 +9,11 @@
     ".heading-row", ".body-clamp-toggle",
     ".detail > .detail-topbar", ".detail > .detail-topbar > .page-actions",
     ".home-head", ".home-commit", ".home-row", ".home-toggle",
+    ".reply-quote", ".reply-quote-head", ".reply-quote-body", ".reply-context", ".embedded", ".embedded-from", ".embedded-quote",
+    ".markdown", ".body", ".version-row-meta", ".graph-meta", ".graph-meta .author", ".nav-tree-list", ".board-more",
   ];
-  var PROPS = ["padding", "margin", "fontSize", "fontFamily", "color", "backgroundColor", "borderLeftColor", "borderRadius"];
+  var PROPS = ["padding", "margin", "fontSize", "fontFamily", "color", "backgroundColor", "borderLeftColor", "borderRadius",
+    "lineHeight", "whiteSpace", "wordBreak", "fontWeight", "fontStyle", "display", "cursor", "opacity", "borderTopWidth"];
 
   // norm rounds fractional lengths and reduces colour functions, so a Chrome
   // that serialises either differently does not diff a whole baseline.

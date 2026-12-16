@@ -5,6 +5,7 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 const chrome = require("./chrome.js");
 const cdp = require("./cdp.js");
+const GS = require("../assets/gs-core.js");
 
 const ORIGIN = process.env.GS_SITE_ORIGIN || "http://localhost:8000";
 const BASE = ORIGIN + "/thread-demo/";
@@ -17,21 +18,36 @@ const THEMES = { dark: [], light: ["--blink-settings=preferredColorScheme=1"] };
 let pass = 0, fail = 0;
 const ok = (n, c, e) => { (c ? pass++ : fail++); console.log((c ? "PASS " : "FAIL ") + n + (!c && e ? " :: " + e : "")); };
 
-// ROUTES are the surfaces whose styling a change can break. A detail route
-// resolves by subject text, never by position or hash: the fixture rebuilds
-// with new shas and its list order depends on timestamps.
+// UPSTREAM_QUOTE is the subject of the quote of another repository, which has a reply.
+const UPSTREAM_QUOTE = "Great point from upstream, quoting for the thread.";
+
+// ROUTES are the surfaces whose styling a change can break. A detail route resolves by subject text on its branch,
+// never by position or hash: the fixture rebuilds with new shas and its list order depends on timestamps.
+// page opens the generated page of the item, nojs removes its scripts, width sets the viewport, and expect names the selectors that the route is for.
 const ROUTES = [
   { name: "home", hash: "#/" },
   { name: "issues", hash: "#/issues" },
   { name: "prs", hash: "#/prs" },
-  { name: "timeline", hash: "#/timeline" },
+  { name: "timeline", hash: "#/timeline", expect: [".reply-quote", ".reply-quote-head", ".reply-quote-body"] },
   { name: "releases", hash: "#/releases" },
   { name: "memos", hash: "#/memos" },
   { name: "commits", hash: "#/commits" },
   { name: "lists", hash: "#/lists" },
-  { name: "board", hash: "#/board" },
-  { name: "pr-detail", subject: "Expand notes with more lines" },
+  { name: "board", hash: "#/board", expect: [".board-more"] },
+  { name: "pr-detail", subject: "Expand notes with more lines", branch: "gitmsg/review" },
   { name: "branch-missing", hash: "#branch:no-such-branch" },
+  { name: "quote-detail", subject: UPSTREAM_QUOTE, branch: "gitmsg/social", expect: [".embedded", ".embedded-from", ".embedded-quote"] },
+  { name: "reply-detail", subject: "Thanks, appreciate it!", branch: "gitmsg/social", expect: [".reply-context"] },
+  { name: "parent-missing", subject: "A reply to a code commit.", branch: "gitmsg/social", expect: [".reply-context", ".embedded", ".embedded-from", ".embedded-quote"] },
+  { name: "issue-versions", subject: "Improve onboarding and setup docs", branch: "gitmsg/pm", expect: [".version-row-meta"] },
+  { name: "commit-detail", subject: "Extend notes", branch: "main", expect: [".detail > .detail-meta > .meta"] },
+  { name: "tags", hash: "#/tags", expect: [".card"] },
+  { name: "tag-detail", hash: "#tag:v1.0", expect: [".detail > .detail-meta > .meta"] },
+  { name: "graph", hash: "#/graph", expect: [".graph-meta", ".graph-meta .author"] },
+  { name: "search", hash: "#/search/onboarding", expect: [".card"] },
+  { name: "file-tree", hash: "#file:notes.txt@main", expect: [".nav-tree-list"] },
+  { name: "quote-page-nojs", subject: UPSTREAM_QUOTE, branch: "gitmsg/social", page: true, nojs: true, expect: [".reply-quote", ".reply-quote-body", ".thread"] },
+  { name: "pr-page-phone", subject: "Expand notes with more lines", branch: "gitmsg/review", page: true, width: PHONE_WIDTH, expect: [".detail > .card-head"] },
 ];
 
 // VERDICT_BORDER pins the C.2 state colours a feedback card's left border
@@ -331,10 +347,10 @@ async function checkProse(bin) {
 const CHROME_TIMEOUT = 60000;
 
 // capture runs one route in one theme and returns the probe's record.
-function capture(bin, hash, flags) {
+function capture(bin, url, flags) {
   const args = ["--headless", "--disable-gpu", "--hide-scrollbars", cdp.KEYCHAIN,
     "--window-size=" + WIDTH + "," + HEIGHT, "--virtual-time-budget=" + BUDGET,
-    ...flags, "--dump-dom", BASE + "?probe=1" + hash];
+    ...flags, "--dump-dom", url];
   const dom = execFileSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"], timeout: CHROME_TIMEOUT });
   const m = /data-gs-styles="([^"]*)"/.exec(dom);
   if (!m) return null;
@@ -342,17 +358,33 @@ function capture(bin, hash, flags) {
   return JSON.parse(unescaped);
 }
 
-// resolveShort finds a pull request's short ref by its subject, so a rebuild
-// that renumbers or reorders the list still lands on the same item.
-function resolveShort(subject) {
-  const list = execFileSync("curl", ["-s", BASE + "prs/index.html"], { encoding: "utf8" });
-  const rows = list.split('<div class="card"');
-  for (const row of rows) {
-    if (!row.includes(subject)) continue;
-    const href = /href="\.\.\/i\/([0-9a-f]+)\.html"/.exec(row);
-    if (href) return href[1];
+// captureAt runs one route in one theme at a viewport width under the window floor of Chrome, through CDP.
+async function captureAt(bin, url, theme, width) {
+  const browser = cdp.launch(bin);
+  try {
+    const page = await cdp.open(browser, width, PHONE_HEIGHT, theme);
+    await cdp.load(browser, page, url, BUDGET);
+    const styles = await cdp.evaluate(browser, page, 'document.documentElement.getAttribute("data-gs-styles")');
+    await cdp.close(browser, page);
+    return styles ? JSON.parse(styles) : null;
+  } finally {
+    await cdp.quit(browser);
   }
-  return "";
+}
+
+// resolveShort finds the short hash of the item or commit whose subject is the route's on its branch, through the reader of the app.
+async function resolveShort(route) {
+  const ctx = GS.newContext(BASE);
+  const ext = (GS.COMMIT_VIEW[route.branch] || {}).ext;
+  const items = ext ? await GS.loadExtItems(ctx, ext) : (await GS.loadBranchLogWindow(ctx, route.branch)).items;
+  const found = items.find((it) => (it.content || "").split("\n")[0] === route.subject);
+  return found ? (found.commit || found).short : "";
+}
+
+// routeUrl gives the probed address of a route: the generated page of its item or the app, then its hash.
+function routeUrl(route, short) {
+  const hash = route.hash || (route.page ? "" : "#commit:" + short + "@" + route.branch);
+  return BASE + (route.page ? "i/" + short + ".html" : "") + "?probe=1" + (route.nojs ? "&nojs=1" : "") + hash;
 }
 
 async function main() {
@@ -381,17 +413,18 @@ async function main() {
   if (update) fs.mkdirSync(DIR, { recursive: true });
   const listCards = {}, listMetas = {}, listChips = {}, listEdited = {}, listMarkers = {}, feedbackCards = {}, detailHeads = {}, detailSubjects = {}, detailMetas = {}, errNotices = {}, timelineCards = {};
   const detailTopbars = {}, detailActions = {};
-  let detailShort = "";
+  // Each subject resolves before the first capture: a capture blocks the process, and the server closes the idle connection of the reader.
+  const shorts = {};
+  for (const route of ROUTES) shorts[route.name] = route.subject ? await resolveShort(route) : "";
+  const detailShort = shorts["pr-detail"];
   for (const route of ROUTES) {
-    let hash = route.hash;
-    if (!hash) {
-      detailShort = resolveShort(route.subject);
-      hash = detailShort ? "#commit:" + detailShort + "@gitmsg/review" : "";
-      if (!hash) { ok(route.name + ": resolved by subject", false, "no row matching " + JSON.stringify(route.subject)); continue; }
-    }
+    const short = shorts[route.name];
+    if (route.subject && !short) { ok(route.name + ": resolved by subject", false, "no row matching " + JSON.stringify(route.subject)); continue; }
+    const url = routeUrl(route, short);
     for (const [theme, flags] of Object.entries(THEMES)) {
-      const got = capture(bin, hash, flags);
-      if (!got) { ok(route.name + " " + theme + ": probe returned data", false, "no data-gs-styles on " + hash); continue; }
+      const got = route.width ? await captureAt(bin, url, theme, route.width) : capture(bin, url, flags);
+      if (!got) { ok(route.name + " " + theme + ": probe returned data", false, "no data-gs-styles on " + url); continue; }
+      for (const sel of route.expect || []) ok(route.name + " " + theme + ": draws " + sel, !!got[sel], "no " + sel + " on " + url);
       if (route.name === "issues") { listCards[theme] = got[".card"]; listMetas[theme] = got[".meta"]; }
       // The timeline shows items in every state, so the edited marker and the worded state are captured there, not on a list that opens on Open.
       if (route.name === "timeline") { timelineCards[theme] = got[".card"]; listChips[theme] = got[".chip"]; listEdited[theme] = got[".edited"]; listMarkers[theme] = got[".marker"]; }

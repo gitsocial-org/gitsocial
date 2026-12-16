@@ -62,7 +62,8 @@ function createServer(root) {
       // revalidates: a 304 would carry no script and the run would measure an
       // unprobed page.
       if (probeSource && /probe=1/.test(req.url) && path.extname(file) === ".html") {
-        const probed = data.toString().replace("</head>", "<script>" + probeSource + "</scr" + "ipt></head>");
+        const page = /[?&]nojs=1/.test(req.url) ? data.toString().replace(SCRIPT_TAG, "") : data.toString();
+        const probed = page.replace("</head>", "<script>" + probeSource + "</scr" + "ipt></head>");
         res.writeHead(200, { "Content-Type": TYPES[".html"], "Cache-Control": "no-store" });
         res.end(probed);
         return;
