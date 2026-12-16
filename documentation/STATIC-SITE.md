@@ -135,6 +135,11 @@ The site is the app shell, the pre-rendered pages and the two stylesheets. Five 
 1. Every page shows its content without JavaScript; the app adds to what the reader sees and never replaces it.
 2. The page layer and the app render a component from the same class names and the same tokens. Two markups for one component is a defect.
 3. Three faces, by role: sans to scan, the base of every page, its lists, cards and controls, and the author of a meta line; serif to read, the title and the text of an item on its own page and a document; small mono for the frame and the data, the page and view titles, the sidebar, the meta lines, the chips, the fields and the code. Two weights, regular and bold. Nothing is decorative.
+   - The serif has its own sizes for prose and headings, and a smaller set on a narrow screen. A heading has more space above it than below it.
+   - The text of a card is one size, and it has more line height than a control, a chip or a meta line.
+   - Prose stops at the measure, `--measure`, in the fixed and the full-width layout. Code, tables, centered text and a paragraph with an image take the column.
+   - The gaps in prose are in `em`, so they follow the size of the text.
+   - The buttons of a code block show on hover, and on a touch screen they are in a row above the block; a card has none on a touch screen.
 4. Every rule holds on any repository: no README, no issues, a tree of thousands of files, an `.mdx` documentation site.
 5. A missing asset or a failed fetch shows a one-line notice at the position of the content, never a blank or an endless spinner.
 

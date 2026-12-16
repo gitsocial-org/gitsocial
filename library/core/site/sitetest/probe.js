@@ -3,7 +3,7 @@
 (function () {
   var SELECTORS = [
     ".card", ".card.comment", ".card.board-card", ".card-head", ".card-chips",
-    ".meta", ".edited", ".marker", ".chip", ".chip.state", ".subject", ".thread", ".thread-head",
+    ".meta", ".meta .author", ".edited", ".marker", ".chip", ".chip.state", ".subject", ".thread", ".thread-head",
     ".card.feedback", ".avatar", ".type-glyph", ".empty", ".err", ".view-count", ".filter-chip",
     ".detail > .card-head", ".detail > .card-head > h1.subject", ".detail > .detail-meta > .meta",
     ".heading-row", ".body-clamp-toggle",

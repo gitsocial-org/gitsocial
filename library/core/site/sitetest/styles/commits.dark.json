@@ -49,6 +49,19 @@
       "borderRadius": "0px"
     }
   ],
+  ".meta .author": [
+    {
+      "shape": "",
+      "padding": "0px",
+      "margin": "0px",
+      "fontSize": "15.2px",
+      "fontFamily": "-apple-system, \"Segoe UI\", Roboto, Inter, sans-serif",
+      "color": "rgb(230, 233, 237)",
+      "backgroundColor": "rgba(0, 0, 0, 0)",
+      "borderLeftColor": "rgb(230, 233, 237)",
+      "borderRadius": "0px"
+    }
+  ],
   ".subject": [
     {
       "shape": "",

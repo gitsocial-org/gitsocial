@@ -59,7 +59,7 @@ function checkFeedbackCard(theme, cards, feedback) {
 }
 
 // DETAIL_HEAD_SIZE is --fs-h1 at the 16px root, the size the page layer's own h1 carries.
-const DETAIL_HEAD_SIZE = "36px";
+const DETAIL_HEAD_SIZE = "38px";
 
 // DETAIL_HEAD_SHAPE is the head: the h1 subject alone.
 const DETAIL_HEAD_SHAPE = /^h1\.subject$/;
@@ -275,6 +275,58 @@ async function checkNavFooter(bin) {
   }
 }
 
+// PROSE_EXPR puts the block shapes of a document and the class lines of a page in the served page, and reports their boxes.
+const PROSE_EXPR = `(function () {
+  var words = "word ".repeat(120), img = '<img width="10" height="10" src="data:,">';
+  var page = document.getElementById("gs-page"), box = document.createElement("div");
+  box.className = "markdown";
+  box.innerHTML = '<p id="t-p">' + words + '</p><details id="t-d" open><summary>s</summary><p id="t-dp">' + words + '</p></details><ul id="t-u"><li>' + words + img + '</li></ul>'
+    + '<div align="center"><p id="t-c">' + words + '</p></div><center id="t-l">' + img + '</center><p id="t-n">next</p>'
+    + '<pre id="t-r"><code>raw</code></pre><pre class="codeblock" id="t-k"><code>fence</code></pre>';
+  page.append(box);
+  ["meta", "notice", "empty"].forEach(function (name) {
+    var p = document.createElement("p");
+    p.className = name; p.id = "t-" + name; p.textContent = words;
+    page.append(p);
+  });
+  var card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = '<div class="markdown"><div class="fs-wrap"><div class="fs-btns" id="t-b"><button class="copy-btn">c</button></div><pre class="codeblock"><code>x</code></pre></div></div>';
+  page.append(card);
+  var get = function (id) { return document.getElementById("t-" + id); };
+  var width = function (id) { return Math.round(get(id).getBoundingClientRect().width); };
+  var gap = function (a, b) { return Math.round(get(b).getBoundingClientRect().top - get(a).getBoundingClientRect().bottom); };
+  var code = function (id) { return getComputedStyle(get(id).firstChild).fontSize; };
+  return { column: width("k"), p: width("p"), detailsP: width("dp"), listWithImage: width("u"), centered: width("c"), meta: width("meta"), notice: width("notice"), empty: width("empty"),
+    afterDetails: gap("d", "u"), afterCenter: gap("l", "n"), raw: code("r"), fence: code("k"), touch: matchMedia("(hover: none)").matches, buttons: getComputedStyle(get("b")).display };
+})()`;
+
+// checkProse asserts the measure, the gaps and the code size of the block shapes that a document can hold.
+async function checkProse(bin) {
+  const browser = cdp.launch(bin);
+  try {
+    const page = await cdp.open(browser, WIDTH, HEIGHT, "light");
+    await cdp.load(browser, page, BASE + "?nojs=1", BUDGET);
+    const got = await cdp.evaluate(browser, page, PROSE_EXPR);
+    await cdp.close(browser, page);
+    const seen = JSON.stringify(got);
+    ok("prose: a paragraph stops at the measure", got.p < got.column, seen);
+    ok("prose: a paragraph in details and a list with an image stop at the measure", got.detailsP <= got.p && got.listWithImage <= got.p, seen);
+    ok("prose: centered text takes the column", got.centered === got.column, seen);
+    ok("prose: the meta, notice and empty lines of a page take the column", [got.meta, got.notice, got.empty].every((w) => w === got.column), seen);
+    ok("prose: a raw HTML block has a gap below it", got.afterDetails >= 12 && got.afterCenter >= 12, seen);
+    ok("prose: raw pre code has the size of a fenced block", got.raw === got.fence, seen);
+    const phone = await cdp.open(browser, PHONE_WIDTH, PHONE_HEIGHT, "light");
+    await cdp.send(browser, "Emulation.setTouchEmulationEnabled", { enabled: true }, phone.sessionId);
+    await cdp.load(browser, phone, BASE + "?nojs=1", BUDGET);
+    const touch = await cdp.evaluate(browser, phone, PROSE_EXPR);
+    await cdp.close(browser, phone);
+    ok("prose: a card shows no code buttons on a touch screen", touch.touch && touch.buttons === "none", JSON.stringify(touch));
+  } finally {
+    await cdp.quit(browser);
+  }
+}
+
 // CHROME_TIMEOUT stops a Chrome that hangs, in milliseconds; a capture takes a few seconds.
 const CHROME_TIMEOUT = 60000;
 
@@ -381,6 +433,7 @@ async function main() {
     ok("phone width: the item page resolved", detailShort !== "", "no pull request row to open");
     if (detailShort) await checkPhoneWidth(bin, "i/" + detailShort + ".html");
     await checkNavFooter(bin);
+    await checkProse(bin);
   }
   if (update) console.log("baselines written to " + DIR);
   console.log("\n" + pass + " passed, " + fail + " failed");

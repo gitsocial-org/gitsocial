@@ -178,6 +178,8 @@
   .card.board-card { background: var(--chip); border: 1px solid var(--line); border-radius: var(--r-panel); padding: var(--sp-3); margin-bottom: var(--sp-3); }
   /* A card is scanned, not read: it is sans at the medium size, and the detail page keeps the serif. */
   .card:not(.board-card) { font-family: var(--sans); font-size: var(--fs-md); }
+  /* The text of a card has the leading of text that wraps; its meta line and chips keep the one-line leading. */
+  .card:not(.board-card) :is(.subject, .body, .markdown, .embedded-quote), .body-clamp-wrap, .body-clamp { line-height: var(--lh-card); }
   /* A quoted excerpt reads at the card's size; the meta line and the chips are set like the sidebar, small mono, and only the author keeps the card's face. */
   .card:not(.board-card) .embedded-quote { font-size: inherit; }
   /* A card is a mark column and a content column. The marks, the avatar and the glyph under it, are one stack that
@@ -226,7 +228,7 @@
   .avatar.av-10 { background: oklch(from var(--link) 0.55 0.12 calc(h + 60) / 0.5); }
   .avatar.av-11 { background: oklch(from var(--link) 0.55 0.12 calc(h + 75) / 0.5); }
   /* A detail head is a card head at page scale. */
-  .card-head > h1.subject { font-size: var(--fs-h1); line-height: 1; margin: var(--sp-2) 0 var(--sp-1); }
+  .card-head > h1.subject { font-size: var(--fs-h1); line-height: 1.1; text-wrap: balance; margin: var(--sp-2) 0 var(--sp-1); }
   .card .body { white-space: pre-wrap; word-break: break-word; margin-top: var(--sp-2); }
   .card .body.dim { color: var(--muted); }
   /* A card body holding RENDERED markdown lays itself out: its blocks carry
@@ -237,14 +239,14 @@
      thumbnail, and is bounded so a single screenshot cannot own the timeline. */
   .card .body-md img { max-height: 12rem; width: auto; }
   /* A heading in a card reads at the body scale: the detail page keeps the page scale. */
-  .card .body-md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--fs-md); font-weight: 700; line-height: var(--lh-body); margin: var(--sp-4) 0; padding: 0; border: 0; }
-  /* Body clamp: a clamped body caps at five rendered lines (--lh-body em-steps)
+  .card .body-md :is(h1, h2, h3, h4, h5, h6) { font-size: var(--fs-md); font-weight: 700; line-height: var(--lh-card); margin: 0.75em 0 0.25em; padding: 0; border: 0; }
+  /* Body clamp: a clamped body caps at five rendered lines (--lh-card em-steps)
      with a theme-independent mask fade over lines three to five. JS removes the
      class when the text fits and attaches the Show more toggle only when it overflows. */
   .body-clamp {
-    max-height: calc(5 * var(--lh-body) * 1em); overflow: hidden;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-body) * 1em), transparent calc(5 * var(--lh-body) * 1em));
-    mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-body) * 1em), transparent calc(5 * var(--lh-body) * 1em));
+    max-height: calc(5 * var(--lh-card) * 1em); overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
+    mask-image: linear-gradient(to bottom, #000 calc(2 * var(--lh-card) * 1em), transparent calc(5 * var(--lh-card) * 1em));
   }
   /* The fold mark of the front page opens a clamped text too; it turns when the text is open. The strip spans the text and lifts on hover. */
   .body-clamp-toggle { display: block; width: 100%; margin-top: var(--sp-1); padding: var(--sp-1) 0; line-height: 0; text-align: center; border-radius: var(--r-ctl); }
@@ -254,7 +256,7 @@
   /* Compact cards hide the excerpt; the author line, the chip row, the title and the quote box stay. */
   .cards-compact .excerpt { display: none; }
   /* A body-only card has no title, so its text is cut to its first line, with no top space inside the cut. */
-  .cards-compact .card > .body-clamp-wrap { max-height: calc(var(--lh-body) * 1em); overflow: hidden; margin-top: var(--sp-2); }
+  .cards-compact .card > .body-clamp-wrap { max-height: calc(var(--lh-card) * 1em); overflow: hidden; margin-top: var(--sp-2); }
   .cards-compact .card > .body-clamp-wrap * { margin-top: 0; padding-top: 0; }
   /* The meta line is small mono, dimmed, like a sidebar item; the author stands out in the face of the card and the text color. */
   .meta { color: var(--muted); font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); display: inline-flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; }
@@ -350,7 +352,7 @@
   /* A trailer value and a release's commit row are metadata, so they read in their key's voice. */
   .detail dd, .release-notes dd, :where(#gs-page) > dl dd { margin: 0; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); word-break: break-word; }
   /* The reading surface is serif at the body size: the anchor item of a detail page, its subject, and a document. A card's text inside a detail page, a comment of the thread, stays a card. */
-  .detail .markdown:not(.card *), .detail > .body, :where(#gs-page) > p, :where(#gs-page) .readme, :where(#gs-page) .markdown:not(.card *) { font-family: var(--serif); font-size: var(--fs-body); line-height: var(--lh-body); }
+  .detail .markdown:not(.card *), .detail > .body, :where(#gs-page) > p, :where(#gs-page) .readme, :where(#gs-page) .markdown:not(.card *) { font-family: var(--serif); font-size: var(--fs-body); line-height: var(--lh-prose); }
   /* A list view's title is sans at weight 700, inset like the cards under it so it lines up with their avatars; a detail page's title is mono, and the title of an item on its own page is the one serif title. */
   #view > h1, .heading-row > h1, :where(#gs-page) > h1 { font-family: var(--sans); font-weight: 700; padding-left: var(--sp-2); text-transform: uppercase; }
   .detail > .subject { font-family: var(--mono); letter-spacing: var(--mono-ls); font-weight: 700; }
@@ -462,9 +464,9 @@
     padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); font-size: var(--fs-ui);
   }
   .notice.notice-warn { color: var(--warn); }
-  /* Code leading, three deliberate tiers: fenced blocks, .raw-body and the
-     diff surfaces share the diff standard 1.45; the blob viewer reads at 1.5
-     (a whole screen of code earns the extra air); .tree-row sits at 1.6 (its
+  /* Code leading, three deliberate tiers: .raw-body and the
+     diff surfaces share the diff standard 1.45; the blob viewer and a fenced
+     block read at 1.5 (code read as text earns the extra air); .tree-row sits at 1.6 (its
      line box IS the row rhythm). Anything else is a bug, not a fourth tier. */
   .blob {
     overflow: auto;
@@ -488,42 +490,57 @@
   .card .body > .markdown { margin-top: 0; }
   .card .markdown > :first-child { margin-top: 0; }
   .card .markdown > :last-child { margin-bottom: 0; }
-  .markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: var(--sp-4) 0 var(--sp-3); line-height: 1.2; }
-  .markdown h1 { font-size: var(--fs-h1); line-height: 1; padding-top: var(--sp-1); border-bottom: 1px solid var(--line); padding-bottom: var(--sp-2); }
-  .markdown h2 { font-size: var(--fs-h2); padding-top: var(--sp-4); border-bottom: 1px solid var(--line); padding-bottom: var(--sp-1); }
-  /* Air above a heading follows its level: one spacing step less per step down,
-     so a reader sees the hierarchy before reading the words. */
-  .markdown h3 { padding-top: var(--sp-3); }
-  .markdown h4 { padding-top: var(--sp-2); }
-  .markdown p { margin: var(--sp-4) 0; }
-  .markdown hr { border: 0; border-top: 1px solid var(--line); margin: var(--sp-4) 0; }
-  .markdown ul, .markdown ol { margin: var(--sp-3) 0 var(--sp-3) var(--sp-5); }
-  .markdown li { margin: var(--sp-1) 0; }
+  /* Prose spacing is in em, so it follows the text at page, card and phone size. A block has its space below it, and a
+     heading has about three times more above than below, so it belongs to the text that follows. */
+  .markdown :is(h1, h2, h3, h4, h5, h6) { line-height: 1.3; text-wrap: balance; }
+  .markdown h1 { font-size: var(--fs-h1); line-height: 1.1; margin: 1em 0 0.4em; padding-bottom: 0.15em; border-bottom: 1px solid var(--line); }
+  .markdown h2 { font-size: var(--fs-h2); line-height: 1.15; margin: 0.9em 0 0.3em; padding-bottom: 0.1em; border-bottom: 1px solid var(--line); }
+  .markdown h3 { font-size: var(--fs-h3); line-height: 1.2; margin: 0.9em 0 0.25em; }
+  .markdown h4 { font-size: var(--fs-h4); margin: 0.9em 0 0.2em; }
+  .markdown :is(h5, h6) { font-size: 1em; margin: 0.9em 0 0.2em; }
+  .markdown h6 { color: var(--muted); }
+  .markdown :is(h1, h2, h3, h4, h5) + :is(h2, h3, h4, h5, h6) { margin-top: 0.5em; }
+  .markdown > :first-child { margin-top: 0; }
+  .markdown :is(p, li) { text-wrap: pretty; }
+  .markdown p { margin: 0 0 0.75em; }
+  .markdown hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  .markdown ul, .markdown ol { margin: 0 0 0.75em 1.4em; }
+  .markdown li { margin: 0 0 0.35em; }
+  .markdown li::marker { color: var(--muted); }
+  .markdown ul > li::marker { font-size: 0.8em; }
+  /* A raw HTML block has the gap of a paragraph. */
+  .markdown :is(details, center, div:not([class])) { margin-bottom: 0.75em; }
+  /* The measure holds the text blocks of a reading surface; code, tables, centered text and a paragraph with an image keep the column. */
+  .markdown:not(.card *) :is(p:not(:has(img)), ul, ol, blockquote, .admonition):not([align="center"], [align="center"] *, center *),
+  .detail > .body, :where(#gs-page) > p:not([class]) { max-width: var(--measure); }
+  /* Mono at 0.78em has the x-height of the serif around it, and at 0.9em that of the sans of a card. */
   .markdown code {
-    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: 1rem;
+    font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: 0.78em;
     background: var(--code-bg); border: 1px solid var(--line);
-    padding: 0 var(--sp-2); border-radius: 4px;
+    padding: 0 0.35em; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
   }
-  .markdown pre.codeblock {
+  .card .markdown :not(pre) > code { font-size: 0.9em; }
+  .markdown pre {
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-panel);
     /* Tighter than --pad-panel on purpose, and a step less on top, where the
        first line's own leading adds to it: code-only, so cards and the other
        panel surfaces keep the shared pair. */
-    padding: var(--sp-2) var(--sp-4) var(--sp-3); overflow: auto; margin: var(--sp-3) 0; font-size: var(--fs-code); line-height: 1.45;
+    padding: var(--sp-2) var(--sp-4) var(--sp-3); overflow: auto; margin: 0 0 var(--sp-5); font-size: var(--fs-md); line-height: 1.5;
   }
-  .markdown pre.codeblock code { background: none; border: none; padding: 0; font-size: var(--fs-code); }
+  .markdown pre code { background: none; border: none; padding: 0; font-size: inherit; }
+  .card .markdown pre { font-size: var(--fs-code); }
   .markdown img { max-width: 100%; height: auto; }
   .markdown div[align="center"], .markdown center, .markdown [align="center"] { text-align: center; }
   .markdown blockquote {
-    margin: var(--sp-3) 0; padding: var(--sp-1) var(--sp-4); color: var(--muted);
+    margin: 0 0 0.75em; padding: var(--sp-1) var(--sp-4); color: var(--muted);
     border-left: 3px solid var(--line);
   }
   /* ::: admonitions: a tinted panel per type, its label a small mono line. */
   .markdown .admonition {
-    margin: var(--sp-4) 0; padding: var(--sp-2) var(--sp-4) var(--sp-3);
+    margin: 0 0 0.75em; padding: var(--sp-2) var(--sp-4) var(--sp-3);
     border-left: 3px solid var(--line); background: var(--panel);
   }
-  .markdown .admonition p { margin: var(--sp-2) 0; }
+  .markdown :is(li, blockquote, .admonition) > :last-child { margin-bottom: 0; }
   .markdown .admonition p.admonition-title {
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui);
     font-weight: 700; color: var(--muted); margin: var(--sp-2) 0 var(--sp-1);
@@ -541,12 +558,13 @@
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: 0.78em; padding: 0.05rem var(--sp-2);
     border: 1px solid var(--line); border-radius: 4px; background: var(--chip);
   }
-  .markdown table { border-collapse: collapse; margin: var(--sp-4) 0; display: block; overflow: auto; max-width: 100%; }
+  .markdown table { border-collapse: collapse; margin: 0 0 1em; display: block; overflow: auto; max-width: 100%; }
+  .markdown:not(.card *) table { font-size: 0.9em; }
   .markdown th, .markdown td { border: 1px solid var(--line); padding: var(--sp-2) var(--sp-3); text-align: left; background: var(--chip); }
   .markdown th { background: color-mix(in srgb, var(--text) 6%, var(--chip)); font-weight: 700; }
-  .markdown li.task { list-style: none; margin-left: calc(var(--sp-5) * -1); }
+  .markdown li.task { list-style: none; margin-left: -1.4em; }
   .markdown li.task input { margin-right: var(--sp-2); }
-  .markdown ul ul, .markdown ol ol, .markdown ul ol, .markdown ol ul { margin: var(--sp-1) 0 var(--sp-1) var(--sp-5); }
+  .markdown ul ul, .markdown ol ol, .markdown ul ol, .markdown ol ul { margin: 0.35em 0 0.35em 1.4em; }
   /* Rendered|Raw toggle for .md blob views, reusing the diff-mode toggle look. */
   .view-modes { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-ctl); overflow: hidden; margin-bottom: var(--sp-3); }
   .body-modes { margin: var(--sp-3) 0 var(--sp-1); }
@@ -570,6 +588,15 @@
   .fs-btn, .copy-btn { padding: 0.15rem var(--sp-2); line-height: 1; }
   .fs-wrap { position: relative; }
   .fs-wrap > .fs-btns { position: absolute; top: var(--sp-2); right: var(--sp-2); z-index: 2; display: flex; gap: var(--sp-1); }
+  /* The buttons never cover the code at rest: a pointer shows them, and a touch screen has them in a row above the block, but not in a card, whose text is cut by lines. */
+  @media (hover: hover) {
+    .fs-wrap > .fs-btns { opacity: 0; transition: opacity 0.12s ease; }
+    .fs-wrap:is(:hover, :focus-within) > .fs-btns { opacity: 1; }
+  }
+  @media (hover: none) {
+    .fs-wrap > .fs-btns { position: static; justify-content: flex-end; margin-bottom: var(--sp-1); }
+    .card .fs-btns { display: none; }
+  }
   .fs-overlay { position: fixed; inset: 0; z-index: 50; background: var(--bg); }
   /* Floating close, and the copy of a code block before it: semi-transparent
      circles in one fixed box at the content block's top-right corner, one step in from the viewport edge. The text-mixed
@@ -745,8 +772,6 @@
   .detail-meta .type-glyph { font-size: var(--fs-body); vertical-align: middle; position: relative; top: -0.1em; margin-right: 0; }
   .detail-meta + .page-actions { margin-top: var(--sp-3); }
   .detail-meta .meta { flex: 1 1 auto; }
-  /* The author of the anchor item reads in the serif of its page, as its title does. */
-  .detail > .detail-meta .author, :where(#gs-page) > .detail-meta .author { font-family: var(--serif); }
   .detail-meta .view-modes { margin: 0; flex: 0 0 auto; }
   /* An item's excerpt of what it answers or quotes, carried by its own commit:
      .reply-quote on a card, .embedded on a detail page and under a cross-repo
@@ -1056,6 +1081,7 @@
   .mobile-title:hover { color: var(--text); text-decoration: none; }
   @media (max-width: 720px) {
     .content { margin-top: 0; }
+    .markdown pre { font-size: var(--fs-code); }
     /* Compact top bar with the hamburger + repo title, sticky at the top. */
     .mobile-bar {
       display: flex; align-items: center; gap: var(--sp-3);

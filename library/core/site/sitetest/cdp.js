@@ -112,4 +112,4 @@ function quit(b) {
   });
 }
 
-module.exports = { launch, open, load, screenshot, evaluate, close, quit };
+module.exports = { launch, send, open, load, screenshot, evaluate, close, quit };
