@@ -72,18 +72,17 @@ func DeleteTrackingRefs(ws gitmsg.Workspace, remote string) {
 	applyTrackingReconcile(ws, remote, nil)
 }
 
-// trackingRefsIn returns refname → sha for every ref under the given prefixes.
+// trackingRefsIn returns refname → sha for every ref under the given prefixes less a symref, such as the HEAD of a cloned remote: git deletes the branch that a deleted symref names.
 func trackingRefsIn(ws gitmsg.Workspace, prefixes ...string) map[string]string {
 	out := map[string]string{}
 	for _, prefix := range prefixes {
-		res, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname) %(objectname)", prefix})
+		res, err := git.ExecGit(ws.Dir, []string{"for-each-ref", "--format=%(refname) %(objectname) %(symref)", prefix})
 		if err != nil {
 			continue
 		}
 		for _, line := range strings.Split(res.Stdout, "\n") {
-			name, sha, ok := strings.Cut(strings.TrimSpace(line), " ")
-			if ok && name != "" {
-				out[name] = sha
+			if fields := strings.Fields(line); len(fields) == 2 {
+				out[fields[0]] = fields[1]
 			}
 		}
 	}

@@ -71,3 +71,23 @@ func TestApplyTrackingReconcile_updatesAndWritesFromBucket(t *testing.T) {
 		t.Errorf("tag must not be mirrored into the tracking namespace, got %s", v)
 	}
 }
+
+// TestApplyTrackingReconcile_keepsTheRemoteHead: the HEAD symref of a remote, which a clone has and no bucket lists, stays with the branch that it names, and a stale branch goes.
+func TestApplyTrackingReconcile_keepsTheRemoteHead(t *testing.T) {
+	work := setupWork(t, t.TempDir())
+	tip := headSHA(t, work)
+	for _, branch := range []string{"main", "stale"} {
+		if err := git.WriteRef(work, "refs/remotes/r/"+branch, tip); err != nil {
+			t.Fatalf("seed tracking ref: %v", err)
+		}
+	}
+	if _, err := git.ExecGit(work, []string{"symbolic-ref", "refs/remotes/r/HEAD", "refs/remotes/r/main"}); err != nil {
+		t.Fatalf("seed the HEAD of the remote: %v", err)
+	}
+	applyTrackingReconcile(gitmsg.ReadWorkspace(work), "r", map[string]string{"refs/heads/main": tip})
+	for ref, want := range map[string]string{"refs/remotes/r/main": tip, "refs/remotes/r/HEAD": tip, "refs/remotes/r/stale": ""} {
+		if got := refValue(work, ref); got != want {
+			t.Errorf("%s = %q after the reconcile, want %q", ref, got, want)
+		}
+	}
+}
