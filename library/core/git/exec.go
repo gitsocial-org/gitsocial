@@ -109,6 +109,17 @@ func AppendConfigEnv(env []string, pairs ...[2]string) []string {
 	return append(env, countEntry)
 }
 
+// configEnv returns the GIT_CONFIG_* entries that give one git call more config pairs, numbered after those of the process environment.
+func configEnv(pairs ...[2]string) []string {
+	var count []string
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(entry, "GIT_CONFIG_COUNT=") {
+			count = append(count, entry)
+		}
+	}
+	return AppendConfigEnv(count, pairs...)
+}
+
 var gitTimeout = 30 * time.Second
 
 // SetTimeout overrides the default git command timeout.

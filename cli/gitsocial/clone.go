@@ -163,8 +163,11 @@ func ensureWorkspaceS3Alias(ws gitmsg.Workspace) {
 	if _, err := os.Stat(filepath.Join(ws.Dir, ".git")); err != nil {
 		return
 	}
-	// The address of the value is the first check, so a workspace with no s3:// remote starts no git process here.
-	if !strings.HasPrefix(string(ws.Address), "s3://") || !strings.HasPrefix(git.RemoteURL(ws.Dir, "origin"), "s3://") {
+	// The addresses of the value are the first check, so a workspace with no s3:// remote starts no git process here.
+	if !strings.HasPrefix(string(ws.Address), "s3://") && !strings.HasPrefix(string(ws.PushAddress), "s3://") {
+		return
+	}
+	if !strings.HasPrefix(git.RemoteURL(ws.Dir, "origin"), "s3://") && !strings.HasPrefix(git.PushURL(ws.Dir, "origin"), "s3://") {
 		return
 	}
 	_ = ensureLocalS3Alias(ws.Dir)

@@ -2,6 +2,7 @@
 package gitmsg
 
 import (
+	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -245,6 +246,106 @@ func TestPushBranchWithMerge_divergent(t *testing.T) {
 	for _, h := range []string{tipA1, tipB1, tipA2} {
 		if _, err := git.ExecGit(machineA, []string{"merge-base", "--is-ancestor", h, finalTip}); err != nil {
 			t.Errorf("commit %s not reachable from merged tip", h)
+		}
+	}
+}
+
+// splitRemote makes a local repository whose origin fetches from a copy with the first commit alone and pushes to the live repository, which has one more commit of another clone; it returns the local repository and the tip of the live one.
+func splitRemote(t *testing.T) (local, liveTip string) {
+	t.Helper()
+	other, live := setupBareRepoWithOrigin(t)
+	addEmptyCommit(t, other, "first")
+	if err := PushBranchWithMerge(other, testBranch); err != nil {
+		t.Fatalf("first push: %v", err)
+	}
+	local, stale := setupBareRepoWithOrigin(t)
+	for _, args := range [][]string{{"push", "-q", stale, testBranch}, {"push", "-q", local, testBranch}} {
+		if _, err := git.ExecGit(other, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	liveTip = addEmptyCommit(t, other, "of another clone")
+	if err := PushBranchWithMerge(other, testBranch); err != nil {
+		t.Fatalf("second push: %v", err)
+	}
+	// The insteadOf rule turns the push URL back into the fetch URL when git gets it as an argument.
+	for _, args := range [][]string{{"remote", "set-url", "origin", stale + "/."}, {"config", "url." + live + ".pushInsteadOf", stale}, {"config", "url." + stale + ".insteadOf", live}} {
+		if _, err := git.ExecGit(local, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return local, liveTip
+}
+
+// TestPushBranchWithMerge_readsThePushURL: a rejected push merges the commits of the push URL when the fetch URL has older refs, so the second push succeeds.
+func TestPushBranchWithMerge_readsThePushURL(t *testing.T) {
+	local, liveTip := splitRemote(t)
+	mine := addEmptyCommit(t, local, "mine")
+	if err := PushBranchWithMerge(local, testBranch); err != nil {
+		t.Fatalf("PushBranchWithMerge() = %v", err)
+	}
+	for _, hash := range []string{liveTip, mine} {
+		if _, err := git.ExecGit(git.PushURL(local, "origin"), []string{"merge-base", "--is-ancestor", hash, testBranch}); err != nil {
+			t.Errorf("commit %s is not in the pushed branch: %v", hash, err)
+		}
+	}
+}
+
+// TestFetchAndMergeBranch_readsTheFetchURL: a fetch that is no part of a push reads the fetch URL, so the commit that only the push URL has does not come.
+func TestFetchAndMergeBranch_readsTheFetchURL(t *testing.T) {
+	local, liveTip := splitRemote(t)
+	if err := FetchAndMergeBranch(local, testBranch); err != nil {
+		t.Fatalf("FetchAndMergeBranch() = %v", err)
+	}
+	if _, err := git.ExecGit(local, []string{"cat-file", "-e", liveTip}); err == nil {
+		t.Error("FetchAndMergeBranch() read the push URL")
+	}
+}
+
+// TestRemoteIsEmpty_readsThePushURL: an empty push URL is an empty remote also when the fetch URL has refs, and the reverse is not.
+func TestRemoteIsEmpty_readsThePushURL(t *testing.T) {
+	local, full := setupBareRepoWithOrigin(t)
+	addEmptyCommit(t, local, "first")
+	if err := PushBranchWithMerge(local, testBranch); err != nil {
+		t.Fatal(err)
+	}
+	empty := t.TempDir()
+	if err := git.EnsureBareRepo(empty); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		fetch, push string
+		want        bool
+	}{{full, empty, true}, {empty, full, false}} {
+		for _, args := range [][]string{{"remote", "set-url", "origin", row.fetch}, {"remote", "set-url", "--push", "origin", row.push}} {
+			if _, err := git.ExecGit(local, args); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := RemoteIsEmpty(local, "origin"); got != row.want {
+			t.Errorf("RemoteIsEmpty() with fetch %s and push %s = %v, want %v", row.fetch, row.push, got, row.want)
+		}
+	}
+}
+
+// TestWrapStateRefPushError_namesThePushTarget: the forced fetch of the hint reads the push URL, with no user information, because old refs of the fetch URL would replace newer local ones; a remote with one URL keeps its name.
+func TestWrapStateRefPushError_namesThePushTarget(t *testing.T) {
+	local, _ := setupBareRepoWithOrigin(t)
+	for _, args := range [][]string{
+		{"remote", "add", "split", "https://example.invalid"},
+		{"remote", "set-url", "--push", "split", "https://user:tok@push.example.invalid/r"},
+		{"remote", "add", "plain", "https://example.invalid/p"},
+	} {
+		if _, err := git.ExecGit(local, args); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for remote, want := range map[string]string{
+		"split": "run git fetch https://push.example.invalid/r +refs",
+		"plain": "run git fetch plain +refs",
+	} {
+		if err := wrapStateRefPushError(local, remote, errors.New("rejected")); !strings.Contains(err.Error(), want) {
+			t.Errorf("wrapStateRefPushError(%s) = %v, want %q", remote, err, want)
 		}
 	}
 }

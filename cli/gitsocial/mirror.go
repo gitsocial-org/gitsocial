@@ -391,11 +391,19 @@ func findMatchingS3Remote(wsDir, identity string) (string, bool) {
 		return "", false
 	}
 	for _, r := range remotes {
-		if c, isS3, err := protocol.ResolveS3URL(r.URL); err == nil && isS3 && c == identity {
+		if c, isS3, err := protocol.ResolveS3URL(mirrorURL(r)); err == nil && isS3 && c == identity {
 			return r.Name, true
 		}
 	}
 	return "", false
+}
+
+// mirrorURL returns the URL by which mirror finds a bucket: the push URL of a remote, and the fetch URL of origin, which is the forge.
+func mirrorURL(r git.Remote) string {
+	if r.Name == "origin" {
+		return r.URL
+	}
+	return r.PushURL
 }
 
 // pickFreeRemoteName returns "s3", or the first numbered variant no existing
@@ -424,7 +432,7 @@ func s3PushRemotes(wsDir string) []mirrorTarget {
 	var targets []mirrorTarget
 	names, _ := git.ResolvePushRemotes(wsDir)
 	for _, name := range names {
-		url := git.RemoteURL(wsDir, name)
+		url := mirrorURL(git.Remote{Name: name, URL: git.RemoteURL(wsDir, name), PushURL: git.PushURL(wsDir, name)})
 		if strings.HasPrefix(url, "s3://") {
 			targets = append(targets, mirrorTarget{name: name, url: url, exists: true})
 		}

@@ -22,6 +22,7 @@ type Workspace struct {
 	Repository    bool   // Dir is in a git repository, bare or not
 	RepoURL       protocol.RepoID
 	Address       protocol.Address  // the URL of the origin as git has it, else of the first remote by name
+	PushAddress   protocol.Address  // the push URL of the remote of Address
 	Forks         []protocol.RepoID // the identities of the registered forks, in the order of resolve.Forks
 	ForkAddresses map[protocol.RepoID]protocol.Address
 	Email         string
@@ -32,7 +33,7 @@ type Workspace struct {
 // ReadWorkspace reads the value of dir with three git processes and the clock; with no remote the identity is local:<git root>, a directory that is no repository has no fork, and a fork read that fails gives no fork.
 func ReadWorkspace(dir string) Workspace {
 	root, cdup, workTree, commonDir := readRoot(dir)
-	address, email, repoConfig := readRemotesAndEmail(dir)
+	address, pushAddress, email, repoConfig := readRemotesAndEmail(dir)
 	repository := workTree || repoConfig
 	tips, err := ReadStateTips(dir, forksRefPrefix)
 	if err != nil && repository {
@@ -51,6 +52,7 @@ func ReadWorkspace(dir string) Workspace {
 		Repository:    repository,
 		RepoURL:       identity,
 		Address:       address,
+		PushAddress:   pushAddress,
 		Forks:         forks,
 		ForkAddresses: addresses,
 		Email:         email,
@@ -96,11 +98,11 @@ func localRoot(dir, cdup string) string {
 	return root
 }
 
-// readRemotesAndEmail gives, from one git config read, the fetch URL of the remote origin by the rule of git.ParseRemotes, else of the first remote by name, user.email, and whether core.bare is set, a key that git writes in each repository.
-func readRemotesAndEmail(dir string) (protocol.Address, string, bool) {
+// readRemotesAndEmail gives, from one git config read, the fetch URL and the push URL of the remote origin by the rule of git.ParseRemotes, else of the first remote by name, user.email, and whether core.bare is set, a key that git writes in each repository.
+func readRemotesAndEmail(dir string) (protocol.Address, protocol.Address, string, bool) {
 	result, err := git.ExecGit(dir, []string{"config", "-z", "--get-regexp", `^(` + git.RemoteKeysPattern + `|user\.email|core\.bare)$`})
 	if err != nil {
-		return "", "", false
+		return "", "", "", false
 	}
 	var email string
 	var repoConfig bool
@@ -115,15 +117,15 @@ func readRemotesAndEmail(dir string) (protocol.Address, string, bool) {
 	}
 	remotes := git.ParseRemotes(result.Stdout)
 	if len(remotes) == 0 {
-		return "", email, repoConfig
+		return "", "", email, repoConfig
 	}
-	address := remotes[0].URL
+	remote := remotes[0]
 	for _, r := range remotes {
 		if r.Name == "origin" {
-			address = r.URL
+			remote = r
 		}
 	}
-	return protocol.Address(address), email, repoConfig
+	return protocol.Address(remote.URL), protocol.Address(remote.PushURL), email, repoConfig
 }
 
 // utcDate gives the UTC date of t as YYYY-MM-DD.

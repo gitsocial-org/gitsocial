@@ -85,3 +85,48 @@ func TestLibrary_oneRemoteReader(t *testing.T) {
 		}
 	}
 }
+
+// TestLibrary_fetchURLReaders: outside core/git, only these functions read the fetch URL of a remote with git.RemoteURL or the remotes with git.ListRemotes; a push or an upload reads git.PushURL.
+func TestLibrary_fetchURLReaders(t *testing.T) {
+	want := []string{
+		"cli/gitsocial/clone.go:ensureWorkspaceS3Alias RemoteURL",
+		"cli/gitsocial/credentials.go:resolveCredentialHost RemoteURL",
+		"cli/gitsocial/mirror.go:findMatchingS3Remote ListRemotes",
+		"cli/gitsocial/mirror.go:pickFreeRemoteName ListRemotes",
+		"cli/gitsocial/mirror.go:s3PushRemotes RemoteURL",
+		"cli/gitsocial/personal.go:newPersonalStatusCmd RemoteURL",
+		"cli/gitsocial/personal.go:personalHasOrigin RemoteURL",
+		"cli/gitsocial/remote.go:newRemoteDefaultCmd RemoteURL",
+		"cli/gitsocial/review.go:printUpstreamHint RemoteURL",
+		"cli/gitsocial/status.go:getRemoteURL RemoteURL",
+		"library/client/push.go:AllRemotes ListRemotes",
+		"library/core/site/site_workspace_config.go:SetRemoteSiteOverride RemoteURL",
+		"library/extensions/memo/sessions.go:hasRemote RemoteURL",
+		"library/extensions/review/items.go:CountForkPRsForOtherRepositories RemoteURL",
+		"library/extensions/review/refs.go:RemoteBranchRef RemoteURL",
+		"library/extensions/review/refs.go:findRemoteForURL ListRemotes",
+		"library/extensions/social/fetch.go:RepositoryAddress ListRemotes",
+		"library/tui/app.go:exportArtifact RemoteURL",
+	}
+	var got []string
+	for _, f := range parseGateFiles(t, moduleRoot(t), "library", "cli") {
+		for _, decl := range f.ast.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && slices.Contains([]string{"RemoteURL", "ListRemotes"}, sel.Sel.Name) {
+					if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "git" {
+						got = append(got, f.pkg+"/"+f.name+":"+fn.Name.Name+" "+sel.Sel.Name)
+					}
+				}
+				return true
+			})
+		}
+	}
+	slices.Sort(got)
+	if got = slices.Compact(got); !slices.Equal(got, want) {
+		t.Errorf("the readers of the fetch URL are %q, want only %q: a push or an upload reads git.PushURL", got, want)
+	}
+}

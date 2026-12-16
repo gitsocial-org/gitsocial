@@ -285,6 +285,9 @@ func TestReadWorkspace_addressAndEmailEqualThePresentReaders(t *testing.T) {
 			if present := remoteVURL(t, dir); string(ws.Address) != tt.want || string(ws.Address) != present {
 				t.Errorf("Address = %q, want %q, git remote -v gives %q", ws.Address, tt.want, present)
 			}
+			if want := git.PushURL(dir, "origin"); string(ws.PushAddress) != want {
+				t.Errorf("PushAddress = %q, want the push URL %q of origin", ws.PushAddress, want)
+			}
 			if ws.Email != git.GetGitConfig(dir, "user.email") || ws.Email != "test@test.com" {
 				t.Errorf("Email = %q, want %q", ws.Email, git.GetGitConfig(dir, "user.email"))
 			}
@@ -509,7 +512,7 @@ func TestIsWorkspaceOrFork_equalsEachFormOfItsCallers(t *testing.T) {
 	}
 }
 
-// TestReadWorkspace_addressKeepsUserInformation keeps the origin as git gives it in the address, drops its user information from the identity and from the push result, and pushes by the remote name.
+// TestReadWorkspace_addressKeepsUserInformation keeps the origin as git gives it in the address, drops its user information from the identity and from the push result, whose URL is the push URL, and pushes by the remote name.
 func TestReadWorkspace_addressKeepsUserInformation(t *testing.T) {
 	t.Parallel()
 	const origin = "https://user:tok@example.invalid/o/r.git"
@@ -526,11 +529,15 @@ func TestReadWorkspace_addressKeepsUserInformation(t *testing.T) {
 		t.Fatalf("AddFork() error = %v", err)
 	}
 	res, err := PushWithProgress(dir, false, nil, "", false, false, false, nil)
-	if err != nil || res.Remote != "origin" || res.RemoteURL != "https://example.invalid/o/r.git" {
-		t.Fatalf("PushWithProgress() = %+v, %v, want a push to origin with no user information in its URL", res, err)
+	if err != nil || res.Remote != "origin" || res.RemoteURL != bare {
+		t.Fatalf("PushWithProgress() = %+v, %v, want a push to origin with the push URL", res, err)
 	}
 	if out, err := git.ExecGit(bare, []string{"for-each-ref", "refs/gitmsg/core/forks/"}); err != nil || out.Stdout == "" {
 		t.Errorf("the bare repository of the push has no fork ref: %v", err)
+	}
+	mustGit(t, dir, "config", "--unset", "url."+bare+".pushInsteadOf")
+	if res, err := PushWithProgress(dir, true, nil, "", false, false, false, nil); err != nil || res.RemoteURL != "https://example.invalid/o/r.git" {
+		t.Errorf("a dry run = %+v, %v, want the URL with no user information", res, err)
 	}
 }
 

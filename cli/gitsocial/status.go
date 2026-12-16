@@ -114,7 +114,7 @@ func getThinStatus(workdir string) *thinStatus {
 		return nil
 	}
 	st := &thinStatus{Remote: remote, Upstream: git.GetGitConfig(workdir, "remote."+remote+"."+objstore.UpstreamConfigKey)}
-	if url := git.RemoteURL(workdir, remote); strings.HasPrefix(url, "s3://") {
+	if url := git.PushURL(workdir, remote); strings.HasPrefix(url, "s3://") {
 		if upstream, pins, withUserInformation, err := objstore.ThinUpstream(url, objstore.HelperEnvFromOS()); err == nil && upstream != "" {
 			st.Upstream, st.Pins, st.storedWithUserInformation = upstream, pins, withUserInformation
 		}

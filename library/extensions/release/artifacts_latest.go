@@ -136,7 +136,7 @@ func s3Remote(ws gitmsg.Workspace, remote string) (string, string, *result.Error
 	if remote == "" {
 		remote = git.PushRemote(ws.Dir)
 	}
-	remoteURL := git.RemoteURL(ws.Dir, remote)
+	remoteURL := git.PushURL(ws.Dir, remote)
 	if remoteURL == "" {
 		return "", "", &result.Error{Code: "NOT_FOUND", Message: fmt.Sprintf("remote %q is not configured", remote)}
 	}

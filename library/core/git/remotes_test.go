@@ -451,11 +451,11 @@ func TestRemoteTrackingBranches_namesOfTheRemote(t *testing.T) {
 
 // remoteRows gives the names of the remotes of TestRemoteURL_equalsGit that have a url, and the names that have none.
 func remoteRows() ([]string, []string) {
-	return []string{"plain", "tie", "short", "longer", "pushinsteadof", "pushurl", "two", "emptyfirst", "space", "tab", "dot.name", "x.url", "a.url.b", "Capital", "capital", "user", "envover", "envonly", "inc"},
+	return []string{"plain", "tie", "short", "longer", "pushinsteadof", "pushurl", "two", "emptyfirst", "space", "tab", "dot.name", "x.url", "a.url.b", "Capital", "capital", "user", "envover", "envonly", "inc", "pushrewrite", "pushtwo", "pushmatch", "pushtie", "pushcleared", "pushagain", "bothrules"},
 		[]string{"ghost", "pushonly", "emptylast", "empty", "nourl", "envcleared", "CAPITAL", "/abs"}
 }
 
-// checkRemotesEqualGit checks that RemoteURL of each name with a url equals git ls-remote --get-url, that each other name gives "", and that ListRemotes has each name with a url one time, sorted, with that URL.
+// checkRemotesEqualGit checks that RemoteURL of each name with a url equals git ls-remote --get-url and PushURL the first line of git remote get-url --push --all, that each other name gives "", and that ListRemotes has each name with a url one time, sorted, with those URLs.
 func checkRemotesEqualGit(t *testing.T, dir string, withURL, without []string) {
 	t.Helper()
 	for _, name := range withURL {
@@ -466,10 +466,23 @@ func checkRemotesEqualGit(t *testing.T, dir string, withURL, without []string) {
 		if got := RemoteURL(dir, name); got != out.Stdout {
 			t.Errorf("RemoteURL(%s) = %q, git ls-remote --get-url gives %q", name, got, out.Stdout)
 		}
+		out, err = ExecGit(dir, []string{"remote", "get-url", "--push", "--all", name})
+		if err != nil && (strings.Contains(err.Error(), "No such remote") || strings.Contains(err.Error(), "not a git repository")) {
+			continue // git refuses get-url for a remote that the local config does not have, and outside a repository
+		}
+		if err != nil {
+			t.Fatalf("git remote get-url --push --all %s: %v", name, err)
+		}
+		if first, _, _ := strings.Cut(out.Stdout, "\n"); PushURL(dir, name) != first {
+			t.Errorf("PushURL(%s) = %q, git remote get-url --push --all gives %q", name, PushURL(dir, name), out.Stdout)
+		}
 	}
 	for _, name := range without {
 		if got := RemoteURL(dir, name); got != "" {
 			t.Errorf("RemoteURL(%s) = %q, want none", name, got)
+		}
+		if got := PushURL(dir, name); got != "" {
+			t.Errorf("PushURL(%s) = %q, want none", name, got)
 		}
 	}
 	remotes, err := ListRemotes(dir)
@@ -488,7 +501,7 @@ func checkRemotesEqualGit(t *testing.T, dir string, withURL, without []string) {
 	}
 }
 
-// TestRemoteURL_equalsGit holds RemoteURL and ListRemotes to git ls-remote --get-url on each shape of a remote of the local config, an include and the environment, and an empty list with no error for a repository with no remote and a directory that is no repository.
+// TestRemoteURL_equalsGit holds RemoteURL, PushURL and ListRemotes to the fetch URL and the first push URL of git on each shape of a remote of the local config, an include and the environment, and an empty list with no error for a repository with no remote and a directory that is no repository.
 func TestRemoteURL_equalsGit(t *testing.T) {
 	for _, dir := range []string{initTestRepo(t), t.TempDir()} {
 		if remotes, err := ListRemotes(dir); err != nil || len(remotes) != 0 {
@@ -541,6 +554,25 @@ func TestRemoteURL_equalsGit(t *testing.T) {
 		{"remote", "add", "envcleared", "https://example.invalid/cleared.git"},
 		{"config", "remote./abs.url", "https://example.invalid/abs.git"},
 		{"config", "include.path", included},
+		{"remote", "add", "pushrewrite", "https://example.invalid/fetch.git"},
+		{"config", "remote.pushrewrite.pushurl", "ex:o/r"},
+		{"remote", "add", "pushtwo", "https://example.invalid/fetch.git"},
+		{"config", "remote.pushtwo.pushurl", "s3://bucket/one"},
+		{"config", "--add", "remote.pushtwo.pushurl", "s3://bucket/two"},
+		{"remote", "add", "pushmatch", "https://example.invalid/first.git"},
+		{"config", "--add", "remote.pushmatch.url", "po:o/second"},
+		{"config", "url.https://b.push.example.invalid/.pushInsteadOf", "ptie:"},
+		{"config", "url.https://a.push.example.invalid/.pushInsteadOf", "ptie:"},
+		{"remote", "add", "pushtie", "ptie:o/r"},
+		{"remote", "add", "pushcleared", "po:o/r"},
+		{"config", "remote.pushcleared.pushurl", "s3://bucket/gone"},
+		{"config", "--add", "remote.pushcleared.pushurl", ""},
+		{"remote", "add", "pushagain", "po:o/r"},
+		{"config", "remote.pushagain.pushurl", ""},
+		{"config", "--add", "remote.pushagain.pushurl", "po:o/after"},
+		{"config", "url.https://both.example.invalid/.insteadOf", "both:"},
+		{"config", "url.s3://bucket/.pushInsteadOf", "both:"},
+		{"remote", "add", "bothrules", "both:o/r"},
 	} {
 		if _, err := ExecGit(dir, args); err != nil {
 			t.Fatalf("git %v: %v", args, err)
@@ -560,7 +592,7 @@ func TestRemoteURL_equalsGit(t *testing.T) {
 // TestParseRemotes_insteadOfWithNoValue: an insteadOf key with no value, for which git stops, is no rule, so the URL of a remote stays.
 func TestParseRemotes_insteadOfWithNoValue(t *testing.T) {
 	got := ParseRemotes("url.https://base.example.invalid/.insteadof\x00remote.plain.url\nhttps://example.invalid/o/r.git\x00")
-	if want := []Remote{{Name: "plain", URL: "https://example.invalid/o/r.git"}}; !slices.Equal(got, want) {
+	if want := []Remote{{Name: "plain", URL: "https://example.invalid/o/r.git", PushURL: "https://example.invalid/o/r.git"}}; !slices.Equal(got, want) {
 		t.Errorf("ParseRemotes() = %v, want %v", got, want)
 	}
 }
@@ -586,4 +618,94 @@ func TestRemoteURL_equalsGitWithTheGlobalConfig(t *testing.T) {
 		t.Errorf("RemoteURL(both) = %q, want the value of the global config", got)
 	}
 	checkRemotesEqualGit(t, t.TempDir(), []string{"gonly", "both", "grewrite"}, []string{"lrewrite"})
+}
+
+// bareWithTip makes a bare repository whose branch main has one commit with the subject, and returns its path and the tip.
+func bareWithTip(t *testing.T, subject string) (string, string) {
+	t.Helper()
+	work, bare := initTestRepo(t), filepath.Join(t.TempDir(), "r.git")
+	for _, args := range [][]string{{"commit", "--allow-empty", "-q", "-m", subject}, {"clone", "-q", "--bare", work, bare}} {
+		if _, err := ExecGit(work, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	tip, err := ExecGit(bare, []string{"rev-parse", "main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bare, tip.Stdout
+}
+
+// TestPushTarget_noSecondRewrite: a read of the push target reaches the push URL, also when an insteadOf rule turns that URL into the fetch URL, with config pairs of the environment, and a plain read of the URL does not.
+func TestPushTarget_noSecondRewrite(t *testing.T) {
+	fetch, _ := bareWithTip(t, "fetch side")
+	push, pushTip := bareWithTip(t, "push side")
+	dir := initTestRepo(t)
+	for _, args := range [][]string{
+		{"remote", "add", "origin", fetch},
+		{"config", "url." + filepath.Dir(push) + "/.pushInsteadOf", filepath.Dir(fetch) + "/"},
+		{"config", "url." + filepath.Dir(fetch) + "/.insteadOf", filepath.Dir(push) + "/"},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if got := PushURL(dir, "origin"); got != push {
+		t.Fatalf("PushURL() = %q, want %q", got, push)
+	}
+	if plain, err := ExecGit(dir, []string{"ls-remote", push, "refs/heads/main"}); err != nil || strings.HasPrefix(plain.Stdout, pushTip) {
+		t.Fatalf("precondition: git ls-remote of the push URL = %v, %v, want the fetch side", plain, err)
+	}
+	for _, count := range []string{"", "1"} {
+		if count != "" {
+			t.Setenv("GIT_CONFIG_COUNT", count)
+			t.Setenv("GIT_CONFIG_KEY_0", "user.name")
+			t.Setenv("GIT_CONFIG_VALUE_0", "Env")
+		}
+		if refs, err := ListPushTarget(dir, "origin"); err != nil || !strings.Contains(refs, pushTip+"\trefs/heads/main") {
+			t.Errorf("ListPushTarget() with GIT_CONFIG_COUNT %q = %q, %v, want the tip %s of the push side", count, refs, err, pushTip)
+		}
+		_, env := PushTarget(dir, "origin")
+		name, err := ExecGitContext(withCallEnv(context.Background(), env...), dir, []string{"config", "user.name"})
+		if err != nil || (name.Stdout == "Env") != (count != "") {
+			t.Errorf("user.name with GIT_CONFIG_COUNT %q = %v, %v, want the pair of the environment", count, name, err)
+		}
+	}
+}
+
+// TestPushTarget_oneURLKeepsTheName: a remote with one URL, and a name that is no remote, give the name and no environment.
+func TestPushTarget_oneURLKeepsTheName(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	if err := AddRemote(dir, "origin", "https://example.invalid/o/r.git"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"origin", "ghost"} {
+		if repository, env := PushTarget(dir, name); repository != name || env != nil {
+			t.Errorf("PushTarget(%s) = %q, %v, want the name and no environment", name, repository, env)
+		}
+	}
+}
+
+// TestResolvePushRemotes_s3PushURL: the default push remote and the s3 remotes are found by the push URL, not by the fetch URL.
+func TestResolvePushRemotes_s3PushURL(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	for _, args := range [][]string{
+		{"remote", "add", "bucket", "s3://s3.example.invalid/b/other"},
+		{"remote", "add", "origin", "https://example.invalid"},
+		{"remote", "set-url", "--push", "origin", "s3://s3.example.invalid/b/r"},
+		{"remote", "add", "reader", "s3://s3.example.invalid/b/read"},
+		{"remote", "set-url", "--push", "reader", "https://example.invalid/push.git"},
+	} {
+		if _, err := ExecGit(dir, args); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	if names, reason := ResolvePushRemotes(dir); !slices.Equal(names, []string{"origin"}) || reason != PushOrigin {
+		t.Errorf("ResolvePushRemotes() = %v, %q, want origin", names, reason)
+	}
+	if got := S3Remotes(dir); !slices.Equal(got, []string{"bucket", "origin"}) {
+		t.Errorf("S3Remotes() = %v, want bucket and origin", got)
+	}
 }

@@ -41,10 +41,12 @@ keys to:
 }
 
 // resolveCredentialHost maps a remote name, s3:// URL, or bare endpoint host to
-// the credentials-file key (the identity's endpoint host).
+// the credentials-file key (the endpoint host of an s3 push URL, else of the fetch URL).
 func resolveCredentialHost(workdir, arg string) (string, error) {
 	target := arg
-	if url := git.RemoteURL(workdir, arg); url != "" {
+	if pushURL := git.PushURL(workdir, arg); strings.HasPrefix(pushURL, "s3://") {
+		target = pushURL
+	} else if url := git.RemoteURL(workdir, arg); url != "" {
 		target = url
 	}
 	if strings.HasPrefix(target, "s3://") {

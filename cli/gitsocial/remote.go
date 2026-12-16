@@ -55,7 +55,7 @@ the key's mutability, so a root key like install.sh is stored no-cache.`,
 			if remote == "" {
 				remote = git.PushRemote(cfg.WorkDir)
 			}
-			remoteURL := git.RemoteURL(cfg.WorkDir, remote)
+			remoteURL := git.PushURL(cfg.WorkDir, remote)
 			if remoteURL == "" {
 				PrintError(cmd, fmt.Sprintf("remote %q is not configured", remote))
 				return exit(ExitError)

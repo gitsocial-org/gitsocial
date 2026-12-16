@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,9 +21,10 @@ import (
 // history); 15 minutes matches the clone path's allowance.
 const pushTimeout = 15 * time.Minute
 
-// transfer holds what one push of a gitsocial push tells the helper: more defers its bucket maintenance, and noSite stops its site hook.
+// transfer holds what one transfer tells git and the helper: more defers the bucket maintenance, noSite stops the site hook, and env adds environment entries.
 type transfer struct {
 	more, noSite bool
+	env          []string
 }
 
 // execGitTransfer runs a network-transfer git command (push/fetch) under
@@ -37,7 +39,7 @@ func execGitTransfer(workdir string, args []string, t transfer) (*git.ExecResult
 	// comes through is the helper's progress and any real failure, not git's
 	// per-ref listing: a repo with one state ref per fork would otherwise print
 	// hundreds of "[new reference]" lines over the top of it.
-	var extra []string
+	extra := slices.Clone(t.env)
 	// more means a later transfer surely sends a ref, so defer the helper's bucket maintenance.
 	if t.more {
 		extra = append(extra, git.DeferMaintenanceEnv+"=1")
@@ -188,7 +190,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 	if err != nil {
 		return nil, err
 	}
-	result := &PushResult{Refs: preview.Refs, Remote: remote, RemoteURL: protocol.WithoutUserInformation(git.RemoteURL(workdir, remote))}
+	result := &PushResult{Refs: preview.Refs, Remote: remote, RemoteURL: protocol.WithoutUserInformation(git.PushURL(workdir, remote))}
 
 	// One coarse step per branch push plus the tags push and, when state refs
 	// have moved, the refs/gitmsg/* push.
@@ -259,7 +261,7 @@ func PushWithProgress(workdir string, dryRun bool, codeBranches map[string]int, 
 		step("refs/gitmsg/*")
 		if !dryRun {
 			if _, err := execGitTransfer(workdir, pushArgs(remote, "refs/gitmsg/*:refs/gitmsg/*", force), next()); err != nil {
-				return nil, wrapStateRefPushError(remote, err)
+				return nil, wrapStateRefPushError(workdir, remote, err)
 			}
 			// The just-pushed state refs now match the remote; mirror them into the
 			// remote-tracking namespace so the next offline push preview doesn't
@@ -295,7 +297,7 @@ func pushExtBranch(workdir, remote, branch string, force bool, t transfer) error
 }
 
 // RemoteIsEmpty reports whether the resolved remote advertises zero refs — the
-// first-publish (bootstrap) case. One `git ls-remote <remote>` round trip (for
+// first-publish (bootstrap) case. One `git ls-remote` of the push target (for
 // s3 remotes this is a single refs listing through the helper). remote ""
 // resolves via git.PushRemote. A remote that isn't configured, or a listing
 // error, is treated as non-empty (false) so bootstrap never triggers on a bad
@@ -304,19 +306,19 @@ func RemoteIsEmpty(workdir, remote string) bool {
 	if remote == "" {
 		remote = git.PushRemote(workdir)
 	}
-	if git.RemoteURL(workdir, remote) == "" {
+	if git.PushURL(workdir, remote) == "" {
 		return false
 	}
-	out, err := git.ExecGit(workdir, []string{"ls-remote", remote})
+	refs, err := git.ListPushTarget(workdir, remote)
 	if err != nil {
 		return false
 	}
-	return strings.TrimSpace(out.Stdout) == ""
+	return refs == ""
 }
 
 // pushTags pushes each local tag to remote with --porcelain and returns how many were new or moved, "=" lines not counted; a remote with no URL is a no-op.
 func pushTags(workdir, remote string, dryRun, force bool, t transfer) (int, error) {
-	if git.RemoteURL(workdir, remote) == "" {
+	if git.PushURL(workdir, remote) == "" {
 		return 0, nil
 	}
 	// No local tags: nothing can be sent, and a dry run against an empty
@@ -372,14 +374,15 @@ func wrapCodePushError(remote, branch string, err error) error {
 	return fmt.Errorf("push %s: %w", branch, err)
 }
 
-// wrapStateRefPushError names the repair for a refused refs/gitmsg/* push: the fetch of origin applies state refs by rule, a different remote has only the forced fetch.
-func wrapStateRefPushError(remote string, err error) error {
+// wrapStateRefPushError names the repair for a refused refs/gitmsg/* push: the fetch of origin applies state refs by rule, a different remote has only the forced fetch, from the target that refused the push.
+func wrapStateRefPushError(workdir, remote string, err error) error {
 	msg := err.Error()
 	if strings.Contains(msg, "non-fast-forward") || strings.Contains(msg, "fetch first") || strings.Contains(msg, "rejected") {
 		if remote == "origin" {
 			return fmt.Errorf("push refs: a state ref conflicts: run gitsocial fetch: %w", err)
 		}
-		return fmt.Errorf("push refs: a state ref conflicts: run git fetch %s +refs/gitmsg/*:refs/gitmsg/*: %w", remote, err)
+		repository, _ := git.PushTarget(workdir, remote)
+		return fmt.Errorf("push refs: a state ref conflicts: run git fetch %s +refs/gitmsg/*:refs/gitmsg/*: %w", protocol.WithoutUserInformation(repository), err)
 	}
 	return fmt.Errorf("push refs: %w", err)
 }

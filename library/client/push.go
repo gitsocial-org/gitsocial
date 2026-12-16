@@ -148,7 +148,7 @@ func push(ws gitmsg.Workspace, remote string, opts Options, onBranch gitmsg.Push
 	pushResult, err := gitmsg.PushWithProgress(ws.Dir, opts.DryRun, codeBranches, remote, opts.AllBranches, opts.Force, true, onBranch)
 	if err != nil {
 		// An earlier transfer can have sent refs and no transfer runs the site hook, so a failed push to s3 runs the site step; the marker skips it when no ref moved.
-		if remoteURL := git.RemoteURL(ws.Dir, remote); strings.HasPrefix(remoteURL, "s3://") {
+		if remoteURL := git.PushURL(ws.Dir, remote); strings.HasPrefix(remoteURL, "s3://") {
 			res.Site = rebuildSite(ws, remote, remoteURL, opts, siteProgress)
 			return res, err
 		}
@@ -174,7 +174,7 @@ func PushLFSObjects(ws gitmsg.Workspace, remotes []string) LFSOutcome {
 	scan := artifactLFSScan(ws)
 	var total LFSOutcome
 	for _, remote := range remotes {
-		out := pushLFS(ws, remote, strings.HasPrefix(git.RemoteURL(ws.Dir, remote), "s3://"), scan, nil)
+		out := pushLFS(ws, remote, strings.HasPrefix(git.PushURL(ws.Dir, remote), "s3://"), scan, nil)
 		total.LFSObjects = max(total.LFSObjects, out.LFSObjects)
 		total.LFSUnsent += out.LFSUnsent
 		if out.LFSError != "" {
@@ -278,7 +278,7 @@ func clearThinRelationship(ws gitmsg.Workspace, remote string) {
 // missing or non-s3 remote, the site.publish guard being off, and any upload
 // failure are errors. A dry run stays offline and reports the site skipped.
 func rebuildSiteOnly(ws gitmsg.Workspace, remote string, opts Options, progress objstore.Progress) (*Result, error) {
-	remoteURL := git.RemoteURL(ws.Dir, remote)
+	remoteURL := git.PushURL(ws.Dir, remote)
 	if remoteURL == "" {
 		return nil, fmt.Errorf("remote %q is not configured", remote)
 	}

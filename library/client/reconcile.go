@@ -15,7 +15,7 @@ import (
 // a bucket-listing error is a no-op, leaving the existing tracking refs (the
 // stale-tracking-ref failure then self-heals on the next successful listing).
 func reconcileTrackingRefs(ws gitmsg.Workspace, remote string) {
-	remoteURL := git.RemoteURL(ws.Dir, remote)
+	remoteURL := git.PushURL(ws.Dir, remote)
 	if !strings.HasPrefix(remoteURL, "s3://") {
 		return
 	}

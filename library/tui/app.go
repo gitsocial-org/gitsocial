@@ -1350,7 +1350,7 @@ func (m *Model) showPushConfirm(remotes []string, source string, all bool) tea.C
 	}
 	targets := make([]string, 0, len(remotes))
 	for _, remote := range remotes {
-		targets = append(targets, pushTargetLabel(remote, git.RemoteURL(m.workdir, remote)))
+		targets = append(targets, pushTargetLabel(remote, git.PushURL(m.workdir, remote)))
 	}
 	choices := []tuicore.Choice{
 		{Key: "y", Label: "es"},
@@ -1453,7 +1453,7 @@ func lfsRemotes(ws gitmsg.Workspace) []string {
 	remotes, _ := client.ResolveRemotes(ws, nil)
 	var out []string
 	for _, remote := range remotes {
-		if !strings.HasPrefix(git.RemoteURL(ws.Dir, remote), "s3://") {
+		if !strings.HasPrefix(git.PushURL(ws.Dir, remote), "s3://") {
 			out = append(out, remote)
 		}
 	}

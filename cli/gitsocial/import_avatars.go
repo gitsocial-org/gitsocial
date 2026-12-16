@@ -44,7 +44,7 @@ func newImportAvatarsCmd() *cobra.Command {
 		remotes, resolution := client.ResolveRemotes(ws, remoteArgs)
 		remoteURL := ""
 		if len(remotes) > 0 {
-			remoteURL = git.RemoteURL(cfg.WorkDir, remotes[0])
+			remoteURL = git.PushURL(cfg.WorkDir, remotes[0])
 		}
 		switch {
 		case strings.HasPrefix(remoteURL, "s3://"):

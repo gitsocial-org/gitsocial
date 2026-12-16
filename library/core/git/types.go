@@ -31,8 +31,9 @@ type FetchOptions struct {
 }
 
 type Remote struct {
-	Name string
-	URL  string
+	Name    string
+	URL     string // the URL that git fetches from
+	PushURL string // the first URL that git pushes to
 }
 
 // Diff types for unified/side-by-side diff rendering

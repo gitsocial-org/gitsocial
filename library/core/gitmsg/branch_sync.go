@@ -31,13 +31,16 @@ func FetchAndMergeBranch(repoPath, branch string) error {
 	return FetchAndMergeBranchTo(repoPath, git.PushRemote(repoPath), branch)
 }
 
-// FetchAndMergeBranchTo is FetchAndMergeBranch against an explicit remote. The
-// gitsocial-push path threads its resolved remote through here so a
-// non-fast-forward retry merges against the same target it pushed to.
+// FetchAndMergeBranchTo is FetchAndMergeBranch against an explicit remote.
 func FetchAndMergeBranchTo(repoPath, remote, branch string) error {
+	return fetchAndMerge(repoPath, remote, branch, nil)
+}
+
+// fetchAndMerge fetches branch from a remote name or URL, with more environment entries for git, and merges it into the local branch.
+func fetchAndMerge(repoPath, source, branch string, env []string) error {
 	// A fetch never triggers the helper's end-of-push maintenance, so it carries
 	// no deferral either way.
-	if _, err := execGitTransfer(repoPath, []string{"fetch", remote, branch}, transfer{}); err != nil {
+	if _, err := execGitTransfer(repoPath, []string{"fetch", source, branch}, transfer{env: env}); err != nil {
 		return err
 	}
 	remoteTip := fullHash(repoPath, "FETCH_HEAD")
@@ -92,7 +95,9 @@ func pushBranchWithMergeTo(repoPath, remote, branch string, t transfer) error {
 	if !isNonFastForward(err) {
 		return err
 	}
-	if mergeErr := FetchAndMergeBranchTo(repoPath, remote, branch); mergeErr != nil {
+	// The merge reads the target that refused the push: the fetch URL can give older refs.
+	source, env := git.PushTarget(repoPath, remote)
+	if mergeErr := fetchAndMerge(repoPath, source, branch, env); mergeErr != nil {
 		return mergeErr
 	}
 	_, err = execGitTransfer(repoPath, []string{"push", "--quiet", remote, branch}, t)

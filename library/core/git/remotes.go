@@ -36,10 +36,10 @@ func FetchRemote(workdir, remoteName string, opts *FetchOptions) error {
 	return err
 }
 
-// RemoteKeysPattern matches the config keys of the remote URLs and of the url.<base>.insteadOf rules, the keys that ParseRemotes reads.
-const RemoteKeysPattern = `remote\..+\.url|url\..+\.insteadof`
+// RemoteKeysPattern matches the config keys of the fetch and push URLs of the remotes and of the rules that rewrite them, the keys that ParseRemotes reads.
+const RemoteKeysPattern = `remote\..+\.(push)?url|url\..+\.(push)?insteadof`
 
-// ListRemotes returns each remote of the config with its fetch URL by the rule of ParseRemotes, sorted by name; a config with no remote, also of a directory that is no repository, gives an empty list.
+// ListRemotes returns each remote of the config with its fetch URL and its push URL by the rule of ParseRemotes, sorted by name; a config with no remote, also of a directory that is no repository, gives an empty list.
 func ListRemotes(workdir string) ([]Remote, error) {
 	result, err := ExecGit(workdir, []string{"config", "-z", "--get-regexp", "^(" + RemoteKeysPattern + ")$"})
 	var gitErr *GitError
@@ -52,37 +52,67 @@ func ListRemotes(workdir string) ([]Remote, error) {
 	return ParseRemotes(result.Stdout), nil
 }
 
-// ParseRemotes gives, from the output of git config -z --get-regexp, each remote with its first url after the last empty one and url.<base>.insteadOf applied, sorted by name, as git gives the fetch URL; a name that starts with a slash, an insteadOf key with no value and each other key are ignored.
+// ParseRemotes gives, from the output of git config -z --get-regexp, each remote that has a url, sorted by name, with the URLs that git uses: the fetch URL is the first url after the last empty one with url.<base>.insteadOf applied, and pushURL gives the push URL; a name that starts with a slash, a rule with no value and each other key are ignored.
 func ParseRemotes(configOutput string) []Remote {
-	urls := map[string]string{}
-	var rewrites [][2]string
+	urls, pushURLs := map[string][]string{}, map[string][]string{}
+	var rewrites, pushRewrites [][2]string
 	for _, entry := range strings.Split(configOutput, "\x00") {
 		key, value, hasValue := strings.Cut(strings.TrimPrefix(entry, "\n"), "\n")
-		name, isURL := strings.CutSuffix(strings.TrimPrefix(key, "remote."), ".url")
-		base, isRewrite := strings.CutSuffix(strings.TrimPrefix(key, "url."), ".insteadof")
-		switch {
-		case strings.HasPrefix(name, "/") || (isRewrite && !hasValue):
-			continue
-		case strings.HasPrefix(key, "remote.") && isURL:
-			if _, ok := urls[name]; value == "" {
-				delete(urls, name)
-			} else if !ok {
-				urls[name] = value
+		if rest, ok := strings.CutPrefix(key, "url."); ok && hasValue {
+			if base, ok := strings.CutSuffix(rest, ".insteadof"); ok {
+				rewrites = append(rewrites, [2]string{base, value})
+			} else if base, ok := strings.CutSuffix(rest, ".pushinsteadof"); ok {
+				pushRewrites = append(pushRewrites, [2]string{base, value})
 			}
-		case strings.HasPrefix(key, "url.") && isRewrite:
-			rewrites = append(rewrites, [2]string{base, value})
+			continue
+		}
+		rest, ok := strings.CutPrefix(key, "remote.")
+		if !ok || strings.HasPrefix(rest, "/") {
+			continue
+		}
+		if name, ok := strings.CutSuffix(rest, ".url"); ok {
+			urls[name] = appendURL(urls[name], value)
+		} else if name, ok := strings.CutSuffix(rest, ".pushurl"); ok {
+			pushURLs[name] = appendURL(pushURLs[name], value)
 		}
 	}
 	remotes := make([]Remote, 0, len(urls))
-	for name, url := range urls {
-		remotes = append(remotes, Remote{Name: name, URL: rewriteURL(url, rewrites)})
+	for name, list := range urls {
+		if len(list) == 0 {
+			continue
+		}
+		fetchURL, _ := rewriteURL(list[0], rewrites)
+		remotes = append(remotes, Remote{Name: name, URL: fetchURL, PushURL: pushURL(list, pushURLs[name], rewrites, pushRewrites)})
 	}
 	slices.SortFunc(remotes, func(a, b Remote) int { return strings.Compare(a.Name, b.Name) })
 	return remotes
 }
 
-// rewriteURL applies the longest url.<base>.insteadOf prefix that matches, on a tie that of the base with the first line, as git does for a fetch URL.
-func rewriteURL(address string, rewrites [][2]string) string {
+// appendURL adds a value to the URLs of a remote; an empty value clears the list, as in git.
+func appendURL(list []string, value string) []string {
+	if value == "" {
+		return nil
+	}
+	return append(list, value)
+}
+
+// pushURL gives the first URL that git pushes to: the first pushurl with insteadOf applied, else the first url that a pushInsteadOf rule matches, else the fetch URL.
+func pushURL(urls, pushURLs []string, rewrites, pushRewrites [][2]string) string {
+	if len(pushURLs) > 0 {
+		address, _ := rewriteURL(pushURLs[0], rewrites)
+		return address
+	}
+	for _, url := range urls {
+		if address, ok := rewriteURL(url, pushRewrites); ok {
+			return address
+		}
+	}
+	address, _ := rewriteURL(urls[0], rewrites)
+	return address
+}
+
+// rewriteURL applies the longest rule prefix that matches, on a tie that of the base with the first line, as git does, and reports whether a rule matched.
+func rewriteURL(address string, rewrites [][2]string) (string, bool) {
 	firstLine := map[string]int{}
 	for i, r := range rewrites {
 		if _, ok := firstLine[r[0]]; !ok {
@@ -98,9 +128,9 @@ func rewriteURL(address string, rewrites [][2]string) string {
 		}
 	}
 	if best < 0 {
-		return address
+		return address, false
 	}
-	return rewrites[best][0] + strings.TrimPrefix(address, rewrites[best][1])
+	return rewrites[best][0] + strings.TrimPrefix(address, rewrites[best][1]), true
 }
 
 // GetRemoteDefaultBranch detects the default branch of a remote repository.
@@ -332,12 +362,12 @@ func ResolvePushRemotes(workdir string) ([]string, PushResolution) {
 	return []string{name}, reason
 }
 
-// heuristicPushRemote picks origin, or the first s3 remote alphabetically when origin is not one.
+// heuristicPushRemote picks origin, or the first remote with an s3 push URL alphabetically when origin has none.
 func heuristicPushRemote(remotes []Remote) (string, PushResolution) {
 	s3Name := ""
 	s3Count := 0
 	for _, r := range remotes {
-		if !strings.HasPrefix(r.URL, "s3://") {
+		if !strings.HasPrefix(r.PushURL, "s3://") {
 			continue
 		}
 		s3Count++
@@ -407,7 +437,7 @@ func AppendConfiguredPushRemote(workdir, name string) error {
 	return SetConfiguredPushRemotes(workdir, append(configured, name))
 }
 
-// S3Remotes returns the names of all s3-scheme remotes, sorted alphabetically.
+// S3Remotes returns the names of the remotes with an s3 push URL, sorted alphabetically.
 func S3Remotes(workdir string) []string {
 	remotes, err := ListRemotes(workdir)
 	if err != nil {
@@ -415,7 +445,7 @@ func S3Remotes(workdir string) []string {
 	}
 	names := make([]string, 0, len(remotes))
 	for _, r := range remotes {
-		if strings.HasPrefix(r.URL, "s3://") {
+		if strings.HasPrefix(r.PushURL, "s3://") {
 			names = append(names, r.Name)
 		}
 	}
@@ -438,16 +468,45 @@ func PushSiteEnabled(workdir string) bool {
 
 // RemoteURL returns the fetch URL of a remote in ListRemotes, "" for no remote and for an empty or absent url.
 func RemoteURL(workdir, name string) string {
+	return findRemote(workdir, name).URL
+}
+
+// PushURL returns the push URL of a remote in ListRemotes, "" for no remote and for an empty or absent url: the target of a push and of each upload.
+func PushURL(workdir, name string) string {
+	return findRemote(workdir, name).PushURL
+}
+
+// findRemote returns a remote of ListRemotes by name, the empty value for no remote.
+func findRemote(workdir, name string) Remote {
 	remotes, err := ListRemotes(workdir)
 	if err != nil {
-		return ""
+		return Remote{}
 	}
 	for _, r := range remotes {
 		if r.Name == name {
-			return r.URL
+			return r
 		}
 	}
-	return ""
+	return Remote{}
+}
+
+// PushTarget returns what a read that is part of a push gives to git as its repository: the name of a remote with one URL, else the push URL, with the environment entries that keep git from a second rewrite of it.
+func PushTarget(workdir, name string) (string, []string) {
+	remote := findRemote(workdir, name)
+	if remote.PushURL == remote.URL {
+		return name, nil
+	}
+	return remote.PushURL, configEnv([2]string{"url." + remote.PushURL + ".insteadOf", remote.PushURL})
+}
+
+// ListPushTarget returns the refs of the push target of a remote, as git ls-remote prints them.
+func ListPushTarget(workdir, name string) (string, error) {
+	repository, env := PushTarget(workdir, name)
+	result, err := ExecGitContext(withCallEnv(context.Background(), env...), workdir, []string{"ls-remote", repository})
+	if err != nil {
+		return "", err
+	}
+	return result.Stdout, nil
 }
 
 // AddRemote adds a remote with its URL; a name that is configured is an error.
