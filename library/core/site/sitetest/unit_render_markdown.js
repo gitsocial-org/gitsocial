@@ -51,6 +51,8 @@ const rel = GS.renderMarkdown("[doc](sub/GUIDE.md#the-rules)\n\n[up](../TOP.md)\
 eq(findTag(rel, "a").map(href),
   ["#file:documentation/nested/sub/GUIDE.md@trunk:the-rules", "#file:documentation/TOP.md@trunk", null],
   "a relative link becomes a file route with the fragment as a slug, .. climbs, an unknown scheme is dropped");
+eq(findTag(GS.renderMarkdown("[a](my%20file.md) [b](icon@2x.png) [c](100%.md)\n", { branch: "trunk", dir: "docs", ctx: null }), "a").map(href),
+  ["#file:docs/my%20file.md@trunk", "#file:docs/icon%402x.png@trunk", "#file:docs/100%25.md@trunk"], "a relative link is decoded one time and encoded one time");
 eq(findTag(rel, "img").map((n) => [n.getAttribute("src"), n.getAttribute("alt")]),
   [[null, "logo"], ["https://cdn.example/x.png", "remote"], [null, "bad"]],
   "a relative image has no src without a bucket, an https one is kept, another scheme is dropped");

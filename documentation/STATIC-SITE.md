@@ -297,6 +297,7 @@ Page entry:
 - Every step of the app start is reversible: a shell asset that fails or hangs, a throw during boot, or a route that does not settle restores the served page and its URL.
 - A `location.hash` that names a route has priority over the page's own route; a bare anchor stays on the page.
 - A file route on the default branch shows the URL of its page when `pages.json` has a record for the path, with a section anchor as `#md-<slug>`. A line range, another branch or a path with no page keeps the hash URL. A page that starts the app keeps its own URL. In the app, a relative markdown link, a file tree row, a home row and a file search row that point to such a file carry its page URL, and a plain click on one opens the file route in the app.
+- The path of a file route is URL-encoded, except `/`, and the app decodes it one time, so a path with a space, an `@` or a character outside ASCII opens. `fileRef` in `gs-core.js` and `siteFileRoute` in `site_pages_html.go` write it, and `feedbackFileRefs` in `parity_fixtures.json` pins the two. A relative link or image in a markdown file is a URL, so its path is decoded before the app or the page resolves it.
 
 Browser notifications:
 

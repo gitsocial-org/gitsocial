@@ -630,6 +630,9 @@ async function main() {
       const noLookup = UP.pageURLForHash(base, "file:docs/A.md@main");
       global.window.__gsFilePages = FILE_PAGES;
       ok("file route maps to its page key", UP.pageURLForHash(base, "file:docs/A.md@main") === base + "f/docs/A.html", "url=" + UP.pageURLForHash(base, "file:docs/A.md@main"));
+      global.window.__gsFilePages = { branch: "main", keys: { "docs/é.md": "f/docs/é.html" } };
+      ok("an encoded file route maps to its page key", UP.pageURLForHash(base, "file:docs/%C3%A9.md@main") === base + "f/docs/é.html" && UP.pageURLForHash(base, "file:100%.md@main") === null, "url=" + UP.pageURLForHash(base, "file:docs/%C3%A9.md@main"));
+      global.window.__gsFilePages = FILE_PAGES;
       ok("file route without a page keeps the hash",
         noLookup === null && ["file:docs/B.md@main", "file:docs/A.md@dev", "file:docs/A.md@main:L3", "file:docs/A.md"].every((r) => UP.pageURLForHash(base, r) === null),
         "noLookup=" + noLookup + " " + JSON.stringify(["file:docs/B.md@main", "file:docs/A.md@dev", "file:docs/A.md@main:L3", "file:docs/A.md"].map((r) => UP.pageURLForHash(base, r))));

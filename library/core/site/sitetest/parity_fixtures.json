@@ -151,6 +151,7 @@
     { "name": "old lines open the base branch", "header": { "file": "docs/api.md", "old-line": "17" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:docs/api.md@main:L17" },
     { "name": "a whole file opens the head", "header": { "file": "Makefile" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:Makefile@feature" },
     { "name": "a degenerate range is one line", "header": { "file": "notes.txt", "new-line": "9", "new-line-end": "9" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:notes.txt@feature:L9" },
+    { "name": "a path is encoded for the fragment", "header": { "file": "docs/My [é]+(a)&'b'~!*#?:100%@2x.md", "new-line": "2" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "#file:docs/My%20%5B%C3%A9%5D%2B(a)%26'b'~!*%23%3F%3A100%25%402x.md@feature:L2" },
     { "name": "a fork head is no route here", "header": { "file": "notes.txt", "new-line": "2" }, "pr": { "head": "https://example.com/fork#branch:feature", "base": "#branch:main" }, "expectRef": "" },
     { "name": "no file is no route", "header": { "review-state": "approved" }, "pr": { "head": "#branch:feature", "base": "#branch:main" }, "expectRef": "" }
   ],

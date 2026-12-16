@@ -433,6 +433,12 @@ func TestSiteMarkdown_relativeLinkFromDirectory(t *testing.T) {
 			t.Errorf("rendered markdown must carry %q:\n%s", want, got)
 		}
 	}
+	encoded := renderSiteMarkdown("[a](my%20file.md) [b](icon@2x.png) [c](100%.md)\n", ctx)
+	for _, want := range []string{`#file:docs/my%20file.md@main"`, `#file:docs/icon%402x.png@main"`, `#file:docs/100%25.md@main"`} {
+		if !strings.Contains(encoded, want) {
+			t.Errorf("rendered markdown must carry %q:\n%s", want, encoded)
+		}
+	}
 	if j := siteMDJoinPath("docs", "/D.md"); j != "D.md" {
 		t.Errorf("siteMDJoinPath(docs, /D.md) = %q, want D.md", j)
 	}

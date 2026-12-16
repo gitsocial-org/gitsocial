@@ -31,7 +31,7 @@ const (
 	sitePagesManifestKey = ".gitsocial/site/pages.json"
 	// sitePagesVersion is the page layer's schema version; bump it when a page
 	// head or its sealed markup changes.
-	sitePagesVersion = 66
+	sitePagesVersion = 67
 	// sitePagesListSize is one list page's entry count.
 	sitePagesListSize = 100
 	// sitePagesFeedSize is the Atom feeds' entry count.
@@ -486,7 +486,7 @@ func buildSiteFrontFiles(entries []siteTreeEntry, site sitePageSite, branch stri
 	for _, e := range ordered {
 		href, ok := pages[e.Name]
 		if !ok {
-			href = sitePageAppURL(site, "file:"+e.Name+"@"+branch)
+			href = sitePageAppURL(site, siteFileRoute(e.Name, branch))
 		}
 		files = append(files, siteFrontFile{Name: e.Name, Href: href, Icon: siteTreeIcon(e.Name, siteTreeKind(e.Mode))})
 	}

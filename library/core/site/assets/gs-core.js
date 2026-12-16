@@ -2745,7 +2745,17 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     return "#/compare:" + encodeURIComponent(base || "") + "..." + encodeURIComponent(head || "");
   }
 
-  // parseRoute maps a location.hash fragment to a route descriptor; fragments carry ":" "@" "/" unencoded, so parsing is positional.
+  // fileRef builds a workspace-relative gitmsg file ref fragment, its path URL-encoded except "/". Mirrors siteFileRoute in site_pages_html.go.
+  function fileRef(path, branch, line, lineEnd) {
+    let s = "#file:" + encodeURIComponent(path || "").replace(/%2F/g, "/") + "@" + (branch || "");
+    if (line) s += ":L" + line + (lineEnd ? "-" + lineEnd : "");
+    return s;
+  }
+
+  // decodePart decodes a URL-encoded part, or returns it as it is when an escape is malformed.
+  function decodePart(s) { try { return decodeURIComponent(s); } catch { return s; } }
+
+  // parseRoute maps a location.hash fragment to a route descriptor; the ":" "@" "/" of the grammar are unencoded, so parsing is positional.
   function parseRoute(rawHash) {
     const frag = (rawHash || "").replace(/^#/, "");
     if (frag === "" || frag === "/") return { type: "home" };
@@ -2761,10 +2771,9 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       if (frag.startsWith("/compare:")) {
         const value = frag.slice("/compare:".length);
         const dots = value.indexOf("...");
-        const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
         const rawBase = dots < 0 ? value : value.slice(0, dots);
         const rawHead = dots < 0 ? "" : value.slice(dots + 3);
-        return { type: "compare", base: dec(rawBase), head: dec(rawHead) };
+        return { type: "compare", base: decodePart(rawBase), head: decodePart(rawHead) };
       }
       const parts = frag.slice(1).split("/");
       const head = parts[0];
@@ -2800,15 +2809,14 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
       const dots = value.indexOf("...");
       const rawBase = dots < 0 ? value : value.slice(0, dots);
       const rawHead = dots < 0 ? "" : value.slice(dots + 3);
-      const dec = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
-      return { type: "compare", base: dec(rawBase), head: dec(rawHead) };
+      return { type: "compare", base: decodePart(rawBase), head: decodePart(rawHead) };
     }
     if (reftype === "branch") return { type: "branch", name: value };
     if (reftype === "tag") return { type: "tag", name: value };
     if (reftype === "list") return { type: "list", id: value };
     if (reftype === "file") {
       const at = value.indexOf("@");
-      const path = at < 0 ? value : value.slice(0, at);
+      const path = decodePart(at < 0 ? value : value.slice(0, at));
       let branch = at < 0 ? "" : value.slice(at + 1);
       // Branch names cannot contain ":", so a suffix after it is a line anchor or a heading anchor.
       let line = null, lineEnd = null, anchor = "";
@@ -4862,7 +4870,7 @@ if (typeof module !== "undefined" && module.exports) require("./gs-resolve.js");
     loadItemsIndex, loadOlderItemShards, loadBodyIndex, extWalkState, indexCommit, metaCommit, hydrateItem, hydrateItems,
     loadTimelineItems, loadTimelineWindow, timelineFeed, HOME_ROWS, compactCount, loadNavCounts, loadPagesDoc, loadFilePages, filePageHref, resolveCodeItems, resolveShortShaFromIndex, resolveShortSha, readRefMode, newContext,
     loadCommitsPage, loadCommitsLayout, COMMITS_PAGE_SIZE,
-    manifestFor, refTip, parseRoute, commitRef, compareRef, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
+    manifestFor, refTip, parseRoute, commitRef, compareRef, fileRef, decodePart, resolveCompareRef, COMMIT_VIEW, EXT_BRANCHES, WALK_CAP, DETAIL_WALK_CAP,
     parseTree, getTree, resolvePath, listBranches, listTags, parseTagger, orderTags, orderedTags, tagsByCommit, loadSiteTags, loadTagRange, tagRangeWindow, tagRangeFiles, peelTag, stripSignatureBlock, headBranchName,
     parseInline, parseMarkdown, parseList, isTableSeparator, cellAlign, splitTableRow, isMarkdownPath, isMDXPath, stripMDX, stripFrontMatter,
     splitLines, diffLines, buildHunks, diffTrees, commitTree, mergeBase, resolveMergeBase, fileDiff,

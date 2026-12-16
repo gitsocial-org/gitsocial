@@ -536,6 +536,14 @@ func sitePageAppURL(site sitePageSite, route string) string {
 	return site.URL + "index.html#" + route
 }
 
+// siteFileRoute builds the app route of a file, its path URL-encoded except "/" so the fragment has no raw space or "@". Mirrors fileRef in gs-core.js.
+func siteFileRoute(path, branch string) string {
+	return "file:" + siteFileRouteUnescaper.Replace(url.QueryEscape(path)) + "@" + branch
+}
+
+// siteFileRouteUnescaper maps the output of url.QueryEscape to that of encodeURIComponent, and keeps "/".
+var siteFileRouteUnescaper = strings.NewReplacer("+", "%20", "%2F", "/", "%21", "!", "%27", "'", "%28", "(", "%29", ")", "%2A", "*")
+
 // sitePageDate formats a unix timestamp as the pages' date form (UTC).
 func sitePageDate(ts int64) string {
 	if ts <= 0 {
@@ -1318,7 +1326,7 @@ func sitePageFeedbackFileRef(r, pr *sitePageItem) string {
 	if repo != "" || branch == "" {
 		return ""
 	}
-	ref := "#file:" + a.File + "@" + branch
+	ref := "#" + siteFileRoute(a.File, branch)
 	if a.Line > 0 {
 		ref += ":L" + strconv.Itoa(a.Line)
 		if a.End > 0 && a.End != a.Line {

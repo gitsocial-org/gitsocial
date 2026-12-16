@@ -521,7 +521,7 @@ func buildSiteFilePage(doc siteFileDoc, source string, truncated bool, site site
 		OGTitle:     title,
 		SiteTitle:   site.Title,
 		Canonical:   site.URL + doc.Key,
-		Route:       "file:" + doc.Path + "@" + branch,
+		Route:       siteFileRoute(doc.Path, branch),
 		Base:        base,
 		Image:       site.Image,
 		Icon:        icon,

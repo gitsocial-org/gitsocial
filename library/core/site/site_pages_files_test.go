@@ -535,3 +535,17 @@ func TestSiteFileGlobMatch(t *testing.T) {
 		}
 	}
 }
+
+// TestSiteFrontFiles_encodesTheFileRoute: a root row of a name with a space or an @ opens the encoded file route.
+func TestSiteFrontFiles_encodesTheFileRoute(t *testing.T) {
+	site := sitePageSite{URL: "https://example.com/"}
+	for name, want := range map[string]string{
+		"My File.png": "https://example.com/index.html#file:My%20File.png@main",
+		"icon@2x.png": "https://example.com/index.html#file:icon%402x.png@main",
+	} {
+		rows := buildSiteFrontFiles([]siteTreeEntry{{Name: name, Mode: "100644"}}, site, "main", nil)
+		if len(rows) != 1 || rows[0].Href != want {
+			t.Errorf("row of %q = %+v, want href %q", name, rows, want)
+		}
+	}
+}

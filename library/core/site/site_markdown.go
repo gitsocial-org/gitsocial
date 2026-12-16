@@ -9,10 +9,12 @@ package site
 
 import (
 	"html"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gitsocial-org/gitsocial/library/core/protocol"
 )
@@ -730,6 +732,10 @@ func siteMDHref(raw string, ctx siteMarkdownContext) string {
 	if i := strings.LastIndex(ctx.Doc, "/"); i >= 0 {
 		dir = ctx.Doc[:i]
 	}
+	// The target is a URL, so its path is decoded one time; a malformed escape stays, as in the app.
+	if decoded, err := url.PathUnescape(path); err == nil && utf8.ValidString(decoded) {
+		path = decoded
+	}
 	joined, slug := siteMDJoinPath(dir, path), siteMDSlug(frag)
 	if page, ok := ctx.Pages[joined]; ok {
 		if slug != "" {
@@ -737,7 +743,7 @@ func siteMDHref(raw string, ctx siteMarkdownContext) string {
 		}
 		return page
 	}
-	ref := ctx.AppBase + "file:" + joined + "@" + ctx.Branch
+	ref := ctx.AppBase + siteFileRoute(joined, ctx.Branch)
 	if slug != "" {
 		ref += ":" + slug
 	}

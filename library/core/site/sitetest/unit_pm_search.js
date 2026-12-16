@@ -175,6 +175,9 @@ eq(GS.parseRoute("#tag:v1.0"), { type: "tag", name: "v1.0" }, "#tag:<name> route
 eq(GS.parseRoute("#quick-start"), { type: "home", anchor: "quick-start" }, "plain fragment routes home with anchor");
 eq(GS.parseRoute("#file:documentation/REVIEW.md@main:forks"), { type: "file", path: "documentation/REVIEW.md", branch: "main", line: null, lineEnd: null, anchor: "forks" }, "file route carries a heading anchor");
 eq(GS.parseRoute("#file:a/b.md@main:L12-20"), { type: "file", path: "a/b.md", branch: "main", line: 12, lineEnd: 20 }, "file line suffix still parses as lines, not anchor");
+eq(["docs/My File.png", "icons/icon_16@2x.png", "docs/é 100%.md", "a/[b]+(c)&'d'.md", "a#b?c:d.md"].map((p) => { const r = GS.parseRoute(new URL("http://x/" + GS.fileRef(p, "main", 3)).hash); return [r.path, r.branch, r.line]; }),
+  [["docs/My File.png", "main", 3], ["icons/icon_16@2x.png", "main", 3], ["docs/é 100%.md", "main", 3], ["a/[b]+(c)&'d'.md", "main", 3], ["a#b?c:d.md", "main", 3]], "a file ref keeps its path through location.hash");
+eq(["#file:My%20File.png@main", "#file:My File.png@main", "#file:100%.md@main"].map((h) => GS.parseRoute(h).path), ["My File.png", "My File.png", "100%.md"], "a file route decodes its path, and a malformed escape stays as it is");
 eq(GS.parseRoute("#2-lists"), { type: "home", anchor: "2-lists" }, "digit-leading fragment routes home with anchor");
 eq(GS.parseRoute("#bad^frag"), { type: "notfound" }, "non-anchor junk fragment stays notfound");
 eq(GS.parseRoute("#/issue/abc123def456"), { type: "notfound" }, "a pre-commit-route detail link is notfound");

@@ -271,9 +271,13 @@
     if (c) return base + "commits/" + (c[1] || "index") + ".html";
     var f = FILE_ROUTE.exec(frag);
     var pages = (typeof window !== "undefined" && window.__gsFilePages) || null;
-    if (f && f[4] === undefined && pages && f[3] === pages.branch && Object.prototype.hasOwnProperty.call(pages.keys, f[2])) return base + pages.keys[f[2]];
-    return null;
+    if (!f || f[4] !== undefined || !pages || f[3] !== pages.branch) return null;
+    var path = decodedPath(f[2]);
+    return Object.prototype.hasOwnProperty.call(pages.keys, path) ? base + pages.keys[path] : null;
   }
+
+  // decodedPath decodes the path of a file route as gs-core's decodePart does; this script runs before gs-core.
+  function decodedPath(path) { try { return decodeURIComponent(path); } catch (e) { return path; } }
 
   // COMMITS_ROUTE mirrors gs-core's /commits[/<n>][:<anchor>] grammar: the page is the object, the anchor the place in it.
   var COMMITS_ROUTE = /^\/commits(?:\/(\d+))?(?::([A-Za-z0-9][\w.-]*))?$/;
