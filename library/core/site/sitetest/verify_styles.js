@@ -344,6 +344,28 @@ async function checkProse(bin) {
   }
 }
 
+// LEVEL_EXPR gives the vertical center of the repository name and of the first line of the view.
+const LEVEL_EXPR = `(() => {
+  const center = (e) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+  return [".nav-header .repo-title", "#view h1, #view .home-head, #view .breadcrumb, #gs-page .heading-row h1"].map((s) => center(document.querySelector(s)));
+})()`;
+
+// checkLevel asserts that the first line of a view has its center at the center of the repository name, in the app and on a page.
+async function checkLevel(bin) {
+  const browser = cdp.launch(bin);
+  try {
+    for (const at of ["#/", "#/timeline", "#/code", "issues/index.html?nojs=1"]) {
+      const page = await cdp.open(browser, WIDTH, HEIGHT, "light");
+      await cdp.load(browser, page, BASE + at, BUDGET);
+      const [name, line] = await cdp.evaluate(browser, page, LEVEL_EXPR);
+      await cdp.close(browser, page);
+      ok("level: the first line of " + at + " is level with the repository name", Math.abs(name - line) <= 0.5, name + " " + line);
+    }
+  } finally {
+    await cdp.quit(browser);
+  }
+}
+
 // CHROME_TIMEOUT stops a Chrome that hangs, in milliseconds; a capture takes a few seconds.
 const CHROME_TIMEOUT = 60000;
 
@@ -468,6 +490,7 @@ async function main() {
     if (detailShort) await checkPhoneWidth(bin, "i/" + detailShort + ".html");
     await checkNavFooter(bin);
     await checkProse(bin);
+    await checkLevel(bin);
   }
   if (update) console.log("baselines written to " + DIR);
   console.log("\n" + pass + " passed, " + fail + " failed");

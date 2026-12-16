@@ -222,8 +222,7 @@
     content: "M1"; font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-dense);
     margin-left: var(--sp-2); opacity: 0.8;
   }
-  /* On a desktop the content starts a step higher, so a view's title sits level with the repository's name in the sidebar. */
-  .content { min-width: 0; margin-top: calc(var(--sp-3) * -1); }
+  .content { min-width: 0; }
   /* The tree scrolls in its own box, so a deep tree cannot push rows under the fixed .nav-footer. */
   .nav-tree-slot { margin: 0.1rem 0 var(--sp-1) var(--sp-2); max-height: 18rem; overflow-x: hidden; overflow-y: auto; }
   .nav-tree-slot:empty { display: none; }
@@ -252,7 +251,6 @@
   }
   .mobile-title:hover { color: var(--text); text-decoration: none; }
   @media (max-width: 720px) {
-    .content { margin-top: 0; }
     .mobile-bar {
       display: flex; align-items: center; gap: var(--sp-3);
       position: sticky; top: 0; z-index: 7;
@@ -577,6 +575,7 @@
 
   /* == Code and diff == */
   .breadcrumb { font-size: var(--fs-ui); margin-bottom: var(--sp-4); word-break: break-all; }
+  @media (min-width: 721px) { .detail > .breadcrumb:first-child { line-height: var(--title-line); } }
   .breadcrumb a { color: var(--link); }
   .tree-row {
     display: flex; align-items: center; gap: var(--sp-3); line-height: 1.6;

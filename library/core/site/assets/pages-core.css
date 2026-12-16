@@ -73,6 +73,8 @@
        --measure is the longest line of prose, about 80 characters. */
     --lh-body: 1.2; --lh-card: 1.45; --lh-prose: 1.4; --measure: 29em;
     --fs-ui: 0.8rem; --fs-code: 0.85rem; --fs-dense: 0.72rem;
+    /* The height of a title's line; on a desktop the first line of the sidebar and of a view has it, so their centers are level. */
+    --title-line: calc(var(--fs-h4) * 1.2);
     /* Radius tiers: pill (chips, round controls), panel (bordered surfaces),
        control (buttons, inputs). Ink-detail radii stay literal below the
        control tier (≤4px highlight marks, swatches, bar caps, the 50% circle):
@@ -175,6 +177,7 @@
     display: flex; align-items: center; gap: var(--sp-2);
     padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); border-bottom: 1px solid var(--line);
   }
+  @media (min-width: 721px) { .nav-header { min-height: calc(var(--title-line) + var(--sp-1) + 1px); padding-bottom: var(--sp-1); } }
   /* The hamburger opens the sidebar on a narrow screen: a button in the app, a label for the page's checkbox. */
   .nav-hamburger {
     background: transparent; border: none; color: var(--text); cursor: pointer;
@@ -228,6 +231,7 @@
     display: flex; align-items: center; gap: var(--sp-3);
     font-family: var(--mono); letter-spacing: var(--mono-ls); font-size: var(--fs-ui); color: var(--muted);
   }
+  @media (min-width: 721px) { .home-head { min-height: var(--title-line); } }
   .home-head .chip { flex: 0 0 auto; }
   .home-commit { display: flex; align-items: center; gap: var(--sp-3); flex: 1 1 auto; min-width: 0; color: var(--text); }
   /* The tip's meta line keeps to one line and the subject gives way, cut with an ellipsis. */
