@@ -54,7 +54,7 @@ type SessionMemoSummary struct {
 func InitSession(ws gitmsg.Workspace, id string) Result[string] {
 	_, resolved, err := EnsureSessionRepo(ws, id)
 	if err != nil {
-		return result.Err[string]("SESSION_INIT_FAILED", err.Error())
+		return result.Err[string](writeErrorCode(err, "SESSION_INIT_FAILED"), err.Error())
 	}
 	return result.Ok(resolved)
 }

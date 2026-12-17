@@ -5,6 +5,7 @@
 package memo
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 	"github.com/gitsocial-org/gitsocial/library/core/settings"
 	"github.com/gitsocial-org/gitsocial/library/core/text"
 )
@@ -31,6 +33,9 @@ const (
 
 // MemoBranch is the canonical branch name memos live on within their tier repo.
 const MemoBranch = "gitmsg/memo"
+
+// errSessionID is the cause of the refusal of a session id that is no single directory name.
+var errSessionID = errors.New("invalid session id")
 
 // LocalRepoURL returns the cache.repo_url representation of a local bare repo.
 // Format: `local:<absolute-path>`, the path clean.
@@ -87,6 +92,9 @@ func SessionRepoPath(sessionID string) (string, error) {
 func EnsureSessionRepo(ws gitmsg.Workspace, sessionID string) (string, string, error) {
 	if sessionID == "" {
 		sessionID = ResolveSessionID(ws)
+	}
+	if sessionID == "." || sessionID == ".." || filepath.Base(sessionID) != sessionID {
+		return "", "", fmt.Errorf("%w %q: use a name with no /, such as task-auth-bug", errSessionID, sessionID)
 	}
 	repoDir, err := SessionRepoPath(sessionID)
 	if err != nil {
@@ -242,6 +250,14 @@ func samePath(a, b string) bool {
 		br = b
 	}
 	return ar == br
+}
+
+// writeErrorCode returns INVALID_ARGUMENT for a refused session id, else the code of the caller.
+func writeErrorCode(err error, code string) string {
+	if errors.Is(err, errSessionID) {
+		return result.InvalidArgument
+	}
+	return code
 }
 
 // generateSessionID returns a session id from the UTC date of the value and a hash of the identity of the workspace.

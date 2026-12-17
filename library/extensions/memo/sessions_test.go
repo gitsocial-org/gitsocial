@@ -10,6 +10,7 @@ import (
 
 	"github.com/gitsocial-org/gitsocial/library/core/git"
 	"github.com/gitsocial-org/gitsocial/library/core/gitmsg"
+	"github.com/gitsocial-org/gitsocial/library/core/result"
 )
 
 func TestGCSessionsOlderThan_deletesOnlyStale(t *testing.T) {
@@ -348,5 +349,26 @@ func TestListMemos_twoCreatesInOneSession(t *testing.T) {
 	}
 	if len(listed.Data) != 2 || !got[ids[0]] || !got[ids[1]] {
 		t.Errorf("session memos = %d, want the two created memos %v", len(listed.Data), ids)
+	}
+}
+
+// TestSessionID_refusesAPath: a session id that is no single directory name is refused with INVALID_ARGUMENT, and no file is written.
+func TestSessionID_refusesAPath(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	ws := gitmsg.ReadWorkspace(initTestRepo(t))
+	for _, id := range []string{"feature/y", "/y", "y/", ".", "..", "../y"} {
+		parent := t.TempDir()
+		t.Setenv("MEMO_SESSION_DIR", filepath.Join(parent, "session"))
+		t.Setenv("MEMO_SESSION_ID", id)
+		if res := CreateMemo(ws, "A session memo", "", CreateMemoOptions{}); res.Success || res.Error.Code != result.InvalidArgument {
+			t.Errorf("CreateMemo() in session %q = %+v, want INVALID_ARGUMENT", id, res)
+		}
+		if res := InitSession(ws, id); res.Success || res.Error.Code != result.InvalidArgument {
+			t.Errorf("InitSession(%q) = %+v, want INVALID_ARGUMENT", id, res)
+		}
+		if entries, _ := os.ReadDir(parent); len(entries) != 0 {
+			t.Errorf("session id %q wrote %v", id, entries)
+		}
 	}
 }

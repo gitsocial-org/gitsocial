@@ -217,12 +217,13 @@ func (v *sessionsView) updateInput(msg tea.Msg) tea.Cmd {
 		id := strings.TrimSpace(v.newID)
 		v.inputMode = false
 		v.newForm = nil
-		if res := memo.InitSession(gitmsg.ReadWorkspace(v.workdir), id); res.Success {
-			return func() tea.Msg {
-				return tuicore.NavigateMsg{Location: tuicore.LocMemoSessionItems(res.Data), Action: tuicore.NavPush}
+		res := memo.InitSession(gitmsg.ReadWorkspace(v.workdir), id)
+		return func() tea.Msg {
+			if !res.Success {
+				return sessionSyncMsg{summary: "Create failed: " + res.Error.Text(), isErr: true}
 			}
+			return tuicore.NavigateMsg{Location: tuicore.LocMemoSessionItems(res.Data), Action: tuicore.NavPush}
 		}
-		return nil
 	}
 	return cmd
 }
@@ -351,7 +352,7 @@ func (v *sessionsView) Render(state *tuicore.State) string {
 
 type sessionsReloadMsg struct{}
 
-// sessionSyncMsg carries the result of an async session push/fetch.
+// sessionSyncMsg carries the result of a session push or fetch, or the error of a create.
 type sessionSyncMsg struct {
 	summary string
 	isErr   bool

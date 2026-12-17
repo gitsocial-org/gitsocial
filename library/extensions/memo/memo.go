@@ -51,7 +51,7 @@ func CreateMemo(ws gitmsg.Workspace, subject, body string, opts CreateMemoOption
 	}
 	repoDir, repoURL, branch, err := ResolveTierTarget(ws, tier)
 	if err != nil {
-		return result.Err[Memo]("TIER_INIT_FAILED", err.Error())
+		return result.Err[Memo](writeErrorCode(err, "TIER_INIT_FAILED"), err.Error())
 	}
 	hash, err := git.CreateCommitOnBranch(repoDir, branch, content)
 	if err != nil {
