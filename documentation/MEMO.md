@@ -53,9 +53,10 @@ gitsocial memo session gc <id> | --older-than 30d
 gitsocial memo list --include-sessions all|<id>
 ```
 
-- The id comes from `MEMO_SESSION_ID`. When it is not set, the id is `<YYYYMMDD>-<8 hex>`: the UTC date and a hash of the identity of the workspace, so each command of one workspace on one UTC day writes to one session. An id is one directory name, such as `daily` or `task-auth-bug`: `memo create` and `session init` refuse an id with a `/` with `invalid session id` and exit code 2, and write nothing. For a branch name, change each `/` to `-`.
+- The id comes from `MEMO_SESSION_ID`. When it is not set, the id is `<YYYYMMDD>-<8 hex>`: the UTC date and a hash of the identity of the workspace, so each command of one workspace on one UTC day writes to one session. An id is one directory name, such as `daily` or `task-auth-bug`: `memo create` and `session init` refuse an id with a `/` with `invalid session id` and exit code 2, and write nothing; the sessions view of the TUI shows the same error. For a branch name, change each `/` to `-`.
 - A session stays until `gc` deletes its repository and all its memos that are not promoted.
 - The sessions directory is `MEMO_SESSION_DIR`, else `memo/session` of the cache directory of the command (`--cache-dir`, then `GITSOCIAL_CACHE_DIR`), else `~/.cache/gitsocial/memo/session`.
+- Known limit: a push of a session whose `gitmsg/memo` ref file is damaged sends nothing and reports success, because git reports a damaged ref as an absent one.
 - Known limit: a session that older code made with a `/` in its id is not in `session list`, and `gc --older-than` does not delete it; `memo session gc <id>` deletes it.
 - Known limit: the sessions that a command with `--cache-dir` wrote before this rule are in the default directory, and GitSocial does not move them.
 - Known limit: a session that older code made with no `MEMO_SESSION_ID` has a random id, so `memo list` reads it only with `--include-sessions all` or its id.
@@ -89,7 +90,7 @@ Labels are the core `<scope>/<value>` field ([GITMSG.md §1.7](../specs/GITMSG.m
 - **Solo.** Write to the session as you work; at the end of the day, run `memo list` and `promote --to project` the memos to keep.
 - **Team.** Run `memo create --scope project --labels priority/critical,kind/policy`, then `gitsocial push`. Teammates run `fetch` and `memo list --tier project`. Comment on a memo only when it is on its final tier: a promotion does not move the comments to the new commit.
 - **Organization.** Run `memo inherit add https://github.com/org/policies`, `fetch` and `memo list --tier inherited`. An inherited `priority/critical` policy has priority over a local `priority/low` memo.
-- **Several machines.** On each machine, run `gitsocial personal init --remote <url>` and `memo personal init`. Write with `memo create --scope personal`, then run `gitsocial personal sync` on both machines.
+- **Several machines.** On each machine, run `gitsocial personal init --remote <url>`. Write with `memo create --scope personal`, then run `gitsocial personal sync` on both machines.
 - **Agents.** Sessions with different ids are in different repositories.
   1. Set `MEMO_SESSION_ID=task-auth-bug`; a run with the same id continues the session.
   2. Write memos with `memo create`.
@@ -127,4 +128,5 @@ These are the rules of the code of this area; each row names its test. [ARCHITEC
 | `CreateMemo` and `EditMemo` refuse a subject that the caller gives and that is empty or only space characters with `INVALID_ARGUMENT` and `memo subject cannot be empty`, and write no commit; an edit that gives no subject writes also for a memo of another writer with an empty subject | `TestMemoWriters_refuseAnEmptySubject` |
 | `memo edit` and `memo retract` of a session memo write to the session repository of the memo, from another session and with no session ID, and create no session repository | `TestEditMemo_sessionOfAnotherSession` |
 | With no `MEMO_SESSION_ID`, the session ID is the UTC date of the command and a hash of the identity of the workspace, so two `memo create` of one workspace on one UTC day write to one session and `memo list` shows both; another workspace or the next UTC day has another session | `TestResolveSessionID_oneForEachWorkspaceAndDay`, `TestListMemos_twoCreatesInOneSession`, `TestMemoList_twoCreatesInTheSessionOfTheDay` |
-| A session id that is no single directory name, such as `feature/y` or `..`, is refused with `INVALID_ARGUMENT` by `memo create` and `session init`, and no file is written | `TestSessionID_refusesAPath` |
+| A session id that is no single directory name, such as `feature/y` or `..`, is refused with `INVALID_ARGUMENT` by `memo create` and `session init`, and no file is written | `TestSessionID_refusesAPath`, `TestSessionsView_showsARefusedID` |
+| A sync of the personal or a session repository fetches the gitmsg branches that `origin` has and merges them, so a machine with no memo gets the memos of the remote; an empty remote and nothing to push are no error, and a branch that both sides deleted does not come back | `TestPersonalSync_emptyRemote`, `TestPersonalSync_secondMachine`, `TestSessionSync_emptyRemote`, `TestFetchAndMergeBranches_eachSide`, `TestFetchAndMergeBranches_deletedBranch` |

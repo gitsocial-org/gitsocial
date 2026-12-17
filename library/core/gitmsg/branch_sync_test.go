@@ -1,4 +1,4 @@
-// branch_sync_test.go - Tests for FetchAndMergeBranch / PushBranchWithMerge.
+// branch_sync_test.go - Tests for FetchAndMergeBranches / PushBranchWithMerge.
 package gitmsg
 
 import (
@@ -62,9 +62,9 @@ func addEmptyCommit(t *testing.T, repoPath, subject string) string {
 	return hash
 }
 
-// TestFetchAndMergeBranch_freshLocal — remote has commits, local has no branch
+// TestFetchAndMergeBranches_freshLocal — remote has commits, local has no branch
 // yet → adopt the remote tip.
-func TestFetchAndMergeBranch_freshLocal(t *testing.T) {
+func TestFetchAndMergeBranches_freshLocal(t *testing.T) {
 	local, remote := setupBareRepoWithOrigin(t)
 
 	// Seed remote with a commit on testBranch via a separate bare repo.
@@ -83,8 +83,8 @@ func TestFetchAndMergeBranch_freshLocal(t *testing.T) {
 		t.Fatalf("seeder push: %v", err)
 	}
 
-	if err := FetchAndMergeBranch(local, testBranch); err != nil {
-		t.Fatalf("FetchAndMergeBranch: %v", err)
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches: %v", err)
 	}
 	gotTip := fullHash(local, "refs/heads/"+testBranch)
 	if gotTip != remoteTip {
@@ -92,15 +92,15 @@ func TestFetchAndMergeBranch_freshLocal(t *testing.T) {
 	}
 }
 
-// TestFetchAndMergeBranch_alreadyEqual — no-op when both sides match.
-func TestFetchAndMergeBranch_alreadyEqual(t *testing.T) {
+// TestFetchAndMergeBranches_alreadyEqual — no-op when both sides match.
+func TestFetchAndMergeBranches_alreadyEqual(t *testing.T) {
 	local, _ := setupBareRepoWithOrigin(t)
 	tip := addEmptyCommit(t, local, "shared")
 	if _, err := git.ExecGit(local, []string{"push", "origin", testBranch}); err != nil {
 		t.Fatalf("push: %v", err)
 	}
-	if err := FetchAndMergeBranch(local, testBranch); err != nil {
-		t.Fatalf("FetchAndMergeBranch no-op: %v", err)
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches no-op: %v", err)
 	}
 	got := fullHash(local, "refs/heads/"+testBranch)
 	if got != tip {
@@ -146,7 +146,7 @@ func TestPush_autoMergesDivergentExtensionBranch(t *testing.T) {
 	}
 
 	// B fetches and commits its own post on top.
-	if err := FetchAndMergeBranch(cloneB, "gitmsg/social"); err != nil {
+	if err := FetchAndMergeBranches(cloneB, "origin"); err != nil {
 		t.Fatalf("B initial fetch: %v", err)
 	}
 	if _, err := git.CreateCommitOnBranch(cloneB, "gitmsg/social", "B: my reply"); err != nil {
@@ -209,16 +209,16 @@ func TestPushBranchWithMerge_divergent(t *testing.T) {
 
 	// A commits + pushes the initial commit.
 	tipA1 := addEmptyCommit(t, machineA, "A: initial")
-	if err := PushBranchWithMerge(machineA, testBranch); err != nil {
+	if err := PushBranchWithMerge(machineA, "origin", testBranch); err != nil {
 		t.Fatalf("A initial push: %v", err)
 	}
 
 	// B fetches, adds its own commit on top.
-	if err := FetchAndMergeBranch(machineB, testBranch); err != nil {
+	if err := FetchAndMergeBranches(machineB, "origin"); err != nil {
 		t.Fatalf("B initial fetch: %v", err)
 	}
 	tipB1 := addEmptyCommit(t, machineB, "B: my note")
-	if err := PushBranchWithMerge(machineB, testBranch); err != nil {
+	if err := PushBranchWithMerge(machineB, "origin", testBranch); err != nil {
 		t.Fatalf("B first push: %v", err)
 	}
 
@@ -226,7 +226,7 @@ func TestPushBranchWithMerge_divergent(t *testing.T) {
 	tipA2 := addEmptyCommit(t, machineA, "A: second note")
 
 	// Naive push would fail non-FF. PushBranchWithMerge must auto-merge + retry.
-	if err := PushBranchWithMerge(machineA, testBranch); err != nil {
+	if err := PushBranchWithMerge(machineA, "origin", testBranch); err != nil {
 		t.Fatalf("A divergent push: %v", err)
 	}
 
@@ -255,7 +255,7 @@ func splitRemote(t *testing.T) (local, liveTip string) {
 	t.Helper()
 	other, live := setupBareRepoWithOrigin(t)
 	addEmptyCommit(t, other, "first")
-	if err := PushBranchWithMerge(other, testBranch); err != nil {
+	if err := PushBranchWithMerge(other, "origin", testBranch); err != nil {
 		t.Fatalf("first push: %v", err)
 	}
 	local, stale := setupBareRepoWithOrigin(t)
@@ -265,7 +265,7 @@ func splitRemote(t *testing.T) (local, liveTip string) {
 		}
 	}
 	liveTip = addEmptyCommit(t, other, "of another clone")
-	if err := PushBranchWithMerge(other, testBranch); err != nil {
+	if err := PushBranchWithMerge(other, "origin", testBranch); err != nil {
 		t.Fatalf("second push: %v", err)
 	}
 	// The insteadOf rule turns the push URL back into the fetch URL when git gets it as an argument.
@@ -281,7 +281,7 @@ func splitRemote(t *testing.T) (local, liveTip string) {
 func TestPushBranchWithMerge_readsThePushURL(t *testing.T) {
 	local, liveTip := splitRemote(t)
 	mine := addEmptyCommit(t, local, "mine")
-	if err := PushBranchWithMerge(local, testBranch); err != nil {
+	if err := PushBranchWithMerge(local, "origin", testBranch); err != nil {
 		t.Fatalf("PushBranchWithMerge() = %v", err)
 	}
 	for _, hash := range []string{liveTip, mine} {
@@ -291,14 +291,14 @@ func TestPushBranchWithMerge_readsThePushURL(t *testing.T) {
 	}
 }
 
-// TestFetchAndMergeBranch_readsTheFetchURL: a fetch that is no part of a push reads the fetch URL, so the commit that only the push URL has does not come.
-func TestFetchAndMergeBranch_readsTheFetchURL(t *testing.T) {
+// TestFetchAndMergeBranches_readsTheFetchURL: a fetch that is no part of a push reads the fetch URL, so the commit that only the push URL has does not come.
+func TestFetchAndMergeBranches_readsTheFetchURL(t *testing.T) {
 	local, liveTip := splitRemote(t)
-	if err := FetchAndMergeBranch(local, testBranch); err != nil {
-		t.Fatalf("FetchAndMergeBranch() = %v", err)
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches() = %v", err)
 	}
 	if _, err := git.ExecGit(local, []string{"cat-file", "-e", liveTip}); err == nil {
-		t.Error("FetchAndMergeBranch() read the push URL")
+		t.Error("FetchAndMergeBranches() read the push URL")
 	}
 }
 
@@ -306,7 +306,7 @@ func TestFetchAndMergeBranch_readsTheFetchURL(t *testing.T) {
 func TestRemoteIsEmpty_readsThePushURL(t *testing.T) {
 	local, full := setupBareRepoWithOrigin(t)
 	addEmptyCommit(t, local, "first")
-	if err := PushBranchWithMerge(local, testBranch); err != nil {
+	if err := PushBranchWithMerge(local, "origin", testBranch); err != nil {
 		t.Fatal(err)
 	}
 	empty := t.TempDir()
@@ -347,5 +347,52 @@ func TestWrapStateRefPushError_namesThePushTarget(t *testing.T) {
 		if err := wrapStateRefPushError(local, remote, errors.New("rejected")); !strings.Contains(err.Error(), want) {
 			t.Errorf("wrapStateRefPushError(%s) = %v, want %q", remote, err, want)
 		}
+	}
+}
+
+// TestFetchAndMergeBranches_eachSide: the fetch makes the branch that only the remote has, keeps the branch that only the local repository has, and merges the diverged one with the commits of both sides.
+func TestFetchAndMergeBranches_eachSide(t *testing.T) {
+	local, remote := setupBareRepoWithOrigin(t)
+	commit := func(repo, branch, message string) string {
+		t.Helper()
+		if _, err := git.CreateCommitOnBranch(repo, branch, message); err != nil {
+			t.Fatalf("CreateCommitOnBranch(%s): %v", branch, err)
+		}
+		return fullHash(repo, "refs/heads/"+branch)
+	}
+	theirs, ours := commit(remote, "gitmsg/theirs", "only theirs"), commit(local, "gitmsg/ours", "only ours")
+	bothRemote, bothLocal := commit(remote, "gitmsg/both", "both, remote"), commit(local, "gitmsg/both", "both, local")
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches() = %v", err)
+	}
+	for branch, want := range map[string]string{"gitmsg/theirs": theirs, "gitmsg/ours": ours} {
+		if got := fullHash(local, "refs/heads/"+branch); got != want {
+			t.Errorf("%s after the fetch = %s, want %s", branch, got, want)
+		}
+	}
+	for _, hash := range []string{bothRemote, bothLocal} {
+		if !git.IsAncestor(local, hash, "refs/heads/gitmsg/both") {
+			t.Errorf("gitmsg/both does not have the commit %s of one side", hash)
+		}
+	}
+}
+
+// TestFetchAndMergeBranches_deletedBranch: a branch that the remote and the local repository both deleted after a fetch does not come back with the next fetch.
+func TestFetchAndMergeBranches_deletedBranch(t *testing.T) {
+	local, remote := setupBareRepoWithOrigin(t)
+	addEmptyCommit(t, remote, "to delete")
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches() = %v", err)
+	}
+	for _, repo := range []string{local, remote} {
+		if _, err := git.ExecGit(repo, []string{"update-ref", "-d", "refs/heads/" + testBranch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := FetchAndMergeBranches(local, "origin"); err != nil {
+		t.Fatalf("FetchAndMergeBranches() after the delete = %v", err)
+	}
+	if got := fullHash(local, "refs/heads/"+testBranch); got != "" {
+		t.Errorf("the deleted branch came back at %s", got)
 	}
 }

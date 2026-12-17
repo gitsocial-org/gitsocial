@@ -372,3 +372,44 @@ func TestSessionID_refusesAPath(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionSync_emptyRemote: a fetch and a push of a session with an empty remote succeed, with no memo and with one, and the memo is on the remote after the push.
+func TestSessionSync_emptyRemote(t *testing.T) {
+	setupTestDB(t)
+	freshHome(t)
+	ws := gitmsg.ReadWorkspace(initTestRepo(t))
+	const id = "empty-remote"
+	t.Setenv("MEMO_SESSION_ID", id)
+	if res := InitSession(ws, id); !res.Success {
+		t.Fatalf("InitSession: %s", res.Error.Message)
+	}
+	path, err := SessionRepoPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := t.TempDir()
+	if err := git.EnsureBareRepo(remote); err != nil {
+		t.Fatal(err)
+	}
+	if err := git.AddRemote(path, "origin", remote); err != nil {
+		t.Fatal(err)
+	}
+	sync := func(state string) {
+		t.Helper()
+		if res := FetchSession(id); !res.Success {
+			t.Errorf("FetchSession() %s = %s", state, res.Error.Text())
+		}
+		if res := PushSession(id); !res.Success {
+			t.Errorf("PushSession() %s = %s", state, res.Error.Text())
+		}
+	}
+	sync("with no memo")
+	if res := CreateMemo(ws, "A session memo", "", CreateMemoOptions{}); !res.Success {
+		t.Fatalf("CreateMemo: %s", res.Error.Message)
+	}
+	sync("with a memo")
+	want, _ := git.ReadRef(path, MemoBranch)
+	if got, err := git.ReadRef(remote, MemoBranch); err != nil || got != want {
+		t.Errorf("gitmsg/memo of the remote = %q (%v), want %q", got, err, want)
+	}
+}

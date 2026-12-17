@@ -199,13 +199,13 @@ func pushBareRepoMemos(repoDir, notFoundCode, notFoundMsg string) Result[bool] {
 	if !hasRemote(repoDir) {
 		return result.Err[bool]("NO_REMOTE", "no remote configured")
 	}
-	if err := gitmsg.PushBranchWithMerge(repoDir, MemoBranch); err != nil {
+	if err := gitmsg.PushBranchWithMerge(repoDir, "origin", MemoBranch); err != nil {
 		return result.Err[bool]("PUSH_FAILED", err.Error())
 	}
 	return result.Ok(true)
 }
 
-// fetchBareRepoMemos fetches gitmsg/memo with auto-merge and resyncs the cache.
+// fetchBareRepoMemos fetches the gitmsg branches of origin with auto-merge and resyncs the cache.
 func fetchBareRepoMemos(repoDir, notFoundCode, notFoundMsg string) Result[bool] {
 	if !git.BareRepoExists(repoDir) {
 		return result.Err[bool](notFoundCode, notFoundMsg)
@@ -213,7 +213,7 @@ func fetchBareRepoMemos(repoDir, notFoundCode, notFoundMsg string) Result[bool] 
 	if !hasRemote(repoDir) {
 		return result.Err[bool]("NO_REMOTE", "no remote configured")
 	}
-	if err := gitmsg.FetchAndMergeBranch(repoDir, MemoBranch); err != nil {
+	if err := gitmsg.FetchAndMergeBranches(repoDir, "origin"); err != nil {
 		return result.Err[bool]("FETCH_FAILED", err.Error())
 	}
 	if err := SyncTierRepoToCache(repoDir); err != nil {

@@ -78,8 +78,9 @@ func newPersonalSyncCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		Long: `Sync the personal bare repo with its remote.
 
-Each refs/heads/gitmsg/* branch is fetched and pushed through the
-auto-merge helper, so diverged branches reconcile without conflicts.
+Each refs/heads/gitmsg/* branch of the remote named origin is fetched
+and merged, and each local one is pushed, so diverged branches reconcile
+without conflicts.
 State refs under refs/gitmsg/*, the settings config and the list
 metadata, are pushed as one refspec; the fetch keeps a state ref that
 is ahead of the remote. After a fetch, personal-tier memos
@@ -100,14 +101,10 @@ are re-indexed into the cache.`,
 			}
 			doFetch := !pushOnly
 			doPush := !fetchOnly
-			branches := gitmsg.GetExtBranches(path)
-
 			if doFetch {
-				for _, branch := range branches {
-					if err := gitmsg.FetchAndMergeBranch(path, branch); err != nil {
-						PrintError(cmd, fmt.Sprintf("fetch %s: %s", branch, err))
-						return exit(ExitError)
-					}
+				if err := gitmsg.FetchAndMergeBranches(path, "origin"); err != nil {
+					PrintError(cmd, fmt.Sprintf("fetch gitmsg branches: %s", err))
+					return exit(ExitError)
 				}
 				if err := gitmsg.FetchStateRefs(path, "origin"); err != nil {
 					PrintError(cmd, fmt.Sprintf("fetch gitmsg refs: %s", err))
@@ -119,13 +116,13 @@ are re-indexed into the cache.`,
 				}
 			}
 			if doPush {
-				for _, branch := range branches {
-					if err := gitmsg.PushBranchWithMerge(path, branch); err != nil {
+				for _, branch := range gitmsg.GetExtBranches(path) {
+					if err := gitmsg.PushBranchWithMerge(path, "origin", branch); err != nil {
 						PrintError(cmd, fmt.Sprintf("push %s: %s", branch, err))
 						return exit(ExitError)
 					}
 				}
-				if err := git.PushRefspec(path, "origin", "refs/gitmsg/*:refs/gitmsg/*"); err != nil {
+				if err := gitmsg.PushStateRefs(path, "origin"); err != nil {
 					PrintError(cmd, fmt.Sprintf("push gitmsg refs: %s", err))
 					return exit(ExitError)
 				}

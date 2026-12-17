@@ -176,14 +176,19 @@ func FetchRefspec(workdir, remoteName, refspec string) error {
 	return fetchRefspec(workdir, remoteName, refspec)
 }
 
+// FetchRefspecPruned is FetchRefspec that also deletes each local ref of the refspec whose remote ref is gone.
+func FetchRefspecPruned(workdir, remoteName, refspec string) error {
+	return fetchRefspec(workdir, remoteName, refspec, "--prune")
+}
+
 // FetchRefspecFrom fetches a specific refspec from a remote address.
 func FetchRefspecFrom(workdir string, address protocol.Address, refspec string) error {
 	return fetchRefspec(workdir, string(address), refspec)
 }
 
-// fetchRefspec fetches a refspec from a remote name or URL, with no tags.
-func fetchRefspec(workdir, repository, refspec string) error {
-	_, err := ExecGit(workdir, []string{"fetch", repository, refspec, "--no-tags"})
+// fetchRefspec fetches a refspec from a remote name or URL, with no tags and with more flags.
+func fetchRefspec(workdir, repository, refspec string, flags ...string) error {
+	_, err := ExecGit(workdir, append([]string{"fetch", repository, refspec, "--no-tags"}, flags...))
 	return err
 }
 

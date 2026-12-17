@@ -134,6 +134,15 @@ func FetchWorkspaceStateRefs(ws Workspace, remote string) (Workspace, error) {
 	return ReadWorkspace(ws.Dir), err
 }
 
+// PushStateRefs pushes refs/gitmsg/* to a remote; a repository with no state ref has nothing to push.
+func PushStateRefs(workdir, remote string) error {
+	refs, err := getLocalGitMsgRefs(workdir)
+	if err != nil || len(refs) == 0 {
+		return err
+	}
+	return git.PushRefspec(workdir, remote, "refs/gitmsg/*:refs/gitmsg/*")
+}
+
 // FetchStateRefs fetches the state refs of remote into its tracking namespace, applies them to refs/gitmsg/*, and clears the config memo of workdir.
 func FetchStateRefs(workdir, remote string) error {
 	if err := git.FetchRefspec(workdir, remote, TrackingRefspec(remote)); err != nil {

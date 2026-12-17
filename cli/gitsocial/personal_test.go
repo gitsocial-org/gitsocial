@@ -91,8 +91,106 @@ func TestPersonalSync_lineOfEachFailure(t *testing.T) {
 	if _, stderr, code := runInProcess(t, dir, cacheDir, "personal", "init", "--remote", missing); code != 0 {
 		t.Fatalf("personal init --remote: exit %d\n%s", code, stderr)
 	}
+	for _, kv := range [][]string{{"user.email", "cli-test@test.com"}, {"user.name", "CLI Test"}} {
+		gitOutput(t, personal, "config", kv[0], kv[1])
+	}
+	if err := gitmsg.WriteExtConfig(personal, settings.PersonalConfigExt, map[string]interface{}{"test.key": "value"}); err != nil {
+		t.Fatalf("WriteExtConfig() error = %v", err)
+	}
 	_, stderr, code := runInProcess(t, dir, cacheDir, "personal", "sync", "--push-only")
 	if want := "error: push gitmsg refs: git push origin refs/gitmsg/*:refs/gitmsg/*: fatal: '" + missing + "' does not appear to be a git repository\n"; code != 1 || !strings.HasPrefix(stderr, want) {
 		t.Errorf("personal sync --push-only to a missing remote = exit %d, stderr %q, want exit 1, stderr starting %q", code, stderr, want)
+	}
+}
+
+// personalMachine is one machine of a user: its personal repository and its cache directory.
+type personalMachine struct{ repo, cacheDir string }
+
+// newPersonalMachine makes a machine whose personal repository has remote as its origin.
+func newPersonalMachine(t *testing.T, dir, remote string) personalMachine {
+	t.Helper()
+	m := personalMachine{repo: filepath.Join(t.TempDir(), "personal"), cacheDir: t.TempDir()}
+	m.run(t, dir, "personal", "init", "--remote", remote)
+	for _, kv := range [][]string{{"user.email", "cli-test@test.com"}, {"user.name", "CLI Test"}} {
+		gitOutput(t, m.repo, "config", kv[0], kv[1])
+	}
+	return m
+}
+
+// run runs a command that must succeed on the machine and returns its stdout.
+func (m personalMachine) run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	t.Setenv("GITSOCIAL_PERSONAL_REPO", m.repo)
+	stdout, stderr, code := runInProcess(t, dir, m.cacheDir, args...)
+	if code != 0 {
+		t.Fatalf("%v: exit %d\n%s%s", args, code, stdout, stderr)
+	}
+	return stdout
+}
+
+// newBareRemote makes an empty bare repository.
+func newBareRemote(t *testing.T) string {
+	t.Helper()
+	remote := t.TempDir()
+	gitOutput(t, remote, "init", "--bare", "-q")
+	return remote
+}
+
+// TestPersonalSync_emptyRemote: the first sync to an empty remote succeeds with nothing to push, and then pushes a memo with no --push-only before it.
+func TestPersonalSync_emptyRemote(t *testing.T) {
+	dir := initCLITestRepo(t)
+	t.Run("nothing to push", func(t *testing.T) {
+		m := newPersonalMachine(t, dir, newBareRemote(t))
+		for _, flag := range [][]string{nil, {"--fetch-only"}, {"--push-only"}} {
+			m.run(t, dir, append([]string{"personal", "sync"}, flag...)...)
+		}
+	})
+	t.Run("a memo", func(t *testing.T) {
+		remote := newBareRemote(t)
+		m := newPersonalMachine(t, dir, remote)
+		m.run(t, dir, "memo", "create", "A personal memo", "--scope", "personal", "--body", "x")
+		m.run(t, dir, "personal", "sync")
+		if got, want := gitOutput(t, remote, "rev-parse", "gitmsg/memo"), gitOutput(t, m.repo, "rev-parse", "gitmsg/memo"); got != want {
+			t.Errorf("gitmsg/memo of the remote = %s, want %s", got, want)
+		}
+	})
+}
+
+// TestPersonalSync_secondMachine: the first sync of a machine with no memo gets the memos of the remote, and memo list shows them.
+func TestPersonalSync_secondMachine(t *testing.T) {
+	dir, remote := initCLITestRepo(t), newBareRemote(t)
+	first, second := newPersonalMachine(t, dir, remote), newPersonalMachine(t, dir, remote)
+	first.run(t, dir, "memo", "create", "A personal memo", "--scope", "personal", "--body", "x")
+	first.run(t, dir, "personal", "sync", "--push-only")
+	second.run(t, dir, "personal", "sync")
+	if got := second.run(t, dir, "memo", "list", "--tier", "personal"); !strings.Contains(got, "A personal memo") {
+		t.Errorf("memo list of the second machine = %q, want the memo of the first", got)
+	}
+}
+
+// TestPersonalSync_originOnly: with gitsocial.pushRemote set, the memos and the settings both go to origin and come from it.
+func TestPersonalSync_originOnly(t *testing.T) {
+	dir, origin, backup := initCLITestRepo(t), newBareRemote(t), newBareRemote(t)
+	m := newPersonalMachine(t, dir, origin)
+	gitOutput(t, m.repo, "remote", "add", "backup", backup)
+	gitOutput(t, m.repo, "config", "gitsocial.pushRemote", "backup")
+	m.run(t, dir, "memo", "create", "A personal memo", "--scope", "personal", "--body", "x")
+	if err := gitmsg.WriteExtConfig(m.repo, settings.PersonalConfigExt, map[string]interface{}{"test.key": "value"}); err != nil {
+		t.Fatalf("WriteExtConfig() error = %v", err)
+	}
+	m.run(t, dir, "personal", "sync", "--push-only")
+	other := newPersonalMachine(t, dir, origin)
+	other.run(t, dir, "personal", "sync")
+	other.run(t, dir, "memo", "create", "A memo of another machine", "--scope", "personal", "--body", "x")
+	other.run(t, dir, "personal", "sync")
+	m.run(t, dir, "personal", "sync", "--fetch-only")
+	if got := m.run(t, dir, "memo", "list", "--tier", "personal"); !strings.Contains(got, "A memo of another machine") {
+		t.Errorf("memo list after the fetch = %q, want the memo that only origin has", got)
+	}
+	if got := gitOutput(t, origin, "for-each-ref", "--format=%(refname)"); got != "refs/gitmsg/core/config\nrefs/heads/gitmsg/memo" {
+		t.Errorf("refs of origin = %q, want the settings and the memos", got)
+	}
+	if got := gitOutput(t, backup, "for-each-ref"); got != "" {
+		t.Errorf("refs of the other remote = %q, want none", got)
 	}
 }

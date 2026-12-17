@@ -49,7 +49,7 @@ gitsocial personal sync [--push-only | --fetch-only]
 gitsocial personal status
 ```
 
-Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fetches `refs/heads/*` and `refs/gitmsg/*`; a change of the config ref that is not pushed stays through the fetch, and when two machines changed it, the version of the remote stays.
+Repeat `init --remote` and `sync` on each machine. `personal sync` pushes and fetches `refs/heads/gitmsg/*` and `refs/gitmsg/*` with the remote `origin`, also when `gitsocial.pushRemote` names another remote. The first sync of a machine gets each branch of the remote, and a sync with nothing to push succeeds. A change of the config ref that is not pushed stays through the fetch, and when two machines changed it, the version of the remote stays.
 
 ## Environment
 
