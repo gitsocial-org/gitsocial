@@ -112,7 +112,7 @@ Labels are the core `<scope>/<value>` field ([GITMSG.md §1.7](../specs/GITMSG.m
   | stale commits ([ARCHITECTURE.md](ARCHITECTURE.md#cache)) | |
 
 - A comment on a memo you authored, and a `priority/critical` memo on an inherited repository, create [notifications](NOTIFICATIONS.md).
-- [`gitsocial search`](CLI.md#gitsocial-search) `--type memo` applies the same defaults, and `--tier` limits it to one tier.
+- [`gitsocial search`](CLI.md#gitsocial-search) `--type memo` reads the timeline, so it finds the memos of the project and of followed repositories. A session or a personal memo needs `--tier session`, which reads each session of the workspace, or `--tier personal`. A search also finds expired memos.
 - `GITSOCIAL_PERSONAL_REPO` overrides the personal repository, `MEMO_SESSION_DIR` the sessions directory and `MEMO_SESSION_ID` the session, all from the environment only ([SETTINGS.md](SETTINGS.md#environment)).
 - In the TUI, `M` opens memos, grouped by tier ([TUI-KEYS.md](TUI-KEYS.md#memo-extension)).
 
