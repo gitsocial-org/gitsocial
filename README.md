@@ -10,13 +10,27 @@ GitSocial stores issues, pull requests, reviews, releases, discussions and AI ag
 
 ## Why GitSocial
 
-- **Own a full local copy of your data.** All collaboration data is stored in git, so you can read, write and review offline and sync with fetch and push.
-- **Host on any S3 bucket.** Any S3-compatible bucket works as both a git remote and a static site at your own domain, so you pay only for storage, with no server, database or per-seat cost.
-- **Adopt without migrating.** Contributors keep their existing workflows while you pull issues, pull requests and releases from GitHub or GitLab with `gitsocial import`, or mirror them to a bucket with `gitsocial mirror`.
-- **Keep AI agent memory in git.** Store conventions and lessons as commits with `gitsocial memo`, organized across session, personal, project, inherited and external tiers and portable across any model, harness or platform.
-- **Verify identity with keys and domains.** Your identity is tied to a signing key and a domain you control, not to a host account that someone else can close.
+### Own a full local copy of your data
 
-See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for the details behind each point and a comparison with GitHub, GitLab, Radicle, Fossil, git-bug and others.
+All collaboration data is stored in git, so you can read, write and review offline and sync with fetch and push.
+
+### Host on any S3 bucket
+
+Any S3-compatible bucket works as both a git remote and a static site at your own domain, so you pay only for storage, with no server, database or per-seat cost.
+
+### Adopt without migrating
+
+Contributors keep their existing workflows while you pull issues, pull requests and releases from GitHub or GitLab with `gitsocial import`, or mirror them to a bucket with `gitsocial mirror`.
+
+### Keep AI agent memory in git
+
+Store conventions and lessons as commits with `gitsocial memo`, organized across session, personal, project, inherited and external tiers and portable across any model, harness or platform.
+
+### Verify identity with keys and domains
+
+Your identity is tied to a signing key and a domain you control, not to a host account that someone else can close.
+
+*See [Why GitSocial](documentation/WHY-GITSOCIAL.md) for the details and a comparison with GitHub, GitLab, Radicle, Fossil, git-bug and others.*
 
 ## Install
 
@@ -151,7 +165,7 @@ gitsocial push
 
 Almost all of the code is written by AI coding agents at this point (Claude Fable and Opus). The maintainers decide what gets built and how it should work.
 
-Changes to storage, sync or the protocol start with a written design and get a separate review. Every code branch has to pass the full test suite before it merges to `main`. 
+Changes to storage, sync or the protocol start with a written design and get a separate review. Every code branch has to pass the full test suite before it merges to `main`.
 
 The [development guide](documentation/DEVELOPMENT.md) has the rules the agents work under, and the [specs](specs/GITMSG.md) are open, so you can check the work or write your own implementation.
 
