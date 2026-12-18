@@ -38,6 +38,8 @@ type CommitVerification struct {
 	KeyFingerprint string
 	// AuthorEmail is the commit's author email as reported by the forge.
 	AuthorEmail string
+	// CommitterEmail is the committer email of the commit as the forge gives it, the person whose key the forge checks.
+	CommitterEmail string
 	// AccountID is the stable numeric account identifier (preferred over login).
 	AccountID string
 	// AccountLogin is the human-readable username; may be renamed/recycled.

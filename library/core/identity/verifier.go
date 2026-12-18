@@ -490,7 +490,7 @@ func tryForgeGPG(ctx context.Context, repoURL protocol.RepoID, signerKey, email 
 		if !keyMatchesFingerprint(signerNorm, k) {
 			continue
 		}
-		if isNoreplyEmail(email) || resolve.HasPerson(k.Emails, email) {
+		if isNoreplyEmail(email, owner) || resolve.HasPerson(k.Emails, email) {
 			return &Binding{
 				KeyFingerprint: signerNorm,
 				Email:          email,
@@ -523,6 +523,9 @@ func tryForgeAPI(ctx context.Context, repoURL protocol.RepoID, sha, signerKey, e
 		return nil
 	}
 	if cv.AuthorEmail != "" && !resolve.SamePerson(cv.AuthorEmail, email) {
+		return nil
+	}
+	if cv.CommitterEmail == "" || !resolve.SamePerson(cv.CommitterEmail, email) {
 		return nil
 	}
 	return &Binding{
@@ -643,8 +646,14 @@ func nullableString(s string) interface{} {
 	return s
 }
 
-// isNoreplyEmail returns true for forge-issued noreply addresses where the
-// email is structurally bound to the account namespace.
-func isNoreplyEmail(email string) bool {
-	return strings.HasSuffix(email, "@users.noreply.github.com")
+// isNoreplyEmail reports whether email is a GitHub noreply address of the login owner, with no case: owner@ or <digits>+owner@users.noreply.github.com.
+func isNoreplyEmail(email, owner string) bool {
+	login, ok := strings.CutSuffix(resolve.PersonKey(email), "@users.noreply.github.com")
+	if id, rest, found := strings.Cut(login, "+"); found {
+		if id == "" || strings.Trim(id, "0123456789") != "" {
+			return false
+		}
+		login = rest
+	}
+	return ok && owner != "" && strings.EqualFold(login, owner)
 }

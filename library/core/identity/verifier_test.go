@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -130,11 +131,15 @@ func TestSshKeyMatches(t *testing.T) {
 
 func TestIsNoreplyEmail(t *testing.T) {
 	t.Parallel()
-	if !isNoreplyEmail("12345+alice@users.noreply.github.com") {
-		t.Error("github noreply should match")
+	for _, email := range []string{"12345+alice@users.noreply.github.com", "alice@users.noreply.github.com"} {
+		if !isNoreplyEmail(email, "Alice") {
+			t.Errorf("isNoreplyEmail(%q, Alice) = false, want true", email)
+		}
 	}
-	if isNoreplyEmail("alice@example.com") {
-		t.Error("regular email should not match")
+	for _, email := range []string{"alice@example.com", "12345+bob@users.noreply.github.com", "bob@users.noreply.github.com", "x+alice@users.noreply.github.com", "+alice@users.noreply.github.com"} {
+		if isNoreplyEmail(email, "alice") {
+			t.Errorf("isNoreplyEmail(%q, alice) = true, want false", email)
+		}
 	}
 }
 
@@ -495,9 +500,10 @@ func TestVerifyBinding_NegativeOnOneSourceDoesNotPoisonOthers(t *testing.T) {
 	rf := &recordingForge{
 		host: host,
 		verResult: &forge.CommitVerification{
-			Verified:    true,
-			AuthorEmail: email,
-			AccountID:   "12345",
+			Verified:       true,
+			AuthorEmail:    email,
+			CommitterEmail: email,
+			AccountID:      "12345",
 		},
 	}
 	forge.Register(rf)
@@ -634,6 +640,52 @@ func TestVerifyTarget_adoptedCopyVerifiesTheOriginal(t *testing.T) {
 			commit, email := VerifyTarget(item, tt.adopts, tt.adopter, ann)
 			if commit != tt.want || email != ann.Email {
 				t.Errorf("VerifyTarget() = %+v, %q, want %+v, %q", commit, email, tt.want, ann.Email)
+			}
+		})
+	}
+}
+
+// TestVerifyBinding_committerIsNotTheAuthor: a commits API answer whose committer is another person, or is empty, gives no binding, and a committer that is the author gives one.
+func TestVerifyBinding_committerIsNotTheAuthor(t *testing.T) {
+	const email = "alice@example.com"
+	for _, tt := range []struct {
+		name, committer string
+		want            bool
+	}{
+		{"another committer", "mallory@example.com", false},
+		{"no committer", "", false},
+		{"the author", "Alice@Example.com", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupTestCache(t)
+			host := strings.ReplaceAll(tt.name, " ", "-") + ".committer.example"
+			forge.Register(&recordingForge{host: host, verResult: &forge.CommitVerification{Verified: true, AuthorEmail: email, CommitterEmail: tt.committer, AccountID: "4242"}})
+			b, err := VerifyBinding("ABCDEF1234567890", email, protocol.RepoID("https://"+host+"/alice/foo"), "abc123def456")
+			if err != nil || b == nil || b.Verified != tt.want {
+				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)
+			}
+		})
+	}
+}
+
+// TestVerifyBinding_noreplyOfAnotherLogin: a key of the repository owner binds no noreply email of another login, and binds the noreply email of the owner also when the case of the login differs.
+func TestVerifyBinding_noreplyOfAnotherLogin(t *testing.T) {
+	const signer = "5555666677778888"
+	for _, tt := range []struct {
+		name, owner, email string
+		want               bool
+	}{
+		{"another login", "alice", "12345+mallory@users.noreply.github.com", false},
+		{"another login with no id", "alice", "mallory@users.noreply.github.com", false},
+		{"the owner in another case", "Alice", "12345+alice@users.noreply.github.com", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupTestCache(t)
+			host := strings.ReplaceAll(tt.name, " ", "-") + ".noreply.example"
+			forge.Register(&recordingForge{host: host, gpgKeys: []forge.GPGKey{{Fingerprint: "11112222333344445555666677778888", Emails: []string{"alice@example.com"}}}})
+			b, err := VerifyBinding(signer, tt.email, protocol.RepoID("https://"+host+"/"+tt.owner+"/foo"), "")
+			if err != nil || b == nil || b.Verified != tt.want {
+				t.Errorf("VerifyBinding() = %+v, %v, want verified %v", b, err, tt.want)
 			}
 		})
 	}

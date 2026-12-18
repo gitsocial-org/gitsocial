@@ -117,7 +117,7 @@ func TestGitHubFetchGPGKeys(t *testing.T) {
 }
 
 const commitVerificationJSON = `{
-  "commit": {"author": {"email": "Alice@Example.COM"}, "verification": {"verified": true, "reason": "valid"}},
+  "commit": {"author": {"email": "Alice@Example.COM"}, "committer": {"email": "Bob@Example.COM"}, "verification": {"verified": true, "reason": "valid"}},
   "author": {"login": "alice", "id": 4242}
 }`
 
@@ -149,8 +149,8 @@ func TestGitHubFetchCommitVerification(t *testing.T) {
 	if !v.Verified {
 		t.Error("Verified = false, want true")
 	}
-	if v.AuthorEmail != "alice@example.com" {
-		t.Errorf("AuthorEmail = %q, want it lowercased", v.AuthorEmail)
+	if v.AuthorEmail != "alice@example.com" || v.CommitterEmail != "bob@example.com" {
+		t.Errorf("AuthorEmail = %q, CommitterEmail = %q, want each lowercased", v.AuthorEmail, v.CommitterEmail)
 	}
 	if v.AccountLogin != "alice" || v.AccountID != "4242" {
 		t.Errorf("account = %q/%q, want alice/4242", v.AccountLogin, v.AccountID)

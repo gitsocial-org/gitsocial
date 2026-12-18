@@ -46,7 +46,7 @@ func TestBindings_emailCase(t *testing.T) {
 	}{
 		{"forge gpg", "case-gpg.example.com", "Alice@Example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"alice@example.com"}}}}},
 		{"forge gpg upper uid", "case-gpg-uid.example.com", "alice@example.com", &recordingForge{gpgKeys: []forge.GPGKey{{Fingerprint: fp, Emails: []string{"ALICE@Example.com"}}}}},
-		{"forge api", "case-api.example.com", "alice@example.com", &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", AccountID: "1"}}},
+		{"forge api", "case-api.example.com", "alice@example.com", &recordingForge{verResult: &forge.CommitVerification{Verified: true, AuthorEmail: "Alice@Example.COM", CommitterEmail: "Alice@Example.COM", AccountID: "1"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

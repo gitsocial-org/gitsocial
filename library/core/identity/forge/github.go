@@ -93,6 +93,9 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 			Author struct {
 				Email string `json:"email"`
 			} `json:"author"`
+			Committer struct {
+				Email string `json:"email"`
+			} `json:"committer"`
 			Verification struct {
 				Verified bool   `json:"verified"`
 				Reason   string `json:"reason"`
@@ -107,8 +110,9 @@ func (g *gitHubForge) FetchCommitVerification(ctx context.Context, owner, repo, 
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 	v := &CommitVerification{
-		Verified:    payload.Commit.Verification.Verified,
-		AuthorEmail: resolve.PersonKey(payload.Commit.Author.Email),
+		Verified:       payload.Commit.Verification.Verified,
+		AuthorEmail:    resolve.PersonKey(payload.Commit.Author.Email),
+		CommitterEmail: resolve.PersonKey(payload.Commit.Committer.Email),
 	}
 	if payload.Author != nil {
 		v.AccountLogin = payload.Author.Login
